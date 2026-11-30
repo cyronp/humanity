@@ -30,6 +30,7 @@ import {
   PullRequestUnavailable,
   SessionNotFound,
   SyncUnavailable,
+  WritingUnavailable,
 } from "../Errors.ts"
 
 const Base = [
@@ -91,6 +92,11 @@ export const PullRequestsRpcs = RpcGroup.make(
     payload: { sessionId: SessionId, base: Schema.String },
     success: BranchComparison,
     error: Schema.Union([...Base, GitRefNotFound, PullRequestUnavailable]),
+  }),
+  Rpc.make("PullRequests.writeDescription", {
+    payload: { sessionId: SessionId, base: Schema.String },
+    success: Schema.Struct({ title: Schema.String, body: Schema.String }),
+    error: Schema.Union([...Base, GitRefNotFound, PullRequestUnavailable, WritingUnavailable]),
   }),
   Rpc.make("PullRequests.create", {
     payload: { sessionId: SessionId, pullRequest: NewPullRequest },

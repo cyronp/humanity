@@ -7,6 +7,8 @@ export const PullRequestsHandlers = PullRequestsRpcs.toLayer(
     const pullRequests = yield* PullRequestService
     return PullRequestsRpcs.of({
       "PullRequests.issues": ({ projectId }) => pullRequests.issues(projectId),
+      "PullRequests.writeDescription": ({ sessionId, base }) =>
+        pullRequests.writeDescription(sessionId, base),
       "PullRequests.issue": ({ projectId, number }) => pullRequests.issue(projectId, number),
       "PullRequests.checkLog": ({ sessionId, name }) => pullRequests.checkLog(sessionId, name),
       "PullRequests.publication": ({ sessionId }) => pullRequests.publication(sessionId),

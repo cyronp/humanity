@@ -19,6 +19,7 @@ import {
   GitCommitHorizontal,
   GitMerge,
   GitPullRequest,
+  WandSparkles,
 } from "lucide-react"
 import { type ReactNode, useState } from "react"
 import { ErrorNote } from "@/components/ErrorNote"
@@ -33,7 +34,14 @@ import { fileNameClass, FileStatusLetter } from "@/features/diff/FileStatus"
 import { useProject } from "@/features/projects/atoms"
 import { describeCause } from "@/lib/errors"
 import { keys } from "@/lib/rpc"
-import { commitAtom, mergePullRequestAtom, pushAtom, setPullRequestDraftAtom } from "../atoms.ts"
+import { IconButton } from "@/components/IconButton"
+import {
+  commitAtom,
+  mergePullRequestAtom,
+  pushAtom,
+  setPullRequestDraftAtom,
+  writeCommitMessageAtom,
+} from "../atoms.ts"
 import { isBusy } from "../state.ts"
 import {
   commitPaths,
@@ -200,6 +208,8 @@ export function CommitBar({
 }) {
   const commit = useAtomSet(commitAtom, { mode: "promiseExit" })
   const push = useAtomSet(pushAtom, { mode: "promiseExit" })
+  const writeMessage = useAtomSet(writeCommitMessageAtom, { mode: "promiseExit" })
+  const [writing, setWriting] = useState(false)
   const [open, setOpen] = useState(false)
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set())
   const [message, setMessage] = useState("")
@@ -267,6 +277,24 @@ export function CommitBar({
     setOpen(false)
   }
 
+  const write = async () => {
+    if (writing || picked.length === 0) return
+    setWriting(true)
+    setError(undefined)
+    const exit = await writeMessage({
+      payload: {
+        sessionId: session.id,
+        ...(everything ? {} : { paths: commitPaths(picked) }),
+      },
+    })
+    setWriting(false)
+    if (Exit.isFailure(exit)) {
+      setError({ title: "The message was not written", message: describeCause(exit.cause) })
+      return
+    }
+    setMessage(exit.value)
+  }
+
   const options: ReadonlyArray<Method<CommitMethod>> = [
     {
       method: "commit",
@@ -304,6 +332,16 @@ export function CommitBar({
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
           {everything ? note : `${picked.length} of ${files.length} files`}
         </span>
+        <IconButton
+          variant="ghost"
+          size="icon-sm"
+          label="Write the message"
+          tooltip="Write the message from the changes picked, with Claude Code"
+          disabled={writing || picked.length === 0}
+          onClick={() => void write()}
+        >
+          {writing ? <Spinner className="size-3.5" /> : <WandSparkles />}
+        </IconButton>
         <Hinted hint={busy ? WAIT_FOR_AGENT : null}>
           <div className="flex">
             <Button

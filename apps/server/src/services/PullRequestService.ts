@@ -1,4 +1,6 @@
+import { parsePullRequestText, pullRequestPrompt } from "../agent/writing.ts"
 import {
+  WritingUnavailable,
   type CheckLog,
   type ForgeIssueDetail,
   type IssueList,
@@ -135,6 +137,13 @@ export class PullRequestService extends Context.Service<
     ) => Effect.Effect<
       ForgeIssueDetail,
       ProjectNotFound | GitError | GitHubError | GitLabError | PullRequestUnavailable
+    >
+    readonly writeDescription: (
+      sessionId: string,
+      base: string,
+    ) => Effect.Effect<
+      { readonly title: string; readonly body: string },
+      Base | GitRefNotFound | PullRequestUnavailable | WritingUnavailable
     >
     readonly checkLog: (
       sessionId: string,
@@ -921,7 +930,35 @@ export class PullRequestService extends Context.Service<
         return { name: check.name, url: check.url, lines, omitted } satisfies CheckLog
       })
 
+      const writeDescription = Effect.fn("PullRequestService.writeDescription")(function* (
+        sessionId: string,
+        base: string,
+      ) {
+        const comparison = yield* compare(sessionId, base)
+        if (comparison.commits.length === 0 && comparison.files.length === 0) {
+          return yield* new PullRequestUnavailable({
+            reason: `This branch has nothing that ${base} does not have yet.`,
+          })
+        }
+        const { remote } = yield* load(sessionId)
+        const text = yield* sessions.writeText(
+          sessionId,
+          pullRequestPrompt({
+            noun: remote === null ? "pull request" : forgeTerms(remote.forge).noun,
+            base,
+            commits: comparison.commits,
+            files: comparison.files,
+          }),
+        )
+        const written = parsePullRequestText(text)
+        if (written.title === "") {
+          return yield* new WritingUnavailable({ reason: "Claude Code wrote no title." })
+        }
+        return written
+      })
+
       return PullRequestService.of({
+        writeDescription,
         issues,
         issue,
         checkLog,

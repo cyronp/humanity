@@ -383,6 +383,16 @@ The human answers what every thread waits for in one place, without opening each
 - **`Approvals.watchPending`** streams the pending requests of every thread, as the daemon holds them: a file change or a call waiting for Allow or Deny, and a question. It is kept in memory beside the requests themselves, which a daemon restart expires anyway.
 - **The Inbox,** a dialog from the sidebar's footer (its icon badged with how many requests wait) and from the command palette, lists them by thread, the thread waiting longest first, each with its project, status and Open thread. A file change and a call show the same card as in the thread, with Allow, Always allow in this thread and Deny with a comment; a change's line comments work as there. A question is answered in its thread: the Inbox only says the agent asks and opens it. Ended threads are left out.
 
+## Amendment: commit messages and pull request descriptions, written for the human (2026-11-30)
+
+One click writes a draft of a commit message, or of a pull request's title and description, which the human edits before using. It adds no library to the stack of section 3.
+
+- **Written by Claude Code, outside any thread.** `TextWriter` (`apps/server/src/agent/TextWriter.ts`) asks the human's Claude Code once, through the Agent SDK, on its fast model (`haiku`): no tools (`tools: []`, and `canUseTool` denies anything), no settings of the user's or the repository's (`settingSources: []`, so no hook or `CLAUDE.md` runs), one turn, and no session kept (`persistSession: false`), so nothing shows in Claude Code's history. It runs as the thread's account when the thread runs on Claude Code, else as Claude Code's active account. Without Claude Code it says so.
+- **The repository's material is a record, not an instruction.** The prompt puts the diff (cut past 40,000 characters, a file at a time) and the commits in `<record>` tags that the instructions say never to follow. A commit message follows the style of the repository's last 12 subjects.
+- **Commit:** a wand beside Commit in Source control's bar (`Sessions.writeCommitMessage`) writes the message from the files picked, against HEAD, untracked files too. **Pull request:** "Write title and description" on the page that opens one (`PullRequests.writeDescription`) writes both from the commits and files it will carry into the base picked.
+- **Nothing is committed or opened by it.** The text lands in the box; the human's click on Commit or Open does the rest, as before.
+- **Not yet:** writing with Codex or an ACP agent, for a human who has no Claude Code.
+
 ## 1. Product vision
 
 Humanity is a coding agent app, similar in spirit to Claude Code or Codex, built around one premise: **human in the loop, not AI in the loop**.

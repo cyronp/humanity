@@ -38,6 +38,8 @@ export const SessionsHandlers = SessionsRpcs.toLayer(
         sessions.earlierMessages(sessionId, before),
       "Sessions.turnDiff": ({ sessionId, messageId }) => sessions.turnDiff(sessionId, messageId),
       "Sessions.unqueue": ({ sessionId, queuedId }) => sessions.unqueue(sessionId, queuedId),
+      "Sessions.writeCommitMessage": ({ sessionId, paths }) =>
+        sessions.writeCommitMessage(sessionId, paths),
       "Sessions.sendQueuedNow": ({ sessionId, queuedId }) =>
         sessions.sendQueuedNow(sessionId, queuedId),
       "Sessions.rewindPreview": ({ sessionId, messageId }) =>

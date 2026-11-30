@@ -102,6 +102,8 @@ export const comparisonAtom = Atom.family((key: string) => {
 })
 
 export const commitAtom = HumanityClient.mutation("Sessions.commit")
+export const writeCommitMessageAtom = HumanityClient.mutation("Sessions.writeCommitMessage")
+export const writeDescriptionAtom = HumanityClient.mutation("PullRequests.writeDescription")
 
 export const publicationAtom = Atom.family((sessionId: SessionId) =>
   HumanityClient.query(

@@ -46,6 +46,7 @@ import {
   REWIND_PREVIEW_LIMIT,
   type RewindPreview,
   QueueUnavailable,
+  type WritingUnavailable,
   RewindUnavailable,
   TurnChangesUnavailable,
   type ReasoningEffort,
@@ -115,6 +116,8 @@ import {
 import { FORK_SEARCH_LIMIT, forkPoint } from "../agent/forkPoint.ts"
 import { CheckpointStore, diffTotals, parseNulList } from "../checkpoints/CheckpointStore.ts"
 import { CheckpointRepo } from "../db/CheckpointRepo.ts"
+import { TextWriter } from "../agent/TextWriter.ts"
+import { cleanCommitMessage, commitMessagePrompt } from "../agent/writing.ts"
 import { QueueRepo, type QueuedRecord, queuedView } from "../db/QueueRepo.ts"
 import { UsageRepo } from "../db/UsageRepo.ts"
 import { HumanityMcp, OpenThreadFailed, type OpenThreadRequest } from "../mcp/HumanityMcp.ts"
@@ -311,6 +314,14 @@ export class SessionService extends Context.Service<
       string,
       SessionNotFound | SessionBusy | NothingToCommit | BranchNotCheckedOut | GitError
     >
+    readonly writeCommitMessage: (
+      sessionId: string,
+      paths?: ReadonlyArray<string>,
+    ) => Effect.Effect<string, SessionNotFound | NothingToCommit | WritingUnavailable | GitError>
+    readonly writeText: (
+      sessionId: string,
+      prompt: string,
+    ) => Effect.Effect<string, SessionNotFound | WritingUnavailable>
     readonly tell: (
       sessionId: string,
       message: { readonly notice: string; readonly agent?: string | undefined },
@@ -406,6 +417,7 @@ export class SessionService extends Context.Service<
       const checkpoints = yield* CheckpointStore
       const checkpointRepo = yield* CheckpointRepo
       const queue = yield* QueueRepo
+      const writer = yield* TextWriter
       const usageRepo = yield* UsageRepo
       const serviceScope = yield* Effect.scope
       const usage = yield* makeSessionUsage
@@ -2030,6 +2042,53 @@ export class SessionService extends Context.Service<
         return hash
       })
 
+      const writerConfigDir = (session: Session) =>
+        session.provider === "claude-code"
+          ? accountDir(session)
+          : Effect.flatMap(accounts["claude-code"].activeId, (activeId) =>
+              accounts["claude-code"].configDirFor(activeId === DEFAULT_ACCOUNT ? null : activeId),
+            )
+
+      const writeText = Effect.fn("SessionService.writeText")(function* (
+        sessionId: string,
+        prompt: string,
+      ) {
+        const session = yield* get(sessionId)
+        return yield* writer.write({
+          prompt,
+          cwd: session.worktreePath,
+          configDir: yield* writerConfigDir(session),
+        })
+      })
+
+      const writeCommitMessage = Effect.fn("SessionService.writeCommitMessage")(function* (
+        sessionId: string,
+        paths?: ReadonlyArray<string>,
+      ) {
+        const session = yield* get(sessionId)
+        const changed = yield* git.diff(session.worktreePath)
+        const picked =
+          paths === undefined
+            ? changed.files
+            : changed.files.filter(
+                (file) =>
+                  paths.includes(file.filePath) ||
+                  (file.previousPath !== undefined && paths.includes(file.previousPath)),
+              )
+        if (picked.length === 0) return yield* new NothingToCommit({ sessionId })
+        const recentSubjects = yield* git
+          .exec(session.worktreePath, ["log", "-12", "--format=%s"])
+          .pipe(
+            Effect.map((out) => out.split("\n").filter((line) => line.trim() !== "")),
+            Effect.orElseSucceed((): ReadonlyArray<string> => []),
+          )
+        const text = yield* writeText(
+          sessionId,
+          commitMessagePrompt({ files: picked, recentSubjects }),
+        )
+        return cleanCommitMessage(text)
+      })
+
       const tell = Effect.fn("SessionService.tell")(function* (
         sessionId: string,
         message: { readonly notice: string; readonly agent?: string | undefined },
@@ -2697,6 +2756,8 @@ export class SessionService extends Context.Service<
         searchFiles,
         commits,
         commit,
+        writeCommitMessage,
+        writeText,
         tell,
         noteHumanEdit,
         noteHumanChange,

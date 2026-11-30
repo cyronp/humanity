@@ -6,6 +6,7 @@ import { HttpBody, HttpClient, HttpRouter, HttpServer } from "effect/http"
 import { RpcClient, RpcSerialization } from "effect/rpc"
 import { Socket } from "effect/socket"
 import { AgentRunnerFake, type FakeScript } from "../src/agent/AgentRunnerFake.ts"
+import { TextWriter } from "../src/agent/TextWriter.ts"
 import { AuthToken } from "../src/AuthToken.ts"
 import { ClaudeCode } from "../src/claude/ClaudeCode.ts"
 import { ClaudeHistory } from "../src/claude/ClaudeHistory.ts"
@@ -34,6 +35,7 @@ const daemon = (home: string, script: FakeScript = () => []) =>
     Layer.provide(ClaudeHistory.layerTest()),
     Layer.provideMerge(AuthToken.layer),
     Layer.provide(AgentRunnerFake(script)),
+    Layer.provide(TextWriter.layerTest(() => "")),
     Layer.provide(makeFakePtyHost().layer),
     Layer.provideMerge(HumanityMcp.layer),
     Layer.provideMerge(NodeHttpServer.layerTest),
