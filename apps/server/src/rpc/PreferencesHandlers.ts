@@ -42,6 +42,8 @@ export const PreferencesHandlers = PreferencesRpcs.toLayer(
       "Preferences.setBrowser": ({ browser }) => preferences.setBrowser(browser),
       "Preferences.getTools": () => preferences.tools,
       "Preferences.setTools": ({ tools }) => preferences.setTools(tools),
+      "Preferences.getWriting": () => preferences.writing,
+      "Preferences.setWriting": ({ writing }) => preferences.setWriting(writing),
       "Preferences.getCliPaths": () => preferences.cliPaths,
       "Preferences.setCliPaths": ({ paths }) =>
         Effect.flatMap(checkCliPaths(paths), preferences.setCliPaths),

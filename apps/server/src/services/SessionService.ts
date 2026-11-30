@@ -46,7 +46,8 @@ import {
   REWIND_PREVIEW_LIMIT,
   type RewindPreview,
   QueueUnavailable,
-  type WritingUnavailable,
+  WritingUnavailable,
+  writerModel,
   FreshSessionUnavailable,
   RewindUnavailable,
   TurnChangesUnavailable,
@@ -2126,10 +2127,19 @@ export class SessionService extends Context.Service<
         prompt: string,
       ) {
         const session = yield* get(sessionId)
+        const settings = yield* preferences.writing
+        if (!settings.enabled) {
+          return yield* new WritingUnavailable({
+            reason:
+              "Writing commit messages and pull request descriptions is off. Turn it on in Settings, under Commits.",
+          })
+        }
         return yield* writer.write({
           prompt,
           cwd: session.worktreePath,
           configDir: yield* writerConfigDir(session),
+          model: writerModel(settings),
+          effort: settings.effort ?? undefined,
         })
       })
 

@@ -47,6 +47,26 @@ export const DEFAULT_TOOLS_PREFERENCES: ToolsPreferences = {
   skills: true,
 }
 
+export const WRITER_DEFAULT_MODEL = "haiku"
+
+export const WritingPreferences = Schema.Struct({
+  enabled: Schema.Boolean,
+  model: Schema.NullOr(Schema.String),
+  effort: Schema.NullOr(ReasoningEffort),
+})
+export type WritingPreferences = typeof WritingPreferences.Type
+
+export const DEFAULT_WRITING_PREFERENCES: WritingPreferences = {
+  enabled: true,
+  model: null,
+  effort: null,
+}
+
+export const writerModel = (preferences: WritingPreferences): string | undefined => {
+  if (preferences.model === null) return WRITER_DEFAULT_MODEL
+  return preferences.model === "default" ? undefined : preferences.model
+}
+
 export const BrowserLinkTarget = Schema.Literals(["browser", "system"])
 export type BrowserLinkTarget = typeof BrowserLinkTarget.Type
 

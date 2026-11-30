@@ -10,6 +10,8 @@ import {
   DEFAULT_HISTORY_PREFERENCES,
   DEFAULT_TERMINAL_PREFERENCES,
   DEFAULT_TOOLS_PREFERENCES,
+  DEFAULT_WRITING_PREFERENCES,
+  WritingPreferences,
   DEFAULT_UPDATE_PREFERENCES,
   HistoryPreferences,
   NO_PINS,
@@ -52,6 +54,8 @@ export class PreferencesService extends Context.Service<
     readonly setTerminal: (preferences: TerminalPreferences) => Effect.Effect<TerminalPreferences>
     readonly tools: Effect.Effect<ToolsPreferences>
     readonly setTools: (preferences: ToolsPreferences) => Effect.Effect<ToolsPreferences>
+    readonly writing: Effect.Effect<WritingPreferences>
+    readonly setWriting: (preferences: WritingPreferences) => Effect.Effect<WritingPreferences>
     readonly editor: Effect.Effect<EditorPreferences>
     readonly setEditor: (preferences: EditorPreferences) => Effect.Effect<EditorPreferences>
     readonly browser: Effect.Effect<BrowserPreferences>
@@ -124,6 +128,12 @@ export class PreferencesService extends Context.Service<
         DEFAULT_TOOLS_PREFERENCES,
         "tools preferences",
       )
+      const writing = stored(
+        "writing",
+        WritingPreferences,
+        DEFAULT_WRITING_PREFERENCES,
+        "writing preferences",
+      )
       const editor = stored(
         "editor",
         EditorPreferences,
@@ -156,6 +166,8 @@ export class PreferencesService extends Context.Service<
         setTerminal: terminal.set,
         tools: tools.get,
         setTools: tools.set,
+        writing: writing.get,
+        setWriting: writing.set,
         editor: editor.get,
         setEditor: editor.set,
         browser: browser.get,

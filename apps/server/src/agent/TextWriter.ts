@@ -1,15 +1,15 @@
 import { query } from "@anthropic-ai/claude-agent-sdk"
-import { WritingUnavailable } from "@humanity/contracts"
+import { type ReasoningEffort, WritingUnavailable } from "@humanity/contracts"
 import { Context, Effect, Layer } from "effect"
 import { ClaudeCode, claudeExecutable, notInstalled } from "../claude/ClaudeCode.ts"
 import { WRITER_INSTRUCTIONS } from "./writing.ts"
-
-export const WRITER_MODEL = "haiku"
 
 export interface WriteRequest {
   readonly prompt: string
   readonly cwd: string
   readonly configDir: string | undefined
+  readonly model: string | undefined
+  readonly effort: ReasoningEffort | undefined
 }
 
 const reason = (cause: unknown) =>
@@ -29,7 +29,8 @@ const askClaude = async (
       abortController: controller,
       cwd: request.cwd,
       pathToClaudeCodeExecutable: executable,
-      model: WRITER_MODEL,
+      ...(request.model === undefined ? {} : { model: request.model }),
+      ...(request.effort === undefined ? {} : { effort: request.effort }),
       tools: [],
       allowedTools: [],
       permissionMode: "default",

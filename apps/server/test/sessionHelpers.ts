@@ -26,10 +26,14 @@ export type PlanUsageProbe = (
   configDir?: string,
 ) => Effect.Effect<PlanUsage | undefined, ClaudeProbeFailed>
 
-export const fakeWriting = (request: WriteRequest) =>
-  request.prompt.startsWith("Write the commit message")
+export const writeRequests: Array<WriteRequest> = []
+
+export const fakeWriting = (request: WriteRequest) => {
+  writeRequests.push(request)
+  return request.prompt.startsWith("Write the commit message")
     ? "```\nfix: keep the fake message\n```"
     : "# Fake title\n\nFake body."
+}
 
 export const services = (
   home: string,

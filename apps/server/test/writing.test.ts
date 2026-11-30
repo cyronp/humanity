@@ -10,9 +10,10 @@ import {
   parsePullRequestText,
   pullRequestPrompt,
 } from "../src/agent/writing.ts"
+import { PreferencesService } from "../src/services/PreferencesService.ts"
 import { SessionService } from "../src/services/SessionService.ts"
 import { git } from "./helpers.ts"
-import { addProject, services, setup, waitForStatus } from "./sessionHelpers.ts"
+import { addProject, services, setup, waitForStatus, writeRequests } from "./sessionHelpers.ts"
 
 const file = (filePath: string, lines: ReadonlyArray<string>): FileDiff => ({
   filePath,
@@ -91,6 +92,21 @@ describe("writing a commit message", () => {
         const other = yield* Effect.flip(sessions.writeCommitMessage(session.id, ["c.txt"]))
         assert.strictEqual(other._tag, "NothingToCommit")
         assert.include(git(repo, "status", "--porcelain"), "a.txt")
+        assert.deepInclude(writeRequests.at(-1), { model: "haiku", effort: undefined })
+
+        const preferences = yield* PreferencesService
+        yield* preferences.setWriting({ enabled: true, model: "sonnet", effort: "high" })
+        yield* sessions.writeCommitMessage(session.id)
+        assert.deepInclude(writeRequests.at(-1), { model: "sonnet", effort: "high" })
+        yield* preferences.setWriting({ enabled: true, model: "default", effort: null })
+        yield* sessions.writeCommitMessage(session.id)
+        assert.deepInclude(writeRequests.at(-1), { model: undefined, effort: undefined })
+
+        const asked = writeRequests.length
+        yield* preferences.setWriting({ enabled: false, model: null, effort: null })
+        const off = yield* Effect.flip(sessions.writeCommitMessage(session.id))
+        assert.strictEqual(off._tag, "WritingUnavailable")
+        assert.lengthOf(writeRequests, asked)
       }).pipe(Effect.provide(services(home, () => [{ text: "hi" }])))
     }),
   )

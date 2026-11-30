@@ -14,6 +14,7 @@ export const SETTINGS_SECTIONS = [
   "skills",
   "projects",
   "repositories",
+  "commits",
   "updates",
   "about",
 ] as const
@@ -25,7 +26,7 @@ export const SECTION_GROUPS: ReadonlyArray<{
 }> = [
   { label: "App", sections: ["general", "chat", "editor", "terminal", "browser"] },
   { label: "Agent", sections: ["providers", "tools", "mcp", "skills"] },
-  { label: "Workspace", sections: ["projects", "repositories"] },
+  { label: "Workspace", sections: ["projects", "repositories", "commits"] },
   { label: "Humanity", sections: ["updates", "about"] },
 ]
 
@@ -167,6 +168,21 @@ export const SECTION_INFO: Record<
       "self-hosted",
       "fetch",
       "sync",
+    ],
+  },
+  commits: {
+    label: "Commits",
+    keywords: [
+      "commit message",
+      "pull request",
+      "description",
+      "ai",
+      "sparkles",
+      "generate",
+      "write",
+      "model",
+      "effort",
+      "reasoning",
     ],
   },
   projects: {

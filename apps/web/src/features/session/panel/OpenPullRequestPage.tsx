@@ -7,6 +7,7 @@ import {
   type Session,
   forgeTerms,
 } from "@humanity/contracts"
+import { cn } from "cn"
 import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { ChevronLeft, GitPullRequest } from "lucide-react"
@@ -37,6 +38,7 @@ import {
   comparisonAtom,
   comparisonKey,
   createPullRequestAtom,
+  useWritingEnabled,
   writeDescriptionAtom,
 } from "../atoms.ts"
 import { isBusy } from "../state.ts"
@@ -69,6 +71,7 @@ export function OpenPullRequestPage({
   const [title, setTitle] = useState<string | null>(null)
   const [body, setBody] = useState("")
   const writeDescription = useAction(writeDescriptionAtom)
+  const writes = useWritingEnabled()
   const write = async () => {
     const exit = await writeDescription.run({ payload: { sessionId: session.id, base } })
     if (Exit.isFailure(exit)) return
@@ -154,17 +157,19 @@ export function OpenPullRequestPage({
                 onChange={(event) => setTitle(event.target.value)}
                 placeholder="Title"
                 aria-label="Title"
-                className="h-9 pr-10 text-[0.9375rem] font-medium"
+                className={cn("h-9 text-[0.9375rem] font-medium", writes && "pr-10")}
                 autoFocus
               />
-              <WriteButton
-                label="Write the title and description"
-                tooltip="Write the title and description from the commits and changes, with Claude Code"
-                writing={writeDescription.pending}
-                disabled={false}
-                onClick={() => void write()}
-                className="absolute top-1/2 right-1.5 -translate-y-1/2"
-              />
+              {writes && (
+                <WriteButton
+                  label="Write the title and description"
+                  tooltip="Write the title and description from the commits and changes, with Claude Code"
+                  writing={writeDescription.pending}
+                  disabled={false}
+                  onClick={() => void write()}
+                  className="absolute top-1/2 right-1.5 -translate-y-1/2"
+                />
+              )}
             </div>
             {writeDescription.error !== undefined && (
               <p className="text-xs text-destructive">{writeDescription.error}</p>

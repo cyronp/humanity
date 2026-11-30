@@ -5,6 +5,7 @@ import {
   HistoryPreferences,
   PinnedDefaults,
   ToolsPreferences,
+  WritingPreferences,
 } from "../domain/Preferences.ts"
 import { EditorPreferences } from "../domain/Files.ts"
 import { TerminalPreferences } from "../domain/Terminal.ts"
@@ -52,6 +53,13 @@ export const PreferencesRpcs = RpcGroup.make(
   Rpc.make("Preferences.setTools", {
     payload: { tools: ToolsPreferences },
     success: ToolsPreferences,
+  }),
+  Rpc.make("Preferences.getWriting", {
+    success: WritingPreferences,
+  }),
+  Rpc.make("Preferences.setWriting", {
+    payload: { writing: WritingPreferences },
+    success: WritingPreferences,
   }),
   Rpc.make("Preferences.getCliPaths", {
     success: CliPathPreferences,

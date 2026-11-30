@@ -1,6 +1,7 @@
 import { SessionId } from "@humanity/contracts"
 import { Effect, Schedule, Stream } from "effect"
-import { Atom } from "effect/reactivity"
+import { useAtomValue } from "@effect/atom-react"
+import { AsyncResult, Atom } from "effect/reactivity"
 import { HumanityClient, keys } from "@/lib/rpc"
 import { pageVisible, whileVisible } from "@/lib/visibility"
 import { reduceSessionEvents, type SessionView } from "./state.ts"
@@ -104,6 +105,14 @@ export const comparisonAtom = Atom.family((key: string) => {
 
 export const commitAtom = HumanityClient.mutation("Sessions.commit")
 export const writeCommitMessageAtom = HumanityClient.mutation("Sessions.writeCommitMessage")
+export const writingPreferencesAtom = HumanityClient.query("Preferences.getWriting", undefined, {
+  reactivityKeys: [keys.preferences],
+})
+export const setWritingPreferencesAtom = HumanityClient.mutation("Preferences.setWriting")
+export const useWritingEnabled = (): boolean => {
+  const result = useAtomValue(writingPreferencesAtom)
+  return AsyncResult.isSuccess(result) && result.value.enabled
+}
 export const writeDescriptionAtom = HumanityClient.mutation("PullRequests.writeDescription")
 
 export const publicationAtom = Atom.family((sessionId: SessionId) =>

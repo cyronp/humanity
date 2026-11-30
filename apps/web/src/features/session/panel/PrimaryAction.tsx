@@ -40,6 +40,7 @@ import {
   mergePullRequestAtom,
   pushAtom,
   setPullRequestDraftAtom,
+  useWritingEnabled,
   writeCommitMessageAtom,
 } from "../atoms.ts"
 import { isBusy } from "../state.ts"
@@ -240,6 +241,7 @@ export function CommitBar({
   const push = useAtomSet(pushAtom, { mode: "promiseExit" })
   const writeMessage = useAtomSet(writeCommitMessageAtom, { mode: "promiseExit" })
   const [writing, setWriting] = useState(false)
+  const writes = useWritingEnabled()
   const [open, setOpen] = useState(false)
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set())
   const [message, setMessage] = useState("")
@@ -357,16 +359,18 @@ export function CommitBar({
           placeholder="Commit message"
           aria-label="Commit message"
           rows={1}
-          className="max-h-32 min-h-8 resize-none py-1.5 pr-9"
+          className={cn("max-h-32 min-h-8 resize-none py-1.5", writes && "pr-9")}
         />
-        <WriteButton
-          label="Write the commit message"
-          tooltip="Write the message from the changes picked, with Claude Code"
-          writing={writing}
-          disabled={picked.length === 0}
-          onClick={() => void write()}
-          className="absolute top-1 right-1"
-        />
+        {writes && (
+          <WriteButton
+            label="Write the commit message"
+            tooltip="Write the message from the changes picked, with Claude Code"
+            writing={writing}
+            disabled={picked.length === 0}
+            onClick={() => void write()}
+            className="absolute top-1 right-1"
+          />
+        )}
       </div>
       <div className="flex items-center gap-2">
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
