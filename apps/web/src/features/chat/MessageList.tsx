@@ -8,7 +8,7 @@ import {
   type ToolCall,
   type TurnChanges,
 } from "@humanity/contracts"
-import { ArrowRight, Eye, History, TriangleAlert, Undo2 } from "lucide-react"
+import { ArrowRight, Eye, History, RotateCcw, TriangleAlert, Undo2 } from "lucide-react"
 import { cn } from "cn"
 import { type CSSProperties, memo, type ReactNode, useEffect, useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
@@ -367,10 +367,20 @@ function ProviderSwitchLine({
 ${providerSwitchDetail(content)}`}
         aria-label={summary}
       >
-        <ProviderIcon provider={content.from} className={icon} /> {names.from}{" "}
-        <ArrowRight className="inline-block size-3 align-[-0.15em]" aria-hidden />{" "}
-        <ProviderIcon provider={content.to} className={icon} />{" "}
-        <span className="font-medium text-foreground">{names.to}</span>
+        {content.fresh === true ? (
+          <>
+            <RotateCcw className="inline-block size-3 align-[-0.15em]" aria-hidden /> Fresh session
+            of <ProviderIcon provider={content.to} className={icon} />{" "}
+            <span className="font-medium text-foreground">{names.to}</span>
+          </>
+        ) : (
+          <>
+            <ProviderIcon provider={content.from} className={icon} /> {names.from}{" "}
+            <ArrowRight className="inline-block size-3 align-[-0.15em]" aria-hidden />{" "}
+            <ProviderIcon provider={content.to} className={icon} />{" "}
+            <span className="font-medium text-foreground">{names.to}</span>
+          </>
+        )}
         {status !== "" && ` · ${status}`}
         {tokens !== undefined && (
           <>

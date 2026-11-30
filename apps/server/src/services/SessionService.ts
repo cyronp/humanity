@@ -47,6 +47,7 @@ import {
   type RewindPreview,
   QueueUnavailable,
   type WritingUnavailable,
+  FreshSessionUnavailable,
   RewindUnavailable,
   TurnChangesUnavailable,
   type ReasoningEffort,
@@ -250,6 +251,9 @@ export class SessionService extends Context.Service<
       model: string | null,
       accountId?: string | undefined,
     ) => Effect.Effect<Session, SessionNotFound | SessionEnded | ProviderSwitchUnavailable>
+    readonly startFresh: (
+      sessionId: string,
+    ) => Effect.Effect<Session, SessionNotFound | SessionEnded | FreshSessionUnavailable>
     readonly runChecks: (
       sessionId: string,
     ) => Effect.Effect<ChecksResult, SessionNotFound | SessionEnded | ChecksUnavailable>
@@ -1877,6 +1881,74 @@ export class SessionService extends Context.Service<
         return updated
       })
 
+      const startFresh = Effect.fn("SessionService.startFresh")(function* (sessionId: string) {
+        const session = yield* get(sessionId)
+        if (!acceptsMessages(session) || session.status === "ended") {
+          return yield* new SessionEnded({ sessionId })
+        }
+        const refused = (reason: string) => new FreshSessionUnavailable({ reason })
+        if (isBusy(session)) {
+          return yield* refused(
+            "The agent is still working. Wait until it is idle, or stop it, before starting a fresh session.",
+          )
+        }
+        if (session.sdkSessionId === null) {
+          return yield* refused(
+            "The agent has no session yet: the next message starts a fresh one.",
+          )
+        }
+        yield* stopRun(sessionId)
+        const messages = yield* repo.listMessages(sessionId)
+        const toolCalls = yield* repo.listToolCalls(sessionId)
+        const entries = historyEntries(messages, toolCalls, session.provider)
+        const plan = latestPlan(toolCalls)
+        const handoff = buildHandoff({
+          entries,
+          since: 1,
+          from: session.provider,
+          to: session.provider,
+          resumed: false,
+          plan,
+          reason: "fresh",
+        })
+        const source: HandoffSource = {
+          since: 1,
+          from: session.provider,
+          to: session.provider,
+          resumed: false,
+          ...(plan === undefined ? {} : { plan }),
+          entryCount: entries.length,
+          excluded: [],
+          reason: "fresh",
+        }
+        yield* repo.setPendingHandoff(sessionId, handoff?.text ?? null, source)
+        yield* repo.setPendingFork(sessionId, null)
+        yield* repo.update(sessionId, {
+          sdkSessionId: null,
+          ...(session.origin === "claude-code" ? { detachImport: true as const } : {}),
+          updatedAt: yield* now,
+        })
+        yield* repo.setUsage(sessionId, NO_USAGE)
+        yield* events.publish(sessionId, { _tag: "UsageUpdated", usage: NO_USAGE })
+        resumeFallback.delete(sessionId)
+        yield* addMessage(sessionId, {
+          _tag: "provider_switch",
+          from: session.provider,
+          to: session.provider,
+          fromModel: session.model,
+          model: session.model,
+          resumed: false,
+          included: handoff?.included ?? 0,
+          omitted: handoff?.omitted ?? 0,
+          tokens: handoff?.tokens ?? 0,
+          fresh: true,
+        })
+        const updated = yield* get(sessionId)
+        yield* events.publish(sessionId, { _tag: "SessionUpdated", session: updated })
+        yield* events.publishListChanged
+        return updated
+      })
+
       const handoffPreview = Effect.fn("SessionService.handoffPreview")(function* (
         sessionId: string,
       ) {
@@ -2740,6 +2812,7 @@ export class SessionService extends Context.Service<
         setModel,
         setEffort,
         switchProvider,
+        startFresh,
         handoffPreview,
         trimHandoff,
         runChecks,

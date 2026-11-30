@@ -393,6 +393,14 @@ One click writes a draft of a commit message, or of a pull request's title and d
 - **Nothing is committed or opened by it.** The text lands in the box; the human's click on Commit or Open does the rest, as before.
 - **Not yet:** writing with Codex or an ACP agent, for a human who has no Claude Code.
 
+## Amendment: a fresh session when the context fills (2026-11-30)
+
+The human frees the agent's context without leaving the thread. It adds no library to the stack of section 3, and reuses the handoff of "Moving a thread to another provider".
+
+- **Start a fresh session** (`Sessions.startFresh`), between turns: the thread forgets its agent's session (`sdkSessionId`), keeps its provider, account, model, mode and "Always allow", and stores a `<humanity-handoff>` of the whole conversation, built as for a switch, with an intro that says the human started a fresh session to free up context. It goes with the human's next message, like any handoff, and `thread_history` is offered from then on. The usage shown resets.
+- **Where.** The context meter over the chat box (shown once 30% or less is left) opens a popover with the tokens used and the button; the command palette offers it in a thread whose agent has a session and is idle.
+- **The divider** is a `provider_switch` marked `fresh`: "Fresh session of <model>", with the handoff's size and Preview as for a switch. A thread with no session yet, or one working, refuses it and says why.
+
 ## 1. Product vision
 
 Humanity is a coding agent app, similar in spirit to Claude Code or Codex, built around one premise: **human in the loop, not AI in the loop**.

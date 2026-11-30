@@ -38,7 +38,7 @@ import {
 import { HINT_CLASS, UsageMeters } from "./UsageMeters.tsx"
 import { ForkDialog, type ForkTarget } from "./ForkDialog.tsx"
 import { RewindDialog } from "./RewindDialog.tsx"
-import { interruptAtom, undoRewindAtom } from "./atoms.ts"
+import { interruptAtom, startFreshAtom, undoRewindAtom } from "./atoms.ts"
 import { useSetupWorktree } from "./panel/useSetupWorktree.ts"
 import { openCompare } from "@/features/compare/compare"
 import { type PaletteCommand, usePaletteCommands } from "@/features/palette/registry"
@@ -111,6 +111,7 @@ export function Workspace({
   })
   const canSetupWorktree = setupWorktree.available
   const interrupt = useAtomSet(interruptAtom, { mode: "promiseExit" })
+  const startFresh = useAtomSet(startFreshAtom, { mode: "promiseExit" })
   const paletteCommands = useMemo((): ReadonlyArray<PaletteCommand> => {
     const compare: ReadonlyArray<PaletteCommand> =
       session.groupId == null
@@ -146,6 +147,18 @@ export function Workspace({
             },
           ]
         : []),
+      ...(!working && session.sdkSessionId !== null
+        ? [
+            {
+              id: "thread.fresh",
+              title: "Start a fresh session",
+              group: "This thread",
+              detail: "Free up the agent's context",
+              keywords: ["context", "compact", "clear", "reset", "tokens"],
+              run: () => void startFresh({ payload: { sessionId: session.id } }),
+            },
+          ]
+        : []),
       ...(working
         ? [
             {
@@ -158,7 +171,7 @@ export function Workspace({
           ]
         : []),
     ]
-  }, [canSetupWorktree, interrupt, session])
+  }, [canSetupWorktree, interrupt, session, startFresh])
   usePaletteCommands("thread", paletteCommands)
   useThreadPalette(session, composer)
   const [dock, setDock] = useState<HTMLDivElement | null>(null)
@@ -324,6 +337,7 @@ export function Workspace({
                 provider={session.provider}
                 accountId={session.accountId ?? DEFAULT_ACCOUNT}
                 usage={view.usage}
+                busy={isBusy(session.status)}
                 hint={
                   keyHint && (asked === undefined || questions === undefined) ? (
                     <KeyHint typing={typing} className={HINT_CLASS} />

@@ -471,6 +471,15 @@ export class FileAccessFailed extends Schema.TaggedError<FileAccessFailed>()("Fi
   }
 }
 
+export class FreshSessionUnavailable extends Schema.TaggedError<FreshSessionUnavailable>()(
+  "FreshSessionUnavailable",
+  { reason: Schema.String },
+) {
+  override get message() {
+    return this.reason
+  }
+}
+
 export class WritingUnavailable extends Schema.TaggedError<WritingUnavailable>()(
   "WritingUnavailable",
   { reason: Schema.String },

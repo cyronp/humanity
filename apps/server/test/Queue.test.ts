@@ -202,3 +202,50 @@ describe("pending approvals across threads", () => {
     }),
   )
 })
+
+describe("a fresh session", () => {
+  it.live("drops the agent's session and carries the conversation in a handoff", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const log = yield* FakeAgentLog
+        const project = yield* addProject(repo)
+        const session = yield* sessions.create({ projectId: project.id, prompt: "first" })
+        yield* waitForStatus(session.id, "idle")
+
+        const fresh = yield* sessions.startFresh(session.id)
+        assert.isNull(fresh.sdkSessionId)
+        const divider = (yield* contents(session.id)).messages.at(-1)?.content
+        assert.deepInclude(divider, { _tag: "provider_switch", fresh: true, resumed: false })
+
+        const again = yield* Effect.flip(sessions.startFresh(session.id))
+        assert.strictEqual(again._tag, "FreshSessionUnavailable")
+
+        yield* sessions.sendMessage(session.id, "second")
+        yield* waitForStatus(session.id, "idle")
+        const runs = yield* Ref.get(log.runs)
+        assert.lengthOf(runs, 2)
+        assert.isUndefined(runs[1]?.resume)
+        const prompt = (yield* Ref.get(log.prompts)).at(-1) ?? ""
+        assert.include(prompt, "started a fresh session in this thread")
+        assert.include(prompt, "first")
+        assert.isTrue(prompt.endsWith("second"))
+      }).pipe(Effect.provide(services(home, script)))
+    }),
+  )
+
+  it.live("waits for the agent to stop working", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const project = yield* addProject(repo)
+        const session = yield* sessions.create({ projectId: project.id, prompt: "slow" })
+        yield* turnStarted(session.id)
+        const refused = yield* Effect.flip(sessions.startFresh(session.id))
+        assert.strictEqual(refused._tag, "FreshSessionUnavailable")
+      }).pipe(Effect.provide(services(home, script)))
+    }),
+  )
+})

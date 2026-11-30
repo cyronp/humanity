@@ -40,6 +40,7 @@ import {
   ProjectNotFound,
   QueueUnavailable,
   WritingUnavailable,
+  FreshSessionUnavailable,
   ProviderSwitchUnavailable,
   RewindUnavailable,
   SessionBusy,
@@ -118,6 +119,11 @@ export const SessionsRpcs = RpcGroup.make(
     },
     success: Session,
     error: Schema.Union([SessionNotFound, SessionEnded, ProviderSwitchUnavailable]),
+  }),
+  Rpc.make("Sessions.startFresh", {
+    payload: { sessionId: SessionId },
+    success: Session,
+    error: Schema.Union([SessionNotFound, SessionEnded, FreshSessionUnavailable]),
   }),
   Rpc.make("Sessions.setEffort", {
     payload: { sessionId: SessionId, effort: Schema.NullOr(ReasoningEffort) },

@@ -171,6 +171,7 @@ export const MessageContent = Schema.Union([
     omitted: Schema.Number,
     cut: Schema.optional(Schema.Number),
     tokens: Schema.optional(Schema.Number),
+    fresh: Schema.optional(Schema.Boolean),
   }),
   Schema.TaggedStruct("rewind", {
     conversation: Schema.Boolean,
