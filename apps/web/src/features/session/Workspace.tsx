@@ -19,6 +19,7 @@ import { KeyHint, useKeyHintShown } from "@/features/chat/ChatBox"
 import { Composer, type ComposerHandle } from "@/features/chat/Composer"
 import { MessageList } from "@/features/chat/MessageList"
 import { TurnChangesDialog } from "@/features/chat/TurnChangesDialog"
+import { QueuedMessages } from "@/features/chat/QueuedMessages"
 import { ChatThreadProvider } from "@/features/chat/RichLinks"
 import { WorkspaceFrame } from "@/features/layout/WorkspaceFrame"
 import { QuestionPanel } from "@/features/questions/QuestionPanel"
@@ -328,6 +329,16 @@ export function Workspace({
                     <KeyHint typing={typing} className={HINT_CLASS} />
                   ) : undefined
                 }
+              />
+              <QueuedMessages
+                sessionId={session.id}
+                provider={session.provider}
+                busy={isBusy(session.status)}
+                queued={view.queued}
+                onEdit={(text, files) => {
+                  composer.current?.replace(text)
+                  if (files.length > 0) composer.current?.attach(files)
+                }}
               />
               {asked !== undefined && questions !== undefined ? (
                 <QuestionPanel key={asked.id} confirmation={asked} questions={questions} />

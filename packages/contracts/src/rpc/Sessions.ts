@@ -38,6 +38,7 @@ import {
   NothingToCommit,
   PlanUsageUnavailable,
   ProjectNotFound,
+  QueueUnavailable,
   ProviderSwitchUnavailable,
   RewindUnavailable,
   SessionBusy,
@@ -130,6 +131,18 @@ export const SessionsRpcs = RpcGroup.make(
       mentions: Schema.optional(FileMentions),
     },
     error: Schema.Union([SessionNotFound, SessionEnded, AttachmentRejected]),
+  }),
+  Rpc.make("Sessions.unqueue", {
+    payload: { sessionId: SessionId, queuedId: Schema.String },
+    success: Schema.Struct({
+      text: Schema.String,
+      attachments: Schema.Array(AttachmentUpload),
+    }),
+    error: Schema.Union([SessionNotFound, QueueUnavailable]),
+  }),
+  Rpc.make("Sessions.sendQueuedNow", {
+    payload: { sessionId: SessionId, queuedId: Schema.String },
+    error: Schema.Union([SessionNotFound, SessionEnded, QueueUnavailable, AttachmentRejected]),
   }),
   Rpc.make("Sessions.attachment", {
     payload: { sessionId: SessionId, attachmentId: Schema.String },

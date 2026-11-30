@@ -71,6 +71,7 @@ const snapshot = (overrides: Partial<Extract<SessionEvent, { _tag: "Snapshot" }>
     approvals: [],
     usage: { context: null, plan: null },
     turnChanges: [],
+    queued: [],
     ...overrides,
   }) satisfies SessionEvent
 
@@ -81,6 +82,19 @@ describe("reduceSessionEvent", () => {
   it("ignores everything until the snapshot arrives", () => {
     expect(fold([{ _tag: "TextDelta", text: "hi" }])).toBeUndefined()
     expect(fold([snapshot()])?.session.id).toBe("s1")
+  })
+
+  it("replaces the queued messages as the daemon reports them", () => {
+    const queued = {
+      id: "q1",
+      text: "next",
+      attachments: [],
+      createdAt: "2026-11-30T00:00:00.000Z",
+    }
+    expect(fold([snapshot({ queued: [queued] })])?.queued).toEqual([queued])
+    expect(
+      fold([snapshot({ queued: [queued] }), { _tag: "QueueChanged", queued: [] }])?.queued,
+    ).toEqual([])
   })
 
   it("indexes what each turn changed by its result message, and adds new ones", () => {

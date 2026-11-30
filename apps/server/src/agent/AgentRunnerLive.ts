@@ -244,6 +244,16 @@ export const AgentRunnerLive = Layer.effect(
                 parent_tool_use_id: null,
               }),
             ),
+          steer: (message: AgentUserMessage) =>
+            Effect.sync(() => {
+              inbox.push({
+                type: "user",
+                message: { role: "user", content: userContent(message) },
+                parent_tool_use_id: null,
+                priority: "next",
+              })
+              return true
+            }),
           interrupt: Effect.tryPromise(() => handle.interrupt()).pipe(Effect.ignore),
           setModel: (model: string | undefined) =>
             Effect.tryPromise({

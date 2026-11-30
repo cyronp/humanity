@@ -5,6 +5,7 @@ import {
   isPendingApproval,
   type PendingConfirmation,
   type ProposedChange,
+  type QueuedMessage,
   type Session,
   type SessionEvent,
   type SessionStatus,
@@ -31,6 +32,7 @@ export interface SessionView {
   readonly error: string | null
   readonly usage: SessionUsage
   readonly turnChanges: Readonly<Record<string, TurnChanges>>
+  readonly queued: ReadonlyArray<QueuedMessage>
 }
 
 const byMessageId = (changes: ReadonlyArray<TurnChanges>) =>
@@ -72,6 +74,7 @@ export const reduceSessionEvent = (
       error: null,
       usage: event.usage,
       turnChanges: byMessageId(event.turnChanges),
+      queued: event.queued,
     }
   }
   if (view === undefined) return undefined
@@ -90,6 +93,8 @@ export const reduceSessionEvent = (
       return { ...view, session: event.session }
     case "UsageUpdated":
       return { ...view, usage: event.usage }
+    case "QueueChanged":
+      return { ...view, queued: event.queued }
     case "TurnChangesRecorded":
       return {
         ...view,

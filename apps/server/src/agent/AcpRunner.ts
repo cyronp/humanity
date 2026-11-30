@@ -788,9 +788,26 @@ export const startAcpRun =
         Effect.forkIn(own),
       )
 
+      const steerTurn = (message: AgentUserMessage) =>
+        Effect.suspend(() => {
+          if (
+            profile.steer === undefined ||
+            connection === undefined ||
+            sessionId === undefined ||
+            turn === undefined
+          ) {
+            return Effect.succeed(false)
+          }
+          return profile.steer(connection, sessionId, message.text).pipe(
+            Effect.as(true),
+            Effect.orElseSucceed(() => false),
+          )
+        })
+
       return {
         messages: Stream.fromQueue(outbox),
         send: (message: AgentUserMessage) => Queue.offer(inbox, message).pipe(Effect.asVoid),
+        ...(profile.steer === undefined ? {} : { steer: steerTurn }),
         interrupt: interruptTurn,
         setModel: (next: string | undefined) =>
           Effect.sync(() => {

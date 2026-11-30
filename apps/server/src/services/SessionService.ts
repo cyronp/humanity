@@ -45,6 +45,7 @@ import {
   QUESTION_TOOL,
   REWIND_PREVIEW_LIMIT,
   type RewindPreview,
+  QueueUnavailable,
   RewindUnavailable,
   TurnChangesUnavailable,
   type ReasoningEffort,
@@ -114,6 +115,7 @@ import {
 import { FORK_SEARCH_LIMIT, forkPoint } from "../agent/forkPoint.ts"
 import { CheckpointStore, diffTotals, parseNulList } from "../checkpoints/CheckpointStore.ts"
 import { CheckpointRepo } from "../db/CheckpointRepo.ts"
+import { QueueRepo, type QueuedRecord, queuedView } from "../db/QueueRepo.ts"
 import { UsageRepo } from "../db/UsageRepo.ts"
 import { HumanityMcp, OpenThreadFailed, type OpenThreadRequest } from "../mcp/HumanityMcp.ts"
 import { makeTerminalTools, type ToolText } from "../terminal/agentTools.ts"
@@ -261,6 +263,17 @@ export class SessionService extends Context.Service<
       attachments?: ReadonlyArray<AttachmentUpload>,
       mentions?: ReadonlyArray<string>,
     ) => Effect.Effect<void, SessionNotFound | SessionEnded | AttachmentRejected>
+    readonly unqueue: (
+      sessionId: string,
+      queuedId: string,
+    ) => Effect.Effect<
+      { readonly text: string; readonly attachments: ReadonlyArray<AttachmentUpload> },
+      SessionNotFound | QueueUnavailable
+    >
+    readonly sendQueuedNow: (
+      sessionId: string,
+      queuedId: string,
+    ) => Effect.Effect<void, SessionNotFound | SessionEnded | QueueUnavailable | AttachmentRejected>
     readonly attachment: (
       sessionId: string,
       attachmentId: string,
@@ -392,6 +405,7 @@ export class SessionService extends Context.Service<
       const approvals = yield* ApprovalService
       const checkpoints = yield* CheckpointStore
       const checkpointRepo = yield* CheckpointRepo
+      const queue = yield* QueueRepo
       const usageRepo = yield* UsageRepo
       const serviceScope = yield* Effect.scope
       const usage = yield* makeSessionUsage
@@ -754,6 +768,7 @@ export class SessionService extends Context.Service<
               )
             } else {
               yield* setStatus(session.id, "idle")
+              yield* deliverNextQueued(session.id)
             }
             state.interrupted = false
           }
@@ -1127,6 +1142,111 @@ export class SessionService extends Context.Service<
           })
         })
 
+      const publishQueue = (sessionId: string) =>
+        Effect.flatMap(queue.list(sessionId), (records) =>
+          events.publish(sessionId, { _tag: "QueueChanged", queued: records.map(queuedView) }),
+        )
+
+      const deliverQueued = (session: Session, record: QueuedRecord) =>
+        Effect.gen(function* () {
+          const files = yield* prepareAttachments(record.uploads)
+          yield* checkReadable(session.provider, files)
+          yield* deliver(session, record.text, files, record.mentions)
+        })
+
+      const deliverNextQueued = (sessionId: string): Effect.Effect<void> =>
+        Effect.gen(function* () {
+          const [next] = yield* queue.list(sessionId)
+          if (next === undefined) return
+          const taken = yield* queue.take(sessionId, next.id)
+          if (Option.isNone(taken)) return
+          yield* publishQueue(sessionId)
+          const session = yield* get(sessionId)
+          yield* deliverQueued(session, taken.value).pipe(
+            Effect.catch((error) =>
+              addMessage(sessionId, {
+                _tag: "notice",
+                level: "error",
+                text: `A queued message was not sent: ${error.message}`,
+              }),
+            ),
+          )
+        }).pipe(
+          Effect.catch((error) =>
+            Effect.logWarning("could not send the next queued message", {
+              sessionId,
+              reason: error.message,
+            }),
+          ),
+        )
+
+      const takeQueued = (sessionId: string, queuedId: string) =>
+        Effect.gen(function* () {
+          const taken = yield* queue.take(sessionId, queuedId)
+          if (Option.isNone(taken)) {
+            return yield* new QueueUnavailable({
+              reason: "That message is no longer waiting: it was sent or removed.",
+            })
+          }
+          yield* publishQueue(sessionId)
+          return taken.value
+        })
+
+      const unqueue = Effect.fn("SessionService.unqueue")(function* (
+        sessionId: string,
+        queuedId: string,
+      ) {
+        yield* get(sessionId)
+        const record = yield* takeQueued(sessionId, queuedId)
+        return { text: record.text, attachments: record.uploads }
+      })
+
+      const sendQueuedNow = Effect.fn("SessionService.sendQueuedNow")(function* (
+        sessionId: string,
+        queuedId: string,
+      ) {
+        const session = yield* get(sessionId)
+        if (!acceptsMessages(session)) return yield* new SessionEnded({ sessionId })
+        if (!isBusy(session)) {
+          const record = yield* takeQueued(sessionId, queuedId)
+          return yield* deliverQueued(session, record).pipe(
+            Effect.tapError(() => queue.add(record).pipe(Effect.andThen(publishQueue(sessionId)))),
+          )
+        }
+        const steer = active.get(sessionId)?.run.steer
+        if (steer === undefined) {
+          return yield* new QueueUnavailable({
+            reason: `${PROVIDER_NAMES[session.provider]} cannot take a message while it works. It goes when the turn ends.`,
+          })
+        }
+        const record = yield* takeQueued(sessionId, queuedId)
+        if (record.uploads.length > 0) {
+          yield* queue.add(record)
+          yield* publishQueue(sessionId)
+          return yield* new QueueUnavailable({
+            reason: "A message with attachments waits for the turn to end.",
+          })
+        }
+        const mentioned = mentionedPaths(record.text, record.mentions)
+        const steered = yield* steer({
+          text: record.text,
+          attachments: [],
+          ...(mentioned.length === 0 ? {} : { mentions: mentioned }),
+        })
+        if (!steered) {
+          yield* queue.add(record)
+          yield* publishQueue(sessionId)
+          return yield* new QueueUnavailable({
+            reason: "The agent did not take the message. It goes when the turn ends.",
+          })
+        }
+        yield* addMessage(sessionId, {
+          _tag: "user",
+          text: record.text,
+          ...(mentioned.length === 0 ? {} : { mentions: mentioned }),
+        })
+      })
+
       const sendMessage = Effect.fn("SessionService.sendMessage")(function* (
         sessionId: string,
         text: string,
@@ -1137,6 +1257,17 @@ export class SessionService extends Context.Service<
         if (!acceptsMessages(session)) return yield* new SessionEnded({ sessionId })
         const files = yield* prepareAttachments(uploads)
         yield* checkReadable(session.provider, files)
+        if (isBusy(session)) {
+          yield* queue.add({
+            id: randomUUID(),
+            sessionId,
+            text,
+            uploads,
+            mentions,
+            createdAt: yield* now,
+          })
+          return yield* publishQueue(sessionId)
+        }
         if (session.origin === "claude-code") {
           yield* repo.update(sessionId, { detachImport: true, updatedAt: session.updatedAt })
           if (session.status === "ended") {
@@ -1961,6 +2092,7 @@ export class SessionService extends Context.Service<
             approvals: yield* approvals.listForSession(sessionId),
             usage: yield* repo.getUsage(sessionId),
             turnChanges: yield* checkpointRepo.listTurnChanges(sessionId),
+            queued: (yield* queue.list(sessionId)).map(queuedView),
           } satisfies SessionEvent
         })
 
@@ -2553,6 +2685,8 @@ export class SessionService extends Context.Service<
         trimHandoff,
         runChecks,
         sendMessage,
+        unqueue,
+        sendQueuedNow,
         attachment,
         interrupt,
         refreshUsage: refreshUsageNow,

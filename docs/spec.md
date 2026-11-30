@@ -359,6 +359,15 @@ Each of the agent's turns says which files it changed, and shows their diff. Thi
 - **What the folder did, not only the agent.** The diff is the folder between the turn's start and its end, so a change the human or a terminal made meanwhile is in it; what git ignores never is.
 - **Rewound with the turn.** Rewinding removes the records of the turns it removes.
 
+## Amendment: messages queued while the agent works (2026-11-30)
+
+A message the human sends while the agent works waits for the turn to end, instead of reaching the agent at a moment no one chose. It adds no library to the stack of section 3.
+
+- **Queued by the daemon.** While a thread is running or waiting for the human, `Sessions.sendMessage` keeps the message, with its attachments and mentions, in `queued_messages`, so a reload or a daemon restart keeps it. The thread's snapshot and `QueueChanged` show the queue; nothing reaches the agent or the chat yet.
+- **Sent in order when a turn ends.** When a turn ends on its own, the first queued message is sent like any message, with a checkpoint before it, and the next one when that turn ends. A turn the human stopped, or that stopped on an error, sends nothing: the queue waits, saying the agent stopped before sending it.
+- **Above the box, not in it.** The queue shows over the chat box only while it holds a message, each with Send now, Edit (back into the box, attachments too) and Remove (`Sessions.unqueue`). The send button says it queues while the agent works.
+- **Send now steers the running turn** (`Sessions.sendQueuedNow`) where the agent takes a message mid-turn: Claude Code (priority `next`), Codex (`turn/steer`) and Kiro (`_session/steer`), text only. Antigravity takes none, so its messages wait. A steered message shows in the chat where it was sent and takes no checkpoint, since the turn goes on. Between turns, Send now is an ordinary send.
+
 ## 1. Product vision
 
 Humanity is a coding agent app, similar in spirit to Claude Code or Codex, built around one premise: **human in the loop, not AI in the loop**.

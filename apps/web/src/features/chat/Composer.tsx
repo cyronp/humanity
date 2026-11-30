@@ -210,7 +210,7 @@ export const Composer = memo(function Composer({
                 <SendButton
                   ready={!disabled && !pending && !files.reading && text.trim() !== ""}
                   disabled={disabled || pending || files.reading || text.trim() === ""}
-                  label="Send"
+                  label={busy ? "Queue, to send when the agent finishes" : "Send"}
                 />
               )}
             </div>

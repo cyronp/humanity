@@ -182,6 +182,14 @@ export const MessageContent = Schema.Union([
 ])
 export type MessageContent = typeof MessageContent.Type
 
+export const QueuedMessage = Schema.Struct({
+  id: Schema.String,
+  text: Schema.String,
+  attachments: Schema.Array(Schema.String),
+  createdAt: Schema.String,
+})
+export type QueuedMessage = typeof QueuedMessage.Type
+
 export const ChatMessage = Schema.Struct({
   id: Schema.String,
   sessionId: SessionId,

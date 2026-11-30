@@ -35,6 +35,8 @@ export const earlierMessagesAtom = HumanityClient.mutation("Sessions.earlierMess
 
 export const createSessionAtom = HumanityClient.mutation("Sessions.create")
 export const sendMessageAtom = HumanityClient.mutation("Sessions.sendMessage")
+export const unqueueAtom = HumanityClient.mutation("Sessions.unqueue")
+export const sendQueuedNowAtom = HumanityClient.mutation("Sessions.sendQueuedNow")
 export const setupWorktreeAtom = HumanityClient.mutation("Sessions.setupWorktree")
 export const setAutonomyAtom = HumanityClient.mutation("Sessions.setAutonomy")
 export const setModelAtom = HumanityClient.mutation("Sessions.setModel")
