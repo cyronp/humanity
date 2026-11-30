@@ -2,7 +2,7 @@ import { useAtomRefresh, useAtomValue } from "@effect/atom-react"
 import type { McpServer, ProjectId, Skill } from "@humanity/contracts"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
-import { Paperclip, Plus, Server, Settings2, Sparkles } from "lucide-react"
+import { CircleDot, Paperclip, Plus, Server, Settings2, Sparkles } from "lucide-react"
 import { useRef, useState } from "react"
 import { InlineError } from "@/components/InlineError"
 import { Badge } from "@/components/ui/badge"
@@ -30,6 +30,7 @@ import {
 import { TAG } from "@/features/extensions/styles"
 import { openSettings } from "@/features/settings/settings"
 import { describeCause } from "@/lib/errors"
+import { IssuePicker } from "./IssuePicker.tsx"
 
 const filter = (value: string, search: string, keywords?: ReadonlyArray<string>) =>
   menuScore(keywords?.[0] ?? value, keywords?.slice(1) ?? [], search)
@@ -49,6 +50,7 @@ export function AddMenu({
   const result = useAtomValue(atom)
   const refresh = useAtomRefresh(atom)
   const [open, setOpen] = useState(false)
+  const [pickingIssue, setPickingIssue] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const picked = useRef(false)
 
@@ -61,6 +63,12 @@ export function AddMenu({
   const attach = () => {
     setOpen(false)
     fileInput.current?.click()
+  }
+
+  const addIssue = () => {
+    picked.current = true
+    setOpen(false)
+    setPickingIssue(true)
   }
 
   const manage = () => {
@@ -94,13 +102,13 @@ export function AddMenu({
               <InputGroupButton
                 variant="muted"
                 size="icon-sm"
-                aria-label="Add files, skills or MCP servers"
+                aria-label="Add files, an issue, skills or MCP servers"
               >
                 <Plus />
               </InputGroupButton>
             </PopoverTrigger>
           </TooltipTrigger>
-          <TooltipContent>Add files, a skill or an MCP server</TooltipContent>
+          <TooltipContent>Add files, an issue, a skill or an MCP server</TooltipContent>
         </Tooltip>
         <PopoverContent
           align="start"
@@ -125,6 +133,20 @@ export function AddMenu({
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="font-medium">Attach files…</span>
                     <span className="text-xs text-muted-foreground">Images, PDFs or text.</span>
+                  </span>
+                </CommandItem>
+                <CommandItem
+                  value="add an issue"
+                  keywords={["Add an issue", "github gitlab ticket bug"]}
+                  onSelect={addIssue}
+                  className="gap-3 py-2"
+                >
+                  <CircleDot className="text-muted-foreground" />
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="font-medium">Add an issue…</span>
+                    <span className="text-xs text-muted-foreground">
+                      An open issue of this repository, with its comments.
+                    </span>
                   </span>
                 </CommandItem>
               </CommandGroup>
@@ -161,6 +183,12 @@ export function AddMenu({
           </button>
         </PopoverContent>
       </Popover>
+      <IssuePicker
+        projectId={projectId}
+        open={pickingIssue}
+        onOpenChange={setPickingIssue}
+        onPick={(text) => onInsert({ kind: "block", text })}
+      />
     </>
   )
 }

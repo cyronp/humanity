@@ -3,6 +3,7 @@ import {
   Blocks,
   FileCode,
   FolderCog,
+  GitCommitHorizontal,
   FolderGit2,
   Globe,
   Info,
@@ -27,6 +28,7 @@ import { GeneralSettings } from "./GeneralSettings.tsx"
 import { ProjectsSettings } from "./ProjectsSettings.tsx"
 import { ProvidersSettings } from "./ProvidersSettings.tsx"
 import { RepositoriesSettings } from "./RepositoriesSettings.tsx"
+import { CommitsSettings } from "./CommitsSettings.tsx"
 import { EditorSettings } from "./EditorSettings.tsx"
 import { TerminalSettings } from "./TerminalSettings.tsx"
 import { BrowserSettings } from "./BrowserSettings.tsx"
@@ -57,6 +59,7 @@ const SECTION_VIEWS: Record<
   providers: { icon: Plug, View: ProvidersSettings },
   tools: { icon: Wrench, View: ToolsSettings },
   repositories: { icon: FolderGit2, View: RepositoriesSettings },
+  commits: { icon: GitCommitHorizontal, View: CommitsSettings },
   projects: { icon: FolderCog, View: ProjectsSettings },
   mcp: { icon: McpIcon, View: McpSettings },
   skills: { icon: Blocks, View: SkillSettings },

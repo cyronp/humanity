@@ -45,6 +45,7 @@ export interface AgentRunOptions {
   readonly allowedTools: ReadonlyArray<string>
   readonly offersOpenThread: boolean
   readonly trustProjectSettings?: boolean | undefined
+  readonly ephemeral?: boolean | undefined
   readonly canUseTool: (request: ToolPermissionRequest) => Effect.Effect<PermissionDecision>
 }
 
@@ -69,6 +70,7 @@ export interface AgentUserMessage {
 export interface AgentRun {
   readonly messages: Stream.Stream<unknown, AgentRunError>
   readonly send: (message: AgentUserMessage) => Effect.Effect<void>
+  readonly steer?: ((message: AgentUserMessage) => Effect.Effect<boolean>) | undefined
   readonly interrupt: Effect.Effect<void>
   readonly setModel: (model: string | undefined) => Effect.Effect<void, AgentRunError>
   readonly setEffort: (effort: ReasoningEffort | undefined) => Effect.Effect<void, AgentRunError>

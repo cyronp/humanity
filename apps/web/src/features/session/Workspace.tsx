@@ -7,6 +7,7 @@ import {
   type Project,
   QUESTION_TOOL,
   type TerminalOwner,
+  type TurnChanges,
 } from "@humanity/contracts"
 import { AsyncResult } from "effect/reactivity"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -17,6 +18,8 @@ import { useBrowser } from "@/features/browser/useBrowser"
 import { KeyHint, useKeyHintShown } from "@/features/chat/ChatBox"
 import { Composer, type ComposerHandle } from "@/features/chat/Composer"
 import { MessageList } from "@/features/chat/MessageList"
+import { TurnChangesDialog } from "@/features/chat/TurnChangesDialog"
+import { QueuedMessages } from "@/features/chat/QueuedMessages"
 import { ChatThreadProvider } from "@/features/chat/RichLinks"
 import { WorkspaceFrame } from "@/features/layout/WorkspaceFrame"
 import { QuestionPanel } from "@/features/questions/QuestionPanel"
@@ -35,7 +38,7 @@ import {
 import { HINT_CLASS, UsageMeters } from "./UsageMeters.tsx"
 import { ForkDialog, type ForkTarget } from "./ForkDialog.tsx"
 import { RewindDialog } from "./RewindDialog.tsx"
-import { interruptAtom, undoRewindAtom } from "./atoms.ts"
+import { interruptAtom, startFreshAtom, undoRewindAtom } from "./atoms.ts"
 import { useSetupWorktree } from "./panel/useSetupWorktree.ts"
 import { openCompare } from "@/features/compare/compare"
 import { type PaletteCommand, usePaletteCommands } from "@/features/palette/registry"
@@ -85,6 +88,7 @@ export function Workspace({
 
   const [rewinding, setRewinding] = useState<ChatMessage>()
   const [forking, setForking] = useState<ForkTarget>()
+  const [turnChangesShown, setTurnChangesShown] = useState<TurnChanges>()
   const undoRewind = useAtomSet(undoRewindAtom, { mode: "promiseExit" })
   const transcriptActions = useMemo(
     (): TranscriptActions | undefined =>
@@ -107,6 +111,7 @@ export function Workspace({
   })
   const canSetupWorktree = setupWorktree.available
   const interrupt = useAtomSet(interruptAtom, { mode: "promiseExit" })
+  const startFresh = useAtomSet(startFreshAtom, { mode: "promiseExit" })
   const paletteCommands = useMemo((): ReadonlyArray<PaletteCommand> => {
     const compare: ReadonlyArray<PaletteCommand> =
       session.groupId == null
@@ -142,6 +147,18 @@ export function Workspace({
             },
           ]
         : []),
+      ...(!working && session.sdkSessionId !== null
+        ? [
+            {
+              id: "thread.fresh",
+              title: "Start a fresh session",
+              group: "This thread",
+              detail: "Free up the agent's context",
+              keywords: ["context", "compact", "clear", "reset", "tokens"],
+              run: () => void startFresh({ payload: { sessionId: session.id } }),
+            },
+          ]
+        : []),
       ...(working
         ? [
             {
@@ -154,7 +171,7 @@ export function Workspace({
           ]
         : []),
     ]
-  }, [canSetupWorktree, interrupt, session])
+  }, [canSetupWorktree, interrupt, session, startFresh])
   usePaletteCommands("thread", paletteCommands)
   useThreadPalette(session, composer)
   const [dock, setDock] = useState<HTMLDivElement | null>(null)
@@ -231,6 +248,11 @@ export function Workspace({
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div className="min-h-0 flex-1">
           <ForkDialog session={session} target={forking} onClose={() => setForking(undefined)} />
+          <TurnChangesDialog
+            sessionId={session.id}
+            changes={turnChangesShown}
+            onClose={() => setTurnChangesShown(undefined)}
+          />
           <RewindDialog
             session={session}
             message={rewinding}
@@ -246,6 +268,8 @@ export function Workspace({
                   : undefined
               }
               actions={transcriptActions}
+              turnChanges={view.turnChanges}
+              onShowTurnChanges={setTurnChangesShown}
               bottomInset={dockHeight}
               messages={transcript.messages}
               toolCalls={transcript.toolCalls}
@@ -313,11 +337,22 @@ export function Workspace({
                 provider={session.provider}
                 accountId={session.accountId ?? DEFAULT_ACCOUNT}
                 usage={view.usage}
+                busy={isBusy(session.status)}
                 hint={
                   keyHint && (asked === undefined || questions === undefined) ? (
                     <KeyHint typing={typing} className={HINT_CLASS} />
                   ) : undefined
                 }
+              />
+              <QueuedMessages
+                sessionId={session.id}
+                provider={session.provider}
+                busy={isBusy(session.status)}
+                queued={view.queued}
+                onEdit={(text, files) => {
+                  composer.current?.replace(text)
+                  if (files.length > 0) composer.current?.attach(files)
+                }}
               />
               {asked !== undefined && questions !== undefined ? (
                 <QuestionPanel key={asked.id} confirmation={asked} questions={questions} />

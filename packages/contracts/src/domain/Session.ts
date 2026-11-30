@@ -171,6 +171,7 @@ export const MessageContent = Schema.Union([
     omitted: Schema.Number,
     cut: Schema.optional(Schema.Number),
     tokens: Schema.optional(Schema.Number),
+    fresh: Schema.optional(Schema.Boolean),
   }),
   Schema.TaggedStruct("rewind", {
     conversation: Schema.Boolean,
@@ -181,6 +182,14 @@ export const MessageContent = Schema.Union([
   Schema.TaggedStruct("other", { type: Schema.String, subtype: Schema.NullOr(Schema.String) }),
 ])
 export type MessageContent = typeof MessageContent.Type
+
+export const QueuedMessage = Schema.Struct({
+  id: Schema.String,
+  text: Schema.String,
+  attachments: Schema.Array(Schema.String),
+  createdAt: Schema.String,
+})
+export type QueuedMessage = typeof QueuedMessage.Type
 
 export const ChatMessage = Schema.Struct({
   id: Schema.String,

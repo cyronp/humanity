@@ -60,6 +60,13 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
   { section: "tools", label: "Skills from your other agents", keywords: ["load_skill"] },
   { section: "repositories", label: "Repository services", keywords: ["github", "gitlab"] },
   { section: "repositories", label: "Check origin in the background", keywords: ["fetch"] },
+  {
+    section: "commits",
+    label: "Generate with AI",
+    keywords: ["ai", "sparkles", "commit message", "pull request description", "writing"],
+  },
+  { section: "commits", label: "Model", keywords: ["writing", "commit", "pull request"] },
+  { section: "commits", label: "Reasoning effort", keywords: ["writing", "thinking"] },
   { section: "projects", label: "Start new threads in a worktree" },
   { section: "projects", label: "Branch prefix", keywords: ["worktree"] },
   { section: "projects", label: "Setup script", keywords: ["worktree", "install"] },

@@ -34,6 +34,8 @@ import searchIndex from "./migrations/0029_search_index.ts"
 import usageHistory from "./migrations/0030_usage_history.ts"
 import sessionGroups from "./migrations/0031_session_groups.ts"
 import handoffSource from "./migrations/0032_handoff_source.ts"
+import turnChanges from "./migrations/0033_turn_changes.ts"
+import queuedMessages from "./migrations/0034_queued_messages.ts"
 
 const migrations = {
   "0001_initial": initial,
@@ -68,6 +70,8 @@ const migrations = {
   "0030_usage_history": usageHistory,
   "0031_session_groups": sessionGroups,
   "0032_handoff_source": handoffSource,
+  "0033_turn_changes": turnChanges,
+  "0034_queued_messages": queuedMessages,
 }
 
 const Migrations = SqliteMigrator.layer({ loader: SqliteMigrator.fromRecord(migrations) })

@@ -1,6 +1,7 @@
 import { SessionId } from "@humanity/contracts"
 import { Effect, Schedule, Stream } from "effect"
-import { Atom } from "effect/reactivity"
+import { useAtomValue } from "@effect/atom-react"
+import { AsyncResult, Atom } from "effect/reactivity"
 import { HumanityClient, keys } from "@/lib/rpc"
 import { pageVisible, whileVisible } from "@/lib/visibility"
 import { reduceSessionEvents, type SessionView } from "./state.ts"
@@ -35,10 +36,13 @@ export const earlierMessagesAtom = HumanityClient.mutation("Sessions.earlierMess
 
 export const createSessionAtom = HumanityClient.mutation("Sessions.create")
 export const sendMessageAtom = HumanityClient.mutation("Sessions.sendMessage")
+export const unqueueAtom = HumanityClient.mutation("Sessions.unqueue")
+export const sendQueuedNowAtom = HumanityClient.mutation("Sessions.sendQueuedNow")
 export const setupWorktreeAtom = HumanityClient.mutation("Sessions.setupWorktree")
 export const setAutonomyAtom = HumanityClient.mutation("Sessions.setAutonomy")
 export const setModelAtom = HumanityClient.mutation("Sessions.setModel")
 export const switchProviderAtom = HumanityClient.mutation("Sessions.switchProvider")
+export const startFreshAtom = HumanityClient.mutation("Sessions.startFresh")
 export const setEffortAtom = HumanityClient.mutation("Sessions.setEffort")
 
 export const attachmentAtom = Atom.family((key: string) => {
@@ -51,6 +55,7 @@ export const attachmentAtom = Atom.family((key: string) => {
 export const fetchAttachmentAtom = HumanityClient.mutation("Sessions.attachment")
 export const interruptAtom = HumanityClient.mutation("Sessions.interrupt")
 export const rewindPreviewAtom = HumanityClient.mutation("Sessions.rewindPreview")
+export const turnDiffAtom = HumanityClient.mutation("Sessions.turnDiff")
 export const rewindAtom = HumanityClient.mutation("Sessions.rewind")
 export const undoRewindAtom = HumanityClient.mutation("Sessions.undoRewind")
 export const forkAtom = HumanityClient.mutation("Sessions.fork")
@@ -99,6 +104,16 @@ export const comparisonAtom = Atom.family((key: string) => {
 })
 
 export const commitAtom = HumanityClient.mutation("Sessions.commit")
+export const writeCommitMessageAtom = HumanityClient.mutation("Sessions.writeCommitMessage")
+export const writingPreferencesAtom = HumanityClient.query("Preferences.getWriting", undefined, {
+  reactivityKeys: [keys.preferences],
+})
+export const setWritingPreferencesAtom = HumanityClient.mutation("Preferences.setWriting")
+export const useWritingEnabled = (): boolean => {
+  const result = useAtomValue(writingPreferencesAtom)
+  return AsyncResult.isSuccess(result) && result.value.enabled
+}
+export const writeDescriptionAtom = HumanityClient.mutation("PullRequests.writeDescription")
 
 export const publicationAtom = Atom.family((sessionId: SessionId) =>
   HumanityClient.query(
@@ -141,6 +156,9 @@ export const pushAtom = HumanityClient.mutation("PullRequests.push")
 export const createPullRequestAtom = HumanityClient.mutation("PullRequests.create")
 export const mergePullRequestAtom = HumanityClient.mutation("PullRequests.merge")
 export const pullRequestFilesAtom = HumanityClient.mutation("PullRequests.files")
+export const issuesAtom = HumanityClient.mutation("PullRequests.issues")
+export const issueAtom = HumanityClient.mutation("PullRequests.issue")
+export const checkLogAtom = HumanityClient.mutation("PullRequests.checkLog")
 export const reviewPullRequestAtom = HumanityClient.mutation("PullRequests.review")
 export const setPullRequestOpenAtom = HumanityClient.mutation("PullRequests.setOpen")
 export const setPullRequestDraftAtom = HumanityClient.mutation("PullRequests.setDraft")

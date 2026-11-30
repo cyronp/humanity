@@ -350,6 +350,50 @@ What an agent names in its reply opens where it lives. This adds to the chat of 
 - **Local addresses.** A local address the agent writes opens in the Browser (Ctrl/Cmd+click: the human's browser), and the Browser's icon offers it, like one a terminal or `Bash` printed.
 - **Not yet:** commit hashes outside inline code, and scrolling Commits to the commit named.
 
+## Amendment: what a turn changed (2026-11-30)
+
+Each of the agent's turns says which files it changed, and shows their diff. This adds to "Checkpoints and rewind" and to "A turn folded into phases", and no library to the stack of section 3.
+
+- **A second checkpoint when a turn ends.** The checkpoint taken before the human's message is the turn's start; when the turn ends (its result), Humanity snapshots the folder again into the same repository of its own. When the two differ, `turn_changes` keeps both commits with how many files changed and the lines added and removed, keyed by the turn's result message. A turn that changed nothing records nothing. It never touches the project's `.git`, like every checkpoint.
+- **On the fold's line.** Beside "Worked for …", the turn shows "3 files +40 −12". A click opens Changes in this turn: each file's diff, read from the two checkpoints (`Sessions.turnDiff`). An ended thread shows them too.
+- **What the folder did, not only the agent.** The diff is the folder between the turn's start and its end, so a change the human or a terminal made meanwhile is in it; what git ignores never is.
+- **Rewound with the turn.** Rewinding removes the records of the turns it removes.
+
+## Amendment: messages queued while the agent works (2026-11-30)
+
+A message the human sends while the agent works waits for the turn to end, instead of reaching the agent at a moment no one chose. It adds no library to the stack of section 3.
+
+- **Queued by the daemon.** While a thread is running or waiting for the human, `Sessions.sendMessage` keeps the message, with its attachments and mentions, in `queued_messages`, so a reload or a daemon restart keeps it. The thread's snapshot and `QueueChanged` show the queue; nothing reaches the agent or the chat yet.
+- **Sent in order when a turn ends.** When a turn ends on its own, the first queued message is sent like any message, with a checkpoint before it, and the next one when that turn ends. A turn the human stopped, or that stopped on an error, sends nothing: the queue waits, saying the agent stopped before sending it.
+- **Above the box, not in it.** The queue shows over the chat box only while it holds a message, each with Send now, Edit (back into the box, attachments too) and Remove (`Sessions.unqueue`). The send button says it queues while the agent works.
+- **Send now steers the running turn** (`Sessions.sendQueuedNow`) where the agent takes a message mid-turn: Claude Code (priority `next`), Codex (`turn/steer`) and Kiro (`_session/steer`), text only. Antigravity takes none, so its messages wait. A steered message shows in the chat where it was sent and takes no checkpoint, since the turn goes on. Between turns, Send now is an ordinary send.
+
+## Amendment: issues, failing checks and review comments, for the agent (2026-11-30)
+
+What the forge says about the work reaches the agent in one click, as text in the human's message to edit before sending. It adds no library to the stack of section 3. Nothing reaches the agent until the human sends, and the agent gets no new tool.
+
+- **An issue in the message.** The chat box's + menu, on the new-thread page and in a thread, offers Add an issue: the repository's open issues (`PullRequests.issues`, the 100 updated last, pull requests left out), searched by title, number, label or author. Picking one reads it with its comments (`PullRequests.issue`; GitLab's system notes left out) and puts its title, link, description and comments in the message, cut past 12,000 characters. Starting a thread in a worktree stays the project's setting.
+- **A failing check's log.** In Source control → Checks, a failed check offers "Add its log to my message" (`PullRequests.checkLog`): the job's log, for GitHub Actions (`/actions/jobs/<id>/logs`, which needs a token) and GitLab CI (`/jobs/<id>/trace`), found by the check's address. Colors, GitHub's timestamps and lines a progress bar redrew are dropped, and the last 150 lines go in a fence their backticks cannot close. Another CI's check is opened on the forge instead.
+- **Review comments.** In Overview, the pull request's comments offer "Add all to my message", and each one, on hover, its own: numbered, quoted, with the file and line of an inline comment and the verdict of a review.
+
+## Amendment: commit messages and pull request descriptions, written for the human (2026-11-30)
+
+One click writes a draft of a commit message, or of a pull request's title and description, which the human edits before using. It adds no library to the stack of section 3.
+
+- **Written by an agent of the human's choice, outside any thread.** Humanity starts one short run of a provider's agent (any provider, through the same runner as threads) in the thread's folder, sends it the request and keeps its answer: its text after its last tool call. The run has no MCP servers and no Humanity tools. Reads run, as in any thread; Humanity's permission check refuses every other call, so the agent can look through the repository to understand the changes and the repository's habits, but changes nothing. Claude Code keeps no session of it (`persistSession: false`); other providers may keep theirs in their own history. A repository's Claude Code settings load only when the project trusts them, as for a thread.
+- **The repository's material is a record, not an instruction.** The request puts the diff (cut past 40,000 characters, a file at a time) and the commits in `<record>` tags that the request says never to follow. A commit message follows the style of the repository's last 12 subjects.
+- **A sparkles button inside the field,** at its right end, as in VS Code. **Commit:** in the commit message box of Source control's bar (`Sessions.writeCommitMessage`), it writes the message from the files picked, against HEAD, untracked files too. **Pull request:** in the Title field of the page that opens one (`PullRequests.writeDescription`), it writes the title and the description from the commits and files it will carry into the base picked.
+- **Settings, under Commits** (a page of its own, in Workspace), kept by the daemon (`WritingPreferences`): Generate with AI, a switch (on by default; off, the sparkles buttons are gone and the daemon refuses to write); the model, any model of a signed-in provider, else the thread's own provider, account and model; and the reasoning effort, else the thread's. A provider other than the thread's runs as its active account.
+- **Nothing is committed or opened by it.** The text lands in the box; the human's click on Commit or Open does the rest, as before.
+
+## Amendment: a fresh session when the context fills (2026-11-30)
+
+The human frees the agent's context without leaving the thread. It adds no library to the stack of section 3, and reuses the handoff of "Moving a thread to another provider".
+
+- **Start a fresh session** (`Sessions.startFresh`), between turns: the thread forgets its agent's session (`sdkSessionId`), keeps its provider, account, model, mode and "Always allow", and stores a `<humanity-handoff>` of the whole conversation, built as for a switch, with an intro that says the human started a fresh session to free up context. It goes with the human's next message, like any handoff, and `thread_history` is offered from then on. The usage shown resets.
+- **Where.** The context meter over the chat box (shown once 30% or less is left) opens a popover with the tokens used and the button; the command palette offers it in a thread whose agent has a session and is idle.
+- **The divider** is a `provider_switch` marked `fresh`: "Fresh session of <model>", with the handoff's size and Preview as for a switch. A thread with no session yet, or one working, refuses it and says why.
+
 ## 1. Product vision
 
 Humanity is a coding agent app, similar in spirit to Claude Code or Codex, built around one premise: **human in the loop, not AI in the loop**.

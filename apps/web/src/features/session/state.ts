@@ -5,12 +5,14 @@ import {
   isPendingApproval,
   type PendingConfirmation,
   type ProposedChange,
+  type QueuedMessage,
   type Session,
   type SessionEvent,
   type SessionStatus,
   type SessionUsage,
   type ToolCall,
   type TranscriptPage,
+  type TurnChanges,
 } from "@humanity/contracts"
 
 export interface SkillLoad {
@@ -29,7 +31,12 @@ export interface SessionView {
   readonly draft: string
   readonly error: string | null
   readonly usage: SessionUsage
+  readonly turnChanges: Readonly<Record<string, TurnChanges>>
+  readonly queued: ReadonlyArray<QueuedMessage>
 }
+
+const byMessageId = (changes: ReadonlyArray<TurnChanges>) =>
+  Object.fromEntries(changes.map((change) => [change.messageId, change]))
 
 const byToolUseId = (toolCalls: ReadonlyArray<ToolCall>) =>
   Object.fromEntries(toolCalls.map((call) => [call.toolUseId, call]))
@@ -66,6 +73,8 @@ export const reduceSessionEvent = (
       draft: "",
       error: null,
       usage: event.usage,
+      turnChanges: byMessageId(event.turnChanges),
+      queued: event.queued,
     }
   }
   if (view === undefined) return undefined
@@ -84,6 +93,13 @@ export const reduceSessionEvent = (
       return { ...view, session: event.session }
     case "UsageUpdated":
       return { ...view, usage: event.usage }
+    case "QueueChanged":
+      return { ...view, queued: event.queued }
+    case "TurnChangesRecorded":
+      return {
+        ...view,
+        turnChanges: { ...view.turnChanges, [event.changes.messageId]: event.changes },
+      }
     case "MessageUpdated":
       return {
         ...view,

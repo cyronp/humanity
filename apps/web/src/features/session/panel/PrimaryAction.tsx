@@ -19,6 +19,7 @@ import {
   GitCommitHorizontal,
   GitMerge,
   GitPullRequest,
+  Sparkles,
 } from "lucide-react"
 import { type ReactNode, useState } from "react"
 import { ErrorNote } from "@/components/ErrorNote"
@@ -33,7 +34,15 @@ import { fileNameClass, FileStatusLetter } from "@/features/diff/FileStatus"
 import { useProject } from "@/features/projects/atoms"
 import { describeCause } from "@/lib/errors"
 import { keys } from "@/lib/rpc"
-import { commitAtom, mergePullRequestAtom, pushAtom, setPullRequestDraftAtom } from "../atoms.ts"
+import { IconButton } from "@/components/IconButton"
+import {
+  commitAtom,
+  mergePullRequestAtom,
+  pushAtom,
+  setPullRequestDraftAtom,
+  useWritingEnabled,
+  writeCommitMessageAtom,
+} from "../atoms.ts"
 import { isBusy } from "../state.ts"
 import {
   commitPaths,
@@ -91,6 +100,36 @@ export function PrimaryAction({
         <MergeAction session={session} pullRequest={pullRequest} feed={feed} />
       )
   }
+}
+
+export function WriteButton({
+  label,
+  tooltip,
+  writing,
+  disabled,
+  onClick,
+  className,
+}: {
+  readonly label: string
+  readonly tooltip: string
+  readonly writing: boolean
+  readonly disabled: boolean
+  readonly onClick: () => void
+  readonly className?: string
+}) {
+  return (
+    <IconButton
+      variant="ghost"
+      size="icon-xs"
+      label={writing ? "Writing…" : label}
+      tooltip={tooltip}
+      disabled={writing || disabled}
+      onClick={onClick}
+      className={cn("text-muted-foreground hover:text-foreground", className)}
+    >
+      {writing ? <Spinner className="size-3.5" /> : <Sparkles />}
+    </IconButton>
+  )
 }
 
 export function Hinted({
@@ -200,6 +239,9 @@ export function CommitBar({
 }) {
   const commit = useAtomSet(commitAtom, { mode: "promiseExit" })
   const push = useAtomSet(pushAtom, { mode: "promiseExit" })
+  const writeMessage = useAtomSet(writeCommitMessageAtom, { mode: "promiseExit" })
+  const [writing, setWriting] = useState(false)
+  const writes = useWritingEnabled()
   const [open, setOpen] = useState(false)
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set())
   const [message, setMessage] = useState("")
@@ -267,6 +309,24 @@ export function CommitBar({
     setOpen(false)
   }
 
+  const write = async () => {
+    if (writing || picked.length === 0) return
+    setWriting(true)
+    setError(undefined)
+    const exit = await writeMessage({
+      payload: {
+        sessionId: session.id,
+        ...(everything ? {} : { paths: commitPaths(picked) }),
+      },
+    })
+    setWriting(false)
+    if (Exit.isFailure(exit)) {
+      setError({ title: "The message was not written", message: describeCause(exit.cause) })
+      return
+    }
+    setMessage(exit.value)
+  }
+
   const options: ReadonlyArray<Method<CommitMethod>> = [
     {
       method: "commit",
@@ -286,20 +346,32 @@ export function CommitBar({
 
   return (
     <>
-      <Textarea
-        value={message}
-        onChange={(event) => setMessage(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
-            event.preventDefault()
-            void run("commit")
-          }
-        }}
-        placeholder="Commit message"
-        aria-label="Commit message"
-        rows={1}
-        className="max-h-32 min-h-8 resize-none py-1.5"
-      />
+      <div className="relative">
+        <Textarea
+          value={message}
+          onChange={(event) => setMessage(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+              event.preventDefault()
+              void run("commit")
+            }
+          }}
+          placeholder="Commit message"
+          aria-label="Commit message"
+          rows={1}
+          className={cn("max-h-32 min-h-8 resize-none py-1.5", writes && "pr-9")}
+        />
+        {writes && (
+          <WriteButton
+            label="Write the commit message"
+            tooltip="Write a commit message from the changes picked"
+            writing={writing}
+            disabled={picked.length === 0}
+            onClick={() => void write()}
+            className="absolute top-1 right-1"
+          />
+        )}
+      </div>
       <div className="flex items-center gap-2">
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
           {everything ? note : `${picked.length} of ${files.length} files`}

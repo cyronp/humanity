@@ -52,6 +52,12 @@ describe("the divider", () => {
     )
   })
 
+  it("names a fresh session by the model it keeps", () => {
+    expect(
+      providerSwitchSummary({ ...moved, fresh: true }, { from: "Opus 5.5", to: "Opus 5.5" }),
+    ).toBe("Fresh session of Opus 5.5 · Context will be transferred · ~12k tokens")
+  })
+
   it("has no cost when nothing was sent or none was recorded", () => {
     const { tokens: _tokens, ...unpriced } = moved
     expect(handoffTokens(unpriced)).toBeUndefined()

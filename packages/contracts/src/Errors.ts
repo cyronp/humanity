@@ -471,6 +471,41 @@ export class FileAccessFailed extends Schema.TaggedError<FileAccessFailed>()("Fi
   }
 }
 
+export class FreshSessionUnavailable extends Schema.TaggedError<FreshSessionUnavailable>()(
+  "FreshSessionUnavailable",
+  { reason: Schema.String },
+) {
+  override get message() {
+    return this.reason
+  }
+}
+
+export class WritingUnavailable extends Schema.TaggedError<WritingUnavailable>()(
+  "WritingUnavailable",
+  { reason: Schema.String },
+) {
+  override get message() {
+    return this.reason
+  }
+}
+
+export class QueueUnavailable extends Schema.TaggedError<QueueUnavailable>()("QueueUnavailable", {
+  reason: Schema.String,
+}) {
+  override get message() {
+    return this.reason
+  }
+}
+
+export class TurnChangesUnavailable extends Schema.TaggedError<TurnChangesUnavailable>()(
+  "TurnChangesUnavailable",
+  { reason: Schema.String },
+) {
+  override get message() {
+    return this.reason
+  }
+}
+
 export class RewindUnavailable extends Schema.TaggedError<RewindUnavailable>()(
   "RewindUnavailable",
   { reason: Schema.String },

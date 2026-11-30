@@ -40,7 +40,7 @@ export const providerSwitchSummary = (
 ): string => {
   const tokens = handoffTokens(content)
   return [
-    `${names.from} → ${names.to}`,
+    content.fresh === true ? `Fresh session of ${names.to}` : `${names.from} → ${names.to}`,
     providerSwitchStatus(content, delivered),
     tokens === undefined ? "" : `~${formatTokens(tokens)} tokens`,
   ]

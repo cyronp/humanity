@@ -143,6 +143,41 @@ const writes =
       ? [{ tool: "Write", input: { file_path: file, content: `${prompt}\n` } }, { text: "done" }]
       : [{ text: "ok" }]
 
+describe("turn changes", () => {
+  it.live(
+    "records what each turn changed and shows its diff, skipping turns that changed nothing",
+    () =>
+      Effect.gen(function* () {
+        const { home, repo } = yield* setup({ "a.txt": "start\n" })
+        const file = join(repo, "a.txt")
+
+        yield* Effect.gen(function* () {
+          const sessions = yield* SessionService
+          const project = yield* addProject(repo)
+          const session = yield* sessions.create({ projectId: project.id, prompt: "first write" })
+          yield* waitForStatus(session.id, "idle")
+          yield* sessions.sendMessage(session.id, "just talk")
+          yield* waitForStatus(session.id, "idle")
+
+          const snapshot = yield* contents(session.id)
+          const results = snapshot.messages.filter((message) => message.content._tag === "result")
+          assert.lengthOf(results, 2)
+          assert.deepStrictEqual(snapshot.turnChanges, [
+            { messageId: results[0]!.id, files: 1, additions: 1, deletions: 1 },
+          ])
+
+          const files = yield* sessions.turnDiff(session.id, results[0]!.id)
+          assert.lengthOf(files, 1)
+          assert.strictEqual(files[0]?.filePath, "a.txt")
+          assert.deepStrictEqual(files[0]?.hunks[0]?.lines, ["-start", "+first write"])
+
+          const missing = yield* Effect.flip(sessions.turnDiff(session.id, results[1]!.id))
+          assert.strictEqual(missing._tag, "TurnChangesUnavailable")
+        }).pipe(Effect.provide(services(home, writes(file))))
+      }),
+  )
+})
+
 describe("rewind", () => {
   it.live("restores the files and the conversation, then forks the agent's session there", () =>
     Effect.gen(function* () {

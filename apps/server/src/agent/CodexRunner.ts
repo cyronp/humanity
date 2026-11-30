@@ -433,9 +433,28 @@ export const startCodexRun =
         Effect.forkIn(own),
       )
 
+      const steerTurn = (message: AgentUserMessage) =>
+        Effect.suspend(() => {
+          const active = turn?.id
+          if (server === undefined || threadId === undefined || active === undefined) {
+            return Effect.succeed(false)
+          }
+          return server
+            .request("turn/steer", {
+              threadId,
+              expectedTurnId: active,
+              input: codexUserInput(message),
+            })
+            .pipe(
+              Effect.as(true),
+              Effect.orElseSucceed(() => false),
+            )
+        })
+
       return {
         messages: Stream.fromQueue(outbox),
         send: (message: AgentUserMessage) => Queue.offer(inbox, message).pipe(Effect.asVoid),
+        steer: steerTurn,
         interrupt: interruptTurn,
         setModel: (next: string | undefined) =>
           Effect.sync(() => {

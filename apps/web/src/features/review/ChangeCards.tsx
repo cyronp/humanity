@@ -30,6 +30,7 @@ export const ChangeCards = memo(function ChangeCards({
 
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (currentId === undefined || event.altKey || event.metaKey || event.ctrlKey) return
+    if (document.querySelector('[role="dialog"]') !== null) return
     if (isTyping(event.target)) {
       if (event.key === "Escape") (event.target as HTMLElement).blur()
       return

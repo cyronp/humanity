@@ -12,6 +12,8 @@ import {
   SyncStatus,
 } from "../domain/PullRequest.ts"
 import { BranchComparison } from "../domain/Git.ts"
+import { CheckLog, ForgeIssueDetail, IssueList } from "../domain/Issue.ts"
+import { ProjectId } from "../domain/Project.ts"
 import { SessionId } from "../domain/Session.ts"
 import {
   GitCommandFailed,
@@ -28,6 +30,7 @@ import {
   PullRequestUnavailable,
   SessionNotFound,
   SyncUnavailable,
+  WritingUnavailable,
 } from "../Errors.ts"
 
 const Base = [
@@ -47,6 +50,34 @@ const Forge = [
 ]
 
 export const PullRequestsRpcs = RpcGroup.make(
+  Rpc.make("PullRequests.issues", {
+    payload: { projectId: ProjectId },
+    success: IssueList,
+    error: Schema.Union([
+      ProjectNotFound,
+      GitNotARepository,
+      GitNotInstalled,
+      GitCommandFailed,
+      ...Forge,
+    ]),
+  }),
+  Rpc.make("PullRequests.issue", {
+    payload: { projectId: ProjectId, number: Schema.Int },
+    success: ForgeIssueDetail,
+    error: Schema.Union([
+      ProjectNotFound,
+      GitNotARepository,
+      GitNotInstalled,
+      GitCommandFailed,
+      ...Forge,
+      PullRequestUnavailable,
+    ]),
+  }),
+  Rpc.make("PullRequests.checkLog", {
+    payload: { sessionId: SessionId, name: Schema.String },
+    success: CheckLog,
+    error: Schema.Union([...Base, ...Forge, PullRequestUnavailable]),
+  }),
   Rpc.make("PullRequests.publication", {
     payload: { sessionId: SessionId },
     success: BranchPublication,
@@ -61,6 +92,11 @@ export const PullRequestsRpcs = RpcGroup.make(
     payload: { sessionId: SessionId, base: Schema.String },
     success: BranchComparison,
     error: Schema.Union([...Base, GitRefNotFound, PullRequestUnavailable]),
+  }),
+  Rpc.make("PullRequests.writeDescription", {
+    payload: { sessionId: SessionId, base: Schema.String },
+    success: Schema.Struct({ title: Schema.String, body: Schema.String }),
+    error: Schema.Union([...Base, GitRefNotFound, PullRequestUnavailable, WritingUnavailable]),
   }),
   Rpc.make("PullRequests.create", {
     payload: { sessionId: SessionId, pullRequest: NewPullRequest },

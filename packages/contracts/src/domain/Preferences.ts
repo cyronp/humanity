@@ -47,6 +47,19 @@ export const DEFAULT_TOOLS_PREFERENCES: ToolsPreferences = {
   skills: true,
 }
 
+export const WritingPreferences = Schema.Struct({
+  enabled: Schema.Boolean,
+  model: Schema.NullOr(ModelDefault),
+  effort: Schema.NullOr(ReasoningEffort),
+})
+export type WritingPreferences = typeof WritingPreferences.Type
+
+export const DEFAULT_WRITING_PREFERENCES: WritingPreferences = {
+  enabled: true,
+  model: null,
+  effort: null,
+}
+
 export const BrowserLinkTarget = Schema.Literals(["browser", "system"])
 export type BrowserLinkTarget = typeof BrowserLinkTarget.Type
 

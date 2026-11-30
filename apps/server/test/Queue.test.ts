@@ -1,0 +1,210 @@
+import { assert, describe, it } from "@effect/vitest"
+import type { Approval } from "@humanity/contracts"
+import { Effect, Ref } from "effect"
+import { FakeAgentLog, type FakeScript } from "../src/agent/AgentRunnerFake.ts"
+import { ApprovalService } from "../src/services/ApprovalService.ts"
+import { SessionService } from "../src/services/SessionService.ts"
+import {
+  addProject,
+  contents,
+  eventually,
+  services,
+  setup,
+  waitForStatus,
+} from "./sessionHelpers.ts"
+
+const script: FakeScript = (prompt) =>
+  prompt === "slow"
+    ? [{ hang: true }]
+    : prompt === "ask"
+      ? [{ tool: "Bash", input: { command: "echo hi" }, output: "hi" }, { text: "asked" }]
+      : [{ text: `answered ${prompt}` }]
+
+const pendingConfirmation = (sessionId: string) =>
+  eventually(
+    "a pending confirmation",
+    Effect.map(contents(sessionId), (snapshot) => {
+      const found = snapshot.approvals.find(
+        (approval): approval is Extract<Approval, { _tag: "confirmation" }> =>
+          approval._tag === "confirmation" && approval.confirmation.status === "pending",
+      )
+      return found?.confirmation
+    }),
+  )
+
+const turnStarted = (sessionId: string) =>
+  eventually(
+    "the turn to start",
+    Effect.map(contents(sessionId), (snapshot) =>
+      snapshot.messages.some((message) => message.content._tag === "system_init")
+        ? true
+        : undefined,
+    ),
+  )
+
+const userTexts = (sessionId: string) =>
+  Effect.map(contents(sessionId), (snapshot) =>
+    snapshot.messages.flatMap((message) =>
+      message.content._tag === "user" ? [message.content.text] : [],
+    ),
+  )
+
+describe("queued messages", () => {
+  it.live("waits while the agent works and goes on its own when the turn ends", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const approvals = yield* ApprovalService
+        const log = yield* FakeAgentLog
+        const project = yield* addProject(repo)
+        const session = yield* sessions.create({
+          projectId: project.id,
+          prompt: "ask",
+          autonomy: "ask",
+        })
+        const confirmation = yield* pendingConfirmation(session.id)
+
+        yield* sessions.sendMessage(session.id, "then this")
+        yield* sessions.sendMessage(session.id, "and this")
+        const waiting = yield* contents(session.id)
+        assert.deepStrictEqual(
+          waiting.queued.map((each) => each.text),
+          ["then this", "and this"],
+        )
+        assert.deepStrictEqual(yield* userTexts(session.id), ["ask"])
+        assert.deepStrictEqual(yield* Ref.get(log.prompts), ["ask"])
+
+        yield* approvals.decideConfirmation(confirmation.id, { decision: "allow" })
+        yield* eventually(
+          "both queued messages sent",
+          Effect.map(Ref.get(log.prompts), (prompts) =>
+            prompts.length === 3 ? prompts : undefined,
+          ),
+        )
+        yield* waitForStatus(session.id, "idle")
+        assert.deepStrictEqual(yield* Ref.get(log.prompts), ["ask", "then this", "and this"])
+        assert.deepStrictEqual(yield* userTexts(session.id), ["ask", "then this", "and this"])
+        assert.lengthOf((yield* contents(session.id)).queued, 0)
+      }).pipe(Effect.provide(services(home, script)))
+    }),
+  )
+
+  it.live("stays queued after the human stops the agent, until sent or taken back", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const log = yield* FakeAgentLog
+        const project = yield* addProject(repo)
+        const session = yield* sessions.create({ projectId: project.id, prompt: "slow" })
+        yield* waitForStatus(session.id, "running")
+
+        yield* sessions.sendMessage(session.id, "keep me", [{ name: "a.txt", data: "aGk=" }])
+        yield* sessions.sendMessage(session.id, "edit me")
+        yield* sessions.interrupt(session.id)
+        yield* waitForStatus(session.id, "interrupted")
+        const queued = (yield* contents(session.id)).queued
+        assert.deepStrictEqual(
+          queued.map((each) => [each.text, each.attachments]),
+          [
+            ["keep me", ["a.txt"]],
+            ["edit me", []],
+          ],
+        )
+
+        const taken = yield* sessions.unqueue(session.id, queued[1]!.id)
+        assert.deepStrictEqual(taken, { text: "edit me", attachments: [] })
+        const gone = yield* Effect.flip(sessions.unqueue(session.id, queued[1]!.id))
+        assert.strictEqual(gone._tag, "QueueUnavailable")
+
+        yield* sessions.sendQueuedNow(session.id, queued[0]!.id)
+        yield* waitForStatus(session.id, "idle")
+        assert.deepStrictEqual((yield* Ref.get(log.prompts)).at(-1), "keep me")
+        assert.deepStrictEqual(
+          (yield* Ref.get(log.sent)).at(-1)?.attachments.map((file) => file.name),
+          ["a.txt"],
+        )
+        assert.lengthOf((yield* contents(session.id)).queued, 0)
+      }).pipe(Effect.provide(services(home, script)))
+    }),
+  )
+
+  it.live("sends now into the running turn when the agent takes it", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const log = yield* FakeAgentLog
+        const project = yield* addProject(repo)
+        const session = yield* sessions.create({ projectId: project.id, prompt: "slow" })
+        yield* turnStarted(session.id)
+
+        yield* sessions.sendMessage(session.id, "also check the tests")
+        const [queued] = (yield* contents(session.id)).queued
+        yield* sessions.sendQueuedNow(session.id, queued!.id)
+
+        assert.deepStrictEqual(
+          (yield* Ref.get(log.steered)).map((message) => message.text),
+          ["also check the tests"],
+        )
+        assert.deepStrictEqual(yield* Ref.get(log.prompts), ["slow"])
+        assert.deepStrictEqual(yield* userTexts(session.id), ["slow", "also check the tests"])
+        assert.lengthOf((yield* contents(session.id)).queued, 0)
+
+        yield* sessions.sendMessage(session.id, "with a file", [{ name: "b.txt", data: "aGk=" }])
+        const [withFile] = (yield* contents(session.id)).queued
+        const refused = yield* Effect.flip(sessions.sendQueuedNow(session.id, withFile!.id))
+        assert.strictEqual(refused._tag, "QueueUnavailable")
+        assert.lengthOf((yield* contents(session.id)).queued, 1)
+      }).pipe(Effect.provide(services(home, script)))
+    }),
+  )
+})
+
+describe("a fresh session", () => {
+  it.live("drops the agent's session and carries the conversation in a handoff", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const log = yield* FakeAgentLog
+        const project = yield* addProject(repo)
+        const session = yield* sessions.create({ projectId: project.id, prompt: "first" })
+        yield* waitForStatus(session.id, "idle")
+
+        const fresh = yield* sessions.startFresh(session.id)
+        assert.isNull(fresh.sdkSessionId)
+        const divider = (yield* contents(session.id)).messages.at(-1)?.content
+        assert.deepInclude(divider, { _tag: "provider_switch", fresh: true, resumed: false })
+
+        const again = yield* Effect.flip(sessions.startFresh(session.id))
+        assert.strictEqual(again._tag, "FreshSessionUnavailable")
+
+        yield* sessions.sendMessage(session.id, "second")
+        yield* waitForStatus(session.id, "idle")
+        const runs = yield* Ref.get(log.runs)
+        assert.lengthOf(runs, 2)
+        assert.isUndefined(runs[1]?.resume)
+        const prompt = (yield* Ref.get(log.prompts)).at(-1) ?? ""
+        assert.include(prompt, "started a fresh session in this thread")
+        assert.include(prompt, "first")
+        assert.isTrue(prompt.endsWith("second"))
+      }).pipe(Effect.provide(services(home, script)))
+    }),
+  )
+
+  it.live("waits for the agent to stop working", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const project = yield* addProject(repo)
+        const session = yield* sessions.create({ projectId: project.id, prompt: "slow" })
+        yield* turnStarted(session.id)
+        const refused = yield* Effect.flip(sessions.startFresh(session.id))
+        assert.strictEqual(refused._tag, "FreshSessionUnavailable")
+      }).pipe(Effect.provide(services(home, script)))
+    }),
+  )
+})

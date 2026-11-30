@@ -40,6 +40,7 @@ const HandoffSourceJson = Schema.Struct({
   plan: Schema.optional(Schema.String),
   entryCount: Schema.Number,
   excluded: Schema.Array(Schema.Number),
+  reason: Schema.optional(Schema.Literals(["switch", "rewind", "fork", "fresh"])),
 })
 
 const SessionRow = Schema.Struct({

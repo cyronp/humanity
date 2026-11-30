@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react"
 import {
+  acceptsMessages,
   type BranchPublication,
   type Forge,
   type PullRequest,
@@ -7,9 +8,11 @@ import {
   type PullRequestFeed,
   type Session,
   forgeTerms,
+  reviewCommentsMessage,
 } from "@humanity/contracts"
-import { cn } from "cn"
-import { ExternalLink } from "lucide-react"
+import { ExternalLink, MessageSquarePlus } from "lucide-react"
+import { IconButton } from "@/components/IconButton"
+import { Button } from "@/components/ui/button"
 import { AsyncView } from "@/components/AsyncView"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
@@ -23,7 +26,15 @@ import { PullRequestFiles } from "./PullRequestFiles.tsx"
 import { PullRequestHeading } from "./PullRequestHeading.tsx"
 import { usePullRequestFeed } from "./usePullRequestFeed.ts"
 
-export function OverviewTab({ session }: { readonly session: Session }) {
+type Insert = ((text: string) => void) | undefined
+
+export function OverviewTab({
+  session,
+  onInsert,
+}: {
+  readonly session: Session
+  readonly onInsert?: Insert
+}) {
   const publication = useAtomValue(publicationAtom(session.id))
   return (
     <AsyncView result={publication} errorTitle="Could not read the branch">
@@ -36,7 +47,7 @@ export function OverviewTab({ session }: { readonly session: Session }) {
             <Standing publication={value} />
           </PanelEmpty>
         ) : (
-          <Followed session={session} publication={value} forge={value.forge} />
+          <Followed session={session} publication={value} forge={value.forge} onInsert={onInsert} />
         )
       }
     </AsyncView>
@@ -51,10 +62,12 @@ function Followed({
   session,
   publication,
   forge,
+  onInsert,
 }: {
   readonly session: Session
   readonly publication: BranchPublication
   readonly forge: Forge
+  readonly onInsert: Insert
 }) {
   const { branch } = publication
   const feed = usePullRequestFeed(session.id, branch)
@@ -65,7 +78,12 @@ function Followed({
         <div className="flex flex-col gap-4">
           <FeedNote feed={value} forge={forge} />
           {value.pullRequest !== null ? (
-            <PullRequestView session={session} pullRequest={value.pullRequest} feed={value} />
+            <PullRequestView
+              session={session}
+              pullRequest={value.pullRequest}
+              feed={value}
+              onInsert={onInsert}
+            />
           ) : (
             branch !== null &&
             value.fetchedAt !== null && (
@@ -96,10 +114,12 @@ function PullRequestView({
   session,
   pullRequest,
   feed,
+  onInsert,
 }: {
   readonly session: Session
   readonly pullRequest: PullRequest
   readonly feed: PullRequestFeed
+  readonly onInsert: Insert
 }) {
   return (
     <div className="flex flex-col gap-5">
@@ -110,33 +130,73 @@ function PullRequestView({
         </div>
       )}
       <PullRequestFiles session={session} pullRequest={pullRequest} />
-      <CommentsSection comments={feed.comments} />
+      <CommentsSection
+        pullRequest={pullRequest}
+        comments={feed.comments}
+        onInsert={acceptsMessages(session) ? onInsert : undefined}
+      />
     </div>
   )
 }
 
-function CommentsSection({ comments }: { readonly comments: ReadonlyArray<PullRequestComment> }) {
+function CommentsSection({
+  pullRequest,
+  comments,
+  onInsert,
+}: {
+  readonly pullRequest: PullRequest
+  readonly comments: ReadonlyArray<PullRequestComment>
+  readonly onInsert: Insert
+}) {
+  const withText = comments.filter((comment) => comment.body.trim() !== "")
+  const add =
+    onInsert === undefined
+      ? undefined
+      : (picked: ReadonlyArray<PullRequestComment>) =>
+          onInsert(reviewCommentsMessage(pullRequest, picked))
   return (
     <section className="flex flex-col" aria-label="Comments">
-      <h3 className="flex items-baseline gap-2 text-sm font-medium">
+      <h3 className="flex items-center gap-2 text-sm font-medium">
         Comments
         <span className="text-xs font-normal text-muted-foreground">
           {comments.length === 0 ? "No comments yet." : comments.length}
         </span>
+        {add !== undefined && withText.length > 0 && (
+          <Button
+            variant="outline"
+            size="xs"
+            className="ml-auto font-normal"
+            onClick={() => add(withText)}
+          >
+            Add all to my message
+          </Button>
+        )}
       </h3>
       <div className="flex flex-col divide-y">
         {comments.map((comment) => (
-          <CommentEntry key={comment.id} comment={comment} />
+          <CommentEntry
+            key={comment.id}
+            comment={comment}
+            onAdd={
+              add === undefined || comment.body.trim() === "" ? undefined : () => add([comment])
+            }
+          />
         ))}
       </div>
     </section>
   )
 }
 
-function CommentEntry({ comment }: { readonly comment: PullRequestComment }) {
+function CommentEntry({
+  comment,
+  onAdd,
+}: {
+  readonly comment: PullRequestComment
+  readonly onAdd: (() => void) | undefined
+}) {
   const when = comment.createdAt === "" ? null : new Date(comment.createdAt)
   return (
-    <article className="flex flex-col gap-2 py-3">
+    <article className="group/comment flex flex-col gap-2 py-3">
       <header className="flex flex-wrap items-center gap-2 text-xs">
         <Avatar className="size-5">
           {comment.avatarUrl !== null && <AvatarImage src={comment.avatarUrl} alt="" />}
@@ -152,26 +212,36 @@ function CommentEntry({ comment }: { readonly comment: PullRequestComment }) {
         {comment.kind === "review" && comment.reviewState !== null && (
           <Badge variant="outline">{comment.reviewState.replaceAll("_", " ")}</Badge>
         )}
-        {when !== null && (
-          <time dateTime={comment.createdAt} className="ml-auto text-muted-foreground">
-            {when.toLocaleString()}
-          </time>
-        )}
-        {comment.url !== null && (
-          <a
-            href={comment.url}
-            target="_blank"
-            rel="noreferrer"
-            className={cn(
-              "text-muted-foreground hover:text-foreground",
-              when === null && "ml-auto",
-            )}
-            aria-label="Open this comment"
-            title="Open this comment"
-          >
-            <ExternalLink className="size-3.5" />
-          </a>
-        )}
+        <span className="ml-auto flex shrink-0 items-center gap-2">
+          {when !== null && (
+            <time dateTime={comment.createdAt} className="text-muted-foreground">
+              {when.toLocaleString()}
+            </time>
+          )}
+          {onAdd !== undefined && (
+            <IconButton
+              variant="ghost"
+              size="icon-xs"
+              className="-my-1 opacity-0 transition-opacity group-hover/comment:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+              label="Add this comment to my message"
+              onClick={onAdd}
+            >
+              <MessageSquarePlus />
+            </IconButton>
+          )}
+          {comment.url !== null && (
+            <a
+              href={comment.url}
+              target="_blank"
+              rel="noreferrer"
+              className="text-muted-foreground hover:text-foreground"
+              aria-label="Open this comment"
+              title="Open this comment"
+            >
+              <ExternalLink className="size-3.5" />
+            </a>
+          )}
+        </span>
       </header>
       {comment.body.trim() !== "" && <Markdown text={comment.body} />}
     </article>

@@ -4,8 +4,19 @@ import {
   isPendingApproval,
   type MessageContent,
   type ToolCall,
+  type TurnChanges,
+  plural,
 } from "@humanity/contracts"
-import { Brain, GitFork, Info, Pencil, Search, SquareTerminal, TriangleAlert } from "lucide-react"
+import {
+  Brain,
+  FileDiff,
+  GitFork,
+  Info,
+  Pencil,
+  Search,
+  SquareTerminal,
+  TriangleAlert,
+} from "lucide-react"
 import { memo, type ReactNode, useMemo, useState } from "react"
 import { Spinner } from "@/components/ui/spinner"
 import {
@@ -19,6 +30,7 @@ import {
   TraceTitle,
 } from "@/components/ui/trace"
 import { ToolCallCard } from "@/features/tools/ToolCallCard"
+import { ChangeCount } from "@/features/diff/FileDiffView"
 import { useNow } from "@/lib/elapsed"
 import { useUiPreferences } from "@/lib/uiPreferences"
 import { CopyButton } from "@/components/CopyButton"
@@ -52,6 +64,7 @@ export interface AgentTurnProps {
   readonly live: boolean
   readonly focused: boolean
   readonly end: TurnEnd | undefined
+  readonly changes?: TurnChanges | undefined
   readonly toolCalls: Readonly<Record<string, ToolCall>>
   readonly approvals: ReadonlyMap<string, Approval>
   readonly worktreePath: string
@@ -64,6 +77,7 @@ const sameTurn = (a: AgentTurnProps, b: AgentTurnProps) =>
   a.startedAt === b.startedAt &&
   a.live === b.live &&
   a.focused === b.focused &&
+  a.changes === b.changes &&
   a.toolCalls === b.toolCalls &&
   a.approvals === b.approvals &&
   a.worktreePath === b.worktreePath &&
@@ -84,6 +98,7 @@ export const AgentTurn = memo(function AgentTurn({
   live,
   focused,
   end,
+  changes,
   toolCalls,
   approvals,
   worktreePath,
@@ -137,6 +152,7 @@ export const AgentTurn = memo(function AgentTurn({
                   )}
                 </TraceLine>
               </TraceCollapsibleTrigger>
+              {changes !== undefined && <TurnChangesButton changes={changes} />}
               {error === undefined && <TurnActions turn={end} />}
             </div>
             <TraceCollapsibleContent className="text-xs">
@@ -157,6 +173,7 @@ export const AgentTurn = memo(function AgentTurn({
       {parts.reply.map((text, index) => (
         <Markdown key={index} text={text} />
       ))}
+      {!folded && changes !== undefined && <TurnChangesButton changes={changes} />}
       {error !== undefined ? (
         <TurnError content={error} turn={end} />
       ) : (
@@ -165,6 +182,23 @@ export const AgentTurn = memo(function AgentTurn({
     </div>
   )
 }, sameTurn)
+
+function TurnChangesButton({ changes }: { readonly changes: TurnChanges }) {
+  const { onShowTurnChanges } = useTranscriptActions()
+  return (
+    <button
+      type="button"
+      className="flex shrink-0 items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none"
+      disabled={onShowTurnChanges === undefined}
+      onClick={() => onShowTurnChanges?.(changes)}
+      title="Show what this turn changed"
+    >
+      <FileDiff className="size-3.5" />
+      {plural(changes.files, "file")}
+      <ChangeCount added={changes.additions} removed={changes.deletions} />
+    </button>
+  )
+}
 
 function WorkedFor({ ms }: { readonly ms: number | undefined }) {
   return ms === undefined ? "Steps" : `Worked for ${formatWorked(ms)}`

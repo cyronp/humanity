@@ -7,6 +7,7 @@ import {
   type Session,
   forgeTerms,
 } from "@humanity/contracts"
+import { cn } from "cn"
 import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { ChevronLeft, GitPullRequest } from "lucide-react"
@@ -33,11 +34,17 @@ import { useNow } from "@/lib/elapsed"
 import { keys } from "@/lib/rpc"
 import { PanelEmpty } from "@/components/PanelEmpty"
 import { IconButton } from "@/components/IconButton"
-import { comparisonAtom, comparisonKey, createPullRequestAtom } from "../atoms.ts"
+import {
+  comparisonAtom,
+  comparisonKey,
+  createPullRequestAtom,
+  useWritingEnabled,
+  writeDescriptionAtom,
+} from "../atoms.ts"
 import { isBusy } from "../state.ts"
 import { CommitRow } from "./CommitsTab.tsx"
 import { fileKey } from "./DiffTab.tsx"
-import { Hinted, WAIT_FOR_AGENT } from "./PrimaryAction.tsx"
+import { Hinted, WAIT_FOR_AGENT, WriteButton } from "./PrimaryAction.tsx"
 import { baseBranches } from "./publication.ts"
 import { useAction } from "@/lib/useAction"
 
@@ -63,6 +70,14 @@ export function OpenPullRequestPage({
   const comparison = useAtomValue(comparisonAtom(comparisonKey(session.id, base)))
   const [title, setTitle] = useState<string | null>(null)
   const [body, setBody] = useState("")
+  const writeDescription = useAction(writeDescriptionAtom)
+  const writes = useWritingEnabled()
+  const write = async () => {
+    const exit = await writeDescription.run({ payload: { sessionId: session.id, base } })
+    if (Exit.isFailure(exit)) return
+    setTitle(exit.value.title)
+    setBody(exit.value.body)
+  }
   const draftByDefault = useProject(session.projectId)?.settings.draftPullRequests ?? false
   const [draft, setDraft] = useState(draftByDefault)
   const busy = isBusy(session.status)
@@ -135,14 +150,31 @@ export function OpenPullRequestPage({
               <span className="text-foreground">{branch.slice(cut)}</span>
             </code>
           </div>
-          <Input
-            value={shownTitle}
-            onChange={(event) => setTitle(event.target.value)}
-            placeholder="Title"
-            aria-label="Title"
-            className="h-9 text-[0.9375rem] font-medium"
-            autoFocus
-          />
+          <div className="flex flex-col gap-1.5">
+            <div className="relative">
+              <Input
+                value={shownTitle}
+                onChange={(event) => setTitle(event.target.value)}
+                placeholder="Title"
+                aria-label="Title"
+                className={cn("h-9 text-[0.9375rem] font-medium", writes && "pr-10")}
+                autoFocus
+              />
+              {writes && (
+                <WriteButton
+                  label="Write the title and description"
+                  tooltip="Write a title and description from the commits"
+                  writing={writeDescription.pending}
+                  disabled={false}
+                  onClick={() => void write()}
+                  className="absolute top-1/2 right-1.5 -translate-y-1/2"
+                />
+              )}
+            </div>
+            {writeDescription.error !== undefined && (
+              <p className="text-xs text-destructive">{writeDescription.error}</p>
+            )}
+          </div>
           <Textarea
             value={body}
             onChange={(event) => setBody(event.target.value)}

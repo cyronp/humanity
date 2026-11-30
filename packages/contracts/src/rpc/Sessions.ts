@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { AttachmentContent, AttachmentUpload } from "../domain/Attachment.ts"
 import { RewindPreview } from "../domain/Checkpoint.ts"
+import { FileDiff } from "../domain/Diff.ts"
 import { CompareRunRequest, GroupComparison } from "../domain/Compare.ts"
 import { ChecksResult } from "../domain/Checks.ts"
 import { HandoffPreview } from "../domain/Handoff.ts"
@@ -37,11 +38,15 @@ import {
   NothingToCommit,
   PlanUsageUnavailable,
   ProjectNotFound,
+  QueueUnavailable,
+  WritingUnavailable,
+  FreshSessionUnavailable,
   ProviderSwitchUnavailable,
   RewindUnavailable,
   SessionBusy,
   SessionEnded,
   SessionNotFound,
+  TurnChangesUnavailable,
 } from "../Errors.ts"
 
 export const SessionsRpcs = RpcGroup.make(
@@ -115,6 +120,11 @@ export const SessionsRpcs = RpcGroup.make(
     success: Session,
     error: Schema.Union([SessionNotFound, SessionEnded, ProviderSwitchUnavailable]),
   }),
+  Rpc.make("Sessions.startFresh", {
+    payload: { sessionId: SessionId },
+    success: Session,
+    error: Schema.Union([SessionNotFound, SessionEnded, FreshSessionUnavailable]),
+  }),
   Rpc.make("Sessions.setEffort", {
     payload: { sessionId: SessionId, effort: Schema.NullOr(ReasoningEffort) },
     success: Session,
@@ -128,6 +138,18 @@ export const SessionsRpcs = RpcGroup.make(
       mentions: Schema.optional(FileMentions),
     },
     error: Schema.Union([SessionNotFound, SessionEnded, AttachmentRejected]),
+  }),
+  Rpc.make("Sessions.unqueue", {
+    payload: { sessionId: SessionId, queuedId: Schema.String },
+    success: Schema.Struct({
+      text: Schema.String,
+      attachments: Schema.Array(AttachmentUpload),
+    }),
+    error: Schema.Union([SessionNotFound, QueueUnavailable]),
+  }),
+  Rpc.make("Sessions.sendQueuedNow", {
+    payload: { sessionId: SessionId, queuedId: Schema.String },
+    error: Schema.Union([SessionNotFound, SessionEnded, QueueUnavailable, AttachmentRejected]),
   }),
   Rpc.make("Sessions.attachment", {
     payload: { sessionId: SessionId, attachmentId: Schema.String },
@@ -186,6 +208,21 @@ export const SessionsRpcs = RpcGroup.make(
       GitCommandFailed,
     ]),
   }),
+  Rpc.make("Sessions.writeCommitMessage", {
+    payload: {
+      sessionId: SessionId,
+      paths: Schema.optional(Schema.Array(Schema.NonEmptyString)),
+    },
+    success: Schema.String,
+    error: Schema.Union([
+      SessionNotFound,
+      NothingToCommit,
+      WritingUnavailable,
+      GitNotARepository,
+      GitNotInstalled,
+      GitCommandFailed,
+    ]),
+  }),
   Rpc.make("Sessions.refreshUsage", {
     payload: { sessionId: SessionId },
     success: SessionUsage,
@@ -200,6 +237,11 @@ export const SessionsRpcs = RpcGroup.make(
     payload: { sessionId: SessionId, before: Schema.String },
     success: TranscriptPage,
     error: SessionNotFound,
+  }),
+  Rpc.make("Sessions.turnDiff", {
+    payload: { sessionId: SessionId, messageId: Schema.String },
+    success: Schema.Array(FileDiff),
+    error: Schema.Union([SessionNotFound, TurnChangesUnavailable]),
   }),
   Rpc.make("Sessions.rewindPreview", {
     payload: { sessionId: SessionId, messageId: Schema.String },

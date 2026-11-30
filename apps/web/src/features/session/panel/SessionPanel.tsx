@@ -460,7 +460,7 @@ function GitBody({
           aria-labelledby={`${tabsId}-${view}`}
           className={cn("flex flex-col", (view === "overview" || view === "checks") && "p-4")}
         >
-          {view === "overview" && <OverviewTab session={session} />}
+          {view === "overview" && <OverviewTab session={session} onInsert={onInsert} />}
           {view === "changes" && (
             <DiffTab
               session={session}
@@ -474,7 +474,7 @@ function GitBody({
             <CommitsTab session={session} forge={publication?.forge ?? null} />
           )}
           {view === "checks" && publication !== undefined && (
-            <ChecksTab session={session} publication={publication} />
+            <ChecksTab session={session} publication={publication} onInsert={onInsert} />
           )}
         </div>
       </ScrollArea>

@@ -70,6 +70,8 @@ const snapshot = (overrides: Partial<Extract<SessionEvent, { _tag: "Snapshot" }>
     hasEarlier: false,
     approvals: [],
     usage: { context: null, plan: null },
+    turnChanges: [],
+    queued: [],
     ...overrides,
   }) satisfies SessionEvent
 
@@ -80,6 +82,29 @@ describe("reduceSessionEvent", () => {
   it("ignores everything until the snapshot arrives", () => {
     expect(fold([{ _tag: "TextDelta", text: "hi" }])).toBeUndefined()
     expect(fold([snapshot()])?.session.id).toBe("s1")
+  })
+
+  it("replaces the queued messages as the daemon reports them", () => {
+    const queued = {
+      id: "q1",
+      text: "next",
+      attachments: [],
+      createdAt: "2026-11-30T00:00:00.000Z",
+    }
+    expect(fold([snapshot({ queued: [queued] })])?.queued).toEqual([queued])
+    expect(
+      fold([snapshot({ queued: [queued] }), { _tag: "QueueChanged", queued: [] }])?.queued,
+    ).toEqual([])
+  })
+
+  it("indexes what each turn changed by its result message, and adds new ones", () => {
+    const first = { messageId: "r1", files: 2, additions: 10, deletions: 3 }
+    const second = { messageId: "r2", files: 1, additions: 1, deletions: 0 }
+    const view = fold([
+      snapshot({ turnChanges: [first] }),
+      { _tag: "TurnChangesRecorded", changes: second },
+    ])
+    expect(view?.turnChanges).toEqual({ r1: first, r2: second })
   })
 
   it("builds the view from a snapshot, indexing tool calls and skills", () => {

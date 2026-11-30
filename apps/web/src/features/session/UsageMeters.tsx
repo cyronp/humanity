@@ -9,7 +9,7 @@ import {
 } from "@humanity/contracts"
 import { cn } from "cn"
 import { Exit } from "effect"
-import { ChevronDown, RefreshCw } from "lucide-react"
+import { ChevronDown, RefreshCw, RotateCcw } from "lucide-react"
 import { memo, type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -24,7 +24,8 @@ import { Progress } from "@/components/ui/progress"
 import { ProviderIcon } from "@/features/providers/ProviderIcon"
 import { useProviderAccounts } from "@/features/providers/useProviderModels"
 import { describeCause } from "@/lib/errors"
-import { otherAccountsUsageAtom, refreshUsageAtom } from "./atoms.ts"
+import { useAction } from "@/lib/useAction"
+import { otherAccountsUsageAtom, refreshUsageAtom, startFreshAtom } from "./atoms.ts"
 import {
   accountLabel,
   type CompactWindow,
@@ -57,12 +58,14 @@ export const UsageMeters = memo(function UsageMeters({
   accountId,
   usage,
   hint,
+  busy = false,
 }: {
   readonly sessionId: SessionId
   readonly provider: AgentProvider
   readonly accountId: string
   readonly usage: SessionUsage
   readonly hint?: ReactNode
+  readonly busy?: boolean
 }) {
   const rows = planRows(usage.plan, new Date())
   const context =
@@ -85,7 +88,7 @@ export const UsageMeters = memo(function UsageMeters({
       </div>
       {context !== null && (
         <span className="ml-auto shrink-0">
-          <ContextMeter context={context} />
+          <ContextMeter sessionId={sessionId} context={context} busy={busy} />
         </span>
       )}
     </div>
@@ -94,20 +97,68 @@ export const UsageMeters = memo(function UsageMeters({
 
 export const HINT_CLASS = cn(FLOATING, "hidden min-w-0 sm:flex")
 
-function ContextMeter({ context }: { readonly context: ContextUsage }) {
+function ContextMeter({
+  sessionId,
+  context,
+  busy,
+}: {
+  readonly sessionId: SessionId
+  readonly context: ContextUsage
+  readonly busy: boolean
+}) {
   const used = contextPercentUsed(context)
   const left = Math.round(100 - used)
   const detail = `${formatTokens(context.usedTokens)} of ${formatTokens(context.maxTokens)} tokens used`
+  const [open, setOpen] = useState(false)
+  const fresh = useAction(startFreshAtom)
+  const start = async () => {
+    const exit = await fresh.run({ payload: { sessionId } })
+    if (Exit.isSuccess(exit)) setOpen(false)
+  }
   return (
-    <span
-      className={cn(FLOATING, "flex items-center gap-1.5", LEVEL_CLASS[usageLevel(used)])}
-      title={detail}
-      role="img"
-      aria-label={`Context: ${left}% left, ${detail}`}
-    >
-      <Ring percent={used} />
-      {left}% context left
-    </span>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className={cn(
+            FLOATING,
+            "flex cursor-pointer items-center gap-1.5 transition-colors outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:bg-muted",
+            LEVEL_CLASS[usageLevel(used)],
+          )}
+          aria-label={`Context: ${left}% left, ${detail}`}
+        >
+          <Ring percent={used} />
+          {left}% context left
+        </button>
+      </PopoverTrigger>
+      <PopoverContent side="top" align="end" className="w-80 gap-3 p-3">
+        <PopoverHeader>
+          <PopoverTitle>Context</PopoverTitle>
+        </PopoverHeader>
+        <div className="flex flex-col gap-1.5">
+          <Progress value={used} className="h-1.5" />
+          <p className="text-xs text-muted-foreground tabular-nums">{detail}</p>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          When it is full, the agent compacts or forgets the oldest part of the conversation. A
+          fresh session starts it over with Humanity&apos;s record of this thread instead, sent with
+          your next message.
+        </p>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={busy || fresh.pending}
+          onClick={() => void start()}
+        >
+          <RotateCcw />
+          Start a fresh session
+        </Button>
+        {busy && (
+          <p className="text-xs text-muted-foreground">Wait until the agent is idle, or stop it.</p>
+        )}
+        {fresh.error !== undefined && <p className="text-xs text-destructive">{fresh.error}</p>}
+      </PopoverContent>
+    </Popover>
   )
 }
 

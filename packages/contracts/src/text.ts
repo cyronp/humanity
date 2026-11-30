@@ -12,3 +12,6 @@ export const trimCharacters = (text: string, characters: string): string => {
 
 export const plural = (count: number, one: string, many = `${one}s`): string =>
   `${count} ${count === 1 ? one : many}`
+
+export const codeFence = (text: string): string =>
+  "`".repeat(Math.max(3, ...[...text.matchAll(/`{3,}/g)].map((match) => match[0].length + 1)))

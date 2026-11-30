@@ -44,6 +44,7 @@ export class FakeAgentLog extends Context.Service<
     readonly runs: Ref.Ref<ReadonlyArray<AgentRunOptions>>
     readonly prompts: Ref.Ref<ReadonlyArray<string>>
     readonly sent: Ref.Ref<ReadonlyArray<AgentUserMessage>>
+    readonly steered: Ref.Ref<ReadonlyArray<AgentUserMessage>>
     readonly permissions: Ref.Ref<ReadonlyArray<PermissionLogEntry>>
     readonly modelChanges: Ref.Ref<ReadonlyArray<string | undefined>>
     readonly effortChanges: Ref.Ref<ReadonlyArray<ReasoningEffort | undefined>>
@@ -271,6 +272,14 @@ export const AgentRunnerFake = (script: FakeScript) =>
                 Effect.andThen(Queue.offer(prompts, message.text)),
                 Effect.asVoid,
               ),
+            steer: (message: AgentUserMessage) =>
+              Ref.get(current).pipe(
+                Effect.flatMap((running) =>
+                  Option.isNone(running)
+                    ? Effect.succeed(false)
+                    : Ref.update(log.steered, (all) => [...all, message]).pipe(Effect.as(true)),
+                ),
+              ),
             interrupt: Ref.get(current).pipe(
               Effect.flatMap(
                 Option.match({
@@ -308,6 +317,7 @@ export const AgentRunnerFake = (script: FakeScript) =>
             runs: yield* Ref.make<ReadonlyArray<AgentRunOptions>>([]),
             prompts: yield* Ref.make<ReadonlyArray<string>>([]),
             sent: yield* Ref.make<ReadonlyArray<AgentUserMessage>>([]),
+            steered: yield* Ref.make<ReadonlyArray<AgentUserMessage>>([]),
             permissions: yield* Ref.make<ReadonlyArray<PermissionLogEntry>>([]),
             modelChanges: yield* Ref.make<ReadonlyArray<string | undefined>>([]),
             effortChanges: yield* Ref.make<ReadonlyArray<ReasoningEffort | undefined>>([]),
