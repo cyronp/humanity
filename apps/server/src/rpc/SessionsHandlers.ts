@@ -36,6 +36,7 @@ export const SessionsHandlers = SessionsRpcs.toLayer(
         sessions.commit(sessionId, message, paths),
       "Sessions.earlierMessages": ({ sessionId, before }) =>
         sessions.earlierMessages(sessionId, before),
+      "Sessions.turnDiff": ({ sessionId, messageId }) => sessions.turnDiff(sessionId, messageId),
       "Sessions.rewindPreview": ({ sessionId, messageId }) =>
         sessions.rewindPreview(sessionId, messageId),
       "Sessions.rewind": ({ sessionId, messageId, files, conversation }) =>

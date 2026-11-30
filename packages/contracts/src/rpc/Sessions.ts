@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { AttachmentContent, AttachmentUpload } from "../domain/Attachment.ts"
 import { RewindPreview } from "../domain/Checkpoint.ts"
+import { FileDiff } from "../domain/Diff.ts"
 import { CompareRunRequest, GroupComparison } from "../domain/Compare.ts"
 import { ChecksResult } from "../domain/Checks.ts"
 import { HandoffPreview } from "../domain/Handoff.ts"
@@ -42,6 +43,7 @@ import {
   SessionBusy,
   SessionEnded,
   SessionNotFound,
+  TurnChangesUnavailable,
 } from "../Errors.ts"
 
 export const SessionsRpcs = RpcGroup.make(
@@ -200,6 +202,11 @@ export const SessionsRpcs = RpcGroup.make(
     payload: { sessionId: SessionId, before: Schema.String },
     success: TranscriptPage,
     error: SessionNotFound,
+  }),
+  Rpc.make("Sessions.turnDiff", {
+    payload: { sessionId: SessionId, messageId: Schema.String },
+    success: Schema.Array(FileDiff),
+    error: Schema.Union([SessionNotFound, TurnChangesUnavailable]),
   }),
   Rpc.make("Sessions.rewindPreview", {
     payload: { sessionId: SessionId, messageId: Schema.String },

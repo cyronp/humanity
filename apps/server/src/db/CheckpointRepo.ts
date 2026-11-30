@@ -1,3 +1,4 @@
+import type { TurnChanges } from "@humanity/contracts"
 import { Context, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient, SqlSchema } from "effect/sql"
 
@@ -37,6 +38,38 @@ const toCheckpoint = (row: typeof CheckpointRow.Type): Checkpoint => ({
   createdAt: row.created_at,
 })
 
+export interface TurnChangesRecord extends TurnChanges {
+  readonly sessionId: string
+  readonly startCommit: string
+  readonly endCommit: string
+  readonly folder: string
+  readonly createdAt: string
+}
+
+const TurnChangesRow = Schema.Struct({
+  message_id: Schema.String,
+  session_id: Schema.String,
+  start_commit: Schema.String,
+  end_commit: Schema.String,
+  folder: Schema.String,
+  files: Schema.Number,
+  additions: Schema.Number,
+  deletions: Schema.Number,
+  created_at: Schema.String,
+})
+
+const toTurnChanges = (row: typeof TurnChangesRow.Type): TurnChangesRecord => ({
+  messageId: row.message_id,
+  sessionId: row.session_id,
+  startCommit: row.start_commit,
+  endCommit: row.end_commit,
+  folder: row.folder,
+  files: row.files,
+  additions: row.additions,
+  deletions: row.deletions,
+  createdAt: row.created_at,
+})
+
 export class CheckpointRepo extends Context.Service<
   CheckpointRepo,
   {
@@ -51,6 +84,12 @@ export class CheckpointRepo extends Context.Service<
       sessionId: string,
       messageIds: ReadonlyArray<string>,
     ) => Effect.Effect<void>
+    readonly insertTurnChanges: (record: TurnChangesRecord) => Effect.Effect<void>
+    readonly turnChanges: (
+      sessionId: string,
+      messageId: string,
+    ) => Effect.Effect<Option.Option<TurnChangesRecord>>
+    readonly listTurnChanges: (sessionId: string) => Effect.Effect<ReadonlyArray<TurnChanges>>
   }
 >()("humanity/CheckpointRepo") {
   static readonly layer = Layer.effect(
@@ -106,11 +145,69 @@ export class CheckpointRepo extends Context.Service<
                 messageIds.slice(index * 500, (index + 1) * 500),
               ),
               (chunk) =>
-                sql`DELETE FROM checkpoints WHERE session_id = ${sessionId} AND ${sql.in("message_id", chunk)}`,
+                Effect.andThen(
+                  sql`DELETE FROM checkpoints WHERE session_id = ${sessionId} AND ${sql.in("message_id", chunk)}`,
+                  sql`DELETE FROM turn_changes WHERE session_id = ${sessionId} AND ${sql.in("message_id", chunk)}`,
+                ),
               { discard: true },
             ).pipe(Effect.orDie)
 
-      return CheckpointRepo.of({ insert, find, latest, removeForMessages })
+      const insertTurnChanges = (record: TurnChangesRecord) =>
+        sql`
+          INSERT OR REPLACE INTO turn_changes ${sql.insert({
+            message_id: record.messageId,
+            session_id: record.sessionId,
+            start_commit: record.startCommit,
+            end_commit: record.endCommit,
+            folder: record.folder,
+            files: record.files,
+            additions: record.additions,
+            deletions: record.deletions,
+            created_at: record.createdAt,
+          })}
+        `.pipe(Effect.asVoid, Effect.orDie)
+
+      const findTurnChanges = SqlSchema.findOneOption({
+        Request: Schema.Struct({ sessionId: Schema.String, messageId: Schema.String }),
+        Result: TurnChangesRow,
+        execute: ({ sessionId, messageId }) =>
+          sql`SELECT * FROM turn_changes WHERE session_id = ${sessionId} AND message_id = ${messageId}`,
+      })
+      const findAllTurnChanges = SqlSchema.findAll({
+        Request: Schema.String,
+        Result: TurnChangesRow,
+        execute: (sessionId) =>
+          sql`SELECT * FROM turn_changes WHERE session_id = ${sessionId} ORDER BY rowid`,
+      })
+
+      const turnChanges = (sessionId: string, messageId: string) =>
+        findTurnChanges({ sessionId, messageId }).pipe(
+          Effect.map(Option.map(toTurnChanges)),
+          Effect.orDie,
+        )
+
+      const listTurnChanges = (sessionId: string) =>
+        findAllTurnChanges(sessionId).pipe(
+          Effect.map((rows) =>
+            rows.map((row): TurnChanges => ({
+              messageId: row.message_id,
+              files: row.files,
+              additions: row.additions,
+              deletions: row.deletions,
+            })),
+          ),
+          Effect.orDie,
+        )
+
+      return CheckpointRepo.of({
+        insert,
+        find,
+        latest,
+        removeForMessages,
+        insertTurnChanges,
+        turnChanges,
+        listTurnChanges,
+      })
     }),
   )
 }

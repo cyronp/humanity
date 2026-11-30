@@ -21,3 +21,11 @@ export const RewindUndo = Schema.Literals(["available", "done", "none"])
 export type RewindUndo = typeof RewindUndo.Type
 
 export const REWIND_PREVIEW_LIMIT = 200
+
+export const TurnChanges = Schema.Struct({
+  messageId: Schema.String,
+  files: Schema.Number,
+  additions: Schema.Number,
+  deletions: Schema.Number,
+})
+export type TurnChanges = typeof TurnChanges.Type

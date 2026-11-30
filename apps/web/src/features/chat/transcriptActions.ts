@@ -1,10 +1,16 @@
-import { type ChatMessage, type MessageContent, plural } from "@humanity/contracts"
+import {
+  type ChatMessage,
+  type MessageContent,
+  type TurnChanges,
+  plural,
+} from "@humanity/contracts"
 import { createContext, useContext } from "react"
 
 export interface TranscriptActions {
   readonly onRewind?: ((message: ChatMessage) => void) | undefined
   readonly onFork?: ((turn: TurnEnd) => void) | undefined
   readonly onUndoRewind?: ((messageId: string) => Promise<string | undefined>) | undefined
+  readonly onShowTurnChanges?: ((changes: TurnChanges) => void) | undefined
 }
 
 export interface TurnEnd {

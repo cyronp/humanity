@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { Approval } from "./Approval.ts"
+import { TurnChanges } from "./Checkpoint.ts"
 import { ChatMessage, Session, SessionStatus, SessionUsage, ToolCall } from "./Session.ts"
 
 export const TRANSCRIPT_PAGE_SIZE = 200
@@ -19,7 +20,9 @@ export const SessionEvent = Schema.Union([
     hasEarlier: Schema.Boolean,
     approvals: Schema.Array(Approval),
     usage: SessionUsage,
+    turnChanges: Schema.Array(TurnChanges),
   }),
+  Schema.TaggedStruct("TurnChangesRecorded", { changes: TurnChanges }),
   Schema.TaggedStruct("UsageUpdated", { usage: SessionUsage }),
   Schema.TaggedStruct("SessionStatusChanged", {
     status: SessionStatus,

@@ -350,6 +350,15 @@ What an agent names in its reply opens where it lives. This adds to the chat of 
 - **Local addresses.** A local address the agent writes opens in the Browser (Ctrl/Cmd+click: the human's browser), and the Browser's icon offers it, like one a terminal or `Bash` printed.
 - **Not yet:** commit hashes outside inline code, and scrolling Commits to the commit named.
 
+## Amendment: what a turn changed (2026-11-30)
+
+Each of the agent's turns says which files it changed, and shows their diff. This adds to "Checkpoints and rewind" and to "A turn folded into phases", and no library to the stack of section 3.
+
+- **A second checkpoint when a turn ends.** The checkpoint taken before the human's message is the turn's start; when the turn ends (its result), Humanity snapshots the folder again into the same repository of its own. When the two differ, `turn_changes` keeps both commits with how many files changed and the lines added and removed, keyed by the turn's result message. A turn that changed nothing records nothing. It never touches the project's `.git`, like every checkpoint.
+- **On the fold's line.** Beside "Worked for …", the turn shows "3 files +40 −12". A click opens Changes in this turn: each file's diff, read from the two checkpoints (`Sessions.turnDiff`). An ended thread shows them too.
+- **What the folder did, not only the agent.** The diff is the folder between the turn's start and its end, so a change the human or a terminal made meanwhile is in it; what git ignores never is.
+- **Rewound with the turn.** Rewinding removes the records of the turns it removes.
+
 ## 1. Product vision
 
 Humanity is a coding agent app, similar in spirit to Claude Code or Codex, built around one premise: **human in the loop, not AI in the loop**.

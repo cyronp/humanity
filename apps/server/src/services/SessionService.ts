@@ -10,6 +10,7 @@ import {
   AttachmentRejected,
   type AttachmentUpload,
   type Autonomy,
+  type FileDiff,
   type FileEntry,
   BranchNotCheckedOut,
   ChangeId,
@@ -45,6 +46,7 @@ import {
   REWIND_PREVIEW_LIMIT,
   type RewindPreview,
   RewindUnavailable,
+  TurnChangesUnavailable,
   type ReasoningEffort,
   type Session,
   SessionBusy,
@@ -110,7 +112,7 @@ import {
   rebuildHandoff,
 } from "../agent/handoff.ts"
 import { FORK_SEARCH_LIMIT, forkPoint } from "../agent/forkPoint.ts"
-import { CheckpointStore, parseNulList } from "../checkpoints/CheckpointStore.ts"
+import { CheckpointStore, diffTotals, parseNulList } from "../checkpoints/CheckpointStore.ts"
 import { CheckpointRepo } from "../db/CheckpointRepo.ts"
 import { UsageRepo } from "../db/UsageRepo.ts"
 import { HumanityMcp, OpenThreadFailed, type OpenThreadRequest } from "../mcp/HumanityMcp.ts"
@@ -302,6 +304,10 @@ export class SessionService extends Context.Service<
     ) => Effect.Effect<void, SessionNotFound>
     readonly noteHumanEdit: (sessionId: string, path: string) => Effect.Effect<void>
     readonly noteHumanChange: (sessionId: string, change: HumanFileChange) => Effect.Effect<void>
+    readonly turnDiff: (
+      sessionId: string,
+      messageId: string,
+    ) => Effect.Effect<ReadonlyArray<FileDiff>, SessionNotFound | TurnChangesUnavailable>
     readonly rewindPreview: (
       sessionId: string,
       messageId: string,
@@ -402,6 +408,7 @@ export class SessionService extends Context.Service<
       const agentNotes = new Map<string, Array<string>>()
       const humanEdits = new Map<string, Set<string>>()
       const humanChanges = new Map<string, Array<HumanFileChange>>()
+      const turnStarts = new Map<string, { readonly commit: string; readonly folder: string }>()
       const startLock = yield* Semaphore.make(1)
 
       const now = Effect.map(DateTime.now, DateTime.formatIso)
@@ -723,7 +730,10 @@ export class SessionService extends Context.Service<
           }
 
           const added = yield* addMessage(session.id, content, raw)
-          if (content._tag === "result") yield* recordTurn(session.id, added.id, content)
+          if (content._tag === "result") {
+            yield* recordTurn(session.id, added.id, content)
+            yield* recordTurnChanges(session.id, added.id)
+          }
           yield* startToolCalls(session, content)
           yield* finishToolCalls(session, state, content, normalized.structuredResult)
 
@@ -771,6 +781,64 @@ export class SessionService extends Context.Service<
             endedAt: yield* now,
           })
         })
+
+      const recordTurnChanges = (sessionId: string, messageId: string) =>
+        Effect.gen(function* () {
+          const start = turnStarts.get(sessionId)
+          if (start === undefined) return
+          turnStarts.delete(sessionId)
+          const latest = yield* checkpointRepo.latest(sessionId)
+          const end = yield* checkpoints.snapshot(
+            sessionId,
+            start.folder,
+            Option.getOrUndefined(latest)?.commit ?? start.commit,
+          )
+          const totals = diffTotals(
+            yield* checkpoints.fileDiffs(sessionId, start.folder, start.commit, end),
+          )
+          if (totals.files === 0) return
+          const changes = { messageId, ...totals }
+          yield* checkpointRepo.insertTurnChanges({
+            ...changes,
+            sessionId,
+            startCommit: start.commit,
+            endCommit: end,
+            folder: start.folder,
+            createdAt: yield* now,
+          })
+          yield* events.publish(sessionId, { _tag: "TurnChangesRecorded", changes })
+        }).pipe(
+          Effect.catch((error) =>
+            Effect.logWarning("could not record what the turn changed", {
+              sessionId,
+              reason: error.reason,
+            }),
+          ),
+        )
+
+      const turnDiff = Effect.fn("SessionService.turnDiff")(function* (
+        sessionId: string,
+        messageId: string,
+      ) {
+        yield* get(sessionId)
+        const found = yield* checkpointRepo.turnChanges(sessionId, messageId)
+        if (Option.isNone(found)) {
+          return yield* new TurnChangesUnavailable({
+            reason: "Humanity has no record of what this turn changed.",
+          })
+        }
+        const record = found.value
+        return yield* checkpoints
+          .fileDiffs(sessionId, record.folder, record.startCommit, record.endCommit)
+          .pipe(
+            Effect.mapError(
+              (error) =>
+                new TurnChangesUnavailable({
+                  reason: `Humanity could not read the turn's checkpoints: ${error.reason}`,
+                }),
+            ),
+          )
+      })
 
       const stopRun = (sessionId: string) =>
         Effect.gen(function* () {
@@ -995,12 +1063,16 @@ export class SessionService extends Context.Service<
             head: yield* headOf(session.worktreePath),
             createdAt: yield* now,
           })
+          return commit
         }).pipe(
           Effect.catch((error) =>
-            Effect.logWarning("could not take a checkpoint", {
-              sessionId: session.id,
-              reason: error.reason,
-            }),
+            Effect.as(
+              Effect.logWarning("could not take a checkpoint", {
+                sessionId: session.id,
+                reason: error.reason,
+              }),
+              undefined,
+            ),
           ),
         )
 
@@ -1040,7 +1112,9 @@ export class SessionService extends Context.Service<
             ...(stored.length === 0 ? {} : { attachments: stored }),
             ...(mentioned.length === 0 ? {} : { mentions: mentioned }),
           })
-          yield* takeCheckpoint(session, sent.id)
+          const start = yield* takeCheckpoint(session, sent.id)
+          if (start === undefined) turnStarts.delete(session.id)
+          else turnStarts.set(session.id, { commit: start, folder: session.worktreePath })
           const state = yield* ensureRun(session)
           state.interrupted = false
           if (handoff !== null) state.handoffSent = true
@@ -1886,6 +1960,7 @@ export class SessionService extends Context.Service<
             ...page,
             approvals: yield* approvals.listForSession(sessionId),
             usage: yield* repo.getUsage(sessionId),
+            turnChanges: yield* checkpointRepo.listTurnChanges(sessionId),
           } satisfies SessionEvent
         })
 
@@ -2491,6 +2566,7 @@ export class SessionService extends Context.Service<
         tell,
         noteHumanEdit,
         noteHumanChange,
+        turnDiff,
         rewindPreview,
         rewind,
         undoRewind,

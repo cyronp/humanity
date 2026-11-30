@@ -7,6 +7,7 @@ import {
   type Project,
   QUESTION_TOOL,
   type TerminalOwner,
+  type TurnChanges,
 } from "@humanity/contracts"
 import { AsyncResult } from "effect/reactivity"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -17,6 +18,7 @@ import { useBrowser } from "@/features/browser/useBrowser"
 import { KeyHint, useKeyHintShown } from "@/features/chat/ChatBox"
 import { Composer, type ComposerHandle } from "@/features/chat/Composer"
 import { MessageList } from "@/features/chat/MessageList"
+import { TurnChangesDialog } from "@/features/chat/TurnChangesDialog"
 import { ChatThreadProvider } from "@/features/chat/RichLinks"
 import { WorkspaceFrame } from "@/features/layout/WorkspaceFrame"
 import { QuestionPanel } from "@/features/questions/QuestionPanel"
@@ -85,6 +87,7 @@ export function Workspace({
 
   const [rewinding, setRewinding] = useState<ChatMessage>()
   const [forking, setForking] = useState<ForkTarget>()
+  const [turnChangesShown, setTurnChangesShown] = useState<TurnChanges>()
   const undoRewind = useAtomSet(undoRewindAtom, { mode: "promiseExit" })
   const transcriptActions = useMemo(
     (): TranscriptActions | undefined =>
@@ -231,6 +234,11 @@ export function Workspace({
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div className="min-h-0 flex-1">
           <ForkDialog session={session} target={forking} onClose={() => setForking(undefined)} />
+          <TurnChangesDialog
+            sessionId={session.id}
+            changes={turnChangesShown}
+            onClose={() => setTurnChangesShown(undefined)}
+          />
           <RewindDialog
             session={session}
             message={rewinding}
@@ -246,6 +254,8 @@ export function Workspace({
                   : undefined
               }
               actions={transcriptActions}
+              turnChanges={view.turnChanges}
+              onShowTurnChanges={setTurnChangesShown}
               bottomInset={dockHeight}
               messages={transcript.messages}
               toolCalls={transcript.toolCalls}

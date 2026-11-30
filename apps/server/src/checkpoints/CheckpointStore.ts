@@ -1,10 +1,22 @@
-import type { CheckpointChange } from "@humanity/contracts"
+import type { CheckpointChange, FileDiff } from "@humanity/contracts"
+import { countChanges, parseUnifiedDiff } from "@humanity/diff"
 import { Context, Data, Effect, FileSystem, Layer } from "effect"
 import { randomUUID } from "node:crypto"
 import { join, resolve } from "node:path"
 import { isInsideDir } from "../paths.ts"
 import { ServerConfig } from "../ServerConfig.ts"
 import { GitService } from "../services/GitService.ts"
+
+export const diffTotals = (files: ReadonlyArray<FileDiff>) => {
+  let additions = 0
+  let deletions = 0
+  for (const file of files) {
+    const counted = countChanges(file.hunks)
+    additions += counted.added
+    deletions += counted.removed
+  }
+  return { files: files.length, additions, deletions }
+}
 
 export class CheckpointFailed extends Data.TaggedError("CheckpointFailed")<{
   readonly reason: string
@@ -89,6 +101,12 @@ export class CheckpointStore extends Context.Service<
       checkpoint: string,
       target: string,
     ) => Effect.Effect<ReadonlyArray<string>, CheckpointFailed>
+    readonly fileDiffs: (
+      sessionId: string,
+      folder: string,
+      from: string,
+      to: string,
+    ) => Effect.Effect<ReadonlyArray<FileDiff>, CheckpointFailed>
     readonly remove: (sessionId: string) => Effect.Effect<void>
   }
 >()("humanity/CheckpointStore") {
@@ -293,7 +311,30 @@ export class CheckpointStore extends Context.Service<
       const remove = (sessionId: string) =>
         fs.remove(shadowDir(sessionId), { recursive: true, force: true }).pipe(Effect.ignore)
 
-      return CheckpointStore.of({ snapshot, changesSince, restore, materialize, remove })
+      const fileDiffs = (sessionId: string, folder: string, from: string, to: string) =>
+        from === to
+          ? Effect.succeed([])
+          : Effect.map(
+              run(sessionId, folder, [
+                "diff",
+                "--no-color",
+                "--no-ext-diff",
+                "--find-renames",
+                from,
+                to,
+                "--",
+              ]),
+              parseUnifiedDiff,
+            )
+
+      return CheckpointStore.of({
+        snapshot,
+        changesSince,
+        restore,
+        materialize,
+        fileDiffs,
+        remove,
+      })
     }),
   )
 }

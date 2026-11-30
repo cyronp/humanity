@@ -6,6 +6,7 @@ import {
   PROVIDER_NAMES,
   type SessionId,
   type ToolCall,
+  type TurnChanges,
 } from "@humanity/contracts"
 import { ArrowRight, Eye, History, TriangleAlert, Undo2 } from "lucide-react"
 import { cn } from "cn"
@@ -74,6 +75,8 @@ export function MessageList({
   footer,
   bottomInset = 0,
   actions,
+  turnChanges,
+  onShowTurnChanges,
   focus,
   onFocusMissing,
 }: {
@@ -88,6 +91,8 @@ export function MessageList({
   readonly footer?: ReactNode
   readonly bottomInset?: number
   readonly actions?: TranscriptActions | undefined
+  readonly turnChanges?: Readonly<Record<string, TurnChanges>> | undefined
+  readonly onShowTurnChanges?: ((changes: TurnChanges) => void) | undefined
   readonly focus?: string | undefined
   readonly onFocusMissing?: (() => void) | undefined
 }) {
@@ -96,7 +101,7 @@ export function MessageList({
   const delivered = useMemo(() => deliveredSwitches(messages), [messages])
   const undoable = useMemo(() => undoableRewinds(messages), [messages])
   const turns = useMemo(() => turnEnds(messages), [messages])
-  const provided = useMemo(() => actions ?? {}, [actions])
+  const provided = useMemo(() => ({ ...actions, onShowTurnChanges }), [actions, onShowTurnChanges])
   const [highlighted, setHighlighted] = useState<string>()
   useEffect(() => {
     if (highlighted === undefined) return
@@ -159,6 +164,7 @@ export function MessageList({
                       live={item.id === liveTurn}
                       focused={item.id === focusedItem}
                       end={turnEndOf(item.messages, turns)}
+                      changes={changesOf(item.messages, turnChanges)}
                       toolCalls={toolCalls}
                       approvals={approvals}
                       worktreePath={worktreePath}
@@ -201,6 +207,15 @@ export function MessageList({
       </MessageScrollerProvider>
     </TranscriptActionsContext>
   )
+}
+
+const changesOf = (
+  messages: ReadonlyArray<ChatMessage>,
+  changes: Readonly<Record<string, TurnChanges>> | undefined,
+) => {
+  if (changes === undefined) return undefined
+  const result = messages.find((message) => message.content._tag === "result")
+  return result === undefined ? undefined : changes[result.id]
 }
 
 const turnEndOf = (messages: ReadonlyArray<ChatMessage>, ends: ReturnType<typeof turnEnds>) => {

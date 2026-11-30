@@ -471,6 +471,15 @@ export class FileAccessFailed extends Schema.TaggedError<FileAccessFailed>()("Fi
   }
 }
 
+export class TurnChangesUnavailable extends Schema.TaggedError<TurnChangesUnavailable>()(
+  "TurnChangesUnavailable",
+  { reason: Schema.String },
+) {
+  override get message() {
+    return this.reason
+  }
+}
+
 export class RewindUnavailable extends Schema.TaggedError<RewindUnavailable>()(
   "RewindUnavailable",
   { reason: Schema.String },
