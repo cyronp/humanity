@@ -1,4 +1,8 @@
 import {
+  type CheckLog,
+  type ForgeIssueDetail,
+  type IssueList,
+  tailOfLog,
   type BranchCommits,
   type BranchComparison,
   type BranchPublication,
@@ -25,7 +29,7 @@ import {
   plural,
 } from "@humanity/contracts"
 import { Context, Effect, Layer, Option, Semaphore, Stream } from "effect"
-import { type ForgeRepo, makeForgeClients, sameHost } from "./forgeClient.ts"
+import { type ForgeRepo, jobIdOf, makeForgeClients, sameHost } from "./forgeClient.ts"
 import { EMPTY_FEED, ForgeSync, type ForgeTarget } from "./ForgeSync.ts"
 import type { GitHubError } from "./GitHubService.ts"
 import { type GitLabError, GitLabService } from "./GitLabService.ts"
@@ -122,6 +126,20 @@ export class PullRequestService extends Context.Service<
       sessionId: string,
       draft: boolean,
     ) => Effect.Effect<PullRequest, Base | GitHubError | GitLabError | PullRequestUnavailable>
+    readonly issues: (
+      projectId: string,
+    ) => Effect.Effect<IssueList, ProjectNotFound | GitError | GitHubError | GitLabError>
+    readonly issue: (
+      projectId: string,
+      number: number,
+    ) => Effect.Effect<
+      ForgeIssueDetail,
+      ProjectNotFound | GitError | GitHubError | GitLabError | PullRequestUnavailable
+    >
+    readonly checkLog: (
+      sessionId: string,
+      name: string,
+    ) => Effect.Effect<CheckLog, Base | GitHubError | GitLabError | PullRequestUnavailable>
     readonly watch: (sessionId: string) => Stream.Stream<PullRequestFeed, Base>
     readonly refresh: (sessionId: string) => Effect.Effect<void, Base>
     readonly syncStatus: (sessionId: string, fetch: boolean) => Effect.Effect<SyncStatus, Base>
@@ -854,7 +872,59 @@ export class PullRequestService extends Context.Service<
         } satisfies BranchComparison
       })
 
+      const issues = Effect.fn("PullRequestService.issues")(function* (projectId: string) {
+        const remote = yield* remoteOf(yield* projects.get(projectId))
+        if (remote === null) {
+          return {
+            forge: null,
+            issues: [],
+            problem: "This project's origin is not on GitHub or on a connected GitLab instance.",
+          } satisfies IssueList
+        }
+        if (remote.problem !== null) {
+          return { forge: remote.forge, issues: [], problem: remote.problem } satisfies IssueList
+        }
+        return {
+          forge: remote.forge,
+          issues: yield* forgeOf(remote).issues,
+          problem: null,
+        } satisfies IssueList
+      })
+
+      const issue = Effect.fn("PullRequestService.issue")(function* (
+        projectId: string,
+        number: number,
+      ) {
+        const remote = yield* reachable(yield* remoteOf(yield* projects.get(projectId)))
+        return yield* forgeOf(remote).issue(number)
+      })
+
+      const checkLog = Effect.fn("PullRequestService.checkLog")(function* (
+        sessionId: string,
+        name: string,
+      ) {
+        const { remote, pullRequest } = yield* current(sessionId)
+        const client = forgeOf(remote)
+        const check = (yield* client.checks(pullRequest)).find((each) => each.name === name)
+        if (check === undefined) {
+          return yield* new PullRequestUnavailable({
+            reason: `The check "${name}" is not on this ${client.noun} any more.`,
+          })
+        }
+        const jobId = jobIdOf(remote.forge, check.url)
+        if (jobId === undefined) {
+          return yield* new PullRequestUnavailable({
+            reason: `Humanity reads the logs of ${remote.forge === "github" ? "GitHub Actions" : "GitLab CI"} jobs only. Open this check on ${client.site} to read its log.`,
+          })
+        }
+        const { lines, omitted } = tailOfLog(yield* client.jobLog(jobId))
+        return { name: check.name, url: check.url, lines, omitted } satisfies CheckLog
+      })
+
       return PullRequestService.of({
+        issues,
+        issue,
+        checkLog,
         publication,
         commits: commitsOf,
         compare,

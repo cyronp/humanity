@@ -6,6 +6,9 @@ export const PullRequestsHandlers = PullRequestsRpcs.toLayer(
   Effect.gen(function* () {
     const pullRequests = yield* PullRequestService
     return PullRequestsRpcs.of({
+      "PullRequests.issues": ({ projectId }) => pullRequests.issues(projectId),
+      "PullRequests.issue": ({ projectId, number }) => pullRequests.issue(projectId, number),
+      "PullRequests.checkLog": ({ sessionId, name }) => pullRequests.checkLog(sessionId, name),
       "PullRequests.publication": ({ sessionId }) => pullRequests.publication(sessionId),
       "PullRequests.push": ({ sessionId }) => pullRequests.push(sessionId),
       "PullRequests.compare": ({ sessionId, base }) => pullRequests.compare(sessionId, base),

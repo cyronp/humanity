@@ -1,7 +1,7 @@
-import { assert, describe, it } from "@effect/vitest"
+import { assert, describe, expect, it } from "@effect/vitest"
 import { Effect, Layer } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
-import { makeForgeClients } from "../src/services/forgeClient.ts"
+import { jobIdOf, makeForgeClients } from "../src/services/forgeClient.ts"
 import { GITHUB_API, GitHubService } from "../src/services/GitHubService.ts"
 import { GitHubToken } from "../src/services/GitHubToken.ts"
 import { gitlabApi, GitLabService } from "../src/services/GitLabService.ts"
@@ -134,4 +134,13 @@ describe("forge clients", () => {
       ),
     ),
   )
+})
+
+describe("jobIdOf", () => {
+  it("reads the job from a GitHub Actions or GitLab CI address, and nothing else", () => {
+    expect(jobIdOf("github", "https://github.com/acme/w/actions/runs/123/job/456?pr=7")).toBe("456")
+    expect(jobIdOf("github", "https://ci.example.com/build/9")).toBeUndefined()
+    expect(jobIdOf("gitlab", "https://gitlab.com/acme/w/-/jobs/789")).toBe("789")
+    expect(jobIdOf("gitlab", null)).toBeUndefined()
+  })
 })

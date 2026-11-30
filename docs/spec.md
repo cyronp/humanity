@@ -368,6 +368,14 @@ A message the human sends while the agent works waits for the turn to end, inste
 - **Above the box, not in it.** The queue shows over the chat box only while it holds a message, each with Send now, Edit (back into the box, attachments too) and Remove (`Sessions.unqueue`). The send button says it queues while the agent works.
 - **Send now steers the running turn** (`Sessions.sendQueuedNow`) where the agent takes a message mid-turn: Claude Code (priority `next`), Codex (`turn/steer`) and Kiro (`_session/steer`), text only. Antigravity takes none, so its messages wait. A steered message shows in the chat where it was sent and takes no checkpoint, since the turn goes on. Between turns, Send now is an ordinary send.
 
+## Amendment: issues, failing checks and review comments, for the agent (2026-11-30)
+
+What the forge says about the work reaches the agent in one click, as text in the human's message to edit before sending. It adds no library to the stack of section 3. Nothing reaches the agent until the human sends, and the agent gets no new tool.
+
+- **An issue in the message.** The chat box's + menu, on the new-thread page and in a thread, offers Add an issue: the repository's open issues (`PullRequests.issues`, the 100 updated last, pull requests left out), searched by title, number, label or author. Picking one reads it with its comments (`PullRequests.issue`; GitLab's system notes left out) and puts its title, link, description and comments in the message, cut past 12,000 characters. Starting a thread in a worktree stays the project's setting.
+- **A failing check's log.** In Source control → Checks, a failed check offers "Add its log to my message" (`PullRequests.checkLog`): the job's log, for GitHub Actions (`/actions/jobs/<id>/logs`, which needs a token) and GitLab CI (`/jobs/<id>/trace`), found by the check's address. Colors, GitHub's timestamps and lines a progress bar redrew are dropped, and the last 150 lines go in a fence their backticks cannot close. Another CI's check is opened on the forge instead.
+- **Review comments.** In Overview, the pull request's comments offer "Add all to my message", and each one, on hover, its own: numbered, quoted, with the file and line of an inline comment and the verdict of a review.
+
 ## 1. Product vision
 
 Humanity is a coding agent app, similar in spirit to Claude Code or Codex, built around one premise: **human in the loop, not AI in the loop**.

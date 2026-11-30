@@ -1,6 +1,8 @@
 import type { PlacedComment } from "./reviewPlacement.ts"
 import {
   type CheckStatus,
+  type ForgeIssue,
+  type ForgeIssueDetail,
   type GitHubConnection,
   GitHubNotAuthenticated,
   GitHubRateLimited,
@@ -123,6 +125,29 @@ const IssueCommentJson = Schema.Struct({
   body: Schema.optional(Schema.NullOr(Schema.String)),
   created_at: Schema.String,
   html_url: Schema.String,
+})
+
+const IssueJson = Schema.Struct({
+  number: Schema.Int,
+  title: Schema.String,
+  html_url: Schema.String,
+  user: AuthorJson,
+  body: Schema.optional(Schema.NullOr(Schema.String)),
+  labels: Schema.optional(Schema.Array(Schema.Struct({ name: Schema.optional(Schema.String) }))),
+  comments: Schema.optional(Schema.Number),
+  updated_at: Schema.String,
+  pull_request: Schema.optional(Schema.Unknown),
+})
+
+const toIssue = (issue: typeof IssueJson.Type): ForgeIssue => ({
+  forge: "github",
+  number: issue.number,
+  title: issue.title,
+  url: issue.html_url,
+  author: authorOf(issue.user).author,
+  labels: (issue.labels ?? []).flatMap((label) => (label.name === undefined ? [] : [label.name])),
+  commentCount: issue.comments ?? 0,
+  updatedAt: issue.updated_at,
 })
 
 const ReviewCommentJson = Schema.Struct({
@@ -307,6 +332,12 @@ export class GitHubService extends Context.Service<
       branch: string,
       count: number,
     ) => Effect.Effect<ReadonlyArray<CommitAuthor>, GitHubError>
+    readonly issues: (fullName: string) => Effect.Effect<ReadonlyArray<ForgeIssue>, GitHubError>
+    readonly issue: (
+      fullName: string,
+      number: number,
+    ) => Effect.Effect<ForgeIssueDetail, GitHubError>
+    readonly jobLog: (fullName: string, jobId: string) => Effect.Effect<string, GitHubError>
   }
 >()("humanity/GitHubService") {
   static readonly layer = Layer.effect(
@@ -774,6 +805,61 @@ ${absolute(url)}`
           return result.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
         })
 
+      const issues = (fullName: string) =>
+        Effect.gen(function* () {
+          const token = yield* tokens.get
+          const listed = yield* read(
+            `/repos/${fullName}/issues?state=open&sort=updated&per_page=100`,
+            token,
+          ).pipe(Effect.flatMap(decode(Schema.Array(IssueJson))))
+          return listed.filter((issue) => issue.pull_request === undefined).map(toIssue)
+        })
+
+      const issue = (fullName: string, number: number) =>
+        Effect.gen(function* () {
+          const token = yield* tokens.get
+          const [found, comments] = yield* Effect.all(
+            [
+              read(`/repos/${fullName}/issues/${number}`, token).pipe(
+                Effect.flatMap(decode(IssueJson)),
+              ),
+              all(
+                `/repos/${fullName}/issues/${number}/comments?per_page=100`,
+                IssueCommentJson,
+                token,
+              ),
+            ],
+            { concurrency: 2 },
+          )
+          return {
+            issue: toIssue(found),
+            body: found.body ?? "",
+            comments: comments.map((comment) => ({
+              author: authorOf(comment.user).author,
+              body: comment.body ?? "",
+              createdAt: comment.created_at,
+            })),
+          } satisfies ForgeIssueDetail
+        })
+
+      const jobLog = (fullName: string, jobId: string) =>
+        Effect.gen(function* () {
+          const token = yield* requireToken
+          const response = yield* get(
+            `/repos/${fullName}/actions/jobs/${encodeURIComponent(jobId)}/logs`,
+            Option.some(token),
+          )
+          return yield* response.text.pipe(
+            Effect.mapError(
+              (error) =>
+                new GitHubRequestFailed({
+                  status: response.status,
+                  detail: `the log could not be read: ${String(error)}`,
+                }),
+            ),
+          )
+        })
+
       return GitHubService.of({
         whoami,
         connection,
@@ -794,6 +880,9 @@ ${absolute(url)}`
         checks,
         comments,
         commitAuthors,
+        issues,
+        issue,
+        jobLog,
       })
     }),
   )

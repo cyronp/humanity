@@ -16,6 +16,7 @@ import { offlineGitHub, tempDir, tempRepo } from "./helpers.ts"
 interface Reply {
   readonly status?: number
   readonly body: unknown
+  readonly text?: string
   readonly headers?: Record<string, string>
 }
 
@@ -33,9 +34,12 @@ const fakeGitLab = (routes: Record<string, Reply>) =>
         const reply = routes[request.url] ?? { status: 404, body: { message: "404 Not found" } }
         return HttpClientResponse.fromWeb(
           request,
-          new Response(JSON.stringify(reply.body), {
+          new Response(reply.text ?? JSON.stringify(reply.body), {
             status: reply.status ?? 200,
-            headers: { "content-type": "application/json", ...reply.headers },
+            headers: {
+              "content-type": reply.text === undefined ? "application/json" : "text/plain",
+              ...reply.headers,
+            },
           }),
         )
       }),
@@ -220,6 +224,63 @@ describe("GitLabService", () => {
         const removed = yield* service.removeToken
         assert.deepInclude(removed, { host: "gitlab.com", source: null, user: null })
       }).pipe(Effect.provide(gitlab(client, undefined)))
+    }),
+  )
+})
+
+describe("GitLab issues and job logs", () => {
+  it.effect("lists open issues, reads one without system notes, and reads a job's trace", () =>
+    Effect.gen(function* () {
+      const project = `${API}/projects/${encodeURIComponent("acme/widgets")}`
+      const issue = {
+        iid: 3,
+        title: "Crash",
+        web_url: "https://gitlab.com/acme/widgets/-/issues/3",
+        description: "Boom.",
+        author: { username: "ana" },
+        labels: ["bug"],
+        user_notes_count: 1,
+        updated_at: "2026-11-20T00:00:00Z",
+      }
+      const { client } = yield* fakeGitLab({
+        [`${project}/issues?state=opened&order_by=updated_at&per_page=100`]: { body: [issue] },
+        [`${project}/issues/3`]: { body: issue },
+        [`${project}/issues/3/notes?sort=asc&order_by=created_at&per_page=100`]: {
+          body: [
+            {
+              id: 1,
+              body: "added ~bug",
+              author: { username: "bot" },
+              created_at: "2026-11-20T00:00:00Z",
+              system: true,
+            },
+            {
+              id: 2,
+              body: "Me too.",
+              author: { username: "bo" },
+              created_at: "2026-11-21T00:00:00Z",
+              system: false,
+            },
+          ],
+        },
+        [`${project}/jobs/9/trace`]: { body: null, text: "ok\nfailed\n" },
+      })
+      const result = yield* GitLabService.use((service) =>
+        Effect.all({
+          listed: service.issues("acme/widgets"),
+          detail: service.issue("acme/widgets", 3),
+          log: service.jobLog("acme/widgets", "9"),
+        }),
+      ).pipe(Effect.provide(gitlab(client, "t")))
+      assert.deepStrictEqual(
+        result.listed.map((each) => [each.forge, each.number, each.author]),
+        [["gitlab", 3, "ana"]],
+      )
+      assert.deepStrictEqual(
+        result.detail.comments.map((comment) => comment.body),
+        ["Me too."],
+      )
+      assert.strictEqual(result.log, "ok\nfailed\n")
     }),
   )
 })

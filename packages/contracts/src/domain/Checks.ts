@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { codeFence } from "../text.ts"
 
 export const ChecksOutcome = Schema.Literals(["passed", "failed", "timeout", "untracked"])
 export type ChecksOutcome = typeof ChecksOutcome.Type
@@ -19,9 +20,7 @@ export const CHECKS_MESSAGE_LINES = 80
 export const checksMessage = (result: ChecksResult): string => {
   const lines = result.output.trimEnd().split(/\r?\n/)
   const shown = lines.slice(-CHECKS_MESSAGE_LINES)
-  const fence = "`".repeat(
-    Math.max(3, ...[...result.output.matchAll(/`{3,}/g)].map((match) => match[0].length + 1)),
-  )
+  const fence = codeFence(result.output)
   return [
     `The checks failed${result.exitCode === null ? "" : ` (exit code ${result.exitCode})`}: \`${result.command}\``,
     "",

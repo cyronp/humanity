@@ -1,11 +1,19 @@
-import type {
-  BranchPublication,
-  CheckStatus,
-  Forge,
-  PullRequestCheck,
-  Session,
+import {
+  type BranchPublication,
+  type CheckStatus,
+  type Forge,
+  type PullRequestCheck,
+  type Session,
+  type SessionId,
+  checkLogMessage,
 } from "@humanity/contracts"
 import { cn } from "cn"
+import { useState } from "react"
+import { Button } from "@/components/ui/button"
+import { Spinner } from "@/components/ui/spinner"
+import { useAction } from "@/lib/useAction"
+import { Exit } from "effect"
+import { checkLogAtom } from "../atoms.ts"
 import {
   CircleCheck,
   CircleDashed,
@@ -42,14 +50,23 @@ const OVERALL = {
 export function ChecksTab({
   session,
   publication,
+  onInsert,
 }: {
   readonly session: Session
   readonly publication: BranchPublication
+  readonly onInsert?: ((text: string) => void) | undefined
 }) {
   const feed = usePullRequestFeed(session.id, publication.branch)
   return (
     <AsyncView result={feed} errorTitle="Could not load the checks">
-      {(value) => <Pipeline checks={value.checks} forge={publication.forge} />}
+      {(value) => (
+        <Pipeline
+          checks={value.checks}
+          forge={publication.forge}
+          sessionId={session.id}
+          onInsert={onInsert}
+        />
+      )}
     </AsyncView>
   )
 }
@@ -57,9 +74,13 @@ export function ChecksTab({
 function Pipeline({
   checks,
   forge,
+  sessionId,
+  onInsert,
 }: {
   readonly checks: ReadonlyArray<PullRequestCheck>
   readonly forge: Forge | null
+  readonly sessionId: SessionId
+  readonly onInsert: ((text: string) => void) | undefined
 }) {
   const summary = summarizeChecks(checks)
   if (summary.overall === "none") {
@@ -81,6 +102,8 @@ function Pipeline({
             check={check}
             forge={forge}
             last={index === checks.length - 1}
+            sessionId={sessionId}
+            onInsert={onInsert}
           />
         ))}
       </ol>
@@ -92,10 +115,14 @@ function CheckStep({
   check,
   forge,
   last,
+  sessionId,
+  onInsert,
 }: {
   readonly check: PullRequestCheck
   readonly forge: Forge | null
   readonly last: boolean
+  readonly sessionId: SessionId
+  readonly onInsert: ((text: string) => void) | undefined
 }) {
   const { Icon, className, label } = CHECK_ICON[check.status]
   const took = duration(check.startedAt, check.finishedAt)
@@ -126,8 +153,39 @@ function CheckStep({
         >
           {detail}
         </span>
+        {check.status === "failure" && onInsert !== undefined && (
+          <AddLogButton sessionId={sessionId} name={check.name} onInsert={onInsert} />
+        )}
       </div>
     </li>
+  )
+}
+
+function AddLogButton({
+  sessionId,
+  name,
+  onInsert,
+}: {
+  readonly sessionId: SessionId
+  readonly name: string
+  readonly onInsert: (text: string) => void
+}) {
+  const { run, pending, error } = useAction(checkLogAtom)
+  const [added, setAdded] = useState(false)
+  const add = async () => {
+    const exit = await run({ payload: { sessionId, name } })
+    if (Exit.isFailure(exit)) return
+    onInsert(checkLogMessage(exit.value))
+    setAdded(true)
+  }
+  return (
+    <div className="flex flex-col items-start gap-1 pt-1">
+      <Button variant="outline" size="xs" disabled={pending} onClick={() => void add()}>
+        {pending && <Spinner />}
+        {added ? "Added to your message" : "Add its log to my message"}
+      </Button>
+      {error !== undefined && <span className="text-xs text-destructive">{error}</span>}
+    </div>
   )
 }
 

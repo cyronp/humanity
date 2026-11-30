@@ -1,6 +1,8 @@
 import type { PlacedComment } from "./reviewPlacement.ts"
 import {
   type CheckStatus,
+  type ForgeIssue,
+  type ForgeIssueDetail,
   type GitLabConnection,
   GitLabNotAuthenticated,
   GitLabRateLimited,
@@ -117,6 +119,28 @@ const JobJson = Schema.Struct({
   started_at: Schema.optional(Schema.NullOr(Schema.String)),
   finished_at: Schema.optional(Schema.NullOr(Schema.String)),
   allow_failure: Schema.optional(Schema.Boolean),
+})
+
+const IssueJson = Schema.Struct({
+  iid: Schema.Int,
+  title: Schema.String,
+  web_url: Schema.String,
+  description: Schema.optional(Schema.NullOr(Schema.String)),
+  author: Schema.optional(Schema.NullOr(Schema.Struct({ username: Schema.String }))),
+  labels: Schema.optional(Schema.Array(Schema.String)),
+  user_notes_count: Schema.optional(Schema.Number),
+  updated_at: Schema.String,
+})
+
+const toIssue = (issue: typeof IssueJson.Type): ForgeIssue => ({
+  forge: "gitlab",
+  number: issue.iid,
+  title: issue.title,
+  url: issue.web_url,
+  author: issue.author?.username ?? "ghost",
+  labels: issue.labels ?? [],
+  commentCount: issue.user_notes_count ?? 0,
+  updatedAt: issue.updated_at,
 })
 
 const NoteJson = Schema.Struct({
@@ -254,6 +278,9 @@ export class GitLabService extends Context.Service<
       mergeRequest: PullRequest,
     ) => Effect.Effect<ReadonlyArray<PullRequestComment>, GitLabError>
     readonly avatar: (email: string) => Effect.Effect<string | null, GitLabError>
+    readonly issues: (fullPath: string) => Effect.Effect<ReadonlyArray<ForgeIssue>, GitLabError>
+    readonly issue: (fullPath: string, iid: number) => Effect.Effect<ForgeIssueDetail, GitLabError>
+    readonly jobLog: (fullPath: string, jobId: string) => Effect.Effect<string, GitLabError>
   }
 >()("humanity/GitLabService") {
   static readonly layer = Layer.effect(
@@ -662,6 +689,64 @@ ${path}`
             })
         })
 
+      const issues = (fullPath: string) =>
+        Effect.gen(function* () {
+          const using = yield* credentials
+          const listed = yield* read(
+            `${project(fullPath)}/issues?state=opened&order_by=updated_at&per_page=100`,
+            using,
+          ).pipe(Effect.flatMap(decode(Schema.Array(IssueJson))))
+          return listed.map(toIssue)
+        })
+
+      const issue = (fullPath: string, iid: number) =>
+        Effect.gen(function* () {
+          const using = yield* credentials
+          const [found, notes] = yield* Effect.all(
+            [
+              read(`${project(fullPath)}/issues/${iid}`, using).pipe(
+                Effect.flatMap(decode(IssueJson)),
+              ),
+              pages(
+                `${project(fullPath)}/issues/${iid}/notes?sort=asc&order_by=created_at&per_page=100`,
+                NoteJson,
+                using,
+                read,
+              ).pipe(Stream.take(MAX_ITEMS), Stream.runCollect),
+            ],
+            { concurrency: 2 },
+          )
+          return {
+            issue: toIssue(found),
+            body: found.description ?? "",
+            comments: notes
+              .filter((note) => !note.system)
+              .map((note) => ({
+                author: note.author.username,
+                body: note.body,
+                createdAt: note.created_at,
+              })),
+          } satisfies ForgeIssueDetail
+        })
+
+      const jobLog = (fullPath: string, jobId: string) =>
+        Effect.gen(function* () {
+          const using = yield* requireToken
+          const response = yield* get(
+            `${project(fullPath)}/jobs/${encodeURIComponent(jobId)}/trace`,
+            using,
+          )
+          return yield* response.text.pipe(
+            Effect.mapError(
+              (error) =>
+                new GitLabRequestFailed({
+                  status: response.status,
+                  detail: `the log could not be read: ${String(error)}`,
+                }),
+            ),
+          )
+        })
+
       return GitLabService.of({
         connection,
         saveToken,
@@ -680,6 +765,9 @@ ${path}`
         checks,
         comments,
         avatar,
+        issues,
+        issue,
+        jobLog,
       })
     }),
   )

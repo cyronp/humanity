@@ -103,6 +103,44 @@ export const PullRequestComment = Schema.Struct({
 })
 export type PullRequestComment = typeof PullRequestComment.Type
 
+const quoted = (text: string) =>
+  text
+    .trim()
+    .split(/\r?\n/)
+    .map((line) => (line === "" ? ">" : `> ${line}`))
+    .join("\n")
+
+const whereAndWho = (comment: PullRequestComment) => {
+  const place =
+    comment.kind === "inline" && comment.path !== null
+      ? ` on ${comment.path}${comment.line === null ? "" : `:${comment.line}`}`
+      : ""
+  const state =
+    comment.kind === "review" && comment.reviewState !== null
+      ? ` (${comment.reviewState.replaceAll("_", " ").toLowerCase()})`
+      : ""
+  return `${comment.author}${place}${state}`
+}
+
+export const reviewCommentsMessage = (
+  pullRequest: Pick<PullRequest, "forge" | "number" | "url">,
+  comments: ReadonlyArray<PullRequestComment>,
+): string => {
+  const shown = comments.filter((comment) => comment.body.trim() !== "")
+  const { noun, symbol } = forgeTerms(pullRequest.forge)
+  const intro =
+    shown.length === 1
+      ? `A comment on the ${noun} ${symbol}${pullRequest.number} (${pullRequest.url}) to address:`
+      : `Comments on the ${noun} ${symbol}${pullRequest.number} (${pullRequest.url}) to address:`
+  return [
+    intro,
+    ...shown.map(
+      (comment, index) =>
+        `${shown.length === 1 ? "" : `${index + 1}. `}${whereAndWho(comment)}:\n${quoted(comment.body)}`,
+    ),
+  ].join("\n\n")
+}
+
 export const PullRequestFeed = Schema.Struct({
   pullRequest: Schema.NullOr(PullRequest),
   checks: Schema.Array(PullRequestCheck),

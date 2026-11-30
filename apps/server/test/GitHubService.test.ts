@@ -16,6 +16,7 @@ import { git, offlineGitLab, tempDir, tempRepo } from "./helpers.ts"
 interface Reply {
   readonly status?: number
   readonly body: unknown
+  readonly text?: string
   readonly headers?: Record<string, string>
 }
 
@@ -32,9 +33,12 @@ const fakeGitHub = (routes: Record<string, Reply>) =>
         const reply = routes[path] ?? { status: 404, body: { message: "Not Found" } }
         return HttpClientResponse.fromWeb(
           request,
-          new Response(JSON.stringify(reply.body), {
+          new Response(reply.text ?? JSON.stringify(reply.body), {
             status: reply.status ?? 200,
-            headers: { "content-type": "application/json", ...reply.headers },
+            headers: {
+              "content-type": reply.text === undefined ? "application/json" : "text/plain",
+              ...reply.headers,
+            },
           }),
         )
       }),
@@ -268,6 +272,69 @@ describe("GitHubService", () => {
       )
       assert.strictEqual(found.fullName, "acme/widgets")
       assert.isUndefined((yield* Ref.get(requests))[0]?.auth)
+    }),
+  )
+
+  it.effect("lists open issues without pull requests, and reads one with its comments", () =>
+    Effect.gen(function* () {
+      const issue = (number: number, extra: Record<string, unknown> = {}) => ({
+        number,
+        title: `Issue ${number}`,
+        html_url: `https://github.com/acme/widgets/issues/${number}`,
+        user: { login: "ana", avatar_url: "https://a" },
+        body: "It breaks.",
+        labels: [{ name: "bug" }],
+        comments: 1,
+        updated_at: "2026-11-20T00:00:00Z",
+        ...extra,
+      })
+      const { client } = yield* fakeGitHub({
+        "/repos/acme/widgets/issues?state=open&sort=updated&per_page=100": {
+          body: [issue(7), issue(8, { pull_request: { url: "x" } })],
+        },
+        "/repos/acme/widgets/issues/7": { body: issue(7) },
+        "/repos/acme/widgets/issues/7/comments?per_page=100": {
+          body: [
+            {
+              id: 1,
+              user: { login: "bo", avatar_url: "https://b" },
+              body: "Same here.",
+              created_at: "2026-11-21T00:00:00Z",
+              html_url: "https://github.com/acme/widgets/issues/7#issuecomment-1",
+            },
+          ],
+        },
+      })
+      const { listed, detail } = yield* GitHubService.use((service) =>
+        Effect.all({
+          listed: service.issues("acme/widgets"),
+          detail: service.issue("acme/widgets", 7),
+        }),
+      ).pipe(Effect.provide(github(client, "t")))
+      assert.deepStrictEqual(
+        listed.map((each) => [each.number, each.labels, each.commentCount]),
+        [[7, ["bug"], 1]],
+      )
+      assert.strictEqual(detail.body, "It breaks.")
+      assert.deepStrictEqual(detail.comments, [
+        { author: "bo", body: "Same here.", createdAt: "2026-11-21T00:00:00Z" },
+      ])
+    }),
+  )
+
+  it.effect("reads a job's log as text, only with a token", () =>
+    Effect.gen(function* () {
+      const { client } = yield* fakeGitHub({
+        "/repos/acme/widgets/actions/jobs/42/logs": { body: null, text: "line 1\nline 2\n" },
+      })
+      const log = yield* GitHubService.use((service) => service.jobLog("acme/widgets", "42")).pipe(
+        Effect.provide(github(client, "t")),
+      )
+      assert.strictEqual(log, "line 1\nline 2\n")
+      const refused = yield* GitHubService.use((service) =>
+        Effect.flip(service.jobLog("acme/widgets", "42")),
+      ).pipe(Effect.provide(github(client, undefined)))
+      assert.strictEqual(refused._tag, "GitHubNotAuthenticated")
     }),
   )
 

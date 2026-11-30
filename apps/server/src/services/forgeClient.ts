@@ -1,4 +1,7 @@
 import {
+  type Forge,
+  type ForgeIssue,
+  type ForgeIssueDetail,
   type ForgeTerms,
   forgeTerms,
   type MergeMethod,
@@ -72,6 +75,17 @@ export interface ForgeClient extends ForgeTerms {
     pullRequest: PullRequest,
   ) => Effect.Effect<ReadonlyArray<PullRequestComment>, ForgeError>
   readonly commitPage: (hash: string) => string
+  readonly issues: Effect.Effect<ReadonlyArray<ForgeIssue>, ForgeError>
+  readonly issue: (number: number) => Effect.Effect<ForgeIssueDetail, ForgeError>
+  readonly jobLog: (jobId: string) => Effect.Effect<string, ForgeError>
+}
+
+const GITHUB_JOB = /\/actions\/runs\/\d+\/job\/(\d+)(?:[/?#]|$)/
+const GITLAB_JOB = /\/-\/jobs\/(\d+)(?:[/?#]|$)/
+
+export const jobIdOf = (forge: Forge, url: string | null): string | undefined => {
+  if (url === null) return undefined
+  return (forge === "github" ? GITHUB_JOB : GITLAB_JOB).exec(url)?.[1]
 }
 
 const AVATAR_LOOKUPS = 10
@@ -140,6 +154,9 @@ export const makeForgeClients = Effect.gen(function* () {
     checks: (pullRequest) => github.checks(fullName, pullRequest.headSha),
     comments: (pullRequest) => github.comments(fullName, pullRequest.number),
     commitPage: (hash) => `https://github.com/${fullName}/commit/${hash}`,
+    issues: github.issues(fullName),
+    issue: (number) => github.issue(fullName, number),
+    jobLog: (jobId) => github.jobLog(fullName, jobId),
   })
 
   const onGitLab = (host: string, fullPath: string): ForgeClient => ({
@@ -197,6 +214,9 @@ export const makeForgeClients = Effect.gen(function* () {
     checks: (pullRequest) => gitlab.checks(fullPath, pullRequest.number),
     comments: (pullRequest) => gitlab.comments(fullPath, pullRequest),
     commitPage: (hash) => `https://${host}/${fullPath}/-/commit/${hash}`,
+    issues: gitlab.issues(fullPath),
+    issue: (number) => gitlab.issue(fullPath, number),
+    jobLog: (jobId) => gitlab.jobLog(fullPath, jobId),
   })
 
   return (repo: ForgeRepo): ForgeClient =>
