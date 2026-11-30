@@ -1,22 +1,16 @@
-import { parseThreadHref } from "@humanity/contracts"
-import { type ComponentProps, memo } from "react"
-import { defaultComponents, Streamdown } from "streamdown"
+import { memo } from "react"
+import { defaultRemarkPlugins, Streamdown } from "streamdown"
 import "streamdown/styles.css"
-import { ThreadMention } from "@/features/session/ThreadMention"
 import { useUiPreferences } from "@/lib/uiPreferences"
 import { shikiCodePlugin } from "./codePlugin.ts"
+import { remarkFileLinks } from "./chatLinks.ts"
+import { MarkdownInlineCode, MarkdownLink } from "./RichLinks.tsx"
 
 const plugins = { code: shikiCodePlugin }
 
-const DefaultLink = defaultComponents.a
+const remarkPlugins = [...Object.values(defaultRemarkPlugins), remarkFileLinks]
 
-function MarkdownLink(props: ComponentProps<typeof DefaultLink>) {
-  const thread = typeof props.href === "string" ? parseThreadHref(props.href) : undefined
-  if (thread === undefined) return <DefaultLink {...props} />
-  return <ThreadMention {...thread}>{props.children}</ThreadMention>
-}
-
-const components = { a: MarkdownLink }
+const components = { a: MarkdownLink, inlineCode: MarkdownInlineCode }
 
 export const Markdown = memo(function Markdown({
   text,
@@ -33,6 +27,7 @@ export const Markdown = memo(function Markdown({
       mode={streaming ? "streaming" : "static"}
       isAnimating={streaming}
       plugins={plugins}
+      remarkPlugins={remarkPlugins}
       components={components}
     >
       {text}

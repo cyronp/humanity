@@ -52,6 +52,7 @@ import {
   storeGitView,
 } from "./shelf.ts"
 import { usePullRequest, usePullRequestFeed } from "./usePullRequestFeed.ts"
+import { onGitViewRequest } from "./gitViewRequest.ts"
 
 export const RAIL_WIDTH = 48
 
@@ -240,6 +241,7 @@ function GitPanel({
   const [opening, setOpening] = useState(false)
   const [error, setError] = useState<PanelError>()
   const [view, setView] = useState<GitView>(readStoredGitView)
+  useEffect(() => onGitViewRequest(setView), [])
   useWidePanel(opening || view === "changes")
   const body = {
     session,

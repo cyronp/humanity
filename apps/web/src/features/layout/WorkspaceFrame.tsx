@@ -32,6 +32,7 @@ import { ServerResults } from "@/features/browser/ServerResults"
 import { useAppHeaderInsetEnd } from "@/features/layout/AppHeader"
 import { WidePanel } from "@/features/layout/panelWidth"
 import { RAIL_WIDTH } from "@/features/session/panel/SessionPanel"
+import { onGitViewRequest } from "@/features/session/panel/gitViewRequest"
 import {
   readStoredShelf,
   SHELF_LABELS,
@@ -224,6 +225,18 @@ export function WorkspaceFrame({
     [hasPanel, hasRail, hasTerminals, railShown, setRailShown, setTerminalsOpen, terminalsOpen],
   )
   usePaletteCommands("workspace-frame", paletteCommands)
+  useEffect(() => {
+    if (!hasPanel) return
+    return onGitViewRequest(() => {
+      setRailShown(true)
+      setShelfState(() => {
+        const next = { open: true, tool: "git" as const }
+        storeShelf(next)
+        return next
+      })
+    })
+  }, [hasPanel, setRailShown])
+
   useEffect(() => {
     if (!hasPanel) return
     return onPreviewOpen(() => {

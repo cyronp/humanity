@@ -17,6 +17,7 @@ import { useBrowser } from "@/features/browser/useBrowser"
 import { KeyHint, useKeyHintShown } from "@/features/chat/ChatBox"
 import { Composer, type ComposerHandle } from "@/features/chat/Composer"
 import { MessageList } from "@/features/chat/MessageList"
+import { ChatThreadProvider } from "@/features/chat/RichLinks"
 import { WorkspaceFrame } from "@/features/layout/WorkspaceFrame"
 import { QuestionPanel } from "@/features/questions/QuestionPanel"
 import { ChangeCards } from "@/features/review/ChangeCards"
@@ -76,7 +77,7 @@ export function Workspace({
     [session.id],
   )
 
-  const browser = useBrowser(session.id, view.toolCalls)
+  const browser = useBrowser(session.id, view.toolCalls, view.messages)
   const browserPreferences = useAtomValue(browserPreferencesAtom)
   const offerLocalAddresses = AsyncResult.isSuccess(browserPreferences)
     ? browserPreferences.value.offerLocalAddresses
@@ -236,54 +237,58 @@ export function Workspace({
             onClose={() => setRewinding(undefined)}
             onRewound={(text) => composer.current?.replace(text)}
           />
-          <MessageList
-            focus={search.message}
-            onFocusMissing={
-              transcript.hasEarlier && !transcript.loading
-                ? () => void transcript.loadEarlier()
-                : undefined
-            }
-            actions={transcriptActions}
-            bottomInset={dockHeight}
-            messages={transcript.messages}
-            toolCalls={transcript.toolCalls}
-            draft={view.draft}
-            working={session.status === "running"}
-            approvals={byToolUse}
-            worktreePath={session.worktreePath}
-            empty={
-              <p className="py-12 text-center text-sm text-muted-foreground">No messages yet.</p>
-            }
-            earlier={
-              transcript.hasEarlier ? (
-                <div className="flex flex-col items-center gap-1">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={transcript.loading}
-                    onClick={() => void transcript.loadEarlier()}
-                  >
-                    {transcript.loading && <Spinner />}
-                    Show earlier messages
-                  </Button>
-                  {transcript.error !== undefined && (
-                    <p className="text-xs text-destructive">{transcript.error}</p>
-                  )}
-                </div>
-              ) : undefined
-            }
-            footer={
-              view.error !== null ? (
-                <StoppedNote
-                  error={view.error}
-                  plan={view.usage.plan}
-                  onSwitch={
-                    acceptsMessages(session) ? () => composer.current?.openModelPicker() : undefined
-                  }
-                />
-              ) : undefined
-            }
-          />
+          <ChatThreadProvider session={session}>
+            <MessageList
+              focus={search.message}
+              onFocusMissing={
+                transcript.hasEarlier && !transcript.loading
+                  ? () => void transcript.loadEarlier()
+                  : undefined
+              }
+              actions={transcriptActions}
+              bottomInset={dockHeight}
+              messages={transcript.messages}
+              toolCalls={transcript.toolCalls}
+              draft={view.draft}
+              working={session.status === "running"}
+              approvals={byToolUse}
+              worktreePath={session.worktreePath}
+              empty={
+                <p className="py-12 text-center text-sm text-muted-foreground">No messages yet.</p>
+              }
+              earlier={
+                transcript.hasEarlier ? (
+                  <div className="flex flex-col items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={transcript.loading}
+                      onClick={() => void transcript.loadEarlier()}
+                    >
+                      {transcript.loading && <Spinner />}
+                      Show earlier messages
+                    </Button>
+                    {transcript.error !== undefined && (
+                      <p className="text-xs text-destructive">{transcript.error}</p>
+                    )}
+                  </div>
+                ) : undefined
+              }
+              footer={
+                view.error !== null ? (
+                  <StoppedNote
+                    error={view.error}
+                    plan={view.usage.plan}
+                    onSwitch={
+                      acceptsMessages(session)
+                        ? () => composer.current?.openModelPicker()
+                        : undefined
+                    }
+                  />
+                ) : undefined
+              }
+            />
+          </ChatThreadProvider>
         </div>
         <div
           ref={attachDock}
