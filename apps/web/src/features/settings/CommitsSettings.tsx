@@ -23,7 +23,11 @@ import { SettingsFrame, SettingsPane, SettingsRow, SettingsRows } from "./Settin
 export function CommitsSettings() {
   const result = useAtomValue(writingPreferencesAtom)
   return (
-    <SettingsFrame id="settings-commits" title="Commits">
+    <SettingsFrame
+      id="settings-commits"
+      title="Commits"
+      description="Use AI to write commit messages and pull request descriptions for you."
+    >
       <SettingsPane>
         <AsyncView result={result} errorTitle="Couldn't load the commit settings">
           {(preferences) => <CommitsView preferences={preferences} />}
@@ -58,15 +62,15 @@ function CommitsView({ preferences }: { readonly preferences: WritingPreferences
     <div className="flex flex-col gap-4">
       <SettingsRows>
         <SwitchSetting
-          label="Generate messages"
-          detail="Write commit messages and pull request descriptions from your changes."
+          label="Generate with AI"
+          detail="Adds a sparkles button to the commit message box and to a new pull request's title. One click writes a draft from your changes, ready for you to edit."
           checked={preferences.enabled}
           onCheckedChange={(enabled) => void change({ enabled })}
         />
         <SettingsRow
           label="Model"
           labelId={modelId}
-          detail="It can read the repository, but not change it."
+          detail="The model that writes the drafts. It reads your repository to understand the changes, but can't change anything."
         >
           <ModelDefaultSelect
             value={preferences.model}
@@ -76,7 +80,11 @@ function CommitsView({ preferences }: { readonly preferences: WritingPreferences
             disabled={off}
           />
         </SettingsRow>
-        <SettingsRow label="Reasoning effort" labelId={effortId}>
+        <SettingsRow
+          label="Reasoning effort"
+          labelId={effortId}
+          detail="How long the model thinks before writing. Higher takes longer and uses more of your plan."
+        >
           <Select
             value={preferences.effort ?? DEFAULT_EFFORT}
             onValueChange={(value) =>
