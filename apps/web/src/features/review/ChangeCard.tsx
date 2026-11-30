@@ -19,7 +19,13 @@ import { describeCause } from "@/lib/errors"
 import { DecisionActions, type Verdict } from "./DecisionActions.tsx"
 import { DecisionCard } from "./DecisionCard.tsx"
 
-export function ChangeCard({ change }: { readonly change: ProposedChange }) {
+export function ChangeCard({
+  change,
+  shortcuts = true,
+}: {
+  readonly change: ProposedChange
+  readonly shortcuts?: boolean
+}) {
   const decide = useAtomSet(decideChangeAtom, { mode: "promiseExit" })
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string>()
@@ -101,7 +107,7 @@ export function ChangeCard({ change }: { readonly change: ProposedChange }) {
             pending={pending}
             onDecide={(verdict) => void submit(verdict)}
             lineComments={comments.length}
-            shortcuts
+            shortcuts={shortcuts}
           />
           {comments.length > 0 && (
             <p className="px-0.5 text-xs text-muted-foreground">

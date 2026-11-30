@@ -10,7 +10,6 @@ import {
   forgeTerms,
   reviewCommentsMessage,
 } from "@humanity/contracts"
-import { cn } from "cn"
 import { ExternalLink, MessageSquarePlus } from "lucide-react"
 import { IconButton } from "@/components/IconButton"
 import { Button } from "@/components/ui/button"
@@ -213,40 +212,36 @@ function CommentEntry({
         {comment.kind === "review" && comment.reviewState !== null && (
           <Badge variant="outline">{comment.reviewState.replaceAll("_", " ")}</Badge>
         )}
-        {when !== null && (
-          <time dateTime={comment.createdAt} className="ml-auto text-muted-foreground">
-            {when.toLocaleString()}
-          </time>
-        )}
-        {onAdd !== undefined && (
-          <IconButton
-            variant="ghost"
-            size="icon-xs"
-            className={cn(
-              "-my-1 opacity-0 transition-opacity group-hover/comment:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100",
-              when === null && "ml-auto",
-            )}
-            label="Add this comment to my message"
-            onClick={onAdd}
-          >
-            <MessageSquarePlus />
-          </IconButton>
-        )}
-        {comment.url !== null && (
-          <a
-            href={comment.url}
-            target="_blank"
-            rel="noreferrer"
-            className={cn(
-              "text-muted-foreground hover:text-foreground",
-              when === null && onAdd === undefined && "ml-auto",
-            )}
-            aria-label="Open this comment"
-            title="Open this comment"
-          >
-            <ExternalLink className="size-3.5" />
-          </a>
-        )}
+        <span className="ml-auto flex shrink-0 items-center gap-2">
+          {when !== null && (
+            <time dateTime={comment.createdAt} className="text-muted-foreground">
+              {when.toLocaleString()}
+            </time>
+          )}
+          {onAdd !== undefined && (
+            <IconButton
+              variant="ghost"
+              size="icon-xs"
+              className="-my-1 opacity-0 transition-opacity group-hover/comment:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+              label="Add this comment to my message"
+              onClick={onAdd}
+            >
+              <MessageSquarePlus />
+            </IconButton>
+          )}
+          {comment.url !== null && (
+            <a
+              href={comment.url}
+              target="_blank"
+              rel="noreferrer"
+              className="text-muted-foreground hover:text-foreground"
+              aria-label="Open this comment"
+              title="Open this comment"
+            >
+              <ExternalLink className="size-3.5" />
+            </a>
+          )}
+        </span>
       </header>
       {comment.body.trim() !== "" && <Markdown text={comment.body} />}
     </article>

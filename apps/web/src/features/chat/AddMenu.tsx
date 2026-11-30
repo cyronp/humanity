@@ -102,13 +102,13 @@ export function AddMenu({
               <InputGroupButton
                 variant="muted"
                 size="icon-sm"
-                aria-label="Add files, skills or MCP servers"
+                aria-label="Add files, an issue, skills or MCP servers"
               >
                 <Plus />
               </InputGroupButton>
             </PopoverTrigger>
           </TooltipTrigger>
-          <TooltipContent>Add files, a skill or an MCP server</TooltipContent>
+          <TooltipContent>Add files, an issue, a skill or an MCP server</TooltipContent>
         </Tooltip>
         <PopoverContent
           align="start"

@@ -140,7 +140,7 @@ function Request({
     )
   }
   return approval._tag === "change" ? (
-    <ChangeCard change={approval.change} />
+    <ChangeCard change={approval.change} shortcuts={false} />
   ) : (
     <ConfirmationCard confirmation={approval.confirmation} />
   )
