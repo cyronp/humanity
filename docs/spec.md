@@ -340,6 +340,16 @@ Going from one thread to another is as quick as a browser's tabs. It adds no lib
 - **No blank page between threads.** The thread on screen stays, inert, until the next one is ready; only a thread opened for the first time since the page loaded shows a placeholder. A thread seen in the last five minutes stays loaded, so going back to it is instant.
 - **Ctrl+1 to Ctrl+8 (Cmd on a Mac)** go to the sidebar's first to eighth thread, in its order and under its filters, a search aside; **Ctrl+9** goes to its last. Anywhere in the app except a terminal, which keeps its keys. In a browser, the browser may keep these keys for its own tabs; the desktop app always has them.
 
+## Amendment: rich links in the agent's replies (2026-11-29)
+
+What an agent names in its reply opens where it lives. This adds to the chat of section 10 and to the stack of section 3.
+
+- **Stack addition:** `@streamdown/mermaid` (pinned to an exact version, `apps/web` only), which brings `mermaid`, approved by the human. It is loaded only when a reply holds a `mermaid` code block, which it draws as a diagram in the page's light or dark mode.
+- **Files.** Inline code or a link that names a file of the thread's folder (by its path, an absolute path inside the folder, or an end of a path only one file has; optionally with `:line` or `#L<line>`) shows the file's icon and opens it in Files, at that line. Anything else stays as written. Relative links are carried past Streamdown's sanitizer under `https://file.humanity.invalid/`, an address that never resolves.
+- **The forge.** A GitHub or GitLab link shows the forge's mark; one whose text is its own address reads as `owner/repo#42`, `owner/repo!3`, `owner/repo@abc1234` or `owner/repo`. A link to the thread's own pull request shows its state and opens Source control's Overview; a commit hash in inline code that matches one commit of the branch opens Commits. Ctrl/Cmd+click opens either on the forge.
+- **Local addresses.** A local address the agent writes opens in the Browser (Ctrl/Cmd+click: the human's browser), and the Browser's icon offers it, like one a terminal or `Bash` printed.
+- **Not yet:** commit hashes outside inline code, and scrolling Commits to the commit named.
+
 ## 1. Product vision
 
 Humanity is a coding agent app, similar in spirit to Claude Code or Codex, built around one premise: **human in the loop, not AI in the loop**.
