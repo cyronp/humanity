@@ -28,7 +28,13 @@ export const THREAD_STATE: Record<
   ended: { label: "Ended", word: "Ended", icon: Archive },
 }
 
-export function ThreadStatus({ status }: { readonly status: SessionStatus }) {
+export function ThreadStatus({
+  status,
+  iconOnly = false,
+}: {
+  readonly status: SessionStatus
+  readonly iconOnly?: boolean
+}) {
   const state = THREAD_STATE[status]
   const tone = STATUS_TONE[status]
   return (
@@ -37,7 +43,7 @@ export function ThreadStatus({ status }: { readonly status: SessionStatus }) {
       title={state.label}
     >
       <state.icon className={cn("size-3 shrink-0", state.spin && "animate-spin")} aria-hidden />
-      <span aria-hidden>{state.word}</span>
+      {!iconOnly && <span aria-hidden>{state.word}</span>}
       <span className="sr-only">{state.label}</span>
     </span>
   )

@@ -19,6 +19,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { ProjectIcon } from "@/features/projects/ProjectIcon"
 import { PROVIDER_IDS, PROVIDERS, ProviderIcon } from "@/features/providers/ProviderIcon"
+import { useUiPreferences } from "@/lib/uiPreferences"
 import {
   DEFAULT_THREAD_FILTER,
   isDefaultFilter,
@@ -39,6 +40,7 @@ export function ThreadFilterMenu({
   readonly projects: ReadonlyArray<Project>
 }) {
   const narrowed = !isDefaultFilter(filter)
+  const [{ threadRows }, changePreferences] = useUiPreferences()
   const keepOpen = (event: Event) => event.preventDefault()
   const projectSummary =
     filter.projectIds.length === 0 ? "All" : `${filter.projectIds.length} selected`
@@ -64,7 +66,7 @@ export function ThreadFilterMenu({
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
-        <TooltipContent>Filter and sort</TooltipContent>
+        <TooltipContent>Filter, sort and display</TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="end" className="w-56">
         <DropdownMenuGroup>
@@ -164,6 +166,19 @@ export function ThreadFilterMenu({
           >
             <DropdownMenuRadioItem value="newest">Newest first</DropdownMenuRadioItem>
             <DropdownMenuRadioItem value="oldest">Oldest first</DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Show threads</DropdownMenuLabel>
+          <DropdownMenuRadioGroup
+            value={threadRows}
+            onValueChange={(rows) =>
+              changePreferences({ threadRows: rows === "minimal" ? "minimal" : "full" })
+            }
+          >
+            <DropdownMenuRadioItem value="full">Default</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="minimal">Minimal</DropdownMenuRadioItem>
           </DropdownMenuRadioGroup>
         </DropdownMenuGroup>
         {narrowed && (

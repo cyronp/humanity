@@ -23,6 +23,7 @@ describe("the app's own preferences", () => {
           codeTheme: "one",
           fetchMinutes: 0,
           notifyWaiting: true,
+          threadRows: "minimal",
         }),
       ),
     ).toEqual({
@@ -32,6 +33,7 @@ describe("the app's own preferences", () => {
       codeTheme: "one",
       fetchMinutes: 0,
       notifyWaiting: true,
+      threadRows: "minimal",
     })
     expect(
       parseUiPreferences(
@@ -40,6 +42,7 @@ describe("the app's own preferences", () => {
           interfaceScale: 300,
           codeTheme: "neon",
           fetchMinutes: 2,
+          threadRows: "tiny",
         }),
       ),
     ).toEqual(DEFAULT_UI_PREFERENCES)

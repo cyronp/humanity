@@ -1,4 +1,5 @@
 import type { MessageHit, Project, Session, SessionStatus } from "@humanity/contracts"
+import type { ReactNode } from "react"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import { CircleStop, Columns3, GitBranch, GitFork, Network, SquareTerminal } from "lucide-react"
@@ -7,6 +8,7 @@ import { ProjectIcon } from "@/features/projects/ProjectIcon"
 import { ProviderIcon, sessionProvider } from "@/features/providers/ProviderIcon"
 import { STATUS_TONE, TONE_TEXT } from "@/features/session/statusTone"
 import { formatElapsed, useNow } from "@/lib/elapsed"
+import { useUiPreferences } from "@/lib/uiPreferences"
 import { THREAD_STATE, ThreadStatus } from "@/features/session/ThreadStatus"
 
 export function ThreadLink({
@@ -24,6 +26,8 @@ export function ThreadLink({
   readonly attention?: SessionStatus | undefined
   readonly hit?: MessageHit | undefined
 }) {
+  const [{ threadRows }] = useUiPreferences()
+  const minimal = threadRows === "minimal"
   return (
     <Link
       to="/projects/$projectId/sessions/$sessionId"
@@ -32,59 +36,121 @@ export function ThreadLink({
       onClick={onNavigate}
       data-active={active}
       aria-current={active ? "page" : undefined}
-      className="flex w-full rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-colors group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground"
+      title={minimal ? `${project.name} · ${session.branch}` : undefined}
+      className={cn(
+        "flex w-full rounded-md text-left ring-sidebar-ring outline-hidden transition-colors group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground",
+        minimal ? "px-2 py-1.5" : "p-2",
+      )}
     >
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <div className="flex items-center justify-between gap-2">
-          <span className="truncate text-sm font-medium">{session.title}</span>
-          <span className="grid shrink-0 justify-items-end">
-            <ThreadTime session={session} />
-            {session.status !== "ended" && (
-              <span
-                aria-hidden
-                className="invisible col-start-1 row-start-1 hidden items-center gap-1 border border-transparent px-2 text-xs font-medium whitespace-nowrap group-focus-within/menu-item:inline-flex group-hover/menu-item:inline-flex pointer-coarse:inline-flex"
-              >
-                <CircleStop className="size-3" />
-                End thread
-              </span>
-            )}
-          </span>
-        </div>
-        <ThreadBranch session={session} />
-        {hit !== undefined && (
-          <SearchSnippet
-            snippet={hit.snippet}
-            className="line-clamp-2 text-xs text-muted-foreground"
-          />
-        )}
-        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-          <span className="flex min-w-0 items-center gap-1.5">
-            <ThreadStatus status={session.status} />
-            {attention !== undefined && <ChildAttention status={attention} />}
-            <span aria-hidden className="text-muted-foreground/60">
-              ·
-            </span>
-            <span className="truncate">{project.name}</span>
-          </span>
-          <span className="flex shrink-0 items-center gap-1.5">
-            {session.groupId != null && (
-              <span title="One of several runs compared">
-                <Columns3 className="size-3.5" aria-hidden />
-                <span className="sr-only">One of several runs compared</span>
-              </span>
-            )}
-            {session.origin === "claude-code" && (
-              <span title="Started in Claude Code">
-                <SquareTerminal className="size-3.5" aria-hidden />
-                <span className="sr-only">Started in Claude Code</span>
-              </span>
-            )}
-            <ProjectIcon project={project} className="size-3.5" />
-            <ProviderIcon provider={sessionProvider(session)} className="size-3.5" />
-          </span>
-        </div>
-      </div>
+      {minimal ? (
+        <MinimalRow session={session} attention={attention} hit={hit} />
+      ) : (
+        <FullRow session={session} project={project} attention={attention} hit={hit} />
+      )}
     </Link>
+  )
+}
+
+function TitleLine({
+  session,
+  children,
+}: {
+  readonly session: Session
+  readonly children?: ReactNode
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      {children}
+      <span className="min-w-0 flex-1 truncate text-sm font-medium">{session.title}</span>
+      <span className="grid shrink-0 justify-items-end">
+        <ThreadTime session={session} />
+        {session.status !== "ended" && (
+          <span
+            aria-hidden
+            className="invisible col-start-1 row-start-1 hidden items-center gap-1 border border-transparent px-2 text-xs font-medium whitespace-nowrap group-focus-within/menu-item:inline-flex group-hover/menu-item:inline-flex pointer-coarse:inline-flex"
+          >
+            <CircleStop className="size-3" />
+            End thread
+          </span>
+        )}
+      </span>
+    </div>
+  )
+}
+
+function MinimalRow({
+  session,
+  attention,
+  hit,
+}: {
+  readonly session: Session
+  readonly attention: SessionStatus | undefined
+  readonly hit: MessageHit | undefined
+}) {
+  return (
+    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <TitleLine session={session}>
+        <ThreadStatus status={session.status} iconOnly />
+        {attention !== undefined && <ChildAttention status={attention} />}
+      </TitleLine>
+      {hit !== undefined && (
+        <SearchSnippet
+          snippet={hit.snippet}
+          className="line-clamp-1 pl-5 text-xs text-muted-foreground"
+        />
+      )}
+    </div>
+  )
+}
+
+function FullRow({
+  session,
+  project,
+  attention,
+  hit,
+}: {
+  readonly session: Session
+  readonly project: Project
+  readonly attention: SessionStatus | undefined
+  readonly hit: MessageHit | undefined
+}) {
+  return (
+    <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <TitleLine session={session} />
+      <ThreadBranch session={session} />
+      {hit !== undefined && (
+        <SearchSnippet
+          snippet={hit.snippet}
+          className="line-clamp-2 text-xs text-muted-foreground"
+        />
+      )}
+      <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+        <span className="flex min-w-0 items-center gap-1.5">
+          <ThreadStatus status={session.status} />
+          {attention !== undefined && <ChildAttention status={attention} />}
+          <span aria-hidden className="text-muted-foreground/60">
+            ·
+          </span>
+          <span className="truncate">{project.name}</span>
+        </span>
+        <span className="flex shrink-0 items-center gap-1.5">
+          {session.groupId != null && (
+            <span title="One of several runs compared">
+              <Columns3 className="size-3.5" aria-hidden />
+              <span className="sr-only">One of several runs compared</span>
+            </span>
+          )}
+          {session.origin === "claude-code" && (
+            <span title="Started in Claude Code">
+              <SquareTerminal className="size-3.5" aria-hidden />
+              <span className="sr-only">Started in Claude Code</span>
+            </span>
+          )}
+          <ProjectIcon project={project} className="size-3.5" />
+          <ProviderIcon provider={sessionProvider(session)} className="size-3.5" />
+        </span>
+      </div>
+    </div>
   )
 }
 
