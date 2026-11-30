@@ -4,7 +4,6 @@ import { Effect, Layer } from "effect"
 import { FetchHttpClient, HttpRouter } from "effect/http"
 import { createServer } from "node:http"
 import { AgentRunnerLive } from "./agent/AgentRunnerLive.ts"
-import { TextWriter } from "./agent/TextWriter.ts"
 import { AuthToken } from "./AuthToken.ts"
 import { ClaudeCode } from "./claude/ClaudeCode.ts"
 import { ClaudeHistory } from "./claude/ClaudeHistory.ts"
@@ -173,7 +172,6 @@ export const Daemon = HttpRouter.serve(
 ).pipe(
   Layer.provide(AuthToken.layer),
   Layer.provide(AgentRunnerLive),
-  Layer.provide(TextWriter.layer),
   Layer.provide(PtyHost.layer),
   Layer.provide(HumanityMcp.layer),
   Layer.provide(ClaudeCode.layer),

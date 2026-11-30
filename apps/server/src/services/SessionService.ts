@@ -47,7 +47,7 @@ import {
   type RewindPreview,
   QueueUnavailable,
   WritingUnavailable,
-  writerModel,
+  type WritingPreferences,
   FreshSessionUnavailable,
   RewindUnavailable,
   TurnChangesUnavailable,
@@ -118,8 +118,12 @@ import {
 import { FORK_SEARCH_LIMIT, forkPoint } from "../agent/forkPoint.ts"
 import { CheckpointStore, diffTotals, parseNulList } from "../checkpoints/CheckpointStore.ts"
 import { CheckpointRepo } from "../db/CheckpointRepo.ts"
-import { TextWriter } from "../agent/TextWriter.ts"
-import { cleanCommitMessage, commitMessagePrompt } from "../agent/writing.ts"
+import {
+  cleanCommitMessage,
+  commitMessagePrompt,
+  draftReply,
+  WRITER_DENIAL,
+} from "../agent/writing.ts"
 import { QueueRepo, type QueuedRecord, queuedView } from "../db/QueueRepo.ts"
 import { UsageRepo } from "../db/UsageRepo.ts"
 import { HumanityMcp, OpenThreadFailed, type OpenThreadRequest } from "../mcp/HumanityMcp.ts"
@@ -422,7 +426,6 @@ export class SessionService extends Context.Service<
       const checkpoints = yield* CheckpointStore
       const checkpointRepo = yield* CheckpointRepo
       const queue = yield* QueueRepo
-      const writer = yield* TextWriter
       const usageRepo = yield* UsageRepo
       const serviceScope = yield* Effect.scope
       const usage = yield* makeSessionUsage
@@ -2115,12 +2118,23 @@ export class SessionService extends Context.Service<
         return hash
       })
 
-      const writerConfigDir = (session: Session) =>
-        session.provider === "claude-code"
-          ? accountDir(session)
-          : Effect.flatMap(accounts["claude-code"].activeId, (activeId) =>
-              accounts["claude-code"].configDirFor(activeId === DEFAULT_ACCOUNT ? null : activeId),
-            )
+      const draftAgent = (session: Session, settings: WritingPreferences) =>
+        Effect.gen(function* () {
+          const chosen = settings.model
+          const provider = chosen?.provider ?? session.provider
+          const configDir =
+            provider === session.provider
+              ? yield* accountDir(session)
+              : yield* Effect.flatMap(accountsOf(provider).activeId, (activeId) =>
+                  accountsOf(provider).configDirFor(activeId === DEFAULT_ACCOUNT ? null : activeId),
+                )
+          return {
+            provider,
+            configDir,
+            model: chosen === null ? session.model : chosen.model,
+            effort: settings.effort ?? (chosen === null ? session.effort : null),
+          }
+        })
 
       const writeText = Effect.fn("SessionService.writeText")(function* (
         sessionId: string,
@@ -2134,13 +2148,52 @@ export class SessionService extends Context.Service<
               "Writing commit messages and pull request descriptions is off. Turn it on in Settings, under Commits.",
           })
         }
-        return yield* writer.write({
-          prompt,
-          cwd: session.worktreePath,
-          configDir: yield* writerConfigDir(session),
-          model: writerModel(settings),
-          effort: settings.effort ?? undefined,
-        })
+        const agent = yield* draftAgent(session, settings)
+        const trustProjectSettings = yield* projects.get(session.projectId).pipe(
+          Effect.map((project) => project.settings.trustRepositorySettings),
+          Effect.orElseSucceed(() => false),
+        )
+        const unavailable = (reason: string) => new WritingUnavailable({ reason })
+        const contents = yield* Effect.scoped(
+          Effect.gen(function* () {
+            const run = yield* runner.start({
+              provider: agent.provider,
+              cwd: session.worktreePath,
+              configDir: agent.configDir,
+              resume: undefined,
+              model: agent.model ?? undefined,
+              effort: agent.effort ?? undefined,
+              extensions: { mcpServers: {}, plugins: [] },
+              allowedTools: AUTO_TOOLS,
+              offersOpenThread: false,
+              trustProjectSettings,
+              ephemeral: true,
+              canUseTool: (request) =>
+                Effect.succeed<PermissionDecision>(
+                  toolMode(request.toolName) === "auto"
+                    ? { behavior: "allow" }
+                    : { behavior: "deny", message: WRITER_DENIAL },
+                ),
+            })
+            yield* run.send({ text: prompt, attachments: [] })
+            return yield* run.messages.pipe(
+              Stream.map((raw) => PROVIDER_TRAITS[agent.provider].normalize(raw)),
+              Stream.filter((normalized) => normalized._tag === "Message"),
+              Stream.map((normalized) => normalized.content),
+              Stream.takeUntil((content) => content._tag === "result"),
+              Stream.runCollect,
+              Effect.mapError((error) => unavailable(error.message)),
+            )
+          }),
+        ).pipe(
+          Effect.timeoutOrElse({
+            duration: "3 minutes",
+            orElse: () => Effect.fail(unavailable("The agent took too long to answer.")),
+          }),
+        )
+        const reply = draftReply(contents)
+        if (reply._tag === "Failed") return yield* unavailable(reply.reason)
+        return reply.text
       })
 
       const writeCommitMessage = Effect.fn("SessionService.writeCommitMessage")(function* (

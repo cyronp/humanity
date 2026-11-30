@@ -197,6 +197,7 @@ export const AgentRunnerLive = Layer.effect(
             ...(options.model === undefined ? {} : { model: options.model }),
             ...(options.effort === undefined ? {} : { effort: options.effort }),
             permissionMode: "default",
+            ...(options.ephemeral === true ? { persistSession: false } : {}),
             allowedTools: [...options.allowedTools],
             canUseTool,
             hooks: { PreToolUse: [{ hooks: [permissionGuard], onFailure: "block" }] },

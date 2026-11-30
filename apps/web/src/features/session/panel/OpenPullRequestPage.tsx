@@ -163,7 +163,7 @@ export function OpenPullRequestPage({
               {writes && (
                 <WriteButton
                   label="Write the title and description"
-                  tooltip="Write the title and description from the commits and changes, with Claude Code"
+                  tooltip="Write a title and description from the commits"
                   writing={writeDescription.pending}
                   disabled={false}
                   onClick={() => void write()}

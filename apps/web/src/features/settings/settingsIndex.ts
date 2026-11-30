@@ -62,8 +62,8 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
   { section: "repositories", label: "Check origin in the background", keywords: ["fetch"] },
   {
     section: "commits",
-    label: "Write commit messages and pull request descriptions",
-    keywords: ["ai", "sparkles", "generate", "writing"],
+    label: "Generate messages",
+    keywords: ["ai", "sparkles", "commit message", "pull request description", "writing"],
   },
   { section: "commits", label: "Model", keywords: ["writing", "commit", "pull request"] },
   { section: "commits", label: "Reasoning effort", keywords: ["writing", "thinking"] },

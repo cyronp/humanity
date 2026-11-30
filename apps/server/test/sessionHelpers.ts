@@ -2,7 +2,6 @@ import { assert } from "@effect/vitest"
 import type { MessageContent, PlanUsage, SessionStatus } from "@humanity/contracts"
 import { Effect, Layer, Stream } from "effect"
 import { AgentRunnerFake, type FakeScript } from "../src/agent/AgentRunnerFake.ts"
-import { TextWriter, type WriteRequest } from "../src/agent/TextWriter.ts"
 import { ClaudeCode, ClaudeProbeFailed } from "../src/claude/ClaudeCode.ts"
 import { ClaudeHistory, type TestConversation } from "../src/claude/ClaudeHistory.ts"
 import { Codex } from "../src/codex/Codex.ts"
@@ -26,15 +25,6 @@ export type PlanUsageProbe = (
   configDir?: string,
 ) => Effect.Effect<PlanUsage | undefined, ClaudeProbeFailed>
 
-export const writeRequests: Array<WriteRequest> = []
-
-export const fakeWriting = (request: WriteRequest) => {
-  writeRequests.push(request)
-  return request.prompt.startsWith("Write the commit message")
-    ? "```\nfix: keep the fake message\n```"
-    : "# Fake title\n\nFake body."
-}
-
 export const services = (
   home: string,
   script: FakeScript,
@@ -47,7 +37,6 @@ export const services = (
   Services.pipe(
     Layer.provideMerge(ptyHost),
     Layer.provideMerge(AgentRunnerFake(script)),
-    Layer.provideMerge(TextWriter.layerTest(fakeWriting)),
     Layer.provideMerge(HumanityMcp.layer),
     Layer.provide(noClaude(planUsage)),
     Layer.provide(Codex.layerTest()),

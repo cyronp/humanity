@@ -364,7 +364,7 @@ export function CommitBar({
         {writes && (
           <WriteButton
             label="Write the commit message"
-            tooltip="Write the message from the changes picked, with Claude Code"
+            tooltip="Write a commit message from the changes picked"
             writing={writing}
             disabled={picked.length === 0}
             onClick={() => void write()}
