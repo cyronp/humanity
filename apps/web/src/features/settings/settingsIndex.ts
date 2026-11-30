@@ -11,6 +11,11 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
   { section: "general", label: "Theme", keywords: ["colors", "palette", "accent"] },
   { section: "general", label: "Interface size", keywords: ["zoom", "scale", "font"] },
   { section: "general", label: "Code theme", keywords: ["syntax", "shiki", "highlighting"] },
+  {
+    section: "general",
+    label: "Threads in the sidebar",
+    keywords: ["compact", "minimal", "density", "rows"],
+  },
   { section: "general", label: "When a thread waits for you", keywords: ["notifications"] },
   { section: "general", label: "When a thread finishes", keywords: ["notifications"] },
   { section: "general", label: "When a thread stops on an error", keywords: ["notifications"] },

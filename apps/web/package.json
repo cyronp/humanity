@@ -27,6 +27,7 @@
     "@humanity/diff": "0.1.0",
     "@lezer/highlight": "1.2.5",
     "@shadcn/react": "0.3.1",
+    "@streamdown/mermaid": "1.0.4",
     "@tanstack/react-router": "1.170.46",
     "@tanstack/react-virtual": "3.14.26",
     "@xterm/addon-fit": "0.11.0",

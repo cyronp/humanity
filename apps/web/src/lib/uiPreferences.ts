@@ -10,6 +10,9 @@ export type InterfaceScale = (typeof INTERFACE_SCALES)[number]
 export const FETCH_INTERVALS = [0, 1, 5, 15, 30] as const
 export type FetchInterval = (typeof FETCH_INTERVALS)[number]
 
+export const THREAD_ROWS = ["full", "minimal"] as const
+export type ThreadRows = (typeof THREAD_ROWS)[number]
+
 export const CODE_THEMES = {
   github: { label: "GitHub", light: "github-light", dark: "github-dark" },
   one: { label: "One", light: "one-light", dark: "one-dark-pro" },
@@ -31,6 +34,7 @@ export interface UiPreferences {
   readonly interfaceScale: InterfaceScale
   readonly codeTheme: CodeThemeId
   readonly fetchMinutes: FetchInterval
+  readonly threadRows: ThreadRows
 }
 
 export const DEFAULT_UI_PREFERENCES: UiPreferences = {
@@ -44,6 +48,7 @@ export const DEFAULT_UI_PREFERENCES: UiPreferences = {
   interfaceScale: 100,
   codeTheme: "github",
   fetchMinutes: 5,
+  threadRows: "full",
 }
 
 const STORAGE_KEY = "humanity.preferences"
@@ -79,6 +84,7 @@ export const parseUiPreferences = (raw: string | null): UiPreferences => {
       fallback.codeTheme,
     ),
     fetchMinutes: pick(record["fetchMinutes"], FETCH_INTERVALS, fallback.fetchMinutes),
+    threadRows: pick(record["threadRows"], THREAD_ROWS, fallback.threadRows),
   }
 }
 

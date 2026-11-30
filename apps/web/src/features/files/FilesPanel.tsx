@@ -147,10 +147,11 @@ export default function FilesPanel({
 
   useEffect(() => {
     const take = () => {
-      const path = takeOpenFileRequest(session.id)
-      if (path === undefined) return
-      workspace.expand(ancestorsOf(path))
-      workspace.open(path, { focus: true })
+      const request = takeOpenFileRequest(session.id)
+      if (request === undefined) return
+      workspace.expand(ancestorsOf(request.path))
+      if (request.line === null) workspace.open(request.path, { focus: true })
+      else workspace.reveal(request.path, request.line, 1, 0)
     }
     take()
     return onOpenFileRequest((sessionId) => {

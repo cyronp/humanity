@@ -18,6 +18,7 @@ import {
   type CodeThemeId,
   INTERFACE_SCALES,
   type InterfaceScale,
+  type ThreadRows,
   type UiPreferences,
   useUiPreferences,
 } from "@/lib/uiPreferences"
@@ -56,6 +57,11 @@ const SCALE_OPTIONS = INTERFACE_SCALES.map((scale) => ({
   label: `${scale}%`,
 }))
 
+const THREAD_ROW_OPTIONS: ReadonlyArray<{ readonly value: ThreadRows; readonly label: string }> = [
+  { value: "full", label: "Default" },
+  { value: "minimal", label: "Minimal" },
+]
+
 function AppearanceSettings() {
   const [choice, choose] = useThemeChoice()
   const [colorThemeId, chooseColorTheme] = useColorTheme()
@@ -64,6 +70,7 @@ function AppearanceSettings() {
   const colorThemeLabel = useId()
   const scaleLabel = useId()
   const codeLabel = useId()
+  const rowsLabel = useId()
 
   return (
     <>
@@ -117,6 +124,18 @@ function AppearanceSettings() {
         <div className="basis-full">
           <CodeThemePreview />
         </div>
+      </SettingsRow>
+      <SettingsRow
+        label="Threads in the sidebar"
+        labelId={rowsLabel}
+        detail="Default shows each thread's branch, project and provider. Minimal shows one line: its state, title and last activity."
+      >
+        <SettingsChoice
+          labelledBy={rowsLabel}
+          options={THREAD_ROW_OPTIONS}
+          value={preferences.threadRows}
+          onChange={(threadRows) => change({ threadRows })}
+        />
       </SettingsRow>
     </>
   )

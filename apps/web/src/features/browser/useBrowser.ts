@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react"
 import {
+  type ChatMessage,
   type LocalServer,
   mergeOffers,
   type OfferedUrl,
@@ -21,6 +22,7 @@ import {
   storeMemory,
 } from "./browser.ts"
 import { useLocalServers } from "./ServerList.tsx"
+import { agentTextOffers } from "@/features/chat/chatLinks"
 
 export interface BrowserState {
   readonly sessionId: SessionId
@@ -45,6 +47,7 @@ const threadServers = (
 export const useBrowser = (
   sessionId: SessionId,
   toolCalls: Readonly<Record<string, ToolCall>>,
+  messages: ReadonlyArray<ChatMessage>,
 ): BrowserState => {
   const owner: TerminalOwner = { _tag: "Session", sessionId }
   const result = useAtomValue(terminalsAtom(JSON.stringify(owner)))
@@ -54,13 +57,15 @@ export const useBrowser = (
     [terminals],
   )
   const bash = useMemo(() => bashOffers(Object.values(toolCalls)), [toolCalls])
+  const said = useMemo(() => agentTextOffers(messages), [messages])
   const offers = useMemo(
     () =>
       mergeOffers(
         terminals.flatMap((terminal) => terminal.urls),
         bash,
+        said,
       ),
-    [terminals, bash],
+    [terminals, bash, said],
   )
   const servers = useLocalServers(false)
   const watched = useMemo(
