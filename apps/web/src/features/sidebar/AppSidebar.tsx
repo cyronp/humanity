@@ -3,7 +3,7 @@ import type { Project } from "@humanity/contracts"
 import { Link, useParams } from "@tanstack/react-router"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
-import { ChartColumn, Inbox, Search, Settings, SquarePen } from "lucide-react"
+import { ChartColumn, Search, Settings, SquarePen } from "lucide-react"
 import { type ReactNode, useMemo, useState } from "react"
 import { BrandMark } from "@/components/BrandMark"
 import { Button } from "@/components/ui/button"
@@ -28,7 +28,6 @@ import { allSessionsAtom } from "@/features/session/atoms"
 import { EndSessionButton } from "@/features/session/EndSessionButton"
 import { openSettings } from "@/features/settings/settings"
 import { openUsage } from "@/features/usage/usage"
-import { openInbox, usePendingApprovals } from "@/features/inbox/inbox"
 import { threadFilterAtom } from "./atoms.ts"
 import { ThreadFilterMenu } from "./ThreadFilterMenu.tsx"
 import { ThreadHistory } from "./ThreadHistory.tsx"
@@ -117,17 +116,12 @@ export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode
       </SidebarContent>
       <SidebarFooter className="flex-row items-center gap-1">
         <AccountSwitcher onNavigate={close} />
-        <InboxButton
-          onOpen={() => {
-            close()
-            openInbox()
-          }}
-        />
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
               variant="ghost"
               size="icon"
+              className="ml-auto"
               aria-label="Usage"
               onClick={() => {
                 close()
@@ -158,32 +152,6 @@ export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode
       </SidebarFooter>
       {!isFloating && state === "expanded" && resizeHandle}
     </Sidebar>
-  )
-}
-
-function InboxButton({ onOpen }: { readonly onOpen: () => void }) {
-  const count = usePendingApprovals().length
-  const label = count === 0 ? "Inbox" : `Inbox: ${count} waiting for you`
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="relative ml-auto"
-          aria-label={label}
-          onClick={onOpen}
-        >
-          <Inbox />
-          {count > 0 && (
-            <span className="absolute top-1 right-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-warning px-0.5 text-[0.625rem] leading-none font-semibold text-warning-foreground tabular-nums">
-              {count > 9 ? "9+" : count}
-            </span>
-          )}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
   )
 }
 

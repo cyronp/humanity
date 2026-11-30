@@ -9,7 +9,6 @@ export const ApprovalsHandlers = ApprovalsRpcs.toLayer(
     const sessions = yield* SessionService
 
     return ApprovalsRpcs.of({
-      "Approvals.watchPending": () => approvals.watchPending,
       "Approvals.listPending": ({ sessionId }) =>
         Effect.andThen(sessions.get(sessionId), () =>
           Effect.map(approvals.listForSession(sessionId), (all) => all.filter(isPendingApproval)),

@@ -42,7 +42,6 @@ import { SETTINGS_INDEX } from "@/features/settings/settingsIndex"
 import { ThreadStatus } from "@/features/session/ThreadStatus"
 import { insideTerminal, isMac } from "@/lib/shortcuts"
 import { openUsage } from "@/features/usage/usage"
-import { openInbox } from "@/features/inbox/inbox"
 import { COLOR_THEMES } from "@/lib/colorThemes"
 import { describeCause } from "@/lib/errors"
 import { keys } from "@/lib/rpc"
@@ -184,13 +183,6 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
         group: "General",
         keywords: ["chat", "start"],
         run: () => void navigate({ to: "/" }),
-      },
-      {
-        id: "inbox.open",
-        title: "Inbox: what waits for you",
-        group: "General",
-        keywords: ["approvals", "pending", "allow", "deny", "requests", "waiting"],
-        run: openInbox,
       },
       {
         id: "usage.open",

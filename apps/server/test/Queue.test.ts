@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import type { Approval } from "@humanity/contracts"
-import { Effect, Ref, Stream } from "effect"
+import { Effect, Ref } from "effect"
 import { FakeAgentLog, type FakeScript } from "../src/agent/AgentRunnerFake.ts"
 import { ApprovalService } from "../src/services/ApprovalService.ts"
 import { SessionService } from "../src/services/SessionService.ts"
@@ -157,47 +157,6 @@ describe("queued messages", () => {
         const refused = yield* Effect.flip(sessions.sendQueuedNow(session.id, withFile!.id))
         assert.strictEqual(refused._tag, "QueueUnavailable")
         assert.lengthOf((yield* contents(session.id)).queued, 1)
-      }).pipe(Effect.provide(services(home, script)))
-    }),
-  )
-})
-
-describe("pending approvals across threads", () => {
-  it.live("lists what waits for the human in every thread, and drops it once decided", () =>
-    Effect.gen(function* () {
-      const { home, repo } = yield* setup()
-      yield* Effect.gen(function* () {
-        const sessions = yield* SessionService
-        const approvals = yield* ApprovalService
-        const project = yield* addProject(repo)
-        const first = yield* sessions.create({
-          projectId: project.id,
-          prompt: "ask",
-          autonomy: "ask",
-        })
-        const second = yield* sessions.create({
-          projectId: project.id,
-          prompt: "ask",
-          autonomy: "ask",
-        })
-        const asked = yield* pendingConfirmation(first.id)
-        yield* pendingConfirmation(second.id)
-
-        const current = Stream.runHead(approvals.watchPending).pipe(
-          Effect.map((found) => (found._tag === "Some" ? found.value : [])),
-        )
-        const pending = yield* current
-        assert.sameMembers(
-          pending.map((each) => (each._tag === "confirmation" ? each.confirmation.sessionId : "")),
-          [first.id, second.id],
-        )
-
-        yield* approvals.decideConfirmation(asked.id, { decision: "allow" })
-        const left = yield* current
-        assert.deepStrictEqual(
-          left.map((each) => (each._tag === "confirmation" ? each.confirmation.sessionId : "")),
-          [second.id],
-        )
       }).pipe(Effect.provide(services(home, script)))
     }),
   )
