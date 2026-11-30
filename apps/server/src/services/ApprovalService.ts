@@ -1,5 +1,6 @@
 import {
   type Approval,
+  approvalKey,
   ApprovalAlreadyDecided,
   type ApprovalDecision,
   ApprovalNotFound,
@@ -15,7 +16,18 @@ import {
   SessionId,
   TALK_ABOUT_IT_MESSAGE,
 } from "@humanity/contracts"
-import { Context, DateTime, Deferred, Effect, Layer, Option, Schema, Semaphore } from "effect"
+import {
+  Context,
+  DateTime,
+  Deferred,
+  Effect,
+  Layer,
+  Option,
+  Schema,
+  Semaphore,
+  type Stream,
+  SubscriptionRef,
+} from "effect"
 import { SqlClient, SqlSchema } from "effect/sql"
 import type { PermissionDecision } from "../agent/AgentRunner.ts"
 import { SessionEvents } from "./SessionEvents.ts"
@@ -132,6 +144,7 @@ export class ApprovalService extends Context.Service<
     readonly listForSession: (sessionId: string) => Effect.Effect<ReadonlyArray<Approval>>
     readonly pendingCount: (sessionId: string) => Effect.Effect<number>
     readonly expireSession: (sessionId: string) => Effect.Effect<void>
+    readonly watchPending: Stream.Stream<ReadonlyArray<Approval>>
   }
 >()("humanity/ApprovalService") {
   static readonly layer = Layer.effect(
@@ -184,10 +197,24 @@ export class ApprovalService extends Context.Service<
       const getConfirmation = (id: string) =>
         findConfirmation(id).pipe(Effect.map(Option.map(toConfirmation)), Effect.orDie)
 
+      const pendingNow = yield* SubscriptionRef.make<ReadonlyArray<Approval>>([])
+
+      const track = (approval: Approval, tag: "ApprovalRequested" | "ApprovalResolved") =>
+        SubscriptionRef.update(pendingNow, (pending) => {
+          const key = approvalKey(approval)
+          const others = pending.filter((each) => approvalKey(each) !== key)
+          return tag === "ApprovalRequested" ? [...others, approval] : others
+        })
+
       const publish = (approval: Approval, tag: "ApprovalRequested" | "ApprovalResolved") =>
-        events.publish(
-          approval._tag === "change" ? approval.change.sessionId : approval.confirmation.sessionId,
-          { _tag: tag, approval },
+        Effect.andThen(
+          track(approval, tag),
+          events.publish(
+            approval._tag === "change"
+              ? approval.change.sessionId
+              : approval.confirmation.sessionId,
+            { _tag: tag, approval },
+          ),
         )
 
       const saveChangeOutcome = (change: ProposedChange) =>
@@ -448,6 +475,7 @@ export class ApprovalService extends Context.Service<
         listForSession,
         pendingCount,
         expireSession,
+        watchPending: SubscriptionRef.changes(pendingNow),
       })
     }),
   )

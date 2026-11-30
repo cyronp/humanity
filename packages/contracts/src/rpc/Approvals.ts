@@ -13,6 +13,10 @@ import { SessionId } from "../domain/Session.ts"
 import { ApprovalAlreadyDecided, ApprovalNotFound, SessionNotFound } from "../Errors.ts"
 
 export const ApprovalsRpcs = RpcGroup.make(
+  Rpc.make("Approvals.watchPending", {
+    success: Schema.Array(Approval),
+    stream: true,
+  }),
   Rpc.make("Approvals.listPending", {
     payload: { sessionId: SessionId },
     success: Schema.Array(Approval),

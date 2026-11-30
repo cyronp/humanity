@@ -376,6 +376,13 @@ What the forge says about the work reaches the agent in one click, as text in th
 - **A failing check's log.** In Source control → Checks, a failed check offers "Add its log to my message" (`PullRequests.checkLog`): the job's log, for GitHub Actions (`/actions/jobs/<id>/logs`, which needs a token) and GitLab CI (`/jobs/<id>/trace`), found by the check's address. Colors, GitHub's timestamps and lines a progress bar redrew are dropped, and the last 150 lines go in a fence their backticks cannot close. Another CI's check is opened on the forge instead.
 - **Review comments.** In Overview, the pull request's comments offer "Add all to my message", and each one, on hover, its own: numbered, quoted, with the file and line of an inline comment and the verdict of a review.
 
+## Amendment: one inbox for every request (2026-11-30)
+
+The human answers what every thread waits for in one place, without opening each thread. It adds no library to the stack of section 3, and every rule of "Autonomy first" holds: a request is still answered as a whole, by the human.
+
+- **`Approvals.watchPending`** streams the pending requests of every thread, as the daemon holds them: a file change or a call waiting for Allow or Deny, and a question. It is kept in memory beside the requests themselves, which a daemon restart expires anyway.
+- **The Inbox,** a dialog from the sidebar's footer (its icon badged with how many requests wait) and from the command palette, lists them by thread, the thread waiting longest first, each with its project, status and Open thread. A file change and a call show the same card as in the thread, with Allow, Always allow in this thread and Deny with a comment; a change's line comments work as there. A question is answered in its thread: the Inbox only says the agent asks and opens it. Ended threads are left out.
+
 ## 1. Product vision
 
 Humanity is a coding agent app, similar in spirit to Claude Code or Codex, built around one premise: **human in the loop, not AI in the loop**.
