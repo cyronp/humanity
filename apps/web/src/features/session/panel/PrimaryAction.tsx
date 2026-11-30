@@ -19,7 +19,7 @@ import {
   GitCommitHorizontal,
   GitMerge,
   GitPullRequest,
-  WandSparkles,
+  Sparkles,
 } from "lucide-react"
 import { type ReactNode, useState } from "react"
 import { ErrorNote } from "@/components/ErrorNote"
@@ -99,6 +99,36 @@ export function PrimaryAction({
         <MergeAction session={session} pullRequest={pullRequest} feed={feed} />
       )
   }
+}
+
+export function WriteButton({
+  label,
+  tooltip,
+  writing,
+  disabled,
+  onClick,
+  className,
+}: {
+  readonly label: string
+  readonly tooltip: string
+  readonly writing: boolean
+  readonly disabled: boolean
+  readonly onClick: () => void
+  readonly className?: string
+}) {
+  return (
+    <IconButton
+      variant="ghost"
+      size="icon-xs"
+      label={writing ? "Writing…" : label}
+      tooltip={tooltip}
+      disabled={writing || disabled}
+      onClick={onClick}
+      className={cn("text-muted-foreground hover:text-foreground", className)}
+    >
+      {writing ? <Spinner className="size-3.5" /> : <Sparkles />}
+    </IconButton>
+  )
 }
 
 export function Hinted({
@@ -314,34 +344,34 @@ export function CommitBar({
 
   return (
     <>
-      <Textarea
-        value={message}
-        onChange={(event) => setMessage(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
-            event.preventDefault()
-            void run("commit")
-          }
-        }}
-        placeholder="Commit message"
-        aria-label="Commit message"
-        rows={1}
-        className="max-h-32 min-h-8 resize-none py-1.5"
-      />
+      <div className="relative">
+        <Textarea
+          value={message}
+          onChange={(event) => setMessage(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+              event.preventDefault()
+              void run("commit")
+            }
+          }}
+          placeholder="Commit message"
+          aria-label="Commit message"
+          rows={1}
+          className="max-h-32 min-h-8 resize-none py-1.5 pr-9"
+        />
+        <WriteButton
+          label="Write the commit message"
+          tooltip="Write the message from the changes picked, with Claude Code"
+          writing={writing}
+          disabled={picked.length === 0}
+          onClick={() => void write()}
+          className="absolute top-1 right-1"
+        />
+      </div>
       <div className="flex items-center gap-2">
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
           {everything ? note : `${picked.length} of ${files.length} files`}
         </span>
-        <IconButton
-          variant="ghost"
-          size="icon-sm"
-          label="Write the message"
-          tooltip="Write the message from the changes picked, with Claude Code"
-          disabled={writing || picked.length === 0}
-          onClick={() => void write()}
-        >
-          {writing ? <Spinner className="size-3.5" /> : <WandSparkles />}
-        </IconButton>
         <Hinted hint={busy ? WAIT_FOR_AGENT : null}>
           <div className="flex">
             <Button

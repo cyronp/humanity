@@ -9,7 +9,7 @@ import {
 } from "@humanity/contracts"
 import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { ChevronLeft, GitPullRequest, WandSparkles } from "lucide-react"
+import { ChevronLeft, GitPullRequest } from "lucide-react"
 import { useState } from "react"
 import { AsyncView } from "@/components/AsyncView"
 import { ErrorNote } from "@/components/ErrorNote"
@@ -42,7 +42,7 @@ import {
 import { isBusy } from "../state.ts"
 import { CommitRow } from "./CommitsTab.tsx"
 import { fileKey } from "./DiffTab.tsx"
-import { Hinted, WAIT_FOR_AGENT } from "./PrimaryAction.tsx"
+import { Hinted, WAIT_FOR_AGENT, WriteButton } from "./PrimaryAction.tsx"
 import { baseBranches } from "./publication.ts"
 import { useAction } from "@/lib/useAction"
 
@@ -147,44 +147,37 @@ export function OpenPullRequestPage({
               <span className="text-foreground">{branch.slice(cut)}</span>
             </code>
           </div>
-          <Input
-            value={shownTitle}
-            onChange={(event) => setTitle(event.target.value)}
-            placeholder="Title"
-            aria-label="Title"
-            className="h-9 text-[0.9375rem] font-medium"
-            autoFocus
-          />
           <div className="flex flex-col gap-1.5">
-            <Textarea
-              value={body}
-              onChange={(event) => setBody(event.target.value)}
-              rows={5}
-              placeholder="Description (optional). Markdown works."
-              aria-label="Description"
-              className="min-h-28"
-            />
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="xs"
-                disabled={writeDescription.pending}
+            <div className="relative">
+              <Input
+                value={shownTitle}
+                onChange={(event) => setTitle(event.target.value)}
+                placeholder="Title"
+                aria-label="Title"
+                className="h-9 pr-10 text-[0.9375rem] font-medium"
+                autoFocus
+              />
+              <WriteButton
+                label="Write the title and description"
+                tooltip="Write the title and description from the commits and changes, with Claude Code"
+                writing={writeDescription.pending}
+                disabled={false}
                 onClick={() => void write()}
-                title="Write the title and description from the commits and changes, with Claude Code"
-              >
-                {writeDescription.pending ? <Spinner className="size-3" /> : <WandSparkles />}
-                Write title and description
-              </Button>
-              {writeDescription.error !== undefined && (
-                <span
-                  className="min-w-0 truncate text-xs text-destructive"
-                  title={writeDescription.error}
-                >
-                  {writeDescription.error}
-                </span>
-              )}
+                className="absolute top-1/2 right-1.5 -translate-y-1/2"
+              />
             </div>
+            {writeDescription.error !== undefined && (
+              <p className="text-xs text-destructive">{writeDescription.error}</p>
+            )}
           </div>
+          <Textarea
+            value={body}
+            onChange={(event) => setBody(event.target.value)}
+            rows={5}
+            placeholder="Description (optional). Markdown works."
+            aria-label="Description"
+            className="min-h-28"
+          />
           {error !== undefined && (
             <ErrorNote title={`The ${terms.noun} was not opened`} message={error} />
           )}
