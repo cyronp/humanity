@@ -63,14 +63,14 @@ function CommitsView({ preferences }: { readonly preferences: WritingPreferences
       <SettingsRows>
         <SwitchSetting
           label="Generate with AI"
-          detail="Adds a sparkles button to the commit message box and to a new pull request's title. One click writes a draft from your changes, ready for you to edit."
+          detail="Adds a button to the commit message box and to a new pull request's title. One click writes a draft based on your changes, ready for you to edit."
           checked={preferences.enabled}
           onCheckedChange={(enabled) => void change({ enabled })}
         />
         <SettingsRow
           label="Model"
           labelId={modelId}
-          detail="The model that writes the drafts. It reads your repository to understand the changes, but can't change anything."
+          detail="Choose the model that writes the drafts. It reads your repository to understand the changes."
         >
           <ModelDefaultSelect
             value={preferences.model}
