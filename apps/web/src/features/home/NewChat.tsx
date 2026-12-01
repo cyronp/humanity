@@ -275,10 +275,10 @@ function NewChatForm({
                 disabled={pending || files.reading || text.trim() === ""}
                 label={
                   pending
-                    ? "Creating the session"
+                    ? "Creating the thread"
                     : extra.length > 0
                       ? `Start ${extra.length + 1} runs to compare`
-                      : "Start the session"
+                      : "Start the thread"
                 }
               />
             </div>
@@ -291,11 +291,11 @@ function NewChatForm({
           {extra.length > 0
             ? `Starting ${extra.length + 1} runs, each in a worktree of its own…`
             : chosen === undefined || chosen === current
-              ? "Starting the session…"
+              ? "Starting the thread…"
               : `Switching your checkout to ${chosen}…`}
         </p>
       )}
-      {error !== undefined && <ErrorNote title="Could not start the session" message={error} />}
+      {error !== undefined && <ErrorNote title="Could not start the thread" message={error} />}
     </form>
   )
 }
