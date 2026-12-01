@@ -106,7 +106,7 @@ function UpdatesView({ status }: { readonly status: UpdateStatus }) {
             onInstall={() => void run(install, "Could not install the update")}
           />
         </SettingsRow>
-        <SettingsRow label="Release notes" detail="What changed in each version.">
+        <SettingsRow label="Release notes">
           <Button variant="outline" size="sm" asChild>
             <a href={RELEASES_URL} target="_blank" rel="noreferrer">
               Open

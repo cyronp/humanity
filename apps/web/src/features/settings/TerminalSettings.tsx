@@ -57,23 +57,15 @@ type Toggle = keyof Pick<
 const BEHAVIOR: ReadonlyArray<{
   readonly key: Toggle
   readonly label: string
-  readonly detail: string
+  readonly detail?: string
 }> = [
-  {
-    key: "copyOnSelect",
-    label: "Copy on select",
-    detail: "Copies text to the clipboard as soon as you select it.",
-  },
+  { key: "copyOnSelect", label: "Copy on select" },
   {
     key: "rightClickPaste",
     label: "Right-click to paste",
     detail: "Right-click pastes, or copies a selection. Shift+right-click opens the menu.",
   },
-  {
-    key: "confirmClose",
-    label: "Ask before closing a running terminal",
-    detail: "When a command is still running in it.",
-  },
+  { key: "confirmClose", label: "Ask before closing a running terminal" },
 ]
 
 const ADVANCED: ReadonlyArray<{

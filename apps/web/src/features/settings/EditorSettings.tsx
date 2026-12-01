@@ -41,12 +41,12 @@ type Toggle = keyof Pick<
 const TOGGLES: Readonly<
   Record<
     "text" | "indentation" | "files",
-    ReadonlyArray<{ key: Toggle; label: string; detail: string }>
+    ReadonlyArray<{ key: Toggle; label: string; detail?: string }>
   >
 > = {
   text: [
-    { key: "wordWrap", label: "Word wrap", detail: "Wraps long lines at the edge of the editor." },
-    { key: "lineNumbers", label: "Line numbers", detail: "Shows each line's number beside it." },
+    { key: "wordWrap", label: "Word wrap" },
+    { key: "lineNumbers", label: "Line numbers" },
   ],
   indentation: [
     {
@@ -54,11 +54,7 @@ const TOGGLES: Readonly<
       label: "Detect indentation",
       detail: "Follows the tabs or spaces a file already uses, before the settings below.",
     },
-    {
-      key: "insertSpaces",
-      label: "Indent with spaces",
-      detail: "Tab inserts spaces instead of a tab character.",
-    },
+    { key: "insertSpaces", label: "Indent with spaces" },
   ],
   files: [
     {
@@ -81,7 +77,7 @@ export function EditorSettings() {
     })
   const autoSaveId = useId()
 
-  const toggleRow = ({ key, label, detail }: { key: Toggle; label: string; detail: string }) => (
+  const toggleRow = ({ key, label, detail }: { key: Toggle; label: string; detail?: string }) => (
     <SwitchSetting
       key={key}
       label={label}
