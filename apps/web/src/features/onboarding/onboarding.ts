@@ -12,8 +12,8 @@ export type OnboardingStep = (typeof ONBOARDING_STEPS)[number]
 
 export const STEP_LABELS: Record<OnboardingStep, string> = {
   welcome: "Welcome",
-  connect: "Connect your agent",
-  repositories: "Source Control",
+  connect: "Connect your agents",
+  repositories: "Source control",
   ready: "All set",
 }
 

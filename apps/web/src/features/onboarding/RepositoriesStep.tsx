@@ -21,7 +21,7 @@ const through = (source: TokenSource | null, cli: string, variable: string): str
 export function RepositoriesStep() {
   return (
     <div className="flex w-full flex-col gap-4">
-      <h2 className="text-center text-xl font-semibold tracking-tight">Source Control</h2>
+      <h2 className="text-center text-xl font-semibold tracking-tight">Source control</h2>
       <ul className="flex flex-col gap-2">
         <GitHubRow />
         <GitLabRow />

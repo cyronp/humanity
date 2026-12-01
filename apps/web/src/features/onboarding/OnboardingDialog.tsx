@@ -34,7 +34,7 @@ export function OnboardingDialog() {
         <DialogContent className="flex h-[44rem] max-h-[min(90svh,var(--dialog-max-height))] flex-col gap-0 p-0 sm:max-w-4xl">
           <DialogTitle className="sr-only">Welcome to Humanity</DialogTitle>
           <DialogDescription className="sr-only">
-            Connect your agent and your repositories, then start building.
+            Connect your agents and your repositories, then start building.
           </DialogDescription>
 
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 pt-10 pb-4">
