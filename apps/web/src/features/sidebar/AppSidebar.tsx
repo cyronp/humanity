@@ -85,7 +85,7 @@ export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode
             />
           </div>
           <ThreadFilterMenu filter={filter} onChange={setFilter} projects={projects} />
-          <HeaderLink label="New chat" onClick={close} exact to="/">
+          <HeaderLink label="New thread" onClick={close} exact to="/">
             <SquarePen />
           </HeaderLink>
         </div>
@@ -212,7 +212,7 @@ function Conversations({
 
   if (!AsyncResult.isSuccess(sessions)) {
     return AsyncResult.isFailure(sessions) ? (
-      <p className="px-2 text-xs text-muted-foreground">Could not load conversations.</p>
+      <p className="px-2 text-xs text-muted-foreground">Could not load threads.</p>
     ) : (
       <SidebarMenu>
         {[0, 1, 2].map((key) => (
@@ -233,14 +233,14 @@ function Conversations({
     const narrowed = query.trim() !== "" || !isDefaultFilter(filter)
     return narrowed ? (
       <div className="flex flex-col items-start gap-1 px-2 text-xs text-muted-foreground">
-        <p>No conversations match.</p>
+        <p>No threads match.</p>
         <Button variant="link" size="xs" className="h-auto p-0" onClick={onReset}>
           Clear search and filters
         </Button>
       </div>
     ) : (
       <p className="px-2 text-xs text-muted-foreground">
-        No conversations yet. Start one with New chat.
+        No threads yet. Start one with New thread.
       </p>
     )
   }

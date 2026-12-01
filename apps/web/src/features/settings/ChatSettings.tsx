@@ -161,13 +161,11 @@ function DisplaySettings() {
     <SettingsRows>
       <SwitchSetting
         label="Show thinking expanded"
-        detail="Open the agent's thoughts in the chat instead of folding them."
         checked={preferences.expandThinking}
         onCheckedChange={(expandThinking) => change({ expandThinking })}
       />
       <SwitchSetting
         label="Show tool calls expanded"
-        detail="Open each tool call's details in the chat instead of its one-line summary."
         checked={preferences.expandToolCalls}
         onCheckedChange={(expandToolCalls) => change({ expandToolCalls })}
       />

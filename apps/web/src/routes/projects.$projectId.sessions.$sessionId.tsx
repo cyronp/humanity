@@ -95,7 +95,7 @@ function LiveSession({
     >
       {AsyncResult.isFailure(result) ? (
         <div className="min-h-0 flex-1 p-6 pt-14">
-          <ErrorNote title="Could not open the session" message={describeCause(result.cause)} />
+          <ErrorNote title="Could not open the thread" message={describeCause(result.cause)} />
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col gap-3 p-6 pt-14" aria-busy="true">

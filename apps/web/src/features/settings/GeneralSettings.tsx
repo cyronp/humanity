@@ -146,7 +146,7 @@ type NotifyKey = keyof Pick<UiPreferences, "notifyWaiting" | "notifyFinished" | 
 const NOTIFY_ROWS: ReadonlyArray<{
   readonly key: NotifyKey
   readonly label: string
-  readonly detail: string
+  readonly detail?: string
 }> = [
   {
     key: "notifyWaiting",
@@ -154,7 +154,7 @@ const NOTIFY_ROWS: ReadonlyArray<{
     detail: "A change, a command or a question needs your answer.",
   },
   { key: "notifyFinished", label: "When a thread finishes", detail: "The agent ended its turn." },
-  { key: "notifyFailed", label: "When a thread stops on an error", detail: "The agent stopped." },
+  { key: "notifyFailed", label: "When a thread stops on an error" },
 ]
 
 const describePermission = (permission: ReturnType<typeof notificationPermission>) =>
@@ -191,7 +191,6 @@ function NotificationSettings() {
         ))}
         <SwitchSetting
           label="Play a sound"
-          detail="A short chime with each notification."
           checked={preferences.notifySound}
           onCheckedChange={(notifySound) => change({ notifySound })}
           before={

@@ -173,7 +173,7 @@ export const Composer = memo(function Composer({
         draft={draft}
         disabled={disabled}
         onSubmit={() => void submit()}
-        placeholder={disabled ? "This session has ended." : "Ask anything. @ files."}
+        placeholder={disabled ? "This thread has ended." : "Ask anything. @ files."}
         label="Message to the agent"
         className="max-h-60 min-h-16"
         footer={
