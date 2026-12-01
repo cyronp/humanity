@@ -55,10 +55,7 @@ export function ChecksButton({ session }: { readonly session: Session }) {
       tooltip={
         <>
           {script === null ? (
-            <>
-              Run your lint, typecheck and tests in one click: set them up in Settings, under
-              Projects.
-            </>
+            <>Set up checks for this project in Settings, under Projects.</>
           ) : (
             <>
               {label}

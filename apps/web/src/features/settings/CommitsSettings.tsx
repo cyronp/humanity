@@ -26,7 +26,7 @@ export function CommitsSettings() {
     <SettingsFrame
       id="settings-commits"
       title="Commits"
-      description="Use AI to write commit messages and pull request descriptions for you."
+      description="Write commit messages and pull request descriptions with AI."
     >
       <SettingsPane>
         <AsyncView result={result} errorTitle="Couldn't load the commit settings">
@@ -63,7 +63,7 @@ function CommitsView({ preferences }: { readonly preferences: WritingPreferences
       <SettingsRows>
         <SwitchSetting
           label="Generate with AI"
-          detail="Adds a button to the commit message box and to a new pull request's title. One click writes a draft based on your changes, ready for you to edit."
+          detail="Adds a button to the commit message box and to a new pull request's title. It writes a draft from your changes, for you to edit."
           checked={preferences.enabled}
           onCheckedChange={(enabled) => void change({ enabled })}
         />
