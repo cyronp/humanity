@@ -89,17 +89,26 @@ const quietly = <A, B>(ask: () => Promise<A>, read: (answer: A) => B | undefined
     Effect.orElseSucceed(() => undefined),
   )
 
-const permissionGuard: HookCallback = async (input) => {
-  if (input.hook_event_name !== "PreToolUse") return {}
-  if (toolMode(input.tool_name) === "auto") return {}
-  return {
-    hookSpecificOutput: {
-      hookEventName: "PreToolUse",
-      permissionDecision: "ask",
-      permissionDecisionReason: "Humanity decides this tool by the thread's permissions.",
-    },
+const askHumanity = (reason: string) => ({
+  hookSpecificOutput: {
+    hookEventName: "PreToolUse" as const,
+    permissionDecision: "ask" as const,
+    permissionDecisionReason: reason,
+  },
+})
+
+export const permissionGuard =
+  (asksFirst: ((toolName: string, input: unknown) => Promise<boolean>) | undefined): HookCallback =>
+  async (input) => {
+    if (input.hook_event_name !== "PreToolUse") return {}
+    if (toolMode(input.tool_name) !== "auto") {
+      return askHumanity("Humanity decides this tool by the thread's permissions.")
+    }
+    if (asksFirst !== undefined && (await asksFirst(input.tool_name, input.tool_input))) {
+      return askHumanity("The call names a file this project marks as sensitive.")
+    }
+    return {}
   }
-}
 
 const userContent = (message: AgentUserMessage): SDKUserMessage["message"]["content"] => {
   if (message.attachments.length === 0) return message.text
@@ -200,7 +209,23 @@ export const AgentRunnerLive = Layer.effect(
             ...(options.ephemeral === true ? { persistSession: false } : {}),
             allowedTools: [...options.allowedTools],
             canUseTool,
-            hooks: { PreToolUse: [{ hooks: [permissionGuard], onFailure: "block" }] },
+            hooks: {
+              PreToolUse: [
+                {
+                  hooks: [
+                    permissionGuard(
+                      options.asksFirst === undefined
+                        ? undefined
+                        : (toolName, input) =>
+                            runPromise(
+                              options.asksFirst?.(toolName, input) ?? Effect.succeed(false),
+                            ),
+                    ),
+                  ],
+                  onFailure: "block",
+                },
+              ],
+            },
             settingSources: ["user", "project"],
             systemPrompt: {
               type: "preset",

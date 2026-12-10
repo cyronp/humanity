@@ -140,7 +140,15 @@ export const AgentRunnerFake = (script: FakeScript) =>
 
           const decide = (step: Extract<FakeStep, { tool: string }>, toolUseId: string) =>
             Effect.gen(function* () {
-              if (toolMode(step.tool) === "auto" && options.allowedTools.includes(step.tool)) {
+              const asks =
+                options.asksFirst === undefined
+                  ? false
+                  : yield* options.asksFirst(step.tool, step.input)
+              if (
+                toolMode(step.tool) === "auto" &&
+                options.allowedTools.includes(step.tool) &&
+                !asks
+              ) {
                 return { behavior: "allow" } satisfies PermissionDecision
               }
               const request = { toolName: step.tool, input: step.input, toolUseId }

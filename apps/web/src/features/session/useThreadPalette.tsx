@@ -29,6 +29,7 @@ import { keys } from "@/lib/rpc"
 import { copyToClipboard } from "@/lib/clipboard"
 import { pushAtom, syncAtom } from "./atoms.ts"
 import { useCheckScript, useRunChecks } from "./ChecksButton.tsx"
+import { withSecretsCheck } from "@/features/secrets/secretsPrompt"
 
 const outcomeOf = (exit: Exit.Exit<unknown, unknown>): PaletteOutcome =>
   Exit.isSuccess(exit) ? undefined : { error: describeCause(exit.cause) }
@@ -69,16 +70,18 @@ export function useThreadPalette(
               keywords: ["git", "pull", "fetch", "rebase", "update"],
               run: async () =>
                 outcomeOf(
-                  await sync({
-                    payload: { sessionId: session.id },
-                    reactivityKeys: [
-                      keys.sync(session.id),
-                      keys.publication(session.id),
-                      keys.sessionDiff(session.id),
-                      keys.sessionCommits(session.id),
-                      keys.git(session.projectId),
-                    ],
-                  }),
+                  await withSecretsCheck((allowSecrets) =>
+                    sync({
+                      payload: { sessionId: session.id, ...(allowSecrets ? { allowSecrets } : {}) },
+                      reactivityKeys: [
+                        keys.sync(session.id),
+                        keys.publication(session.id),
+                        keys.sessionDiff(session.id),
+                        keys.sessionCommits(session.id),
+                        keys.git(session.projectId),
+                      ],
+                    }),
+                  ),
                 ),
             } satisfies PaletteCommand,
             ...(checkScript === null
@@ -100,15 +103,17 @@ export function useThreadPalette(
               keywords: ["git", "upload", "publish", "origin"],
               run: async () =>
                 outcomeOf(
-                  await push({
-                    payload: { sessionId: session.id },
-                    reactivityKeys: [
-                      keys.publication(session.id),
-                      keys.sessionCommits(session.id),
-                      keys.git(session.projectId),
-                      keys.sync(session.id),
-                    ],
-                  }),
+                  await withSecretsCheck((allowSecrets) =>
+                    push({
+                      payload: { sessionId: session.id, ...(allowSecrets ? { allowSecrets } : {}) },
+                      reactivityKeys: [
+                        keys.publication(session.id),
+                        keys.sessionCommits(session.id),
+                        keys.git(session.projectId),
+                        keys.sync(session.id),
+                      ],
+                    }),
+                  ),
                 ),
             } satisfies PaletteCommand,
           ]),

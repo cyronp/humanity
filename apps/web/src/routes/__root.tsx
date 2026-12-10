@@ -7,6 +7,8 @@ import { NotificationWatcher } from "@/features/notifications/NotificationWatche
 import { CommandPalette, type MessageSearch } from "@/features/palette/CommandPalette"
 import { MessageResults } from "@/features/palette/MessageResults"
 import { UsageDialog } from "@/features/usage/UsageDialog"
+import { DecisionsDialog } from "@/features/decisions/DecisionsDialog"
+import { SecretsDialog } from "@/features/secrets/SecretsDialog"
 import { CompareDialog } from "@/features/compare/CompareDialog"
 import { OnboardingDialog } from "@/features/onboarding/OnboardingDialog"
 import { AddRepositoryDialog } from "@/features/projects/AddRepositoryDialog"
@@ -78,6 +80,8 @@ function RootLayout() {
       <AddRepositoryDialog />
       <CommandPalette messages={MESSAGE_SEARCH} />
       <UsageDialog />
+      <DecisionsDialog />
+      <SecretsDialog />
       <CompareDialog />
     </SidebarProvider>
   )

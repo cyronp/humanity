@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { SecretFinding } from "./domain/Secrets.ts"
 
 export class ProjectNotFound extends Schema.TaggedError<ProjectNotFound>()("ProjectNotFound", {
   projectId: Schema.String,
@@ -529,5 +530,17 @@ export class CompareUnavailable extends Schema.TaggedError<CompareUnavailable>()
 ) {
   override get message() {
     return this.reason
+  }
+}
+
+export class SecretsFound extends Schema.TaggedError<SecretsFound>()("SecretsFound", {
+  action: Schema.Literals(["commit", "push"]),
+  findings: Schema.Array(SecretFinding),
+}) {
+  override get message() {
+    const count = this.findings.length
+    const what =
+      count === 1 ? "something that looks like a secret" : `${count} things that look like secrets`
+    return `The ${this.action === "commit" ? "commit" : "push"} would carry ${what}. Nothing was ${this.action === "commit" ? "committed" : "pushed"}.`
   }
 }

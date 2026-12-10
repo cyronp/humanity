@@ -13,6 +13,7 @@ import { useUiPreferences } from "@/lib/uiPreferences"
 import { fetchOriginAtom, syncAtom, syncStatusAtom } from "./atoms.ts"
 import { isBusy } from "./state.ts"
 import { useAction } from "@/lib/useAction"
+import { withSecretsCheck } from "@/features/secrets/secretsPrompt"
 
 const commits = (count: number) => plural(count, "commit")
 
@@ -84,16 +85,18 @@ export function SyncButton({ session }: { readonly session: Session }) {
 
   const onSync = async () => {
     setSettled(false)
-    const exit = await sync({
-      payload: { sessionId: session.id },
-      reactivityKeys: [
-        keys.sync(session.id),
-        keys.publication(session.id),
-        keys.sessionDiff(session.id),
-        keys.sessionCommits(session.id),
-        keys.git(session.projectId),
-      ],
-    })
+    const exit = await withSecretsCheck((allowSecrets) =>
+      sync({
+        payload: { sessionId: session.id, ...(allowSecrets ? { allowSecrets } : {}) },
+        reactivityKeys: [
+          keys.sync(session.id),
+          keys.publication(session.id),
+          keys.sessionDiff(session.id),
+          keys.sessionCommits(session.id),
+          keys.git(session.projectId),
+        ],
+      }),
+    )
     if (Exit.isSuccess(exit) && exit.value.pulled === 0 && exit.value.pushed === 0) setSettled(true)
   }
 

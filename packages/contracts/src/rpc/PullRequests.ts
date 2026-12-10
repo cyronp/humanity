@@ -28,6 +28,7 @@ import {
   GitRefNotFound,
   ProjectNotFound,
   PullRequestUnavailable,
+  SecretsFound,
   SessionNotFound,
   SyncUnavailable,
   WritingUnavailable,
@@ -84,9 +85,9 @@ export const PullRequestsRpcs = RpcGroup.make(
     error: Schema.Union(Base),
   }),
   Rpc.make("PullRequests.push", {
-    payload: { sessionId: SessionId },
+    payload: { sessionId: SessionId, allowSecrets: Schema.optional(Schema.Boolean) },
     success: BranchPublication,
-    error: Schema.Union([...Base, PullRequestUnavailable]),
+    error: Schema.Union([...Base, PullRequestUnavailable, SecretsFound]),
   }),
   Rpc.make("PullRequests.compare", {
     payload: { sessionId: SessionId, base: Schema.String },
@@ -99,9 +100,13 @@ export const PullRequestsRpcs = RpcGroup.make(
     error: Schema.Union([...Base, GitRefNotFound, PullRequestUnavailable, WritingUnavailable]),
   }),
   Rpc.make("PullRequests.create", {
-    payload: { sessionId: SessionId, pullRequest: NewPullRequest },
+    payload: {
+      sessionId: SessionId,
+      pullRequest: NewPullRequest,
+      allowSecrets: Schema.optional(Schema.Boolean),
+    },
     success: PullRequest,
-    error: Schema.Union([...Base, ...Forge, PullRequestUnavailable]),
+    error: Schema.Union([...Base, ...Forge, PullRequestUnavailable, SecretsFound]),
   }),
   Rpc.make("PullRequests.merge", {
     payload: { sessionId: SessionId, merge: MergePullRequest },
@@ -144,8 +149,8 @@ export const PullRequestsRpcs = RpcGroup.make(
     error: Schema.Union(Base),
   }),
   Rpc.make("PullRequests.sync", {
-    payload: { sessionId: SessionId },
+    payload: { sessionId: SessionId, allowSecrets: Schema.optional(Schema.Boolean) },
     success: SyncResult,
-    error: Schema.Union([...Base, SyncUnavailable]),
+    error: Schema.Union([...Base, SyncUnavailable, SecretsFound]),
   }),
 )

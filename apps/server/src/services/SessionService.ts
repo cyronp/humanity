@@ -20,6 +20,9 @@ import {
   type GroupComparison,
   ForkUnavailable,
   DEFAULT_AUTONOMY,
+  DEFAULT_SENSITIVE_PATHS,
+  type DecisionMaker,
+  sensitivePathNamed,
   mentionedPaths,
   DEFAULT_ACCOUNT,
   DEFAULT_PROVIDER,
@@ -67,6 +70,7 @@ import {
   type SessionStatus,
   type SessionUsage,
   NothingToCommit,
+  SecretsFound,
   NO_USAGE,
   newThreadAutonomy,
   stricterAutonomy,
@@ -108,6 +112,7 @@ import {
 } from "../agent/threadResult.ts"
 import {
   buildHandoff,
+  describeCall,
   handoffPreviewOf,
   type HandoffSource,
   historyEntries,
@@ -126,6 +131,7 @@ import {
 } from "../agent/writing.ts"
 import { QueueRepo, type QueuedRecord, queuedView } from "../db/QueueRepo.ts"
 import { UsageRepo } from "../db/UsageRepo.ts"
+import { DecisionRepo } from "../db/DecisionRepo.ts"
 import { HumanityMcp, OpenThreadFailed, type OpenThreadRequest } from "../mcp/HumanityMcp.ts"
 import { makeTerminalTools, type ToolText } from "../terminal/agentTools.ts"
 import { TerminalService } from "../terminal/TerminalService.ts"
@@ -135,7 +141,8 @@ import { SessionRepo } from "../db/SessionRepo.ts"
 import { type PreparedAttachment, prepareAttachments, toAgentAttachment } from "./attachments.ts"
 import { isInsideDir } from "../paths.ts"
 import { ServerConfig } from "../ServerConfig.ts"
-import { ApprovalService } from "./ApprovalService.ts"
+import { ApprovalService, INTERRUPTED_MESSAGE } from "./ApprovalService.ts"
+import { scanUncommitted } from "./secretScan.ts"
 import { type GitError, GitService } from "./GitService.ts"
 import type { LoggedCommit } from "./gitParsers.ts"
 import { type HumanFileChange, humanChangesNote, humanEditsNote } from "../files/humanEdits.ts"
@@ -156,6 +163,12 @@ import {
   isBusy,
 } from "./sessionHelpers.ts"
 import { runChecksIn } from "./sessionScripts.ts"
+
+interface DecisionTrace {
+  asked: boolean
+}
+
+const MAX_DECISION_SUMMARY = 1_000
 
 interface ActiveRun {
   readonly run: AgentRun
@@ -319,9 +332,15 @@ export class SessionService extends Context.Service<
       sessionId: string,
       message: string,
       paths?: ReadonlyArray<string>,
+      allowSecrets?: boolean,
     ) => Effect.Effect<
       string,
-      SessionNotFound | SessionBusy | NothingToCommit | BranchNotCheckedOut | GitError
+      | SessionNotFound
+      | SessionBusy
+      | NothingToCommit
+      | BranchNotCheckedOut
+      | SecretsFound
+      | GitError
     >
     readonly writeCommitMessage: (
       sessionId: string,
@@ -427,6 +446,7 @@ export class SessionService extends Context.Service<
       const checkpointRepo = yield* CheckpointRepo
       const queue = yield* QueueRepo
       const usageRepo = yield* UsageRepo
+      const decisionLog = yield* DecisionRepo
       const serviceScope = yield* Effect.scope
       const usage = yield* makeSessionUsage
 
@@ -522,7 +542,7 @@ export class SessionService extends Context.Service<
           ),
         )
 
-      const confirm = (session: Session, request: ToolPermissionRequest) =>
+      const confirm = (session: Session, request: ToolPermissionRequest, trace?: DecisionTrace) =>
         Effect.gen(function* () {
           const confirmation: PendingConfirmation = {
             id: ConfirmationId.make(randomUUID()),
@@ -533,13 +553,14 @@ export class SessionService extends Context.Service<
             status: "pending",
             createdAt: yield* now,
           }
+          if (trace !== undefined) trace.asked = true
           return yield* whileWaiting(session.id, approvals.requestConfirmation(confirmation))
         })
 
-      const review = (session: Session, request: ToolPermissionRequest) =>
+      const review = (session: Session, request: ToolPermissionRequest, trace?: DecisionTrace) =>
         Effect.gen(function* () {
           const target = reviewTarget(request.toolName, request.input, session.worktreePath)
-          if (target._tag === "Confirm") return yield* confirm(session, request)
+          if (target._tag === "Confirm") return yield* confirm(session, request, trace)
           if (target._tag === "Deny") {
             return { behavior: "deny", message: target.message } satisfies PermissionDecision
           }
@@ -582,6 +603,7 @@ export class SessionService extends Context.Service<
             status: "pending",
             createdAt: yield* now,
           }
+          if (trace !== undefined) trace.asked = true
           return yield* whileWaiting(session.id, approvals.requestChange(change))
         })
 
@@ -593,40 +615,111 @@ export class SessionService extends Context.Service<
           }),
         )
 
+      const sensitivePatterns = (session: Session) =>
+        projects.get(session.projectId).pipe(
+          Effect.map((project) => project.settings.sensitivePaths),
+          Effect.orElseSucceed(() => DEFAULT_SENSITIVE_PATHS),
+        )
+
+      const sensitiveIn = (session: Session, toolName: string, input: unknown) =>
+        toolName === QUESTION_TOOL
+          ? Effect.succeed(undefined)
+          : Effect.map(sensitivePatterns(session), (patterns) =>
+              sensitivePathNamed(patterns, toolName, input, session.worktreePath),
+            )
+
+      const recordDecision = (
+        session: Session,
+        request: ToolPermissionRequest,
+        entry: {
+          readonly decision: PermissionDecision
+          readonly decidedBy: DecisionMaker
+          readonly autonomy: Autonomy
+          readonly sensitivePath: string | undefined
+        },
+      ) =>
+        Effect.gen(function* () {
+          yield* decisionLog.record({
+            id: randomUUID(),
+            sessionId: session.id,
+            projectId: session.projectId,
+            toolUseId: request.toolUseId,
+            toolName: request.toolName,
+            summary: describeCall(request.toolName, request.input).slice(0, MAX_DECISION_SUMMARY),
+            decision: entry.decision.behavior,
+            decidedBy: entry.decidedBy,
+            autonomy: entry.autonomy,
+            sensitivePath: entry.sensitivePath ?? null,
+            message:
+              entry.decision.behavior === "deny"
+                ? entry.decision.message.slice(0, MAX_DECISION_SUMMARY)
+                : null,
+            createdAt: yield* now,
+          })
+        })
+
       const decide =
         (session: Session, state: { readonly denied: Set<string> }) =>
         (request: ToolPermissionRequest): Effect.Effect<PermissionDecision> =>
           Effect.gen(function* () {
+            const trace: DecisionTrace = { asked: false }
+            const autonomy = yield* currentAutonomy(session.id)
+            const sensitivePath = yield* sensitiveIn(session, request.toolName, request.input)
+            let decidedBy: DecisionMaker = "mode"
             const decision: PermissionDecision = yield* Effect.gen(function* () {
               const tool = toolMode(request.toolName)
-              const autonomy = yield* currentAutonomy(session.id)
               const placement =
                 tool === "review"
                   ? yield* placeEdit(request.toolName, request.input, session.worktreePath)
                   : undefined
               if (placement?.denial !== undefined) {
+                decidedBy = "humanity"
                 return { behavior: "deny", message: placement.denial } as const
               }
+              const always =
+                request.toolName !== QUESTION_TOOL &&
+                approvals.allowsInSession(session.id, request.toolName)
               const granted =
                 request.toolName === QUESTION_TOOL
                   ? tool
-                  : approvals.allowsInSession(session.id, request.toolName)
+                  : always
                     ? "auto"
                     : applyAutonomy(autonomy, tool)
-              const mode =
+              const guarded =
                 granted === "auto" && autonomy !== "auto" && placement?.protectedPath !== undefined
                   ? "review"
                   : granted
+              const mode =
+                guarded === "auto" && sensitivePath !== undefined
+                  ? tool === "review"
+                    ? "review"
+                    : "confirm"
+                  : guarded
               switch (mode) {
                 case "auto":
+                  decidedBy = always ? "always" : "mode"
                   return { behavior: "allow" } as const
                 case "review":
-                  return yield* review(session, request)
+                  return yield* review(session, request, trace)
                 case "confirm":
-                  return yield* confirm(session, request)
+                  return yield* confirm(session, request, trace)
               }
             })
             if (decision.behavior === "deny") state.denied.add(request.toolUseId)
+            if (request.toolName !== QUESTION_TOOL) {
+              yield* recordDecision(session, request, {
+                decision,
+                decidedBy: trace.asked
+                  ? decision.behavior === "deny" && decision.message === INTERRUPTED_MESSAGE
+                    ? "expired"
+                    : "human"
+                  : decision.behavior === "deny"
+                    ? "humanity"
+                    : decidedBy,
+                autonomy,
+                sensitivePath,
+              })
+            }
             return decision
           })
 
@@ -974,6 +1067,8 @@ export class SessionService extends Context.Service<
                   Effect.orElseSucceed(() => false),
                 ),
                 canUseTool: decide(session, state),
+                asksFirst: (toolName, input) =>
+                  Effect.map(sensitiveIn(session, toolName, input), (path) => path !== undefined),
               })
               .pipe(Scope.provide(scope))
             const ready: ActiveRun = Object.assign(state, { run })
@@ -2096,6 +2191,7 @@ export class SessionService extends Context.Service<
         sessionId: string,
         message: string,
         paths?: ReadonlyArray<string>,
+        allowSecrets?: boolean,
       ) {
         const session = yield* get(sessionId)
         if (session.status === "running" || session.status === "waiting_for_human") {
@@ -2107,6 +2203,15 @@ export class SessionService extends Context.Service<
           return yield* new BranchNotCheckedOut({ branch: own, checkedOut: status.branch })
         }
         if (status.entries.length === 0) return yield* new NothingToCommit({ sessionId })
+        if (allowSecrets !== true) {
+          const findings = yield* scanUncommitted(
+            git,
+            session.worktreePath,
+            paths,
+            yield* sensitivePatterns(session),
+          )
+          if (findings.length > 0) return yield* new SecretsFound({ action: "commit", findings })
+        }
         const hash = yield* git.commit(session.worktreePath, message.trim(), paths)
         const subject = message.trim().split("\n")[0] ?? ""
         const branch = status.branch ?? session.branch
@@ -2169,11 +2274,15 @@ export class SessionService extends Context.Service<
               trustProjectSettings,
               ephemeral: true,
               canUseTool: (request) =>
-                Effect.succeed<PermissionDecision>(
-                  toolMode(request.toolName) === "auto"
-                    ? { behavior: "allow" }
-                    : { behavior: "deny", message: WRITER_DENIAL },
+                Effect.map(
+                  sensitiveIn(session, request.toolName, request.input),
+                  (sensitivePath): PermissionDecision =>
+                    toolMode(request.toolName) === "auto" && sensitivePath === undefined
+                      ? { behavior: "allow" }
+                      : { behavior: "deny", message: WRITER_DENIAL },
                 ),
+              asksFirst: (toolName, input) =>
+                Effect.map(sensitiveIn(session, toolName, input), (path) => path !== undefined),
             })
             yield* run.send({ text: prompt, attachments: [] })
             return yield* run.messages.pipe(

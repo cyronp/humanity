@@ -6,6 +6,7 @@ import {
   parseQuestions,
   type Project,
   QUESTION_TOOL,
+  sensitivePathNamed,
   type TerminalOwner,
   type TurnChanges,
 } from "@humanity/contracts"
@@ -46,6 +47,7 @@ import { useThreadPalette } from "./useThreadPalette.tsx"
 import type { TranscriptActions } from "@/features/chat/transcriptActions"
 import { useTranscript } from "./useTranscript.ts"
 import { failureMessage } from "@/lib/errors"
+import { openDecisions } from "@/features/decisions/decisions"
 
 export interface WorkspaceSearch {
   readonly file?: string | undefined
@@ -113,10 +115,19 @@ export function Workspace({
   const interrupt = useAtomSet(interruptAtom, { mode: "promiseExit" })
   const startFresh = useAtomSet(startFreshAtom, { mode: "promiseExit" })
   const paletteCommands = useMemo((): ReadonlyArray<PaletteCommand> => {
+    const decisions: PaletteCommand = {
+      id: "thread.decisions",
+      title: "Decisions in this thread",
+      group: "This thread",
+      detail: "What ran, and who allowed it",
+      keywords: ["audit", "log", "permissions", "allowed", "denied", "history"],
+      run: () => openDecisions({ sessionId: session.id }),
+    }
     const compare: ReadonlyArray<PaletteCommand> =
       session.groupId == null
-        ? []
+        ? [decisions]
         : [
+            decisions,
             {
               id: "thread.compare",
               title: "Compare runs",
@@ -323,7 +334,15 @@ export function Workspace({
               <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-4 pt-4 *:pointer-events-auto">
                 {cards.map((confirmation) => (
                   <div key={confirmation.id} className="rounded-lg bg-background">
-                    <ConfirmationCard confirmation={confirmation} />
+                    <ConfirmationCard
+                      confirmation={confirmation}
+                      sensitivePath={sensitivePathNamed(
+                        project.settings.sensitivePaths,
+                        confirmation.toolName,
+                        confirmation.input,
+                        session.worktreePath,
+                      )}
+                    />
                   </div>
                 ))}
                 <ChangeCards changes={changes} file={search.file} />

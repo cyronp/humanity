@@ -32,8 +32,8 @@ export const SessionsHandlers = SessionsRpcs.toLayer(
       "Sessions.searchFiles": ({ sessionId, query, recent }) =>
         sessions.searchFiles(sessionId, query, recent),
       "Sessions.commits": ({ sessionId }) => pullRequests.commits(sessionId),
-      "Sessions.commit": ({ sessionId, message, paths }) =>
-        sessions.commit(sessionId, message, paths),
+      "Sessions.commit": ({ sessionId, message, paths, allowSecrets }) =>
+        sessions.commit(sessionId, message, paths, allowSecrets),
       "Sessions.earlierMessages": ({ sessionId, before }) =>
         sessions.earlierMessages(sessionId, before),
       "Sessions.turnDiff": ({ sessionId, messageId }) => sessions.turnDiff(sessionId, messageId),

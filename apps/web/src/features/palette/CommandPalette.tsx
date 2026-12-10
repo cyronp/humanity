@@ -42,6 +42,7 @@ import { SETTINGS_INDEX } from "@/features/settings/settingsIndex"
 import { ThreadStatus } from "@/features/session/ThreadStatus"
 import { insideTerminal, isMac } from "@/lib/shortcuts"
 import { openUsage } from "@/features/usage/usage"
+import { openDecisions } from "@/features/decisions/decisions"
 import { COLOR_THEMES } from "@/lib/colorThemes"
 import { describeCause } from "@/lib/errors"
 import { keys } from "@/lib/rpc"
@@ -190,6 +191,13 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
         group: "General",
         keywords: ["tokens", "cost", "dashboard", "limits", "spend"],
         run: openUsage,
+      },
+      {
+        id: "decisions.open",
+        title: "Decisions: what ran and who allowed it",
+        group: "General",
+        keywords: ["audit", "log", "permissions", "allowed", "denied", "history", "export"],
+        run: () => openDecisions(),
       },
       {
         id: "project.add",

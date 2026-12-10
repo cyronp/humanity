@@ -47,6 +47,7 @@ export interface AgentRunOptions {
   readonly trustProjectSettings?: boolean | undefined
   readonly ephemeral?: boolean | undefined
   readonly canUseTool: (request: ToolPermissionRequest) => Effect.Effect<PermissionDecision>
+  readonly asksFirst?: ((toolName: string, input: unknown) => Effect.Effect<boolean>) | undefined
 }
 
 export type AgentImageMediaType = "image/png" | "image/jpeg" | "image/gif" | "image/webp"

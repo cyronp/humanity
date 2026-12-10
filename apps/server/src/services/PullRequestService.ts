@@ -22,6 +22,7 @@ import {
   type PullRequestReview,
   type PullRequestFeed,
   PullRequestUnavailable,
+  SecretsFound,
   type RepoStatus,
   type Session,
   type SessionNotFound,
@@ -36,6 +37,7 @@ import { EMPTY_FEED, ForgeSync, type ForgeTarget } from "./ForgeSync.ts"
 import type { GitHubError } from "./GitHubService.ts"
 import { type GitLabError, GitLabService } from "./GitLabService.ts"
 import { type GitError, GitService, parseGitHubFullName, parseGitLabRemote } from "./GitService.ts"
+import { scanUnpushed } from "./secretScan.ts"
 import { ProjectService } from "./ProjectService.ts"
 import { placeReviewComments } from "./reviewPlacement.ts"
 import type { LoggedCommit } from "./gitParsers.ts"
@@ -104,11 +106,16 @@ export class PullRequestService extends Context.Service<
     ) => Effect.Effect<BranchComparison, Base | GitRefNotFound | PullRequestUnavailable>
     readonly push: (
       sessionId: string,
-    ) => Effect.Effect<BranchPublication, Base | PullRequestUnavailable>
+      allowSecrets?: boolean,
+    ) => Effect.Effect<BranchPublication, Base | PullRequestUnavailable | SecretsFound>
     readonly create: (
       sessionId: string,
       pullRequest: NewPullRequest,
-    ) => Effect.Effect<PullRequest, Base | GitHubError | GitLabError | PullRequestUnavailable>
+      allowSecrets?: boolean,
+    ) => Effect.Effect<
+      PullRequest,
+      Base | GitHubError | GitLabError | PullRequestUnavailable | SecretsFound
+    >
     readonly merge: (
       sessionId: string,
       merge: MergePullRequest,
@@ -152,7 +159,10 @@ export class PullRequestService extends Context.Service<
     readonly watch: (sessionId: string) => Stream.Stream<PullRequestFeed, Base>
     readonly refresh: (sessionId: string) => Effect.Effect<void, Base>
     readonly syncStatus: (sessionId: string, fetch: boolean) => Effect.Effect<SyncStatus, Base>
-    readonly sync: (sessionId: string) => Effect.Effect<SyncResult, Base | SyncUnavailable>
+    readonly sync: (
+      sessionId: string,
+      allowSecrets?: boolean,
+    ) => Effect.Effect<SyncResult, Base | SyncUnavailable | SecretsFound>
   }
 >()("humanity/PullRequestService") {
   static readonly layer = Layer.effect(
@@ -296,10 +306,26 @@ export class PullRequestService extends Context.Service<
             )
           : Effect.succeed(branch)
 
-      const push = Effect.fn("PullRequestService.push")(function* (sessionId: string) {
-        const { session, remote, branch: own } = yield* load(sessionId)
+      const guardPush = (
+        cwd: string,
+        branch: string,
+        project: Project,
+        allowSecrets: boolean | undefined,
+      ) =>
+        Effect.gen(function* () {
+          if (allowSecrets === true) return
+          const findings = yield* scanUnpushed(git, cwd, branch, project.settings.sensitivePaths)
+          if (findings.length > 0) return yield* new SecretsFound({ action: "push", findings })
+        })
+
+      const push = Effect.fn("PullRequestService.push")(function* (
+        sessionId: string,
+        allowSecrets?: boolean,
+      ) {
+        const { session, project, remote, branch: own } = yield* load(sessionId)
         yield* requireIdle(session)
         const branch = yield* requireBranch(own)
+        yield* guardPush(session.worktreePath, branch, project, allowSecrets)
         yield* git.push(session.worktreePath, branch, yield* pushEnv(remote))
         const after = yield* load(sessionId)
         lastSeen.set(sessionId, {
@@ -315,8 +341,9 @@ export class PullRequestService extends Context.Service<
       const create = Effect.fn("PullRequestService.create")(function* (
         sessionId: string,
         input: NewPullRequest,
+        allowSecrets?: boolean,
       ) {
-        const { session, remote, branch: own, tracking } = yield* load(sessionId)
+        const { session, project, remote, branch: own, tracking } = yield* load(sessionId)
         yield* requireIdle(session)
         if (remote === null) {
           return yield* new PullRequestUnavailable({
@@ -340,6 +367,7 @@ export class PullRequestService extends Context.Service<
           })
         }
         if (tracking.upstream === null || tracking.ahead > 0) {
+          yield* guardPush(session.worktreePath, branch, project, allowSecrets)
           yield* git.push(session.worktreePath, branch, yield* pushEnv(remote))
         }
         const created = yield* forgeOf(remote).create({
@@ -632,7 +660,10 @@ export class PullRequestService extends Context.Service<
 
       const unavailable = (reason: string) => Effect.fail(new SyncUnavailable({ reason }))
 
-      const syncBranch = Effect.fn("PullRequestService.sync")(function* (sessionId: string) {
+      const syncBranch = Effect.fn("PullRequestService.sync")(function* (
+        sessionId: string,
+        allowSecrets?: boolean,
+      ) {
         const session = yield* sessions.get(sessionId)
         const project = yield* projects.get(session.projectId)
         const cwd = session.worktreePath
@@ -721,6 +752,7 @@ export class PullRequestService extends Context.Service<
         let pushed = 0
         const integrated = yield* describeSync(yield* load(sessionId), true, entry)
         if (integrated.pushes && integrated.ahead > 0) {
+          yield* guardPush(cwd, branch, project, allowSecrets)
           yield* git.push(cwd, branch, yield* pushEnv(remote))
           pushed = integrated.ahead
         }

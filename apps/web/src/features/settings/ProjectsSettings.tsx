@@ -18,6 +18,7 @@ import {
   ProjectModel,
   ProjectName,
   ProjectPullRequests,
+  ProjectSensitiveFiles,
   ProjectTrust,
   ProjectWorktrees,
 } from "./ProjectOptions.tsx"
@@ -126,6 +127,10 @@ function ProjectDetail({ project }: { readonly project: Project }) {
         <ProjectPermissions project={project} />
         <ProjectModel project={project} />
         <ProjectTrust project={project} />
+      </div>
+
+      <div className="flex flex-col border-b py-5">
+        <ProjectSensitiveFiles project={project} />
       </div>
 
       <div className="flex flex-col border-b py-5">

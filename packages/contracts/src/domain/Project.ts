@@ -2,6 +2,7 @@ import { Effect, Schema } from "effect"
 import { Autonomy } from "./Policy.ts"
 import { ModelDefault } from "./Provider.ts"
 import { MergeMethod } from "./PullRequest.ts"
+import { DEFAULT_SENSITIVE_PATHS, SensitivePaths } from "./Sensitive.ts"
 
 export const ProjectId = Schema.String.pipe(Schema.brand("ProjectId"))
 export type ProjectId = typeof ProjectId.Type
@@ -34,6 +35,7 @@ export const ProjectSettings = Schema.Struct({
   draftPullRequests: Schema.Boolean,
   worktreeOnEnd: WorktreeOnEnd,
   trustRepositorySettings: Schema.Boolean,
+  sensitivePaths: SensitivePaths,
 })
 export type ProjectSettings = typeof ProjectSettings.Type
 
@@ -47,6 +49,7 @@ export const DEFAULT_PROJECT_SETTINGS: ProjectSettings = {
   draftPullRequests: false,
   worktreeOnEnd: "ask",
   trustRepositorySettings: false,
+  sensitivePaths: DEFAULT_SENSITIVE_PATHS,
 }
 
 export const StoredProjectSettings = Schema.Struct({
@@ -70,6 +73,9 @@ export const StoredProjectSettings = Schema.Struct({
   ),
   trustRepositorySettings: Schema.Boolean.pipe(
     Schema.withDecodingDefaultKey(Effect.succeed(false)),
+  ),
+  sensitivePaths: Schema.Array(Schema.String).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(DEFAULT_SENSITIVE_PATHS)),
   ),
 })
 
