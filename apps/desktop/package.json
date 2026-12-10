@@ -18,17 +18,17 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "@effect/platform-node": "4.1.2",
-    "@effect/vitest": "4.1.2",
+    "@effect/platform-node": "4.2.1",
+    "@effect/vitest": "4.2.1",
     "@humanity/contracts": "0.1.0",
     "@humanity/server": "0.1.0",
     "@humanity/web": "0.1.0",
-    "@types/node": "24.19.2",
-    "effect": "4.1.2",
-    "electron": "45.3.2",
+    "@types/node": "24.19.5",
+    "effect": "4.2.1",
+    "electron": "45.7.0",
     "electron-builder": "26.18.0",
     "electron-updater": "6.8.11",
     "esbuild": "0.28.2",
-    "vitest": "5.1.0"
+    "vitest": "5.1.2"
   }
 }

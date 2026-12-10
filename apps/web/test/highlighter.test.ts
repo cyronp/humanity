@@ -4,6 +4,7 @@ import { CodeTooLongToHighlight, highlight, MAX_HIGHLIGHT_LENGTH } from "@/lib/h
 
 describe("highlight", () => {
   it("colours a grammar's tokens for both themes", async () => {
+    await highlight("let warmUp = 0", "typescript")
     const lines = await highlight("const answer = 42", "typescript")
     const keyword = lines[0]?.find((token) => token.content.trim() === "const")
     expect(keyword?.style["--shiki-light"]).toMatch(/^#/)
