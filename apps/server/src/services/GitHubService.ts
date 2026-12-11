@@ -332,6 +332,10 @@ export class GitHubService extends Context.Service<
       branch: string,
       count: number,
     ) => Effect.Effect<ReadonlyArray<CommitAuthor>, GitHubError>
+    readonly commitAuthor: (
+      fullName: string,
+      sha: string,
+    ) => Effect.Effect<CommitAuthor, GitHubError>
     readonly issues: (fullName: string) => Effect.Effect<ReadonlyArray<ForgeIssue>, GitHubError>
     readonly issue: (
       fullName: string,
@@ -752,6 +756,20 @@ ${absolute(url)}`
           }))
         })
 
+      const commitAuthor = (fullName: string, sha: string) =>
+        Effect.gen(function* () {
+          const token = yield* tokens.get
+          const commit = yield* read(
+            `/repos/${fullName}/commits/${encodeURIComponent(sha)}`,
+            token,
+          ).pipe(Effect.flatMap(decode(CommitJson)))
+          return {
+            sha: commit.sha,
+            email: commit.commit.author?.email ?? null,
+            avatarUrl: commit.author?.avatar_url ?? null,
+          } satisfies CommitAuthor
+        })
+
       const comments = (fullName: string, number: number) =>
         Effect.gen(function* () {
           const token = yield* tokens.get
@@ -880,6 +898,7 @@ ${absolute(url)}`
         checks,
         comments,
         commitAuthors,
+        commitAuthor,
         issues,
         issue,
         jobLog,

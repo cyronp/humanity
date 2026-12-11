@@ -1,5 +1,6 @@
 import { parsePullRequestText, pullRequestPrompt } from "../agent/writing.ts"
 import {
+  UNCOMMITTED_SHA,
   WritingUnavailable,
   type CheckLog,
   type ForgeIssueDetail,
@@ -31,8 +32,14 @@ import {
   SyncUnavailable,
   plural,
 } from "@humanity/contracts"
-import { Context, Effect, Layer, Option, Semaphore, Stream } from "effect"
-import { type ForgeRepo, jobIdOf, makeForgeClients, sameHost } from "./forgeClient.ts"
+import { Context, Effect, Fiber, Layer, Option, Semaphore, Stream } from "effect"
+import {
+  type ForgeRepo,
+  jobIdOf,
+  makeForgeClients,
+  type PictureSample,
+  sameHost,
+} from "./forgeClient.ts"
 import { EMPTY_FEED, ForgeSync, type ForgeTarget } from "./ForgeSync.ts"
 import type { GitHubError } from "./GitHubService.ts"
 import { type GitLabError, GitLabService } from "./GitLabService.ts"
@@ -95,11 +102,17 @@ const targetOf = (remote: Remote | null, branch: string | null): ForgeTarget | n
   return { ...repo, branch }
 }
 
+const BLAME_PICTURE_WAIT = "2 seconds"
+
 export class PullRequestService extends Context.Service<
   PullRequestService,
   {
     readonly publication: (sessionId: string) => Effect.Effect<BranchPublication, Base>
     readonly commits: (sessionId: string) => Effect.Effect<BranchCommits, Base | GitRefNotFound>
+    readonly blamePictures: (
+      sessionId: string,
+      authors: ReadonlyArray<PictureSample>,
+    ) => Effect.Effect<ReadonlyMap<string, string>>
     readonly compare: (
       sessionId: string,
       base: string,
@@ -829,6 +842,49 @@ export class PullRequestService extends Context.Service<
           return bySha
         })
 
+      const lookingUp = new Set<string>()
+
+      const blamePictures = (sessionId: string, authors: ReadonlyArray<PictureSample>) =>
+        Effect.gen(function* () {
+          const bySha = new Map<string, string>()
+          const committed = authors.filter(
+            (author) => author.sha !== UNCOMMITTED_SHA && author.email !== "",
+          )
+          if (committed.length === 0) return bySha
+          const session = yield* sessions.get(sessionId)
+          const remote = yield* remoteOf(yield* projects.get(session.projectId))
+          if (remote === null) return bySha
+          const forge = forgeOf(remote)
+          const key = (email: string) => `${forge.pictureScope}\n${email.toLowerCase()}`
+          const wanted = new Map<string, PictureSample>()
+          for (const author of committed) {
+            const known = key(author.email)
+            if (!pictures.has(known) && !lookingUp.has(known)) wanted.set(known, author)
+          }
+          if (remote.problem === null && wanted.size > 0) {
+            for (const known of wanted.keys()) lookingUp.add(known)
+            const lookup = forge.picturesFor([...wanted.values()]).pipe(
+              Effect.tap((found) =>
+                Effect.sync(() => {
+                  for (const [email, url] of found) pictures.set(key(email), url)
+                }),
+              ),
+              Effect.ensuring(
+                Effect.sync(() => {
+                  for (const known of wanted.keys()) lookingUp.delete(known)
+                }),
+              ),
+            )
+            const fiber = yield* Effect.forkDetach(lookup)
+            yield* Fiber.join(fiber).pipe(Effect.timeoutOption(BLAME_PICTURE_WAIT))
+          }
+          for (const author of committed) {
+            const url = pictures.get(key(author.email)) ?? forge.fallbackPicture(author.email)
+            if (url !== null && url !== undefined) bySha.set(author.sha, url)
+          }
+          return bySha
+        }).pipe(Effect.orElseSucceed(() => new Map<string, string>()))
+
       const commitPage = (remote: Remote | null, hash: string) =>
         remote === null ? null : forgeOf(remote).commitPage(hash)
 
@@ -996,6 +1052,7 @@ export class PullRequestService extends Context.Service<
         checkLog,
         publication,
         commits: commitsOf,
+        blamePictures,
         compare,
         push,
         create,

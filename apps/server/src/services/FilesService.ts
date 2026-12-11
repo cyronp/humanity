@@ -107,7 +107,9 @@ const make = Effect.gen(function* () {
       return {
         head,
         blame:
-          blamed === undefined || blamed.exitCode !== 0 ? null : parseBlamePorcelain(blamed.stdout),
+          blamed === undefined || blamed.exitCode !== 0
+            ? null
+            : parseBlamePorcelain(blamed.stdout).map((range) => ({ ...range, avatarUrl: null })),
       } satisfies FileGitState
     })
 

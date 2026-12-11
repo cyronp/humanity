@@ -111,6 +111,33 @@ export const blameLabel = (range: BlameRange, now: number): string =>
     ? "Not committed yet"
     : `${range.author} · ${blameAge(range.time, now)}`
 
+export const blameInitial = (author: string): string => (author.trim().at(0) ?? "?").toUpperCase()
+
+const blameAvatar = (range: BlameRange): HTMLElement => {
+  const holder = document.createElement("span")
+  holder.className = "cm-git-blame-avatar"
+  if (range.sha === UNCOMMITTED_SHA) {
+    holder.classList.add("cm-git-blame-avatar-none")
+    return holder
+  }
+  const initial = blameInitial(range.author)
+  if (range.avatarUrl === null) {
+    holder.textContent = initial
+    return holder
+  }
+  const image = document.createElement("img")
+  image.src = range.avatarUrl
+  image.alt = ""
+  image.loading = "lazy"
+  image.referrerPolicy = "no-referrer"
+  image.onerror = () => {
+    image.remove()
+    holder.textContent = initial
+  }
+  holder.append(image)
+  return holder
+}
+
 class BlameMarker extends GutterMarker {
   constructor(
     readonly blamed: BlameRange,
@@ -124,7 +151,10 @@ class BlameMarker extends GutterMarker {
   override toDOM(): Node {
     const element = document.createElement("div")
     element.className = "cm-git-blame-entry"
-    element.textContent = blameLabel(this.blamed, this.now)
+    const label = document.createElement("span")
+    label.className = "cm-git-blame-label"
+    label.textContent = blameLabel(this.blamed, this.now)
+    element.append(blameAvatar(this.blamed), label)
     element.title =
       this.blamed.sha === UNCOMMITTED_SHA
         ? "Changed since the last commit"
@@ -169,11 +199,38 @@ const gitTheme = EditorView.theme({
   ".cm-git-blame-entry": {
     width: "13rem",
     paddingRight: "0.75rem",
+    display: "flex",
+    alignItems: "center",
+    gap: "0.4rem",
+    fontSize: "0.85em",
+  },
+  ".cm-git-blame-label": {
+    minWidth: "0",
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-    fontSize: "0.85em",
     opacity: "0.8",
+  },
+  ".cm-git-blame-avatar": {
+    flex: "none",
+    boxSizing: "border-box",
+    width: "16px",
+    height: "16px",
+    borderRadius: "9999px",
+    overflow: "hidden",
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    fontSize: "9px",
+    fontWeight: "600",
+    lineHeight: "1",
+    backgroundColor: "color-mix(in oklab, var(--foreground) 14%, transparent)",
+    color: "var(--foreground)",
+  },
+  ".cm-git-blame-avatar img": { width: "100%", height: "100%", objectFit: "cover" },
+  ".cm-git-blame-avatar-none": {
+    backgroundColor: "transparent",
+    border: "1px dashed color-mix(in oklab, var(--foreground) 40%, transparent)",
   },
 })
 

@@ -1,6 +1,6 @@
 import { UNCOMMITTED_SHA } from "@humanity/contracts"
 import { describe, expect, it } from "vitest"
-import { blameAge, blameLabel, lineChanges } from "@/features/files/gitGutter"
+import { blameAge, blameInitial, blameLabel, lineChanges } from "@/features/files/gitGutter"
 
 describe("lineChanges", () => {
   it("marks added, modified and deleted lines against HEAD", () => {
@@ -28,8 +28,21 @@ describe("blame labels", () => {
   })
 
   it("names uncommitted lines", () => {
-    const range = { startLine: 1, lines: 1, author: "Ada", time: now / 1000, summary: "x" }
+    const range = {
+      startLine: 1,
+      lines: 1,
+      author: "Ada",
+      authorEmail: "ada@example.com",
+      avatarUrl: null,
+      time: now / 1000,
+      summary: "x",
+    }
     expect(blameLabel({ ...range, sha: UNCOMMITTED_SHA }, now)).toBe("Not committed yet")
     expect(blameLabel({ ...range, sha: "a".repeat(40) }, now)).toBe("Ada · just now")
+  })
+
+  it("falls back to the author's initial", () => {
+    expect(blameInitial("  ada lovelace")).toBe("A")
+    expect(blameInitial("")).toBe("?")
   })
 })

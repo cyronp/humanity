@@ -207,18 +207,24 @@ export interface ParsedBlameRange {
   readonly lines: number
   readonly sha: string
   readonly author: string
+  readonly authorEmail: string
   readonly time: number
   readonly summary: string
 }
 
+const NO_BLAME_INFO = { author: "", authorEmail: "", time: 0, summary: "" }
+
 export const parseBlamePorcelain = (output: string): ReadonlyArray<ParsedBlameRange> => {
-  const commits = new Map<string, { author: string; time: number; summary: string }>()
+  const commits = new Map<
+    string,
+    { author: string; authorEmail: string; time: number; summary: string }
+  >()
   const ranges: Array<ParsedBlameRange> = []
   let current: { sha: string; line: number } | undefined
   for (const row of output.split("\n")) {
     if (row.startsWith("\t")) {
       if (current === undefined) continue
-      const info = commits.get(current.sha) ?? { author: "", time: 0, summary: "" }
+      const info = commits.get(current.sha) ?? NO_BLAME_INFO
       const last = ranges.at(-1)
       if (
         last !== undefined &&
@@ -236,7 +242,7 @@ export const parseBlamePorcelain = (output: string): ReadonlyArray<ParsedBlameRa
     if (header !== null) {
       const sha = header[1] as string
       current = { sha, line: Number(header[2]) }
-      if (!commits.has(sha)) commits.set(sha, { author: "", time: 0, summary: "" })
+      if (!commits.has(sha)) commits.set(sha, { ...NO_BLAME_INFO })
       continue
     }
     if (current === undefined) continue
@@ -246,6 +252,7 @@ export const parseBlamePorcelain = (output: string): ReadonlyArray<ParsedBlameRa
     const key = space === -1 ? row : row.slice(0, space)
     const value = space === -1 ? "" : row.slice(space + 1)
     if (key === "author") info.author = value
+    else if (key === "author-mail") info.authorEmail = value.replace(/^<|>$/g, "")
     else if (key === "author-time") info.time = Number(value)
     else if (key === "summary") info.summary = value
   }

@@ -63,6 +63,8 @@ export const BlameRange = Schema.Struct({
   lines: Schema.Number,
   sha: Schema.String,
   author: Schema.String,
+  authorEmail: Schema.String,
+  avatarUrl: Schema.NullOr(Schema.String),
   time: Schema.Number,
   summary: Schema.String,
 })
