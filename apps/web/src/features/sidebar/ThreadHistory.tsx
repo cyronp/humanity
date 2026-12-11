@@ -68,7 +68,7 @@ export function ThreadHistory({
         aria-controls={listId}
         onClick={() => setOpen((current) => !current)}
       >
-        Ended and archived
+        Archived
         <span className="sr-only">, {ended.length} threads</span>
         <span aria-hidden className="h-px flex-1 bg-border" />
         <ChevronDown className={cn("transition-transform", !open && "-rotate-90")} />
