@@ -64,15 +64,45 @@ export const draggedThreadAtom = Atom.make<DraggedThread | undefined>(undefined)
 const dropOverAtom = Atom.make<string | undefined>(undefined).pipe(Atom.keepAlive)
 export const dropErrorAtom = Atom.make<string | undefined>(undefined).pipe(Atom.keepAlive)
 
+const GHOST_STYLE: Partial<CSSStyleDeclaration> = {
+  position: "fixed",
+  top: "0",
+  left: "-10000px",
+  margin: "0",
+  listStyle: "none",
+  pointerEvents: "none",
+  background: "var(--sidebar)",
+  color: "var(--sidebar-foreground)",
+  border: "1px solid var(--sidebar-border)",
+  borderRadius: "0.625rem",
+  boxShadow: "0 10px 28px rgb(0 0 0 / 0.18), 0 2px 6px rgb(0 0 0 / 0.08)",
+}
+
+export const showRowWhileDragging = (event: DragEvent<HTMLElement>) => {
+  const row = event.currentTarget
+  const box = row.getBoundingClientRect()
+  const ghost = row.cloneNode(true)
+  if (!(ghost instanceof HTMLElement)) return
+  Object.assign(ghost.style, GHOST_STYLE, { width: `${box.width}px` })
+  ghost.removeAttribute("data-dragging")
+  ghost.setAttribute("aria-hidden", "true")
+  document.body.append(ghost)
+  event.dataTransfer.setDragImage(ghost, event.clientX - box.left, event.clientY - box.top)
+  setTimeout(() => ghost.remove(), 0)
+}
+
 export const useThreadDrag = (session: Session) => {
   const setDragged = useAtomSet(draggedThreadAtom)
   const setOver = useAtomSet(dropOverAtom)
+  const dragged = useAtomValue(draggedThreadAtom)
   if (session.status === "ended") return {}
   return {
     draggable: true,
-    onDragStart: (event: DragEvent) => {
+    "data-dragging": dragged?.sessionId === session.id ? "" : undefined,
+    onDragStart: (event: DragEvent<HTMLElement>) => {
       event.dataTransfer.setData(THREAD_DRAG_TYPE, session.id)
       event.dataTransfer.effectAllowed = "move"
+      showRowWhileDragging(event)
       setDragged(draggedThreadOf(session))
     },
     onDragEnd: () => {

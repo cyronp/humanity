@@ -34,6 +34,7 @@ export function ThreadLink({
       params={{ projectId: project.id, sessionId: session.id }}
       search={hit === undefined ? {} : { message: hit.messageId }}
       onClick={onNavigate}
+      draggable={false}
       data-active={active}
       aria-current={active ? "page" : undefined}
       title={minimal ? `${project.name} · ${session.branch}` : undefined}

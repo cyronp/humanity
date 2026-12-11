@@ -354,7 +354,7 @@ export function ThreadItem({
     <SidebarMenuItem
       {...drag}
       style={depth === 0 ? undefined : { marginLeft: `${depth * 0.75}rem` }}
-      className={cn(depth > 0 && "border-l border-sidebar-border pl-1")}
+      className={cn("data-dragging:opacity-40", depth > 0 && "border-l border-sidebar-border pl-1")}
       onContextMenu={onContextMenu}
     >
       {children}

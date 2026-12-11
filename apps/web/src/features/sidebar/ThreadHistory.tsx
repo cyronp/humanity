@@ -140,7 +140,7 @@ function DraggableItem({
 }) {
   const drag = useThreadDrag(session)
   return (
-    <SidebarMenuItem {...drag} onContextMenu={onContextMenu}>
+    <SidebarMenuItem {...drag} className="data-dragging:opacity-40" onContextMenu={onContextMenu}>
       {children}
     </SidebarMenuItem>
   )
