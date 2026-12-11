@@ -6,6 +6,7 @@ import {
   type PullRequestFeed,
   type Session,
   forgeTerms,
+  plural,
 } from "@humanity/contracts"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
@@ -16,6 +17,7 @@ import { ErrorNote } from "@/components/ErrorNote"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { BrowserView } from "@/features/browser/BrowserView"
+import { usePageErrorCount } from "@/features/browser/pageErrors"
 import type { CaptureTarget } from "@/features/browser/BrowserView"
 import type { BrowserState } from "@/features/browser/useBrowser"
 import { useWidePanel } from "@/features/layout/panelWidth"
@@ -88,10 +90,16 @@ export function ToolRail({
     refreshPublication()
   }, [session.status, session.branch, refreshDiff, refreshPublication])
 
-  const badges = shelfBadges(
-    AsyncResult.isSuccess(diff) ? diff.value : undefined,
-    AsyncResult.isSuccess(publication) ? publication.value : undefined,
-  )
+  const pageErrors = usePageErrorCount(session.id)
+  const badges = {
+    ...shelfBadges(
+      AsyncResult.isSuccess(diff) ? diff.value : undefined,
+      AsyncResult.isSuccess(publication) ? publication.value : undefined,
+    ),
+    ...(pageErrors === 0
+      ? {}
+      : { browser: { count: pageErrors, label: plural(pageErrors, "console error") } }),
+  }
 
   return (
     <RailFrame>

@@ -42,7 +42,8 @@ if (Test-Path Function:\\PSConsoleHostReadLine) {
     $line = & $global:__HumanityReadLine
     if ("$line".Trim().Length -gt 0) {
       $global:__HumanityRan = $true
-      [Console]::Write("$([char]27)]133;C$([char]7)")
+      $clean = "$line" -replace '[\\x00-\\x1f\\x7f]', ' '
+      [Console]::Write("$([char]27)]633;E;$clean$([char]7)$([char]27)]133;C$([char]7)")
     }
     $line
   }
@@ -65,9 +66,19 @@ if [ -z "\${__humanity_integration-}" ]; then
   __humanity_integration=1
   __humanity_running=0
   __humanity_osc() { printf '\\033]%s\\007' "$1"; }
+  __humanity_histnum=
   __humanity_preexec() {
     [ "$__humanity_running" = 1 ] && return
     __humanity_running=1
+    local line="\${1-}" entry
+    if [ -z "$line" ]; then
+      entry=$(HISTTIMEFORMAT= builtin history 1 2>/dev/null)
+      if [[ $entry =~ ^[[:space:]]*([0-9]+)[*[:space:]]+(.*)$ ]] && [ "\${BASH_REMATCH[1]}" != "$__humanity_histnum" ]; then
+        __humanity_histnum="\${BASH_REMATCH[1]}"
+        line="\${BASH_REMATCH[2]}"
+      fi
+    fi
+    [ -n "$line" ] && __humanity_osc "633;E;\${line//[[:cntrl:]]/ }"
     __humanity_osc "133;C"
   }
   __humanity_precmd() {
@@ -129,6 +140,7 @@ if [[ -z "\${__humanity_integration-}" ]]; then
   }
   __humanity_preexec() {
     __humanity_running=1
+    __humanity_osc "633;E;\${1//[[:cntrl:]]/ }"
     __humanity_osc "133;C"
   }
   precmd_functions=(__humanity_precmd $precmd_functions)
@@ -165,6 +177,7 @@ if not set -q __humanity_integration
     printf '\\e]%s\\a' $argv[1]
   end
   function __humanity_preexec --on-event fish_preexec
+    __humanity_osc "633;E;"(string replace -ra '[[:cntrl:]]' ' ' -- $argv[1])
     __humanity_osc "133;C"
   end
   function __humanity_postexec --on-event fish_postexec

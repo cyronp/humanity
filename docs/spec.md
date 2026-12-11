@@ -414,6 +414,15 @@ Files shows more than text, the editor shows git's view of each line, and the co
 - **Symbols in the composer.** In a thread, `@` also finds definitions whose name contains what was typed (`Files.symbols`: `git grep` for `function`, `class`, `interface`, `type`, `enum`, `const`, `def`, `fn`, `func`, `struct` and their kin, without a language server), listed under the files. Picking one mentions its file and names the symbol and its line, as in ``@src/log.ts (`parseLog`, line 12)``, so every agent reads it.
 - **Not yet:** previews of other formats, blame of unsaved lines, and symbols on the new-thread page.
 
+## Amendment: console errors, page snapshots and command history (2026-12-10)
+
+What a page logged, how it looked around a turn, and what was run in a terminal reach the human in one place. It adds no library to the stack of section 3.
+
+- **Console errors.** In the desktop app, the Browser counts each page's console errors (`console-message` at the error level, the last 50, cleared when the page navigates) and badges its rail icon with them while it is open. A bar over the page offers "Add to my message", which puts the page's address and its last 20 errors, with source and line, in the composer in a fence their backticks cannot close, and Clear. Nothing reaches the agent until the human sends.
+- **The page before and after a turn.** While the Browser shows a page in the desktop app, Humanity screenshots it when the agent starts working and again when its turn ends. The turn's line then offers Page, which shows both side by side. The screenshots live in the page's memory only, for the last 20 turns, and are never written to disk or sent.
+- **Command history.** The shell integration also reports each command line as it starts (OSC 633;E, as VS Code does), with control characters made spaces. The daemon keeps it in `terminal_commands` with its folder, its thread or project, when it ran and its exit code, the newest 5,000 in all. A command that starts with a space is not kept, as shells do, and secrets in a command (known token shapes, values of variables and flags named like a key, token or password, a user's password in `-u user:password`, an `Authorization` header) are masked before it is stored. `Terminals.history` searches a project's terminals and its threads' together (or the human's own, outside a project), each command once, newest first, with how often it ran. The dock's bar and the command palette open it; picking a command pastes it into the terminal shown, without running it, else copies it.
+- **Not yet:** console errors in a browser tab (an iframe hides them), snapshots of a page the Browser does not show at that moment, and the commands of a shell without integration.
+
 ## 1. Product vision
 
 Humanity is a coding agent app, similar in spirit to Claude Code or Codex, built around one premise: **human in the loop, not AI in the loop**.

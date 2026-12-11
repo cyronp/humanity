@@ -2,12 +2,23 @@ import { useAtomSet } from "@effect/atom-react"
 import {
   type LocalServer,
   type OfferedUrl,
+  pageErrorsMessage,
+  plural,
   type PreviewProbe,
   previewTarget,
 } from "@humanity/contracts"
 import { cn } from "cn"
 import { Exit } from "effect"
-import { Download, ExternalLink, Globe, RotateCw, TriangleAlert, Video, X } from "lucide-react"
+import {
+  CircleAlert,
+  Download,
+  ExternalLink,
+  Globe,
+  RotateCw,
+  TriangleAlert,
+  Video,
+  X,
+} from "lucide-react"
 import {
   type FormEvent,
   type KeyboardEvent,
@@ -33,6 +44,8 @@ import {
 import { Input } from "@/components/ui/input"
 import { daemonAddress } from "@/lib/connection"
 import { probeAtom } from "./atoms.ts"
+import { setPageErrorCount } from "./pageErrors.ts"
+import { dropTurnStart, hasTurnStart, keepTurnEnd, keepTurnStart, shotOf } from "./pageShots.ts"
 import { DeviceMenu, TabStrip, ZoomControl } from "./BrowserControls.tsx"
 import {
   activeTab,
@@ -201,9 +214,47 @@ export function BrowserView({
   }
 
   const tabUrl = tab?.url ?? null
-  const live = (tab === undefined ? undefined : lives[tab.id]) ?? IDLE_TAB
   const tabId = tab?.id
   const control = () => (tabId === undefined ? undefined : controllers.current.get(tabId))
+  const live = (tab === undefined ? undefined : lives[tab.id]) ?? IDLE_TAB
+  const sessionId = browser.sessionId
+  const errorCount = Object.entries(lives)
+    .filter(([id]) => memory.tabs.some((each) => each.id === id))
+    .reduce((total, [, each]) => total + each.errors.length, 0)
+  useEffect(() => {
+    setPageErrorCount(sessionId, errorCount)
+  }, [sessionId, errorCount])
+  useEffect(() => () => setPageErrorCount(sessionId, 0), [sessionId])
+
+  const snapshot = useEffectEvent(async () => {
+    const guest = control()?.guestId()
+    if (bridge === undefined || guest === undefined || tabUrl === null) return undefined
+    const png = await bridge.capture(guest).catch(() => undefined)
+    return png === undefined ? undefined : shotOf(png, tabUrl)
+  })
+  const { working, lastResultId } = browser
+  useEffect(() => {
+    if (!working) return
+    let current = true
+    void snapshot().then((shot) => {
+      if (shot === undefined) return
+      if (current) keepTurnStart(sessionId, shot)
+      else URL.revokeObjectURL(shot.image)
+    })
+    return () => {
+      current = false
+    }
+  }, [working, sessionId])
+  const seenResult = useRef(lastResultId)
+  useEffect(() => {
+    if (lastResultId === seenResult.current) return
+    seenResult.current = lastResultId
+    if (lastResultId === undefined || !hasTurnStart(sessionId)) return
+    void snapshot().then((shot) => {
+      if (shot === undefined) dropTurnStart(sessionId)
+      else keepTurnEnd(sessionId, lastResultId, shot)
+    })
+  }, [lastResultId, sessionId])
   const pageTabs = memory.tabs.filter((each) => each.url !== null)
 
   const fail = (cause: unknown) =>
@@ -380,6 +431,32 @@ export function BrowserView({
         onReveal={(path) => void bridge?.reveal(path)}
         onDismiss={recorder.dismiss}
       />
+      {native && tabUrl !== null && live.errors.length > 0 && (
+        <p
+          role="status"
+          className="flex items-center gap-2 border-b bg-muted/50 px-3 py-1.5 text-xs"
+        >
+          <CircleAlert className="size-3.5 shrink-0 text-destructive" />
+          <span className="min-w-0 flex-1 truncate" title={live.errors.at(-1)?.message}>
+            {plural(live.errors.length, "error")} in this page's console
+          </span>
+          {onCapture !== undefined && (
+            <Button
+              size="xs"
+              title="Put the page's console errors in your message, to edit and send"
+              onClick={() => {
+                onCapture.block(pageErrorsMessage(tabUrl, live.errors))
+                control()?.clearErrors()
+              }}
+            >
+              Add to my message
+            </Button>
+          )}
+          <Button variant="ghost" size="xs" onClick={() => control()?.clearErrors()}>
+            Clear
+          </Button>
+        </p>
+      )}
       {download !== undefined && (
         <p
           role="status"

@@ -1,4 +1,9 @@
-import { PREVIEW_PARTITION, type PreviewColorScheme } from "@humanity/contracts"
+import {
+  addPageError,
+  type PageError,
+  PREVIEW_PARTITION,
+  type PreviewColorScheme,
+} from "@humanity/contracts"
 import { useEffect, useLayoutEffect, useRef } from "react"
 import { browserDefaults } from "./browser.ts"
 import {
@@ -19,6 +24,7 @@ export interface TabLive {
   readonly failure: { readonly url: string; readonly description: string } | undefined
   readonly crashed: boolean
   readonly found: { readonly active: number; readonly matches: number } | undefined
+  readonly errors: ReadonlyArray<PageError>
 }
 
 export const IDLE_TAB: TabLive = {
@@ -31,6 +37,7 @@ export const IDLE_TAB: TabLive = {
   failure: undefined,
   crashed: false,
   found: undefined,
+  errors: [],
 }
 
 export interface TabController {
@@ -49,6 +56,7 @@ export interface TabController {
   readonly guestId: () => number | undefined
   readonly execute: (code: string) => Promise<unknown>
   readonly focus: () => void
+  readonly clearErrors: () => void
 }
 
 interface WebviewEvent extends Event {
@@ -60,7 +68,13 @@ interface WebviewEvent extends Event {
   readonly errorDescription?: string
   readonly validatedURL?: string
   readonly result?: { readonly activeMatchOrdinal: number; readonly matches: number }
+  readonly level?: number
+  readonly message?: string
+  readonly line?: number
+  readonly sourceId?: string
 }
+
+const CONSOLE_ERROR = 3
 
 const ABORTED = -3
 
@@ -108,6 +122,7 @@ export function WebviewTab({
     element.appendChild(webview)
     view.current = webview
     let crashes: CrashRecovery = NO_CRASHES
+    let errors: ReadonlyArray<PageError> = []
     let crashTimer: ReturnType<typeof setTimeout> | undefined
 
     const live = (patch: Partial<TabLive>) => callbacks.current.onLive(tabId, patch)
@@ -125,6 +140,10 @@ export function WebviewTab({
     const navigated = (event: Event) => {
       const { url: next, isMainFrame } = event as WebviewEvent
       if (next === undefined || isMainFrame === false) return
+      if (event.type === "did-navigate" && errors.length > 0) {
+        errors = []
+        live({ errors })
+      }
       shownUrl.current = next
       callbacks.current.onNavigated(tabId, next)
       live(history())
@@ -167,6 +186,16 @@ export function WebviewTab({
         crashes = plan.state
         crashTimer = setTimeout(() => webview.reload(), plan.delayMs)
       },
+      "console-message": (event) => {
+        const logged = event as WebviewEvent
+        if (logged.level !== CONSOLE_ERROR || logged.message === undefined) return
+        errors = addPageError(errors, {
+          message: logged.message,
+          source: logged.sourceId ?? "",
+          line: logged.line ?? 0,
+        })
+        live({ errors })
+      },
       "found-in-page": (event) => {
         const result = (event as WebviewEvent).result
         if (result !== undefined) {
@@ -189,6 +218,10 @@ export function WebviewTab({
     }
     callbacks.current.onLive(tabId, {})
     register(tabId, {
+      clearErrors: () => {
+        errors = []
+        live({ errors })
+      },
       back: () => whenReady(() => webview.goBack()),
       forward: () => whenReady(() => webview.goForward()),
       reload: (hard) => {

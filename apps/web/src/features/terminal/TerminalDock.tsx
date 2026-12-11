@@ -9,7 +9,7 @@ import {
 import { cn } from "cn"
 import { Cause, Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Bot, ChevronDown, Eraser, Minus, Plus, RotateCcw, Search, X } from "lucide-react"
+import { Bot, ChevronDown, Eraser, History, Minus, Plus, RotateCcw, Search, X } from "lucide-react"
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import {
   AlertDialog,
@@ -29,6 +29,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { copyToClipboard } from "@/lib/clipboard"
 import { controlShortcut } from "@/lib/shortcuts"
 import { IconButton } from "@/components/IconButton"
 import {
@@ -40,6 +41,7 @@ import {
   terminalPreferencesAtom,
   terminalsAtom,
 } from "./atoms.ts"
+import { CommandHistoryDialog } from "./CommandHistoryDialog.tsx"
 import { cycleTerminal, lastActiveTerminal, pickActive, rememberActiveTerminal } from "./dock.ts"
 import { findTerminal, type ShowTerminalRequest } from "./showTerminal.ts"
 import type { TerminalCommand } from "./keys.ts"
@@ -63,6 +65,8 @@ export function TerminalDock({
   onHide,
   commandsRef,
   newTerminalRequest,
+  historyOpen,
+  onHistoryOpenChange,
   showRequest,
 }: {
   readonly owner: TerminalOwner
@@ -70,6 +74,8 @@ export function TerminalDock({
   readonly onHide: () => void
   readonly commandsRef: { current: DockCommands | null }
   readonly newTerminalRequest: number
+  readonly historyOpen: boolean
+  readonly onHistoryOpenChange: (open: boolean) => void
   readonly showRequest?: ShowTerminalRequest | undefined
 }) {
   const ownerKey = terminalOwnerKey(owner)
@@ -228,6 +234,9 @@ export function TerminalDock({
           ))}
           <NewTerminalButtons disabled={!canOpen} onOpen={(shell) => void openTerminal(shell)} />
         </div>
+        <DockAction label="Command history" onClick={() => onHistoryOpenChange(true)}>
+          <History />
+        </DockAction>
         <DockAction label="Find" shortcut="Ctrl+F" onClick={find} disabled={current === undefined}>
           <Search />
         </DockAction>
@@ -310,6 +319,21 @@ export function TerminalDock({
             }}
           />
         )}
+        <CommandHistoryDialog
+          owner={owner}
+          open={historyOpen}
+          onOpenChange={onHistoryOpenChange}
+          pickLabel={current?.state === "running" ? "Paste in the terminal" : "Copy"}
+          onPick={(command) => {
+            const view = current?.state === "running" ? shownView() : undefined
+            if (view === undefined) {
+              void copyToClipboard(command)
+              return
+            }
+            view.paste(command)
+            view.focus()
+          }}
+        />
         <CloseRunningDialog
           terminals={confirming}
           onCancel={() => setConfirming(undefined)}

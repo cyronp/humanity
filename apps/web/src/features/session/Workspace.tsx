@@ -82,7 +82,12 @@ export function Workspace({
     [session.id],
   )
 
-  const browser = useBrowser(session.id, view.toolCalls, view.messages)
+  const browser = useBrowser(
+    session.id,
+    view.toolCalls,
+    view.messages,
+    session.status === "running" || session.status === "waiting_for_human",
+  )
   const browserPreferences = useAtomValue(browserPreferencesAtom)
   const offerLocalAddresses = AsyncResult.isSuccess(browserPreferences)
     ? browserPreferences.value.offerLocalAddresses

@@ -119,6 +119,7 @@ export function WorkspaceFrame({
   const terminalArea = useRef<HTMLDivElement>(null)
   const dockCommands = useRef<DockCommands | null>(null)
   const [newTerminalRequest, setNewTerminalRequest] = useState(0)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const [showRequest, setShowRequest] = useState<ShowTerminalRequest>()
 
   useEffect(
@@ -175,6 +176,16 @@ export function WorkspaceFrame({
               run: () => {
                 if (terminalsOpen) setNewTerminalRequest((request) => request + 1)
                 else setTerminalsOpen(true)
+              },
+            },
+            {
+              id: "terminal.history",
+              title: "Search command history",
+              group: "Terminal",
+              keywords: ["shell", "commands", "history", "recent", "ran"],
+              run: () => {
+                setTerminalsOpen(true)
+                setHistoryOpen(true)
               },
             },
           ]
@@ -372,6 +383,8 @@ export function WorkspaceFrame({
                 unavailable={terminals.unavailable}
                 commandsRef={dockCommands}
                 newTerminalRequest={newTerminalRequest}
+                historyOpen={historyOpen}
+                onHistoryOpenChange={setHistoryOpen}
                 showRequest={showRequest}
                 onHide={() => setTerminalsOpen(false)}
               />

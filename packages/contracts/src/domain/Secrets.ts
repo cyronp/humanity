@@ -145,3 +145,28 @@ export const scanFileForSecrets = (
   })
   return findings
 }
+
+const MASK = "••••••••"
+
+const SECRET_IN_COMMAND = [
+  /(?:^|[\s;&|(])(?:export\s+|set\s+|\$env:)?[A-Za-z0-9_]*(?:key|secret|token|passw(?:or)?d|pwd|credentials?)[A-Za-z0-9_]*\s*=\s*("[^"]*"|'[^']*'|\S+)/gi,
+  /(?:^|\s)--?(?:password|passwd|pass|token|secret|api[-_]?key|auth|access[-_]?key|client[-_]?secret)(?:=|\s+)("[^"]*"|'[^']*'|\S+)/gi,
+  /(?:^|\s)-u\s+[^\s:]+:(\S+)/g,
+  /\bAuthorization:\s*(?:Bearer|Basic|token)\s+([^\s"']+)/gi,
+]
+
+export const maskCommandSecrets = (line: string): string => {
+  let masked = line
+  for (const rule of RULES) {
+    const global = new RegExp(rule.pattern.source, `${rule.pattern.flags.replace("g", "")}g`)
+    masked = masked.replace(global, (found) => `${found.slice(0, 4)}${MASK}`)
+  }
+  for (const pattern of SECRET_IN_COMMAND) {
+    masked = masked.replace(pattern, (found: string, value: string) =>
+      value.length === 0 || value.includes(MASK) || /^\$\{?[A-Za-z_]/.test(value)
+        ? found
+        : `${found.slice(0, found.length - value.length)}${MASK}`,
+    )
+  }
+  return masked
+}

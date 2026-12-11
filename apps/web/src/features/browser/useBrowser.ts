@@ -32,6 +32,8 @@ export interface BrowserState {
   readonly unseen: boolean
   readonly change: (next: (memory: BrowserMemory) => BrowserMemory) => void
   readonly onSeen: () => void
+  readonly working: boolean
+  readonly lastResultId: string | undefined
 }
 
 const NO_TERMINALS: ReadonlyArray<TerminalInfo> = []
@@ -48,6 +50,7 @@ export const useBrowser = (
   sessionId: SessionId,
   toolCalls: Readonly<Record<string, ToolCall>>,
   messages: ReadonlyArray<ChatMessage>,
+  working: boolean,
 ): BrowserState => {
   const owner: TerminalOwner = { _tag: "Session", sessionId }
   const result = useAtomValue(terminalsAtom(JSON.stringify(owner)))
@@ -101,5 +104,7 @@ export const useBrowser = (
     unseen: hasUnseen(memory, watched),
     change,
     onSeen,
+    working,
+    lastResultId: messages.findLast((message) => message.content._tag === "result")?.id,
   }
 }

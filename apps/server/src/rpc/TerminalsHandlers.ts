@@ -9,6 +9,7 @@ export const TerminalsHandlers = TerminalsRpcs.toLayer(
       "Terminals.list": ({ owner }) => terminals.list(owner),
       "Terminals.watch": ({ owner }) => terminals.watch(owner),
       "Terminals.open": ({ owner, shell }) => terminals.open(owner, { opener: "human", shell }),
+      "Terminals.history": (query) => terminals.history(query),
       "Terminals.close": ({ terminalId }) => terminals.close(terminalId),
       "Terminals.rename": ({ terminalId, title }) => terminals.rename(terminalId, title),
       "Terminals.restart": ({ terminalId }) => terminals.restart(terminalId),
