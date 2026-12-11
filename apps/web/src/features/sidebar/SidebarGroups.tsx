@@ -28,6 +28,7 @@ import {
   setSidebarGroupAtom,
 } from "./atoms.ts"
 import { descendantIds, type GroupNode, storeClosedGroups } from "./sidebarGroups.ts"
+import { useDropTarget } from "./threadDrag.ts"
 import type { ThreadNode } from "./threadTree.ts"
 
 const NESTED = "ml-[15px] flex flex-col gap-0.5 border-l border-sidebar-border pl-1.5"
@@ -127,6 +128,7 @@ function GroupBlock({
   const open = !closed.has(group.id) || addingInside
   const renaming = naming?.mode === "rename" && naming.groupId === group.id
   const inner = descendantIds(node)
+  const drop = useDropTarget({ kind: "group", groupId: group.id })
 
   const setClosedIds = (ids: ReadonlyArray<string>, close: boolean) => {
     const next = new Set(closed)
@@ -141,7 +143,7 @@ function GroupBlock({
     onError(Exit.isFailure(exit) ? describeCause(exit.cause) : undefined)
 
   return (
-    <div className="flex flex-col gap-0.5">
+    <div className="flex flex-col gap-0.5" {...drop.props}>
       {renaming ? (
         <GroupNameInput
           initial={group.name}
@@ -157,7 +159,10 @@ function GroupBlock({
         />
       ) : (
         <div
-          className="group/sidebar-group relative flex h-8 items-center rounded-md text-sm hover:bg-sidebar-accent"
+          className={cn(
+            "group/sidebar-group relative flex h-8 items-center rounded-md text-sm hover:bg-sidebar-accent",
+            drop.over && "bg-sidebar-accent outline-1 outline-sidebar-ring outline-dashed",
+          )}
           onContextMenu={(event) => {
             event.preventDefault()
             setMenuOpen(true)

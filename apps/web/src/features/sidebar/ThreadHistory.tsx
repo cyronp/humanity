@@ -21,6 +21,9 @@ import {
 } from "./threadFilter.ts"
 import { ThreadLink } from "./ThreadLink.tsx"
 import { useThreadMenu } from "./ThreadMenu.tsx"
+import { useDropTarget, useThreadDrag } from "./threadDrag.ts"
+import type { MouseEvent, ReactNode } from "react"
+import type { Session } from "@humanity/contracts"
 
 const FIRST_PAGE = 10
 const NEXT_PAGE = 25
@@ -47,6 +50,7 @@ export function ThreadHistory({
   const [limit, setLimit] = useState(FIRST_PAGE)
   const listId = useId()
   const menu = useThreadMenu()
+  const drop = useDropTarget({ kind: "archived" })
 
   if (!AsyncResult.isSuccess(sessions)) return null
 
@@ -59,11 +63,15 @@ export function ThreadHistory({
   const remaining = ended.length - shown.length
 
   return (
-    <SidebarGroup className="mt-auto">
+    <SidebarGroup className="mt-auto" {...drop.props}>
       <Button
         variant="ghost"
         size="sm"
-        className={DIVIDER_BUTTON}
+        className={cn(
+          DIVIDER_BUTTON,
+          drop.accepts && "outline-1 outline-sidebar-border outline-dashed",
+          drop.over && "bg-sidebar-accent text-foreground outline-sidebar-ring",
+        )}
         aria-expanded={open}
         aria-controls={listId}
         onClick={() => setOpen((current) => !current)}
@@ -86,8 +94,9 @@ export function ThreadHistory({
           ) : (
             <SidebarMenu className="gap-0.5">
               {shown.map((thread) => (
-                <SidebarMenuItem
+                <DraggableItem
                   key={thread.session.id}
+                  session={thread.session}
                   onContextMenu={(event) => menu.open(event, thread.session)}
                 >
                   <ThreadLink
@@ -97,7 +106,7 @@ export function ThreadHistory({
                     onNavigate={onNavigate}
                     hit={matchesQuery(thread, query) ? undefined : messages.get(thread.session.id)}
                   />
-                </SidebarMenuItem>
+                </DraggableItem>
               ))}
             </SidebarMenu>
           )}
@@ -117,5 +126,22 @@ export function ThreadHistory({
         </SidebarGroupContent>
       )}
     </SidebarGroup>
+  )
+}
+
+function DraggableItem({
+  session,
+  onContextMenu,
+  children,
+}: {
+  readonly session: Session
+  readonly onContextMenu: (event: MouseEvent) => void
+  readonly children: ReactNode
+}) {
+  const drag = useThreadDrag(session)
+  return (
+    <SidebarMenuItem {...drag} onContextMenu={onContextMenu}>
+      {children}
+    </SidebarMenuItem>
   )
 }

@@ -1,10 +1,10 @@
 import { useAtom, useAtomValue } from "@effect/atom-react"
-import type { Project } from "@humanity/contracts"
+import type { Project, Session } from "@humanity/contracts"
 import { Link, useParams } from "@tanstack/react-router"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
 import { ChartColumn, Search, Settings, SquarePen } from "lucide-react"
-import { type ReactNode, useMemo, useState } from "react"
+import { type MouseEvent, type ReactNode, useMemo, useState } from "react"
 import { BrandMark } from "@/components/BrandMark"
 import { Button } from "@/components/ui/button"
 import {
@@ -30,6 +30,8 @@ import { openSettings } from "@/features/settings/settings"
 import { openUsage } from "@/features/usage/usage"
 import { groupNamingAtom, sidebarGroupsAtom, threadFilterAtom } from "./atoms.ts"
 import { SidebarGroupTree } from "./SidebarGroups.tsx"
+import { DropArea, DropZone } from "./ThreadDrop.tsx"
+import { dropErrorAtom, useThreadDrag } from "./threadDrag.ts"
 import { sidebarLayout } from "./sidebarGroups.ts"
 import { ThreadFilterMenu } from "./ThreadFilterMenu.tsx"
 import { ThreadHistory } from "./ThreadHistory.tsx"
@@ -208,6 +210,7 @@ function Conversations({
   const sessions = useAtomValue(allSessionsAtom)
   const groupsResult = useAtomValue(sidebarGroupsAtom)
   const naming = useAtomValue(groupNamingAtom)
+  const dropError = useAtomValue(dropErrorAtom)
   const { sessionId: activeId } = useParams({ strict: false })
   const menu = useThreadMenu()
 
@@ -260,10 +263,10 @@ function Conversations({
     )
   }
   const renderThread = ({ thread, thread: { session, project }, depth }: ThreadNode) => (
-    <SidebarMenuItem
+    <ThreadItem
       key={session.id}
-      style={depth === 0 ? undefined : { marginLeft: `${depth * 0.75}rem` }}
-      className={cn(depth > 0 && "border-l border-sidebar-border pl-1")}
+      session={session}
+      depth={depth}
       onContextMenu={(event) => menu.open(event, session)}
     >
       <ThreadLink
@@ -274,6 +277,87 @@ function Conversations({
         attention={childAttention(session.id, sessions.value)}
         hit={matchesQuery(thread, query) ? undefined : messages.get(session.id)}
       />
+    </ThreadItem>
+  )
+  const hasPinned = layout.head.some((section) => section.key === "pinned")
+  return (
+    <>
+      {!hasPinned && <DropZone target={{ kind: "pinned" }} label="Drop here to pin it" />}
+      {layout.head.map((section) => {
+        const content = (
+          <>
+            {section.label !== undefined && (
+              <p className="truncate px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground first:pt-0">
+                {section.label}
+              </p>
+            )}
+            <SidebarMenu className="gap-0.5">
+              {threadTree(section.threads).map(renderThread)}
+            </SidebarMenu>
+          </>
+        )
+        return section.key === "pinned" ? (
+          <DropArea key={section.key} target={{ kind: "pinned" }} className="flex flex-col">
+            {content}
+          </DropArea>
+        ) : (
+          <div key={section.key} className="flex flex-col">
+            {content}
+          </div>
+        )
+      })}
+      {showsGroups && layout.groups !== undefined && (
+        <SidebarGroupTree nodes={layout.groups} renderThread={renderThread} />
+      )}
+      {showsGroups ? (
+        layout.tail.length === 0 ? (
+          <DropZone target={{ kind: "ungrouped" }} label="Drop here to take it out of its group" />
+        ) : (
+          <DropArea target={{ kind: "ungrouped" }} className="mt-2">
+            {layout.tail.map((section) => (
+              <SidebarMenu key={section.key} className="gap-0.5">
+                {threadTree(section.threads).map(renderThread)}
+              </SidebarMenu>
+            ))}
+          </DropArea>
+        )
+      ) : (
+        layout.tail.map((section) => (
+          <SidebarMenu key={section.key} className="gap-0.5 pt-2">
+            {threadTree(section.threads).map(renderThread)}
+          </SidebarMenu>
+        ))
+      )}
+      {dropError !== undefined && (
+        <p role="alert" className="px-2 pt-1 text-xs text-destructive">
+          {dropError}
+        </p>
+      )}
+      {menu.element}
+    </>
+  )
+}
+
+export function ThreadItem({
+  session,
+  depth = 0,
+  onContextMenu,
+  children,
+}: {
+  readonly session: Session
+  readonly depth?: number
+  readonly onContextMenu: (event: MouseEvent) => void
+  readonly children: ReactNode
+}) {
+  const drag = useThreadDrag(session)
+  return (
+    <SidebarMenuItem
+      {...drag}
+      style={depth === 0 ? undefined : { marginLeft: `${depth * 0.75}rem` }}
+      className={cn(depth > 0 && "border-l border-sidebar-border pl-1")}
+      onContextMenu={onContextMenu}
+    >
+      {children}
       {session.status !== "ended" && (
         <EndSessionButton
           session={session}
@@ -281,30 +365,5 @@ function Conversations({
         />
       )}
     </SidebarMenuItem>
-  )
-  return (
-    <>
-      {layout.head.map((section) => (
-        <div key={section.key} className="flex flex-col">
-          {section.label !== undefined && (
-            <p className="truncate px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground first:pt-0">
-              {section.label}
-            </p>
-          )}
-          <SidebarMenu className="gap-0.5">
-            {threadTree(section.threads).map(renderThread)}
-          </SidebarMenu>
-        </div>
-      ))}
-      {showsGroups && layout.groups !== undefined && (
-        <SidebarGroupTree nodes={layout.groups} renderThread={renderThread} />
-      )}
-      {layout.tail.map((section) => (
-        <SidebarMenu key={section.key} className="gap-0.5 pt-2">
-          {threadTree(section.threads).map(renderThread)}
-        </SidebarMenu>
-      ))}
-      {menu.element}
-    </>
   )
 }

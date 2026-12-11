@@ -94,7 +94,7 @@ export const useThreadMenu = (): {
                 <FolderInput />
                 Move to group
               </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent className="max-h-80 min-w-48 overflow-y-auto">
+              <DropdownMenuSubContent className="max-h-80 overflow-y-auto">
                 {choices.map(({ group, depth }) => (
                   <DropdownMenuItem
                     key={group.id}
@@ -105,7 +105,9 @@ export const useThreadMenu = (): {
                       }).then(report)
                     }
                   >
-                    <span className={depth === 0 ? "truncate font-medium" : "truncate"}>
+                    <span
+                      className={depth === 0 ? "min-w-0 truncate font-medium" : "min-w-0 truncate"}
+                    >
                       {group.name}
                     </span>
                     {menu.session.sidebarGroupId === group.id && <Check className="ml-auto" />}
