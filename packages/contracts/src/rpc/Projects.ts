@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
+import { ProjectEnvironment } from "../domain/Environment.ts"
 import { CloneEvent, GitHubFullName } from "../domain/GitHub.ts"
 import { GitLabFullPath } from "../domain/GitLab.ts"
 import { Autonomy } from "../domain/Policy.ts"
@@ -13,6 +14,7 @@ import {
 } from "../domain/Project.ts"
 import {
   CloneTargetExists,
+  EnvironmentInvalid,
   GitCommandFailed,
   GitHubNotAuthenticated,
   GitHubRateLimited,
@@ -104,5 +106,15 @@ export const ProjectsRpcs = RpcGroup.make(
     payload: { projectId: ProjectId, settings: ProjectSettings },
     success: Project,
     error: ProjectNotFound,
+  }),
+  Rpc.make("Projects.environment", {
+    payload: { projectId: ProjectId },
+    success: ProjectEnvironment,
+    error: Schema.Union([ProjectNotFound, EnvironmentInvalid]),
+  }),
+  Rpc.make("Projects.setEnvironment", {
+    payload: { projectId: ProjectId, environment: ProjectEnvironment },
+    success: ProjectEnvironment,
+    error: Schema.Union([ProjectNotFound, EnvironmentInvalid]),
   }),
 )

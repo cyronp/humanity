@@ -47,3 +47,5 @@ export const useProject = (projectId: string): Project | undefined => {
     ? result.value.find((project) => project.id === projectId)
     : undefined
 }
+export const projectEnvironmentAtom = HumanityClient.mutation("Projects.environment")
+export const setProjectEnvironmentAtom = HumanityClient.mutation("Projects.setEnvironment")

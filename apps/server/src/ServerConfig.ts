@@ -2,6 +2,7 @@ import { DEFAULT_DAEMON_PORT } from "@humanity/contracts"
 import { Context, Effect, FileSystem, Layer } from "effect"
 import { homedir } from "node:os"
 import { join, resolve } from "node:path"
+import { applyPendingRestore } from "./services/backups.ts"
 
 export interface ServerConfigShape {
   readonly home: string
@@ -24,6 +25,8 @@ export interface ServerConfigShape {
   readonly terminalsDir: string
   readonly checkpointsDir: string
   readonly shellIntegrationDir: string
+  readonly envDir: string
+  readonly backupsDir: string
   readonly webDist: string | undefined
   readonly webOrigin: string
 }
@@ -56,6 +59,8 @@ const make = (options: {
     terminalsDir: join(home, "terminals"),
     checkpointsDir: join(home, "checkpoints"),
     shellIntegrationDir: join(home, "shell-integration"),
+    envDir: join(home, "env"),
+    backupsDir: join(home, "backups"),
     webDist: options.webDist,
     webOrigin: options.webOrigin ?? `http://127.0.0.1:${options.port}`,
   }
@@ -77,6 +82,16 @@ export class ServerConfig extends Context.Service<ServerConfig, ServerConfigShap
         yield* fs.makeDirectory(config.codexAccountsDir, { recursive: true })
         yield* fs.makeDirectory(config.kiroAccountsDir, { recursive: true })
         yield* fs.makeDirectory(config.antigravityAccountsDir, { recursive: true })
+        yield* Effect.try(() => applyPendingRestore(config)).pipe(
+          Effect.tap((restored) =>
+            restored === undefined
+              ? Effect.void
+              : Effect.logInfo(`Restored the backup ${restored}`),
+          ),
+          Effect.catch((error) =>
+            Effect.logError("Could not restore the backup", String(error.cause ?? error)),
+          ),
+        )
         return config
       }).pipe(Effect.orDie),
     )

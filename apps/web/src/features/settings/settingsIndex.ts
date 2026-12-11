@@ -85,6 +85,9 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
   { section: "about", label: "Version" },
   { section: "about", label: "Data folder", keywords: ["humanity home"] },
   { section: "about", label: "Daemon", keywords: ["address", "port"] },
+  { section: "about", label: "Export settings", keywords: ["move", "another computer", "json"] },
+  { section: "about", label: "Import settings", keywords: ["move", "another computer", "json"] },
+  { section: "about", label: "Back up now", keywords: ["backup", "restore", "database"] },
   { section: "about", label: "Documentation", keywords: ["docs", "help"] },
   { section: "about", label: "Report an issue", keywords: ["bug"] },
 ]

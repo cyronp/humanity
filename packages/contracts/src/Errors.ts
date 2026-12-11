@@ -544,3 +544,20 @@ export class SecretsFound extends Schema.TaggedError<SecretsFound>()("SecretsFou
     return `The ${this.action === "commit" ? "commit" : "push"} would carry ${what}. Nothing was ${this.action === "commit" ? "committed" : "pushed"}.`
   }
 }
+
+export class EnvironmentInvalid extends Schema.TaggedError<EnvironmentInvalid>()(
+  "EnvironmentInvalid",
+  { reason: Schema.String },
+) {
+  override get message() {
+    return this.reason
+  }
+}
+
+export class BackupFailed extends Schema.TaggedError<BackupFailed>()("BackupFailed", {
+  reason: Schema.String,
+}) {
+  override get message() {
+    return this.reason
+  }
+}

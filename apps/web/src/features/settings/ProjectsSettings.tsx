@@ -22,6 +22,7 @@ import {
   ProjectTrust,
   ProjectWorktrees,
 } from "./ProjectOptions.tsx"
+import { ProjectEnvironment } from "./ProjectEnvironment.tsx"
 import { closeSettings, selectSettingsItem, useSettings } from "./settings.ts"
 import { SettingsFrame, SettingsPane, SettingsSplit } from "./SettingsLayout.tsx"
 
@@ -131,6 +132,10 @@ function ProjectDetail({ project }: { readonly project: Project }) {
 
       <div className="flex flex-col border-b py-5">
         <ProjectSensitiveFiles project={project} />
+      </div>
+
+      <div className="flex flex-col border-b py-5">
+        <ProjectEnvironment project={project} />
       </div>
 
       <div className="flex flex-col border-b py-5">

@@ -41,6 +41,7 @@ import { dirname, join } from "node:path"
 import type { LocateOptions } from "../agent/installedCli.ts"
 import { SessionRepo } from "../db/SessionRepo.ts"
 import { ServerConfig } from "../ServerConfig.ts"
+import { projectEnvironmentVariables } from "../services/projectEnvironment.ts"
 import { PreferencesService } from "../services/PreferencesService.ts"
 import { ProjectService } from "../services/ProjectService.ts"
 import { terminalEnvironment } from "./environment.ts"
@@ -253,6 +254,14 @@ export class TerminalService extends Context.Service<
         const sql = yield* SqlClient.SqlClient
         const fs = yield* FileSystem.FileSystem
         const config = yield* ServerConfig
+        const projectOfOwner = (owner: TerminalOwner) =>
+          owner._tag === "Home"
+            ? Effect.succeed(null)
+            : owner._tag === "Project"
+              ? Effect.succeed<string | null>(owner.projectId)
+              : sql<{ readonly project_id: string }>`
+                  SELECT project_id FROM sessions WHERE id = ${owner.sessionId}
+                `.pipe(Effect.map((rows) => rows[0]?.project_id ?? null))
         const repo = yield* SessionRepo
         const preferences = yield* PreferencesService
         const projects = yield* ProjectService
@@ -408,14 +417,6 @@ export class TerminalService extends Context.Service<
             LIMIT ${limit}
           `,
         })
-        const projectOfOwner = (owner: TerminalOwner) =>
-          owner._tag === "Home"
-            ? Effect.succeed(null)
-            : owner._tag === "Project"
-              ? Effect.succeed<string | null>(owner.projectId)
-              : sql<{ readonly project_id: string }>`
-                  SELECT project_id FROM sessions WHERE id = ${owner.sessionId}
-                `.pipe(Effect.map((rows) => rows[0]?.project_id ?? null))
         const history = (query: CommandHistoryQuery) =>
           projectOfOwner(query.owner).pipe(
             Effect.flatMap((projectId) =>
@@ -633,7 +634,18 @@ export class TerminalService extends Context.Service<
                 file: shell.path,
                 args: launch.args,
                 cwd,
-                env: { ...terminalEnvironment(process.env, process.platform), ...launch.env },
+                env: {
+                  ...terminalEnvironment(process.env, process.platform),
+                  ...(yield* projectOfOwner(live.info.owner).pipe(
+                    Effect.flatMap((projectId) =>
+                      projectId === null
+                        ? Effect.succeed({})
+                        : projectEnvironmentVariables(fs, config, projectId),
+                    ),
+                    Effect.orElseSucceed(() => ({})),
+                  )),
+                  ...launch.env,
+                },
                 cols: live.screen.cols(),
                 rows: live.screen.rows(),
               })

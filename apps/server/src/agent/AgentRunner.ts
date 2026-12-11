@@ -37,6 +37,7 @@ export interface AgentRunOptions {
   readonly provider: AgentProvider
   readonly cwd: string
   readonly configDir: string | undefined
+  readonly environment?: Readonly<Record<string, string>> | undefined
   readonly resume: string | undefined
   readonly forkAt?: string | undefined
   readonly model: string | undefined

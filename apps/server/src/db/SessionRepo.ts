@@ -459,13 +459,13 @@ export class SessionRepo extends Context.Service<
             updated_at: session.updatedAt,
           })}
         `.pipe(
-          Effect.andThen(
+          Effect.andThen(() =>
             session.status === "ended"
               ? Effect.void
-              : sql`
+              : Effect.asVoid(sql`
                   INSERT INTO status_spans (session_id, project_id, status, started_at)
                   VALUES (${session.id}, ${session.projectId}, ${session.status}, ${session.createdAt})
-                `,
+                `),
           ),
           Effect.asVoid,
           Effect.orDie,

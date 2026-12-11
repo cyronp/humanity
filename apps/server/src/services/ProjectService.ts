@@ -3,6 +3,7 @@ import {
   type CloneEvent,
   CloneTargetExists,
   DEFAULT_PROJECT_SETTINGS,
+  type EnvironmentInvalid,
   type FolderEntry,
   GITLAB_DEFAULT_HOST,
   PathNotFound,
@@ -10,10 +11,16 @@ import {
   ProjectAlreadyExists,
   type ProjectIcon,
   ProjectId,
+  type ProjectEnvironment,
   ProjectNotFound,
   ProjectSettings,
   StoredProjectSettings,
 } from "@humanity/contracts"
+import {
+  readProjectEnvironment,
+  removeProjectEnvironment,
+  writeProjectEnvironment,
+} from "./projectEnvironment.ts"
 import { Context, DateTime, Effect, FileSystem, Layer, Option, Schema, Stream } from "effect"
 import { SqlClient, SqlSchema } from "effect/sql"
 import { randomUUID } from "node:crypto"
@@ -92,6 +99,13 @@ export class ProjectService extends Context.Service<
       settings: ProjectSettings,
     ) => Effect.Effect<Project, ProjectNotFound>
     readonly remove: (projectId: string) => Effect.Effect<void, ProjectNotFound>
+    readonly environment: (
+      projectId: string,
+    ) => Effect.Effect<ProjectEnvironment, ProjectNotFound | EnvironmentInvalid>
+    readonly setEnvironment: (
+      projectId: string,
+      environment: ProjectEnvironment,
+    ) => Effect.Effect<ProjectEnvironment, ProjectNotFound | EnvironmentInvalid>
     readonly icon: (projectId: string) => Effect.Effect<ProjectIcon | null, ProjectNotFound>
     readonly cloneFromGitHub: (
       fullName: string,
@@ -243,6 +257,12 @@ export class ProjectService extends Context.Service<
         return { ...project, name: trimmed }
       })
 
+      const environment = (projectId: string) =>
+        Effect.andThen(get(projectId), () => readProjectEnvironment(fs, config, projectId))
+
+      const setEnvironment = (projectId: string, next: ProjectEnvironment) =>
+        Effect.andThen(get(projectId), () => writeProjectEnvironment(fs, config, projectId, next))
+
       const setSettings = Effect.fn("ProjectService.setSettings")(function* (
         projectId: string,
         settings: ProjectSettings,
@@ -278,6 +298,7 @@ export class ProjectService extends Context.Service<
             OR session_id IN (SELECT id FROM sessions WHERE project_id = ${projectId})
         `.pipe(Effect.orDie)
         yield* sql`DELETE FROM projects WHERE id = ${projectId}`.pipe(Effect.orDie)
+        yield* removeProjectEnvironment(fs, config, projectId)
         yield* Effect.forEach(
           worktrees,
           (row) => {
@@ -397,6 +418,8 @@ export class ProjectService extends Context.Service<
         setDefaultAutonomy,
         rename,
         setSettings,
+        environment,
+        setEnvironment,
         remove,
         icon,
         cloneFromGitHub,

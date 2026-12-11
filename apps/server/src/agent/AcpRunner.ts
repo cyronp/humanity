@@ -56,6 +56,7 @@ import { decode, isRecord } from "../unknown.ts"
 
 export type AcpConnect = (options: {
   readonly configDir?: string | undefined
+  readonly environment?: Readonly<Record<string, string>> | undefined
   readonly cwd: string
   readonly onRequest: (request: AgentMessage) => Effect.Effect<unknown, AcpFailed>
   readonly onNotification: (notification: AgentMessage) => Effect.Effect<void>
@@ -740,6 +741,7 @@ export const startAcpRun =
         const connected = yield* connect({
           cwd: options.cwd,
           configDir: options.configDir,
+          environment: options.environment,
           onRequest,
           onNotification,
         })

@@ -145,6 +145,7 @@ import { SessionRepo } from "../db/SessionRepo.ts"
 import { type PreparedAttachment, prepareAttachments, toAgentAttachment } from "./attachments.ts"
 import { isInsideDir } from "../paths.ts"
 import { ServerConfig } from "../ServerConfig.ts"
+import { projectEnvironmentVariables } from "./projectEnvironment.ts"
 import { ApprovalService, INTERRUPTED_MESSAGE } from "./ApprovalService.ts"
 import { scanUncommitted } from "./secretScan.ts"
 import { type GitError, GitService } from "./GitService.ts"
@@ -1073,6 +1074,7 @@ export class SessionService extends Context.Service<
                 provider: session.provider,
                 cwd: session.worktreePath,
                 configDir,
+                environment: yield* projectEnvironmentVariables(fs, config, session.projectId),
                 resume: session.sdkSessionId ?? undefined,
                 ...(pendingFork === null ? {} : { forkAt: pendingFork }),
                 model: session.model ?? undefined,
@@ -2337,6 +2339,7 @@ export class SessionService extends Context.Service<
               provider: agent.provider,
               cwd: session.worktreePath,
               configDir: agent.configDir,
+              environment: yield* projectEnvironmentVariables(fs, config, session.projectId),
               resume: undefined,
               model: agent.model ?? undefined,
               effort: agent.effort ?? undefined,
