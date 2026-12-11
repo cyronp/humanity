@@ -74,6 +74,7 @@ export const decideChangeAtom = HumanityClient.mutation("Approvals.decideChange"
 export const decideConfirmationAtom = HumanityClient.mutation("Approvals.decideConfirmation")
 
 export const searchSessionFilesAtom = HumanityClient.mutation("Sessions.searchFiles")
+export const searchSymbolsAtom = HumanityClient.mutation("Files.symbols")
 
 export const sessionDiffAtom = Atom.family((sessionId: SessionId) =>
   HumanityClient.query(

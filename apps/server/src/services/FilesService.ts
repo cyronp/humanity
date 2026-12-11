@@ -1,6 +1,11 @@
 import {
+  type FileGitState,
   type FileSearchOptions,
   FileRefused,
+  isSymbolQuery,
+  parseSymbolGrep,
+  symbolGrepPattern,
+  workspacePathProblem,
   type NewEntryKind,
   SessionEnded,
 } from "@humanity/contracts"
@@ -18,6 +23,7 @@ import {
   writeWorkspaceFile,
 } from "../files/workspaceFiles.ts"
 import { GitService } from "./GitService.ts"
+import { parseBlamePorcelain } from "./gitParsers.ts"
 import { SessionService } from "./SessionService.ts"
 
 export interface WriteRequest {
@@ -82,6 +88,53 @@ const make = Effect.gen(function* () {
         yield* sessions.noteHumanChange(sessionId, { _tag: "deleted", path })
     })
 
+  const gitState = (sessionId: string, path: string, blame: boolean) =>
+    Effect.gen(function* () {
+      const problem = workspacePathProblem(path)
+      if (problem !== undefined) return yield* new FileRefused({ path, reason: problem })
+      const folder = yield* folderOf(sessionId)
+      const shown = yield* git
+        .execResult(folder, ["show", `HEAD:./${path}`])
+        .pipe(Effect.orElseSucceed(() => undefined))
+      const head =
+        shown === undefined || shown.exitCode !== 0 || shown.stdout.includes("\0")
+          ? null
+          : shown.stdout
+      if (!blame) return { head, blame: null } satisfies FileGitState
+      const blamed = yield* git
+        .execResult(folder, ["blame", "--porcelain", "--", path])
+        .pipe(Effect.orElseSucceed(() => undefined))
+      return {
+        head,
+        blame:
+          blamed === undefined || blamed.exitCode !== 0 ? null : parseBlamePorcelain(blamed.stdout),
+      } satisfies FileGitState
+    })
+
+  const symbols = (sessionId: string, query: string) =>
+    Effect.gen(function* () {
+      if (!isSymbolQuery(query)) return []
+      const folder = yield* folderOf(sessionId)
+      const result = yield* git
+        .execResult(folder, [
+          "grep",
+          "-n",
+          "-I",
+          "-i",
+          "-E",
+          "--untracked",
+          "--exclude-standard",
+          "--null",
+          "--no-color",
+          "--max-count=5",
+          "-e",
+          symbolGrepPattern(query),
+        ])
+        .pipe(Effect.orElseSucceed(() => undefined))
+      if (result === undefined || result.exitCode !== 0) return []
+      return parseSymbolGrep(result.stdout, query)
+    })
+
   const search = (sessionId: string, options: FileSearchOptions) =>
     Effect.gen(function* () {
       if (options.query === "") return { files: [], matches: 0, truncated: false }
@@ -99,7 +152,18 @@ const make = Effect.gen(function* () {
       return parseGrep(result.stdout)
     })
 
-  return { list, read, versions, write, create, rename: renameTo, remove, search }
+  return {
+    list,
+    read,
+    versions,
+    write,
+    create,
+    rename: renameTo,
+    remove,
+    search,
+    gitState,
+    symbols,
+  }
 })
 
 export class FilesService extends Context.Service<FilesService, Effect.Success<typeof make>>()(

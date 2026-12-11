@@ -1,6 +1,7 @@
 import {
   DEFAULT_EDITOR_PREFERENCES,
   type EditorPreferences,
+  type FileGitState,
   type FileVersion,
   type OpenedFile,
   type SavedFile,
@@ -9,8 +10,10 @@ import type { EditorState, Extension, Text, TransactionSpec } from "@codemirror/
 import type { EditorView } from "@codemirror/view"
 import { Cause, Exit, Predicate } from "effect"
 import { describeCause } from "@/lib/errors"
+import { gitExtension, setGitState } from "./gitGutter.ts"
 import {
   createEditorState,
+  gitSlot,
   languageSlot,
   loadLanguage,
   readOnlyExtension,
@@ -34,6 +37,7 @@ export interface FileCalls {
     readonly baseVersion: string | null
     readonly overwrite: boolean
   }) => Promise<Exit.Exit<SavedFile, unknown>>
+  readonly gitState: (path: string, blame: boolean) => Promise<Exit.Exit<FileGitState, unknown>>
 }
 
 export interface Conflict {
@@ -44,6 +48,7 @@ export type DocView =
   | { readonly kind: "loading" }
   | { readonly kind: "text"; readonly dirty: boolean; readonly saving: boolean }
   | { readonly kind: "binary"; readonly size: number }
+  | { readonly kind: "image"; readonly src: string; readonly size: number }
   | { readonly kind: "tooLarge"; readonly size: number }
   | { readonly kind: "missing" }
   | { readonly kind: "error"; readonly message: string }
@@ -60,6 +65,7 @@ export interface WorkspaceSnapshot {
   readonly docs: ReadonlyMap<string, DocSnapshot>
   readonly expanded: ReadonlyArray<string>
   readonly revision: number
+  readonly blame: boolean
 }
 
 interface TextDoc {
@@ -96,7 +102,9 @@ export class FileWorkspace {
     docs: new Map(),
     expanded: [],
     revision: 0,
+    blame: false,
   }
+  private blame = false
   private view: EditorView | null = null
   private shown: string | null = null
   private calls: FileCalls | undefined
@@ -220,13 +228,38 @@ export class FileWorkspace {
       this.shown = null
       return
     }
-    if (this.shown !== path) view.setState(text.state)
+    if (this.shown !== path) {
+      view.setState(text.state)
+      void this.refreshGit(path)
+    }
     this.shown = path
     if (this.focusPending === path) {
       this.focusPending = null
       view.focus()
     }
     this.applyReveal()
+  }
+
+  toggleBlame() {
+    this.blame = !this.blame
+    for (const [path, doc] of this.docs) {
+      if (doc.text === undefined) continue
+      this.transact(path, { effects: gitSlot.reconfigure(gitExtension(this.blame)) })
+    }
+    this.emit()
+    if (this.shown !== null) void this.refreshGit(this.shown)
+  }
+
+  refreshShownGit() {
+    if (this.shown !== null) void this.refreshGit(this.shown)
+  }
+
+  async refreshGit(path: string) {
+    const calls = this.calls
+    if (calls === undefined || this.docs.get(path)?.text === undefined) return
+    const exit = await calls.gitState(path, this.blame)
+    if (Exit.isFailure(exit)) return
+    this.transact(path, { effects: setGitState.of(exit.value) })
   }
 
   contentOf(path: string): string | undefined {
@@ -266,6 +299,7 @@ export class FileWorkspace {
       current.text.acknowledged = undefined
       this.revision++
       this.refresh(path, { conflict: undefined })
+      void this.refreshGit(path)
       return
     }
     const failure = tagOf(exit)
@@ -388,7 +422,13 @@ export class FileWorkspace {
     }
     const file = exit.value
     if (file._tag === "Binary") doc.snapshot = this.fresh(path, { kind: "binary", size: file.size })
-    else if (file._tag === "TooLarge") {
+    else if (file._tag === "Image") {
+      doc.snapshot = this.fresh(path, {
+        kind: "image",
+        src: `data:${file.mimeType};base64,${file.base64}`,
+        size: file.size,
+      })
+    } else if (file._tag === "TooLarge") {
       doc.snapshot = this.fresh(path, { kind: "tooLarge", size: file.size })
     } else {
       const indent = detectIndent(file.content)
@@ -404,7 +444,11 @@ export class FileWorkspace {
             if (this.preferences.autoSave === "onFocusChange") void this.autoSave(path)
           },
         },
-        { readOnly: this.readOnly, settings: settingsExtension(this.preferences, indent) },
+        {
+          readOnly: this.readOnly,
+          settings: settingsExtension(this.preferences, indent),
+          blame: this.blame,
+        },
       )
       doc.text = {
         state,
@@ -416,6 +460,7 @@ export class FileWorkspace {
         indent,
       }
       doc.snapshot = this.fresh(path, { kind: "text", dirty: false, saving: false })
+      void this.refreshGit(path)
       void loadLanguage(path).then((language) => {
         if (language !== undefined) this.setLanguage(path, language)
       })
@@ -518,6 +563,7 @@ export class FileWorkspace {
       tabs: this.tabs,
       expanded: this.expanded,
       revision: this.revision,
+      blame: this.blame,
       docs: new Map([...this.docs].map(([path, doc]) => [path, doc.snapshot])),
     }
     for (const listener of this.listeners) listener()

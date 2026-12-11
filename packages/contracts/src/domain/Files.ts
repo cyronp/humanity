@@ -2,6 +2,36 @@ import { Effect, Schema } from "effect"
 
 export const FILE_OPEN_LIMIT_BYTES = 2 * 1024 * 1024
 
+export const IMAGE_OPEN_LIMIT_BYTES = 8 * 1024 * 1024
+
+const IMAGE_TYPES: Readonly<Record<string, string>> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  avif: "image/avif",
+  bmp: "image/bmp",
+  ico: "image/x-icon",
+}
+
+const extensionOf = (path: string): string => {
+  const name = path.slice(path.lastIndexOf("/") + 1)
+  const dot = name.lastIndexOf(".")
+  return dot <= 0 ? "" : name.slice(dot + 1).toLowerCase()
+}
+
+export const imageMimeTypeOf = (path: string): string | undefined => IMAGE_TYPES[extensionOf(path)]
+
+export type FilePreviewKind = "markdown" | "svg"
+
+export const filePreviewKind = (path: string): FilePreviewKind | undefined => {
+  const extension = extensionOf(path)
+  if (extension === "md" || extension === "markdown" || extension === "mdx") return "markdown"
+  if (extension === "svg") return "svg"
+  return undefined
+}
+
 export const FileListing = Schema.Struct({
   files: Schema.Array(Schema.String),
 })
@@ -15,9 +45,34 @@ export const OpenedFile = Schema.Union([
     bom: Schema.Boolean,
   }),
   Schema.TaggedStruct("Binary", { path: Schema.String, size: Schema.Number }),
+  Schema.TaggedStruct("Image", {
+    path: Schema.String,
+    mimeType: Schema.String,
+    base64: Schema.String,
+    size: Schema.Number,
+    version: Schema.String,
+  }),
   Schema.TaggedStruct("TooLarge", { path: Schema.String, size: Schema.Number }),
 ])
 export type OpenedFile = typeof OpenedFile.Type
+
+export const UNCOMMITTED_SHA = "0000000000000000000000000000000000000000"
+
+export const BlameRange = Schema.Struct({
+  startLine: Schema.Number,
+  lines: Schema.Number,
+  sha: Schema.String,
+  author: Schema.String,
+  time: Schema.Number,
+  summary: Schema.String,
+})
+export type BlameRange = typeof BlameRange.Type
+
+export const FileGitState = Schema.Struct({
+  head: Schema.NullOr(Schema.String),
+  blame: Schema.NullOr(Schema.Array(BlameRange)),
+})
+export type FileGitState = typeof FileGitState.Type
 
 export const FileVersion = Schema.Struct({
   path: Schema.String,

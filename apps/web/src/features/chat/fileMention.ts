@@ -1,4 +1,10 @@
-import { type FileEntry, mentionTokens, unescapeQuoted } from "@humanity/contracts"
+import {
+  type FileEntry,
+  mentionTokens,
+  type SymbolEntry,
+  symbolNote,
+  unescapeQuoted,
+} from "@humanity/contracts"
 import type { PromptEdit } from "@/features/extensions/prompt"
 
 export interface ActiveMention {
@@ -47,6 +53,29 @@ export const completeMention = (
       : head.length + 1
   return { text: `${head}${after}`, caret: caretAt }
 }
+
+export const completeSymbolMention = (
+  text: string,
+  mention: ActiveMention,
+  caret: number,
+  symbol: SymbolEntry,
+): PromptEdit => {
+  const token = mentionOf({ kind: "file", path: symbol.path })
+  const rest = text.slice(caret)
+  const after = mention.quoted && rest.startsWith('"') ? rest.slice(1) : rest
+  const head = `${text.slice(0, mention.start)}${token} ${symbolNote(symbol)}`
+  const trail = /^\s/.test(after) ? "" : " "
+  return { text: `${head}${trail}${after}`, caret: head.length + 1 }
+}
+
+export type MentionOption =
+  | { readonly type: "file"; readonly entry: FileEntry }
+  | { readonly type: "symbol"; readonly symbol: SymbolEntry }
+
+export const mentionOptionKey = (option: MentionOption): string =>
+  option.type === "file"
+    ? `${option.entry.kind}:${option.entry.path}`
+    : `symbol:${option.symbol.path}:${option.symbol.line}:${option.symbol.name}`
 
 export type MentionSegment =
   | { readonly kind: "text"; readonly text: string }

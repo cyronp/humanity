@@ -25,6 +25,7 @@ import type { ModelChoice } from "@/features/providers/models"
 import {
   interruptAtom,
   searchSessionFilesAtom,
+  searchSymbolsAtom,
   sendMessageAtom,
   setAutonomyAtom,
   setEffortAtom,
@@ -80,8 +81,10 @@ export const Composer = memo(function Composer({
   const { run: interrupt, error: stopError, pending: stopping } = useAction(interruptAtom)
   const [modelError, setModelError] = useState<string>()
   const searchFiles = useAtomSet(searchSessionFilesAtom, { mode: "promiseExit" })
+  const searchSymbols = useAtomSet(searchSymbolsAtom, { mode: "promiseExit" })
   const draft = usePromptDraft({
     search: (query, recent) => searchFiles({ payload: { sessionId, query, recent } }),
+    searchSymbols: (query) => searchSymbols({ payload: { sessionId, query } }),
     recentScope: projectId,
     disabled,
   })

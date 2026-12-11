@@ -403,6 +403,17 @@ Three guards around what leaves the machine, and a record of who allowed what. T
 - **Secret scanning before commit and push.** Before Humanity commits (`Sessions.commit`) or pushes (`PullRequests.push`, `create`, `sync`), it scans what would leave: the added lines of the uncommitted diff and the untracked files it would add, or the commits not yet on the remote. It looks for known token shapes (private keys, cloud, forge, chat and payment tokens, passwords in URLs), long random values assigned to secret-looking names, and files on the sensitive list. A finding stops the action with `SecretsFound`, listing each file, line and kind, the value masked; the human can commit or push anyway (`allowSecrets`). The scan is deterministic, runs on the daemon and sends nothing anywhere.
 - **A log of decisions.** Every call that reaches the permission check, except an agent's question, is recorded in `decisions`: thread, project, the call in one line, allowed or denied, who decided (the thread's mode, Always allow, the human, Humanity's own rules, or nobody because it expired), the mode at the time, the sensitive file it named and the denial's message. The log outlives its thread. `Approvals.history` reads it by project or thread, newest first, a page at a time. The Decisions dialog shows it, from the command palette, from a project's settings and for the open thread, and exports what it shows as CSV, downloaded by the browser.
 
+## Amendment: previews, blame and symbols in Files (2026-12-10)
+
+Files shows more than text, the editor shows git's view of each line, and the composer finds a function or a type by name. It adds no library to the stack of section 3 (Streamdown already renders the chat's Markdown).
+
+- **Images open as images.** `Files.read` answers an `Image` (PNG, JPEG, GIF, WebP, AVIF, BMP, ICO, up to 8 MB) with its type, its bytes and its version, shown on a checkered background. Other binary files still say they are binary.
+- **Markdown and SVG have a Preview.** Their tab's bar offers Preview, which renders what the editor holds, saved or not (Markdown with Streamdown, SVG as an image, so its scripts never run), and Edit to go back.
+- **Change markers.** Beside the line numbers, a bar marks each line added or changed since the last commit and a notch where lines were removed, compared with `HEAD`'s copy of the file (`Files.gitState`) as the human types. A file git does not track shows none.
+- **Blame.** The tab's bar has Blame, on or off for every file: a column shows who last changed each block of lines and how long ago, its commit and summary on hover, and "Not committed yet" for uncommitted lines (`git blame --porcelain`). It is read again after a save, when the file is shown again and when the agent works.
+- **Symbols in the composer.** In a thread, `@` also finds definitions whose name contains what was typed (`Files.symbols`: `git grep` for `function`, `class`, `interface`, `type`, `enum`, `const`, `def`, `fn`, `func`, `struct` and their kin, without a language server), listed under the files. Picking one mentions its file and names the symbol and its line, as in ``@src/log.ts (`parseLog`, line 12)``, so every agent reads it.
+- **Not yet:** previews of other formats, blame of unsaved lines, and symbols on the new-thread page.
+
 ## 1. Product vision
 
 Humanity is a coding agent app, similar in spirit to Claude Code or Codex, built around one premise: **human in the loop, not AI in the loop**.

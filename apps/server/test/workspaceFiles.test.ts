@@ -66,13 +66,26 @@ describe("readWorkspaceFile", () => {
   it.effect("tells binary and too large files apart from text", () =>
     Effect.gen(function* () {
       const root = yield* folder({
-        "image.png": new Uint8Array([137, 80, 78, 71, 0, 1]),
+        "data.bin": new Uint8Array([137, 80, 78, 71, 0, 1]),
         "latin1.txt": new Uint8Array([0x63, 0x61, 0x66, 0xe9]),
         "big.txt": "x".repeat(FILE_OPEN_LIMIT_BYTES + 1),
       })
-      assert.strictEqual((yield* readWorkspaceFile(root, "image.png"))._tag, "Binary")
+      assert.strictEqual((yield* readWorkspaceFile(root, "data.bin"))._tag, "Binary")
       assert.strictEqual((yield* readWorkspaceFile(root, "latin1.txt"))._tag, "Binary")
       assert.strictEqual((yield* readWorkspaceFile(root, "big.txt"))._tag, "TooLarge")
+    }),
+  )
+
+  it.effect("opens an image as an image, with its type and version", () =>
+    Effect.gen(function* () {
+      const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 1])
+      const root = yield* folder({ "assets/logo.PNG": bytes })
+      const file = yield* readWorkspaceFile(root, "assets/logo.PNG")
+      assert.strictEqual(file._tag, "Image")
+      if (file._tag !== "Image") return
+      assert.strictEqual(file.mimeType, "image/png")
+      assert.strictEqual(file.base64, Buffer.from(bytes).toString("base64"))
+      assert.strictEqual(file.version, versionOf(bytes))
     }),
   )
 

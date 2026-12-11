@@ -201,3 +201,53 @@ export const parseWorktrees = (output: string): Array<Worktree> =>
         },
       ]
     })
+
+export interface ParsedBlameRange {
+  readonly startLine: number
+  readonly lines: number
+  readonly sha: string
+  readonly author: string
+  readonly time: number
+  readonly summary: string
+}
+
+export const parseBlamePorcelain = (output: string): ReadonlyArray<ParsedBlameRange> => {
+  const commits = new Map<string, { author: string; time: number; summary: string }>()
+  const ranges: Array<ParsedBlameRange> = []
+  let current: { sha: string; line: number } | undefined
+  for (const row of output.split("\n")) {
+    if (row.startsWith("\t")) {
+      if (current === undefined) continue
+      const info = commits.get(current.sha) ?? { author: "", time: 0, summary: "" }
+      const last = ranges.at(-1)
+      if (
+        last !== undefined &&
+        last.sha === current.sha &&
+        last.startLine + last.lines === current.line
+      ) {
+        ranges[ranges.length - 1] = { ...last, lines: last.lines + 1 }
+      } else {
+        ranges.push({ startLine: current.line, lines: 1, sha: current.sha, ...info })
+      }
+      current = undefined
+      continue
+    }
+    const header = /^([0-9a-f]{40}) \d+ (\d+)(?: \d+)?$/.exec(row)
+    if (header !== null) {
+      const sha = header[1] as string
+      current = { sha, line: Number(header[2]) }
+      if (!commits.has(sha)) commits.set(sha, { author: "", time: 0, summary: "" })
+      continue
+    }
+    if (current === undefined) continue
+    const info = commits.get(current.sha)
+    if (info === undefined) continue
+    const space = row.indexOf(" ")
+    const key = space === -1 ? row : row.slice(0, space)
+    const value = space === -1 ? "" : row.slice(space + 1)
+    if (key === "author") info.author = value
+    else if (key === "author-time") info.time = Number(value)
+    else if (key === "summary") info.summary = value
+  }
+  return ranges
+}

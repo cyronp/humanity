@@ -1,9 +1,20 @@
-import type { FileDiff } from "@humanity/contracts"
+import { type FileDiff, filePreviewKind } from "@humanity/contracts"
 import { computeHunks } from "@humanity/diff"
 import { EditorView } from "@codemirror/view"
 import { cn } from "cn"
-import { AlertTriangle, AtSign, Circle, FileQuestion, Loader2, Save, X } from "lucide-react"
-import { type ReactNode, useEffect, useRef, useState } from "react"
+import {
+  AlertTriangle,
+  AtSign,
+  Circle,
+  Eye,
+  FileQuestion,
+  GitCommitHorizontal,
+  Loader2,
+  PencilLine,
+  Save,
+  X,
+} from "lucide-react"
+import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -30,6 +41,8 @@ import { nameOf } from "./tree.ts"
 import type { DocSnapshot, FileWorkspace, WorkspaceSnapshot } from "./workspace.ts"
 import "./editor.css"
 
+const FilePreview = lazy(() => import("./FilePreview.tsx"))
+
 const sizeLabel = (bytes: number) =>
   bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
 
@@ -49,9 +62,26 @@ export function EditorPane({
   const host = useRef<HTMLDivElement>(null)
   const [closing, setClosing] = useState<string>()
   const [comparing, setComparing] = useState<{ path: string; diff: FileDiff }>()
+  const [previewing, setPreviewing] = useState<ReadonlySet<string>>(new Set())
   const active = snapshot.tabs.active
   const doc = active === null ? undefined : snapshot.docs.get(active)
-  const textShown = doc?.view.kind === "text"
+  const previewKind = active === null ? undefined : filePreviewKind(active)
+  const preview =
+    doc?.view.kind === "text" &&
+    previewKind !== undefined &&
+    active !== null &&
+    previewing.has(active)
+      ? { kind: previewKind, text: workspace.contentOf(active) ?? "" }
+      : undefined
+  const textShown = doc?.view.kind === "text" && preview === undefined
+
+  const togglePreview = (path: string) =>
+    setPreviewing((current) => {
+      const next = new Set(current)
+      if (next.has(path)) next.delete(path)
+      else next.add(path)
+      return next
+    })
 
   useEffect(() => {
     const parent = host.current
@@ -106,6 +136,14 @@ export function EditorPane({
         <DocBar
           doc={doc}
           readOnly={readOnly}
+          previewing={
+            doc.view.kind === "text" && filePreviewKind(doc.path) !== undefined
+              ? previewing.has(doc.path)
+              : undefined
+          }
+          onTogglePreview={() => togglePreview(doc.path)}
+          blame={snapshot.blame}
+          onToggleBlame={() => workspace.toggleBlame()}
           onSave={() => void workspace.save(doc.path)}
           onReference={onReference === undefined ? undefined : () => onReference(doc.path)}
         />
@@ -132,10 +170,28 @@ export function EditorPane({
           ref={host}
           className={cn("files-editor absolute inset-0", !textShown && "invisible")}
         />
-        {!textShown && (
-          <div className="absolute inset-0 flex items-center justify-center p-6">
-            <Placeholder doc={doc} />
+        {preview !== undefined ? (
+          <div className="absolute inset-0 overflow-auto">
+            <Suspense
+              fallback={<Loader2 className="m-6 size-5 animate-spin text-muted-foreground" />}
+            >
+              <FilePreview kind={preview.kind} text={preview.text} />
+            </Suspense>
           </div>
+        ) : doc?.view.kind === "image" ? (
+          <div className="absolute inset-0 flex items-center justify-center overflow-auto bg-[repeating-conic-gradient(var(--muted)_0_25%,transparent_0_50%)] bg-[length:16px_16px] p-6">
+            <img
+              src={doc.view.src}
+              alt={doc.path}
+              className="max-h-full max-w-full object-contain shadow-sm"
+            />
+          </div>
+        ) : (
+          !textShown && (
+            <div className="absolute inset-0 flex items-center justify-center p-6">
+              <Placeholder doc={doc} />
+            </div>
+          )
         )}
       </div>
       <AlertDialog
@@ -269,11 +325,19 @@ function EditorTab({
 function DocBar({
   doc,
   readOnly,
+  previewing,
+  onTogglePreview,
+  blame,
+  onToggleBlame,
   onSave,
   onReference,
 }: {
+  readonly blame: boolean
+  readonly onToggleBlame: () => void
   readonly doc: DocSnapshot
   readonly readOnly: boolean
+  readonly previewing: boolean | undefined
+  readonly onTogglePreview: () => void
   readonly onSave: () => void
   readonly onReference: (() => void) | undefined
 }) {
@@ -287,6 +351,34 @@ function DocBar({
         {doc.path}
       </code>
       {readOnly && <span className="text-xs text-muted-foreground">Read-only</span>}
+      {doc.view.kind === "image" && (
+        <span className="text-xs text-muted-foreground">{sizeLabel(doc.view.size)}</span>
+      )}
+      {text !== undefined && previewing !== true && (
+        <Button
+          variant="ghost"
+          size="xs"
+          aria-pressed={blame}
+          onClick={onToggleBlame}
+          title={blame ? "Hide who changed each line" : "Show who changed each line, and when"}
+          className={cn(blame && "bg-accent")}
+        >
+          <GitCommitHorizontal />
+          Blame
+        </Button>
+      )}
+      {previewing !== undefined && (
+        <Button
+          variant="ghost"
+          size="xs"
+          aria-pressed={previewing}
+          onClick={onTogglePreview}
+          title={previewing ? "Back to the editor" : "Show it rendered"}
+        >
+          {previewing ? <PencilLine /> : <Eye />}
+          {previewing ? "Edit" : "Preview"}
+        </Button>
+      )}
       {onReference !== undefined && (
         <Button
           variant="ghost"

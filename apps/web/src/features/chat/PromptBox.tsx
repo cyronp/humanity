@@ -5,23 +5,33 @@ import { AttachmentTray, dropTargetClass, useAttachmentDraft } from "./attachmen
 import { ChatBox, ChatBoxFooter, noteMessageSent, sendKeyPressed } from "./ChatBox.tsx"
 import { FileMentionMenu, fileMentionIds } from "./FileMentionMenu.tsx"
 import { MentionTextarea } from "./MentionTextarea.tsx"
-import { type FileSearch, useFileMention } from "./useFileMention.ts"
+import { type FileSearch, type SymbolSearch, useFileMention } from "./useFileMention.ts"
 
 export const usePromptDraft = ({
   initialText = "",
   search,
+  searchSymbols,
   recentScope,
   disabled,
 }: {
   readonly initialText?: string
   readonly search: FileSearch
+  readonly searchSymbols?: SymbolSearch | undefined
   readonly recentScope: string
   readonly disabled: boolean
 }) => {
   const [text, setText] = useState(initialText)
   const files = useAttachmentDraft()
   const { textarea, insert } = usePromptInsert(text, setText)
-  const mentions = useFileMention({ text, setText, textarea, search, recentScope, disabled })
+  const mentions = useFileMention({
+    text,
+    setText,
+    textarea,
+    search,
+    searchSymbols,
+    recentScope,
+    disabled,
+  })
   const extras = {
     ...(files.uploads.length === 0 ? {} : { attachments: files.uploads }),
     ...(mentions.picked.length === 0 ? {} : { mentions: mentions.picked }),

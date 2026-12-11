@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import {
+  FileGitState,
   FileListing,
   FileSearchOptions,
   FileSearchResult,
@@ -10,6 +11,7 @@ import {
   SavedFile,
 } from "../domain/Files.ts"
 import { SessionId } from "../domain/Session.ts"
+import { SymbolEntry } from "../domain/Symbols.ts"
 import {
   FileAccessFailed,
   FileChangedOnDisk,
@@ -56,6 +58,16 @@ export const FilesRpcs = RpcGroup.make(
       FileChangedOnDisk,
       FileAccessFailed,
     ]),
+  }),
+  Rpc.make("Files.gitState", {
+    payload: { sessionId: SessionId, path: Schema.String, blame: Schema.Boolean },
+    success: FileGitState,
+    error: Schema.Union([SessionNotFound, FileRefused]),
+  }),
+  Rpc.make("Files.symbols", {
+    payload: { sessionId: SessionId, query: Schema.String },
+    success: Schema.Array(SymbolEntry),
+    error: SessionNotFound,
   }),
   Rpc.make("Files.search", {
     payload: { sessionId: SessionId, options: FileSearchOptions },
