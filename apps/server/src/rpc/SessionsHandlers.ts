@@ -18,6 +18,12 @@ export const SessionsHandlers = SessionsRpcs.toLayer(
       "Sessions.switchProvider": ({ sessionId, provider, model, accountId }) =>
         sessions.switchProvider(sessionId, provider, model, accountId),
       "Sessions.setEffort": ({ sessionId, effort }) => sessions.setEffort(sessionId, effort),
+      "Sessions.setPinned": ({ sessionId, pinned }) => sessions.setPinned(sessionId, pinned),
+      "Sessions.setArchived": ({ sessionId, archived }) =>
+        sessions.setArchived(sessionId, archived),
+      "Sessions.notes": ({ sessionId }) => sessions.notes(sessionId),
+      "Sessions.setNotes": ({ sessionId, text }) => sessions.setNotes(sessionId, text),
+      "Sessions.timeSpent": ({ sessionId }) => sessions.timeSpent(sessionId),
       "Sessions.sendMessage": ({ sessionId, text, attachments, mentions }) =>
         sessions.sendMessage(sessionId, text, attachments ?? [], mentions ?? []),
       "Sessions.attachment": ({ sessionId, attachmentId }) =>

@@ -66,6 +66,7 @@ const SHELF_KEYWORDS: Readonly<Record<ShelfTool, ReadonlyArray<string>>> = {
   files: ["editor", "tree", "explorer"],
   git: ["commit", "push", "pull request", "changes", "diff", "commits", "checks", "merge"],
   browser: ["preview", "localhost", "web", "page"],
+  notes: ["scratchpad", "todo", "memo"],
 }
 
 const PANEL_MIN_WIDTH = 320

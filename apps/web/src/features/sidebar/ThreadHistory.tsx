@@ -20,6 +20,7 @@ import {
   type ThreadFilter,
 } from "./threadFilter.ts"
 import { ThreadLink } from "./ThreadLink.tsx"
+import { useThreadMenu } from "./ThreadMenu.tsx"
 
 const FIRST_PAGE = 10
 const NEXT_PAGE = 25
@@ -45,6 +46,7 @@ export function ThreadHistory({
   const [open, setOpen] = useState(false)
   const [limit, setLimit] = useState(FIRST_PAGE)
   const listId = useId()
+  const menu = useThreadMenu()
 
   if (!AsyncResult.isSuccess(sessions)) return null
 
@@ -66,7 +68,7 @@ export function ThreadHistory({
         aria-controls={listId}
         onClick={() => setOpen((current) => !current)}
       >
-        Ended
+        Ended and archived
         <span className="sr-only">, {ended.length} threads</span>
         <span aria-hidden className="h-px flex-1 bg-border" />
         <ChevronDown className={cn("transition-transform", !open && "-rotate-90")} />
@@ -75,14 +77,19 @@ export function ThreadHistory({
         <SidebarGroupContent id={listId} className="pt-1">
           {ended.length === 0 ? (
             <p className="px-2 py-1 text-xs text-muted-foreground">
-              {threads.some((thread) => thread.session.status === "ended")
-                ? "No ended threads match."
-                : "No ended threads yet."}
+              {threads.some(
+                (thread) => thread.session.status === "ended" || thread.session.archivedAt != null,
+              )
+                ? "No ended or archived threads match."
+                : "No ended or archived threads yet."}
             </p>
           ) : (
             <SidebarMenu className="gap-0.5">
               {shown.map((thread) => (
-                <SidebarMenuItem key={thread.session.id}>
+                <SidebarMenuItem
+                  key={thread.session.id}
+                  onContextMenu={(event) => menu.open(event, thread.session)}
+                >
                   <ThreadLink
                     session={thread.session}
                     project={thread.project}
@@ -106,6 +113,7 @@ export function ThreadHistory({
               <ChevronDown />
             </Button>
           )}
+          {menu.element}
         </SidebarGroupContent>
       )}
     </SidebarGroup>

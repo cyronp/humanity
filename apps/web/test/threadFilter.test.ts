@@ -16,6 +16,7 @@ import {
   selectHistory,
   selectThreads,
   type Thread,
+  threadSections,
 } from "@/features/sidebar/threadFilter"
 
 const project = (id: string, name: string): Project => ({
@@ -96,6 +97,7 @@ describe("selectThreads", () => {
           providers: [],
           statuses: ["ended", "idle"],
           order: "oldest",
+          groupBy: "none",
         }),
       ),
     ).toEqual(["a", "c"])
@@ -180,5 +182,52 @@ describe("isDefaultFilter", () => {
     ).toBe(true)
     expect(isDefaultFilter({ ...DEFAULT_THREAD_FILTER, order: "oldest" })).toBe(false)
     expect(isDefaultFilter({ ...DEFAULT_THREAD_FILTER, providers: ["kiro"] })).toBe(false)
+  })
+})
+
+describe("pinned, archived and grouped threads", () => {
+  const with_ = (source: Thread, changes: Partial<Session>): Thread => ({
+    ...source,
+    session: { ...source.session, ...changes },
+  })
+  const [a, b, c, d] = threads as [Thread, Thread, Thread, Thread]
+  const organized = [
+    with_(a, { archivedAt: "2026-11-11T00:00:00.000Z" }),
+    with_(b, { archivedAt: "2026-11-11T00:00:00.000Z" }),
+    c,
+    with_(d, { pinnedAt: "2026-11-11T00:00:00.000Z" }),
+  ]
+
+  it("moves an archived thread to the history, unless it needs you", () => {
+    expect(ids(selectThreads(organized, "", DEFAULT_THREAD_FILTER))).toEqual(["b", "d"])
+    expect(ids(selectHistory(organized, "", DEFAULT_THREAD_FILTER))).toEqual(["c", "a"])
+  })
+
+  it("puts pinned threads first, then groups the rest", () => {
+    const shown = selectThreads(
+      threads.map((each) => (each === d ? (organized[3] ?? d) : each)),
+      "",
+      DEFAULT_THREAD_FILTER,
+    )
+    expect(
+      threadSections(shown, "none").map((section) => [section.label, ids(section.threads)]),
+    ).toEqual([
+      ["Pinned", ["d"]],
+      ["Threads", ["b", "a"]],
+    ])
+    expect(
+      threadSections(shown, "project").map((section) => [section.label, ids(section.threads)]),
+    ).toEqual([
+      ["Pinned", ["d"]],
+      ["billing-api", ["b"]],
+      ["web-app", ["a"]],
+    ])
+    expect(
+      threadSections(shown, "status").map((section) => [section.label, ids(section.threads)]),
+    ).toEqual([
+      ["Pinned", ["d"]],
+      ["Waiting for you", ["b"]],
+      ["Idle", ["a"]],
+    ])
   })
 })

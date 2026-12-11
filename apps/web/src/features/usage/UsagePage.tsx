@@ -30,6 +30,7 @@ import { allSessionsAtom, usageReportAtom } from "@/features/session/atoms"
 import { accountLabel, type UsageLevel, usageLevel } from "@/features/session/usage"
 import { describeCause } from "@/lib/errors"
 import { IconButton } from "@/components/IconButton"
+import { TimeMix } from "./TimeMix.tsx"
 import {
   cacheHitRate,
   closeUsage,
@@ -208,6 +209,7 @@ function Report({
           No turns in this range yet.
         </p>
         {limits}
+        <TimeMix report={report} />
       </>
     )
   }
@@ -297,6 +299,8 @@ function Report({
       {limits}
 
       <TokenMix amount={report.totals} />
+
+      <TimeMix report={report} />
 
       <Breakdown report={report} total={total} />
     </>

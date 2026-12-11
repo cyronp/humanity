@@ -51,6 +51,8 @@ export const Session = Schema.Struct({
   relation: Schema.optional(Schema.NullOr(SessionRelation)),
   forkedAtMessageId: Schema.optional(Schema.NullOr(Schema.String)),
   groupId: Schema.optional(Schema.NullOr(Schema.String)),
+  pinnedAt: Schema.optional(Schema.NullOr(Schema.String)),
+  archivedAt: Schema.optional(Schema.NullOr(Schema.String)),
   createdAt: Schema.String,
   updatedAt: Schema.String,
 })

@@ -273,6 +273,10 @@ export class ProjectService extends Context.Service<
             ),
           { discard: true },
         )
+        yield* sql`
+          DELETE FROM terminal_commands WHERE project_id = ${projectId}
+            OR session_id IN (SELECT id FROM sessions WHERE project_id = ${projectId})
+        `.pipe(Effect.orDie)
         yield* sql`DELETE FROM projects WHERE id = ${projectId}`.pipe(Effect.orDie)
         yield* Effect.forEach(
           worktrees,

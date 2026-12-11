@@ -35,6 +35,10 @@ import {
   type MessageContent,
   type MessageHit,
   type UsageReport,
+  USAGE_TOP,
+  NO_TIME_SPENT,
+  type SessionNotes,
+  type TimeSpent,
   type OpenedThread,
   type PendingConfirmation,
   PlanUsageUnavailable,
@@ -263,6 +267,20 @@ export class SessionService extends Context.Service<
       sessionId: string,
       effort: ReasoningEffort | null,
     ) => Effect.Effect<Session, SessionNotFound | SessionEnded>
+    readonly setPinned: (
+      sessionId: string,
+      pinned: boolean,
+    ) => Effect.Effect<Session, SessionNotFound>
+    readonly setArchived: (
+      sessionId: string,
+      archived: boolean,
+    ) => Effect.Effect<Session, SessionNotFound>
+    readonly notes: (sessionId: string) => Effect.Effect<SessionNotes, SessionNotFound>
+    readonly setNotes: (
+      sessionId: string,
+      text: string,
+    ) => Effect.Effect<SessionNotes, SessionNotFound>
+    readonly timeSpent: (sessionId: string) => Effect.Effect<TimeSpent, SessionNotFound>
     readonly switchProvider: (
       sessionId: string,
       provider: AgentProvider,
@@ -1383,6 +1401,9 @@ export class SessionService extends Context.Service<
           })
           return yield* publishQueue(sessionId)
         }
+        if (session.archivedAt != null) {
+          yield* repo.update(sessionId, { archivedAt: null, updatedAt: session.updatedAt })
+        }
         if (session.origin === "claude-code") {
           yield* repo.update(sessionId, { detachImport: true, updatedAt: session.updatedAt })
           if (session.status === "ended") {
@@ -1395,6 +1416,57 @@ export class SessionService extends Context.Service<
         }
         yield* deliver(session, text, files, mentions)
       })
+
+      const publishSession = (sessionId: string) =>
+        Effect.gen(function* () {
+          const updated = yield* get(sessionId)
+          yield* events.publish(sessionId, { _tag: "SessionUpdated", session: updated })
+          yield* events.publishListChanged
+          return updated
+        })
+
+      const setPinned = Effect.fn("SessionService.setPinned")(function* (
+        sessionId: string,
+        pinned: boolean,
+      ) {
+        const session = yield* get(sessionId)
+        if ((session.pinnedAt != null) === pinned) return session
+        yield* repo.update(sessionId, {
+          pinnedAt: pinned ? yield* now : null,
+          ...(pinned ? { archivedAt: null } : {}),
+          updatedAt: session.updatedAt,
+        })
+        return yield* publishSession(sessionId)
+      })
+
+      const setArchived = Effect.fn("SessionService.setArchived")(function* (
+        sessionId: string,
+        archived: boolean,
+      ) {
+        const session = yield* get(sessionId)
+        if ((session.archivedAt != null) === archived) return session
+        yield* repo.update(sessionId, {
+          archivedAt: archived ? yield* now : null,
+          ...(archived ? { pinnedAt: null } : {}),
+          updatedAt: session.updatedAt,
+        })
+        return yield* publishSession(sessionId)
+      })
+
+      const notes = (sessionId: string) =>
+        Effect.andThen(get(sessionId), () => repo.getNotes(sessionId))
+
+      const setNotes = (sessionId: string, text: string) =>
+        Effect.gen(function* () {
+          yield* get(sessionId)
+          return yield* repo.setNotes(sessionId, text, yield* now)
+        })
+
+      const timeSpent = (sessionId: string) =>
+        Effect.gen(function* () {
+          yield* get(sessionId)
+          return yield* repo.timeSpent(sessionId, yield* now)
+        })
 
       const attachment = Effect.fn("SessionService.attachment")(function* (
         sessionId: string,
@@ -2953,6 +3025,7 @@ export class SessionService extends Context.Service<
 
       yield* repo.pruneSearch
       const orphaned = yield* repo.listByStatus(["running", "waiting_for_human"])
+      yield* repo.closeStaleSpans(orphaned.map((session) => session.id))
       yield* Effect.forEach(
         orphaned,
         (session) =>
@@ -3014,7 +3087,37 @@ export class SessionService extends Context.Service<
         createGroup,
         compareGroup,
         search: repo.search,
-        usageReport: usageRepo.report,
+        usageReport: (options) =>
+          Effect.gen(function* () {
+            const report = yield* usageRepo.report(options)
+            const threads = yield* repo.timeInRange({
+              from: options.from,
+              to: [options.to, yield* now].toSorted()[0] ?? options.to,
+            })
+            const time = threads.reduce(
+              (total, thread) => ({
+                workingMs: total.workingMs + thread.time.workingMs,
+                waitingMs: total.waitingMs + thread.time.waitingMs,
+                idleMs: total.idleMs + thread.time.idleMs,
+              }),
+              NO_TIME_SPENT,
+            )
+            return {
+              ...report,
+              time,
+              timeBySession: threads
+                .toSorted(
+                  (a, b) =>
+                    b.time.workingMs + b.time.waitingMs - (a.time.workingMs + a.time.waitingMs),
+                )
+                .slice(0, USAGE_TOP),
+            }
+          }),
+        setPinned,
+        setArchived,
+        notes,
+        setNotes,
+        timeSpent,
         subscribe,
         earlierMessages,
         watchAll,

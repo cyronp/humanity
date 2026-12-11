@@ -1,13 +1,14 @@
 import type { BranchPublication, WorkingTreeDiff } from "@humanity/contracts"
 import { readStored, writeStored, writeStoredJson } from "@/lib/storage"
 
-export const SHELF_TOOLS = ["files", "git", "browser"] as const
+export const SHELF_TOOLS = ["files", "git", "browser", "notes"] as const
 export type ShelfTool = (typeof SHELF_TOOLS)[number]
 
 export const SHELF_LABELS: Readonly<Record<ShelfTool, string>> = {
   files: "Files",
   git: "Source control",
   browser: "Browser",
+  notes: "Notes",
 }
 
 export const GIT_VIEWS = ["overview", "changes", "commits", "checks"] as const

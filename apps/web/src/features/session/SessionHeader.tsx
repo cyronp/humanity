@@ -7,6 +7,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { AppHeader } from "@/features/layout/AppHeader"
 import { ProjectBreadcrumb } from "@/features/layout/ProjectBreadcrumb"
 import { ThreadStatus } from "@/features/session/ThreadStatus"
+import { TimeSpentTooltip } from "./TimeSpentTooltip.tsx"
 
 export function SessionHeader({
   project,
@@ -56,9 +57,11 @@ export function SessionHeader({
         project={project}
         page={session.title}
         status={
-          <span className="text-xs text-muted-foreground">
-            <ThreadStatus status={session.status} />
-          </span>
+          <TimeSpentTooltip sessionId={session.id}>
+            <span className="text-xs text-muted-foreground">
+              <ThreadStatus status={session.status} />
+            </span>
+          </TimeSpentTooltip>
         }
       />
     </AppHeader>

@@ -1,6 +1,6 @@
 import type { Session } from "@humanity/contracts"
 import { modPressed, type ShortcutKey } from "@/lib/shortcuts"
-import { selectThreads, type Thread, type ThreadFilter } from "./threadFilter.ts"
+import { selectThreads, type Thread, type ThreadFilter, threadSections } from "./threadFilter.ts"
 import { threadTree } from "./threadTree.ts"
 
 export interface NumberKey extends ShortcutKey {
@@ -19,7 +19,9 @@ export const numberedThreads = (
   threads: ReadonlyArray<Thread>,
   filter: ThreadFilter,
 ): ReadonlyArray<Session> =>
-  threadTree(selectThreads(threads, "", filter)).map((node) => node.thread.session)
+  threadSections(selectThreads(threads, "", filter), filter.groupBy).flatMap((section) =>
+    threadTree(section.threads).map((node) => node.thread.session),
+  )
 
 export const threadAtNumber = (
   threads: ReadonlyArray<Session>,

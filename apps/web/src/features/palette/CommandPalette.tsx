@@ -31,7 +31,12 @@ import { openAddRepository } from "@/features/projects/addRepository"
 import { projectsAtom } from "@/features/projects/atoms"
 import { ProjectIcon } from "@/features/projects/ProjectIcon"
 import { ProviderIcon, sessionProvider } from "@/features/providers/ProviderIcon"
-import { allSessionsAtom, endSessionAtom } from "@/features/session/atoms"
+import {
+  allSessionsAtom,
+  endSessionAtom,
+  setArchivedAtom,
+  setPinnedAtom,
+} from "@/features/session/atoms"
 import {
   openSetting,
   openSettings,
@@ -119,6 +124,8 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
   const sessions = useAtomValue(allSessionsAtom)
   const projects = useAtomValue(projectsAtom)
   const end = useAtomSet(endSessionAtom, { mode: "promiseExit" })
+  const pin = useAtomSet(setPinnedAtom, { mode: "promiseExit" })
+  const archive = useAtomSet(setArchivedAtom, { mode: "promiseExit" })
   const openRef = useRef(open)
   useEffect(() => {
     openRef.current = open
@@ -380,6 +387,38 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
           detail: session.branch,
           run: () => copy(session.branch),
         },
+        ...(session.status === "ended"
+          ? []
+          : ([
+              {
+                id: "thread-action.pin",
+                title: session.pinnedAt != null ? "Unpin it" : "Pin it",
+                group: "Thread",
+                keywords: ["pin", "top", "favorite"],
+                run: async (): Promise<PaletteOutcome> => {
+                  const exit = await pin({
+                    payload: { sessionId: session.id, pinned: session.pinnedAt == null },
+                  })
+                  return Exit.isSuccess(exit) ? undefined : { error: describeCause(exit.cause) }
+                },
+              },
+              {
+                id: "thread-action.archive",
+                title: session.archivedAt != null ? "Unarchive it" : "Archive it",
+                group: "Thread",
+                keywords: ["archive", "hide"],
+                detail:
+                  session.archivedAt != null
+                    ? undefined
+                    : "Hidden from the list until you send it a message or it needs you. It keeps running.",
+                run: async (): Promise<PaletteOutcome> => {
+                  const exit = await archive({
+                    payload: { sessionId: session.id, archived: session.archivedAt == null },
+                  })
+                  return Exit.isSuccess(exit) ? undefined : { error: describeCause(exit.cause) }
+                },
+              },
+            ] satisfies ReadonlyArray<PaletteCommand>)),
         ...(session.status === "ended"
           ? []
           : [

@@ -38,6 +38,7 @@ import turnChanges from "./migrations/0033_turn_changes.ts"
 import queuedMessages from "./migrations/0034_queued_messages.ts"
 import decisions from "./migrations/0035_decisions.ts"
 import terminalCommands from "./migrations/0036_terminal_commands.ts"
+import organizing from "./migrations/0037_organizing.ts"
 
 const migrations = {
   "0001_initial": initial,
@@ -76,6 +77,7 @@ const migrations = {
   "0034_queued_messages": queuedMessages,
   "0035_decisions": decisions,
   "0036_terminal_commands": terminalCommands,
+  "0037_organizing": organizing,
 }
 
 const Migrations = SqliteMigrator.layer({ loader: SqliteMigrator.fromRecord(migrations) })

@@ -8,6 +8,7 @@ import { ChecksResult } from "../domain/Checks.ts"
 import { HandoffPreview } from "../domain/Handoff.ts"
 import { MessageHit } from "../domain/Search.ts"
 import { UsageReport } from "../domain/Usage.ts"
+import { MAX_NOTES_LENGTH, SessionNotes, TimeSpent } from "../domain/TimeSpent.ts"
 import { Autonomy } from "../domain/Policy.ts"
 import { ProjectId } from "../domain/Project.ts"
 import { AgentProvider } from "../domain/Provider.ts"
@@ -125,6 +126,34 @@ export const SessionsRpcs = RpcGroup.make(
     payload: { sessionId: SessionId },
     success: Session,
     error: Schema.Union([SessionNotFound, SessionEnded, FreshSessionUnavailable]),
+  }),
+  Rpc.make("Sessions.setPinned", {
+    payload: { sessionId: SessionId, pinned: Schema.Boolean },
+    success: Session,
+    error: SessionNotFound,
+  }),
+  Rpc.make("Sessions.setArchived", {
+    payload: { sessionId: SessionId, archived: Schema.Boolean },
+    success: Session,
+    error: SessionNotFound,
+  }),
+  Rpc.make("Sessions.notes", {
+    payload: { sessionId: SessionId },
+    success: SessionNotes,
+    error: SessionNotFound,
+  }),
+  Rpc.make("Sessions.setNotes", {
+    payload: {
+      sessionId: SessionId,
+      text: Schema.String.check(Schema.isMaxLength(MAX_NOTES_LENGTH)),
+    },
+    success: SessionNotes,
+    error: SessionNotFound,
+  }),
+  Rpc.make("Sessions.timeSpent", {
+    payload: { sessionId: SessionId },
+    success: TimeSpent,
+    error: SessionNotFound,
   }),
   Rpc.make("Sessions.setEffort", {
     payload: { sessionId: SessionId, effort: Schema.NullOr(ReasoningEffort) },
