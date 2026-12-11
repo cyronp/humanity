@@ -19,6 +19,13 @@ export const SessionsHandlers = SessionsRpcs.toLayer(
         sessions.switchProvider(sessionId, provider, model, accountId),
       "Sessions.setEffort": ({ sessionId, effort }) => sessions.setEffort(sessionId, effort),
       "Sessions.setPinned": ({ sessionId, pinned }) => sessions.setPinned(sessionId, pinned),
+      "Sessions.sidebarGroups": () => sessions.sidebarGroups,
+      "Sessions.addSidebarGroup": ({ name, parentId }) => sessions.addSidebarGroup(name, parentId),
+      "Sessions.renameSidebarGroup": ({ groupId, name }) =>
+        sessions.renameSidebarGroup(groupId, name),
+      "Sessions.removeSidebarGroup": ({ groupId }) => sessions.removeSidebarGroup(groupId),
+      "Sessions.setSidebarGroup": ({ sessionId, groupId }) =>
+        sessions.setSidebarGroup(sessionId, groupId),
       "Sessions.setArchived": ({ sessionId, archived }) =>
         sessions.setArchived(sessionId, archived),
       "Sessions.notes": ({ sessionId }) => sessions.notes(sessionId),

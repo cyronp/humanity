@@ -441,6 +441,16 @@ A project carries its own environment variables, the human's settings move to an
 - **Backups.** Back up now (`System.backUp`) writes `~/.humanity/backups/<date-time>/`: the database, through SQLite's `VACUUM INTO` while the daemon runs, with `mcp.json`, the GitLab host and the project environments. Worktrees, clones, checkpoints, recordings, terminals' screens, accounts and the auth token are not in it. The newest ten are kept. Restore (`System.restoreBackup`) never replaces the database under a running daemon: it marks the backup, and the next start backs up the data as it is, then puts the backup's files in place before the database opens. The mark can be cancelled until then.
 - **Not yet:** backups on a schedule, a backup outside the data folder, and importing threads.
 
+## Amendment: the human's own groups in the sidebar (2026-12-10)
+
+The human sorts threads into groups they name, nested as deep as three levels. It adds no library to the stack of section 3. These are unrelated to the runs of one prompt on several models (`sessions.group_id`).
+
+- **Kept by the daemon.** `sidebar_groups` holds each group's name (1 to 80 characters), the group it sits in and its place among its siblings; `sessions.sidebar_group_id` names a thread's group. `Sessions.sidebarGroups` lists them; `Sessions.addSidebarGroup`, `renameSidebarGroup` and `removeSidebarGroup` change them, and `Sessions.setSidebarGroup` puts a thread in a group or takes it out. A group three levels deep takes no group inside it. Removing a group keeps everything in it: its threads and groups move up to the group around it, or to the top. A thread opened by an agent's `open_thread`, or forked, starts in the group of the thread it came from.
+- **Labels, no icons.** A group shows as its name with a chevron and how many threads it holds, all levels counted. Its groups come first, then its threads, each as the full row the sidebar shows today. Every level hangs off one thin line on the left under its parent, like the threads a thread opened. A closed group says how many of its threads wait for the human, and how many stopped on an error, beside its name. Which groups are closed is kept in the browser (`humanity.sidebar.closedGroups`).
+- **Where they show.** With the sidebar grouped by nothing: Pinned, then Groups, then the threads in no group, with no heading of their own. A pinned thread shows under Pinned only, an archived one under Archived. Grouped by project or by state, the human's groups are not shown. While a search or a filter narrows the list, a group with no thread that matches is hidden. Ctrl+1 to Ctrl+9 follow the threads shown, so those in a closed group are skipped.
+- **Making and moving.** A thread's right-click menu has Move to group: the groups as nested labels, New group…, and Take out of its group. Groups' heading has a + for a new group at the top. A group's right-click menu, also behind its `…` on hover, has Rename, New group inside, Close every group inside and Delete group. A new or renamed group is named in place, in the tree.
+- **Not yet:** dragging threads and groups, reordering groups, groups of repositories, and the human's groups in the command palette.
+
 ## 1. Product vision
 
 Humanity is a coding agent app, similar in spirit to Claude Code or Codex, built around one premise: **human in the loop, not AI in the loop**.

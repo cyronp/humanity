@@ -13,6 +13,7 @@ import {
   type Session,
   SessionId,
   type SessionNotes,
+  type SidebarGroup,
   SessionOrigin,
   SessionRelation,
   SessionStatus,
@@ -69,6 +70,7 @@ const SessionRow = Schema.Struct({
   group_id: Schema.optional(Schema.NullOr(Schema.String)),
   pinned_at: Schema.optional(Schema.NullOr(Schema.String)),
   archived_at: Schema.optional(Schema.NullOr(Schema.String)),
+  sidebar_group_id: Schema.optional(Schema.NullOr(Schema.String)),
   created_at: Schema.String,
   updated_at: Schema.String,
 })
@@ -94,6 +96,7 @@ const toSession = (row: typeof SessionRow.Type): Session => ({
   groupId: row.group_id ?? null,
   pinnedAt: row.pinned_at ?? null,
   archivedAt: row.archived_at ?? null,
+  sidebarGroupId: row.sidebar_group_id ?? null,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 })
@@ -275,6 +278,7 @@ export class SessionRepo extends Context.Service<
         readonly detachImport?: true
         readonly pinnedAt?: string | null
         readonly archivedAt?: string | null
+        readonly sidebarGroupId?: string | null
         readonly updatedAt: string
       },
     ) => Effect.Effect<void>
@@ -285,6 +289,15 @@ export class SessionRepo extends Context.Service<
       readonly to: string
     }) => Effect.Effect<ReadonlyArray<ThreadTimeSpent>>
     readonly getNotes: (sessionId: string) => Effect.Effect<SessionNotes>
+    readonly sidebarGroups: Effect.Effect<ReadonlyArray<SidebarGroup>>
+    readonly addSidebarGroup: (group: {
+      readonly id: string
+      readonly name: string
+      readonly parentId: string | null
+      readonly createdAt: string
+    }) => Effect.Effect<SidebarGroup>
+    readonly renameSidebarGroup: (groupId: string, name: string) => Effect.Effect<void>
+    readonly removeSidebarGroup: (group: SidebarGroup) => Effect.Effect<void>
     readonly setNotes: (sessionId: string, text: string, at: string) => Effect.Effect<SessionNotes>
     readonly importIndex: Effect.Effect<ImportIndex>
     readonly writeImported: (imported: ImportedThreadRows) => Effect.Effect<boolean>
@@ -455,6 +468,7 @@ export class SessionRepo extends Context.Service<
             relation: session.relation ?? null,
             forked_at_message_id: session.forkedAtMessageId ?? null,
             group_id: session.groupId ?? null,
+            sidebar_group_id: session.sidebarGroupId ?? null,
             created_at: session.createdAt,
             updated_at: session.updatedAt,
           })}
@@ -507,6 +521,7 @@ export class SessionRepo extends Context.Service<
           readonly detachImport?: true
           readonly pinnedAt?: string | null
           readonly archivedAt?: string | null
+          readonly sidebarGroupId?: string | null
           readonly updatedAt: string
         },
       ) =>
@@ -601,6 +616,72 @@ export class SessionRepo extends Context.Service<
           Effect.orDie,
         )
 
+      const SidebarGroupRow = Schema.Struct({
+        id: Schema.String,
+        name: Schema.String,
+        parent_id: Schema.NullOr(Schema.String),
+        position: Schema.Number,
+        created_at: Schema.String,
+      })
+      const toSidebarGroup = (row: typeof SidebarGroupRow.Type): SidebarGroup => ({
+        id: row.id,
+        name: row.name,
+        parentId: row.parent_id,
+        position: row.position,
+        createdAt: row.created_at,
+      })
+
+      const sidebarGroups = SqlSchema.findAll({
+        Request: Schema.Void,
+        Result: SidebarGroupRow,
+        execute: () => sql`SELECT * FROM sidebar_groups ORDER BY position, created_at`,
+      })(undefined).pipe(
+        Effect.map((rows) => rows.map(toSidebarGroup)),
+        Effect.orDie,
+      )
+
+      const addSidebarGroup = (group: {
+        readonly id: string
+        readonly name: string
+        readonly parentId: string | null
+        readonly createdAt: string
+      }) =>
+        Effect.gen(function* () {
+          const [last] = yield* sql<{ readonly position: number | null }>`
+            SELECT MAX(position) AS position FROM sidebar_groups
+            WHERE parent_id IS ${group.parentId}
+          `
+          const position = (last?.position ?? -1) + 1
+          yield* sql`
+            INSERT INTO sidebar_groups ${sql.insert({
+              id: group.id,
+              name: group.name,
+              parent_id: group.parentId,
+              position,
+              created_at: group.createdAt,
+            })}
+          `
+          return { ...group, position } satisfies SidebarGroup
+        }).pipe(Effect.orDie)
+
+      const renameSidebarGroup = (groupId: string, name: string) =>
+        sql`UPDATE sidebar_groups SET name = ${name} WHERE id = ${groupId}`.pipe(
+          Effect.asVoid,
+          Effect.orDie,
+        )
+
+      const removeSidebarGroup = (group: SidebarGroup) =>
+        Effect.gen(function* () {
+          yield* sql`
+            UPDATE sidebar_groups SET parent_id = ${group.parentId} WHERE parent_id = ${group.id}
+          `
+          yield* sql`
+            UPDATE sessions SET sidebar_group_id = ${group.parentId}
+            WHERE sidebar_group_id = ${group.id}
+          `
+          yield* sql`DELETE FROM sidebar_groups WHERE id = ${group.id}`
+        }).pipe(sql.withTransaction, Effect.orDie)
+
       const getNotes = (sessionId: string) =>
         sql<{ readonly text: string; readonly updated_at: string }>`
           SELECT text, updated_at FROM session_notes WHERE session_id = ${sessionId}
@@ -628,6 +709,9 @@ export class SessionRepo extends Context.Service<
             updated_at: changes.updatedAt,
             ...(changes.pinnedAt === undefined ? {} : { pinned_at: changes.pinnedAt }),
             ...(changes.archivedAt === undefined ? {} : { archived_at: changes.archivedAt }),
+            ...(changes.sidebarGroupId === undefined
+              ? {}
+              : { sidebar_group_id: changes.sidebarGroupId }),
             ...(changes.detachImport === undefined ? {} : { import_mtime: null }),
             ...(changes.status === undefined ? {} : { status: changes.status }),
             ...(changes.provider === undefined ? {} : { provider: changes.provider }),
@@ -1181,6 +1265,10 @@ export class SessionRepo extends Context.Service<
         timeInRange,
         getNotes,
         setNotes,
+        sidebarGroups,
+        addSidebarGroup,
+        renameSidebarGroup,
+        removeSidebarGroup,
         setGroupBase,
         listGroup,
         search,

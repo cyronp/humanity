@@ -561,3 +561,21 @@ export class BackupFailed extends Schema.TaggedError<BackupFailed>()("BackupFail
     return this.reason
   }
 }
+
+export class SidebarGroupNotFound extends Schema.TaggedError<SidebarGroupNotFound>()(
+  "SidebarGroupNotFound",
+  { groupId: Schema.String },
+) {
+  override get message() {
+    return "That group no longer exists."
+  }
+}
+
+export class SidebarGroupTooDeep extends Schema.TaggedError<SidebarGroupTooDeep>()(
+  "SidebarGroupTooDeep",
+  { maxDepth: Schema.Number },
+) {
+  override get message() {
+    return `Groups go at most ${this.maxDepth} levels deep.`
+  }
+}

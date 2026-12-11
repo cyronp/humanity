@@ -53,6 +53,7 @@ export const Session = Schema.Struct({
   groupId: Schema.optional(Schema.NullOr(Schema.String)),
   pinnedAt: Schema.optional(Schema.NullOr(Schema.String)),
   archivedAt: Schema.optional(Schema.NullOr(Schema.String)),
+  sidebarGroupId: Schema.optional(Schema.NullOr(Schema.String)),
   createdAt: Schema.String,
   updatedAt: Schema.String,
 })

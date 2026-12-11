@@ -28,13 +28,15 @@ import { allSessionsAtom } from "@/features/session/atoms"
 import { EndSessionButton } from "@/features/session/EndSessionButton"
 import { openSettings } from "@/features/settings/settings"
 import { openUsage } from "@/features/usage/usage"
-import { threadFilterAtom } from "./atoms.ts"
+import { groupNamingAtom, sidebarGroupsAtom, threadFilterAtom } from "./atoms.ts"
+import { SidebarGroupTree } from "./SidebarGroups.tsx"
+import { sidebarLayout } from "./sidebarGroups.ts"
 import { ThreadFilterMenu } from "./ThreadFilterMenu.tsx"
 import { ThreadHistory } from "./ThreadHistory.tsx"
 import { useMessageMatches } from "./messageMatches.ts"
 import { ThreadLink } from "./ThreadLink.tsx"
 import { useThreadMenu } from "./ThreadMenu.tsx"
-import { childAttention, threadTree } from "./threadTree.ts"
+import { childAttention, type ThreadNode, threadTree } from "./threadTree.ts"
 import {
   DEFAULT_THREAD_FILTER,
   isDefaultFilter,
@@ -43,7 +45,6 @@ import {
   selectThreads,
   storeFilter,
   type ThreadFilter,
-  threadSections,
 } from "./threadFilter.ts"
 
 export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode }) {
@@ -205,6 +206,8 @@ function Conversations({
   readonly onReset: () => void
 }) {
   const sessions = useAtomValue(allSessionsAtom)
+  const groupsResult = useAtomValue(sidebarGroupsAtom)
+  const naming = useAtomValue(groupNamingAtom)
   const { sessionId: activeId } = useParams({ strict: false })
   const menu = useThreadMenu()
 
@@ -232,8 +235,17 @@ function Conversations({
     return project === undefined ? [] : [{ session, project }]
   })
   const shown = selectThreads(all, query, filter, messages)
-  if (shown.length === 0) {
-    const narrowed = query.trim() !== "" || !isDefaultFilter(filter)
+  const narrowed = query.trim() !== "" || !isDefaultFilter(filter)
+  const groups = AsyncResult.isSuccess(groupsResult) ? groupsResult.value : []
+  const layout = sidebarLayout(
+    shown,
+    filter.groupBy,
+    groups.length > 0 || naming?.mode === "new" ? groups : undefined,
+    !narrowed,
+  )
+  const showsGroups =
+    layout.groups !== undefined && (layout.groups.length > 0 || naming !== undefined)
+  if (shown.length === 0 && !showsGroups) {
     return narrowed ? (
       <div className="flex flex-col items-start gap-1 px-2 text-xs text-muted-foreground">
         <p>No threads match.</p>
@@ -247,9 +259,32 @@ function Conversations({
       </p>
     )
   }
+  const renderThread = ({ thread, thread: { session, project }, depth }: ThreadNode) => (
+    <SidebarMenuItem
+      key={session.id}
+      style={depth === 0 ? undefined : { marginLeft: `${depth * 0.75}rem` }}
+      className={cn(depth > 0 && "border-l border-sidebar-border pl-1")}
+      onContextMenu={(event) => menu.open(event, session)}
+    >
+      <ThreadLink
+        session={session}
+        project={project}
+        active={session.id === activeId}
+        onNavigate={onNavigate}
+        attention={childAttention(session.id, sessions.value)}
+        hit={matchesQuery(thread, query) ? undefined : messages.get(session.id)}
+      />
+      {session.status !== "ended" && (
+        <EndSessionButton
+          session={session}
+          className="absolute top-1 right-1.5 bg-sidebar-accent opacity-0 transition-opacity group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 pointer-coarse:opacity-100"
+        />
+      )}
+    </SidebarMenuItem>
+  )
   return (
     <>
-      {threadSections(shown, filter.groupBy).map((section) => (
+      {layout.head.map((section) => (
         <div key={section.key} className="flex flex-col">
           {section.label !== undefined && (
             <p className="truncate px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground first:pt-0">
@@ -257,31 +292,17 @@ function Conversations({
             </p>
           )}
           <SidebarMenu className="gap-0.5">
-            {threadTree(section.threads).map(({ thread, thread: { session, project }, depth }) => (
-              <SidebarMenuItem
-                key={session.id}
-                style={depth === 0 ? undefined : { marginLeft: `${depth * 0.75}rem` }}
-                className={cn(depth > 0 && "border-l border-sidebar-border pl-1")}
-                onContextMenu={(event) => menu.open(event, session)}
-              >
-                <ThreadLink
-                  session={session}
-                  project={project}
-                  active={session.id === activeId}
-                  onNavigate={onNavigate}
-                  attention={childAttention(session.id, sessions.value)}
-                  hit={matchesQuery(thread, query) ? undefined : messages.get(session.id)}
-                />
-                {session.status !== "ended" && (
-                  <EndSessionButton
-                    session={session}
-                    className="absolute top-1 right-1.5 bg-sidebar-accent opacity-0 transition-opacity group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 pointer-coarse:opacity-100"
-                  />
-                )}
-              </SidebarMenuItem>
-            ))}
+            {threadTree(section.threads).map(renderThread)}
           </SidebarMenu>
         </div>
+      ))}
+      {showsGroups && layout.groups !== undefined && (
+        <SidebarGroupTree nodes={layout.groups} renderThread={renderThread} />
+      )}
+      {layout.tail.map((section) => (
+        <SidebarMenu key={section.key} className="gap-0.5 pt-2">
+          {threadTree(section.threads).map(renderThread)}
+        </SidebarMenu>
       ))}
       {menu.element}
     </>

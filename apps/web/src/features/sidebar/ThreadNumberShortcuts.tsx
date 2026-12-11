@@ -5,13 +5,15 @@ import { useEffect, useMemo, useRef } from "react"
 import { projectsAtom } from "@/features/projects/atoms"
 import { allSessionsAtom } from "@/features/session/atoms"
 import { insideTerminal, isMac } from "@/lib/shortcuts"
-import { threadFilterAtom } from "./atoms.ts"
+import { closedGroupsAtom, sidebarGroupsAtom, threadFilterAtom } from "./atoms.ts"
 import { numberedThreads, threadAtNumber, threadNumberOf } from "./threadNumbers.ts"
 
 export function ThreadNumberShortcuts() {
   const sessions = useAtomValue(allSessionsAtom)
   const projects = useAtomValue(projectsAtom)
   const filter = useAtomValue(threadFilterAtom)
+  const groupsResult = useAtomValue(sidebarGroupsAtom)
+  const closed = useAtomValue(closedGroupsAtom)
   const navigate = useNavigate()
 
   const threads = useMemo(() => {
@@ -21,8 +23,9 @@ export function ThreadNumberShortcuts() {
       const project = byId.get(session.projectId)
       return project === undefined ? [] : [{ session, project }]
     })
-    return numberedThreads(all, filter)
-  }, [sessions, projects, filter])
+    const groups = AsyncResult.isSuccess(groupsResult) ? groupsResult.value : []
+    return numberedThreads(all, filter, groups, closed)
+  }, [sessions, projects, filter, groupsResult, closed])
 
   const latest = useRef(threads)
   useEffect(() => {

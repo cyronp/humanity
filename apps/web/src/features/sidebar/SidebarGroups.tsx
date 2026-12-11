@@ -1,0 +1,298 @@
+import { useAtom, useAtomSet } from "@effect/atom-react"
+import {
+  MAX_SIDEBAR_GROUP_DEPTH,
+  MAX_SIDEBAR_GROUP_NAME,
+  type SessionId,
+} from "@humanity/contracts"
+import { cn } from "cn"
+import { Exit } from "effect"
+import { ChevronDown, Ellipsis, Plus } from "lucide-react"
+import { type ReactNode, useRef, useState } from "react"
+import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { SidebarMenu } from "@/components/ui/sidebar"
+import { describeCause } from "@/lib/errors"
+import { keys } from "@/lib/rpc"
+import {
+  addSidebarGroupAtom,
+  closedGroupsAtom,
+  groupNamingAtom,
+  removeSidebarGroupAtom,
+  renameSidebarGroupAtom,
+  setSidebarGroupAtom,
+} from "./atoms.ts"
+import { descendantIds, type GroupNode, storeClosedGroups } from "./sidebarGroups.ts"
+import type { ThreadNode } from "./threadTree.ts"
+
+const NESTED = "ml-[15px] flex flex-col gap-0.5 border-l border-sidebar-border pl-1.5"
+
+export function SidebarGroupTree({
+  nodes,
+  renderThread,
+}: {
+  readonly nodes: ReadonlyArray<GroupNode>
+  readonly renderThread: (node: ThreadNode) => ReactNode
+}) {
+  const [naming, setNaming] = useAtom(groupNamingAtom)
+  const [error, setError] = useState<string>()
+  const add = useAtomSet(addSidebarGroupAtom, { mode: "promiseExit" })
+  const move = useAtomSet(setSidebarGroupAtom, { mode: "promiseExit" })
+
+  const create = async (
+    name: string,
+    parentId: string | null,
+    sessionId: SessionId | undefined,
+  ) => {
+    const created = await add({
+      payload: { name, parentId },
+      reactivityKeys: [keys.sidebarGroups],
+    })
+    if (Exit.isFailure(created)) return setError(describeCause(created.cause))
+    setError(undefined)
+    if (sessionId === undefined) return
+    const moved = await move({ payload: { sessionId, groupId: created.value.id } })
+    if (Exit.isFailure(moved)) setError(describeCause(moved.cause))
+  }
+
+  const newInput = (parentId: string | null) =>
+    naming?.mode === "new" && naming.parentId === parentId ? (
+      <GroupNameInput
+        initial=""
+        onDone={(name) => {
+          setNaming(undefined)
+          if (name !== undefined) void create(name, parentId, naming.sessionId)
+        }}
+      />
+    ) : null
+
+  return (
+    <div className="flex flex-col">
+      <div className="flex items-center px-2 pt-2 pb-1">
+        <p className="text-xs font-medium text-muted-foreground">Groups</p>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="ml-auto size-5 text-muted-foreground"
+          aria-label="New group"
+          onClick={() => setNaming({ mode: "new", parentId: null })}
+        >
+          <Plus className="size-3.5" />
+        </Button>
+      </div>
+      <div className="flex flex-col gap-0.5">
+        {nodes.map((node) => (
+          <GroupBlock
+            key={node.group.id}
+            node={node}
+            renderThread={renderThread}
+            newInput={newInput}
+            onError={setError}
+          />
+        ))}
+        {newInput(null)}
+      </div>
+      {error !== undefined && (
+        <p role="alert" className="px-2 pt-1 text-xs text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
+  )
+}
+
+function GroupBlock({
+  node,
+  renderThread,
+  newInput,
+  onError,
+}: {
+  readonly node: GroupNode
+  readonly renderThread: (node: ThreadNode) => ReactNode
+  readonly newInput: (parentId: string | null) => ReactNode
+  readonly onError: (message: string | undefined) => void
+}) {
+  const [closed, setClosed] = useAtom(closedGroupsAtom)
+  const [naming, setNaming] = useAtom(groupNamingAtom)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const rename = useAtomSet(renameSidebarGroupAtom, { mode: "promiseExit" })
+  const remove = useAtomSet(removeSidebarGroupAtom, { mode: "promiseExit" })
+  const { group } = node
+  const addingInside = naming?.mode === "new" && naming.parentId === group.id
+  const open = !closed.has(group.id) || addingInside
+  const renaming = naming?.mode === "rename" && naming.groupId === group.id
+  const inner = descendantIds(node)
+
+  const setClosedIds = (ids: ReadonlyArray<string>, close: boolean) => {
+    const next = new Set(closed)
+    for (const id of ids) {
+      if (close) next.add(id)
+      else next.delete(id)
+    }
+    setClosed(next)
+    storeClosedGroups(next)
+  }
+  const report = (exit: Exit.Exit<unknown, unknown>) =>
+    onError(Exit.isFailure(exit) ? describeCause(exit.cause) : undefined)
+
+  return (
+    <div className="flex flex-col gap-0.5">
+      {renaming ? (
+        <GroupNameInput
+          initial={group.name}
+          onDone={(name) => {
+            setNaming(undefined)
+            if (name !== undefined && name !== group.name) {
+              void rename({
+                payload: { groupId: group.id, name },
+                reactivityKeys: [keys.sidebarGroups],
+              }).then(report)
+            }
+          }}
+        />
+      ) : (
+        <div
+          className="group/sidebar-group relative flex h-8 items-center rounded-md text-sm hover:bg-sidebar-accent"
+          onContextMenu={(event) => {
+            event.preventDefault()
+            setMenuOpen(true)
+          }}
+        >
+          <button
+            type="button"
+            aria-expanded={open}
+            className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md pr-14 pl-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+            onClick={() => setClosedIds([group.id], open)}
+          >
+            <ChevronDown
+              aria-hidden="true"
+              className={cn(
+                "size-3.5 shrink-0 text-muted-foreground transition-transform",
+                !open && "-rotate-90",
+              )}
+            />
+            <span className="truncate font-semibold">{group.name}</span>
+            {!open && node.waiting > 0 && (
+              <span className="shrink-0 text-[0.6875rem] text-amber-700 dark:text-amber-400">
+                {node.waiting} waiting
+              </span>
+            )}
+            {!open && node.stopped > 0 && (
+              <span className="shrink-0 text-[0.6875rem] text-destructive">
+                {node.stopped} stopped
+              </span>
+            )}
+          </button>
+          <span
+            aria-label={`${node.count} ${node.count === 1 ? "thread" : "threads"}`}
+            className="pointer-events-none absolute right-2 text-xs text-muted-foreground tabular-nums group-focus-within/sidebar-group:opacity-0 group-hover/sidebar-group:opacity-0"
+          >
+            {node.count}
+          </span>
+          <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={`Actions for ${group.name}`}
+                className="absolute right-1 size-6 opacity-0 group-focus-within/sidebar-group:opacity-100 group-hover/sidebar-group:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100"
+              >
+                <Ellipsis />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" onCloseAutoFocus={(event) => event.preventDefault()}>
+              <DropdownMenuItem onSelect={() => setNaming({ mode: "rename", groupId: group.id })}>
+                Rename
+              </DropdownMenuItem>
+              {node.depth + 1 < MAX_SIDEBAR_GROUP_DEPTH && (
+                <DropdownMenuItem onSelect={() => setNaming({ mode: "new", parentId: group.id })}>
+                  New group inside
+                </DropdownMenuItem>
+              )}
+              {inner.length > 0 && (
+                <DropdownMenuItem onSelect={() => setClosedIds(inner, true)}>
+                  Close every group inside
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                variant="destructive"
+                onSelect={() =>
+                  void remove({
+                    payload: { groupId: group.id },
+                    reactivityKeys: [keys.sidebarGroups],
+                  }).then(report)
+                }
+              >
+                Delete group
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      )}
+      {open && (node.groups.length > 0 || node.threads.length > 0 || addingInside) && (
+        <div className={NESTED}>
+          {node.groups.map((child) => (
+            <GroupBlock
+              key={child.group.id}
+              node={child}
+              renderThread={renderThread}
+              newInput={newInput}
+              onError={onError}
+            />
+          ))}
+          {newInput(group.id)}
+          {node.threads.length > 0 && (
+            <SidebarMenu className="gap-0.5">{node.threads.map(renderThread)}</SidebarMenu>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function GroupNameInput({
+  initial,
+  onDone,
+}: {
+  readonly initial: string
+  readonly onDone: (name: string | undefined) => void
+}) {
+  const done = useRef(false)
+  const finish = (name: string | undefined) => {
+    if (done.current) return
+    done.current = true
+    const trimmed = name?.trim()
+    onDone(trimmed === undefined || trimmed === "" ? undefined : trimmed)
+  }
+  return (
+    <div className="flex h-8 items-center gap-1.5 rounded-md border border-ring bg-background px-2">
+      <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+      <input
+        autoFocus
+        aria-label="Group name"
+        defaultValue={initial}
+        maxLength={MAX_SIDEBAR_GROUP_NAME}
+        placeholder="Name the group"
+        className="min-w-0 flex-1 bg-transparent text-sm font-semibold outline-none placeholder:font-normal placeholder:text-muted-foreground"
+        onFocus={(event) => event.currentTarget.select()}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault()
+            finish(event.currentTarget.value)
+          } else if (event.key === "Escape") {
+            event.preventDefault()
+            event.stopPropagation()
+            finish(undefined)
+          }
+        }}
+        onBlur={(event) => finish(event.currentTarget.value)}
+      />
+    </div>
+  )
+}

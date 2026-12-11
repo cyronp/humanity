@@ -1,7 +1,7 @@
-import type { Session } from "@humanity/contracts"
+import type { Session, SidebarGroup } from "@humanity/contracts"
 import { modPressed, type ShortcutKey } from "@/lib/shortcuts"
-import { selectThreads, type Thread, type ThreadFilter, threadSections } from "./threadFilter.ts"
-import { threadTree } from "./threadTree.ts"
+import { layoutThreads, sidebarLayout } from "./sidebarGroups.ts"
+import { selectThreads, type Thread, type ThreadFilter } from "./threadFilter.ts"
 
 export interface NumberKey extends ShortcutKey {
   readonly code: string
@@ -18,10 +18,18 @@ export const threadNumberOf = (event: NumberKey, mac: boolean): number | undefin
 export const numberedThreads = (
   threads: ReadonlyArray<Thread>,
   filter: ThreadFilter,
+  groups: ReadonlyArray<SidebarGroup> = [],
+  closed: ReadonlySet<string> = new Set(),
 ): ReadonlyArray<Session> =>
-  threadSections(selectThreads(threads, "", filter), filter.groupBy).flatMap((section) =>
-    threadTree(section.threads).map((node) => node.thread.session),
-  )
+  layoutThreads(
+    sidebarLayout(
+      selectThreads(threads, "", filter),
+      filter.groupBy,
+      groups.length === 0 ? undefined : groups,
+      true,
+    ),
+    closed,
+  ).map((node) => node.thread.session)
 
 export const threadAtNumber = (
   threads: ReadonlyArray<Session>,

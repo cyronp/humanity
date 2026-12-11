@@ -9,6 +9,7 @@ import { HandoffPreview } from "../domain/Handoff.ts"
 import { MessageHit } from "../domain/Search.ts"
 import { UsageReport } from "../domain/Usage.ts"
 import { MAX_NOTES_LENGTH, SessionNotes, TimeSpent } from "../domain/TimeSpent.ts"
+import { SidebarGroup, SidebarGroupName } from "../domain/SidebarGroup.ts"
 import { Autonomy } from "../domain/Policy.ts"
 import { ProjectId } from "../domain/Project.ts"
 import { AgentProvider } from "../domain/Provider.ts"
@@ -48,6 +49,8 @@ import {
   SessionBusy,
   SessionEnded,
   SessionNotFound,
+  SidebarGroupNotFound,
+  SidebarGroupTooDeep,
   TurnChangesUnavailable,
 } from "../Errors.ts"
 
@@ -136,6 +139,28 @@ export const SessionsRpcs = RpcGroup.make(
     payload: { sessionId: SessionId, archived: Schema.Boolean },
     success: Session,
     error: SessionNotFound,
+  }),
+  Rpc.make("Sessions.sidebarGroups", {
+    success: Schema.Array(SidebarGroup),
+  }),
+  Rpc.make("Sessions.addSidebarGroup", {
+    payload: { name: SidebarGroupName, parentId: Schema.NullOr(Schema.String) },
+    success: SidebarGroup,
+    error: Schema.Union([SidebarGroupNotFound, SidebarGroupTooDeep]),
+  }),
+  Rpc.make("Sessions.renameSidebarGroup", {
+    payload: { groupId: Schema.String, name: SidebarGroupName },
+    success: SidebarGroup,
+    error: SidebarGroupNotFound,
+  }),
+  Rpc.make("Sessions.removeSidebarGroup", {
+    payload: { groupId: Schema.String },
+    error: SidebarGroupNotFound,
+  }),
+  Rpc.make("Sessions.setSidebarGroup", {
+    payload: { sessionId: SessionId, groupId: Schema.NullOr(Schema.String) },
+    success: Session,
+    error: Schema.Union([SessionNotFound, SidebarGroupNotFound]),
   }),
   Rpc.make("Sessions.notes", {
     payload: { sessionId: SessionId },

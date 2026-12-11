@@ -38,6 +38,11 @@ import {
   USAGE_TOP,
   NO_TIME_SPENT,
   type SessionNotes,
+  type SidebarGroup,
+  MAX_SIDEBAR_GROUP_DEPTH,
+  SidebarGroupNotFound,
+  SidebarGroupTooDeep,
+  sidebarGroupDepth,
   type TimeSpent,
   type OpenedThread,
   type PendingConfirmation,
@@ -277,6 +282,20 @@ export class SessionService extends Context.Service<
       archived: boolean,
     ) => Effect.Effect<Session, SessionNotFound>
     readonly notes: (sessionId: string) => Effect.Effect<SessionNotes, SessionNotFound>
+    readonly sidebarGroups: Effect.Effect<ReadonlyArray<SidebarGroup>>
+    readonly addSidebarGroup: (
+      name: string,
+      parentId: string | null,
+    ) => Effect.Effect<SidebarGroup, SidebarGroupNotFound | SidebarGroupTooDeep>
+    readonly renameSidebarGroup: (
+      groupId: string,
+      name: string,
+    ) => Effect.Effect<SidebarGroup, SidebarGroupNotFound>
+    readonly removeSidebarGroup: (groupId: string) => Effect.Effect<void, SidebarGroupNotFound>
+    readonly setSidebarGroup: (
+      sessionId: string,
+      groupId: string | null,
+    ) => Effect.Effect<Session, SessionNotFound | SidebarGroupNotFound>
     readonly setNotes: (
       sessionId: string,
       text: string,
@@ -1455,6 +1474,63 @@ export class SessionService extends Context.Service<
         return yield* publishSession(sessionId)
       })
 
+      const sidebarGroup = (groupId: string) =>
+        Effect.flatMap(repo.sidebarGroups, (groups) => {
+          const group = groups.find((candidate) => candidate.id === groupId)
+          return group === undefined
+            ? Effect.fail(new SidebarGroupNotFound({ groupId }))
+            : Effect.succeed({ group, groups })
+        })
+
+      const addSidebarGroup = Effect.fn("SessionService.addSidebarGroup")(function* (
+        name: string,
+        parentId: string | null,
+      ) {
+        if (parentId !== null) {
+          const { groups } = yield* sidebarGroup(parentId)
+          if (sidebarGroupDepth(groups, parentId) >= MAX_SIDEBAR_GROUP_DEPTH) {
+            return yield* new SidebarGroupTooDeep({ maxDepth: MAX_SIDEBAR_GROUP_DEPTH })
+          }
+        }
+        const group = yield* repo.addSidebarGroup({
+          id: randomUUID(),
+          name: name.trim(),
+          parentId,
+          createdAt: yield* now,
+        })
+        yield* events.publishListChanged
+        return group
+      })
+
+      const renameSidebarGroup = Effect.fn("SessionService.renameSidebarGroup")(function* (
+        groupId: string,
+        name: string,
+      ) {
+        const { group } = yield* sidebarGroup(groupId)
+        yield* repo.renameSidebarGroup(groupId, name.trim())
+        yield* events.publishListChanged
+        return { ...group, name: name.trim() }
+      })
+
+      const removeSidebarGroup = Effect.fn("SessionService.removeSidebarGroup")(function* (
+        groupId: string,
+      ) {
+        const { group } = yield* sidebarGroup(groupId)
+        yield* repo.removeSidebarGroup(group)
+        yield* events.publishListChanged
+      })
+
+      const setSidebarGroup = Effect.fn("SessionService.setSidebarGroup")(function* (
+        sessionId: string,
+        groupId: string | null,
+      ) {
+        const session = yield* get(sessionId)
+        if (groupId !== null) yield* sidebarGroup(groupId)
+        if ((session.sidebarGroupId ?? null) === groupId) return session
+        yield* repo.update(sessionId, { sidebarGroupId: groupId, updatedAt: session.updatedAt })
+        return yield* publishSession(sessionId)
+      })
+
       const notes = (sessionId: string) =>
         Effect.andThen(get(sessionId), () => repo.getNotes(sessionId))
 
@@ -1557,6 +1633,16 @@ export class SessionService extends Context.Service<
           relation: options.lineage?.relation ?? null,
           forkedAtMessageId: options.lineage?.forkedAtMessageId ?? null,
           groupId: options.groupId ?? null,
+          sidebarGroupId:
+            options.lineage === undefined
+              ? null
+              : yield* repo
+                  .get(options.lineage.parentId)
+                  .pipe(
+                    Effect.map((parent) =>
+                      Option.isSome(parent) ? (parent.value.sidebarGroupId ?? null) : null,
+                    ),
+                  ),
           createdAt: timestamp,
           updatedAt: timestamp,
         }
@@ -3118,6 +3204,11 @@ export class SessionService extends Context.Service<
           }),
         setPinned,
         setArchived,
+        sidebarGroups: repo.sidebarGroups,
+        addSidebarGroup,
+        renameSidebarGroup,
+        removeSidebarGroup,
+        setSidebarGroup,
         notes,
         setNotes,
         timeSpent,
