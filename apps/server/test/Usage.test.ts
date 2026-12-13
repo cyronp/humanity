@@ -28,6 +28,7 @@ describe("usage report", () => {
           hourly: true,
         })
         assert.strictEqual(report.totals.turns, 2)
+        assert.strictEqual(report.threads, 1)
         assert.strictEqual(report.totals.costUsd, 0)
         assert.deepStrictEqual(
           report.byProvider.map((row) => [row.provider, row.amount.turns]),
@@ -74,6 +75,7 @@ describe("usage report", () => {
           provider: "codex",
         })
         assert.strictEqual(codex.totals.turns, 0)
+        assert.strictEqual(codex.threads, 0)
         assert.deepStrictEqual(codex.byDay, [])
         assert.deepStrictEqual(codex.byHour, [])
         assert.deepStrictEqual(codex.byModel, [])

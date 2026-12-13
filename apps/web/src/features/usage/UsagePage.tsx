@@ -217,14 +217,17 @@ export default function UsagePage() {
 function Summary({ report }: { readonly report: UsageReport }) {
   const cost = formatCost(report.totals)
   const others = report.byDay.some((entry) => entry.provider !== "claude-code")
-  const turns = report.totals.turns
+  const threads = report.threads
   return (
     <div className="flex flex-col gap-0.5">
-      <span className="text-3xl font-semibold tracking-tight tabular-nums">
-        {formatCount(totalTokens(report.totals))}
+      <span className="flex items-baseline gap-1.5">
+        <span className="text-3xl font-semibold tracking-tight tabular-nums">
+          {formatCount(totalTokens(report.totals))}
+        </span>
+        <span className="text-base font-medium text-muted-foreground">tokens</span>
       </span>
       <span className="text-sm text-muted-foreground">
-        tokens · {turns.toLocaleString()} {turns === 1 ? "turn" : "turns"}
+        {threads.toLocaleString()} {threads === 1 ? "thread" : "threads"}
         {cost !== undefined && (
           <>
             {" · "}
@@ -637,9 +640,6 @@ function Limits({
   const [picked, setPicked] = useState<string>()
   if (tabs.length === 0) return null
   const current = picked ?? firstLimitTab(tabs, preferred) ?? tabs[0]?.provider
-  const without = report.byProvider
-    .filter((row) => row.amount.turns > 0 && !tabs.some((tab) => tab.provider === row.provider))
-    .map((row) => PROVIDER_NAMES[row.provider])
   const readAt = Math.max(...tabs.flatMap((tab) => tab.accounts.map((account) => account.readAt)))
   const nameOf = (row: LimitAccount): string => {
     const listed = accounts[row.provider]
@@ -684,10 +684,6 @@ function Limits({
           </TabsContent>
         ))}
       </Tabs>
-      <p className="text-xs text-muted-foreground">
-        The mark is where even use would be by now.
-        {without.length > 0 && ` No limits read for ${without.join(" or ")}.`}
-      </p>
     </section>
   )
 }

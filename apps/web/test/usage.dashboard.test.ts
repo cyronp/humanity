@@ -31,6 +31,7 @@ const report = (overrides: Partial<UsageReport>): UsageReport => ({
   from: "",
   to: "",
   totals: amount(0),
+  threads: 0,
   byDay: [],
   byHour: [],
   byProvider: [],

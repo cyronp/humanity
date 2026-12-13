@@ -206,10 +206,10 @@ export class UsageRepo extends Context.Service<
       })
       const totals = SqlSchema.findAll({
         Request: Range,
-        Result: Schema.Struct(AmountFields),
+        Result: Schema.Struct({ ...AmountFields, threads: Schema.Number }),
         execute: (range) =>
           sql.unsafe(
-            `SELECT ${AMOUNT_COLUMNS} FROM turn_usage WHERE ended_at >= ? AND ended_at < ?${scoped(range).where}`,
+            `SELECT ${AMOUNT_COLUMNS}, COUNT(DISTINCT session_id) AS threads FROM turn_usage WHERE ended_at >= ? AND ended_at < ?${scoped(range).where}`,
             [range.from, range.to, ...scoped(range).params],
           ),
       })
@@ -276,6 +276,7 @@ export class UsageRepo extends Context.Service<
                     costUsd: null,
                   }
                 : toAmount(total),
+            threads: total?.threads ?? 0,
             byDay: (yield* byDay(range)).map((row) => ({
               day: row.day,
               provider: row.provider,

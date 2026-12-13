@@ -21,6 +21,7 @@ export const UsageReport = Schema.Struct({
   from: Schema.String,
   to: Schema.String,
   totals: UsageAmount,
+  threads: Schema.Number,
   byDay: Schema.Array(
     Schema.Struct({ day: Schema.String, provider: AgentProvider, amount: UsageAmount }),
   ),
