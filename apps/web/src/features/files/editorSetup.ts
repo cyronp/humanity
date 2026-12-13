@@ -33,6 +33,7 @@ import {
 } from "@codemirror/view"
 import { tags } from "@lezer/highlight"
 import type { EditorPreferences } from "@humanity/contracts"
+import { gitExtension } from "./gitGutter.ts"
 import type { DetectedIndent } from "./indent.ts"
 import { lineBreakOf } from "./tabs.ts"
 import { nameOf } from "./tree.ts"
@@ -143,6 +144,7 @@ export interface EditorHooks {
 export const languageSlot = new Compartment()
 export const readOnlySlot = new Compartment()
 export const settingsSlot = new Compartment()
+export const gitSlot = new Compartment()
 
 const setup: Extension = [
   highlightActiveLineGutter(),
@@ -201,7 +203,7 @@ export const settingsExtension = (
 export const createEditorState = (
   content: string,
   hooks: EditorHooks,
-  options: { readonly readOnly: boolean; readonly settings: Extension },
+  options: { readonly readOnly: boolean; readonly settings: Extension; readonly blame: boolean },
 ): EditorState =>
   EditorState.create({
     doc: content,
@@ -224,6 +226,7 @@ export const createEditorState = (
       languageSlot.of([]),
       readOnlySlot.of(readOnlyExtension(options.readOnly)),
       settingsSlot.of(options.settings),
+      gitSlot.of(gitExtension(options.blame)),
       EditorView.updateListener.of((update) => {
         if (update.docChanged) hooks.onChange(update.state)
       }),

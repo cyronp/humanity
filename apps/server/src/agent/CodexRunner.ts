@@ -42,6 +42,7 @@ import { CODEX_READY, codexEvent, type CodexTurnUsage, patchInput } from "./norm
 
 export type CodexConnect = (options: {
   readonly codexHome?: string | undefined
+  readonly environment?: Readonly<Record<string, string>> | undefined
   readonly cwd: string
   readonly onRequest: (request: ServerMessage) => Effect.Effect<ServerReply, CodexFailed>
 }) => Effect.Effect<AppServer, CodexFailed, Scope.Scope>
@@ -373,6 +374,7 @@ export const startCodexRun =
         const connected = yield* connect({
           cwd: options.cwd,
           codexHome: options.configDir,
+          environment: options.environment,
           onRequest,
         })
         server = connected

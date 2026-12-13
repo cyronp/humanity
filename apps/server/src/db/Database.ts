@@ -36,6 +36,12 @@ import sessionGroups from "./migrations/0031_session_groups.ts"
 import handoffSource from "./migrations/0032_handoff_source.ts"
 import turnChanges from "./migrations/0033_turn_changes.ts"
 import queuedMessages from "./migrations/0034_queued_messages.ts"
+import decisions from "./migrations/0035_decisions.ts"
+import terminalCommands from "./migrations/0036_terminal_commands.ts"
+import organizing from "./migrations/0037_organizing.ts"
+import sidebarGroups from "./migrations/0038_sidebar_groups.ts"
+import threadMenu from "./migrations/0039_thread_menu.ts"
+import cliHandoff from "./migrations/0040_cli_handoff.ts"
 
 const migrations = {
   "0001_initial": initial,
@@ -72,6 +78,12 @@ const migrations = {
   "0032_handoff_source": handoffSource,
   "0033_turn_changes": turnChanges,
   "0034_queued_messages": queuedMessages,
+  "0035_decisions": decisions,
+  "0036_terminal_commands": terminalCommands,
+  "0037_organizing": organizing,
+  "0038_sidebar_groups": sidebarGroups,
+  "0039_thread_menu": threadMenu,
+  "0040_cli_handoff": cliHandoff,
 }
 
 const Migrations = SqliteMigrator.layer({ loader: SqliteMigrator.fromRecord(migrations) })

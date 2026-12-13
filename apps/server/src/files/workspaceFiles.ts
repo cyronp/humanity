@@ -1,6 +1,8 @@
 import {
   FILE_OPEN_LIMIT_BYTES,
   FileAccessFailed,
+  IMAGE_OPEN_LIMIT_BYTES,
+  imageMimeTypeOf,
   FileChangedOnDisk,
   FileNotFound,
   FileRefused,
@@ -113,6 +115,18 @@ export const resolveNew = (root: string, path: string) =>
 export const readWorkspaceFile = (root: string, path: string) =>
   Effect.gen(function* () {
     const file = yield* resolveExisting(root, path)
+    const mimeType = imageMimeTypeOf(path)
+    if (mimeType !== undefined && file.size <= IMAGE_OPEN_LIMIT_BYTES) {
+      const bytes = yield* attempt(path, () => readFile(file.real))
+      return {
+        _tag: "Image",
+        path,
+        mimeType,
+        base64: Buffer.from(bytes).toString("base64"),
+        size: bytes.length,
+        version: versionOf(bytes),
+      } satisfies OpenedFile
+    }
     if (file.size > FILE_OPEN_LIMIT_BYTES) {
       return { _tag: "TooLarge", path, size: file.size } satisfies OpenedFile
     }

@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import { ProjectId } from "./Project.ts"
 import { AgentProvider } from "./Provider.ts"
 import { SessionId } from "./Session.ts"
+import { ThreadTimeSpent, TimeSpent } from "./TimeSpent.ts"
 
 export const UsageAmount = Schema.Struct({
   turns: Schema.Number,
@@ -20,6 +21,7 @@ export const UsageReport = Schema.Struct({
   from: Schema.String,
   to: Schema.String,
   totals: UsageAmount,
+  threads: Schema.Number,
   byDay: Schema.Array(
     Schema.Struct({ day: Schema.String, provider: AgentProvider, amount: UsageAmount }),
   ),
@@ -38,6 +40,8 @@ export const UsageReport = Schema.Struct({
   bySession: Schema.Array(
     Schema.Struct({ sessionId: SessionId, projectId: ProjectId, amount: UsageAmount }),
   ),
+  time: Schema.optional(TimeSpent),
+  timeBySession: Schema.optional(Schema.Array(ThreadTimeSpent)),
   limits: Schema.Array(
     Schema.Struct({
       provider: AgentProvider,

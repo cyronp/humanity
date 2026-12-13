@@ -324,6 +324,53 @@ describe("TerminalService", () => {
   )
 })
 
+describe("command history", () => {
+  it.live("keeps the commands of a project's terminals, masked, and finds them", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      const host = makeFakePtyHost()
+      yield* Effect.gen(function* () {
+        const terminals = yield* TerminalService
+        const session = yield* startThread(repo)
+        yield* terminals.open(thread(session.id), { opener: "human" })
+        const pty = lastPty(host.spawned)
+        const run = (line: string, exitCode: number) => {
+          pty.print(`\x1b]633;E;${line}\x07\x1b]133;C\x07output\r\n`)
+          pty.print(`\x1b]133;D;${exitCode}\x07\x1b]133;A\x07$ `)
+        }
+        run("npm test", 1)
+        run("npm run dev", 0)
+        run("npm test", 0)
+        run(" secret-command --hidden", 0)
+        run("export API_TOKEN=abc123def456ghi789", 0)
+        const all = yield* eventually(
+          "the commands",
+          terminals
+            .history({ owner: { _tag: "Project", projectId: session.projectId }, query: "" })
+            .pipe(Effect.map((entries) => (entries.length === 3 ? entries : undefined))),
+        )
+        assert.deepStrictEqual(
+          all.map((entry) => [entry.command, entry.runs]),
+          [
+            ["export API_TOKEN=••••••••", 1],
+            ["npm test", 2],
+            ["npm run dev", 1],
+          ],
+        )
+        const npmTest = all.find((entry) => entry.command === "npm test")
+        assert.strictEqual(npmTest?.lastExitCode, 0)
+        assert.strictEqual(npmTest?.sessionId, session.id)
+        const found = yield* terminals.history({ owner: thread(session.id), query: "DEV" })
+        assert.deepStrictEqual(
+          found.map((entry) => entry.command),
+          ["npm run dev"],
+        )
+        assert.deepStrictEqual(yield* terminals.history({ owner: { _tag: "Home" }, query: "" }), [])
+      }).pipe(Effect.provide(layerFor(home, host)))
+    }),
+  )
+})
+
 describe("TerminalService outside a thread", () => {
   it.live("opens a project's terminals in its checkout, apart from its threads'", () =>
     Effect.gen(function* () {

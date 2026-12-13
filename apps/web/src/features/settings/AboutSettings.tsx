@@ -10,6 +10,7 @@ import { diagnosticsText } from "@/features/system/diagnostics"
 import { openFolderAtom, systemInfoAtom } from "@/features/system/atoms"
 import { APP_VERSION, DOCS_URL, NEW_ISSUE_URL } from "@/lib/version"
 import { useCopy } from "@/lib/clipboard"
+import { Backups, SettingsTransfer } from "./DataSettings.tsx"
 import { closeSettings } from "./settings.ts"
 import {
   SettingsFrame,
@@ -79,6 +80,8 @@ export function AboutSettings() {
             )}
           </SettingsRows>
         </SettingsGroup>
+        <SettingsTransfer />
+        <Backups />
         <SettingsGroup title="Help">
           <SettingsRows>
             <SettingsRow label="Introduction" detail="The tour shown on the first start.">

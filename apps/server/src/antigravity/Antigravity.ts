@@ -340,7 +340,7 @@ export class Antigravity extends Context.Service<
             executable: found.command,
             args: [...found.args, ...ANTIGRAVITY_ARGS],
             cwd: options.cwd,
-            env: envFor(options.configDir),
+            env: { ...options.environment, ...envFor(options.configDir) },
             onRequest: options.onRequest,
             onNotification: options.onNotification,
           })

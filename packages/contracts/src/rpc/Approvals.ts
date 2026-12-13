@@ -8,6 +8,7 @@ import {
   PendingConfirmation,
   ProposedChange,
 } from "../domain/Approval.ts"
+import { DecisionQuery, DecisionRecord } from "../domain/Decision.ts"
 import { QuestionAnswers } from "../domain/Question.ts"
 import { SessionId } from "../domain/Session.ts"
 import { ApprovalAlreadyDecided, ApprovalNotFound, SessionNotFound } from "../Errors.ts"
@@ -38,5 +39,9 @@ export const ApprovalsRpcs = RpcGroup.make(
     },
     success: PendingConfirmation,
     error: Schema.Union([ApprovalNotFound, ApprovalAlreadyDecided]),
+  }),
+  Rpc.make("Approvals.history", {
+    payload: DecisionQuery,
+    success: Schema.Array(DecisionRecord),
   }),
 )

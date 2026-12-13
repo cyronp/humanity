@@ -29,6 +29,9 @@ export const ProjectsHandlers = ProjectsRpcs.toLayer(
         Effect.tap(projects.rename(projectId, name), () => events.publishListChanged),
       "Projects.setSettings": ({ projectId, settings }) =>
         projects.setSettings(projectId, settings),
+      "Projects.environment": ({ projectId }) => projects.environment(projectId),
+      "Projects.setEnvironment": ({ projectId, environment }) =>
+        projects.setEnvironment(projectId, environment),
     })
   }),
 )

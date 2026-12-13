@@ -20,6 +20,9 @@ import {
   type GroupComparison,
   ForkUnavailable,
   DEFAULT_AUTONOMY,
+  DEFAULT_SENSITIVE_PATHS,
+  type DecisionMaker,
+  sensitivePathNamed,
   mentionedPaths,
   DEFAULT_ACCOUNT,
   DEFAULT_PROVIDER,
@@ -32,6 +35,15 @@ import {
   type MessageContent,
   type MessageHit,
   type UsageReport,
+  USAGE_TOP,
+  NO_TIME_SPENT,
+  type SessionNotes,
+  type SidebarGroup,
+  MAX_SIDEBAR_GROUP_DEPTH,
+  SidebarGroupNotFound,
+  SidebarGroupTooDeep,
+  sidebarGroupDepth,
+  type TimeSpent,
   type OpenedThread,
   type PendingConfirmation,
   PlanUsageUnavailable,
@@ -41,6 +53,7 @@ import {
   type ProviderAccount,
   type ProposedChange,
   PROVIDER_NAMES,
+  type TerminalInfo,
   ProviderSwitchUnavailable,
   QUESTION_TOOL,
   REWIND_PREVIEW_LIMIT,
@@ -60,6 +73,8 @@ import {
   type TranscriptPage,
   SessionId,
   SessionNotFound,
+  ThreadFolderMissing,
+  type CliOpenUnavailable,
   HandoffUnavailable,
   ChecksUnavailable,
   type ChecksResult,
@@ -67,6 +82,7 @@ import {
   type SessionStatus,
   type SessionUsage,
   NothingToCommit,
+  SecretsFound,
   NO_USAGE,
   newThreadAutonomy,
   stricterAutonomy,
@@ -108,6 +124,7 @@ import {
 } from "../agent/threadResult.ts"
 import {
   buildHandoff,
+  describeCall,
   handoffPreviewOf,
   type HandoffSource,
   historyEntries,
@@ -126,6 +143,7 @@ import {
 } from "../agent/writing.ts"
 import { QueueRepo, type QueuedRecord, queuedView } from "../db/QueueRepo.ts"
 import { UsageRepo } from "../db/UsageRepo.ts"
+import { DecisionRepo } from "../db/DecisionRepo.ts"
 import { HumanityMcp, OpenThreadFailed, type OpenThreadRequest } from "../mcp/HumanityMcp.ts"
 import { makeTerminalTools, type ToolText } from "../terminal/agentTools.ts"
 import { TerminalService } from "../terminal/TerminalService.ts"
@@ -135,7 +153,9 @@ import { SessionRepo } from "../db/SessionRepo.ts"
 import { type PreparedAttachment, prepareAttachments, toAgentAttachment } from "./attachments.ts"
 import { isInsideDir } from "../paths.ts"
 import { ServerConfig } from "../ServerConfig.ts"
-import { ApprovalService } from "./ApprovalService.ts"
+import { projectEnvironmentVariables } from "./projectEnvironment.ts"
+import { ApprovalService, INTERRUPTED_MESSAGE } from "./ApprovalService.ts"
+import { scanUncommitted } from "./secretScan.ts"
 import { type GitError, GitService } from "./GitService.ts"
 import type { LoggedCommit } from "./gitParsers.ts"
 import { type HumanFileChange, humanChangesNote, humanEditsNote } from "../files/humanEdits.ts"
@@ -155,7 +175,15 @@ import {
   unsentSwitch,
   isBusy,
 } from "./sessionHelpers.ts"
+import { CliTranscripts } from "./CliTranscripts.ts"
+import { makeCliHandover } from "./sessionCli.ts"
 import { runChecksIn } from "./sessionScripts.ts"
+
+interface DecisionTrace {
+  asked: boolean
+}
+
+const MAX_DECISION_SUMMARY = 1_000
 
 interface ActiveRun {
   readonly run: AgentRun
@@ -250,6 +278,39 @@ export class SessionService extends Context.Service<
       sessionId: string,
       effort: ReasoningEffort | null,
     ) => Effect.Effect<Session, SessionNotFound | SessionEnded>
+    readonly setPinned: (
+      sessionId: string,
+      pinned: boolean,
+    ) => Effect.Effect<Session, SessionNotFound>
+    readonly setArchived: (
+      sessionId: string,
+      archived: boolean,
+    ) => Effect.Effect<Session, SessionNotFound | ThreadFolderMissing>
+    readonly rename: (sessionId: string, title: string) => Effect.Effect<Session, SessionNotFound>
+    readonly setUnread: (
+      sessionId: string,
+      unread: boolean,
+    ) => Effect.Effect<Session, SessionNotFound>
+    readonly notes: (sessionId: string) => Effect.Effect<SessionNotes, SessionNotFound>
+    readonly sidebarGroups: Effect.Effect<ReadonlyArray<SidebarGroup>>
+    readonly addSidebarGroup: (
+      name: string,
+      parentId: string | null,
+    ) => Effect.Effect<SidebarGroup, SidebarGroupNotFound | SidebarGroupTooDeep>
+    readonly renameSidebarGroup: (
+      groupId: string,
+      name: string,
+    ) => Effect.Effect<SidebarGroup, SidebarGroupNotFound>
+    readonly removeSidebarGroup: (groupId: string) => Effect.Effect<void, SidebarGroupNotFound>
+    readonly setSidebarGroup: (
+      sessionId: string,
+      groupId: string | null,
+    ) => Effect.Effect<Session, SessionNotFound | SidebarGroupNotFound>
+    readonly setNotes: (
+      sessionId: string,
+      text: string,
+    ) => Effect.Effect<SessionNotes, SessionNotFound>
+    readonly timeSpent: (sessionId: string) => Effect.Effect<TimeSpent, SessionNotFound>
     readonly switchProvider: (
       sessionId: string,
       provider: AgentProvider,
@@ -302,6 +363,17 @@ export class SessionService extends Context.Service<
       sessionId: string,
       options: { readonly removeWorktree: boolean },
     ) => Effect.Effect<Session, SessionNotFound | GitError>
+    readonly handToCli: (
+      sessionId: string,
+    ) => Effect.Effect<TerminalInfo, SessionNotFound | SessionEnded | CliOpenUnavailable>
+    readonly syncFromCli: (
+      sessionId: string,
+    ) => Effect.Effect<number, SessionNotFound | CliOpenUnavailable>
+    readonly takeBackFromCli: (sessionId: string) => Effect.Effect<Session, SessionNotFound>
+    readonly remove: (
+      sessionId: string,
+      options: { readonly removeWorktree: boolean },
+    ) => Effect.Effect<void, SessionNotFound | GitError>
     readonly searchFiles: (
       sessionId: string,
       query: string,
@@ -319,9 +391,15 @@ export class SessionService extends Context.Service<
       sessionId: string,
       message: string,
       paths?: ReadonlyArray<string>,
+      allowSecrets?: boolean,
     ) => Effect.Effect<
       string,
-      SessionNotFound | SessionBusy | NothingToCommit | BranchNotCheckedOut | GitError
+      | SessionNotFound
+      | SessionBusy
+      | NothingToCommit
+      | BranchNotCheckedOut
+      | SecretsFound
+      | GitError
     >
     readonly writeCommitMessage: (
       sessionId: string,
@@ -392,6 +470,7 @@ export class SessionService extends Context.Service<
       readonly to: string
       readonly utcOffsetMinutes: number
       readonly hourly?: boolean | undefined
+      readonly provider?: AgentProvider | undefined
     }) => Effect.Effect<UsageReport>
     readonly search: (options: {
       readonly query: string
@@ -427,8 +506,10 @@ export class SessionService extends Context.Service<
       const checkpointRepo = yield* CheckpointRepo
       const queue = yield* QueueRepo
       const usageRepo = yield* UsageRepo
+      const decisionLog = yield* DecisionRepo
       const serviceScope = yield* Effect.scope
       const usage = yield* makeSessionUsage
+      const cliTranscripts = yield* CliTranscripts
 
       const active = new Map<string, ActiveRun>()
 
@@ -457,7 +538,11 @@ export class SessionService extends Context.Service<
 
       const setStatus = (sessionId: string, status: SessionStatus, error: string | null = null) =>
         Effect.gen(function* () {
-          yield* repo.update(sessionId, { status, updatedAt: yield* now })
+          const at = yield* now
+          if (status === "idle" || status === "waiting_for_human" || status === "error") {
+            yield* repo.markTurnUnread(sessionId, at)
+          }
+          yield* repo.update(sessionId, { status, updatedAt: at })
           yield* events.publish(sessionId, { _tag: "SessionStatusChanged", status, error })
           yield* events.publishListChanged
         })
@@ -522,7 +607,7 @@ export class SessionService extends Context.Service<
           ),
         )
 
-      const confirm = (session: Session, request: ToolPermissionRequest) =>
+      const confirm = (session: Session, request: ToolPermissionRequest, trace?: DecisionTrace) =>
         Effect.gen(function* () {
           const confirmation: PendingConfirmation = {
             id: ConfirmationId.make(randomUUID()),
@@ -533,13 +618,14 @@ export class SessionService extends Context.Service<
             status: "pending",
             createdAt: yield* now,
           }
+          if (trace !== undefined) trace.asked = true
           return yield* whileWaiting(session.id, approvals.requestConfirmation(confirmation))
         })
 
-      const review = (session: Session, request: ToolPermissionRequest) =>
+      const review = (session: Session, request: ToolPermissionRequest, trace?: DecisionTrace) =>
         Effect.gen(function* () {
           const target = reviewTarget(request.toolName, request.input, session.worktreePath)
-          if (target._tag === "Confirm") return yield* confirm(session, request)
+          if (target._tag === "Confirm") return yield* confirm(session, request, trace)
           if (target._tag === "Deny") {
             return { behavior: "deny", message: target.message } satisfies PermissionDecision
           }
@@ -582,6 +668,7 @@ export class SessionService extends Context.Service<
             status: "pending",
             createdAt: yield* now,
           }
+          if (trace !== undefined) trace.asked = true
           return yield* whileWaiting(session.id, approvals.requestChange(change))
         })
 
@@ -593,40 +680,111 @@ export class SessionService extends Context.Service<
           }),
         )
 
+      const sensitivePatterns = (session: Session) =>
+        projects.get(session.projectId).pipe(
+          Effect.map((project) => project.settings.sensitivePaths),
+          Effect.orElseSucceed(() => DEFAULT_SENSITIVE_PATHS),
+        )
+
+      const sensitiveIn = (session: Session, toolName: string, input: unknown) =>
+        toolName === QUESTION_TOOL
+          ? Effect.succeed(undefined)
+          : Effect.map(sensitivePatterns(session), (patterns) =>
+              sensitivePathNamed(patterns, toolName, input, session.worktreePath),
+            )
+
+      const recordDecision = (
+        session: Session,
+        request: ToolPermissionRequest,
+        entry: {
+          readonly decision: PermissionDecision
+          readonly decidedBy: DecisionMaker
+          readonly autonomy: Autonomy
+          readonly sensitivePath: string | undefined
+        },
+      ) =>
+        Effect.gen(function* () {
+          yield* decisionLog.record({
+            id: randomUUID(),
+            sessionId: session.id,
+            projectId: session.projectId,
+            toolUseId: request.toolUseId,
+            toolName: request.toolName,
+            summary: describeCall(request.toolName, request.input).slice(0, MAX_DECISION_SUMMARY),
+            decision: entry.decision.behavior,
+            decidedBy: entry.decidedBy,
+            autonomy: entry.autonomy,
+            sensitivePath: entry.sensitivePath ?? null,
+            message:
+              entry.decision.behavior === "deny"
+                ? entry.decision.message.slice(0, MAX_DECISION_SUMMARY)
+                : null,
+            createdAt: yield* now,
+          })
+        })
+
       const decide =
         (session: Session, state: { readonly denied: Set<string> }) =>
         (request: ToolPermissionRequest): Effect.Effect<PermissionDecision> =>
           Effect.gen(function* () {
+            const trace: DecisionTrace = { asked: false }
+            const autonomy = yield* currentAutonomy(session.id)
+            const sensitivePath = yield* sensitiveIn(session, request.toolName, request.input)
+            let decidedBy: DecisionMaker = "mode"
             const decision: PermissionDecision = yield* Effect.gen(function* () {
               const tool = toolMode(request.toolName)
-              const autonomy = yield* currentAutonomy(session.id)
               const placement =
                 tool === "review"
                   ? yield* placeEdit(request.toolName, request.input, session.worktreePath)
                   : undefined
               if (placement?.denial !== undefined) {
+                decidedBy = "humanity"
                 return { behavior: "deny", message: placement.denial } as const
               }
+              const always =
+                request.toolName !== QUESTION_TOOL &&
+                approvals.allowsInSession(session.id, request.toolName)
               const granted =
                 request.toolName === QUESTION_TOOL
                   ? tool
-                  : approvals.allowsInSession(session.id, request.toolName)
+                  : always
                     ? "auto"
                     : applyAutonomy(autonomy, tool)
-              const mode =
+              const guarded =
                 granted === "auto" && autonomy !== "auto" && placement?.protectedPath !== undefined
                   ? "review"
                   : granted
+              const mode =
+                guarded === "auto" && sensitivePath !== undefined
+                  ? tool === "review"
+                    ? "review"
+                    : "confirm"
+                  : guarded
               switch (mode) {
                 case "auto":
+                  decidedBy = always ? "always" : "mode"
                   return { behavior: "allow" } as const
                 case "review":
-                  return yield* review(session, request)
+                  return yield* review(session, request, trace)
                 case "confirm":
-                  return yield* confirm(session, request)
+                  return yield* confirm(session, request, trace)
               }
             })
             if (decision.behavior === "deny") state.denied.add(request.toolUseId)
+            if (request.toolName !== QUESTION_TOOL) {
+              yield* recordDecision(session, request, {
+                decision,
+                decidedBy: trace.asked
+                  ? decision.behavior === "deny" && decision.message === INTERRUPTED_MESSAGE
+                    ? "expired"
+                    : "human"
+                  : decision.behavior === "deny"
+                    ? "humanity"
+                    : decidedBy,
+                autonomy,
+                sensitivePath,
+              })
+            }
             return decision
           })
 
@@ -962,6 +1120,7 @@ export class SessionService extends Context.Service<
                 provider: session.provider,
                 cwd: session.worktreePath,
                 configDir,
+                environment: yield* projectEnvironmentVariables(fs, config, session.projectId),
                 resume: session.sdkSessionId ?? undefined,
                 ...(pendingFork === null ? {} : { forkAt: pendingFork }),
                 model: session.model ?? undefined,
@@ -974,6 +1133,8 @@ export class SessionService extends Context.Service<
                   Effect.orElseSucceed(() => false),
                 ),
                 canUseTool: decide(session, state),
+                asksFirst: (toolName, input) =>
+                  Effect.map(sensitiveIn(session, toolName, input), (path) => path !== undefined),
               })
               .pipe(Scope.provide(scope))
             const ready: ActiveRun = Object.assign(state, { run })
@@ -1277,6 +1438,7 @@ export class SessionService extends Context.Service<
         if (!acceptsMessages(session)) return yield* new SessionEnded({ sessionId })
         const files = yield* prepareAttachments(uploads)
         yield* checkReadable(session.provider, files)
+        if (session.cliSince != null) yield* cliHandover.takeBack(sessionId)
         if (isBusy(session)) {
           yield* queue.add({
             id: randomUUID(),
@@ -1287,6 +1449,9 @@ export class SessionService extends Context.Service<
             createdAt: yield* now,
           })
           return yield* publishQueue(sessionId)
+        }
+        if (session.archivedAt != null) {
+          yield* repo.update(sessionId, { archivedAt: null, updatedAt: session.updatedAt })
         }
         if (session.origin === "claude-code") {
           yield* repo.update(sessionId, { detachImport: true, updatedAt: session.updatedAt })
@@ -1300,6 +1465,163 @@ export class SessionService extends Context.Service<
         }
         yield* deliver(session, text, files, mentions)
       })
+
+      const publishSession = (sessionId: string) =>
+        Effect.gen(function* () {
+          const updated = yield* get(sessionId)
+          yield* events.publish(sessionId, { _tag: "SessionUpdated", session: updated })
+          yield* events.publishListChanged
+          return updated
+        })
+
+      const cliHandover = yield* makeCliHandover({
+        repo,
+        events,
+        cli: cliTranscripts,
+        terminals,
+        scope: serviceScope,
+        now,
+        get,
+        stopRun,
+        accountDir,
+        publishSession,
+      })
+
+      const setPinned = Effect.fn("SessionService.setPinned")(function* (
+        sessionId: string,
+        pinned: boolean,
+      ) {
+        const session = yield* get(sessionId)
+        if ((session.pinnedAt != null) === pinned) return session
+        yield* repo.update(sessionId, {
+          pinnedAt: pinned ? yield* now : null,
+          ...(pinned ? { archivedAt: null } : {}),
+          updatedAt: session.updatedAt,
+        })
+        return yield* publishSession(sessionId)
+      })
+
+      const setArchived = Effect.fn("SessionService.setArchived")(function* (
+        sessionId: string,
+        archived: boolean,
+      ) {
+        const session = yield* get(sessionId)
+        if (!archived && session.status === "ended") {
+          const folder = yield* fs
+            .exists(session.worktreePath)
+            .pipe(Effect.orElseSucceed(() => false))
+          if (!folder) return yield* new ThreadFolderMissing({ path: session.worktreePath })
+          yield* repo.update(sessionId, { archivedAt: null, updatedAt: session.updatedAt })
+          yield* setStatus(sessionId, "idle")
+          return yield* publishSession(sessionId)
+        }
+        if ((session.archivedAt != null) === archived) return session
+        yield* repo.update(sessionId, {
+          archivedAt: archived ? yield* now : null,
+          ...(archived ? { pinnedAt: null } : {}),
+          updatedAt: session.updatedAt,
+        })
+        return yield* publishSession(sessionId)
+      })
+
+      const rename = Effect.fn("SessionService.rename")(function* (
+        sessionId: string,
+        title: string,
+      ) {
+        const session = yield* get(sessionId)
+        const trimmed = title.trim()
+        if (trimmed === "" || trimmed === session.title) return session
+        yield* repo.update(sessionId, {
+          title: { text: trimmed, renamedAt: yield* now },
+          updatedAt: session.updatedAt,
+        })
+        return yield* publishSession(sessionId)
+      })
+
+      const setUnread = Effect.fn("SessionService.setUnread")(function* (
+        sessionId: string,
+        unread: boolean,
+      ) {
+        const session = yield* get(sessionId)
+        if ((session.unreadAt != null) === unread) return session
+        yield* repo.update(sessionId, {
+          unreadAt: unread ? yield* now : null,
+          updatedAt: session.updatedAt,
+        })
+        return yield* publishSession(sessionId)
+      })
+
+      const sidebarGroup = (groupId: string) =>
+        Effect.flatMap(repo.sidebarGroups, (groups) => {
+          const group = groups.find((candidate) => candidate.id === groupId)
+          return group === undefined
+            ? Effect.fail(new SidebarGroupNotFound({ groupId }))
+            : Effect.succeed({ group, groups })
+        })
+
+      const addSidebarGroup = Effect.fn("SessionService.addSidebarGroup")(function* (
+        name: string,
+        parentId: string | null,
+      ) {
+        if (parentId !== null) {
+          const { groups } = yield* sidebarGroup(parentId)
+          if (sidebarGroupDepth(groups, parentId) >= MAX_SIDEBAR_GROUP_DEPTH) {
+            return yield* new SidebarGroupTooDeep({ maxDepth: MAX_SIDEBAR_GROUP_DEPTH })
+          }
+        }
+        const group = yield* repo.addSidebarGroup({
+          id: randomUUID(),
+          name: name.trim(),
+          parentId,
+          createdAt: yield* now,
+        })
+        yield* events.publishListChanged
+        return group
+      })
+
+      const renameSidebarGroup = Effect.fn("SessionService.renameSidebarGroup")(function* (
+        groupId: string,
+        name: string,
+      ) {
+        const { group } = yield* sidebarGroup(groupId)
+        yield* repo.renameSidebarGroup(groupId, name.trim())
+        yield* events.publishListChanged
+        return { ...group, name: name.trim() }
+      })
+
+      const removeSidebarGroup = Effect.fn("SessionService.removeSidebarGroup")(function* (
+        groupId: string,
+      ) {
+        const { group } = yield* sidebarGroup(groupId)
+        yield* repo.removeSidebarGroup(group)
+        yield* events.publishListChanged
+      })
+
+      const setSidebarGroup = Effect.fn("SessionService.setSidebarGroup")(function* (
+        sessionId: string,
+        groupId: string | null,
+      ) {
+        const session = yield* get(sessionId)
+        if (groupId !== null) yield* sidebarGroup(groupId)
+        if ((session.sidebarGroupId ?? null) === groupId) return session
+        yield* repo.update(sessionId, { sidebarGroupId: groupId, updatedAt: session.updatedAt })
+        return yield* publishSession(sessionId)
+      })
+
+      const notes = (sessionId: string) =>
+        Effect.andThen(get(sessionId), () => repo.getNotes(sessionId))
+
+      const setNotes = (sessionId: string, text: string) =>
+        Effect.gen(function* () {
+          yield* get(sessionId)
+          return yield* repo.setNotes(sessionId, text, yield* now)
+        })
+
+      const timeSpent = (sessionId: string) =>
+        Effect.gen(function* () {
+          yield* get(sessionId)
+          return yield* repo.timeSpent(sessionId, yield* now)
+        })
 
       const attachment = Effect.fn("SessionService.attachment")(function* (
         sessionId: string,
@@ -1388,6 +1710,16 @@ export class SessionService extends Context.Service<
           relation: options.lineage?.relation ?? null,
           forkedAtMessageId: options.lineage?.forkedAtMessageId ?? null,
           groupId: options.groupId ?? null,
+          sidebarGroupId:
+            options.lineage === undefined
+              ? null
+              : yield* repo
+                  .get(options.lineage.parentId)
+                  .pipe(
+                    Effect.map((parent) =>
+                      Option.isSome(parent) ? (parent.value.sidebarGroupId ?? null) : null,
+                    ),
+                  ),
           createdAt: timestamp,
           updatedAt: timestamp,
         }
@@ -2049,6 +2381,7 @@ export class SessionService extends Context.Service<
       ) {
         const session = yield* get(sessionId)
         yield* stopRun(sessionId)
+        yield* cliHandover.forget(sessionId)
         yield* terminals.closeOwner({ _tag: "Session", sessionId: session.id })
         if (options.removeWorktree && isInsideDir(config.worktreesDir, session.worktreePath)) {
           const project = yield* projects.get(session.projectId).pipe(Effect.option)
@@ -2059,6 +2392,39 @@ export class SessionService extends Context.Service<
         yield* checkpoints.remove(sessionId)
         yield* setStatus(sessionId, "ended")
         return yield* get(sessionId)
+      })
+
+      const remove = Effect.fn("SessionService.remove")(function* (
+        sessionId: string,
+        options: { readonly removeWorktree: boolean },
+      ) {
+        const session = yield* get(sessionId)
+        yield* stopRun(sessionId)
+        yield* cliHandover.forget(sessionId)
+        yield* terminals.closeOwner({ _tag: "Session", sessionId: session.id })
+        const worktreeOnDisk =
+          options.removeWorktree &&
+          isInsideDir(config.worktreesDir, session.worktreePath) &&
+          (yield* fs.exists(session.worktreePath).pipe(Effect.orElseSucceed(() => false)))
+        if (worktreeOnDisk) {
+          const project = yield* projects.get(session.projectId).pipe(Effect.option)
+          if (Option.isSome(project)) {
+            yield* git.worktreeRemove(project.value.localPath, session.worktreePath)
+          }
+        }
+        yield* checkpoints.remove(sessionId)
+        if (session.status !== "ended") {
+          yield* repo.update(sessionId, { status: "ended", updatedAt: yield* now })
+        }
+        yield* repo.remove(sessionId)
+        const attachments = join(config.attachmentsDir, sessionId)
+        if (isInsideDir(config.attachmentsDir, attachments)) {
+          yield* fs.remove(attachments, { recursive: true }).pipe(Effect.ignore)
+        }
+        humanEdits.delete(sessionId)
+        humanChanges.delete(sessionId)
+        agentNotes.delete(sessionId)
+        yield* events.publishListChanged
       })
 
       const diff = (sessionId: string) =>
@@ -2096,6 +2462,7 @@ export class SessionService extends Context.Service<
         sessionId: string,
         message: string,
         paths?: ReadonlyArray<string>,
+        allowSecrets?: boolean,
       ) {
         const session = yield* get(sessionId)
         if (session.status === "running" || session.status === "waiting_for_human") {
@@ -2107,6 +2474,15 @@ export class SessionService extends Context.Service<
           return yield* new BranchNotCheckedOut({ branch: own, checkedOut: status.branch })
         }
         if (status.entries.length === 0) return yield* new NothingToCommit({ sessionId })
+        if (allowSecrets !== true) {
+          const findings = yield* scanUncommitted(
+            git,
+            session.worktreePath,
+            paths,
+            yield* sensitivePatterns(session),
+          )
+          if (findings.length > 0) return yield* new SecretsFound({ action: "commit", findings })
+        }
         const hash = yield* git.commit(session.worktreePath, message.trim(), paths)
         const subject = message.trim().split("\n")[0] ?? ""
         const branch = status.branch ?? session.branch
@@ -2160,6 +2536,7 @@ export class SessionService extends Context.Service<
               provider: agent.provider,
               cwd: session.worktreePath,
               configDir: agent.configDir,
+              environment: yield* projectEnvironmentVariables(fs, config, session.projectId),
               resume: undefined,
               model: agent.model ?? undefined,
               effort: agent.effort ?? undefined,
@@ -2169,11 +2546,15 @@ export class SessionService extends Context.Service<
               trustProjectSettings,
               ephemeral: true,
               canUseTool: (request) =>
-                Effect.succeed<PermissionDecision>(
-                  toolMode(request.toolName) === "auto"
-                    ? { behavior: "allow" }
-                    : { behavior: "deny", message: WRITER_DENIAL },
+                Effect.map(
+                  sensitiveIn(session, request.toolName, request.input),
+                  (sensitivePath): PermissionDecision =>
+                    toolMode(request.toolName) === "auto" && sensitivePath === undefined
+                      ? { behavior: "allow" }
+                      : { behavior: "deny", message: WRITER_DENIAL },
                 ),
+              asksFirst: (toolName, input) =>
+                Effect.map(sensitiveIn(session, toolName, input), (path) => path !== undefined),
             })
             yield* run.send({ text: prompt, attachments: [] })
             return yield* run.messages.pipe(
@@ -2844,6 +3225,7 @@ export class SessionService extends Context.Service<
 
       yield* repo.pruneSearch
       const orphaned = yield* repo.listByStatus(["running", "waiting_for_human"])
+      yield* repo.closeStaleSpans(orphaned.map((session) => session.id))
       yield* Effect.forEach(
         orphaned,
         (session) =>
@@ -2866,6 +3248,8 @@ export class SessionService extends Context.Service<
         { discard: true },
       )
 
+      yield* cliHandover.resumeWatchers(yield* repo.listAll)
+
       return SessionService.of({
         list,
         get,
@@ -2887,6 +3271,10 @@ export class SessionService extends Context.Service<
         refreshUsage: refreshUsageNow,
         otherAccountsUsage,
         end,
+        remove,
+        handToCli: cliHandover.handToCli,
+        syncFromCli: cliHandover.syncFromCli,
+        takeBackFromCli: cliHandover.takeBackFromCli,
         stopProject,
         diff,
         searchFiles,
@@ -2905,7 +3293,44 @@ export class SessionService extends Context.Service<
         createGroup,
         compareGroup,
         search: repo.search,
-        usageReport: usageRepo.report,
+        usageReport: (options) =>
+          Effect.gen(function* () {
+            const report = yield* usageRepo.report(options)
+            const threads = yield* repo.timeInRange({
+              from: options.from,
+              to: [options.to, yield* now].toSorted()[0] ?? options.to,
+            })
+            const time = threads.reduce(
+              (total, thread) => ({
+                workingMs: total.workingMs + thread.time.workingMs,
+                waitingMs: total.waitingMs + thread.time.waitingMs,
+                idleMs: total.idleMs + thread.time.idleMs,
+              }),
+              NO_TIME_SPENT,
+            )
+            return {
+              ...report,
+              time,
+              timeBySession: threads
+                .toSorted(
+                  (a, b) =>
+                    b.time.workingMs + b.time.waitingMs - (a.time.workingMs + a.time.waitingMs),
+                )
+                .slice(0, USAGE_TOP),
+            }
+          }),
+        setPinned,
+        setArchived,
+        rename,
+        setUnread,
+        sidebarGroups: repo.sidebarGroups,
+        addSidebarGroup,
+        renameSidebarGroup,
+        removeSidebarGroup,
+        setSidebarGroup,
+        notes,
+        setNotes,
+        timeSpent,
         subscribe,
         earlierMessages,
         watchAll,

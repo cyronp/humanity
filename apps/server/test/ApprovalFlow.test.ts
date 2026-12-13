@@ -9,9 +9,10 @@ import {
   TALK_ABOUT_IT_MESSAGE,
 } from "@humanity/contracts"
 import { Effect, Ref } from "effect"
-import { existsSync, mkdirSync, readFileSync, symlinkSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { FakeAgentLog, type FakeScript } from "../src/agent/AgentRunnerFake.ts"
+import { DecisionRepo } from "../src/db/DecisionRepo.ts"
 import { ApprovalService, changeDeniedMessage } from "../src/services/ApprovalService.ts"
 import { PreferencesService } from "../src/services/PreferencesService.ts"
 import { ProjectService } from "../src/services/ProjectService.ts"
@@ -845,6 +846,156 @@ describe("committing the work", () => {
         const busy = yield* Effect.flip(sessions.commit(session.id, "mid-turn"))
         assert.strictEqual(busy._tag, "SessionBusy")
       }).pipe(Effect.provide(services(home, script)))
+    }),
+  )
+})
+
+describe("sensitive files", () => {
+  const createIn = (repo: string, autonomy: Autonomy) =>
+    Effect.gen(function* () {
+      const sessions = yield* SessionService
+      const project = yield* addProject(repo)
+      const session = yield* sessions.create({ projectId: project.id, prompt: "go", autonomy })
+      return { project, session }
+    })
+
+  it.live("asks before reading a sensitive file, even in Auto mode", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup({ "notes.txt": "hello\n" })
+      const script: FakeScript = () => [
+        { tool: "Read", input: { file_path: "notes.txt" }, output: "hello" },
+        { tool: "Read", input: { file_path: ".env" }, output: "TOKEN=1" },
+      ]
+
+      yield* Effect.gen(function* () {
+        const { session } = yield* createIn(repo, "auto")
+        const confirmation = yield* pendingConfirmation(session.id)
+        assert.strictEqual(confirmation.toolName, "Read")
+        assert.deepStrictEqual(confirmation.input, { file_path: ".env" })
+        assert.lengthOf((yield* contents(session.id)).approvals, 1)
+      }).pipe(Effect.provide(services(home, script)))
+    }),
+  )
+
+  it.live("asks before a command that names a sensitive file, even in Auto mode", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      const script: FakeScript = () => [
+        { tool: "Bash", input: { command: "cat .env.local" }, output: "TOKEN=1" },
+      ]
+
+      yield* Effect.gen(function* () {
+        const { session } = yield* createIn(repo, "auto")
+        const confirmation = yield* pendingConfirmation(session.id)
+        assert.strictEqual(confirmation.toolName, "Bash")
+      }).pipe(Effect.provide(services(home, script)))
+    }),
+  )
+
+  it.live("follows the project's own list", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      const script: FakeScript = () => [
+        { tool: "Read", input: { file_path: ".env" }, output: "TOKEN=1" },
+        { text: "Read it." },
+      ]
+
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const projects = yield* ProjectService
+        const project = yield* addProject(repo)
+        yield* projects.setSettings(project.id, { ...project.settings, sensitivePaths: [] })
+        const session = yield* sessions.create({
+          projectId: project.id,
+          prompt: "go",
+          autonomy: "auto",
+        })
+        yield* waitForStatus(session.id, "idle")
+        assert.lengthOf((yield* contents(session.id)).approvals, 0)
+      }).pipe(Effect.provide(services(home, script)))
+    }),
+  )
+})
+
+describe("the decision log", () => {
+  it.live("records who decided each call", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      const script: FakeScript = (_prompt, turn) =>
+        turn === 1
+          ? [
+              { tool: "Bash", input: { command: "echo 1" }, output: "1" },
+              { tool: "Bash", input: { command: "echo 2" }, output: "2" },
+              { text: "Done." },
+            ]
+          : [{ text: "OK." }]
+
+      yield* Effect.gen(function* () {
+        const approvals = yield* ApprovalService
+        const sessions = yield* SessionService
+        const decisions = yield* DecisionRepo
+        const project = yield* addProject(repo)
+        const session = yield* sessions.create({
+          projectId: project.id,
+          prompt: "go",
+          autonomy: "ask",
+        })
+        const first = yield* pendingConfirmation(session.id)
+        yield* approvals.decideConfirmation(first.id, { decision: "allow", allowForSession: true })
+        yield* waitForStatus(session.id, "idle")
+
+        const recorded = yield* decisions.list({ sessionId: session.id })
+        assert.deepStrictEqual(
+          recorded.map((entry) => [entry.summary, entry.decision, entry.decidedBy]).reverse(),
+          [
+            ["Ran `echo 1`", "allow", "human"],
+            ["Ran `echo 2`", "allow", "always"],
+          ],
+        )
+        assert.strictEqual(recorded[0]?.projectName, project.name)
+        assert.strictEqual(recorded[0]?.autonomy, "ask")
+        assert.lengthOf(yield* decisions.list({ projectId: project.id, limit: 1 }), 1)
+      }).pipe(Effect.provide(services(home, script)))
+    }),
+  )
+})
+
+describe("secret scanning", () => {
+  const token = ["gh", "p_", "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"].join("")
+
+  it.live("refuses a commit that carries a secret until the human commits anyway", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup({ "app.ts": "const a = 1\n" })
+
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const project = yield* addProject(repo)
+        const session = yield* sessions.create({ projectId: project.id })
+        writeFileSync(join(session.worktreePath, "app.ts"), `const token = "${token}"\n`)
+        writeFileSync(join(session.worktreePath, ".env"), "DEBUG=1\n")
+
+        const refused = yield* Effect.flip(sessions.commit(session.id, "Add config"))
+        assert.strictEqual(refused._tag, "SecretsFound")
+        if (refused._tag !== "SecretsFound") return
+        assert.deepStrictEqual(
+          refused.findings.map((finding) => [finding.file, finding.kind]),
+          [
+            ["app.ts", "GitHub token"],
+            [".env", "Sensitive file"],
+          ],
+        )
+        assert.notInclude(JSON.stringify(refused.findings), token)
+        assert.strictEqual(git(session.worktreePath, "log", "-1", "--format=%s").trim(), "initial")
+
+        const onlyThis = yield* Effect.flip(sessions.commit(session.id, "Only app", [".env"]))
+        assert.strictEqual(onlyThis._tag, "SecretsFound")
+
+        yield* sessions.commit(session.id, "Add config", undefined, true)
+        assert.strictEqual(
+          git(session.worktreePath, "log", "-1", "--format=%s").trim(),
+          "Add config",
+        )
+      }).pipe(Effect.provide(services(home, () => [])))
     }),
   )
 })

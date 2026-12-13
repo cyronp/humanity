@@ -273,7 +273,7 @@ export class Kiro extends Context.Service<
             executable: found.command,
             args: [...found.args, ...KIRO_ARGS],
             cwd: options.cwd,
-            env: envFor(options.configDir),
+            env: { ...options.environment, ...envFor(options.configDir) },
             onRequest: options.onRequest,
             onNotification: options.onNotification,
           })

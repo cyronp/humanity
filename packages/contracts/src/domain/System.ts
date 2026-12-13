@@ -20,3 +20,20 @@ export const RecordingsUsage = Schema.Struct({
   bytes: Schema.Number,
 })
 export type RecordingsUsage = typeof RecordingsUsage.Type
+
+export const BACKUP_NAME_PATTERN = /^\d{8}-\d{6}(?:-\d+)?$/
+
+export const MAX_BACKUPS_KEPT = 10
+
+export const BackupInfo = Schema.Struct({
+  name: Schema.String,
+  createdAt: Schema.String,
+  bytes: Schema.Number,
+})
+export type BackupInfo = typeof BackupInfo.Type
+
+export const BackupState = Schema.Struct({
+  backups: Schema.Array(BackupInfo),
+  pendingRestore: Schema.NullOr(Schema.String),
+})
+export type BackupState = typeof BackupState.Type

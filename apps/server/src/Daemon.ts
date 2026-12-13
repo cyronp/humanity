@@ -15,6 +15,7 @@ import { CheckpointStore } from "./checkpoints/CheckpointStore.ts"
 import { CheckpointRepo } from "./db/CheckpointRepo.ts"
 import { QueueRepo } from "./db/QueueRepo.ts"
 import { UsageRepo } from "./db/UsageRepo.ts"
+import { DecisionRepo } from "./db/DecisionRepo.ts"
 import { SessionRepo } from "./db/SessionRepo.ts"
 import { HttpApp } from "./http/HttpApp.ts"
 import { HumanityMcp } from "./mcp/HumanityMcp.ts"
@@ -47,6 +48,7 @@ import { GitLabToken } from "./services/GitLabToken.ts"
 import { FileSearchService } from "./services/FileSearchService.ts"
 import { FilesService } from "./services/FilesService.ts"
 import { GitService } from "./services/GitService.ts"
+import { CliTranscripts } from "./services/CliTranscripts.ts"
 import { HistoryImport } from "./services/HistoryImport.ts"
 import { PreferencesService } from "./services/PreferencesService.ts"
 import { ProjectService } from "./services/ProjectService.ts"
@@ -83,6 +85,7 @@ export const Services = Layer.mergeAll(
     Layer.provideMerge(CheckpointRepo.layer),
     Layer.provideMerge(QueueRepo.layer),
     Layer.provideMerge(UsageRepo.layer),
+    Layer.provideMerge(DecisionRepo.layer),
     Layer.provideMerge(SessionEvents.layer),
     Layer.provideMerge(ProviderAccounts.layer),
     Layer.provideMerge(ExtensionsService.layer),
@@ -174,6 +177,7 @@ export const Daemon = HttpRouter.serve(
   Layer.provide(AgentRunnerLive),
   Layer.provide(PtyHost.layer),
   Layer.provide(HumanityMcp.layer),
+  Layer.provide(CliTranscripts.layer),
   Layer.provide(ClaudeCode.layer),
   Layer.provide(Codex.layer),
   Layer.provide(Kiro.layer),

@@ -194,6 +194,14 @@ export const historyEntries = (
         )
         speaker = content.to
         break
+      case "cli_handoff":
+        push(
+          "event",
+          content.back
+            ? `Humanity: the thread came back from the ${PROVIDER_NAMES[content.provider]} CLI.`
+            : `Humanity: the human continued the thread in the ${PROVIDER_NAMES[content.provider]} CLI.`,
+        )
+        break
       case "rewind":
         if (content.restored > 0 && !content.conversation) {
           push("event", "Humanity: the human restored the files to an earlier checkpoint.")

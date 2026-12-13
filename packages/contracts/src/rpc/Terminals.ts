@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
+import { CommandHistoryEntry, CommandHistoryQuery } from "../domain/CommandHistory.ts"
 import {
   ShellInfo,
   TerminalAttachEvent,
@@ -35,6 +36,10 @@ export const TerminalsRpcs = RpcGroup.make(
     payload: { owner: TerminalOwner, shell: Schema.NullOr(Schema.String) },
     success: TerminalInfo,
     error: Schema.Union([SessionNotFound, ProjectNotFound, SessionEnded, TerminalSpawnFailed]),
+  }),
+  Rpc.make("Terminals.history", {
+    payload: CommandHistoryQuery,
+    success: Schema.Array(CommandHistoryEntry),
   }),
   Rpc.make("Terminals.close", {
     payload: { terminalId: TerminalId },

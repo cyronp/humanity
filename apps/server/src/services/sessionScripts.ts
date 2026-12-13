@@ -8,9 +8,9 @@ const SHELL_READY_POLL_MS = 100
 
 type Terminals = TerminalService["Service"]
 
-const shellReady = (terminals: Terminals, terminalId: string) =>
+export const shellReady = (terminals: Terminals, terminalId: string, waitMs = SHELL_READY_MS) =>
   Effect.gen(function* () {
-    const deadline = (yield* Clock.currentTimeMillis) + SHELL_READY_MS
+    const deadline = (yield* Clock.currentTimeMillis) + waitMs
     for (;;) {
       const info = yield* terminals.info(terminalId)
       if (info.integration) return true

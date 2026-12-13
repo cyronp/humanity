@@ -42,6 +42,11 @@ export interface FoundPictures {
   readonly byEmail: ReadonlyArray<readonly [email: string, url: string | null]>
 }
 
+export interface PictureSample {
+  readonly email: string
+  readonly sha: string
+}
+
 export interface ForgeClient extends ForgeTerms {
   readonly hasToken: Effect.Effect<boolean>
   readonly gitEnv: Effect.Effect<Record<string, string>>
@@ -49,6 +54,9 @@ export interface ForgeClient extends ForgeTerms {
   readonly pictureScope: string
   readonly findPictures: (request: PictureRequest) => Effect.Effect<FoundPictures>
   readonly fallbackPicture: (email: string) => string | null
+  readonly picturesFor: (
+    samples: ReadonlyArray<PictureSample>,
+  ) => Effect.Effect<ReadonlyArray<readonly [email: string, url: string | null]>>
   readonly find: (branch: string) => Effect.Effect<Option.Option<PullRequest>, ForgeError>
   readonly create: (pull: NewForgePull) => Effect.Effect<PullRequest, ForgeError>
   readonly comment: (pullRequest: PullRequest, body: string) => Effect.Effect<void, ForgeError>
@@ -138,6 +146,20 @@ export const makeForgeClients = Effect.gen(function* () {
         }
       }),
     fallbackPicture: noreplyAvatar,
+    picturesFor: (samples) =>
+      Effect.gen(function* () {
+        if (Option.isNone(yield* github.token)) return []
+        const looked = yield* Effect.forEach(
+          samples.slice(0, AVATAR_LOOKUPS),
+          ({ email, sha }) =>
+            github.commitAuthor(fullName, sha).pipe(
+              Effect.map((author) => [[email, author.avatarUrl] as const]),
+              Effect.catch(() => Effect.succeed([])),
+            ),
+          { concurrency: 3 },
+        )
+        return looked.flat()
+      }),
     find: (branch) => github.findPullRequest(fullName, branch),
     create: (pull) => github.createPullRequest(fullName, pull),
     comment: (pullRequest, body) => github.commentOnPullRequest(fullName, pullRequest.number, body),
@@ -159,6 +181,22 @@ export const makeForgeClients = Effect.gen(function* () {
     jobLog: (jobId) => github.jobLog(fullName, jobId),
   })
 
+  const gitLabPictures = (emails: ReadonlyArray<string>) =>
+    Effect.gen(function* () {
+      const { token } = yield* gitlab.credentials
+      if (Option.isNone(token)) return []
+      const looked = yield* Effect.forEach(
+        [...new Set(emails)].slice(0, AVATAR_LOOKUPS),
+        (email) =>
+          gitlab.avatar(email).pipe(
+            Effect.map((url) => [[email, url] as const]),
+            Effect.catch(() => Effect.succeed([])),
+          ),
+        { concurrency: 3 },
+      )
+      return looked.flat()
+    })
+
   const onGitLab = (host: string, fullPath: string): ForgeClient => ({
     ...forgeTerms("gitlab"),
     hasToken: Effect.map(gitlab.credentials, ({ token }) => Option.isSome(token)),
@@ -173,24 +211,16 @@ export const makeForgeClients = Effect.gen(function* () {
         : null,
     pictureScope: `gitlab:${host}`,
     findPictures: ({ commits, known }) =>
-      Effect.gen(function* () {
-        const { token } = yield* gitlab.credentials
-        if (Option.isNone(token)) return NO_PICTURES
-        const unknown = [
-          ...new Set(commits.map((commit) => commit.authorEmail.toLowerCase())),
-        ].filter((email) => email !== "" && !known(email))
-        const looked = yield* Effect.forEach(
-          unknown.slice(0, AVATAR_LOOKUPS),
-          (email) =>
-            gitlab.avatar(email).pipe(
-              Effect.map((url) => [[email, url] as const]),
-              Effect.catch(() => Effect.succeed([])),
-            ),
-          { concurrency: 3 },
-        )
-        return { bySha: [], byEmail: looked.flat() }
-      }),
+      Effect.map(
+        gitLabPictures(
+          commits
+            .map((commit) => commit.authorEmail.toLowerCase())
+            .filter((email) => email !== "" && !known(email)),
+        ),
+        (byEmail) => ({ bySha: [], byEmail }),
+      ),
     fallbackPicture: () => null,
+    picturesFor: (samples) => gitLabPictures(samples.map((sample) => sample.email.toLowerCase())),
     find: (branch) => gitlab.findMergeRequest(fullPath, branch),
     create: (pull) =>
       gitlab.createMergeRequest(fullPath, {

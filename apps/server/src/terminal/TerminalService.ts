@@ -1,9 +1,14 @@
 import {
+  COMMAND_HISTORY_KEPT,
+  type CommandHistoryEntry,
+  type CommandHistoryQuery,
+  keptCommandLine,
   localUrls,
+  MAX_COMMAND_HISTORY_PAGE,
   type ProjectId,
   type ProjectNotFound,
   SessionEnded,
-  type SessionId,
+  SessionId,
   SessionNotFound,
   type ShellInfo,
   type TerminalAttachEvent,
@@ -36,6 +41,7 @@ import { dirname, join } from "node:path"
 import type { LocateOptions } from "../agent/installedCli.ts"
 import { SessionRepo } from "../db/SessionRepo.ts"
 import { ServerConfig } from "../ServerConfig.ts"
+import { projectEnvironmentVariables } from "../services/projectEnvironment.ts"
 import { PreferencesService } from "../services/PreferencesService.ts"
 import { ProjectService } from "../services/ProjectService.ts"
 import { terminalEnvironment } from "./environment.ts"
@@ -139,7 +145,22 @@ interface Live {
   nextCursor: number
   cwdTimer: ReturnType<typeof setTimeout> | undefined
   urlCarry: string
+  commandLine: string | undefined
+  historyId: string | undefined
+  readonly env: Readonly<Record<string, string>>
 }
+
+const HistoryRow = Schema.Struct({
+  command: Schema.String,
+  runs: Schema.Number,
+  last_run_at: Schema.String,
+  exit_code: Schema.NullOr(Schema.Number),
+  cwd: Schema.String,
+  session_id: Schema.NullOr(Schema.String),
+  session_title: Schema.NullOr(Schema.String),
+})
+
+const HISTORY_PRUNE_EVERY = 100
 
 export interface OpenTerminalOptions {
   readonly opener: TerminalOpener
@@ -147,6 +168,7 @@ export interface OpenTerminalOptions {
   readonly title?: string | null | undefined
   readonly cols?: number | undefined
   readonly rows?: number | undefined
+  readonly env?: Readonly<Record<string, string>> | undefined
 }
 
 type OwnerNotFound = SessionNotFound | ProjectNotFound
@@ -196,6 +218,9 @@ export class TerminalService extends Context.Service<
     readonly closeOwner: (owner: TerminalOwner) => Effect.Effect<void>
     readonly moveSession: (sessionId: SessionId, folder: string) => Effect.Effect<void>
     readonly processIds: Effect.Effect<ReadonlyMap<number, TerminalId>>
+    readonly history: (
+      query: CommandHistoryQuery,
+    ) => Effect.Effect<ReadonlyArray<CommandHistoryEntry>>
 
     readonly info: (terminalId: string) => Effect.Effect<TerminalInfo, TerminalNotFound>
     readonly agentCursor: (
@@ -231,6 +256,14 @@ export class TerminalService extends Context.Service<
         const sql = yield* SqlClient.SqlClient
         const fs = yield* FileSystem.FileSystem
         const config = yield* ServerConfig
+        const projectOfOwner = (owner: TerminalOwner) =>
+          owner._tag === "Home"
+            ? Effect.succeed(null)
+            : owner._tag === "Project"
+              ? Effect.succeed<string | null>(owner.projectId)
+              : sql<{ readonly project_id: string }>`
+                  SELECT project_id FROM sessions WHERE id = ${owner.sessionId}
+                `.pipe(Effect.map((rows) => rows[0]?.project_id ?? null))
         const repo = yield* SessionRepo
         const preferences = yield* PreferencesService
         const projects = yield* ProjectService
@@ -311,6 +344,104 @@ export class TerminalService extends Context.Service<
           }, CWD_SAVE_MS)
         }
 
+        let recorded = 0
+        const runSql = (statement: Effect.Effect<unknown, unknown>) =>
+          Effect.runFork(
+            statement.pipe(
+              Effect.catch((error) =>
+                Effect.logWarning("Could not keep a terminal command", String(error)),
+              ),
+            ),
+          )
+        const recordCommand = (live: Live) => {
+          const line = live.commandLine
+          live.commandLine = undefined
+          live.historyId = undefined
+          const command = line === undefined ? undefined : keptCommandLine(line)
+          if (command === undefined) return
+          const id = randomUUID()
+          live.historyId = id
+          const { owner, cwd } = live.info
+          recorded++
+          const prune = recorded % HISTORY_PRUNE_EVERY === 0
+          runSql(
+            Effect.gen(function* () {
+              yield* sql`
+                INSERT INTO terminal_commands
+                  (id, terminal_id, session_id, project_id, command, cwd, started_at)
+                VALUES (${id}, ${live.info.id},
+                  ${owner._tag === "Session" ? owner.sessionId : null},
+                  ${owner._tag === "Project" ? owner.projectId : null},
+                  ${command}, ${cwd}, ${new Date().toISOString()})
+              `
+              if (prune) {
+                yield* sql`
+                  DELETE FROM terminal_commands WHERE id IN (
+                    SELECT id FROM terminal_commands ORDER BY started_at DESC
+                    LIMIT -1 OFFSET ${COMMAND_HISTORY_KEPT}
+                  )
+                `
+              }
+            }),
+          )
+        }
+        const finishCommand = (live: Live, exitCode: number | null) => {
+          const id = live.historyId
+          live.historyId = undefined
+          if (id === undefined) return
+          runSql(sql`
+            UPDATE terminal_commands
+            SET exit_code = ${exitCode}, finished_at = ${new Date().toISOString()}
+            WHERE id = ${id}
+          `)
+        }
+
+        const historyRows = SqlSchema.findAll({
+          Request: Schema.Struct({
+            projectId: Schema.NullOr(Schema.String),
+            query: Schema.String,
+            limit: Schema.Number,
+          }),
+          Result: HistoryRow,
+          execute: ({ projectId, query, limit }) => sql`
+            SELECT c.command, COUNT(*) AS runs, MAX(c.started_at) AS last_run_at,
+              c.exit_code, c.cwd, c.session_id, s.title AS session_title
+            FROM terminal_commands c
+            LEFT JOIN sessions s ON s.id = c.session_id
+            WHERE ${
+              projectId === null
+                ? sql`c.session_id IS NULL AND c.project_id IS NULL`
+                : sql`(c.project_id = ${projectId} OR s.project_id = ${projectId})`
+            }
+            ${query === "" ? sql`` : sql`AND instr(lower(c.command), lower(${query})) > 0`}
+            GROUP BY c.command
+            ORDER BY last_run_at DESC, MAX(c.rowid) DESC
+            LIMIT ${limit}
+          `,
+        })
+        const history = (query: CommandHistoryQuery) =>
+          projectOfOwner(query.owner).pipe(
+            Effect.flatMap((projectId) =>
+              historyRows({
+                projectId,
+                query: query.query.trim(),
+                limit: query.limit ?? MAX_COMMAND_HISTORY_PAGE,
+              }),
+            ),
+            Effect.map((rows) =>
+              rows.map((row): CommandHistoryEntry => ({
+                command: row.command,
+                runs: row.runs,
+                lastRunAt: row.last_run_at,
+                lastExitCode: row.exit_code,
+                cwd: row.cwd,
+                sessionId: row.session_id === null ? null : SessionId.make(row.session_id),
+                sessionTitle: row.session_title,
+              })),
+            ),
+            Effect.orDie,
+          )
+
         const onCommandMark = (live: Live, data: string) => {
           const mark = parseCommandMark(data)
           if (mark === undefined) return
@@ -333,6 +464,7 @@ export class TerminalService extends Context.Service<
                 })
               }
               while (live.commands.length > COMMANDS_KEPT) live.commands.shift()?.start.dispose()
+              recordCommand(live)
               break
             }
             case "CommandEnd": {
@@ -344,6 +476,7 @@ export class TerminalService extends Context.Service<
                 last.exitCode = mark.exitCode
                 last.end = live.screen.marker()
               }
+              finishCommand(live, mark.exitCode)
               break
             }
           }
@@ -503,7 +636,19 @@ export class TerminalService extends Context.Service<
                 file: shell.path,
                 args: launch.args,
                 cwd,
-                env: { ...terminalEnvironment(process.env, process.platform), ...launch.env },
+                env: {
+                  ...terminalEnvironment(process.env, process.platform),
+                  ...(yield* projectOfOwner(live.info.owner).pipe(
+                    Effect.flatMap((projectId) =>
+                      projectId === null
+                        ? Effect.succeed({})
+                        : projectEnvironmentVariables(fs, config, projectId),
+                    ),
+                    Effect.orElseSucceed(() => ({})),
+                  )),
+                  ...live.env,
+                  ...launch.env,
+                },
                 cols: live.screen.cols(),
                 rows: live.screen.rows(),
               })
@@ -549,6 +694,7 @@ export class TerminalService extends Context.Service<
             readonly cols: number
             readonly rows: number
             readonly folder: string
+            readonly env?: Readonly<Record<string, string>> | undefined
           },
         ): Live => {
           const live: Live = {
@@ -573,10 +719,16 @@ export class TerminalService extends Context.Service<
             nextCursor: 0,
             cwdTimer: undefined,
             urlCarry: "",
+            commandLine: undefined,
+            historyId: undefined,
+            env: options.env ?? {},
           }
           live.screen.onReply((reply) => live.pty?.write(reply))
           live.screen.onOsc(133, (data) => onCommandMark(live, data))
           live.screen.onOsc(7, (data) => onFolderMark(live, data))
+          live.screen.onOsc(633, (data) => {
+            if (data.startsWith("E;")) live.commandLine = data.slice(2)
+          })
           return live
         }
 
@@ -770,6 +922,7 @@ export class TerminalService extends Context.Service<
             cols: options.cols ?? DEFAULT_COLS,
             rows: options.rows ?? DEFAULT_ROWS,
             folder: place.folder,
+            env: options.env,
           })
           yield* startProcess(live, place.folder).pipe(
             Effect.tapError(() => Effect.sync(() => live.screen.dispose())),
@@ -1071,6 +1224,7 @@ export class TerminalService extends Context.Service<
           })
 
         return TerminalService.of({
+          history,
           list,
           watch,
           open,

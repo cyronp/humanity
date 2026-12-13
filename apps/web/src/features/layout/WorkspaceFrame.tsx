@@ -54,6 +54,7 @@ import { terminalsAtom } from "@/features/terminal/atoms"
 import { terminalCommand } from "@/features/terminal/keys"
 import { controlShortcut, isMac } from "@/lib/shortcuts"
 import {
+  onOpenTerminalDock,
   onShowTerminal,
   type ShowTerminalRequest,
   showTerminal,
@@ -66,6 +67,7 @@ const SHELF_KEYWORDS: Readonly<Record<ShelfTool, ReadonlyArray<string>>> = {
   files: ["editor", "tree", "explorer"],
   git: ["commit", "push", "pull request", "changes", "diff", "commits", "checks", "merge"],
   browser: ["preview", "localhost", "web", "page"],
+  notes: ["scratchpad", "todo", "memo"],
 }
 
 const PANEL_MIN_WIDTH = 320
@@ -119,7 +121,10 @@ export function WorkspaceFrame({
   const terminalArea = useRef<HTMLDivElement>(null)
   const dockCommands = useRef<DockCommands | null>(null)
   const [newTerminalRequest, setNewTerminalRequest] = useState(0)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const [showRequest, setShowRequest] = useState<ShowTerminalRequest>()
+
+  useEffect(() => onOpenTerminalDock(() => setTerminalsOpen(true)), [setTerminalsOpen])
 
   useEffect(
     () =>
@@ -175,6 +180,16 @@ export function WorkspaceFrame({
               run: () => {
                 if (terminalsOpen) setNewTerminalRequest((request) => request + 1)
                 else setTerminalsOpen(true)
+              },
+            },
+            {
+              id: "terminal.history",
+              title: "Search command history",
+              group: "Terminal",
+              keywords: ["shell", "commands", "history", "recent", "ran"],
+              run: () => {
+                setTerminalsOpen(true)
+                setHistoryOpen(true)
               },
             },
           ]
@@ -372,6 +387,8 @@ export function WorkspaceFrame({
                 unavailable={terminals.unavailable}
                 commandsRef={dockCommands}
                 newTerminalRequest={newTerminalRequest}
+                historyOpen={historyOpen}
+                onHistoryOpenChange={setHistoryOpen}
                 showRequest={showRequest}
                 onHide={() => setTerminalsOpen(false)}
               />

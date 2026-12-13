@@ -19,7 +19,13 @@ import {
   selectHistory,
   type ThreadFilter,
 } from "./threadFilter.ts"
+import { ArchiveThreadButton } from "./ArchiveThreadButton.tsx"
 import { ThreadLink } from "./ThreadLink.tsx"
+import { RenamableThread } from "./ThreadRename.tsx"
+import { useThreadMenu } from "./ThreadMenu.tsx"
+import { useDropTarget, useThreadDrag } from "./threadDrag.ts"
+import type { MouseEvent, ReactNode } from "react"
+import type { Session } from "@humanity/contracts"
 
 const FIRST_PAGE = 10
 const NEXT_PAGE = 25
@@ -45,6 +51,8 @@ export function ThreadHistory({
   const [open, setOpen] = useState(false)
   const [limit, setLimit] = useState(FIRST_PAGE)
   const listId = useId()
+  const menu = useThreadMenu()
+  const drop = useDropTarget({ kind: "archived" })
 
   if (!AsyncResult.isSuccess(sessions)) return null
 
@@ -57,16 +65,20 @@ export function ThreadHistory({
   const remaining = ended.length - shown.length
 
   return (
-    <SidebarGroup className="mt-auto">
+    <SidebarGroup className="mt-auto" {...drop.props}>
       <Button
         variant="ghost"
         size="sm"
-        className={DIVIDER_BUTTON}
+        className={cn(
+          DIVIDER_BUTTON,
+          drop.accepts && "outline-1 outline-sidebar-border outline-dashed",
+          drop.over && "bg-sidebar-accent text-foreground outline-sidebar-ring",
+        )}
         aria-expanded={open}
         aria-controls={listId}
         onClick={() => setOpen((current) => !current)}
       >
-        Ended
+        Archived
         <span className="sr-only">, {ended.length} threads</span>
         <span aria-hidden className="h-px flex-1 bg-border" />
         <ChevronDown className={cn("transition-transform", !open && "-rotate-90")} />
@@ -75,14 +87,20 @@ export function ThreadHistory({
         <SidebarGroupContent id={listId} className="pt-1">
           {ended.length === 0 ? (
             <p className="px-2 py-1 text-xs text-muted-foreground">
-              {threads.some((thread) => thread.session.status === "ended")
-                ? "No ended threads match."
-                : "No ended threads yet."}
+              {threads.some(
+                (thread) => thread.session.status === "ended" || thread.session.archivedAt != null,
+              )
+                ? "No ended or archived threads match."
+                : "No ended or archived threads yet."}
             </p>
           ) : (
             <SidebarMenu className="gap-0.5">
               {shown.map((thread) => (
-                <SidebarMenuItem key={thread.session.id}>
+                <DraggableItem
+                  key={thread.session.id}
+                  session={thread.session}
+                  onContextMenu={(event) => menu.open(event, thread.session)}
+                >
                   <ThreadLink
                     session={thread.session}
                     project={thread.project}
@@ -90,7 +108,7 @@ export function ThreadHistory({
                     onNavigate={onNavigate}
                     hit={matchesQuery(thread, query) ? undefined : messages.get(thread.session.id)}
                   />
-                </SidebarMenuItem>
+                </DraggableItem>
               ))}
             </SidebarMenu>
           )}
@@ -106,8 +124,32 @@ export function ThreadHistory({
               <ChevronDown />
             </Button>
           )}
+          {menu.element}
         </SidebarGroupContent>
       )}
     </SidebarGroup>
+  )
+}
+
+function DraggableItem({
+  session,
+  onContextMenu,
+  children,
+}: {
+  readonly session: Session
+  readonly onContextMenu: (event: MouseEvent) => void
+  readonly children: ReactNode
+}) {
+  const drag = useThreadDrag(session)
+  return (
+    <SidebarMenuItem {...drag} className="data-dragging:opacity-40" onContextMenu={onContextMenu}>
+      <RenamableThread session={session}>
+        {children}
+        <ArchiveThreadButton
+          session={session}
+          className="absolute top-1 right-1.5 bg-sidebar-accent opacity-0 transition-opacity group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 pointer-coarse:opacity-100"
+        />
+      </RenamableThread>
+    </SidebarMenuItem>
   )
 }

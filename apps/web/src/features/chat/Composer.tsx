@@ -11,6 +11,7 @@ import { Exit } from "effect"
 import {
   type FormEvent,
   memo,
+  type ReactNode,
   type Ref,
   useEffect,
   useImperativeHandle,
@@ -25,6 +26,7 @@ import type { ModelChoice } from "@/features/providers/models"
 import {
   interruptAtom,
   searchSessionFilesAtom,
+  searchSymbolsAtom,
   sendMessageAtom,
   setAutonomyAtom,
   setEffortAtom,
@@ -58,6 +60,7 @@ export const Composer = memo(function Composer({
   disabled,
   busy,
   onTypingChange,
+  dock,
   ref,
 }: {
   readonly ref?: Ref<ComposerHandle>
@@ -71,6 +74,7 @@ export const Composer = memo(function Composer({
   readonly disabled: boolean
   readonly busy: boolean
   readonly onTypingChange?: ((typing: boolean) => void) | undefined
+  readonly dock?: ReactNode
 }) {
   const { run: send, error, pending } = useAction(sendMessageAtom)
   const { run: updateAutonomy, error: autonomyError } = useAction(setAutonomyAtom)
@@ -80,8 +84,10 @@ export const Composer = memo(function Composer({
   const { run: interrupt, error: stopError, pending: stopping } = useAction(interruptAtom)
   const [modelError, setModelError] = useState<string>()
   const searchFiles = useAtomSet(searchSessionFilesAtom, { mode: "promiseExit" })
+  const searchSymbols = useAtomSet(searchSymbolsAtom, { mode: "promiseExit" })
   const draft = usePromptDraft({
     search: (query, recent) => searchFiles({ payload: { sessionId, query, recent } }),
+    searchSymbols: (query) => searchSymbols({ payload: { sessionId, query } }),
     recentScope: projectId,
     disabled,
   })
@@ -173,7 +179,14 @@ export const Composer = memo(function Composer({
         draft={draft}
         disabled={disabled}
         onSubmit={() => void submit()}
-        placeholder={disabled ? "This thread has ended." : "Ask anything. @ files."}
+        placeholder={
+          disabled
+            ? "This thread has ended."
+            : dock !== undefined
+              ? "Sending a message closes the CLI and brings the thread back."
+              : "Ask anything. @ files."
+        }
+        dock={dock}
         label="Message to the agent"
         className="max-h-60 min-h-16"
         footer={

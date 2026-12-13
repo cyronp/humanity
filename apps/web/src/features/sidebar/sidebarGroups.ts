@@ -1,0 +1,154 @@
+import type { SidebarGroup } from "@humanity/contracts"
+import { readStoredJson, writeStoredJson } from "@/lib/storage"
+import {
+  isPinned,
+  type Thread,
+  type ThreadGrouping,
+  type ThreadSection,
+  threadSections,
+} from "./threadFilter.ts"
+import { type ThreadNode, threadTree } from "./threadTree.ts"
+
+export interface GroupNode {
+  readonly group: SidebarGroup
+  readonly depth: number
+  readonly groups: ReadonlyArray<GroupNode>
+  readonly threads: ReadonlyArray<ThreadNode>
+  readonly count: number
+  readonly waiting: number
+  readonly stopped: number
+}
+
+export interface SidebarLayout {
+  readonly head: ReadonlyArray<ThreadSection>
+  readonly groups: ReadonlyArray<GroupNode> | undefined
+  readonly tail: ReadonlyArray<ThreadSection>
+}
+
+const byPosition = (a: SidebarGroup, b: SidebarGroup) =>
+  a.position - b.position || a.createdAt.localeCompare(b.createdAt)
+
+const sum = (nodes: ReadonlyArray<GroupNode>, key: "count" | "waiting" | "stopped") =>
+  nodes.reduce((total, node) => total + node[key], 0)
+
+export const groupThreads = (
+  threads: ReadonlyArray<Thread>,
+  groups: ReadonlyArray<SidebarGroup>,
+  keepEmpty: boolean,
+): { readonly groups: ReadonlyArray<GroupNode>; readonly ungrouped: ReadonlyArray<Thread> } => {
+  const ids = new Set(groups.map((group) => group.id))
+  const children = new Map<string | null, Array<SidebarGroup>>()
+  for (const group of groups.toSorted(byPosition)) {
+    const parent =
+      group.parentId !== null && group.parentId !== group.id && ids.has(group.parentId)
+        ? group.parentId
+        : null
+    const siblings = children.get(parent) ?? []
+    siblings.push(group)
+    children.set(parent, siblings)
+  }
+  const members = new Map<string, Array<Thread>>()
+  const ungrouped: Array<Thread> = []
+  for (const thread of threads) {
+    const groupId = thread.session.sidebarGroupId
+    if (groupId != null && ids.has(groupId)) {
+      const list = members.get(groupId) ?? []
+      list.push(thread)
+      members.set(groupId, list)
+    } else {
+      ungrouped.push(thread)
+    }
+  }
+  const seen = new Set<string>()
+  const build = (group: SidebarGroup, depth: number): ReadonlyArray<GroupNode> => {
+    if (seen.has(group.id)) return []
+    seen.add(group.id)
+    const inner = (children.get(group.id) ?? []).flatMap((child) => build(child, depth + 1))
+    const own = members.get(group.id) ?? []
+    const count = own.length + sum(inner, "count")
+    if (!keepEmpty && count === 0) return []
+    return [
+      {
+        group,
+        depth,
+        groups: inner,
+        threads: threadTree(own),
+        count,
+        waiting:
+          own.filter((thread) => thread.session.status === "waiting_for_human").length +
+          sum(inner, "waiting"),
+        stopped:
+          own.filter((thread) => thread.session.status === "error").length + sum(inner, "stopped"),
+      },
+    ]
+  }
+  return { groups: (children.get(null) ?? []).flatMap((group) => build(group, 0)), ungrouped }
+}
+
+export const sidebarLayout = (
+  shown: ReadonlyArray<Thread>,
+  groupBy: ThreadGrouping,
+  groups: ReadonlyArray<SidebarGroup> | undefined,
+  keepEmpty: boolean,
+): SidebarLayout => {
+  if (groupBy !== "none" || groups === undefined) {
+    return { head: threadSections(shown, groupBy), groups: undefined, tail: [] }
+  }
+  const pinned = shown.filter((thread) => isPinned(thread.session))
+  const grouped = groupThreads(
+    shown.filter((thread) => !isPinned(thread.session)),
+    groups,
+    keepEmpty,
+  )
+  return {
+    head: threadSections(pinned, "none"),
+    groups: grouped.groups,
+    tail:
+      grouped.ungrouped.length === 0
+        ? []
+        : [{ key: "ungrouped", label: undefined, threads: grouped.ungrouped }],
+  }
+}
+
+export const openThreadsOf = (
+  nodes: ReadonlyArray<GroupNode>,
+  closed: ReadonlySet<string>,
+): ReadonlyArray<ThreadNode> =>
+  nodes.flatMap((node) =>
+    closed.has(node.group.id) ? [] : [...openThreadsOf(node.groups, closed), ...node.threads],
+  )
+
+export const layoutThreads = (
+  layout: SidebarLayout,
+  closed: ReadonlySet<string>,
+): ReadonlyArray<ThreadNode> => [
+  ...layout.head.flatMap((section) => threadTree(section.threads)),
+  ...openThreadsOf(layout.groups ?? [], closed),
+  ...layout.tail.flatMap((section) => threadTree(section.threads)),
+]
+
+export const descendantIds = (node: GroupNode): ReadonlyArray<string> =>
+  node.groups.flatMap((child) => [child.group.id, ...descendantIds(child)])
+
+export interface GroupChoice {
+  readonly group: SidebarGroup
+  readonly depth: number
+}
+
+export const groupChoices = (groups: ReadonlyArray<SidebarGroup>): ReadonlyArray<GroupChoice> => {
+  const visit = (nodes: ReadonlyArray<GroupNode>): ReadonlyArray<GroupChoice> =>
+    nodes.flatMap((node) => [{ group: node.group, depth: node.depth }, ...visit(node.groups)])
+  return visit(groupThreads([], groups, true).groups)
+}
+
+const CLOSED_KEY = "humanity.sidebar.closedGroups"
+
+export const readClosedGroups = (): ReadonlySet<string> => {
+  const stored = readStoredJson(CLOSED_KEY)
+  return new Set(
+    Array.isArray(stored) ? stored.filter((id): id is string => typeof id === "string") : [],
+  )
+}
+
+export const storeClosedGroups = (closed: ReadonlySet<string>) =>
+  writeStoredJson(CLOSED_KEY, [...closed])

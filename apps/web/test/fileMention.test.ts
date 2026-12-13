@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest"
-import { completeMention, findMention, mentionOf, splitMentions } from "@/features/chat/fileMention"
+import {
+  completeMention,
+  completeSymbolMention,
+  findMention,
+  mentionOf,
+  splitMentions,
+} from "@/features/chat/fileMention"
 
 describe("finding the `@` being typed", () => {
   it("finds an `@` at the start or after whitespace, up to the caret", () => {
@@ -181,5 +187,23 @@ describe("splitMentions", () => {
         .map((segment) => segment.text)
         .join(""),
     ).toBe(text)
+  })
+})
+
+describe("completeSymbolMention", () => {
+  it("mentions the symbol's file and names the symbol and its line", () => {
+    const edit = completeSymbolMention(
+      "Fix @parseL please",
+      { start: 4, query: "parseL", quoted: false },
+      11,
+      { name: "parseLog", kind: "function", path: "src/log.ts", line: 12 },
+    )
+    expect(edit.text).toBe("Fix @src/log.ts (`parseLog`, line 12) please")
+    expect(edit.caret).toBe("Fix @src/log.ts (`parseLog`, line 12) ".length)
+    expect(splitMentions(edit.text, new Set(["src/log.ts"])).map((part) => part.kind)).toEqual([
+      "text",
+      "file",
+      "text",
+    ])
   })
 })

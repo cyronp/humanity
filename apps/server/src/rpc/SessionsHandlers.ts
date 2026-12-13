@@ -18,6 +18,21 @@ export const SessionsHandlers = SessionsRpcs.toLayer(
       "Sessions.switchProvider": ({ sessionId, provider, model, accountId }) =>
         sessions.switchProvider(sessionId, provider, model, accountId),
       "Sessions.setEffort": ({ sessionId, effort }) => sessions.setEffort(sessionId, effort),
+      "Sessions.setPinned": ({ sessionId, pinned }) => sessions.setPinned(sessionId, pinned),
+      "Sessions.sidebarGroups": () => sessions.sidebarGroups,
+      "Sessions.addSidebarGroup": ({ name, parentId }) => sessions.addSidebarGroup(name, parentId),
+      "Sessions.renameSidebarGroup": ({ groupId, name }) =>
+        sessions.renameSidebarGroup(groupId, name),
+      "Sessions.removeSidebarGroup": ({ groupId }) => sessions.removeSidebarGroup(groupId),
+      "Sessions.setSidebarGroup": ({ sessionId, groupId }) =>
+        sessions.setSidebarGroup(sessionId, groupId),
+      "Sessions.setArchived": ({ sessionId, archived }) =>
+        sessions.setArchived(sessionId, archived),
+      "Sessions.rename": ({ sessionId, title }) => sessions.rename(sessionId, title),
+      "Sessions.setUnread": ({ sessionId, unread }) => sessions.setUnread(sessionId, unread),
+      "Sessions.notes": ({ sessionId }) => sessions.notes(sessionId),
+      "Sessions.setNotes": ({ sessionId, text }) => sessions.setNotes(sessionId, text),
+      "Sessions.timeSpent": ({ sessionId }) => sessions.timeSpent(sessionId),
       "Sessions.sendMessage": ({ sessionId, text, attachments, mentions }) =>
         sessions.sendMessage(sessionId, text, attachments ?? [], mentions ?? []),
       "Sessions.attachment": ({ sessionId, attachmentId }) =>
@@ -28,12 +43,17 @@ export const SessionsHandlers = SessionsRpcs.toLayer(
         sessions.otherAccountsUsage(sessionId, refresh),
       "Sessions.end": ({ sessionId, removeWorktree }) =>
         sessions.end(sessionId, { removeWorktree }),
+      "Sessions.handToCli": ({ sessionId }) => sessions.handToCli(sessionId),
+      "Sessions.syncFromCli": ({ sessionId }) => sessions.syncFromCli(sessionId),
+      "Sessions.takeBackFromCli": ({ sessionId }) => sessions.takeBackFromCli(sessionId),
+      "Sessions.delete": ({ sessionId, removeWorktree }) =>
+        sessions.remove(sessionId, { removeWorktree }),
       "Sessions.diff": ({ sessionId }) => sessions.diff(sessionId),
       "Sessions.searchFiles": ({ sessionId, query, recent }) =>
         sessions.searchFiles(sessionId, query, recent),
       "Sessions.commits": ({ sessionId }) => pullRequests.commits(sessionId),
-      "Sessions.commit": ({ sessionId, message, paths }) =>
-        sessions.commit(sessionId, message, paths),
+      "Sessions.commit": ({ sessionId, message, paths, allowSecrets }) =>
+        sessions.commit(sessionId, message, paths, allowSecrets),
       "Sessions.earlierMessages": ({ sessionId, before }) =>
         sessions.earlierMessages(sessionId, before),
       "Sessions.turnDiff": ({ sessionId, messageId }) => sessions.turnDiff(sessionId, messageId),

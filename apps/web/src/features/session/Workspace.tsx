@@ -6,6 +6,7 @@ import {
   parseQuestions,
   type Project,
   QUESTION_TOOL,
+  sensitivePathNamed,
   type TerminalOwner,
   type TurnChanges,
 } from "@humanity/contracts"
@@ -19,6 +20,7 @@ import { KeyHint, useKeyHintShown } from "@/features/chat/ChatBox"
 import { Composer, type ComposerHandle } from "@/features/chat/Composer"
 import { MessageList } from "@/features/chat/MessageList"
 import { TurnChangesDialog } from "@/features/chat/TurnChangesDialog"
+import { CliHandoffBanner } from "./CliHandoffBanner.tsx"
 import { QueuedMessages } from "@/features/chat/QueuedMessages"
 import { ChatThreadProvider } from "@/features/chat/RichLinks"
 import { WorkspaceFrame } from "@/features/layout/WorkspaceFrame"
@@ -46,6 +48,7 @@ import { useThreadPalette } from "./useThreadPalette.tsx"
 import type { TranscriptActions } from "@/features/chat/transcriptActions"
 import { useTranscript } from "./useTranscript.ts"
 import { failureMessage } from "@/lib/errors"
+import { openDecisions } from "@/features/decisions/decisions"
 
 export interface WorkspaceSearch {
   readonly file?: string | undefined
@@ -80,7 +83,12 @@ export function Workspace({
     [session.id],
   )
 
-  const browser = useBrowser(session.id, view.toolCalls, view.messages)
+  const browser = useBrowser(
+    session.id,
+    view.toolCalls,
+    view.messages,
+    session.status === "running" || session.status === "waiting_for_human",
+  )
   const browserPreferences = useAtomValue(browserPreferencesAtom)
   const offerLocalAddresses = AsyncResult.isSuccess(browserPreferences)
     ? browserPreferences.value.offerLocalAddresses
@@ -113,10 +121,19 @@ export function Workspace({
   const interrupt = useAtomSet(interruptAtom, { mode: "promiseExit" })
   const startFresh = useAtomSet(startFreshAtom, { mode: "promiseExit" })
   const paletteCommands = useMemo((): ReadonlyArray<PaletteCommand> => {
+    const decisions: PaletteCommand = {
+      id: "thread.decisions",
+      title: "Decisions in this thread",
+      group: "This thread",
+      detail: "What ran, and who allowed it",
+      keywords: ["audit", "log", "permissions", "allowed", "denied", "history"],
+      run: () => openDecisions({ sessionId: session.id }),
+    }
     const compare: ReadonlyArray<PaletteCommand> =
       session.groupId == null
-        ? []
+        ? [decisions]
         : [
+            decisions,
             {
               id: "thread.compare",
               title: "Compare runs",
@@ -323,7 +340,15 @@ export function Workspace({
               <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-4 pt-4 *:pointer-events-auto">
                 {cards.map((confirmation) => (
                   <div key={confirmation.id} className="rounded-lg bg-background">
-                    <ConfirmationCard confirmation={confirmation} />
+                    <ConfirmationCard
+                      confirmation={confirmation}
+                      sensitivePath={sensitivePathNamed(
+                        project.settings.sensitivePaths,
+                        confirmation.toolName,
+                        confirmation.input,
+                        session.worktreePath,
+                      )}
+                    />
                   </div>
                 ))}
                 <ChangeCards changes={changes} file={search.file} />
@@ -369,6 +394,9 @@ export function Workspace({
                   disabled={!acceptsMessages(session)}
                   busy={isBusy(session.status)}
                   onTypingChange={setTyping}
+                  dock={
+                    session.cliSince != null ? <CliHandoffBanner session={session} /> : undefined
+                  }
                 />
               )}
             </div>

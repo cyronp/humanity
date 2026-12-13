@@ -10,14 +10,20 @@ import { readStored, writeStored } from "@/lib/storage"
 export function ChatBox({
   className,
   behind,
+  dock,
   ...props
-}: ComponentProps<typeof InputGroup> & { readonly behind?: ReactNode }) {
+}: ComponentProps<typeof InputGroup> & {
+  readonly behind?: ReactNode
+  readonly dock?: ReactNode
+}) {
   return (
     <div className="relative">
       {behind}
+      {dock}
       <InputGroup
         className={cn(
           "z-10 rounded-2xl border-border/60 shadow-xs backdrop-blur-md",
+          dock !== undefined && "rounded-t-none border-t-border/40",
           "[--chat-box:color-mix(in_oklab,var(--card)_75%,transparent)] focus-within:[--chat-box:var(--card)] has-[[data-state=open]]:[--chat-box:var(--card)]",
           "bg-(--chat-box) has-disabled:bg-(--chat-box) dark:bg-(--chat-box) dark:has-disabled:bg-(--chat-box)",
           "has-disabled:opacity-100 has-[[data-slot=input-group-control]:disabled]:opacity-50",

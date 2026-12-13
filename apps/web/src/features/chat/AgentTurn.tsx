@@ -36,6 +36,7 @@ import { useUiPreferences } from "@/lib/uiPreferences"
 import { CopyButton } from "@/components/CopyButton"
 import { IconButton } from "@/components/IconButton"
 import { Markdown } from "./Markdown.tsx"
+import { TurnPageButton } from "./TurnPageButton.tsx"
 import { type TurnEnd, useTranscriptActions } from "./transcriptActions.ts"
 import {
   formatWorked,
@@ -124,6 +125,7 @@ export const AgentTurn = memo(function AgentTurn({
   const folded = live || parts.init !== undefined || parts.steps.length > 0
   const tools = parts.steps.filter(isToolStep).length
   const error = parts.result?.isError === true ? parts.result : undefined
+  const resultId = messages.find((message) => message.content._tag === "result")?.id
 
   return (
     <div className="group/turn flex min-w-0 flex-col gap-3">
@@ -153,6 +155,7 @@ export const AgentTurn = memo(function AgentTurn({
                 </TraceLine>
               </TraceCollapsibleTrigger>
               {changes !== undefined && <TurnChangesButton changes={changes} />}
+              <TurnPageButton resultId={resultId} />
               {error === undefined && <TurnActions turn={end} />}
             </div>
             <TraceCollapsibleContent className="text-xs">

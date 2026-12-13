@@ -1,4 +1,5 @@
 import { type PendingConfirmation, parseMcpToolName } from "@humanity/contracts"
+import { ShieldAlert } from "lucide-react"
 import { memo } from "react"
 import { ErrorNote } from "@/components/ErrorNote"
 import { Badge } from "@/components/ui/badge"
@@ -59,8 +60,10 @@ function ToolName({ name }: { readonly name: string }) {
 
 export const ConfirmationCard = memo(function ConfirmationCard({
   confirmation,
+  sensitivePath,
 }: {
   readonly confirmation: PendingConfirmation
+  readonly sensitivePath?: string | undefined
 }) {
   const { run: decide, error, pending } = useAction(decideConfirmationAtom)
 
@@ -92,7 +95,16 @@ export const ConfirmationCard = memo(function ConfirmationCard({
         </>
       }
     >
-      <div className="px-4 pb-3">
+      <div className="flex flex-col gap-2 px-4 pb-3">
+        {sensitivePath !== undefined && (
+          <p className="flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400">
+            <ShieldAlert className="size-3.5 shrink-0" />
+            <span>
+              It names <span className="font-mono">{sensitivePath}</span>, which this project marks
+              as sensitive, so it asks in every mode.
+            </span>
+          </p>
+        )}
         <CallPreview confirmation={confirmation} />
       </div>
     </DecisionCard>

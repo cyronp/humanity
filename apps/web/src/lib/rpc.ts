@@ -43,4 +43,5 @@ export const keys = {
   sync: (sessionId: string) => `sync:${sessionId}`,
   history: (projectId: string) => `history:${projectId}`,
   recordings: "recordings",
+  sidebarGroups: "sidebar-groups",
 } as const

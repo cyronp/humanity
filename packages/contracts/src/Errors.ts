@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { SecretFinding } from "./domain/Secrets.ts"
 
 export class ProjectNotFound extends Schema.TaggedError<ProjectNotFound>()("ProjectNotFound", {
   projectId: Schema.String,
@@ -289,6 +290,15 @@ export class AccountFolderInvalid extends Schema.TaggedError<AccountFolderInvali
   }
 }
 
+export class CliOpenUnavailable extends Schema.TaggedError<CliOpenUnavailable>()(
+  "CliOpenUnavailable",
+  { reason: Schema.String },
+) {
+  override get message() {
+    return this.reason
+  }
+}
+
 export class ChecksUnavailable extends Schema.TaggedError<ChecksUnavailable>()(
   "ChecksUnavailable",
   { reason: Schema.String },
@@ -417,6 +427,15 @@ export class PreviewFileRefused extends Schema.TaggedError<PreviewFileRefused>()
   }
 }
 
+export class ThreadFolderMissing extends Schema.TaggedError<ThreadFolderMissing>()(
+  "ThreadFolderMissing",
+  { path: Schema.String },
+) {
+  override get message() {
+    return `This thread's worktree was deleted (${this.path}), so it can't be reopened. Start a new thread or fork another one.`
+  }
+}
+
 export class FolderOpenFailed extends Schema.TaggedError<FolderOpenFailed>()("FolderOpenFailed", {
   path: Schema.String,
   reason: Schema.String,
@@ -529,5 +548,52 @@ export class CompareUnavailable extends Schema.TaggedError<CompareUnavailable>()
 ) {
   override get message() {
     return this.reason
+  }
+}
+
+export class SecretsFound extends Schema.TaggedError<SecretsFound>()("SecretsFound", {
+  action: Schema.Literals(["commit", "push"]),
+  findings: Schema.Array(SecretFinding),
+}) {
+  override get message() {
+    const count = this.findings.length
+    const what =
+      count === 1 ? "something that looks like a secret" : `${count} things that look like secrets`
+    return `The ${this.action === "commit" ? "commit" : "push"} would carry ${what}. Nothing was ${this.action === "commit" ? "committed" : "pushed"}.`
+  }
+}
+
+export class EnvironmentInvalid extends Schema.TaggedError<EnvironmentInvalid>()(
+  "EnvironmentInvalid",
+  { reason: Schema.String },
+) {
+  override get message() {
+    return this.reason
+  }
+}
+
+export class BackupFailed extends Schema.TaggedError<BackupFailed>()("BackupFailed", {
+  reason: Schema.String,
+}) {
+  override get message() {
+    return this.reason
+  }
+}
+
+export class SidebarGroupNotFound extends Schema.TaggedError<SidebarGroupNotFound>()(
+  "SidebarGroupNotFound",
+  { groupId: Schema.String },
+) {
+  override get message() {
+    return "That group no longer exists."
+  }
+}
+
+export class SidebarGroupTooDeep extends Schema.TaggedError<SidebarGroupTooDeep>()(
+  "SidebarGroupTooDeep",
+  { maxDepth: Schema.Number },
+) {
+  override get message() {
+    return `Groups go at most ${this.maxDepth} levels deep.`
   }
 }

@@ -21,3 +21,10 @@ export const formatBytes = (bytes: number): string => {
   }
   return `${value < 10 ? value.toFixed(1) : Math.round(value)} ${units[unit]}`
 }
+
+export const backupsAtom = HumanityClient.mutation("System.backups")
+export const backUpAtom = HumanityClient.mutation("System.backUp")
+export const restoreBackupAtom = HumanityClient.mutation("System.restoreBackup")
+export const deleteBackupAtom = HumanityClient.mutation("System.deleteBackup")
+export const exportSettingsAtom = HumanityClient.mutation("Preferences.exportAll")
+export const importSettingsAtom = HumanityClient.mutation("Preferences.importAll")

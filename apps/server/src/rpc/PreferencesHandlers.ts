@@ -7,12 +7,15 @@ import {
 import { Effect, FileSystem } from "effect"
 import { HistoryImport } from "../services/HistoryImport.ts"
 import { PreferencesService } from "../services/PreferencesService.ts"
+import { ProjectService } from "../services/ProjectService.ts"
+import { exportSettings, importSettings } from "../services/settingsBundle.ts"
 
 export const PreferencesHandlers = PreferencesRpcs.toLayer(
   Effect.gen(function* () {
     const preferences = yield* PreferencesService
     const imports = yield* HistoryImport
     const fs = yield* FileSystem.FileSystem
+    const projects = yield* ProjectService
 
     const checkCliPaths = (paths: CliPathPreferences) =>
       Effect.forEach(Object.keys(paths) as Array<AgentProvider>, (provider) =>
@@ -44,6 +47,10 @@ export const PreferencesHandlers = PreferencesRpcs.toLayer(
       "Preferences.setTools": ({ tools }) => preferences.setTools(tools),
       "Preferences.getWriting": () => preferences.writing,
       "Preferences.setWriting": ({ writing }) => preferences.setWriting(writing),
+      "Preferences.exportAll": () =>
+        Effect.map(exportSettings(preferences, projects), (bundle) => ({ ...bundle, browser: {} })),
+      "Preferences.importAll": ({ bundle }) =>
+        importSettings(bundle, preferences, projects, checkCliPaths),
       "Preferences.getCliPaths": () => preferences.cliPaths,
       "Preferences.setCliPaths": ({ paths }) =>
         Effect.flatMap(checkCliPaths(paths), preferences.setCliPaths),

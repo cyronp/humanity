@@ -6,16 +6,18 @@ import {
   type PullRequestFeed,
   type Session,
   forgeTerms,
+  plural,
 } from "@humanity/contracts"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
-import { FolderTree, GitBranch, GitPullRequestArrow, Globe, X } from "lucide-react"
+import { FolderTree, GitBranch, GitPullRequestArrow, Globe, NotebookPen, X } from "lucide-react"
 import { lazy, type ReactNode, Suspense, useEffect, useId, useMemo, useState } from "react"
 import { type PaletteCommand, usePaletteCommands } from "@/features/palette/registry"
 import { ErrorNote } from "@/components/ErrorNote"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { BrowserView } from "@/features/browser/BrowserView"
+import { usePageErrorCount } from "@/features/browser/pageErrors"
 import type { CaptureTarget } from "@/features/browser/BrowserView"
 import type { BrowserState } from "@/features/browser/useBrowser"
 import { useWidePanel } from "@/features/layout/panelWidth"
@@ -57,11 +59,13 @@ import { onGitViewRequest } from "./gitViewRequest.ts"
 export const RAIL_WIDTH = 48
 
 const FilesPanel = lazy(() => import("@/features/files/FilesPanel"))
+const NotesPanel = lazy(() => import("@/features/notes/NotesPanel"))
 
 const ICONS: Readonly<Record<ShelfTool, ReactNode>> = {
   files: <FolderTree />,
   git: <GitPullRequestArrow />,
   browser: <Globe />,
+  notes: <NotebookPen />,
 }
 
 export const titlebarPaddingEnd = (covered: number) =>
@@ -88,10 +92,16 @@ export function ToolRail({
     refreshPublication()
   }, [session.status, session.branch, refreshDiff, refreshPublication])
 
-  const badges = shelfBadges(
-    AsyncResult.isSuccess(diff) ? diff.value : undefined,
-    AsyncResult.isSuccess(publication) ? publication.value : undefined,
-  )
+  const pageErrors = usePageErrorCount(session.id)
+  const badges = {
+    ...shelfBadges(
+      AsyncResult.isSuccess(diff) ? diff.value : undefined,
+      AsyncResult.isSuccess(publication) ? publication.value : undefined,
+    ),
+    ...(pageErrors === 0
+      ? {}
+      : { browser: { count: pageErrors, label: plural(pageErrors, "console error") } }),
+  }
 
   return (
     <RailFrame>
@@ -180,6 +190,11 @@ export function ToolPanel({
       {tool === "files" && (
         <Suspense fallback={null}>
           <FilesPanel session={session} activity={activity} onReference={onReference} />
+        </Suspense>
+      )}
+      {tool === "notes" && (
+        <Suspense fallback={null}>
+          <NotesPanel session={session} />
         </Suspense>
       )}
       {tool === "git" && (

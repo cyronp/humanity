@@ -28,6 +28,7 @@ describe("usage report", () => {
           hourly: true,
         })
         assert.strictEqual(report.totals.turns, 2)
+        assert.strictEqual(report.threads, 1)
         assert.strictEqual(report.totals.costUsd, 0)
         assert.deepStrictEqual(
           report.byProvider.map((row) => [row.provider, row.amount.turns]),
@@ -65,6 +66,36 @@ describe("usage report", () => {
         assert.deepStrictEqual(before.byDay, [])
         assert.deepStrictEqual(before.byHour, [])
         assert.strictEqual(before.limits.length, report.limits.length)
+
+        const codex = yield* sessions.usageReport({
+          from: new Date(now - DAY).toISOString(),
+          to: new Date(now + DAY).toISOString(),
+          utcOffsetMinutes: 0,
+          hourly: true,
+          provider: "codex",
+        })
+        assert.strictEqual(codex.totals.turns, 0)
+        assert.strictEqual(codex.threads, 0)
+        assert.deepStrictEqual(codex.byDay, [])
+        assert.deepStrictEqual(codex.byHour, [])
+        assert.deepStrictEqual(codex.byModel, [])
+        assert.deepStrictEqual(codex.byProject, [])
+        assert.deepStrictEqual(codex.bySession, [])
+        assert.deepStrictEqual(
+          codex.byProvider.map((row) => [row.provider, row.amount.turns]),
+          [["claude-code", 2]],
+        )
+        const claude = yield* sessions.usageReport({
+          from: new Date(now - DAY).toISOString(),
+          to: new Date(now + DAY).toISOString(),
+          utcOffsetMinutes: 0,
+          provider: "claude-code",
+        })
+        assert.strictEqual(claude.totals.turns, 2)
+        assert.deepStrictEqual(
+          claude.bySession.map((row) => row.sessionId),
+          [session.id],
+        )
       }).pipe(Effect.provide(services(home, () => [{ text: "hi" }])))
     }),
   )

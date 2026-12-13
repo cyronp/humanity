@@ -69,11 +69,13 @@ export const compareGroupAtom = HumanityClient.mutation("Sessions.compareGroup")
 export const refreshUsageAtom = HumanityClient.mutation("Sessions.refreshUsage")
 export const otherAccountsUsageAtom = HumanityClient.mutation("Sessions.otherAccountsUsage")
 export const endSessionAtom = HumanityClient.mutation("Sessions.end")
+export const deleteSessionAtom = HumanityClient.mutation("Sessions.delete")
 
 export const decideChangeAtom = HumanityClient.mutation("Approvals.decideChange")
 export const decideConfirmationAtom = HumanityClient.mutation("Approvals.decideConfirmation")
 
 export const searchSessionFilesAtom = HumanityClient.mutation("Sessions.searchFiles")
+export const searchSymbolsAtom = HumanityClient.mutation("Files.symbols")
 
 export const sessionDiffAtom = Atom.family((sessionId: SessionId) =>
   HumanityClient.query(
@@ -162,3 +164,14 @@ export const checkLogAtom = HumanityClient.mutation("PullRequests.checkLog")
 export const reviewPullRequestAtom = HumanityClient.mutation("PullRequests.review")
 export const setPullRequestOpenAtom = HumanityClient.mutation("PullRequests.setOpen")
 export const setPullRequestDraftAtom = HumanityClient.mutation("PullRequests.setDraft")
+
+export const setPinnedAtom = HumanityClient.mutation("Sessions.setPinned")
+export const setArchivedAtom = HumanityClient.mutation("Sessions.setArchived")
+export const renameSessionAtom = HumanityClient.mutation("Sessions.rename")
+export const handToCliAtom = HumanityClient.mutation("Sessions.handToCli")
+export const syncFromCliAtom = HumanityClient.mutation("Sessions.syncFromCli")
+export const takeBackFromCliAtom = HumanityClient.mutation("Sessions.takeBackFromCli")
+export const setUnreadAtom = HumanityClient.mutation("Sessions.setUnread")
+export const sessionNotesAtom = HumanityClient.mutation("Sessions.notes")
+export const setSessionNotesAtom = HumanityClient.mutation("Sessions.setNotes")
+export const timeSpentAtom = HumanityClient.mutation("Sessions.timeSpent")

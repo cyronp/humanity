@@ -1,5 +1,6 @@
 import { ApprovalsRpcs, isPendingApproval } from "@humanity/contracts"
 import { Effect } from "effect"
+import { DecisionRepo } from "../db/DecisionRepo.ts"
 import { ApprovalService } from "../services/ApprovalService.ts"
 import { SessionService } from "../services/SessionService.ts"
 
@@ -7,6 +8,7 @@ export const ApprovalsHandlers = ApprovalsRpcs.toLayer(
   Effect.gen(function* () {
     const approvals = yield* ApprovalService
     const sessions = yield* SessionService
+    const decisions = yield* DecisionRepo
 
     return ApprovalsRpcs.of({
       "Approvals.listPending": ({ sessionId }) =>
@@ -28,6 +30,7 @@ export const ApprovalsHandlers = ApprovalsRpcs.toLayer(
           allowForSession,
           answers,
         }),
+      "Approvals.history": (query) => decisions.list(query),
     })
   }),
 )

@@ -3,6 +3,7 @@ import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { Effect, Layer, Stream } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
+import { FilesService } from "../src/services/FilesService.ts"
 import { GitHubService } from "../src/services/GitHubService.ts"
 import { GitHubToken } from "../src/services/GitHubToken.ts"
 import { noreplyAvatar } from "../src/services/forgeClient.ts"
@@ -373,4 +374,64 @@ describe("noreplyAvatar", () => {
     assert.strictEqual(noreplyAvatar("ana@users.noreply.github.com"), "https://github.com/ana.png")
     assert.isNull(noreplyAvatar("ana@example.com"))
   })
+})
+
+describe("PullRequestService.blamePictures", () => {
+  it.live("finds each blamed author's picture once, and none for uncommitted lines", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup({ "a.txt": "one\n" })
+      git(repo, "remote", "add", "origin", "https://github.com/acme/app.git")
+      const committed = git(repo, "rev-parse", "HEAD").trim()
+      writeFileSync(join(repo, "a.txt"), "one\ntwo\n")
+
+      const requests: Array<string> = []
+      const client = HttpClient.make((request) =>
+        Effect.sync(() => {
+          requests.push(request.url)
+          const body = request.url.includes(`/commits/${committed}`)
+            ? {
+                sha: committed,
+                commit: { author: { email: "ana@example.com" } },
+                author: { login: "ana", avatar_url: "https://avatars.example/ana" },
+              }
+            : {}
+          return HttpClientResponse.fromWeb(
+            request,
+            new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } }),
+          )
+        }),
+      )
+      const layer = GitHubService.layer.pipe(
+        Layer.provide(GitHubToken.layerTest("tok")),
+        Layer.provide(Layer.succeed(HttpClient.HttpClient, client)),
+      )
+
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const files = yield* FilesService
+        const pullRequests = yield* PullRequestService
+        const project = yield* addProject(repo)
+        const session = yield* sessions.create({ projectId: project.id, prompt: "hello" })
+        yield* waitForStatus(session.id, "idle")
+
+        const { blame } = yield* files.gitState(session.id, "a.txt", true)
+        const email = git(repo, "config", "user.email").trim()
+        assert.deepStrictEqual(
+          blame?.map(({ sha, authorEmail }) => ({ sha, authorEmail })),
+          [
+            { sha: committed, authorEmail: email },
+            { sha: "0".repeat(40), authorEmail: "not.committed.yet" },
+          ],
+        )
+        const authors = (blame ?? []).map((range) => ({ email: range.authorEmail, sha: range.sha }))
+        const pictures = yield* pullRequests.blamePictures(session.id, authors)
+        assert.deepStrictEqual([...pictures], [[committed, "https://avatars.example/ana"]])
+        yield* pullRequests.blamePictures(session.id, authors)
+        assert.lengthOf(
+          requests.filter((url) => url.includes(`/repos/acme/app/commits/${committed}`)),
+          1,
+        )
+      }).pipe(Effect.provide(services(home, () => [{ text: "hi" }], undefined, undefined, layer)))
+    }),
+  )
 })

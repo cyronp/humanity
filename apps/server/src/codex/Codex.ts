@@ -108,6 +108,7 @@ export class Codex extends Context.Service<
     readonly connect: (options: {
       readonly cwd: string
       readonly codexHome?: string | undefined
+      readonly environment?: Readonly<Record<string, string>> | undefined
       readonly onRequest: (request: ServerMessage) => Effect.Effect<ServerReply, CodexFailed>
     }) => Effect.Effect<AppServer, CodexFailed, Scope.Scope>
     readonly probe: (codexHome?: string) => Effect.Effect<CodexProbe, CodexFailed>
@@ -137,6 +138,7 @@ export class Codex extends Context.Service<
       const connect = (options: {
         readonly cwd: string
         readonly codexHome?: string | undefined
+        readonly environment?: Readonly<Record<string, string>> | undefined
         readonly onRequest: (request: ServerMessage) => Effect.Effect<ServerReply, CodexFailed>
       }) =>
         Effect.suspend(() => {
@@ -155,7 +157,11 @@ export class Codex extends Context.Service<
           return connectAppServer({
             executable: found.command,
             args: found.args,
-            env: options.codexHome === undefined ? env : { ...env, CODEX_HOME: options.codexHome },
+            env: {
+              ...options.environment,
+              ...env,
+              ...(options.codexHome === undefined ? {} : { CODEX_HOME: options.codexHome }),
+            },
             cwd: options.cwd,
             onRequest: options.onRequest,
           })

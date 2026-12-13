@@ -43,6 +43,7 @@ export const searchEntries = (content: MessageContent): ReadonlyArray<SearchEntr
     case "notice":
     case "provider_switch":
     case "rewind":
+    case "cli_handoff":
     case "other":
       return []
   }

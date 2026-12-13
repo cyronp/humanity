@@ -51,10 +51,21 @@ export const Session = Schema.Struct({
   relation: Schema.optional(Schema.NullOr(SessionRelation)),
   forkedAtMessageId: Schema.optional(Schema.NullOr(Schema.String)),
   groupId: Schema.optional(Schema.NullOr(Schema.String)),
+  pinnedAt: Schema.optional(Schema.NullOr(Schema.String)),
+  archivedAt: Schema.optional(Schema.NullOr(Schema.String)),
+  sidebarGroupId: Schema.optional(Schema.NullOr(Schema.String)),
+  unreadAt: Schema.optional(Schema.NullOr(Schema.String)),
+  cliSince: Schema.optional(Schema.NullOr(Schema.String)),
   createdAt: Schema.String,
   updatedAt: Schema.String,
 })
 export type Session = typeof Session.Type
+
+export const MAX_THREAD_TITLE = 200
+
+export const ThreadTitle = Schema.String.check(
+  Schema.isPattern(new RegExp(`^(?=.*\\S)[^\\n\\r]{1,${MAX_THREAD_TITLE}}$`)),
+)
 
 export const acceptsMessages = (session: Session): boolean =>
   session.status !== "ended" || (session.origin === "claude-code" && !session.inWorktree)
@@ -131,6 +142,7 @@ export const MessageContent = Schema.Union([
     text: Schema.String,
     attachments: Schema.optional(Schema.Array(Attachment)),
     mentions: Schema.optional(FileMentions),
+    fromCli: Schema.optional(Schema.Boolean),
   }),
   Schema.TaggedStruct("assistant", {
     blocks: Schema.Array(AssistantBlock),
@@ -178,6 +190,11 @@ export const MessageContent = Schema.Union([
     restored: Schema.Number,
     undo: RewindUndo,
     message: Schema.String,
+  }),
+  Schema.TaggedStruct("cli_handoff", {
+    provider: AgentProvider,
+    back: Schema.Boolean,
+    turns: Schema.optional(Schema.Number),
   }),
   Schema.TaggedStruct("other", { type: Schema.String, subtype: Schema.NullOr(Schema.String) }),
 ])

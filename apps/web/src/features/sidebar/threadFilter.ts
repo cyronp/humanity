@@ -9,11 +9,14 @@ import { readStoredJson, writeStoredJson } from "@/lib/storage"
 
 export type ThreadOrder = "newest" | "oldest"
 
+export type ThreadGrouping = "none" | "project" | "status"
+
 export interface ThreadFilter {
   readonly projectIds: ReadonlyArray<string>
   readonly providers: ReadonlyArray<AgentProvider>
   readonly statuses: ReadonlyArray<SessionStatus>
   readonly order: ThreadOrder
+  readonly groupBy: ThreadGrouping
 }
 
 export const STATUS_OPTIONS: ReadonlyArray<{
@@ -33,6 +36,7 @@ export const DEFAULT_THREAD_FILTER: ThreadFilter = {
   providers: [],
   statuses: ["waiting_for_human", "running", "idle", "interrupted", "error"],
   order: "newest",
+  groupBy: "none",
 }
 
 export interface Thread {
@@ -47,7 +51,17 @@ export const isDefaultFilter = (filter: ThreadFilter): boolean =>
   filter.projectIds.length === 0 &&
   filter.providers.length === 0 &&
   sameMembers(filter.statuses, DEFAULT_THREAD_FILTER.statuses) &&
-  filter.order === DEFAULT_THREAD_FILTER.order
+  filter.order === DEFAULT_THREAD_FILTER.order &&
+  filter.groupBy === DEFAULT_THREAD_FILTER.groupBy
+
+export const isArchived = (session: Session): boolean =>
+  session.archivedAt != null &&
+  session.status !== "ended" &&
+  session.status !== "waiting_for_human" &&
+  session.status !== "error"
+
+export const isPinned = (session: Session): boolean =>
+  session.pinnedAt != null && session.status !== "ended"
 
 export type MessageMatches = ReadonlyMap<string, MessageHit>
 
@@ -68,25 +82,39 @@ export const matchesQuery = (thread: Thread, query: string) => {
   return words.every((word) => haystack.includes(word))
 }
 
+const narrowsTo = (
+  threads: ReadonlyArray<Thread>,
+  query: string,
+  filter: Pick<ThreadFilter, "projectIds" | "providers">,
+  messages: MessageMatches,
+) => {
+  const projectIds = filter.projectIds.filter((id) =>
+    threads.some((thread) => thread.project.id === id),
+  )
+  return (thread: Thread) =>
+    (projectIds.length === 0 || projectIds.includes(thread.project.id)) &&
+    (filter.providers.length === 0 || filter.providers.includes(thread.session.provider)) &&
+    (matchesQuery(thread, query) || messages.has(thread.session.id))
+}
+
+const byUpdated = (sign: number) => (a: Thread, b: Thread) =>
+  sign * (Date.parse(a.session.updatedAt) - Date.parse(b.session.updatedAt))
+
 export const selectThreads = (
   threads: ReadonlyArray<Thread>,
   query: string,
   filter: ThreadFilter,
   messages: MessageMatches = NO_MATCHES,
 ): ReadonlyArray<Thread> => {
-  const projectIds = filter.projectIds.filter((id) =>
-    threads.some((thread) => thread.project.id === id),
-  )
-  const sign = filter.order === "newest" ? -1 : 1
+  const narrows = narrowsTo(threads, query, filter, messages)
   return threads
     .filter(
       (thread) =>
-        (projectIds.length === 0 || projectIds.includes(thread.project.id)) &&
-        (filter.providers.length === 0 || filter.providers.includes(thread.session.provider)) &&
         filter.statuses.includes(thread.session.status) &&
-        (matchesQuery(thread, query) || messages.has(thread.session.id)),
+        !isArchived(thread.session) &&
+        narrows(thread),
     )
-    .toSorted((a, b) => sign * (Date.parse(a.session.updatedAt) - Date.parse(b.session.updatedAt)))
+    .toSorted(byUpdated(filter.order === "newest" ? -1 : 1))
 }
 
 export const selectHistory = (
@@ -94,18 +122,66 @@ export const selectHistory = (
   query: string,
   filter: ThreadFilter,
   messages: MessageMatches = NO_MATCHES,
-): ReadonlyArray<Thread> =>
-  selectThreads(
-    threads,
-    query,
-    {
-      projectIds: filter.projectIds,
-      providers: filter.providers,
-      statuses: ["ended"],
-      order: "newest",
-    },
-    messages,
+): ReadonlyArray<Thread> => {
+  const narrows = narrowsTo(threads, query, filter, messages)
+  return threads
+    .filter(
+      (thread) =>
+        (thread.session.status === "ended" || isArchived(thread.session)) && narrows(thread),
+    )
+    .toSorted(byUpdated(-1))
+}
+
+export interface ThreadSection {
+  readonly key: string
+  readonly label: string | undefined
+  readonly threads: ReadonlyArray<Thread>
+}
+
+export const threadSections = (
+  shown: ReadonlyArray<Thread>,
+  groupBy: ThreadGrouping,
+): ReadonlyArray<ThreadSection> => {
+  const pinned = shown
+    .filter((thread) => isPinned(thread.session))
+    .toSorted((a, b) => (b.session.pinnedAt ?? "").localeCompare(a.session.pinnedAt ?? ""))
+  const rest = shown.filter((thread) => !isPinned(thread.session))
+  const sections: Array<ThreadSection> =
+    pinned.length === 0 ? [] : [{ key: "pinned", label: "Pinned", threads: pinned }]
+  if (groupBy === "none") {
+    if (rest.length > 0)
+      sections.push({
+        key: "all",
+        label: pinned.length === 0 ? undefined : "Threads",
+        threads: rest,
+      })
+    return sections
+  }
+  const groups = new Map<string, { label: string; threads: Array<Thread> }>()
+  const keyOf = (thread: Thread) =>
+    groupBy === "project"
+      ? { key: `project:${thread.project.id}`, label: thread.project.name }
+      : {
+          key: `status:${thread.session.status}`,
+          label:
+            STATUS_OPTIONS.find((option) => option.value === thread.session.status)?.label ??
+            thread.session.status,
+        }
+  for (const thread of rest) {
+    const { key, label } = keyOf(thread)
+    const group = groups.get(key) ?? { label, threads: [] }
+    group.threads.push(thread)
+    groups.set(key, group)
+  }
+  const ordered = [...groups].toSorted(([a, left], [b, right]) =>
+    groupBy === "project"
+      ? left.label.localeCompare(right.label)
+      : STATUS_OPTIONS.findIndex((option) => `status:${option.value}` === a) -
+        STATUS_OPTIONS.findIndex((option) => `status:${option.value}` === b),
   )
+  for (const [key, group] of ordered) sections.push({ key, ...group })
+  return sections
+}
 
 const STORAGE_KEY = "humanity.threadFilter"
 
@@ -118,7 +194,7 @@ const isStatus = (value: unknown): value is SessionStatus =>
 export const readStoredFilter = (): ThreadFilter => {
   const parsed = readStoredJson(STORAGE_KEY)
   if (typeof parsed !== "object" || parsed === null) return DEFAULT_THREAD_FILTER
-  const { projectIds, providers, statuses, order } = parsed as Record<string, unknown>
+  const { projectIds, providers, statuses, order, groupBy } = parsed as Record<string, unknown>
   return {
     projectIds: Array.isArray(projectIds)
       ? projectIds.filter((id): id is string => typeof id === "string")
@@ -128,6 +204,7 @@ export const readStoredFilter = (): ThreadFilter => {
       : DEFAULT_THREAD_FILTER.providers,
     statuses: Array.isArray(statuses) ? statuses.filter(isStatus) : DEFAULT_THREAD_FILTER.statuses,
     order: order === "oldest" ? "oldest" : "newest",
+    groupBy: groupBy === "project" || groupBy === "status" ? groupBy : "none",
   }
 }
 

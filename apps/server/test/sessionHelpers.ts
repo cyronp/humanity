@@ -1,4 +1,5 @@
 import { assert } from "@effect/vitest"
+import { join } from "node:path"
 import type { MessageContent, PlanUsage, SessionStatus } from "@humanity/contracts"
 import { Effect, Layer, Stream } from "effect"
 import { AgentRunnerFake, type FakeScript } from "../src/agent/AgentRunnerFake.ts"
@@ -11,6 +12,7 @@ import { HumanityMcp } from "../src/mcp/HumanityMcp.ts"
 import { Services } from "../src/Daemon.ts"
 import type { GitHubService } from "../src/services/GitHubService.ts"
 import { ProjectService } from "../src/services/ProjectService.ts"
+import { CliTranscripts } from "../src/services/CliTranscripts.ts"
 import { SessionService } from "../src/services/SessionService.ts"
 import { makeFakePtyHost } from "../src/terminal/PtyHost.ts"
 import { baseLayer, tempDir, tempRepo } from "./helpers.ts"
@@ -38,6 +40,7 @@ export const services = (
     Layer.provideMerge(ptyHost),
     Layer.provideMerge(AgentRunnerFake(script)),
     Layer.provideMerge(HumanityMcp.layer),
+    Layer.provideMerge(CliTranscripts.layerWith({ claudeHome: join(home, "claude-cli") })),
     Layer.provide(noClaude(planUsage)),
     Layer.provide(Codex.layerTest()),
     Layer.provide(kiro),

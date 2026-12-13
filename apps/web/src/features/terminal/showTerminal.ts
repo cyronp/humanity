@@ -1,9 +1,23 @@
+import { writeStored } from "@/lib/storage"
+import { DOCK_OPEN_KEY } from "./dock.ts"
+
 export interface ShowTerminalRequest {
   readonly terminal: string
   readonly nonce: number
 }
 
 const listeners = new Set<(request: ShowTerminalRequest) => void>()
+const dockListeners = new Set<() => void>()
+
+export const openTerminalDock = () => {
+  writeStored(DOCK_OPEN_KEY, "1")
+  for (const listener of dockListeners) listener()
+}
+
+export const onOpenTerminalDock = (listener: () => void) => {
+  dockListeners.add(listener)
+  return () => void dockListeners.delete(listener)
+}
 let nonce = 0
 
 export const showTerminal = (terminal: string) => {

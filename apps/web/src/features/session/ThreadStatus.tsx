@@ -28,15 +28,22 @@ export const THREAD_STATE: Record<
   ended: { label: "Ended", word: "Ended", icon: Archive },
 }
 
+const ARCHIVED = { label: "Archived", word: "Archived", icon: Archive } as const
+
+const SHOWN_AS_ARCHIVED: ReadonlySet<SessionStatus> = new Set(["ended", "idle", "interrupted"])
+
 export function ThreadStatus({
   status,
   iconOnly = false,
+  archived = false,
 }: {
   readonly status: SessionStatus
   readonly iconOnly?: boolean
+  readonly archived?: boolean
 }) {
-  const state = THREAD_STATE[status]
-  const tone = STATUS_TONE[status]
+  const asArchived = archived && SHOWN_AS_ARCHIVED.has(status)
+  const state: (typeof THREAD_STATE)[SessionStatus] = asArchived ? ARCHIVED : THREAD_STATE[status]
+  const tone = asArchived ? undefined : STATUS_TONE[status]
   return (
     <span
       className={cn("flex shrink-0 items-center gap-1", tone !== undefined && TONE_TEXT[tone])}

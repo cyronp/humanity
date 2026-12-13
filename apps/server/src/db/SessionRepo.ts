@@ -6,15 +6,21 @@ import {
   type ChatMessage,
   MessageContent,
   type MessageHit,
+  NO_TIME_SPENT,
   NO_USAGE,
   ProjectId,
   ReasoningEffort,
   type Session,
   SessionId,
+  type SessionNotes,
+  type SidebarGroup,
   SessionOrigin,
   SessionRelation,
   SessionStatus,
   SessionUsage,
+  type ThreadTimeSpent,
+  timeKindOf,
+  type TimeSpent,
   type ToolCall,
   ToolCallStatus,
   ToolResult,
@@ -62,6 +68,12 @@ const SessionRow = Schema.Struct({
   relation: Schema.optional(Schema.NullOr(SessionRelation)),
   forked_at_message_id: Schema.optional(Schema.NullOr(Schema.String)),
   group_id: Schema.optional(Schema.NullOr(Schema.String)),
+  pinned_at: Schema.optional(Schema.NullOr(Schema.String)),
+  archived_at: Schema.optional(Schema.NullOr(Schema.String)),
+  sidebar_group_id: Schema.optional(Schema.NullOr(Schema.String)),
+  renamed_at: Schema.optional(Schema.NullOr(Schema.String)),
+  unread_at: Schema.optional(Schema.NullOr(Schema.String)),
+  cli_since: Schema.optional(Schema.NullOr(Schema.String)),
   created_at: Schema.String,
   updated_at: Schema.String,
 })
@@ -85,6 +97,11 @@ const toSession = (row: typeof SessionRow.Type): Session => ({
   relation: row.relation ?? null,
   forkedAtMessageId: row.forked_at_message_id ?? null,
   groupId: row.group_id ?? null,
+  pinnedAt: row.pinned_at ?? null,
+  archivedAt: row.archived_at ?? null,
+  sidebarGroupId: row.sidebar_group_id ?? null,
+  unreadAt: row.unread_at ?? null,
+  cliSince: row.cli_since ?? null,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 })
@@ -264,9 +281,36 @@ export class SessionRepo extends Context.Service<
         readonly branch?: string
         readonly worktree?: { readonly branch: string; readonly path: string }
         readonly detachImport?: true
+        readonly pinnedAt?: string | null
+        readonly archivedAt?: string | null
+        readonly sidebarGroupId?: string | null
+        readonly title?: { readonly text: string; readonly renamedAt: string }
+        readonly unreadAt?: string | null
+        readonly cli?: { readonly since: string | null; readonly cursor: string | null }
         readonly updatedAt: string
       },
     ) => Effect.Effect<void>
+    readonly markTurnUnread: (sessionId: string, at: string) => Effect.Effect<void>
+    readonly getCliCursor: (sessionId: string) => Effect.Effect<string | null>
+    readonly setCliCursor: (sessionId: string, cursor: string) => Effect.Effect<void>
+    readonly closeStaleSpans: (sessionIds: ReadonlyArray<string>) => Effect.Effect<void>
+    readonly timeSpent: (sessionId: string, now: string) => Effect.Effect<TimeSpent>
+    readonly timeInRange: (range: {
+      readonly from: string
+      readonly to: string
+    }) => Effect.Effect<ReadonlyArray<ThreadTimeSpent>>
+    readonly getNotes: (sessionId: string) => Effect.Effect<SessionNotes>
+    readonly sidebarGroups: Effect.Effect<ReadonlyArray<SidebarGroup>>
+    readonly addSidebarGroup: (group: {
+      readonly id: string
+      readonly name: string
+      readonly parentId: string | null
+      readonly createdAt: string
+    }) => Effect.Effect<SidebarGroup>
+    readonly renameSidebarGroup: (groupId: string, name: string) => Effect.Effect<void>
+    readonly removeSidebarGroup: (group: SidebarGroup) => Effect.Effect<void>
+    readonly remove: (sessionId: string) => Effect.Effect<void>
+    readonly setNotes: (sessionId: string, text: string, at: string) => Effect.Effect<SessionNotes>
     readonly importIndex: Effect.Effect<ImportIndex>
     readonly writeImported: (imported: ImportedThreadRows) => Effect.Effect<boolean>
     readonly getAccountId: (sessionId: string) => Effect.Effect<string | null>
@@ -436,10 +480,22 @@ export class SessionRepo extends Context.Service<
             relation: session.relation ?? null,
             forked_at_message_id: session.forkedAtMessageId ?? null,
             group_id: session.groupId ?? null,
+            sidebar_group_id: session.sidebarGroupId ?? null,
             created_at: session.createdAt,
             updated_at: session.updatedAt,
           })}
-        `.pipe(Effect.asVoid, Effect.orDie)
+        `.pipe(
+          Effect.andThen(() =>
+            session.status === "ended"
+              ? Effect.void
+              : Effect.asVoid(sql`
+                  INSERT INTO status_spans (session_id, project_id, status, started_at)
+                  VALUES (${session.id}, ${session.projectId}, ${session.status}, ${session.createdAt})
+                `),
+          ),
+          Effect.asVoid,
+          Effect.orDie,
+        )
 
       const get = (sessionId: string) =>
         findSession(sessionId).pipe(Effect.map(Option.map(toSession)), Effect.orDie)
@@ -475,12 +531,216 @@ export class SessionRepo extends Context.Service<
           readonly branch?: string
           readonly worktree?: { readonly branch: string; readonly path: string }
           readonly detachImport?: true
+          readonly pinnedAt?: string | null
+          readonly archivedAt?: string | null
+          readonly sidebarGroupId?: string | null
+          readonly title?: { readonly text: string; readonly renamedAt: string }
+          readonly unreadAt?: string | null
+          readonly cli?: { readonly since: string | null; readonly cursor: string | null }
           readonly updatedAt: string
         },
       ) =>
+        Effect.gen(function* () {
+          if (changes.status !== undefined) yield* moveSpan(sessionId, changes.status)
+          yield* updateRow(sessionId, changes)
+        })
+
+      const moveSpan = (sessionId: string, status: SessionStatus) =>
+        Effect.gen(function* () {
+          const at = new Date().toISOString()
+          const [open] = yield* sql<{ readonly status: string }>`
+            SELECT status FROM status_spans WHERE session_id = ${sessionId} AND ended_at IS NULL
+            ORDER BY id DESC LIMIT 1
+          `
+          if (open?.status === status) return
+          yield* sql`
+            UPDATE status_spans SET ended_at = ${at}
+            WHERE session_id = ${sessionId} AND ended_at IS NULL
+          `
+          if (status === "ended") return
+          yield* sql`
+            INSERT INTO status_spans (session_id, project_id, status, started_at)
+            SELECT id, project_id, ${status}, ${at} FROM sessions WHERE id = ${sessionId}
+          `
+        }).pipe(Effect.orDie)
+
+      const closeStaleSpans = (sessionIds: ReadonlyArray<string>) =>
+        sessionIds.length === 0
+          ? Effect.void
+          : sql`
+              UPDATE status_spans SET ended_at = MAX(started_at, COALESCE(
+                (SELECT MAX(m.created_at) FROM messages m WHERE m.session_id = status_spans.session_id),
+                started_at
+              ))
+              WHERE ended_at IS NULL AND session_id IN ${sql.in(sessionIds)}
+            `.pipe(Effect.asVoid, Effect.orDie)
+
+      const SpanTotals = Schema.Struct({
+        session_id: Schema.String,
+        status: SessionStatus,
+        ms: Schema.Number,
+      })
+      const toTimes = (rows: ReadonlyArray<typeof SpanTotals.Type>) => {
+        const times = new Map<string, { workingMs: number; waitingMs: number; idleMs: number }>()
+        for (const row of rows) {
+          const kind = timeKindOf(row.status)
+          if (kind === undefined) continue
+          const time = times.get(row.session_id) ?? { workingMs: 0, waitingMs: 0, idleMs: 0 }
+          if (kind === "working") time.workingMs += row.ms
+          else if (kind === "waiting") time.waitingMs += row.ms
+          else time.idleMs += row.ms
+          times.set(row.session_id, time)
+        }
+        return times
+      }
+      const spanTotals = SqlSchema.findAll({
+        Request: Schema.Struct({
+          from: Schema.String,
+          to: Schema.String,
+          sessionId: Schema.NullOr(Schema.String),
+        }),
+        Result: SpanTotals,
+        execute: ({ from, to, sessionId }) => sql`
+          SELECT session_id, status, SUM(MAX(0,
+            (julianday(MIN(COALESCE(ended_at, ${to}), ${to})) - julianday(MAX(started_at, ${from})))
+            * 86400000
+          )) AS ms
+          FROM status_spans
+          WHERE started_at < ${to} AND COALESCE(ended_at, ${to}) > ${from}
+          ${sessionId === null ? sql`` : sql`AND session_id = ${sessionId}`}
+          GROUP BY session_id, status
+        `,
+      })
+      const timeSpent = (sessionId: string, now: string) =>
+        spanTotals({ from: "0000", to: now, sessionId }).pipe(
+          Effect.map((rows) => toTimes(rows).get(sessionId) ?? NO_TIME_SPENT),
+          Effect.orDie,
+        )
+      const timeInRange = (range: { readonly from: string; readonly to: string }) =>
+        spanTotals({ ...range, sessionId: null }).pipe(
+          Effect.map((rows) =>
+            [...toTimes(rows)].map(([sessionId, time]): ThreadTimeSpent => ({
+              sessionId: SessionId.make(sessionId),
+              time: {
+                workingMs: Math.round(time.workingMs),
+                waitingMs: Math.round(time.waitingMs),
+                idleMs: Math.round(time.idleMs),
+              },
+            })),
+          ),
+          Effect.orDie,
+        )
+
+      const SidebarGroupRow = Schema.Struct({
+        id: Schema.String,
+        name: Schema.String,
+        parent_id: Schema.NullOr(Schema.String),
+        position: Schema.Number,
+        created_at: Schema.String,
+      })
+      const toSidebarGroup = (row: typeof SidebarGroupRow.Type): SidebarGroup => ({
+        id: row.id,
+        name: row.name,
+        parentId: row.parent_id,
+        position: row.position,
+        createdAt: row.created_at,
+      })
+
+      const sidebarGroups = SqlSchema.findAll({
+        Request: Schema.Void,
+        Result: SidebarGroupRow,
+        execute: () => sql`SELECT * FROM sidebar_groups ORDER BY position, created_at`,
+      })(undefined).pipe(
+        Effect.map((rows) => rows.map(toSidebarGroup)),
+        Effect.orDie,
+      )
+
+      const addSidebarGroup = (group: {
+        readonly id: string
+        readonly name: string
+        readonly parentId: string | null
+        readonly createdAt: string
+      }) =>
+        Effect.gen(function* () {
+          const [last] = yield* sql<{ readonly position: number | null }>`
+            SELECT MAX(position) AS position FROM sidebar_groups
+            WHERE parent_id IS ${group.parentId}
+          `
+          const position = (last?.position ?? -1) + 1
+          yield* sql`
+            INSERT INTO sidebar_groups ${sql.insert({
+              id: group.id,
+              name: group.name,
+              parent_id: group.parentId,
+              position,
+              created_at: group.createdAt,
+            })}
+          `
+          return { ...group, position } satisfies SidebarGroup
+        }).pipe(Effect.orDie)
+
+      const renameSidebarGroup = (groupId: string, name: string) =>
+        sql`UPDATE sidebar_groups SET name = ${name} WHERE id = ${groupId}`.pipe(
+          Effect.asVoid,
+          Effect.orDie,
+        )
+
+      const removeSidebarGroup = (group: SidebarGroup) =>
+        Effect.gen(function* () {
+          yield* sql`
+            UPDATE sidebar_groups SET parent_id = ${group.parentId} WHERE parent_id = ${group.id}
+          `
+          yield* sql`
+            UPDATE sessions SET sidebar_group_id = ${group.parentId}
+            WHERE sidebar_group_id = ${group.id}
+          `
+          yield* sql`DELETE FROM sidebar_groups WHERE id = ${group.id}`
+        }).pipe(sql.withTransaction, Effect.orDie)
+
+      const remove = (sessionId: string) =>
+        Effect.gen(function* () {
+          yield* unindexSession(sql, sessionId)
+          yield* sql`DELETE FROM terminal_commands WHERE session_id = ${sessionId}`
+          yield* sql`DELETE FROM sessions WHERE id = ${sessionId}`
+        }).pipe(sql.withTransaction, Effect.orDie)
+
+      const getNotes = (sessionId: string) =>
+        sql<{ readonly text: string; readonly updated_at: string }>`
+          SELECT text, updated_at FROM session_notes WHERE session_id = ${sessionId}
+        `.pipe(
+          Effect.map(([row]): SessionNotes =>
+            row === undefined
+              ? { text: "", updatedAt: null }
+              : { text: row.text, updatedAt: row.updated_at },
+          ),
+          Effect.orDie,
+        )
+      const setNotes = (sessionId: string, text: string, at: string) =>
+        (text === ""
+          ? sql`DELETE FROM session_notes WHERE session_id = ${sessionId}`
+          : sql`
+              INSERT INTO session_notes (session_id, text, updated_at)
+              VALUES (${sessionId}, ${text}, ${at})
+              ON CONFLICT(session_id) DO UPDATE SET text = excluded.text, updated_at = excluded.updated_at
+            `
+        ).pipe(Effect.as<SessionNotes>({ text, updatedAt: text === "" ? null : at }), Effect.orDie)
+
+      const updateRow = (sessionId: string, changes: Parameters<typeof update>[1]) =>
         sql`
           UPDATE sessions SET ${sql.update({
             updated_at: changes.updatedAt,
+            ...(changes.pinnedAt === undefined ? {} : { pinned_at: changes.pinnedAt }),
+            ...(changes.archivedAt === undefined ? {} : { archived_at: changes.archivedAt }),
+            ...(changes.title === undefined
+              ? {}
+              : { title: changes.title.text, renamed_at: changes.title.renamedAt }),
+            ...(changes.unreadAt === undefined ? {} : { unread_at: changes.unreadAt }),
+            ...(changes.cli === undefined
+              ? {}
+              : { cli_since: changes.cli.since, cli_cursor: changes.cli.cursor }),
+            ...(changes.sidebarGroupId === undefined
+              ? {}
+              : { sidebar_group_id: changes.sidebarGroupId }),
             ...(changes.detachImport === undefined ? {} : { import_mtime: null }),
             ...(changes.status === undefined ? {} : { status: changes.status }),
             ...(changes.provider === undefined ? {} : { provider: changes.provider }),
@@ -498,6 +758,25 @@ export class SessionRepo extends Context.Service<
                 }),
           })}
           WHERE id = ${sessionId}
+        `.pipe(Effect.asVoid, Effect.orDie)
+
+      const getCliCursor = (sessionId: string) =>
+        sql<{ readonly cli_cursor: string | null }>`
+          SELECT cli_cursor FROM sessions WHERE id = ${sessionId}
+        `.pipe(
+          Effect.map(([row]) => row?.cli_cursor ?? null),
+          Effect.orDie,
+        )
+
+      const setCliCursor = (sessionId: string, cursor: string) =>
+        sql`UPDATE sessions SET cli_cursor = ${cursor} WHERE id = ${sessionId}`.pipe(
+          Effect.asVoid,
+          Effect.orDie,
+        )
+
+      const markTurnUnread = (sessionId: string, at: string) =>
+        sql`
+          UPDATE sessions SET unread_at = ${at} WHERE id = ${sessionId} AND status = 'running'
         `.pipe(Effect.asVoid, Effect.orDie)
 
       const findUsage = SqlSchema.findOneOption({
@@ -854,7 +1133,7 @@ export class SessionRepo extends Context.Service<
               updated_at: session.updatedAt,
             })}
             ON CONFLICT (id) DO UPDATE SET
-              title = excluded.title,
+              title = CASE WHEN sessions.renamed_at IS NULL THEN excluded.title ELSE sessions.title END,
               branch = excluded.branch,
               import_mtime = excluded.import_mtime,
               created_at = excluded.created_at,
@@ -1029,6 +1308,19 @@ export class SessionRepo extends Context.Service<
         )
 
       return SessionRepo.of({
+        closeStaleSpans,
+        timeSpent,
+        timeInRange,
+        getNotes,
+        setNotes,
+        sidebarGroups,
+        addSidebarGroup,
+        renameSidebarGroup,
+        removeSidebarGroup,
+        remove,
+        markTurnUnread,
+        getCliCursor,
+        setCliCursor,
         setGroupBase,
         listGroup,
         search,

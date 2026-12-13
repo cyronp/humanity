@@ -51,6 +51,7 @@ import {
   type PrimaryAction as Action,
   summarizeChecks,
 } from "./publication.ts"
+import { withSecretsCheck } from "@/features/secrets/secretsPrompt"
 
 const SMALL_CHECKBOX = "size-3.5 [&_svg]:size-3"
 
@@ -269,19 +270,22 @@ export function CommitBar({
     if (!ready || pending !== null) return
     setPending(method)
     setError(undefined)
-    const exit = await commit({
-      payload: {
-        sessionId: session.id,
-        message: message.trim(),
-        ...(everything ? {} : { paths: commitPaths(picked) }),
-      },
-      reactivityKeys: [
-        keys.sessionDiff(session.id),
-        keys.sessionCommits(session.id),
-        keys.git(session.projectId),
-        keys.publication(session.id),
-      ],
-    })
+    const exit = await withSecretsCheck((allowSecrets) =>
+      commit({
+        payload: {
+          sessionId: session.id,
+          message: message.trim(),
+          ...(everything ? {} : { paths: commitPaths(picked) }),
+          ...(allowSecrets ? { allowSecrets } : {}),
+        },
+        reactivityKeys: [
+          keys.sessionDiff(session.id),
+          keys.sessionCommits(session.id),
+          keys.git(session.projectId),
+          keys.publication(session.id),
+        ],
+      }),
+    )
     if (Exit.isFailure(exit)) {
       setPending(null)
       setError({ title: "The commit failed", message: describeCause(exit.cause) })
@@ -290,15 +294,17 @@ export function CommitBar({
     setMessage("")
     setLeft(new Set())
     if (method === "commit-push") {
-      const pushed = await push({
-        payload: { sessionId: session.id },
-        reactivityKeys: [
-          keys.publication(session.id),
-          keys.sessionCommits(session.id),
-          keys.git(session.projectId),
-          keys.sync(session.id),
-        ],
-      })
+      const pushed = await withSecretsCheck((allowSecrets) =>
+        push({
+          payload: { sessionId: session.id, ...(allowSecrets ? { allowSecrets } : {}) },
+          reactivityKeys: [
+            keys.publication(session.id),
+            keys.sessionCommits(session.id),
+            keys.git(session.projectId),
+            keys.sync(session.id),
+          ],
+        }),
+      )
       if (Exit.isFailure(pushed)) {
         setPending(null)
         setError({ title: "Committed, but the push failed", message: describeCause(pushed.cause) })
@@ -474,15 +480,17 @@ function PushAction({
   const onPush = async () => {
     setPending(true)
     onError(undefined)
-    const exit = await push({
-      payload: { sessionId: session.id },
-      reactivityKeys: [
-        keys.publication(session.id),
-        keys.sessionCommits(session.id),
-        keys.git(session.projectId),
-        keys.sync(session.id),
-      ],
-    })
+    const exit = await withSecretsCheck((allowSecrets) =>
+      push({
+        payload: { sessionId: session.id, ...(allowSecrets ? { allowSecrets } : {}) },
+        reactivityKeys: [
+          keys.publication(session.id),
+          keys.sessionCommits(session.id),
+          keys.git(session.projectId),
+          keys.sync(session.id),
+        ],
+      }),
+    )
     setPending(false)
     if (Exit.isFailure(exit))
       onError({ title: "The push failed", message: describeCause(exit.cause) })

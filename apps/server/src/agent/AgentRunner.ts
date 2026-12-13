@@ -37,6 +37,7 @@ export interface AgentRunOptions {
   readonly provider: AgentProvider
   readonly cwd: string
   readonly configDir: string | undefined
+  readonly environment?: Readonly<Record<string, string>> | undefined
   readonly resume: string | undefined
   readonly forkAt?: string | undefined
   readonly model: string | undefined
@@ -47,6 +48,7 @@ export interface AgentRunOptions {
   readonly trustProjectSettings?: boolean | undefined
   readonly ephemeral?: boolean | undefined
   readonly canUseTool: (request: ToolPermissionRequest) => Effect.Effect<PermissionDecision>
+  readonly asksFirst?: ((toolName: string, input: unknown) => Effect.Effect<boolean>) | undefined
 }
 
 export type AgentImageMediaType = "image/png" | "image/jpeg" | "image/gif" | "image/webp"

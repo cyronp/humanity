@@ -1,5 +1,6 @@
 import { parsePullRequestText, pullRequestPrompt } from "../agent/writing.ts"
 import {
+  UNCOMMITTED_SHA,
   WritingUnavailable,
   type CheckLog,
   type ForgeIssueDetail,
@@ -22,6 +23,7 @@ import {
   type PullRequestReview,
   type PullRequestFeed,
   PullRequestUnavailable,
+  SecretsFound,
   type RepoStatus,
   type Session,
   type SessionNotFound,
@@ -30,12 +32,19 @@ import {
   SyncUnavailable,
   plural,
 } from "@humanity/contracts"
-import { Context, Effect, Layer, Option, Semaphore, Stream } from "effect"
-import { type ForgeRepo, jobIdOf, makeForgeClients, sameHost } from "./forgeClient.ts"
+import { Context, Effect, Fiber, Layer, Option, Semaphore, Stream } from "effect"
+import {
+  type ForgeRepo,
+  jobIdOf,
+  makeForgeClients,
+  type PictureSample,
+  sameHost,
+} from "./forgeClient.ts"
 import { EMPTY_FEED, ForgeSync, type ForgeTarget } from "./ForgeSync.ts"
 import type { GitHubError } from "./GitHubService.ts"
 import { type GitLabError, GitLabService } from "./GitLabService.ts"
 import { type GitError, GitService, parseGitHubFullName, parseGitLabRemote } from "./GitService.ts"
+import { scanUnpushed } from "./secretScan.ts"
 import { ProjectService } from "./ProjectService.ts"
 import { placeReviewComments } from "./reviewPlacement.ts"
 import type { LoggedCommit } from "./gitParsers.ts"
@@ -93,22 +102,33 @@ const targetOf = (remote: Remote | null, branch: string | null): ForgeTarget | n
   return { ...repo, branch }
 }
 
+const BLAME_PICTURE_WAIT = "2 seconds"
+
 export class PullRequestService extends Context.Service<
   PullRequestService,
   {
     readonly publication: (sessionId: string) => Effect.Effect<BranchPublication, Base>
     readonly commits: (sessionId: string) => Effect.Effect<BranchCommits, Base | GitRefNotFound>
+    readonly blamePictures: (
+      sessionId: string,
+      authors: ReadonlyArray<PictureSample>,
+    ) => Effect.Effect<ReadonlyMap<string, string>>
     readonly compare: (
       sessionId: string,
       base: string,
     ) => Effect.Effect<BranchComparison, Base | GitRefNotFound | PullRequestUnavailable>
     readonly push: (
       sessionId: string,
-    ) => Effect.Effect<BranchPublication, Base | PullRequestUnavailable>
+      allowSecrets?: boolean,
+    ) => Effect.Effect<BranchPublication, Base | PullRequestUnavailable | SecretsFound>
     readonly create: (
       sessionId: string,
       pullRequest: NewPullRequest,
-    ) => Effect.Effect<PullRequest, Base | GitHubError | GitLabError | PullRequestUnavailable>
+      allowSecrets?: boolean,
+    ) => Effect.Effect<
+      PullRequest,
+      Base | GitHubError | GitLabError | PullRequestUnavailable | SecretsFound
+    >
     readonly merge: (
       sessionId: string,
       merge: MergePullRequest,
@@ -152,7 +172,10 @@ export class PullRequestService extends Context.Service<
     readonly watch: (sessionId: string) => Stream.Stream<PullRequestFeed, Base>
     readonly refresh: (sessionId: string) => Effect.Effect<void, Base>
     readonly syncStatus: (sessionId: string, fetch: boolean) => Effect.Effect<SyncStatus, Base>
-    readonly sync: (sessionId: string) => Effect.Effect<SyncResult, Base | SyncUnavailable>
+    readonly sync: (
+      sessionId: string,
+      allowSecrets?: boolean,
+    ) => Effect.Effect<SyncResult, Base | SyncUnavailable | SecretsFound>
   }
 >()("humanity/PullRequestService") {
   static readonly layer = Layer.effect(
@@ -296,10 +319,26 @@ export class PullRequestService extends Context.Service<
             )
           : Effect.succeed(branch)
 
-      const push = Effect.fn("PullRequestService.push")(function* (sessionId: string) {
-        const { session, remote, branch: own } = yield* load(sessionId)
+      const guardPush = (
+        cwd: string,
+        branch: string,
+        project: Project,
+        allowSecrets: boolean | undefined,
+      ) =>
+        Effect.gen(function* () {
+          if (allowSecrets === true) return
+          const findings = yield* scanUnpushed(git, cwd, branch, project.settings.sensitivePaths)
+          if (findings.length > 0) return yield* new SecretsFound({ action: "push", findings })
+        })
+
+      const push = Effect.fn("PullRequestService.push")(function* (
+        sessionId: string,
+        allowSecrets?: boolean,
+      ) {
+        const { session, project, remote, branch: own } = yield* load(sessionId)
         yield* requireIdle(session)
         const branch = yield* requireBranch(own)
+        yield* guardPush(session.worktreePath, branch, project, allowSecrets)
         yield* git.push(session.worktreePath, branch, yield* pushEnv(remote))
         const after = yield* load(sessionId)
         lastSeen.set(sessionId, {
@@ -315,8 +354,9 @@ export class PullRequestService extends Context.Service<
       const create = Effect.fn("PullRequestService.create")(function* (
         sessionId: string,
         input: NewPullRequest,
+        allowSecrets?: boolean,
       ) {
-        const { session, remote, branch: own, tracking } = yield* load(sessionId)
+        const { session, project, remote, branch: own, tracking } = yield* load(sessionId)
         yield* requireIdle(session)
         if (remote === null) {
           return yield* new PullRequestUnavailable({
@@ -340,6 +380,7 @@ export class PullRequestService extends Context.Service<
           })
         }
         if (tracking.upstream === null || tracking.ahead > 0) {
+          yield* guardPush(session.worktreePath, branch, project, allowSecrets)
           yield* git.push(session.worktreePath, branch, yield* pushEnv(remote))
         }
         const created = yield* forgeOf(remote).create({
@@ -632,7 +673,10 @@ export class PullRequestService extends Context.Service<
 
       const unavailable = (reason: string) => Effect.fail(new SyncUnavailable({ reason }))
 
-      const syncBranch = Effect.fn("PullRequestService.sync")(function* (sessionId: string) {
+      const syncBranch = Effect.fn("PullRequestService.sync")(function* (
+        sessionId: string,
+        allowSecrets?: boolean,
+      ) {
         const session = yield* sessions.get(sessionId)
         const project = yield* projects.get(session.projectId)
         const cwd = session.worktreePath
@@ -721,6 +765,7 @@ export class PullRequestService extends Context.Service<
         let pushed = 0
         const integrated = yield* describeSync(yield* load(sessionId), true, entry)
         if (integrated.pushes && integrated.ahead > 0) {
+          yield* guardPush(cwd, branch, project, allowSecrets)
           yield* git.push(cwd, branch, yield* pushEnv(remote))
           pushed = integrated.ahead
         }
@@ -796,6 +841,49 @@ export class PullRequestService extends Context.Service<
           }
           return bySha
         })
+
+      const lookingUp = new Set<string>()
+
+      const blamePictures = (sessionId: string, authors: ReadonlyArray<PictureSample>) =>
+        Effect.gen(function* () {
+          const bySha = new Map<string, string>()
+          const committed = authors.filter(
+            (author) => author.sha !== UNCOMMITTED_SHA && author.email !== "",
+          )
+          if (committed.length === 0) return bySha
+          const session = yield* sessions.get(sessionId)
+          const remote = yield* remoteOf(yield* projects.get(session.projectId))
+          if (remote === null) return bySha
+          const forge = forgeOf(remote)
+          const key = (email: string) => `${forge.pictureScope}\n${email.toLowerCase()}`
+          const wanted = new Map<string, PictureSample>()
+          for (const author of committed) {
+            const known = key(author.email)
+            if (!pictures.has(known) && !lookingUp.has(known)) wanted.set(known, author)
+          }
+          if (remote.problem === null && wanted.size > 0) {
+            for (const known of wanted.keys()) lookingUp.add(known)
+            const lookup = forge.picturesFor([...wanted.values()]).pipe(
+              Effect.tap((found) =>
+                Effect.sync(() => {
+                  for (const [email, url] of found) pictures.set(key(email), url)
+                }),
+              ),
+              Effect.ensuring(
+                Effect.sync(() => {
+                  for (const known of wanted.keys()) lookingUp.delete(known)
+                }),
+              ),
+            )
+            const fiber = yield* Effect.forkDetach(lookup)
+            yield* Fiber.join(fiber).pipe(Effect.timeoutOption(BLAME_PICTURE_WAIT))
+          }
+          for (const author of committed) {
+            const url = pictures.get(key(author.email)) ?? forge.fallbackPicture(author.email)
+            if (url !== null && url !== undefined) bySha.set(author.sha, url)
+          }
+          return bySha
+        }).pipe(Effect.orElseSucceed(() => new Map<string, string>()))
 
       const commitPage = (remote: Remote | null, hash: string) =>
         remote === null ? null : forgeOf(remote).commitPage(hash)
@@ -964,6 +1052,7 @@ export class PullRequestService extends Context.Service<
         checkLog,
         publication,
         commits: commitsOf,
+        blamePictures,
         compare,
         push,
         create,

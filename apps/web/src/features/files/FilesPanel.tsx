@@ -19,6 +19,7 @@ import {
   fileVersionsAtom,
   readFileAtom,
   writeFileAtom,
+  fileGitStateAtom,
 } from "./atoms.ts"
 import { EditorPane } from "./EditorPane.tsx"
 import { EntryDialog, type EntryResult } from "./EntryDialog.tsx"
@@ -63,6 +64,7 @@ export default function FilesPanel({
   const read = useAtomSet(readFileAtom, { mode: "promiseExit" })
   const versions = useAtomSet(fileVersionsAtom, { mode: "promiseExit" })
   const write = useAtomSet(writeFileAtom, { mode: "promiseExit" })
+  const gitState = useAtomSet(fileGitStateAtom, { mode: "promiseExit" })
   const listing = useAtomValue(fileListAtom(session.id))
   const diff = useAtomValue(sessionDiffAtom(session.id))
   const refreshListing = useAtomRefresh(fileListAtom(session.id))
@@ -77,6 +79,7 @@ export default function FilesPanel({
       read: (path) => read({ payload: { sessionId: session.id, path } }),
       versions: (paths) => versions({ payload: { sessionId: session.id, paths: [...paths] } }),
       write: (request) => write({ payload: { sessionId: session.id, ...request } }),
+      gitState: (path, blame) => gitState({ payload: { sessionId: session.id, path, blame } }),
     },
     readOnly,
     preferences,
@@ -88,6 +91,7 @@ export default function FilesPanel({
     refreshListing()
     refreshDiff()
     void workspace.poll()
+    workspace.refreshShownGit()
   }, [activity, session.branch, session.worktreePath, refreshListing, refreshDiff, workspace])
 
   useEffect(() => {

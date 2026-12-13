@@ -47,6 +47,7 @@ import { fileKey } from "./DiffTab.tsx"
 import { Hinted, WAIT_FOR_AGENT, WriteButton } from "./PrimaryAction.tsx"
 import { baseBranches } from "./publication.ts"
 import { useAction } from "@/lib/useAction"
+import { withSecretsCheck } from "@/features/secrets/secretsPrompt"
 
 export function OpenPullRequestPage({
   session,
@@ -93,18 +94,21 @@ export function OpenPullRequestPage({
 
   const run = async () => {
     if (shownTitle.trim() === "" || pending || busy) return
-    const exit = await create({
-      payload: {
-        sessionId: session.id,
-        pullRequest: { title: shownTitle.trim(), body, base, draft },
-      },
-      reactivityKeys: [
-        keys.publication(session.id),
-        keys.sessionCommits(session.id),
-        keys.git(session.projectId),
-        keys.sync(session.id),
-      ],
-    })
+    const exit = await withSecretsCheck((allowSecrets) =>
+      create({
+        payload: {
+          sessionId: session.id,
+          pullRequest: { title: shownTitle.trim(), body, base, draft },
+          ...(allowSecrets ? { allowSecrets } : {}),
+        },
+        reactivityKeys: [
+          keys.publication(session.id),
+          keys.sessionCommits(session.id),
+          keys.git(session.projectId),
+          keys.sync(session.id),
+        ],
+      }),
+    )
     if (Exit.isSuccess(exit)) onBack()
   }
 

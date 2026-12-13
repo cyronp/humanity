@@ -1,0 +1,143 @@
+import {
+  DEFAULT_PROJECT_SETTINGS,
+  type Project,
+  ProjectId,
+  type Session,
+  SessionId,
+  type SessionStatus,
+  type SidebarGroup,
+} from "@humanity/contracts"
+import { describe, expect, it } from "vitest"
+import {
+  groupChoices,
+  groupThreads,
+  layoutThreads,
+  sidebarLayout,
+} from "@/features/sidebar/sidebarGroups"
+import { DEFAULT_THREAD_FILTER, type Thread } from "@/features/sidebar/threadFilter"
+import { numberedThreads } from "@/features/sidebar/threadNumbers"
+
+const project: Project = {
+  id: ProjectId.make("p1"),
+  name: "web-app",
+  localPath: "/repos/web-app",
+  githubFullName: null,
+  gitlab: null,
+  defaultBranch: "main",
+  defaultAutonomy: null,
+  settings: DEFAULT_PROJECT_SETTINGS,
+  createdAt: "2026-11-01T00:00:00.000Z",
+}
+
+const thread = (
+  id: string,
+  updatedAt: string,
+  options: {
+    readonly group?: string
+    readonly status?: SessionStatus
+    readonly pinned?: boolean
+  } = {},
+): Thread => {
+  const session: Session = {
+    id: SessionId.make(id),
+    projectId: project.id,
+    provider: "claude-code",
+    sdkSessionId: null,
+    title: id,
+    branch: "main",
+    worktreePath: project.localPath,
+    inWorktree: false,
+    origin: "humanity",
+    model: null,
+    effort: null,
+    autonomy: "auto",
+    status: options.status ?? "idle",
+    sidebarGroupId: options.group ?? null,
+    pinnedAt: options.pinned === true ? updatedAt : null,
+    createdAt: updatedAt,
+    updatedAt,
+  }
+  return { session, project }
+}
+
+const group = (id: string, parentId: string | null, position: number): SidebarGroup => ({
+  id,
+  name: id,
+  parentId,
+  position,
+  createdAt: "2026-12-01T00:00:00.000Z",
+})
+
+const groups = [
+  group("personal", null, 1),
+  group("work", null, 0),
+  group("acme", "work", 0),
+  group("empty", null, 2),
+]
+
+const threads = [
+  thread("a", "2026-12-10T10:00:00.000Z", { group: "acme", status: "waiting_for_human" }),
+  thread("b", "2026-12-10T09:00:00.000Z", { group: "work", status: "error" }),
+  thread("c", "2026-12-10T08:00:00.000Z", { group: "personal" }),
+  thread("d", "2026-12-10T07:00:00.000Z"),
+  thread("e", "2026-12-10T06:00:00.000Z", { group: "gone" }),
+  thread("f", "2026-12-10T05:00:00.000Z", { group: "work", pinned: true }),
+]
+
+describe("groupThreads", () => {
+  it("nests groups by position and counts every level", () => {
+    const { groups: nodes, ungrouped } = groupThreads(threads, groups, true)
+    expect(nodes.map((node) => node.group.id)).toEqual(["work", "personal", "empty"])
+    const [work] = nodes
+    expect(work?.groups.map((node) => [node.group.id, node.depth])).toEqual([["acme", 1]])
+    expect(work).toMatchObject({ count: 3, waiting: 1, stopped: 1 })
+    expect(ungrouped.map((each) => each.session.id)).toEqual(["d", "e"])
+  })
+
+  it("hides groups with nothing that matches while narrowed", () => {
+    const { groups: nodes } = groupThreads(threads.slice(0, 1), groups, false)
+    expect(nodes.map((node) => node.group.id)).toEqual(["work"])
+  })
+})
+
+describe("sidebarLayout", () => {
+  it("puts pinned threads first and the ungrouped last, without a heading", () => {
+    const layout = sidebarLayout(threads, "none", groups, true)
+    expect(layout.head.map((section) => section.label)).toEqual(["Pinned"])
+    expect(layout.tail).toEqual([
+      { key: "ungrouped", label: undefined, threads: [threads[3], threads[4]] },
+    ])
+    const closed = new Set(["acme"])
+    expect(layoutThreads(layout, closed).map((node) => node.thread.session.id)).toEqual([
+      "f",
+      "b",
+      "c",
+      "d",
+      "e",
+    ])
+  })
+
+  it("leaves the human's groups out when grouped by project", () => {
+    expect(sidebarLayout(threads, "project", groups, true).groups).toBeUndefined()
+  })
+})
+
+describe("numberedThreads with groups", () => {
+  it("follows the group tree and skips closed groups", () => {
+    const filter = { ...DEFAULT_THREAD_FILTER }
+    expect(
+      numberedThreads(threads, filter, groups, new Set(["work"])).map((each) => each.id),
+    ).toEqual(["f", "c", "d", "e"])
+  })
+})
+
+describe("groupChoices", () => {
+  it("lists groups in tree order with their depth", () => {
+    expect(groupChoices(groups).map(({ group, depth }) => `${depth}:${group.id}`)).toEqual([
+      "0:work",
+      "1:acme",
+      "0:personal",
+      "0:empty",
+    ])
+  })
+})

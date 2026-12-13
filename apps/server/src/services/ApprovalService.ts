@@ -90,7 +90,7 @@ const asRecord = (input: unknown): Record<string, unknown> =>
 
 const HunksJson = Schema.fromJsonString(Schema.Array(Hunk))
 
-const interruptedMessage =
+export const INTERRUPTED_MESSAGE =
   "The session was interrupted before the human decided. Nothing was applied."
 
 export const changeDeniedMessage = (filePath: string, comment: string | undefined): string =>
@@ -240,7 +240,7 @@ export class ApprovalService extends Context.Service<
           if (waiter !== undefined) {
             yield* Deferred.succeed(waiter.deferred, {
               behavior: "deny",
-              message: interruptedMessage,
+              message: INTERRUPTED_MESSAGE,
             })
           }
         })

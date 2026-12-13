@@ -10,6 +10,7 @@ import {
 import { EditorPreferences } from "../domain/Files.ts"
 import { TerminalPreferences } from "../domain/Terminal.ts"
 import { CliPathNotFound } from "../Errors.ts"
+import { SettingsBundle, SettingsImportReport } from "../domain/SettingsBundle.ts"
 
 export const PreferencesRpcs = RpcGroup.make(
   Rpc.make("Preferences.getPinnedDefaults", {
@@ -60,6 +61,13 @@ export const PreferencesRpcs = RpcGroup.make(
   Rpc.make("Preferences.setWriting", {
     payload: { writing: WritingPreferences },
     success: WritingPreferences,
+  }),
+  Rpc.make("Preferences.exportAll", {
+    success: SettingsBundle,
+  }),
+  Rpc.make("Preferences.importAll", {
+    payload: { bundle: SettingsBundle },
+    success: SettingsImportReport,
   }),
   Rpc.make("Preferences.getCliPaths", {
     success: CliPathPreferences,

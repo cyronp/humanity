@@ -8,6 +8,8 @@ import { ChecksResult } from "../domain/Checks.ts"
 import { HandoffPreview } from "../domain/Handoff.ts"
 import { MessageHit } from "../domain/Search.ts"
 import { UsageReport } from "../domain/Usage.ts"
+import { MAX_NOTES_LENGTH, SessionNotes, TimeSpent } from "../domain/TimeSpent.ts"
+import { SidebarGroup, SidebarGroupName } from "../domain/SidebarGroup.ts"
 import { Autonomy } from "../domain/Policy.ts"
 import { ProjectId } from "../domain/Project.ts"
 import { AgentProvider } from "../domain/Provider.ts"
@@ -16,16 +18,19 @@ import {
   ReasoningEffort,
   Session,
   SessionId,
+  ThreadTitle,
   SessionUsage,
 } from "../domain/Session.ts"
 import { BranchCommits, FileEntry, WorkingTreeDiff } from "../domain/Git.ts"
 import { FileMentions } from "../domain/Mention.ts"
+import { TerminalInfo } from "../domain/Terminal.ts"
 import { SessionEvent, TranscriptPage } from "../domain/SessionEvent.ts"
 import {
   AttachmentNotFound,
   AttachmentRejected,
   BranchNotCheckedOut,
   ChecksUnavailable,
+  CliOpenUnavailable,
   CompareUnavailable,
   ForkUnavailable,
   GitBranchExists,
@@ -43,9 +48,13 @@ import {
   FreshSessionUnavailable,
   ProviderSwitchUnavailable,
   RewindUnavailable,
+  SecretsFound,
   SessionBusy,
   SessionEnded,
   SessionNotFound,
+  ThreadFolderMissing,
+  SidebarGroupNotFound,
+  SidebarGroupTooDeep,
   TurnChangesUnavailable,
 } from "../Errors.ts"
 
@@ -125,6 +134,66 @@ export const SessionsRpcs = RpcGroup.make(
     success: Session,
     error: Schema.Union([SessionNotFound, SessionEnded, FreshSessionUnavailable]),
   }),
+  Rpc.make("Sessions.setPinned", {
+    payload: { sessionId: SessionId, pinned: Schema.Boolean },
+    success: Session,
+    error: SessionNotFound,
+  }),
+  Rpc.make("Sessions.setArchived", {
+    payload: { sessionId: SessionId, archived: Schema.Boolean },
+    success: Session,
+    error: Schema.Union([SessionNotFound, ThreadFolderMissing]),
+  }),
+  Rpc.make("Sessions.rename", {
+    payload: { sessionId: SessionId, title: ThreadTitle },
+    success: Session,
+    error: SessionNotFound,
+  }),
+  Rpc.make("Sessions.setUnread", {
+    payload: { sessionId: SessionId, unread: Schema.Boolean },
+    success: Session,
+    error: SessionNotFound,
+  }),
+  Rpc.make("Sessions.sidebarGroups", {
+    success: Schema.Array(SidebarGroup),
+  }),
+  Rpc.make("Sessions.addSidebarGroup", {
+    payload: { name: SidebarGroupName, parentId: Schema.NullOr(Schema.String) },
+    success: SidebarGroup,
+    error: Schema.Union([SidebarGroupNotFound, SidebarGroupTooDeep]),
+  }),
+  Rpc.make("Sessions.renameSidebarGroup", {
+    payload: { groupId: Schema.String, name: SidebarGroupName },
+    success: SidebarGroup,
+    error: SidebarGroupNotFound,
+  }),
+  Rpc.make("Sessions.removeSidebarGroup", {
+    payload: { groupId: Schema.String },
+    error: SidebarGroupNotFound,
+  }),
+  Rpc.make("Sessions.setSidebarGroup", {
+    payload: { sessionId: SessionId, groupId: Schema.NullOr(Schema.String) },
+    success: Session,
+    error: Schema.Union([SessionNotFound, SidebarGroupNotFound]),
+  }),
+  Rpc.make("Sessions.notes", {
+    payload: { sessionId: SessionId },
+    success: SessionNotes,
+    error: SessionNotFound,
+  }),
+  Rpc.make("Sessions.setNotes", {
+    payload: {
+      sessionId: SessionId,
+      text: Schema.String.check(Schema.isMaxLength(MAX_NOTES_LENGTH)),
+    },
+    success: SessionNotes,
+    error: SessionNotFound,
+  }),
+  Rpc.make("Sessions.timeSpent", {
+    payload: { sessionId: SessionId },
+    success: TimeSpent,
+    error: SessionNotFound,
+  }),
   Rpc.make("Sessions.setEffort", {
     payload: { sessionId: SessionId, effort: Schema.NullOr(ReasoningEffort) },
     success: Session,
@@ -165,6 +234,10 @@ export const SessionsRpcs = RpcGroup.make(
     success: Session,
     error: Schema.Union([SessionNotFound, GitNotInstalled, GitCommandFailed, GitNotARepository]),
   }),
+  Rpc.make("Sessions.delete", {
+    payload: { sessionId: SessionId, removeWorktree: Schema.Boolean },
+    error: Schema.Union([SessionNotFound, GitNotInstalled, GitCommandFailed, GitNotARepository]),
+  }),
   Rpc.make("Sessions.diff", {
     payload: { sessionId: SessionId },
     success: WorkingTreeDiff,
@@ -196,12 +269,14 @@ export const SessionsRpcs = RpcGroup.make(
       sessionId: SessionId,
       message: Schema.NonEmptyString,
       paths: Schema.optional(Schema.Array(Schema.NonEmptyString)),
+      allowSecrets: Schema.optional(Schema.Boolean),
     },
     success: Schema.String,
     error: Schema.Union([
       SessionNotFound,
       SessionBusy,
       NothingToCommit,
+      SecretsFound,
       BranchNotCheckedOut,
       GitNotARepository,
       GitNotInstalled,
@@ -291,6 +366,7 @@ export const SessionsRpcs = RpcGroup.make(
       to: Schema.String,
       utcOffsetMinutes: Schema.Number,
       hourly: Schema.optional(Schema.Boolean),
+      provider: Schema.optional(AgentProvider),
     },
     success: UsageReport,
   }),
@@ -332,6 +408,21 @@ export const SessionsRpcs = RpcGroup.make(
     payload: { sessionId: SessionId, excluded: Schema.Array(Schema.Number) },
     success: HandoffPreview,
     error: Schema.Union([SessionNotFound, HandoffUnavailable]),
+  }),
+  Rpc.make("Sessions.handToCli", {
+    payload: { sessionId: SessionId },
+    success: TerminalInfo,
+    error: Schema.Union([SessionNotFound, SessionEnded, CliOpenUnavailable]),
+  }),
+  Rpc.make("Sessions.syncFromCli", {
+    payload: { sessionId: SessionId },
+    success: Schema.Number,
+    error: Schema.Union([SessionNotFound, CliOpenUnavailable]),
+  }),
+  Rpc.make("Sessions.takeBackFromCli", {
+    payload: { sessionId: SessionId },
+    success: Session,
+    error: SessionNotFound,
   }),
   Rpc.make("Sessions.runChecks", {
     payload: { sessionId: SessionId },

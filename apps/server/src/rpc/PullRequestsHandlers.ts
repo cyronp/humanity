@@ -12,10 +12,11 @@ export const PullRequestsHandlers = PullRequestsRpcs.toLayer(
       "PullRequests.issue": ({ projectId, number }) => pullRequests.issue(projectId, number),
       "PullRequests.checkLog": ({ sessionId, name }) => pullRequests.checkLog(sessionId, name),
       "PullRequests.publication": ({ sessionId }) => pullRequests.publication(sessionId),
-      "PullRequests.push": ({ sessionId }) => pullRequests.push(sessionId),
+      "PullRequests.push": ({ sessionId, allowSecrets }) =>
+        pullRequests.push(sessionId, allowSecrets),
       "PullRequests.compare": ({ sessionId, base }) => pullRequests.compare(sessionId, base),
-      "PullRequests.create": ({ sessionId, pullRequest }) =>
-        pullRequests.create(sessionId, pullRequest),
+      "PullRequests.create": ({ sessionId, pullRequest, allowSecrets }) =>
+        pullRequests.create(sessionId, pullRequest, allowSecrets),
       "PullRequests.merge": ({ sessionId, merge }) => pullRequests.merge(sessionId, merge),
       "PullRequests.setOpen": ({ sessionId, open }) => pullRequests.setOpen(sessionId, open),
       "PullRequests.files": ({ sessionId }) => pullRequests.files(sessionId),
@@ -25,7 +26,8 @@ export const PullRequestsHandlers = PullRequestsRpcs.toLayer(
       "PullRequests.refresh": ({ sessionId }) => pullRequests.refresh(sessionId),
       "PullRequests.syncStatus": ({ sessionId, fetch }) =>
         pullRequests.syncStatus(sessionId, fetch),
-      "PullRequests.sync": ({ sessionId }) => pullRequests.sync(sessionId),
+      "PullRequests.sync": ({ sessionId, allowSecrets }) =>
+        pullRequests.sync(sessionId, allowSecrets),
     })
   }),
 )

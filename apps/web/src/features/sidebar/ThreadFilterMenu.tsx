@@ -170,6 +170,23 @@ export function ThreadFilterMenu({
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
+          <DropdownMenuLabel>Group by</DropdownMenuLabel>
+          <DropdownMenuRadioGroup
+            value={filter.groupBy}
+            onValueChange={(groupBy) =>
+              onChange({
+                ...filter,
+                groupBy: groupBy === "project" || groupBy === "status" ? groupBy : "none",
+              })
+            }
+          >
+            <DropdownMenuRadioItem value="none">Nothing</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="project">Project</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="status">State</DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
           <DropdownMenuLabel>Show threads</DropdownMenuLabel>
           <DropdownMenuRadioGroup
             value={threadRows}

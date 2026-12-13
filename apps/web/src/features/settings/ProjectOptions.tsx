@@ -1,5 +1,8 @@
 import {
+  DEFAULT_SENSITIVE_PATHS,
   isBranchPrefix,
+  MAX_SENSITIVE_PATTERN_LENGTH,
+  MAX_SENSITIVE_PATTERNS,
   MAX_PROJECT_NAME_LENGTH,
   MAX_SETUP_SCRIPT_LENGTH,
   type MergeMethod,
@@ -9,6 +12,8 @@ import {
 } from "@humanity/contracts"
 import { useId, useState } from "react"
 import { ErrorNote } from "@/components/ErrorNote"
+import { Button } from "@/components/ui/button"
+import { openDecisions } from "@/features/decisions/decisions"
 import {
   Select,
   SelectContent,
@@ -295,6 +300,66 @@ export function ProjectPullRequests({ project }: { readonly project: Project }) 
         />
       </SettingsRows>
       {error !== undefined && <ErrorNote title="The setting was not saved" message={error} />}
+    </SettingsGroup>
+  )
+}
+
+const patternsText = (patterns: ReadonlyArray<string>) => patterns.join("\n")
+
+export const parsePatterns = (text: string): ReadonlyArray<string> =>
+  text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== "")
+    .slice(0, MAX_SENSITIVE_PATTERNS)
+    .map((line) => line.slice(0, MAX_SENSITIVE_PATTERN_LENGTH))
+
+export function ProjectSensitiveFiles({ project }: { readonly project: Project }) {
+  const { change, error } = useProjectSettings(project)
+  const listId = useId()
+  const saved = patternsText(project.settings.sensitivePaths)
+  const isDefault = saved === patternsText(DEFAULT_SENSITIVE_PATHS)
+
+  return (
+    <SettingsGroup title="Sensitive files">
+      <SettingsRows>
+        <SettingsRow
+          label="Ask before touching"
+          labelId={listId}
+          stacked
+          detail="A read, a change or a command that names one of these asks you first, in every mode, Auto mode included. One pattern per line, as in .gitignore: a name matches at any depth, a trailing / matches a folder, and ! leaves a file out."
+        >
+          <Textarea
+            key={saved}
+            aria-labelledby={listId}
+            className="font-mono text-xs"
+            rows={6}
+            defaultValue={saved}
+            onBlur={(event) => {
+              const next = parsePatterns(event.currentTarget.value)
+              if (patternsText(next) !== saved) void change({ sensitivePaths: next })
+            }}
+          />
+        </SettingsRow>
+        <div className="flex flex-wrap items-center justify-end gap-2 py-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => openDecisions({ projectId: project.id })}
+          >
+            See this project's decisions
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={isDefault}
+            onClick={() => void change({ sensitivePaths: DEFAULT_SENSITIVE_PATHS })}
+          >
+            Restore the defaults
+          </Button>
+        </div>
+      </SettingsRows>
+      {error !== undefined && <ErrorNote title="The list was not saved" message={error} />}
     </SettingsGroup>
   )
 }

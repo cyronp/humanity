@@ -8,7 +8,15 @@ import {
   type ToolCall,
   type TurnChanges,
 } from "@humanity/contracts"
-import { ArrowRight, Eye, History, RotateCcw, TriangleAlert, Undo2 } from "lucide-react"
+import {
+  ArrowRight,
+  Eye,
+  History,
+  RotateCcw,
+  Terminal as TerminalIcon,
+  TriangleAlert,
+  Undo2,
+} from "lucide-react"
 import { cn } from "cn"
 import { type CSSProperties, memo, type ReactNode, useEffect, useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
@@ -32,6 +40,7 @@ import { useProviderModels } from "@/features/providers/useProviderModels"
 import { CopyButton } from "@/components/CopyButton"
 import { IconButton } from "@/components/IconButton"
 import { AgentTurn } from "./AgentTurn.tsx"
+import { CliHandoffLine } from "./CliHandoffLine.tsx"
 import { CollapsibleText } from "./CollapsibleText.tsx"
 import { MessageAttachments } from "./attachments.tsx"
 import { FileReferenceText } from "./FileReferenceText.tsx"
@@ -257,6 +266,7 @@ const TranscriptEntry = memo(function TranscriptEntry({
           text={content.text}
           attachments={content.attachments ?? []}
           mentions={content.mentions ?? NO_MENTIONS}
+          fromCli={content.fromCli === true}
           focused={focused}
         />
       )
@@ -268,6 +278,8 @@ const TranscriptEntry = memo(function TranscriptEntry({
       )
     case "rewind":
       return <RewindLine messageId={message.id} content={content} undoable={undoable} />
+    case "cli_handoff":
+      return <CliHandoffLine content={content} createdAt={message.createdAt} />
     default:
       return null
   }
@@ -281,6 +293,7 @@ function UserMessage({
   text,
   attachments,
   mentions,
+  fromCli,
   focused,
 }: {
   readonly message: ChatMessage
@@ -288,6 +301,7 @@ function UserMessage({
   readonly text: string
   readonly attachments: ReadonlyArray<Attachment>
   readonly mentions: ReadonlyArray<string>
+  readonly fromCli: boolean
   readonly focused: boolean
 }) {
   const { onRewind } = useTranscriptActions()
@@ -318,6 +332,11 @@ function UserMessage({
             </BubbleContent>
           </Bubble>
         </div>
+        {fromCli && (
+          <span title="From the CLI" className="self-end text-muted-foreground">
+            <TerminalIcon role="img" aria-label="From the CLI" className="size-3.5" />
+          </span>
+        )}
       </MessageBody>
     </Message>
   )

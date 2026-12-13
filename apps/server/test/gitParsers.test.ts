@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import { parseGitHubFullName, parseGitLabRemote } from "../src/services/GitService.ts"
 import {
   FIELD,
+  parseBlamePorcelain,
   parseBranches,
   parseLog,
   parseStatus,
@@ -260,5 +261,63 @@ describe("parseGitLabRemote", () => {
     expect(parseGitLabRemote("/home/me/widgets", hosts)).toBeUndefined()
     expect(parseGitLabRemote("https://gitlab.com/widgets", hosts)).toBeUndefined()
     expect(parseGitLabRemote(undefined, hosts)).toBeUndefined()
+  })
+})
+
+describe("parseBlamePorcelain", () => {
+  const first = "a".repeat(40)
+  const second = "b".repeat(40)
+  const output = [
+    `${first} 1 1 2`,
+    "author Ada",
+    "author-mail <ada@example.com>",
+    "author-time 1700000000",
+    "summary Start the file",
+    "filename a.ts",
+    "\tline one",
+    `${first} 2 2`,
+    "\tline two",
+    `${second} 3 3 1`,
+    "author Not Committed Yet",
+    "author-mail <not.committed.yet>",
+    "author-time 1700000500",
+    "summary Version of a.ts from a.ts",
+    "filename a.ts",
+    "\tline three",
+    `${first} 4 4 1`,
+    "\tline four",
+    "",
+  ].join("\n")
+
+  it("groups consecutive lines of one commit into ranges", () => {
+    expect(parseBlamePorcelain(output)).toEqual([
+      {
+        startLine: 1,
+        lines: 2,
+        sha: first,
+        author: "Ada",
+        authorEmail: "ada@example.com",
+        time: 1700000000,
+        summary: "Start the file",
+      },
+      {
+        startLine: 3,
+        lines: 1,
+        sha: second,
+        author: "Not Committed Yet",
+        authorEmail: "not.committed.yet",
+        time: 1700000500,
+        summary: "Version of a.ts from a.ts",
+      },
+      {
+        startLine: 4,
+        lines: 1,
+        sha: first,
+        author: "Ada",
+        authorEmail: "ada@example.com",
+        time: 1700000000,
+        summary: "Start the file",
+      },
+    ])
   })
 })
