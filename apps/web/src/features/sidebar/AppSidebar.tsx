@@ -25,7 +25,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { AccountSwitcher } from "@/features/providers/AccountSwitcher"
 import { projectsAtom } from "@/features/projects/atoms"
 import { allSessionsAtom } from "@/features/session/atoms"
-import { EndSessionButton } from "@/features/session/EndSessionButton"
+import { ArchiveThreadButton } from "./ArchiveThreadButton.tsx"
 import { openSettings } from "@/features/settings/settings"
 import { openUsage } from "@/features/usage/usage"
 import { groupNamingAtom, sidebarGroupsAtom, threadFilterAtom } from "./atoms.ts"
@@ -37,6 +37,7 @@ import { ThreadFilterMenu } from "./ThreadFilterMenu.tsx"
 import { ThreadHistory } from "./ThreadHistory.tsx"
 import { useMessageMatches } from "./messageMatches.ts"
 import { ThreadLink } from "./ThreadLink.tsx"
+import { RenamableThread } from "./ThreadRename.tsx"
 import { useThreadMenu } from "./ThreadMenu.tsx"
 import { childAttention, type ThreadNode, threadTree } from "./threadTree.ts"
 import {
@@ -357,13 +358,13 @@ export function ThreadItem({
       className={cn("data-dragging:opacity-40", depth > 0 && "border-l border-sidebar-border pl-1")}
       onContextMenu={onContextMenu}
     >
-      {children}
-      {session.status !== "ended" && (
-        <EndSessionButton
+      <RenamableThread session={session}>
+        {children}
+        <ArchiveThreadButton
           session={session}
           className="absolute top-1 right-1.5 bg-sidebar-accent opacity-0 transition-opacity group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 pointer-coarse:opacity-100"
         />
-      )}
+      </RenamableThread>
     </SidebarMenuItem>
   )
 }

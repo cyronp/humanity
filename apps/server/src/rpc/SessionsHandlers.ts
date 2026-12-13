@@ -28,6 +28,8 @@ export const SessionsHandlers = SessionsRpcs.toLayer(
         sessions.setSidebarGroup(sessionId, groupId),
       "Sessions.setArchived": ({ sessionId, archived }) =>
         sessions.setArchived(sessionId, archived),
+      "Sessions.rename": ({ sessionId, title }) => sessions.rename(sessionId, title),
+      "Sessions.setUnread": ({ sessionId, unread }) => sessions.setUnread(sessionId, unread),
       "Sessions.notes": ({ sessionId }) => sessions.notes(sessionId),
       "Sessions.setNotes": ({ sessionId, text }) => sessions.setNotes(sessionId, text),
       "Sessions.timeSpent": ({ sessionId }) => sessions.timeSpent(sessionId),
@@ -41,6 +43,8 @@ export const SessionsHandlers = SessionsRpcs.toLayer(
         sessions.otherAccountsUsage(sessionId, refresh),
       "Sessions.end": ({ sessionId, removeWorktree }) =>
         sessions.end(sessionId, { removeWorktree }),
+      "Sessions.delete": ({ sessionId, removeWorktree }) =>
+        sessions.remove(sessionId, { removeWorktree }),
       "Sessions.diff": ({ sessionId }) => sessions.diff(sessionId),
       "Sessions.searchFiles": ({ sessionId, query, recent }) =>
         sessions.searchFiles(sessionId, query, recent),

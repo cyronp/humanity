@@ -4,6 +4,7 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { AppHeaderHost } from "@/features/layout/AppHeader"
 import { NextThreadShortcut } from "@/features/attention/NextThreadShortcut"
 import { NotificationWatcher } from "@/features/notifications/NotificationWatcher"
+import { UnreadWatcher } from "@/features/sidebar/UnreadWatcher"
 import { CommandPalette, type MessageSearch } from "@/features/palette/CommandPalette"
 import { MessageResults } from "@/features/palette/MessageResults"
 import { UsageDialog } from "@/features/usage/UsageDialog"
@@ -75,6 +76,7 @@ function RootLayout() {
       <OnboardingDialog />
       <SettingsDialog />
       <NotificationWatcher />
+      <UnreadWatcher />
       <NextThreadShortcut />
       <ThreadNumberShortcuts />
       <AddRepositoryDialog />

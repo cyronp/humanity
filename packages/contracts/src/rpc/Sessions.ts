@@ -18,6 +18,7 @@ import {
   ReasoningEffort,
   Session,
   SessionId,
+  ThreadTitle,
   SessionUsage,
 } from "../domain/Session.ts"
 import { BranchCommits, FileEntry, WorkingTreeDiff } from "../domain/Git.ts"
@@ -49,6 +50,7 @@ import {
   SessionBusy,
   SessionEnded,
   SessionNotFound,
+  ThreadFolderMissing,
   SidebarGroupNotFound,
   SidebarGroupTooDeep,
   TurnChangesUnavailable,
@@ -138,6 +140,16 @@ export const SessionsRpcs = RpcGroup.make(
   Rpc.make("Sessions.setArchived", {
     payload: { sessionId: SessionId, archived: Schema.Boolean },
     success: Session,
+    error: Schema.Union([SessionNotFound, ThreadFolderMissing]),
+  }),
+  Rpc.make("Sessions.rename", {
+    payload: { sessionId: SessionId, title: ThreadTitle },
+    success: Session,
+    error: SessionNotFound,
+  }),
+  Rpc.make("Sessions.setUnread", {
+    payload: { sessionId: SessionId, unread: Schema.Boolean },
+    success: Session,
     error: SessionNotFound,
   }),
   Rpc.make("Sessions.sidebarGroups", {
@@ -218,6 +230,10 @@ export const SessionsRpcs = RpcGroup.make(
   Rpc.make("Sessions.end", {
     payload: { sessionId: SessionId, removeWorktree: Schema.Boolean },
     success: Session,
+    error: Schema.Union([SessionNotFound, GitNotInstalled, GitCommandFailed, GitNotARepository]),
+  }),
+  Rpc.make("Sessions.delete", {
+    payload: { sessionId: SessionId, removeWorktree: Schema.Boolean },
     error: Schema.Union([SessionNotFound, GitNotInstalled, GitCommandFailed, GitNotARepository]),
   }),
   Rpc.make("Sessions.diff", {

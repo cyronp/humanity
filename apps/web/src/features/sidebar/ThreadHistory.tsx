@@ -19,7 +19,9 @@ import {
   selectHistory,
   type ThreadFilter,
 } from "./threadFilter.ts"
+import { ArchiveThreadButton } from "./ArchiveThreadButton.tsx"
 import { ThreadLink } from "./ThreadLink.tsx"
+import { RenamableThread } from "./ThreadRename.tsx"
 import { useThreadMenu } from "./ThreadMenu.tsx"
 import { useDropTarget, useThreadDrag } from "./threadDrag.ts"
 import type { MouseEvent, ReactNode } from "react"
@@ -141,7 +143,13 @@ function DraggableItem({
   const drag = useThreadDrag(session)
   return (
     <SidebarMenuItem {...drag} className="data-dragging:opacity-40" onContextMenu={onContextMenu}>
-      {children}
+      <RenamableThread session={session}>
+        {children}
+        <ArchiveThreadButton
+          session={session}
+          className="absolute top-1 right-1.5 bg-sidebar-accent opacity-0 transition-opacity group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 pointer-coarse:opacity-100"
+        />
+      </RenamableThread>
     </SidebarMenuItem>
   )
 }

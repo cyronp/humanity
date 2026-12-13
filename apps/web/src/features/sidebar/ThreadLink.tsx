@@ -2,7 +2,15 @@ import type { MessageHit, Project, Session, SessionStatus } from "@humanity/cont
 import type { ReactNode } from "react"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
-import { CircleStop, Columns3, GitBranch, GitFork, Network, SquareTerminal } from "lucide-react"
+import {
+  Archive,
+  ArchiveRestore,
+  Columns3,
+  GitBranch,
+  GitFork,
+  Network,
+  SquareTerminal,
+} from "lucide-react"
 import { SearchSnippet } from "@/components/SearchSnippet"
 import { ProjectIcon } from "@/features/projects/ProjectIcon"
 import { ProviderIcon, sessionProvider } from "@/features/providers/ProviderIcon"
@@ -10,6 +18,7 @@ import { STATUS_TONE, TONE_TEXT } from "@/features/session/statusTone"
 import { formatElapsed, useNow } from "@/lib/elapsed"
 import { useUiPreferences } from "@/lib/uiPreferences"
 import { THREAD_STATE, ThreadStatus } from "@/features/session/ThreadStatus"
+import { isShelved } from "./ArchiveThreadButton.tsx"
 
 export function ThreadLink({
   session,
@@ -63,17 +72,24 @@ function TitleLine({
     <div className="flex items-center gap-2">
       {children}
       <span className="min-w-0 flex-1 truncate text-sm font-medium">{session.title}</span>
+      {session.unreadAt != null && (
+        <span className="size-2 shrink-0 rounded-full bg-brand-mark" title="Unread">
+          <span className="sr-only">Unread</span>
+        </span>
+      )}
       <span className="grid shrink-0 justify-items-end">
         <ThreadTime session={session} />
-        {session.status !== "ended" && (
-          <span
-            aria-hidden
-            className="invisible col-start-1 row-start-1 hidden items-center gap-1 border border-transparent px-2 text-xs font-medium whitespace-nowrap group-focus-within/menu-item:inline-flex group-hover/menu-item:inline-flex pointer-coarse:inline-flex"
-          >
-            <CircleStop className="size-3" />
-            End thread
-          </span>
-        )}
+        <span
+          aria-hidden
+          className="invisible col-start-1 row-start-1 hidden items-center gap-1 border border-transparent px-2 text-xs font-medium whitespace-nowrap group-focus-within/menu-item:inline-flex group-hover/menu-item:inline-flex pointer-coarse:inline-flex"
+        >
+          {isShelved(session) ? (
+            <ArchiveRestore className="size-3" />
+          ) : (
+            <Archive className="size-3" />
+          )}
+          {isShelved(session) ? "Unarchive" : "Archive"}
+        </span>
       </span>
     </div>
   )
@@ -91,7 +107,7 @@ function MinimalRow({
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
       <TitleLine session={session}>
-        <ThreadStatus status={session.status} iconOnly />
+        <ThreadStatus status={session.status} archived={isShelved(session)} iconOnly />
         {attention !== undefined && <ChildAttention status={attention} />}
       </TitleLine>
       {hit !== undefined && (
@@ -127,7 +143,7 @@ function FullRow({
       )}
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
         <span className="flex min-w-0 items-center gap-1.5">
-          <ThreadStatus status={session.status} />
+          <ThreadStatus status={session.status} archived={isShelved(session)} />
           {attention !== undefined && <ChildAttention status={attention} />}
           <span aria-hidden className="text-muted-foreground/60">
             ·
@@ -209,8 +225,7 @@ function ThreadTime({ session }: { readonly session: Session }) {
       dateTime={session.updatedAt}
       className={cn(
         "col-start-1 row-start-1 text-xs text-muted-foreground tabular-nums",
-        session.status !== "ended" &&
-          "transition-opacity group-focus-within/menu-item:opacity-0 group-hover/menu-item:opacity-0 pointer-coarse:opacity-0",
+        "transition-opacity group-focus-within/menu-item:opacity-0 group-hover/menu-item:opacity-0 pointer-coarse:opacity-0",
       )}
     >
       {elapsed}

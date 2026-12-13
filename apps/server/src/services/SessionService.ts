@@ -72,6 +72,7 @@ import {
   type TranscriptPage,
   SessionId,
   SessionNotFound,
+  ThreadFolderMissing,
   HandoffUnavailable,
   ChecksUnavailable,
   type ChecksResult,
@@ -280,6 +281,11 @@ export class SessionService extends Context.Service<
     readonly setArchived: (
       sessionId: string,
       archived: boolean,
+    ) => Effect.Effect<Session, SessionNotFound | ThreadFolderMissing>
+    readonly rename: (sessionId: string, title: string) => Effect.Effect<Session, SessionNotFound>
+    readonly setUnread: (
+      sessionId: string,
+      unread: boolean,
     ) => Effect.Effect<Session, SessionNotFound>
     readonly notes: (sessionId: string) => Effect.Effect<SessionNotes, SessionNotFound>
     readonly sidebarGroups: Effect.Effect<ReadonlyArray<SidebarGroup>>
@@ -353,6 +359,10 @@ export class SessionService extends Context.Service<
       sessionId: string,
       options: { readonly removeWorktree: boolean },
     ) => Effect.Effect<Session, SessionNotFound | GitError>
+    readonly remove: (
+      sessionId: string,
+      options: { readonly removeWorktree: boolean },
+    ) => Effect.Effect<void, SessionNotFound | GitError>
     readonly searchFiles: (
       sessionId: string,
       query: string,
@@ -516,7 +526,11 @@ export class SessionService extends Context.Service<
 
       const setStatus = (sessionId: string, status: SessionStatus, error: string | null = null) =>
         Effect.gen(function* () {
-          yield* repo.update(sessionId, { status, updatedAt: yield* now })
+          const at = yield* now
+          if (status === "idle" || status === "waiting_for_human" || status === "error") {
+            yield* repo.markTurnUnread(sessionId, at)
+          }
+          yield* repo.update(sessionId, { status, updatedAt: at })
           yield* events.publish(sessionId, { _tag: "SessionStatusChanged", status, error })
           yield* events.publishListChanged
         })
@@ -1466,10 +1480,46 @@ export class SessionService extends Context.Service<
         archived: boolean,
       ) {
         const session = yield* get(sessionId)
+        if (!archived && session.status === "ended") {
+          const folder = yield* fs
+            .exists(session.worktreePath)
+            .pipe(Effect.orElseSucceed(() => false))
+          if (!folder) return yield* new ThreadFolderMissing({ path: session.worktreePath })
+          yield* repo.update(sessionId, { archivedAt: null, updatedAt: session.updatedAt })
+          yield* setStatus(sessionId, "idle")
+          return yield* publishSession(sessionId)
+        }
         if ((session.archivedAt != null) === archived) return session
         yield* repo.update(sessionId, {
           archivedAt: archived ? yield* now : null,
           ...(archived ? { pinnedAt: null } : {}),
+          updatedAt: session.updatedAt,
+        })
+        return yield* publishSession(sessionId)
+      })
+
+      const rename = Effect.fn("SessionService.rename")(function* (
+        sessionId: string,
+        title: string,
+      ) {
+        const session = yield* get(sessionId)
+        const trimmed = title.trim()
+        if (trimmed === "" || trimmed === session.title) return session
+        yield* repo.update(sessionId, {
+          title: { text: trimmed, renamedAt: yield* now },
+          updatedAt: session.updatedAt,
+        })
+        return yield* publishSession(sessionId)
+      })
+
+      const setUnread = Effect.fn("SessionService.setUnread")(function* (
+        sessionId: string,
+        unread: boolean,
+      ) {
+        const session = yield* get(sessionId)
+        if ((session.unreadAt != null) === unread) return session
+        yield* repo.update(sessionId, {
+          unreadAt: unread ? yield* now : null,
           updatedAt: session.updatedAt,
         })
         return yield* publishSession(sessionId)
@@ -2317,6 +2367,38 @@ export class SessionService extends Context.Service<
         return yield* get(sessionId)
       })
 
+      const remove = Effect.fn("SessionService.remove")(function* (
+        sessionId: string,
+        options: { readonly removeWorktree: boolean },
+      ) {
+        const session = yield* get(sessionId)
+        yield* stopRun(sessionId)
+        yield* terminals.closeOwner({ _tag: "Session", sessionId: session.id })
+        const worktreeOnDisk =
+          options.removeWorktree &&
+          isInsideDir(config.worktreesDir, session.worktreePath) &&
+          (yield* fs.exists(session.worktreePath).pipe(Effect.orElseSucceed(() => false)))
+        if (worktreeOnDisk) {
+          const project = yield* projects.get(session.projectId).pipe(Effect.option)
+          if (Option.isSome(project)) {
+            yield* git.worktreeRemove(project.value.localPath, session.worktreePath)
+          }
+        }
+        yield* checkpoints.remove(sessionId)
+        if (session.status !== "ended") {
+          yield* repo.update(sessionId, { status: "ended", updatedAt: yield* now })
+        }
+        yield* repo.remove(sessionId)
+        const attachments = join(config.attachmentsDir, sessionId)
+        if (isInsideDir(config.attachmentsDir, attachments)) {
+          yield* fs.remove(attachments, { recursive: true }).pipe(Effect.ignore)
+        }
+        humanEdits.delete(sessionId)
+        humanChanges.delete(sessionId)
+        agentNotes.delete(sessionId)
+        yield* events.publishListChanged
+      })
+
       const diff = (sessionId: string) =>
         Effect.flatMap(get(sessionId), (session) => git.diff(session.worktreePath))
 
@@ -3159,6 +3241,7 @@ export class SessionService extends Context.Service<
         refreshUsage: refreshUsageNow,
         otherAccountsUsage,
         end,
+        remove,
         stopProject,
         diff,
         searchFiles,
@@ -3205,6 +3288,8 @@ export class SessionService extends Context.Service<
           }),
         setPinned,
         setArchived,
+        rename,
+        setUnread,
         sidebarGroups: repo.sidebarGroups,
         addSidebarGroup,
         renameSidebarGroup,

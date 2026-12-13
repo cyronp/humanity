@@ -418,6 +418,15 @@ export class PreviewFileRefused extends Schema.TaggedError<PreviewFileRefused>()
   }
 }
 
+export class ThreadFolderMissing extends Schema.TaggedError<ThreadFolderMissing>()(
+  "ThreadFolderMissing",
+  { path: Schema.String },
+) {
+  override get message() {
+    return `This thread's worktree was deleted (${this.path}), so it can't be reopened. Start a new thread or fork another one.`
+  }
+}
+
 export class FolderOpenFailed extends Schema.TaggedError<FolderOpenFailed>()("FolderOpenFailed", {
   path: Schema.String,
   reason: Schema.String,

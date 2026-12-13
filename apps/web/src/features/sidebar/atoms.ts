@@ -14,6 +14,8 @@ export type GroupNaming =
 
 export const groupNamingAtom = Atom.make<GroupNaming | undefined>(undefined).pipe(Atom.keepAlive)
 
+export const threadRenamingAtom = Atom.make<string | undefined>(undefined).pipe(Atom.keepAlive)
+
 export const sidebarGroupsAtom = HumanityClient.query("Sessions.sidebarGroups", undefined, {
   reactivityKeys: [keys.sidebarGroups],
 })

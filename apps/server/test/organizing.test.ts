@@ -79,6 +79,82 @@ describe("organizing threads", () => {
       }).pipe(Effect.provide(services(home, script)))
     }),
   )
+  it.live("renames a thread and keeps it unread until it is read", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const project = yield* addProject(repo)
+        const session = yield* sessions.create({ projectId: project.id, prompt: "hello" })
+        yield* waitForStatus(session.id, "idle")
+        assert.isString((yield* sessions.get(session.id)).unreadAt, "a finished turn is unread")
+
+        const read = yield* sessions.setUnread(session.id, false)
+        assert.isNull(read.unreadAt)
+        const unread = yield* sessions.setUnread(session.id, true)
+        assert.isString(unread.unreadAt)
+
+        const renamed = yield* sessions.rename(session.id, "  Fix the login  ")
+        assert.strictEqual(renamed.title, "Fix the login")
+        const blank = yield* sessions.rename(session.id, "   ")
+        assert.strictEqual(blank.title, "Fix the login", "a blank name changes nothing")
+      }).pipe(Effect.provide(services(home, script)))
+    }),
+  )
+
+  it.live("unarchiving an ended thread reopens it, unless its worktree is gone", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const project = yield* addProject(repo)
+        const kept = yield* sessions.create({ projectId: project.id, prompt: "hello" })
+        const gone = yield* sessions.create({ projectId: project.id, prompt: "hello" })
+        yield* waitForStatus(kept.id, "idle")
+        yield* waitForStatus(gone.id, "idle")
+        yield* sessions.setupWorktree(gone.id)
+
+        yield* sessions.end(kept.id, { removeWorktree: false })
+        const reopened = yield* sessions.setArchived(kept.id, false)
+        assert.strictEqual(reopened.status, "idle")
+        assert.isNull(reopened.archivedAt)
+        yield* sessions.sendMessage(kept.id, "again")
+        yield* waitForStatus(kept.id, "idle")
+
+        yield* sessions.end(gone.id, { removeWorktree: true })
+        const refused = yield* Effect.exit(sessions.setArchived(gone.id, false))
+        assert.isTrue(Exit.isFailure(refused), "a deleted worktree cannot be reopened")
+        assert.strictEqual((yield* sessions.get(gone.id)).status, "ended")
+      }).pipe(Effect.provide(services(home, script)))
+    }),
+  )
+
+  it.live("deletes a thread, its worktree on request and an ended one", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const project = yield* addProject(repo)
+        const kept = yield* sessions.create({ projectId: project.id, prompt: "hello" })
+        const gone = yield* sessions.create({ projectId: project.id, prompt: "hello" })
+        yield* waitForStatus(kept.id, "idle")
+        yield* waitForStatus(gone.id, "idle")
+        const moved = yield* sessions.setupWorktree(gone.id)
+        assert.isTrue(existsSync(moved.worktreePath))
+        yield* sessions.setNotes(gone.id, "remember this")
+
+        yield* sessions.remove(gone.id, { removeWorktree: true })
+        assert.isTrue(Exit.isFailure(yield* Effect.exit(sessions.get(gone.id))))
+        assert.isFalse(existsSync(moved.worktreePath), "its worktree is deleted")
+        const left = (yield* sessions.list(project.id)).map((each) => each.id)
+        assert.deepStrictEqual(left, [kept.id])
+
+        yield* sessions.end(kept.id, { removeWorktree: false })
+        yield* sessions.remove(kept.id, { removeWorktree: true })
+        assert.lengthOf(yield* sessions.list(project.id), 0)
+      }).pipe(Effect.provide(services(home, script)))
+    }),
+  )
 })
 
 describe("a project's environment", () => {

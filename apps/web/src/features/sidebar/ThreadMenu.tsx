@@ -1,29 +1,51 @@
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
 import type { Session } from "@humanity/contracts"
+import { useNavigate, useParams } from "@tanstack/react-router"
 import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Archive, ArchiveRestore, Check, FolderInput, Pin, PinOff, Plus } from "lucide-react"
-import { type MouseEvent, type ReactNode, useState } from "react"
+import {
+  Archive,
+  ArchiveRestore,
+  Check,
+  CircleDot,
+  Circle,
+  FolderInput,
+  Pencil,
+  Pin,
+  PinOff,
+  Plus,
+  SquareArrowOutUpRight,
+  SquareTerminal,
+  Trash2,
+} from "lucide-react"
+import { type KeyboardEvent, type MouseEvent, type ReactNode, useState } from "react"
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { setArchivedAtom, setPinnedAtom } from "@/features/session/atoms"
+import { setArchivedAtom, setPinnedAtom, setUnreadAtom } from "@/features/session/atoms"
+import { openTerminalDock } from "@/features/terminal/showTerminal"
 import { describeCause } from "@/lib/errors"
+import { isMac } from "@/lib/shortcuts"
 import {
   groupNamingAtom,
   setSidebarGroupAtom,
   sidebarGroupsAtom,
   threadFilterAtom,
+  threadRenamingAtom,
 } from "./atoms.ts"
+import { isShelved } from "./ArchiveThreadButton.tsx"
+import { DeleteThreadDialog } from "./DeleteThreadDialog.tsx"
 import { groupChoices } from "./sidebarGroups.ts"
 import { storeFilter } from "./threadFilter.ts"
+import { keepUnread } from "./unread.ts"
 
 interface MenuState {
   readonly x: number
@@ -31,27 +53,92 @@ interface MenuState {
   readonly session: Session
 }
 
+type MenuAction = "pin" | "unread" | "rename" | "archive" | "delete"
+
+const ACTION_KEYS: Readonly<Record<string, MenuAction>> = {
+  p: "pin",
+  u: "unread",
+  r: "rename",
+  a: "archive",
+  backspace: "delete",
+  delete: "delete",
+}
+
+const afterMenuCloses = (run: () => void) => void window.setTimeout(run, 0)
+
 export const useThreadMenu = (): {
   readonly open: (event: MouseEvent, session: Session) => void
   readonly element: ReactNode
 } => {
   const [menu, setMenu] = useState<MenuState>()
   const [error, setError] = useState<string>()
+  const [deleting, setDeleting] = useState<Session>()
   const pin = useAtomSet(setPinnedAtom, { mode: "promiseExit" })
   const archive = useAtomSet(setArchivedAtom, { mode: "promiseExit" })
+  const setUnread = useAtomSet(setUnreadAtom, { mode: "promiseExit" })
   const moveTo = useAtomSet(setSidebarGroupAtom, { mode: "promiseExit" })
+  const setRenaming = useAtomSet(threadRenamingAtom)
   const groupsResult = useAtomValue(sidebarGroupsAtom)
   const setNaming = useAtomSet(groupNamingAtom)
   const [filter, setFilter] = useAtom(threadFilterAtom)
+  const navigate = useNavigate()
+  const { sessionId: activeId } = useParams({ strict: false })
   const choices = groupChoices(AsyncResult.isSuccess(groupsResult) ? groupsResult.value : [])
   const report = (exit: Exit.Exit<unknown, unknown>) =>
     setError(Exit.isFailure(exit) ? describeCause(exit.cause) : undefined)
 
   const open = (event: MouseEvent, session: Session) => {
-    if (session.status === "ended") return
     event.preventDefault()
     setError(undefined)
     setMenu({ x: event.clientX, y: event.clientY, session })
+  }
+
+  const run = (action: MenuAction, session: Session) => {
+    const ended = session.status === "ended"
+    switch (action) {
+      case "pin":
+        if (ended) return false
+        void pin({ payload: { sessionId: session.id, pinned: session.pinnedAt == null } }).then(
+          report,
+        )
+        return true
+      case "unread": {
+        const unread = session.unreadAt == null
+        if (unread && session.id === activeId) keepUnread(session.id)
+        void setUnread({ payload: { sessionId: session.id, unread } }).then(report)
+        return true
+      }
+      case "rename":
+        afterMenuCloses(() => setRenaming(session.id))
+        return true
+      case "archive":
+        void archive({
+          payload: { sessionId: session.id, archived: !isShelved(session) },
+        }).then(report)
+        return true
+      case "delete":
+        afterMenuCloses(() => setDeleting(session))
+        return true
+    }
+  }
+
+  const onKeyDown = (event: KeyboardEvent, session: Session) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    const action = ACTION_KEYS[event.key.toLowerCase()]
+    if (action === undefined) return
+    event.preventDefault()
+    if (run(action, session)) setMenu(undefined)
+  }
+
+  const goTo = (session: Session) =>
+    void navigate({
+      to: "/projects/$projectId/sessions/$sessionId",
+      params: { projectId: session.projectId, sessionId: session.id },
+    })
+
+  const openTerminal = (session: Session) => {
+    openTerminalDock()
+    goTo(session)
   }
 
   const element = (
@@ -65,84 +152,127 @@ export const useThreadMenu = (): {
               style={{ left: menu.x, top: menu.y }}
             />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" onCloseAutoFocus={(event) => event.preventDefault()}>
-            <DropdownMenuItem
-              onSelect={() =>
-                void pin({
-                  payload: { sessionId: menu.session.id, pinned: menu.session.pinnedAt == null },
-                }).then(report)
-              }
-            >
-              {menu.session.pinnedAt == null ? <Pin /> : <PinOff />}
-              {menu.session.pinnedAt == null ? "Pin" : "Unpin"}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onSelect={() =>
-                void archive({
-                  payload: {
-                    sessionId: menu.session.id,
-                    archived: menu.session.archivedAt == null,
-                  },
-                }).then(report)
-              }
-            >
-              {menu.session.archivedAt == null ? <Archive /> : <ArchiveRestore />}
-              {menu.session.archivedAt == null ? "Archive" : "Unarchive"}
-            </DropdownMenuItem>
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger>
-                <FolderInput />
-                Move to group
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent className="max-h-80 overflow-y-auto">
-                {choices.map(({ group, depth }) => (
-                  <DropdownMenuItem
-                    key={group.id}
-                    style={{ paddingLeft: `${0.5 + depth * 0.875}rem` }}
-                    onSelect={() =>
-                      void moveTo({
-                        payload: { sessionId: menu.session.id, groupId: group.id },
-                      }).then(report)
-                    }
-                  >
-                    <span
-                      className={depth === 0 ? "min-w-0 truncate font-medium" : "min-w-0 truncate"}
+          <DropdownMenuContent
+            align="start"
+            className="min-w-52"
+            onCloseAutoFocus={(event) => event.preventDefault()}
+            onKeyDown={(event) => onKeyDown(event, menu.session)}
+          >
+            {menu.session.status !== "ended" && (
+              <>
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger>
+                    <SquareArrowOutUpRight />
+                    Open in
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent>
+                    <DropdownMenuItem
+                      title="Opens the thread's terminals, in its folder and branch."
+                      onSelect={() => openTerminal(menu.session)}
                     >
-                      {group.name}
-                    </span>
-                    {menu.session.sidebarGroupId === group.id && <Check className="ml-auto" />}
-                  </DropdownMenuItem>
-                ))}
-                {choices.length > 0 && <DropdownMenuSeparator />}
-                <DropdownMenuItem
-                  onSelect={() => {
-                    if (filter.groupBy !== "none") {
-                      const next = { ...filter, groupBy: "none" as const }
-                      setFilter(next)
-                      storeFilter(next)
-                    }
-                    setNaming({ mode: "new", parentId: null, sessionId: menu.session.id })
-                  }}
-                >
-                  <Plus />
-                  New group…
-                </DropdownMenuItem>
-                {menu.session.sidebarGroupId != null && (
-                  <DropdownMenuItem
-                    onSelect={() =>
-                      void moveTo({
-                        payload: { sessionId: menu.session.id, groupId: null },
-                      }).then(report)
-                    }
-                  >
-                    Take out of its group
-                  </DropdownMenuItem>
-                )}
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
+                      <SquareTerminal />
+                      Integrated terminal
+                    </DropdownMenuItem>
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+                <DropdownMenuSeparator />
+              </>
+            )}
+            {menu.session.status !== "ended" && (
+              <DropdownMenuItem onSelect={() => run("pin", menu.session)}>
+                {menu.session.pinnedAt == null ? <Pin /> : <PinOff />}
+                {menu.session.pinnedAt == null ? "Pin" : "Unpin"}
+                <DropdownMenuShortcut>P</DropdownMenuShortcut>
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem onSelect={() => run("unread", menu.session)}>
+              {menu.session.unreadAt == null ? <CircleDot /> : <Circle />}
+              {menu.session.unreadAt == null ? "Mark as unread" : "Mark as read"}
+              <DropdownMenuShortcut>U</DropdownMenuShortcut>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => run("rename", menu.session)}>
+              <Pencil />
+              Rename
+              <DropdownMenuShortcut>R</DropdownMenuShortcut>
+            </DropdownMenuItem>
+            {menu.session.status !== "ended" && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger>
+                    <FolderInput />
+                    Move to group
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent className="max-h-80 overflow-y-auto">
+                    <DropdownMenuItem
+                      onSelect={() => {
+                        if (filter.groupBy !== "none") {
+                          const next = { ...filter, groupBy: "none" as const }
+                          setFilter(next)
+                          storeFilter(next)
+                        }
+                        setNaming({ mode: "new", parentId: null, sessionId: menu.session.id })
+                      }}
+                    >
+                      <Plus />
+                      New group…
+                    </DropdownMenuItem>
+                    {choices.length > 0 && <DropdownMenuSeparator />}
+                    {choices.map(({ group, depth }) => (
+                      <DropdownMenuItem
+                        key={group.id}
+                        style={{ paddingLeft: `${0.5 + depth * 0.875}rem` }}
+                        onSelect={() =>
+                          void moveTo({
+                            payload: { sessionId: menu.session.id, groupId: group.id },
+                          }).then(report)
+                        }
+                      >
+                        <span
+                          className={
+                            depth === 0 ? "min-w-0 truncate font-medium" : "min-w-0 truncate"
+                          }
+                        >
+                          {group.name}
+                        </span>
+                        {menu.session.sidebarGroupId === group.id && <Check className="ml-auto" />}
+                      </DropdownMenuItem>
+                    ))}
+                    {menu.session.sidebarGroupId != null && (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          onSelect={() =>
+                            void moveTo({
+                              payload: { sessionId: menu.session.id, groupId: null },
+                            }).then(report)
+                          }
+                        >
+                          Take out of its group
+                        </DropdownMenuItem>
+                      </>
+                    )}
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+              </>
+            )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => run("archive", menu.session)}>
+              {isShelved(menu.session) ? <ArchiveRestore /> : <Archive />}
+              {isShelved(menu.session) ? "Unarchive" : "Archive"}
+              <DropdownMenuShortcut>A</DropdownMenuShortcut>
+            </DropdownMenuItem>
+            <DropdownMenuItem variant="destructive" onSelect={() => run("delete", menu.session)}>
+              <Trash2 />
+              Delete
+              <DropdownMenuShortcut className="tracking-normal">
+                {isMac() ? "⌫" : "Backspace"}
+              </DropdownMenuShortcut>
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       )}
+      <DeleteThreadDialog session={deleting} onClose={() => setDeleting(undefined)} />
       {error !== undefined && (
         <p role="alert" className="px-2 text-xs text-destructive">
           {error}

@@ -54,10 +54,17 @@ export const Session = Schema.Struct({
   pinnedAt: Schema.optional(Schema.NullOr(Schema.String)),
   archivedAt: Schema.optional(Schema.NullOr(Schema.String)),
   sidebarGroupId: Schema.optional(Schema.NullOr(Schema.String)),
+  unreadAt: Schema.optional(Schema.NullOr(Schema.String)),
   createdAt: Schema.String,
   updatedAt: Schema.String,
 })
 export type Session = typeof Session.Type
+
+export const MAX_THREAD_TITLE = 200
+
+export const ThreadTitle = Schema.String.check(
+  Schema.isPattern(new RegExp(`^(?=.*\\S)[^\\n\\r]{1,${MAX_THREAD_TITLE}}$`)),
+)
 
 export const acceptsMessages = (session: Session): boolean =>
   session.status !== "ended" || (session.origin === "claude-code" && !session.inWorktree)

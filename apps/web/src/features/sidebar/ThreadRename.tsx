@@ -1,0 +1,84 @@
+import { useAtom, useAtomSet } from "@effect/atom-react"
+import { MAX_THREAD_TITLE, type Session } from "@humanity/contracts"
+import { Exit } from "effect"
+import { type ReactNode, useRef, useState } from "react"
+import { renameSessionAtom } from "@/features/session/atoms"
+import { describeCause } from "@/lib/errors"
+import { threadRenamingAtom } from "./atoms.ts"
+
+export function RenamableThread({
+  session,
+  children,
+}: {
+  readonly session: Session
+  readonly children: ReactNode
+}) {
+  const [renaming, setRenaming] = useAtom(threadRenamingAtom)
+  const rename = useAtomSet(renameSessionAtom, { mode: "promiseExit" })
+  const [error, setError] = useState<string>()
+  if (renaming !== session.id) {
+    return (
+      <>
+        {children}
+        {error !== undefined && (
+          <p role="alert" className="px-2 text-xs text-destructive">
+            {error}
+          </p>
+        )}
+      </>
+    )
+  }
+  return (
+    <ThreadTitleInput
+      initial={session.title}
+      onDone={(title) => {
+        setRenaming(undefined)
+        setError(undefined)
+        if (title === undefined || title === session.title) return
+        void rename({ payload: { sessionId: session.id, title } }).then((exit) =>
+          setError(Exit.isFailure(exit) ? describeCause(exit.cause) : undefined),
+        )
+      }}
+    />
+  )
+}
+
+function ThreadTitleInput({
+  initial,
+  onDone,
+}: {
+  readonly initial: string
+  readonly onDone: (title: string | undefined) => void
+}) {
+  const done = useRef(false)
+  const finish = (title: string | undefined) => {
+    if (done.current) return
+    done.current = true
+    const trimmed = title?.trim()
+    onDone(trimmed === undefined || trimmed === "" ? undefined : trimmed)
+  }
+  return (
+    <div className="flex h-8 items-center rounded-md border border-ring bg-background px-2">
+      <input
+        autoFocus
+        aria-label="Thread name"
+        defaultValue={initial}
+        maxLength={MAX_THREAD_TITLE}
+        placeholder="Name the thread"
+        className="min-w-0 flex-1 bg-transparent text-sm font-medium outline-none placeholder:font-normal placeholder:text-muted-foreground"
+        onFocus={(event) => event.currentTarget.select()}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault()
+            finish(event.currentTarget.value)
+          } else if (event.key === "Escape") {
+            event.preventDefault()
+            event.stopPropagation()
+            finish(undefined)
+          }
+        }}
+        onBlur={(event) => finish(event.currentTarget.value)}
+      />
+    </div>
+  )
+}

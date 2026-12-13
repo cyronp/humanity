@@ -69,6 +69,7 @@ export const compareGroupAtom = HumanityClient.mutation("Sessions.compareGroup")
 export const refreshUsageAtom = HumanityClient.mutation("Sessions.refreshUsage")
 export const otherAccountsUsageAtom = HumanityClient.mutation("Sessions.otherAccountsUsage")
 export const endSessionAtom = HumanityClient.mutation("Sessions.end")
+export const deleteSessionAtom = HumanityClient.mutation("Sessions.delete")
 
 export const decideChangeAtom = HumanityClient.mutation("Approvals.decideChange")
 export const decideConfirmationAtom = HumanityClient.mutation("Approvals.decideConfirmation")
@@ -166,6 +167,8 @@ export const setPullRequestDraftAtom = HumanityClient.mutation("PullRequests.set
 
 export const setPinnedAtom = HumanityClient.mutation("Sessions.setPinned")
 export const setArchivedAtom = HumanityClient.mutation("Sessions.setArchived")
+export const renameSessionAtom = HumanityClient.mutation("Sessions.rename")
+export const setUnreadAtom = HumanityClient.mutation("Sessions.setUnread")
 export const sessionNotesAtom = HumanityClient.mutation("Sessions.notes")
 export const setSessionNotesAtom = HumanityClient.mutation("Sessions.setNotes")
 export const timeSpentAtom = HumanityClient.mutation("Sessions.timeSpent")

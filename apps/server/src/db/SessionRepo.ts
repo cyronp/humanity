@@ -71,6 +71,8 @@ const SessionRow = Schema.Struct({
   pinned_at: Schema.optional(Schema.NullOr(Schema.String)),
   archived_at: Schema.optional(Schema.NullOr(Schema.String)),
   sidebar_group_id: Schema.optional(Schema.NullOr(Schema.String)),
+  renamed_at: Schema.optional(Schema.NullOr(Schema.String)),
+  unread_at: Schema.optional(Schema.NullOr(Schema.String)),
   created_at: Schema.String,
   updated_at: Schema.String,
 })
@@ -97,6 +99,7 @@ const toSession = (row: typeof SessionRow.Type): Session => ({
   pinnedAt: row.pinned_at ?? null,
   archivedAt: row.archived_at ?? null,
   sidebarGroupId: row.sidebar_group_id ?? null,
+  unreadAt: row.unread_at ?? null,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 })
@@ -279,9 +282,12 @@ export class SessionRepo extends Context.Service<
         readonly pinnedAt?: string | null
         readonly archivedAt?: string | null
         readonly sidebarGroupId?: string | null
+        readonly title?: { readonly text: string; readonly renamedAt: string }
+        readonly unreadAt?: string | null
         readonly updatedAt: string
       },
     ) => Effect.Effect<void>
+    readonly markTurnUnread: (sessionId: string, at: string) => Effect.Effect<void>
     readonly closeStaleSpans: (sessionIds: ReadonlyArray<string>) => Effect.Effect<void>
     readonly timeSpent: (sessionId: string, now: string) => Effect.Effect<TimeSpent>
     readonly timeInRange: (range: {
@@ -298,6 +304,7 @@ export class SessionRepo extends Context.Service<
     }) => Effect.Effect<SidebarGroup>
     readonly renameSidebarGroup: (groupId: string, name: string) => Effect.Effect<void>
     readonly removeSidebarGroup: (group: SidebarGroup) => Effect.Effect<void>
+    readonly remove: (sessionId: string) => Effect.Effect<void>
     readonly setNotes: (sessionId: string, text: string, at: string) => Effect.Effect<SessionNotes>
     readonly importIndex: Effect.Effect<ImportIndex>
     readonly writeImported: (imported: ImportedThreadRows) => Effect.Effect<boolean>
@@ -522,6 +529,8 @@ export class SessionRepo extends Context.Service<
           readonly pinnedAt?: string | null
           readonly archivedAt?: string | null
           readonly sidebarGroupId?: string | null
+          readonly title?: { readonly text: string; readonly renamedAt: string }
+          readonly unreadAt?: string | null
           readonly updatedAt: string
         },
       ) =>
@@ -682,6 +691,13 @@ export class SessionRepo extends Context.Service<
           yield* sql`DELETE FROM sidebar_groups WHERE id = ${group.id}`
         }).pipe(sql.withTransaction, Effect.orDie)
 
+      const remove = (sessionId: string) =>
+        Effect.gen(function* () {
+          yield* unindexSession(sql, sessionId)
+          yield* sql`DELETE FROM terminal_commands WHERE session_id = ${sessionId}`
+          yield* sql`DELETE FROM sessions WHERE id = ${sessionId}`
+        }).pipe(sql.withTransaction, Effect.orDie)
+
       const getNotes = (sessionId: string) =>
         sql<{ readonly text: string; readonly updated_at: string }>`
           SELECT text, updated_at FROM session_notes WHERE session_id = ${sessionId}
@@ -709,6 +725,10 @@ export class SessionRepo extends Context.Service<
             updated_at: changes.updatedAt,
             ...(changes.pinnedAt === undefined ? {} : { pinned_at: changes.pinnedAt }),
             ...(changes.archivedAt === undefined ? {} : { archived_at: changes.archivedAt }),
+            ...(changes.title === undefined
+              ? {}
+              : { title: changes.title.text, renamed_at: changes.title.renamedAt }),
+            ...(changes.unreadAt === undefined ? {} : { unread_at: changes.unreadAt }),
             ...(changes.sidebarGroupId === undefined
               ? {}
               : { sidebar_group_id: changes.sidebarGroupId }),
@@ -729,6 +749,11 @@ export class SessionRepo extends Context.Service<
                 }),
           })}
           WHERE id = ${sessionId}
+        `.pipe(Effect.asVoid, Effect.orDie)
+
+      const markTurnUnread = (sessionId: string, at: string) =>
+        sql`
+          UPDATE sessions SET unread_at = ${at} WHERE id = ${sessionId} AND status = 'running'
         `.pipe(Effect.asVoid, Effect.orDie)
 
       const findUsage = SqlSchema.findOneOption({
@@ -1085,7 +1110,7 @@ export class SessionRepo extends Context.Service<
               updated_at: session.updatedAt,
             })}
             ON CONFLICT (id) DO UPDATE SET
-              title = excluded.title,
+              title = CASE WHEN sessions.renamed_at IS NULL THEN excluded.title ELSE sessions.title END,
               branch = excluded.branch,
               import_mtime = excluded.import_mtime,
               created_at = excluded.created_at,
@@ -1269,6 +1294,8 @@ export class SessionRepo extends Context.Service<
         addSidebarGroup,
         renameSidebarGroup,
         removeSidebarGroup,
+        remove,
+        markTurnUnread,
         setGroupBase,
         listGroup,
         search,

@@ -54,6 +54,7 @@ import { terminalsAtom } from "@/features/terminal/atoms"
 import { terminalCommand } from "@/features/terminal/keys"
 import { controlShortcut, isMac } from "@/lib/shortcuts"
 import {
+  onOpenTerminalDock,
   onShowTerminal,
   type ShowTerminalRequest,
   showTerminal,
@@ -122,6 +123,8 @@ export function WorkspaceFrame({
   const [newTerminalRequest, setNewTerminalRequest] = useState(0)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [showRequest, setShowRequest] = useState<ShowTerminalRequest>()
+
+  useEffect(() => onOpenTerminalDock(() => setTerminalsOpen(true)), [setTerminalsOpen])
 
   useEffect(
     () =>
