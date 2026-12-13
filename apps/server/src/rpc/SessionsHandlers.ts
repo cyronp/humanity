@@ -43,6 +43,9 @@ export const SessionsHandlers = SessionsRpcs.toLayer(
         sessions.otherAccountsUsage(sessionId, refresh),
       "Sessions.end": ({ sessionId, removeWorktree }) =>
         sessions.end(sessionId, { removeWorktree }),
+      "Sessions.handToCli": ({ sessionId }) => sessions.handToCli(sessionId),
+      "Sessions.syncFromCli": ({ sessionId }) => sessions.syncFromCli(sessionId),
+      "Sessions.takeBackFromCli": ({ sessionId }) => sessions.takeBackFromCli(sessionId),
       "Sessions.delete": ({ sessionId, removeWorktree }) =>
         sessions.remove(sessionId, { removeWorktree }),
       "Sessions.diff": ({ sessionId }) => sessions.diff(sessionId),

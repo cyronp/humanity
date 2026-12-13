@@ -147,6 +147,7 @@ interface Live {
   urlCarry: string
   commandLine: string | undefined
   historyId: string | undefined
+  readonly env: Readonly<Record<string, string>>
 }
 
 const HistoryRow = Schema.Struct({
@@ -167,6 +168,7 @@ export interface OpenTerminalOptions {
   readonly title?: string | null | undefined
   readonly cols?: number | undefined
   readonly rows?: number | undefined
+  readonly env?: Readonly<Record<string, string>> | undefined
 }
 
 type OwnerNotFound = SessionNotFound | ProjectNotFound
@@ -644,6 +646,7 @@ export class TerminalService extends Context.Service<
                     ),
                     Effect.orElseSucceed(() => ({})),
                   )),
+                  ...live.env,
                   ...launch.env,
                 },
                 cols: live.screen.cols(),
@@ -691,6 +694,7 @@ export class TerminalService extends Context.Service<
             readonly cols: number
             readonly rows: number
             readonly folder: string
+            readonly env?: Readonly<Record<string, string>> | undefined
           },
         ): Live => {
           const live: Live = {
@@ -717,6 +721,7 @@ export class TerminalService extends Context.Service<
             urlCarry: "",
             commandLine: undefined,
             historyId: undefined,
+            env: options.env ?? {},
           }
           live.screen.onReply((reply) => live.pty?.write(reply))
           live.screen.onOsc(133, (data) => onCommandMark(live, data))
@@ -917,6 +922,7 @@ export class TerminalService extends Context.Service<
             cols: options.cols ?? DEFAULT_COLS,
             rows: options.rows ?? DEFAULT_ROWS,
             folder: place.folder,
+            env: options.env,
           })
           yield* startProcess(live, place.folder).pipe(
             Effect.tapError(() => Effect.sync(() => live.screen.dispose())),

@@ -41,6 +41,7 @@ import terminalCommands from "./migrations/0036_terminal_commands.ts"
 import organizing from "./migrations/0037_organizing.ts"
 import sidebarGroups from "./migrations/0038_sidebar_groups.ts"
 import threadMenu from "./migrations/0039_thread_menu.ts"
+import cliHandoff from "./migrations/0040_cli_handoff.ts"
 
 const migrations = {
   "0001_initial": initial,
@@ -82,6 +83,7 @@ const migrations = {
   "0037_organizing": organizing,
   "0038_sidebar_groups": sidebarGroups,
   "0039_thread_menu": threadMenu,
+  "0040_cli_handoff": cliHandoff,
 }
 
 const Migrations = SqliteMigrator.layer({ loader: SqliteMigrator.fromRecord(migrations) })

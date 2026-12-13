@@ -14,6 +14,7 @@ import { Antigravity } from "../src/antigravity/Antigravity.ts"
 import { Kiro } from "../src/kiro/Kiro.ts"
 import { HumanityMcp } from "../src/mcp/HumanityMcp.ts"
 import { App } from "../src/Daemon.ts"
+import { CliTranscripts } from "../src/services/CliTranscripts.ts"
 import { makeFakePtyHost } from "../src/terminal/PtyHost.ts"
 import { baseLayer, tempDir, tempRepo } from "./helpers.ts"
 
@@ -27,6 +28,7 @@ const ScriptedClaude = ClaudeCode.layerTest(
 
 const daemon = (home: string, script: FakeScript = () => []) =>
   HttpRouter.serve(App, { disableLogger: true, disableListenLog: true }).pipe(
+    Layer.provide(CliTranscripts.layerWith({ claudeHome: home })),
     Layer.provide(ScriptedClaude),
     Layer.provide(Codex.layerTest()),
     Layer.provide(Kiro.layerTest()),

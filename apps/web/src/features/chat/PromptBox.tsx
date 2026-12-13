@@ -56,6 +56,7 @@ export function PromptBox({
   autoFocus,
   className,
   footer,
+  dock,
 }: {
   readonly draft: PromptDraft
   readonly disabled: boolean
@@ -65,6 +66,7 @@ export function PromptBox({
   readonly autoFocus?: boolean
   readonly className?: string
   readonly footer: ReactNode
+  readonly dock?: ReactNode
 }) {
   const { text, textarea, mentions, files } = draft
   const idBase = useId()
@@ -81,6 +83,7 @@ export function PromptBox({
   return (
     <ChatBox
       className={dropTargetClass}
+      dock={dock}
       behind={
         mentions.menu !== undefined && <FileMentionMenu menu={mentions.menu} idBase={idBase} />
       }

@@ -48,6 +48,7 @@ import { GitLabToken } from "./services/GitLabToken.ts"
 import { FileSearchService } from "./services/FileSearchService.ts"
 import { FilesService } from "./services/FilesService.ts"
 import { GitService } from "./services/GitService.ts"
+import { CliTranscripts } from "./services/CliTranscripts.ts"
 import { HistoryImport } from "./services/HistoryImport.ts"
 import { PreferencesService } from "./services/PreferencesService.ts"
 import { ProjectService } from "./services/ProjectService.ts"
@@ -176,6 +177,7 @@ export const Daemon = HttpRouter.serve(
   Layer.provide(AgentRunnerLive),
   Layer.provide(PtyHost.layer),
   Layer.provide(HumanityMcp.layer),
+  Layer.provide(CliTranscripts.layer),
   Layer.provide(ClaudeCode.layer),
   Layer.provide(Codex.layer),
   Layer.provide(Kiro.layer),

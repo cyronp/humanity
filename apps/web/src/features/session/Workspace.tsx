@@ -20,6 +20,7 @@ import { KeyHint, useKeyHintShown } from "@/features/chat/ChatBox"
 import { Composer, type ComposerHandle } from "@/features/chat/Composer"
 import { MessageList } from "@/features/chat/MessageList"
 import { TurnChangesDialog } from "@/features/chat/TurnChangesDialog"
+import { CliHandoffBanner } from "./CliHandoffBanner.tsx"
 import { QueuedMessages } from "@/features/chat/QueuedMessages"
 import { ChatThreadProvider } from "@/features/chat/RichLinks"
 import { WorkspaceFrame } from "@/features/layout/WorkspaceFrame"
@@ -393,6 +394,9 @@ export function Workspace({
                   disabled={!acceptsMessages(session)}
                   busy={isBusy(session.status)}
                   onTypingChange={setTyping}
+                  dock={
+                    session.cliSince != null ? <CliHandoffBanner session={session} /> : undefined
+                  }
                 />
               )}
             </div>

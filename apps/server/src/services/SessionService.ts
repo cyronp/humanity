@@ -53,6 +53,7 @@ import {
   type ProviderAccount,
   type ProposedChange,
   PROVIDER_NAMES,
+  type TerminalInfo,
   ProviderSwitchUnavailable,
   QUESTION_TOOL,
   REWIND_PREVIEW_LIMIT,
@@ -73,6 +74,7 @@ import {
   SessionId,
   SessionNotFound,
   ThreadFolderMissing,
+  type CliOpenUnavailable,
   HandoffUnavailable,
   ChecksUnavailable,
   type ChecksResult,
@@ -173,6 +175,8 @@ import {
   unsentSwitch,
   isBusy,
 } from "./sessionHelpers.ts"
+import { CliTranscripts } from "./CliTranscripts.ts"
+import { makeCliHandover } from "./sessionCli.ts"
 import { runChecksIn } from "./sessionScripts.ts"
 
 interface DecisionTrace {
@@ -359,6 +363,13 @@ export class SessionService extends Context.Service<
       sessionId: string,
       options: { readonly removeWorktree: boolean },
     ) => Effect.Effect<Session, SessionNotFound | GitError>
+    readonly handToCli: (
+      sessionId: string,
+    ) => Effect.Effect<TerminalInfo, SessionNotFound | SessionEnded | CliOpenUnavailable>
+    readonly syncFromCli: (
+      sessionId: string,
+    ) => Effect.Effect<number, SessionNotFound | CliOpenUnavailable>
+    readonly takeBackFromCli: (sessionId: string) => Effect.Effect<Session, SessionNotFound>
     readonly remove: (
       sessionId: string,
       options: { readonly removeWorktree: boolean },
@@ -498,6 +509,7 @@ export class SessionService extends Context.Service<
       const decisionLog = yield* DecisionRepo
       const serviceScope = yield* Effect.scope
       const usage = yield* makeSessionUsage
+      const cliTranscripts = yield* CliTranscripts
 
       const active = new Map<string, ActiveRun>()
 
@@ -1426,6 +1438,7 @@ export class SessionService extends Context.Service<
         if (!acceptsMessages(session)) return yield* new SessionEnded({ sessionId })
         const files = yield* prepareAttachments(uploads)
         yield* checkReadable(session.provider, files)
+        if (session.cliSince != null) yield* cliHandover.takeBack(sessionId)
         if (isBusy(session)) {
           yield* queue.add({
             id: randomUUID(),
@@ -1460,6 +1473,19 @@ export class SessionService extends Context.Service<
           yield* events.publishListChanged
           return updated
         })
+
+      const cliHandover = yield* makeCliHandover({
+        repo,
+        events,
+        cli: cliTranscripts,
+        terminals,
+        scope: serviceScope,
+        now,
+        get,
+        stopRun,
+        accountDir,
+        publishSession,
+      })
 
       const setPinned = Effect.fn("SessionService.setPinned")(function* (
         sessionId: string,
@@ -2355,6 +2381,7 @@ export class SessionService extends Context.Service<
       ) {
         const session = yield* get(sessionId)
         yield* stopRun(sessionId)
+        yield* cliHandover.forget(sessionId)
         yield* terminals.closeOwner({ _tag: "Session", sessionId: session.id })
         if (options.removeWorktree && isInsideDir(config.worktreesDir, session.worktreePath)) {
           const project = yield* projects.get(session.projectId).pipe(Effect.option)
@@ -2373,6 +2400,7 @@ export class SessionService extends Context.Service<
       ) {
         const session = yield* get(sessionId)
         yield* stopRun(sessionId)
+        yield* cliHandover.forget(sessionId)
         yield* terminals.closeOwner({ _tag: "Session", sessionId: session.id })
         const worktreeOnDisk =
           options.removeWorktree &&
@@ -3220,6 +3248,8 @@ export class SessionService extends Context.Service<
         { discard: true },
       )
 
+      yield* cliHandover.resumeWatchers(yield* repo.listAll)
+
       return SessionService.of({
         list,
         get,
@@ -3242,6 +3272,9 @@ export class SessionService extends Context.Service<
         otherAccountsUsage,
         end,
         remove,
+        handToCli: cliHandover.handToCli,
+        syncFromCli: cliHandover.syncFromCli,
+        takeBackFromCli: cliHandover.takeBackFromCli,
         stopProject,
         diff,
         searchFiles,

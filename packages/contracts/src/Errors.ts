@@ -290,6 +290,15 @@ export class AccountFolderInvalid extends Schema.TaggedError<AccountFolderInvali
   }
 }
 
+export class CliOpenUnavailable extends Schema.TaggedError<CliOpenUnavailable>()(
+  "CliOpenUnavailable",
+  { reason: Schema.String },
+) {
+  override get message() {
+    return this.reason
+  }
+}
+
 export class ChecksUnavailable extends Schema.TaggedError<ChecksUnavailable>()(
   "ChecksUnavailable",
   { reason: Schema.String },

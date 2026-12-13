@@ -55,6 +55,7 @@ export const Session = Schema.Struct({
   archivedAt: Schema.optional(Schema.NullOr(Schema.String)),
   sidebarGroupId: Schema.optional(Schema.NullOr(Schema.String)),
   unreadAt: Schema.optional(Schema.NullOr(Schema.String)),
+  cliSince: Schema.optional(Schema.NullOr(Schema.String)),
   createdAt: Schema.String,
   updatedAt: Schema.String,
 })
@@ -141,6 +142,7 @@ export const MessageContent = Schema.Union([
     text: Schema.String,
     attachments: Schema.optional(Schema.Array(Attachment)),
     mentions: Schema.optional(FileMentions),
+    fromCli: Schema.optional(Schema.Boolean),
   }),
   Schema.TaggedStruct("assistant", {
     blocks: Schema.Array(AssistantBlock),
@@ -188,6 +190,11 @@ export const MessageContent = Schema.Union([
     restored: Schema.Number,
     undo: RewindUndo,
     message: Schema.String,
+  }),
+  Schema.TaggedStruct("cli_handoff", {
+    provider: AgentProvider,
+    back: Schema.Boolean,
+    turns: Schema.optional(Schema.Number),
   }),
   Schema.TaggedStruct("other", { type: Schema.String, subtype: Schema.NullOr(Schema.String) }),
 ])

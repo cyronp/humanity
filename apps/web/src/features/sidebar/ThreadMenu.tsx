@@ -1,5 +1,5 @@
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
-import type { Session } from "@humanity/contracts"
+import { CLI_RESUME_ARGS, PROVIDER_NAMES, type Session } from "@humanity/contracts"
 import { useNavigate, useParams } from "@tanstack/react-router"
 import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -30,8 +30,14 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { setArchivedAtom, setPinnedAtom, setUnreadAtom } from "@/features/session/atoms"
-import { openTerminalDock } from "@/features/terminal/showTerminal"
+import {
+  handToCliAtom,
+  setArchivedAtom,
+  setPinnedAtom,
+  setUnreadAtom,
+} from "@/features/session/atoms"
+import { ProviderIcon } from "@/features/providers/ProviderIcon"
+import { openTerminalDock, showTerminal } from "@/features/terminal/showTerminal"
 import { describeCause } from "@/lib/errors"
 import { isMac } from "@/lib/shortcuts"
 import {
@@ -77,6 +83,7 @@ export const useThreadMenu = (): {
   const archive = useAtomSet(setArchivedAtom, { mode: "promiseExit" })
   const setUnread = useAtomSet(setUnreadAtom, { mode: "promiseExit" })
   const moveTo = useAtomSet(setSidebarGroupAtom, { mode: "promiseExit" })
+  const handToCli = useAtomSet(handToCliAtom, { mode: "promiseExit" })
   const setRenaming = useAtomSet(threadRenamingAtom)
   const groupsResult = useAtomValue(sidebarGroupsAtom)
   const setNaming = useAtomSet(groupNamingAtom)
@@ -141,6 +148,13 @@ export const useThreadMenu = (): {
     goTo(session)
   }
 
+  const continueInCli = async (session: Session) => {
+    openTerminal(session)
+    const exit = await handToCli({ payload: { sessionId: session.id } })
+    report(exit)
+    if (Exit.isSuccess(exit)) showTerminal(exit.value.id)
+  }
+
   const element = (
     <>
       {menu !== undefined && (
@@ -173,6 +187,24 @@ export const useThreadMenu = (): {
                       <SquareTerminal />
                       Integrated terminal
                     </DropdownMenuItem>
+                    {CLI_RESUME_ARGS[menu.session.provider] !== undefined && (
+                      <DropdownMenuItem
+                        disabled={
+                          menu.session.sdkSessionId === null ||
+                          menu.session.status === "running" ||
+                          menu.session.status === "waiting_for_human"
+                        }
+                        title={
+                          menu.session.sdkSessionId === null
+                            ? "Send this thread a message first: it has no session to continue yet."
+                            : `Continues this thread's session in ${PROVIDER_NAMES[menu.session.provider]}, in a terminal of the thread. What you do there shows in the thread, and quitting it brings the thread back.`
+                        }
+                        onSelect={() => void continueInCli(menu.session)}
+                      >
+                        <ProviderIcon provider={menu.session.provider} />
+                        {PROVIDER_NAMES[menu.session.provider]} CLI
+                      </DropdownMenuItem>
+                    )}
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
                 <DropdownMenuSeparator />

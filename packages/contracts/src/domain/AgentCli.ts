@@ -15,6 +15,22 @@ export const CLI_COMMANDS: Readonly<Record<AgentProvider, string>> = {
   antigravity: "agy",
 }
 
+export const CLI_RESUME_ARGS: Readonly<
+  Partial<Record<AgentProvider, (sessionId: string) => ReadonlyArray<string>>>
+> = {
+  "claude-code": (sessionId) => ["--resume", sessionId],
+  codex: (sessionId) => ["resume", sessionId],
+  antigravity: (sessionId) => ["--conversation", sessionId],
+}
+
+export const CLI_CONFIG_VARIABLES: Readonly<Partial<Record<AgentProvider, string>>> = {
+  "claude-code": "CLAUDE_CONFIG_DIR",
+  codex: "CODEX_HOME",
+  antigravity: "GEMINI_HOME",
+}
+
+export const CLI_LIVE_PROVIDERS: ReadonlyArray<AgentProvider> = ["claude-code", "codex"]
+
 export const CLI_INSTALL_URLS: Readonly<Record<AgentProvider, string>> = {
   "claude-code": "https://code.claude.com/docs/en/setup",
   codex: "https://github.com/openai/codex#installing-and-running-codex-cli",

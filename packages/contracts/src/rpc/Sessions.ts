@@ -23,12 +23,14 @@ import {
 } from "../domain/Session.ts"
 import { BranchCommits, FileEntry, WorkingTreeDiff } from "../domain/Git.ts"
 import { FileMentions } from "../domain/Mention.ts"
+import { TerminalInfo } from "../domain/Terminal.ts"
 import { SessionEvent, TranscriptPage } from "../domain/SessionEvent.ts"
 import {
   AttachmentNotFound,
   AttachmentRejected,
   BranchNotCheckedOut,
   ChecksUnavailable,
+  CliOpenUnavailable,
   CompareUnavailable,
   ForkUnavailable,
   GitBranchExists,
@@ -406,6 +408,21 @@ export const SessionsRpcs = RpcGroup.make(
     payload: { sessionId: SessionId, excluded: Schema.Array(Schema.Number) },
     success: HandoffPreview,
     error: Schema.Union([SessionNotFound, HandoffUnavailable]),
+  }),
+  Rpc.make("Sessions.handToCli", {
+    payload: { sessionId: SessionId },
+    success: TerminalInfo,
+    error: Schema.Union([SessionNotFound, SessionEnded, CliOpenUnavailable]),
+  }),
+  Rpc.make("Sessions.syncFromCli", {
+    payload: { sessionId: SessionId },
+    success: Schema.Number,
+    error: Schema.Union([SessionNotFound, CliOpenUnavailable]),
+  }),
+  Rpc.make("Sessions.takeBackFromCli", {
+    payload: { sessionId: SessionId },
+    success: Session,
+    error: SessionNotFound,
   }),
   Rpc.make("Sessions.runChecks", {
     payload: { sessionId: SessionId },

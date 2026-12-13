@@ -73,6 +73,7 @@ const SessionRow = Schema.Struct({
   sidebar_group_id: Schema.optional(Schema.NullOr(Schema.String)),
   renamed_at: Schema.optional(Schema.NullOr(Schema.String)),
   unread_at: Schema.optional(Schema.NullOr(Schema.String)),
+  cli_since: Schema.optional(Schema.NullOr(Schema.String)),
   created_at: Schema.String,
   updated_at: Schema.String,
 })
@@ -100,6 +101,7 @@ const toSession = (row: typeof SessionRow.Type): Session => ({
   archivedAt: row.archived_at ?? null,
   sidebarGroupId: row.sidebar_group_id ?? null,
   unreadAt: row.unread_at ?? null,
+  cliSince: row.cli_since ?? null,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 })
@@ -284,10 +286,13 @@ export class SessionRepo extends Context.Service<
         readonly sidebarGroupId?: string | null
         readonly title?: { readonly text: string; readonly renamedAt: string }
         readonly unreadAt?: string | null
+        readonly cli?: { readonly since: string | null; readonly cursor: string | null }
         readonly updatedAt: string
       },
     ) => Effect.Effect<void>
     readonly markTurnUnread: (sessionId: string, at: string) => Effect.Effect<void>
+    readonly getCliCursor: (sessionId: string) => Effect.Effect<string | null>
+    readonly setCliCursor: (sessionId: string, cursor: string) => Effect.Effect<void>
     readonly closeStaleSpans: (sessionIds: ReadonlyArray<string>) => Effect.Effect<void>
     readonly timeSpent: (sessionId: string, now: string) => Effect.Effect<TimeSpent>
     readonly timeInRange: (range: {
@@ -531,6 +536,7 @@ export class SessionRepo extends Context.Service<
           readonly sidebarGroupId?: string | null
           readonly title?: { readonly text: string; readonly renamedAt: string }
           readonly unreadAt?: string | null
+          readonly cli?: { readonly since: string | null; readonly cursor: string | null }
           readonly updatedAt: string
         },
       ) =>
@@ -729,6 +735,9 @@ export class SessionRepo extends Context.Service<
               ? {}
               : { title: changes.title.text, renamed_at: changes.title.renamedAt }),
             ...(changes.unreadAt === undefined ? {} : { unread_at: changes.unreadAt }),
+            ...(changes.cli === undefined
+              ? {}
+              : { cli_since: changes.cli.since, cli_cursor: changes.cli.cursor }),
             ...(changes.sidebarGroupId === undefined
               ? {}
               : { sidebar_group_id: changes.sidebarGroupId }),
@@ -750,6 +759,20 @@ export class SessionRepo extends Context.Service<
           })}
           WHERE id = ${sessionId}
         `.pipe(Effect.asVoid, Effect.orDie)
+
+      const getCliCursor = (sessionId: string) =>
+        sql<{ readonly cli_cursor: string | null }>`
+          SELECT cli_cursor FROM sessions WHERE id = ${sessionId}
+        `.pipe(
+          Effect.map(([row]) => row?.cli_cursor ?? null),
+          Effect.orDie,
+        )
+
+      const setCliCursor = (sessionId: string, cursor: string) =>
+        sql`UPDATE sessions SET cli_cursor = ${cursor} WHERE id = ${sessionId}`.pipe(
+          Effect.asVoid,
+          Effect.orDie,
+        )
 
       const markTurnUnread = (sessionId: string, at: string) =>
         sql`
@@ -1296,6 +1319,8 @@ export class SessionRepo extends Context.Service<
         removeSidebarGroup,
         remove,
         markTurnUnread,
+        getCliCursor,
+        setCliCursor,
         setGroupBase,
         listGroup,
         search,

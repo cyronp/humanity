@@ -9,7 +9,7 @@ export interface Shell extends ShellInfo {
   readonly kind: ShellKind
 }
 
-const kindOf = (path: string): ShellKind | undefined => {
+export const shellKindOf = (path: string): ShellKind | undefined => {
   const name = (path.split(/[\\/]/).at(-1) ?? "").toLowerCase().replace(/\.exe$/, "")
   switch (name) {
     case "pwsh":
@@ -85,7 +85,7 @@ const unixShells = (options: LocateOptions, etcShells: string | undefined): Arra
   const shells: Array<Shell> = []
   for (const path of paths) {
     if (path === undefined || path === "" || !options.exists(path)) continue
-    const kind = kindOf(path)
+    const kind = shellKindOf(path)
     if (kind === undefined || shells.some((shell) => shell.kind === kind)) continue
     shells.push({ id: kind, kind, name: NAMES[kind], path })
   }
