@@ -61,7 +61,17 @@ const toAmount = (row: {
 
 const TOKENS = "input_tokens + output_tokens + cache_read_tokens + cache_creation_tokens"
 
-const Range = Schema.Struct({ from: Schema.String, to: Schema.String, offset: Schema.String })
+const Range = Schema.Struct({
+  from: Schema.String,
+  to: Schema.String,
+  offset: Schema.String,
+  provider: Schema.optional(AgentProvider),
+})
+
+const scoped = (range: { readonly provider?: AgentProvider | undefined }) =>
+  range.provider === undefined
+    ? { where: "", params: [] as Array<string> }
+    : { where: " AND provider = ?", params: [range.provider] }
 
 export class UsageRepo extends Context.Service<
   UsageRepo,
@@ -79,6 +89,7 @@ export class UsageRepo extends Context.Service<
       readonly to: string
       readonly utcOffsetMinutes: number
       readonly hourly?: boolean | undefined
+      readonly provider?: AgentProvider | undefined
     }) => Effect.Effect<UsageReport>
   }
 >()("humanity/UsageRepo") {
@@ -138,19 +149,19 @@ export class UsageRepo extends Context.Service<
       const byDay = SqlSchema.findAll({
         Request: Range,
         Result: Schema.Struct({ day: Schema.String, provider: AgentProvider, ...AmountFields }),
-        execute: ({ from, to, offset }) =>
+        execute: (range) =>
           sql.unsafe(
-            `SELECT date(ended_at, ?) AS day, provider, ${AMOUNT_COLUMNS} FROM turn_usage WHERE ended_at >= ? AND ended_at < ? GROUP BY day, provider ORDER BY day, provider`,
-            [offset, from, to],
+            `SELECT date(ended_at, ?) AS day, provider, ${AMOUNT_COLUMNS} FROM turn_usage WHERE ended_at >= ? AND ended_at < ?${scoped(range).where} GROUP BY day, provider ORDER BY day, provider`,
+            [range.offset, range.from, range.to, ...scoped(range).params],
           ),
       })
       const byHour = SqlSchema.findAll({
         Request: Range,
         Result: Schema.Struct({ hour: Schema.String, provider: AgentProvider, ...AmountFields }),
-        execute: ({ from, to, offset }) =>
+        execute: (range) =>
           sql.unsafe(
-            `SELECT strftime('%Y-%m-%dT%H', ended_at, ?) AS hour, provider, ${AMOUNT_COLUMNS} FROM turn_usage WHERE ended_at >= ? AND ended_at < ? GROUP BY hour, provider ORDER BY hour, provider`,
-            [offset, from, to],
+            `SELECT strftime('%Y-%m-%dT%H', ended_at, ?) AS hour, provider, ${AMOUNT_COLUMNS} FROM turn_usage WHERE ended_at >= ? AND ended_at < ?${scoped(range).where} GROUP BY hour, provider ORDER BY hour, provider`,
+            [range.offset, range.from, range.to, ...scoped(range).params],
           ),
       })
       const byProvider = SqlSchema.findAll({
@@ -169,37 +180,37 @@ export class UsageRepo extends Context.Service<
           model: Schema.NullOr(Schema.String),
           ...AmountFields,
         }),
-        execute: ({ from, to }) =>
+        execute: (range) =>
           sql.unsafe(
-            `SELECT provider, model, ${AMOUNT_COLUMNS} FROM turn_usage WHERE ended_at >= ? AND ended_at < ? GROUP BY provider, model ORDER BY SUM(${TOKENS}) DESC LIMIT ${USAGE_TOP}`,
-            [from, to],
+            `SELECT provider, model, ${AMOUNT_COLUMNS} FROM turn_usage WHERE ended_at >= ? AND ended_at < ?${scoped(range).where} GROUP BY provider, model ORDER BY SUM(${TOKENS}) DESC LIMIT ${USAGE_TOP}`,
+            [range.from, range.to, ...scoped(range).params],
           ),
       })
       const byProject = SqlSchema.findAll({
         Request: Range,
         Result: Schema.Struct({ project_id: ProjectId, ...AmountFields }),
-        execute: ({ from, to }) =>
+        execute: (range) =>
           sql.unsafe(
-            `SELECT project_id, ${AMOUNT_COLUMNS} FROM turn_usage WHERE ended_at >= ? AND ended_at < ? GROUP BY project_id ORDER BY SUM(${TOKENS}) DESC LIMIT ${USAGE_TOP}`,
-            [from, to],
+            `SELECT project_id, ${AMOUNT_COLUMNS} FROM turn_usage WHERE ended_at >= ? AND ended_at < ?${scoped(range).where} GROUP BY project_id ORDER BY SUM(${TOKENS}) DESC LIMIT ${USAGE_TOP}`,
+            [range.from, range.to, ...scoped(range).params],
           ),
       })
       const bySession = SqlSchema.findAll({
         Request: Range,
         Result: Schema.Struct({ session_id: SessionId, project_id: ProjectId, ...AmountFields }),
-        execute: ({ from, to }) =>
+        execute: (range) =>
           sql.unsafe(
-            `SELECT session_id, project_id, ${AMOUNT_COLUMNS} FROM turn_usage WHERE ended_at >= ? AND ended_at < ? GROUP BY session_id, project_id ORDER BY SUM(${TOKENS}) DESC LIMIT ${USAGE_TOP}`,
-            [from, to],
+            `SELECT session_id, project_id, ${AMOUNT_COLUMNS} FROM turn_usage WHERE ended_at >= ? AND ended_at < ?${scoped(range).where} GROUP BY session_id, project_id ORDER BY SUM(${TOKENS}) DESC LIMIT ${USAGE_TOP}`,
+            [range.from, range.to, ...scoped(range).params],
           ),
       })
       const totals = SqlSchema.findAll({
         Request: Range,
         Result: Schema.Struct(AmountFields),
-        execute: ({ from, to }) =>
+        execute: (range) =>
           sql.unsafe(
-            `SELECT ${AMOUNT_COLUMNS} FROM turn_usage WHERE ended_at >= ? AND ended_at < ?`,
-            [from, to],
+            `SELECT ${AMOUNT_COLUMNS} FROM turn_usage WHERE ended_at >= ? AND ended_at < ?${scoped(range).where}`,
+            [range.from, range.to, ...scoped(range).params],
           ),
       })
       const latestPlanSamples = SqlSchema.findAll({
@@ -241,12 +252,14 @@ export class UsageRepo extends Context.Service<
         readonly to: string
         readonly utcOffsetMinutes: number
         readonly hourly?: boolean | undefined
+        readonly provider?: AgentProvider | undefined
       }) =>
         Effect.gen(function* () {
           const range = {
             from: options.from,
             to: options.to,
             offset: offsetOf(options.utcOffsetMinutes),
+            provider: options.provider,
           }
           const [total] = yield* totals(range)
           return {
@@ -276,7 +289,7 @@ export class UsageRepo extends Context.Service<
                     amount: toAmount(row),
                   }))
                 : [],
-            byProvider: (yield* byProvider(range)).map((row) => ({
+            byProvider: (yield* byProvider({ ...range, provider: undefined })).map((row) => ({
               provider: row.provider,
               amount: toAmount(row),
             })),

@@ -449,6 +449,7 @@ export class SessionService extends Context.Service<
       readonly to: string
       readonly utcOffsetMinutes: number
       readonly hourly?: boolean | undefined
+      readonly provider?: AgentProvider | undefined
     }) => Effect.Effect<UsageReport>
     readonly search: (options: {
       readonly query: string

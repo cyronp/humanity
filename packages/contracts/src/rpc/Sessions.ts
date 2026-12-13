@@ -348,6 +348,7 @@ export const SessionsRpcs = RpcGroup.make(
       to: Schema.String,
       utcOffsetMinutes: Schema.Number,
       hourly: Schema.optional(Schema.Boolean),
+      provider: Schema.optional(AgentProvider),
     },
     success: UsageReport,
   }),

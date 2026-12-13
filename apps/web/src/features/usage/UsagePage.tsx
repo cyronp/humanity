@@ -11,8 +11,8 @@ import { useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
 import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { RefreshCw } from "lucide-react"
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react"
+import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
 import {
   type ChartConfig,
@@ -21,34 +21,36 @@ import {
   ChartTooltipContent,
 } from "@/components/ui/chart"
 import { Spinner } from "@/components/ui/spinner"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { projectsAtom } from "@/features/projects/atoms"
 import { modelDisplayName } from "@/features/providers/models"
 import { ProviderIcon } from "@/features/providers/ProviderIcon"
 import { useProviderAccounts } from "@/features/providers/useProviderModels"
 import { allSessionsAtom, usageReportAtom } from "@/features/session/atoms"
-import { accountLabel, type UsageLevel, usageLevel } from "@/features/session/usage"
+import { type UsageLevel, usageLevel } from "@/features/session/usage"
 import { describeCause } from "@/lib/errors"
 import { IconButton } from "@/components/IconButton"
-import { TimeMix } from "./TimeMix.tsx"
 import {
-  cacheHitRate,
+  aheadOfPace,
+  chartProviders,
   closeUsage,
+  firstLimitTab,
   formatAgo,
   formatCost,
   formatCount,
   formatShare,
   formatSpan,
   type LimitAccount,
-  type LimitWindow,
   limitAccounts,
-  type MixSegment,
+  type LimitWindow,
+  limitTabs,
+  pageOf,
   providersIn,
   rangeOf,
   shareOf,
   storedRange,
   storeRange,
-  tokenMix,
   tokenSeries,
   USAGE_RANGES,
   type UsageRange,
@@ -70,18 +72,24 @@ const providerConfig: ChartConfig = Object.fromEntries(
   ]),
 )
 
-const MIX_COLOR: Record<MixSegment["id"], string> = {
-  cacheRead: "color-mix(in oklab, var(--foreground) 22%, var(--background))",
-  input: "color-mix(in oklab, var(--foreground) 45%, var(--background))",
-  cacheWrite: "color-mix(in oklab, var(--foreground) 65%, var(--background))",
-  output: "var(--foreground)",
-}
-
 const LIMIT_FILL: Record<UsageLevel, string> = {
   ok: "bg-foreground/45",
   notice: "bg-yellow-500",
   warning: "bg-orange-500",
   critical: "bg-red-500",
+}
+
+const AHEAD = "text-orange-600 dark:text-orange-400"
+
+const BREAKDOWN_PAGE = 6
+
+const NO_AMOUNT: UsageAmount = {
+  turns: 0,
+  inputTokens: 0,
+  outputTokens: 0,
+  cacheReadTokens: 0,
+  cacheCreationTokens: 0,
+  costUsd: null,
 }
 
 const bucketLabel = (bucket: unknown): string => {
@@ -98,6 +106,7 @@ type Loaded =
   | {
       readonly request: string
       readonly range: UsageRange
+      readonly provider: AgentProvider | undefined
       readonly report: UsageReport
       readonly at: number
     }
@@ -106,9 +115,10 @@ type Loaded =
 export default function UsagePage() {
   const load = useAtomSet(usageReportAtom, { mode: "promiseExit" })
   const [rangeId, setRangeId] = useState<UsageRangeId>(storedRange)
+  const [provider, setProvider] = useState<AgentProvider>()
   const [reloads, setReloads] = useState(0)
   const [loaded, setLoaded] = useState<Loaded>()
-  const request = `${rangeId}:${reloads}`
+  const request = `${rangeId}:${provider ?? ""}:${reloads}`
 
   useEffect(() => {
     let current = true
@@ -119,19 +129,20 @@ export default function UsagePage() {
         to: range.to,
         utcOffsetMinutes: -new Date().getTimezoneOffset(),
         hourly: range.hourly,
+        ...(provider === undefined ? {} : { provider }),
       },
     }).then((exit) => {
       if (!current) return
       setLoaded(
         Exit.isSuccess(exit)
-          ? { request, range, report: exit.value, at: Date.now() }
+          ? { request, range, provider, report: exit.value, at: Date.now() }
           : { request, error: describeCause(exit.cause) },
       )
     })
     return () => {
       current = false
     }
-  }, [load, rangeId, request])
+  }, [load, rangeId, provider, request])
 
   const pick = (value: string) => {
     const next = USAGE_RANGES.find((each) => each.id === value)?.id
@@ -172,188 +183,194 @@ export default function UsagePage() {
         <div
           aria-busy={loading}
           className={cn(
-            "flex flex-col gap-8 transition-opacity",
+            "flex flex-wrap items-start gap-6 transition-opacity",
             loading && "opacity-50 delay-150",
           )}
         >
-          <Report
-            report={loaded.report}
-            range={loaded.range}
-            limits={<Limits report={loaded.report} now={loaded.at} />}
-          />
+          <aside className="flex min-w-0 flex-[1_1_13rem] flex-col gap-5 sm:max-w-64">
+            <Summary report={loaded.report} />
+            <ProviderFilter report={loaded.report} selected={provider} onSelect={setProvider} />
+            <Limits
+              key={provider ?? ""}
+              report={loaded.report}
+              now={loaded.at}
+              preferred={provider}
+            />
+          </aside>
+          <div className="flex min-w-0 flex-[999_1_28rem] flex-col gap-6">
+            <Report report={loaded.report} range={loaded.range} provider={loaded.provider} />
+          </div>
         </div>
       )}
     </div>
   )
 }
 
+function Summary({ report }: { readonly report: UsageReport }) {
+  const cost = formatCost(report.totals)
+  const others = report.byDay.some((entry) => entry.provider !== "claude-code")
+  const turns = report.totals.turns
+  return (
+    <div className="flex flex-col gap-0.5">
+      <span className="text-3xl font-semibold tracking-tight tabular-nums">
+        {formatCount(totalTokens(report.totals))}
+      </span>
+      <span className="text-sm text-muted-foreground">
+        tokens · {turns.toLocaleString()} {turns === 1 ? "turn" : "turns"}
+        {cost !== undefined && (
+          <>
+            {" · "}
+            <span className="font-medium text-foreground tabular-nums">{cost}</span>
+            {others && " from Claude Code"}
+          </>
+        )}
+      </span>
+    </div>
+  )
+}
+
+function ProviderFilter({
+  report,
+  selected,
+  onSelect,
+}: {
+  readonly report: UsageReport
+  readonly selected: AgentProvider | undefined
+  readonly onSelect: (provider: AgentProvider | undefined) => void
+}) {
+  const listed = report.byProvider.filter((row) => row.amount.turns > 0)
+  const rows =
+    selected === undefined || listed.some((row) => row.provider === selected)
+      ? listed
+      : [...listed, { provider: selected, amount: { ...NO_AMOUNT } }]
+  const total = rows.reduce((sum, row) => sum + totalTokens(row.amount), 0)
+  const rowClass =
+    "flex w-full flex-col gap-1.5 rounded-md px-2.5 py-2 text-left text-sm hover:bg-muted/60 aria-pressed:bg-muted aria-pressed:font-medium"
+  return (
+    <nav aria-label="Providers" className="flex flex-col gap-0.5">
+      <button
+        type="button"
+        aria-pressed={selected === undefined}
+        className={rowClass}
+        onClick={() => onSelect(undefined)}
+      >
+        <span className="flex w-full items-center gap-2">
+          <span className="min-w-0 flex-1 truncate">All providers</span>
+          <span className="font-normal text-muted-foreground tabular-nums">
+            {formatCount(total)}
+          </span>
+        </span>
+      </button>
+      {rows.map((row) => {
+        const tokens = totalTokens(row.amount)
+        return (
+          <button
+            key={row.provider}
+            type="button"
+            aria-pressed={selected === row.provider}
+            className={rowClass}
+            title={`${formatShare(tokens, total)} of the tokens`}
+            onClick={() => onSelect(row.provider)}
+          >
+            <span className="flex w-full items-center gap-2">
+              <ProviderIcon provider={row.provider} className="size-3.5 shrink-0" />
+              <span className="min-w-0 flex-1 truncate">{PROVIDER_NAMES[row.provider]}</span>
+              <span className="font-normal text-muted-foreground tabular-nums">
+                {formatCount(tokens)}
+              </span>
+            </span>
+            <span className="block h-[3px] overflow-hidden rounded-full bg-border">
+              <span
+                className="block h-full rounded-full"
+                style={{
+                  width: `${shareOf(tokens, total) * 100}%`,
+                  background: PROVIDER_COLOR[row.provider],
+                }}
+              />
+            </span>
+          </button>
+        )
+      })}
+    </nav>
+  )
+}
+
 function Report({
   report,
   range,
-  limits,
+  provider,
 }: {
   readonly report: UsageReport
   readonly range: UsageRange
-  readonly limits: ReactNode
+  readonly provider: AgentProvider | undefined
 }) {
   const series = useMemo(() => tokenSeries(report, range), [report, range])
-  const providers = providersIn(report)
-  const total = totalTokens(report.totals)
-  const cost = formatCost(report.totals)
-  const costOnlyClaude = cost !== undefined && providers.some((each) => each !== "claude-code")
+  const providers = chartProviders(report, range)
 
   if (report.totals.turns === 0) {
     return (
-      <>
-        <p className="py-10 text-center text-sm text-muted-foreground">
-          No turns in this range yet.
-        </p>
-        {limits}
-        <TimeMix report={report} />
-      </>
+      <p className="py-10 text-center text-sm text-muted-foreground">
+        {provider === undefined || providersIn(report).length === 0
+          ? "No turns in this range yet."
+          : `No turns on ${PROVIDER_NAMES[provider]} in this range.`}
+      </p>
     )
   }
 
   return (
     <>
-      <section className="grid gap-6 md:grid-cols-[15rem_minmax(0,1fr)]">
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1">
-            <span className="text-4xl font-semibold tracking-tight tabular-nums">
-              {formatCount(total)}
-            </span>
-            <span className="text-sm text-muted-foreground">
-              tokens in {report.totals.turns} {report.totals.turns === 1 ? "turn" : "turns"}
-            </span>
-            {cost !== undefined && (
-              <span className="text-sm text-muted-foreground">
-                <span className="font-medium text-foreground tabular-nums">{cost}</span>
-                {costOnlyClaude ? " reported by Claude Code" : " reported"}
-              </span>
-            )}
-          </div>
-          <ul className="flex flex-col gap-2.5">
-            {report.byProvider
-              .filter((row) => row.amount.turns > 0)
-              .map((row) => {
-                const tokens = totalTokens(row.amount)
-                const rowCost = formatCost(row.amount)
-                return (
-                  <li key={row.provider} className="flex items-center gap-2 text-sm">
-                    <span
-                      className="size-2 shrink-0 rounded-full"
-                      style={{ background: PROVIDER_COLOR[row.provider] }}
-                    />
-                    <ProviderIcon provider={row.provider} className="size-3.5 shrink-0" />
-                    <span className="min-w-0 flex-1 truncate">{PROVIDER_NAMES[row.provider]}</span>
-                    <span className="flex flex-col items-end leading-tight">
-                      <span className="font-medium tabular-nums">{formatCount(tokens)}</span>
-                      <span className="text-xs text-muted-foreground tabular-nums">
-                        {formatShare(tokens, total)}
-                        {rowCost !== undefined && ` · ${rowCost}`}
-                      </span>
-                    </span>
-                  </li>
-                )
-              })}
-          </ul>
-        </div>
-        <div className="flex min-w-0 flex-col gap-2">
+      <section className="flex min-w-0 flex-col gap-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h3 className="text-sm font-medium">
             {range.hourly ? "Tokens per hour" : "Tokens per day"}
           </h3>
-          <ChartContainer config={providerConfig} className="aspect-auto h-52">
-            <BarChart data={[...series]} margin={{ left: 0, right: 4, top: 4 }}>
-              <CartesianGrid vertical={false} />
-              <XAxis
-                dataKey="bucket"
-                tickLine={false}
-                axisLine={false}
-                tickFormatter={bucketLabel}
-                minTickGap={20}
-              />
-              <YAxis tickLine={false} axisLine={false} tickFormatter={formatCount} width={40} />
-              <ChartTooltip
-                content={
-                  <ChartTooltipContent
-                    formatValue={formatCount}
-                    formatLabel={bucketLabel}
-                    showTotal
-                  />
-                }
-              />
-              {providers.map((provider, index) => (
-                <Bar
-                  key={provider}
-                  dataKey={provider}
-                  stackId="tokens"
-                  fill={`var(--color-${provider})`}
-                  radius={index === providers.length - 1 ? [3, 3, 0, 0] : 0}
+          <ul className="flex flex-wrap gap-3.5 text-xs">
+            {providers.map((each) => (
+              <li key={each} className="flex items-center gap-1.5">
+                <span
+                  className="size-2 shrink-0 rounded-[2px]"
+                  style={{ background: PROVIDER_COLOR[each] }}
                 />
-              ))}
-            </BarChart>
-          </ChartContainer>
+                {PROVIDER_NAMES[each]}
+              </li>
+            ))}
+          </ul>
         </div>
+        <ChartContainer config={providerConfig} className="aspect-auto h-52">
+          <BarChart data={[...series]} margin={{ left: 0, right: 4, top: 4 }}>
+            <CartesianGrid vertical={false} />
+            <XAxis
+              dataKey="bucket"
+              tickLine={false}
+              axisLine={false}
+              tickFormatter={bucketLabel}
+              minTickGap={20}
+            />
+            <YAxis tickLine={false} axisLine={false} tickFormatter={formatCount} width={40} />
+            <ChartTooltip
+              content={
+                <ChartTooltipContent
+                  formatValue={formatCount}
+                  formatLabel={bucketLabel}
+                  showTotal
+                />
+              }
+            />
+            {providers.map((each, index) => (
+              <Bar
+                key={each}
+                dataKey={each}
+                stackId="tokens"
+                fill={`var(--color-${each})`}
+                radius={index === providers.length - 1 ? [3, 3, 0, 0] : 0}
+              />
+            ))}
+          </BarChart>
+        </ChartContainer>
       </section>
 
-      {limits}
-
-      <TokenMix amount={report.totals} />
-
-      <TimeMix report={report} />
-
-      <Breakdown report={report} total={total} />
+      <Breakdown report={report} total={totalTokens(report.totals)} />
     </>
-  )
-}
-
-function TokenMix({ amount }: { readonly amount: UsageAmount }) {
-  const segments = tokenMix(amount)
-  const total = totalTokens(amount)
-  const hit = cacheHitRate(amount)
-  return (
-    <section className="flex flex-col gap-2">
-      <div className="flex items-baseline justify-between gap-2">
-        <h3 className="text-sm font-medium">Where the tokens went</h3>
-        {hit !== undefined && (
-          <span
-            className="text-xs text-muted-foreground"
-            title="Share of the prompt read from the cache instead of sent again"
-          >
-            {Math.round(hit * 100)}% of the prompt came from the cache
-          </span>
-        )}
-      </div>
-      <div className="flex h-2.5 overflow-hidden rounded-full bg-muted">
-        {segments.map((segment) =>
-          segment.tokens <= 0 ? null : (
-            <div
-              key={segment.id}
-              className="h-full"
-              title={`${segment.label}: ${formatCount(segment.tokens)}`}
-              style={{
-                width: `${shareOf(segment.tokens, total) * 100}%`,
-                background: MIX_COLOR[segment.id],
-              }}
-            />
-          ),
-        )}
-      </div>
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-4">
-        {segments.map((segment) => (
-          <div key={segment.id} className="flex items-center gap-1.5">
-            <span
-              className="size-2 shrink-0 rounded-[2px]"
-              style={{ background: MIX_COLOR[segment.id] }}
-            />
-            <dt className="text-muted-foreground">{segment.label}</dt>
-            <dd className="ml-auto font-medium tabular-nums sm:ml-1">
-              {formatCount(segment.tokens)}
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </section>
   )
 }
 
@@ -369,7 +386,8 @@ interface BreakdownRow {
 }
 
 function Breakdown({ report, total }: { readonly report: UsageReport; readonly total: number }) {
-  const [view, setView] = useState<BreakdownView>("models")
+  const [view, setView] = useState<BreakdownView>("threads")
+  const [page, setPage] = useState(0)
   const navigate = useNavigate()
   const accounts = useProviderAccounts()
   const projects = useAtomValue(projectsAtom)
@@ -438,6 +456,7 @@ function Breakdown({ report, total }: { readonly report: UsageReport; readonly t
 
   const peak = Math.max(0, ...rows.map((row) => totalTokens(row.amount)))
   const withCost = rows.some((row) => row.amount.costUsd !== null)
+  const shown = pageOf(rows, page, BREAKDOWN_PAGE)
 
   return (
     <section className="flex flex-col gap-2">
@@ -447,7 +466,9 @@ function Breakdown({ report, total }: { readonly report: UsageReport; readonly t
           type="single"
           value={view}
           onValueChange={(value) => {
-            if (value === "models" || value === "projects" || value === "threads") setView(value)
+            if (value !== "models" && value !== "projects" && value !== "threads") return
+            setView(value)
+            setPage(0)
           }}
         >
           <ToggleGroupItem value="models" size="sm">
@@ -461,29 +482,62 @@ function Breakdown({ report, total }: { readonly report: UsageReport; readonly t
           </ToggleGroupItem>
         </ToggleGroup>
       </div>
-      {rows.length === 0 ? (
-        <p className="py-4 text-xs text-muted-foreground">Nothing in this range.</p>
-      ) : (
-        <div className="flex flex-col text-sm">
-          <div
-            className={cn(
-              "grid items-center gap-3 border-b pb-1.5 text-xs text-muted-foreground",
-              withCost
-                ? "grid-cols-[minmax(0,1fr)_3.5rem_4rem_3rem_4rem]"
-                : "grid-cols-[minmax(0,1fr)_3.5rem_4rem_3rem]",
-            )}
-          >
-            <span>Name</span>
-            <span className="text-right">Turns</span>
-            <span className="text-right">Tokens</span>
-            <span className="text-right">Share</span>
-            {withCost && <span className="text-right">Cost</span>}
-          </div>
-          {rows.map((row) => (
-            <BreakdownLine key={row.key} row={row} peak={peak} total={total} withCost={withCost} />
-          ))}
+      <div className="flex flex-col text-sm">
+        <div
+          className={cn(
+            "grid items-center gap-3 border-b pb-1.5 text-xs text-muted-foreground",
+            withCost
+              ? "grid-cols-[minmax(0,1fr)_3.5rem_4rem_3rem_4rem]"
+              : "grid-cols-[minmax(0,1fr)_3.5rem_4rem_3rem]",
+          )}
+        >
+          <span>Name</span>
+          <span className="text-right">Turns</span>
+          <span className="text-right">Tokens</span>
+          <span className="text-right">Share</span>
+          {withCost && <span className="text-right">Cost</span>}
         </div>
-      )}
+        <div className="flex min-h-72 flex-col">
+          {rows.length === 0 ? (
+            <p className="py-4 text-xs text-muted-foreground">Nothing in this range.</p>
+          ) : (
+            shown.rows.map((row) => (
+              <BreakdownLine
+                key={row.key}
+                row={row}
+                peak={peak}
+                total={total}
+                withCost={withCost}
+              />
+            ))
+          )}
+        </div>
+        <div className="flex h-8 items-center justify-end gap-1 border-t pt-1 text-xs text-muted-foreground">
+          {rows.length > 0 && (
+            <span className="mr-1 tabular-nums">
+              {shown.first}–{shown.last} of {rows.length}
+            </span>
+          )}
+          <IconButton
+            variant="ghost"
+            size="icon-xs"
+            label="Previous page"
+            disabled={shown.page === 0}
+            onClick={() => setPage(shown.page - 1)}
+          >
+            <ChevronLeft />
+          </IconButton>
+          <IconButton
+            variant="ghost"
+            size="icon-xs"
+            label="Next page"
+            disabled={shown.page >= shown.pageCount - 1}
+            onClick={() => setPage(shown.page + 1)}
+          >
+            <ChevronRight />
+          </IconButton>
+        </div>
+      </div>
     </section>
   )
 }
@@ -501,7 +555,7 @@ function BreakdownLine({
 }) {
   const tokens = totalTokens(row.amount)
   const className = cn(
-    "grid w-full items-center gap-3 border-b py-2 text-left last:border-b-0",
+    "grid h-12 w-full shrink-0 items-center gap-3 border-b text-left last:border-b-0",
     withCost
       ? "grid-cols-[minmax(0,1fr)_3.5rem_4rem_3rem_4rem]"
       : "grid-cols-[minmax(0,1fr)_3.5rem_4rem_3rem]",
@@ -552,44 +606,78 @@ function BreakdownLine({
   )
 }
 
-function Limits({ report, now }: { readonly report: UsageReport; readonly now: number }) {
+function Limits({
+  report,
+  now,
+  preferred,
+}: {
+  readonly report: UsageReport
+  readonly now: number
+  readonly preferred: AgentProvider | undefined
+}) {
   const accounts = useProviderAccounts()
-  const rows = useMemo(() => limitAccounts(report.limits, now), [report.limits, now])
-  if (rows.length === 0) return null
+  const tabs = useMemo(() => limitTabs(limitAccounts(report.limits, now)), [report.limits, now])
+  const [picked, setPicked] = useState<string>()
+  if (tabs.length === 0) return null
+  const current = picked ?? firstLimitTab(tabs, preferred) ?? tabs[0]?.provider
+  const without = report.byProvider
+    .filter((row) => row.amount.turns > 0 && !tabs.some((tab) => tab.provider === row.provider))
+    .map((row) => PROVIDER_NAMES[row.provider])
+  const readAt = Math.max(...tabs.flatMap((tab) => tab.accounts.map((account) => account.readAt)))
   const nameOf = (row: LimitAccount): string => {
     const listed = accounts[row.provider]
     const id = row.accountKey === "" ? DEFAULT_ACCOUNT : row.accountKey
     const account = listed.find((each) => each.id === id)
-    return account === undefined && row.accountKey !== ""
-      ? `${PROVIDER_NAMES[row.provider]} · a removed account`
-      : accountLabel(row.provider, account?.name, listed.length)
+    if (account === undefined && row.accountKey !== "") return "A removed account"
+    return account === undefined || listed.length < 2 ? PROVIDER_NAMES[row.provider] : account.name
   }
+
   return (
-    <section className="flex flex-col gap-3">
-      <h3 className="text-sm font-medium">Plan limits</h3>
-      <div className="flex flex-col gap-4">
-        {rows.map((row) => (
-          <div key={row.key} className="flex flex-col gap-2">
-            <div className="flex items-center gap-2 text-sm">
-              <ProviderIcon provider={row.provider} className="size-3.5 shrink-0" />
-              <span className="min-w-0 truncate">{nameOf(row)}</span>
-              <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-                read {formatAgo(row.readAt, now)}
-              </span>
-            </div>
-            {row.windows.map((window) => (
-              <LimitBar key={window.window} window={window} now={now} />
-            ))}
-          </div>
-        ))}
+    <section aria-label="Plan limits" className="flex flex-col gap-3.5 border-t pt-4">
+      <div className="flex items-baseline justify-between gap-2">
+        <h3 className="text-sm font-medium">Plan limits</h3>
+        <span className="text-xs text-muted-foreground">read {formatAgo(readAt, now)}</span>
       </div>
+      <Tabs value={current} onValueChange={setPicked} className="gap-3.5">
+        {tabs.length > 1 && (
+          <TabsList className="w-full" aria-label="Plan limits by provider">
+            {tabs.map((tab) => (
+              <TabsTrigger key={tab.provider} value={tab.provider} className="min-w-0 text-xs">
+                <span className="truncate">{PROVIDER_NAMES[tab.provider]}</span>
+                <span className={cn("tabular-nums", tab.ahead ? AHEAD : "text-muted-foreground")}>
+                  {Math.round(tab.highest)}%
+                </span>
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        )}
+        {tabs.map((tab) => (
+          <TabsContent key={tab.provider} value={tab.provider} className="flex flex-col gap-4">
+            {tab.accounts.map((account) => (
+              <div key={account.key} className="flex flex-col gap-2">
+                <div className="flex min-w-0 items-center gap-2 text-sm">
+                  <ProviderIcon provider={account.provider} className="size-3.5 shrink-0" />
+                  <span className="min-w-0 truncate font-medium">{nameOf(account)}</span>
+                </div>
+                {account.windows.map((window) => (
+                  <LimitBar key={window.window} window={window} now={now} />
+                ))}
+              </div>
+            ))}
+          </TabsContent>
+        ))}
+      </Tabs>
+      <p className="text-xs text-muted-foreground">
+        The mark is where even use would be by now.
+        {without.length > 0 && ` No limits read for ${without.join(" or ")}.`}
+      </p>
     </section>
   )
 }
 
 function LimitBar({ window, now }: { readonly window: LimitWindow; readonly now: number }) {
   const used = Math.round(window.used)
-  const ahead = window.elapsed !== undefined && window.used / 100 > window.elapsed + 0.05
+  const ahead = aheadOfPace(window)
   const resets = window.resetSince
     ? "reset since"
     : window.resetsAt === undefined
@@ -597,10 +685,14 @@ function LimitBar({ window, now }: { readonly window: LimitWindow; readonly now:
       : `resets in ${formatSpan(window.resetsAt - now)}`
   const label = `${WINDOW_LABEL[window.window]} limit: ${used}% used${
     window.elapsed === undefined ? "" : `, ${Math.round(window.elapsed * 100)}% of the window gone`
-  }${resets === "" ? "" : `, ${resets}`}`
+  }${ahead ? ", ahead of pace" : ""}${resets === "" ? "" : `, ${resets}`}`
   return (
-    <div className="grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-3 text-xs sm:grid-cols-[3.5rem_minmax(0,1fr)_9rem]">
-      <span className="text-muted-foreground">{WINDOW_LABEL[window.window]}</span>
+    <div className="flex flex-col gap-1.5 text-xs">
+      <div className="flex items-baseline gap-1.5 whitespace-nowrap">
+        <span className="flex-1 text-muted-foreground">{WINDOW_LABEL[window.window]}</span>
+        <span className={cn("font-medium tabular-nums", ahead && AHEAD)}>{used}%</span>
+        {resets !== "" && <span className="truncate text-muted-foreground">· {resets}</span>}
+      </div>
       <div
         role="img"
         aria-label={label}
@@ -613,7 +705,7 @@ function LimitBar({ window, now }: { readonly window: LimitWindow; readonly now:
                 minute: "2-digit",
               })}`
         }
-        className="relative h-2.5 overflow-visible rounded-full bg-muted"
+        className="relative h-1.5 rounded-full bg-muted"
       >
         <div
           className={cn("h-full rounded-full", LIMIT_FILL[usageLevel(window.used)])}
@@ -621,17 +713,11 @@ function LimitBar({ window, now }: { readonly window: LimitWindow; readonly now:
         />
         {window.elapsed !== undefined && (
           <div
-            className="absolute -top-0.5 -bottom-0.5 w-0.5 rounded-full bg-foreground/70"
+            className="absolute -top-[3px] -bottom-[3px] w-0.5 rounded-full bg-foreground/70"
             style={{ left: `calc(${window.elapsed * 100}% - 1px)` }}
           />
         )}
       </div>
-      <span className="flex items-baseline justify-end gap-1.5 tabular-nums">
-        <span className={cn("font-medium", ahead && "text-orange-600 dark:text-orange-400")}>
-          {used}%
-        </span>
-        <span className="truncate text-muted-foreground">{resets}</span>
-      </span>
     </div>
   )
 }

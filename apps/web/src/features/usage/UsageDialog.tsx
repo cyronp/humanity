@@ -16,7 +16,7 @@ export function UsageDialog() {
   const open = useUsageOpen()
   return (
     <Dialog open={open} onOpenChange={(next) => !next && closeUsage()}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-4xl">
+      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-6xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ChartColumn className="size-4" />

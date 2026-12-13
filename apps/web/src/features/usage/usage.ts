@@ -101,24 +101,6 @@ export const formatShare = (part: number, whole: number): string => {
   return share > 0 && share < 1 ? "<1%" : `${Math.round(share)}%`
 }
 
-export interface MixSegment {
-  readonly id: "input" | "cacheRead" | "cacheWrite" | "output"
-  readonly label: string
-  readonly tokens: number
-}
-
-export const tokenMix = (amount: UsageAmount): ReadonlyArray<MixSegment> => [
-  { id: "cacheRead", label: "Read from cache", tokens: amount.cacheReadTokens },
-  { id: "input", label: "Input", tokens: amount.inputTokens },
-  { id: "cacheWrite", label: "Written to cache", tokens: amount.cacheCreationTokens },
-  { id: "output", label: "Output", tokens: amount.outputTokens },
-]
-
-export const cacheHitRate = (amount: UsageAmount): number | undefined => {
-  const prompt = amount.inputTokens + amount.cacheReadTokens + amount.cacheCreationTokens
-  return prompt <= 0 ? undefined : amount.cacheReadTokens / prompt
-}
-
 const WINDOW_MS: Record<PlanWindowName, number> = {
   five_hour: 5 * 3_600_000,
   seven_day: 7 * DAY_MS,
@@ -179,6 +161,70 @@ export const limitAccounts = (
     ...account,
     windows: [...account.windows].sort((a, b) => WINDOW_MS[a.window] - WINDOW_MS[b.window]),
   }))
+}
+
+export const aheadOfPace = (window: LimitWindow): boolean =>
+  window.elapsed !== undefined && window.used / 100 > window.elapsed + 0.05
+
+export interface LimitTab {
+  readonly provider: AgentProvider
+  readonly accounts: ReadonlyArray<LimitAccount>
+  readonly highest: number
+  readonly ahead: boolean
+}
+
+export const limitTabs = (accounts: ReadonlyArray<LimitAccount>): ReadonlyArray<LimitTab> => {
+  const byProvider = new Map<AgentProvider, Array<LimitAccount>>()
+  for (const account of accounts) {
+    byProvider.set(account.provider, [...(byProvider.get(account.provider) ?? []), account])
+  }
+  return [...byProvider].map(([provider, list]) => {
+    const windows = list.flatMap((account) => account.windows)
+    return {
+      provider,
+      accounts: list,
+      highest: Math.max(0, ...windows.map((window) => window.used)),
+      ahead: windows.some(aheadOfPace),
+    }
+  })
+}
+
+export const firstLimitTab = (
+  tabs: ReadonlyArray<LimitTab>,
+  preferred: AgentProvider | undefined,
+): AgentProvider | undefined =>
+  tabs.find((tab) => tab.provider === preferred)?.provider ??
+  tabs.toSorted((a, b) => Number(b.ahead) - Number(a.ahead) || b.highest - a.highest)[0]?.provider
+
+export const chartProviders = (
+  report: UsageReport,
+  range: Pick<UsageRange, "hourly">,
+): ReadonlyArray<AgentProvider> => {
+  const shown = new Set(
+    (range.hourly ? report.byHour : report.byDay).map((entry) => entry.provider),
+  )
+  return report.byProvider.map((row) => row.provider).filter((provider) => shown.has(provider))
+}
+
+export interface Page<A> {
+  readonly rows: ReadonlyArray<A>
+  readonly page: number
+  readonly pageCount: number
+  readonly first: number
+  readonly last: number
+}
+
+export const pageOf = <A>(rows: ReadonlyArray<A>, page: number, size: number): Page<A> => {
+  const pageCount = Math.max(1, Math.ceil(rows.length / size))
+  const current = Math.max(0, Math.min(page, pageCount - 1))
+  const shown = rows.slice(current * size, current * size + size)
+  return {
+    rows: shown,
+    page: current,
+    pageCount,
+    first: shown.length === 0 ? 0 : current * size + 1,
+    last: current * size + shown.length,
+  }
 }
 
 export const formatSpan = (ms: number): string => {

@@ -452,6 +452,15 @@ The human sorts threads into groups they name, nested as deep as three levels. I
 - **Dragging threads.** A thread that has not ended can be dragged onto a group, or onto any thread in it, to put it there; onto the threads in no group to take it out of its group; onto Pinned to pin it; onto Archived to archive it. A thread dropped in a group or out of one shows where it was dropped, so it is unpinned and unarchived. While a thread is dragged, a dashed place to drop it shows for Pinned, and for the threads in no group, when there is none on screen. The row itself follows the pointer, never its link, and its place in the list fades until it is dropped. It uses the browser's own drag and drop; the right-click menu does the same from the keyboard.
 - **Not yet:** dragging groups, reordering groups and threads, groups of repositories, and the human's groups in the command palette.
 
+## Amendment: the Usage page by provider (2026-12-13)
+
+The Usage page is rebuilt around one question at a time. Where this section and "Usage over time" or "Pinned and archived threads, notes and where the time went" disagree, this section wins. It adds no library to the stack of section 3.
+
+- **Two columns.** On the left: the tokens, turns and cost of what is shown; the providers, as a filter; the plan limits. On the right: tokens per day (per hour for today) and the table of top models, projects or threads, threads first, six rows a page in a box of six rows' height, so switching lists moves nothing. The range and the refresh stay above both. The dialog is up to 72rem wide; the columns stack on a narrow window.
+- **Filtering by provider.** All providers, or one of the providers with turns in the range, each with its tokens and its share. Picking one asks for the report of that provider alone (`Sessions.usageReport` takes an optional `provider`), so the totals, the chart and the table follow it; `byProvider` and the limits always cover every provider. The filter is kept in the page, not in the browser.
+- **Plan limits, a tab per provider.** Each provider with limits read has a tab with its highest limit, in orange when a window is used faster than it passes. A tab lists its accounts, each with its 5-hour and 7-day bars, when they reset and the mark of even use. The tab of the provider picked in the filter opens, else the most urgent. Providers with turns but no limits read are named under them.
+- **Left out:** where the tokens went (read from cache, input, written to cache, output) and where the time went. The thread's header still shows its own time on hover; the report still carries `time` and `timeBySession`.
+
 ## 1. Product vision
 
 Humanity is a coding agent app, similar in spirit to Claude Code or Codex, built around one premise: **human in the loop, not AI in the loop**.
