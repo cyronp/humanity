@@ -11,7 +11,7 @@ import { useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
 import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react"
+import { RefreshCw } from "lucide-react"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
 import {
@@ -20,6 +20,14 @@ import {
   ChartTooltip,
   ChartTooltipContent,
 } from "@/components/ui/chart"
+import {
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from "@/components/ui/pagination"
 import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
@@ -512,30 +520,39 @@ function Breakdown({ report, total }: { readonly report: UsageReport; readonly t
             ))
           )}
         </div>
-        <div className="flex h-8 items-center justify-end gap-1 border-t pt-1 text-xs text-muted-foreground">
-          {rows.length > 0 && (
-            <span className="mr-1 tabular-nums">
-              {shown.first}–{shown.last} of {rows.length}
-            </span>
-          )}
-          <IconButton
-            variant="ghost"
-            size="icon-xs"
-            label="Previous page"
-            disabled={shown.page === 0}
-            onClick={() => setPage(shown.page - 1)}
-          >
-            <ChevronLeft />
-          </IconButton>
-          <IconButton
-            variant="ghost"
-            size="icon-xs"
-            label="Next page"
-            disabled={shown.page >= shown.pageCount - 1}
-            onClick={() => setPage(shown.page + 1)}
-          >
-            <ChevronRight />
-          </IconButton>
+        <div className="flex h-12 items-center justify-between gap-3 border-t pt-2">
+          <span className="text-sm text-muted-foreground tabular-nums">
+            {rows.length === 0
+              ? "No rows"
+              : `Showing ${shown.first}–${shown.last} of ${rows.length}`}
+          </span>
+          <Pagination className="mx-0 w-auto">
+            <PaginationContent>
+              <PaginationItem>
+                <PaginationPrevious
+                  disabled={shown.page === 0}
+                  onClick={() => setPage(shown.page - 1)}
+                />
+              </PaginationItem>
+              {Array.from({ length: shown.pageCount }, (_, index) => (
+                <PaginationItem key={index}>
+                  <PaginationLink
+                    isActive={index === shown.page}
+                    aria-label={`Page ${index + 1}`}
+                    onClick={() => setPage(index)}
+                  >
+                    {index + 1}
+                  </PaginationLink>
+                </PaginationItem>
+              ))}
+              <PaginationItem>
+                <PaginationNext
+                  disabled={shown.page >= shown.pageCount - 1}
+                  onClick={() => setPage(shown.page + 1)}
+                />
+              </PaginationItem>
+            </PaginationContent>
+          </Pagination>
         </div>
       </div>
     </section>
