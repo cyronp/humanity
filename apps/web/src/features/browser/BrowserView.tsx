@@ -87,10 +87,12 @@ export interface CaptureTarget {
 
 export function BrowserView({
   browser,
+  visible = true,
   titlebarPadding,
   onCapture,
 }: {
   readonly browser: BrowserState
+  readonly visible?: boolean
   readonly titlebarPadding: string
   readonly onCapture?: CaptureTarget | undefined
 }) {
@@ -204,8 +206,8 @@ export function BrowserView({
   }, [bridge])
 
   useEffect(() => {
-    onSeen()
-  }, [onSeen])
+    if (visible) onSeen()
+  }, [visible, onSeen])
 
   const checkFrame = async (id: string, loaded: string) => {
     const exit = await probe({ payload: { url: loaded, embedder: window.location.origin } })

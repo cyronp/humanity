@@ -148,6 +148,15 @@ interface Live {
   commandLine: string | undefined
   historyId: string | undefined
   readonly env: Readonly<Record<string, string>>
+  integrationExpected: boolean
+  outputAt: number | undefined
+}
+
+export interface TerminalReadiness {
+  readonly integration: boolean
+  readonly integrationExpected: boolean
+  readonly exited: boolean
+  readonly outputAt: number | undefined
 }
 
 const HistoryRow = Schema.Struct({
@@ -223,6 +232,7 @@ export class TerminalService extends Context.Service<
     ) => Effect.Effect<ReadonlyArray<CommandHistoryEntry>>
 
     readonly info: (terminalId: string) => Effect.Effect<TerminalInfo, TerminalNotFound>
+    readonly readiness: (terminalId: string) => Effect.Effect<TerminalReadiness, TerminalNotFound>
     readonly agentCursor: (
       terminalId: string,
     ) => Effect.Effect<string, TerminalNotFound | TerminalSpawnFailed>
@@ -659,9 +669,12 @@ export class TerminalService extends Context.Service<
               )
             live.pty = pty
             live.urlCarry = ""
+            live.integrationExpected = launch.integrated
+            live.outputAt = undefined
             live.exited = new Promise((resolve) => pty.onExit(() => resolve()))
             pty.onData((data) => {
               if (live.generation !== generation) return
+              live.outputAt = Date.now()
               feed(live, data)
               scanUrls(live, data)
             })
@@ -722,6 +735,8 @@ export class TerminalService extends Context.Service<
             commandLine: undefined,
             historyId: undefined,
             env: options.env ?? {},
+            integrationExpected: false,
+            outputAt: undefined,
           }
           live.screen.onReply((reply) => live.pty?.write(reply))
           live.screen.onOsc(133, (data) => onCommandMark(live, data))
@@ -1126,6 +1141,14 @@ export class TerminalService extends Context.Service<
 
         const info = (terminalId: string) => Effect.map(find(terminalId), (live) => live.info)
 
+        const readiness = (terminalId: string) =>
+          Effect.map(find(terminalId), (live): TerminalReadiness => ({
+            integration: live.info.integration,
+            integrationExpected: live.integrationExpected,
+            exited: live.info.state === "exited",
+            outputAt: live.outputAt,
+          }))
+
         const agentCursor = (terminalId: string) =>
           Effect.gen(function* () {
             const live = yield* find(terminalId)
@@ -1252,6 +1275,7 @@ export class TerminalService extends Context.Service<
             return ids
           }),
           info,
+          readiness,
           agentCursor,
           agentRead,
           agentWrite,

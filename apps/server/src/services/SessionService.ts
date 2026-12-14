@@ -751,9 +751,7 @@ export class SessionService extends Context.Service<
                     ? "auto"
                     : applyAutonomy(autonomy, tool)
               const guarded =
-                granted === "auto" && autonomy !== "auto" && placement?.protectedPath !== undefined
-                  ? "review"
-                  : granted
+                granted === "auto" && placement?.protectedPath !== undefined ? "review" : granted
               const mode =
                 guarded === "auto" && sensitivePath !== undefined
                   ? tool === "review"

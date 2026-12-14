@@ -197,7 +197,7 @@ describe("the agent's terminal tools", () => {
   )
 
   it.live(
-    "in a thread that asks, type nothing until the human allows it, as Bash",
+    "in a thread that asks, type nothing until the human allows it, as TerminalSend",
     () =>
       Effect.gen(function* () {
         const { home, repo } = yield* setup()
@@ -221,10 +221,11 @@ describe("the agent's terminal tools", () => {
           yield* sessions.sendMessage(session.id, "type")
           const first = yield* pendingConfirmation(session.id)
           yield* waitForStatus(session.id, "waiting_for_human")
-          assert.strictEqual(first.toolName, "Bash")
+          assert.strictEqual(first.toolName, "TerminalSend")
           assert.deepStrictEqual(first.input, {
             command: "echo hi",
             description: 'Typed into terminal #1 "' + repo.split(/[\\/]/).at(-1) + '", then Enter',
+            terminal: "#1",
           })
           assert.deepStrictEqual(pty.written, [], "nothing typed before the human decides")
           yield* approvals.decideConfirmation(first.id, { decision: "allow" })

@@ -90,6 +90,7 @@ export const Composer = memo(function Composer({
     searchSymbols: (query) => searchSymbols({ payload: { sessionId, query } }),
     recentScope: projectId,
     disabled,
+    persistKey: sessionId,
   })
   const { text, setText, files, textarea, insert } = draft
   const [pickerOpen, setPickerOpen] = useState(false)

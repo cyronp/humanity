@@ -35,6 +35,7 @@ import {
 import { InputGroupAddon } from "@/components/ui/input-group"
 import { Skeleton } from "@/components/ui/skeleton"
 import { attachmentAtom, fetchAttachmentAtom } from "@/features/session/atoms"
+import type { StoredAttachment } from "@/features/session/drafts"
 import { describeCause } from "@/lib/errors"
 
 interface DraftAttachment {
@@ -56,12 +57,27 @@ const toBase64 = (bytes: Uint8Array): string => {
 
 const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes("Files")
 
-export function useAttachmentDraft() {
-  const [items, setItems] = useState<ReadonlyArray<DraftAttachment>>([])
+const restore = (stored: ReadonlyArray<StoredAttachment>) =>
+  stored.map((item): DraftAttachment => {
+    if (item.kind !== "image") return { ...item, previewUrl: undefined }
+    const check = checkAttachment(
+      Uint8Array.from(atob(item.data.slice(0, 64)), (c) => c.charCodeAt(0)),
+    )
+    const mediaType = check.ok ? check.mediaType : "image/png"
+    return { ...item, previewUrl: `data:${mediaType};base64,${item.data}` }
+  })
+
+export const storedAttachments = (
+  items: ReadonlyArray<DraftAttachment>,
+): ReadonlyArray<StoredAttachment> =>
+  items.map(({ id, name, size, kind, data }) => ({ id, name, size, kind, data }))
+
+export function useAttachmentDraft(initial: ReadonlyArray<StoredAttachment> = []) {
+  const previews = useRef(new Set<string>())
+  const [items, setItems] = useState<ReadonlyArray<DraftAttachment>>(() => restore(initial))
   const [error, setError] = useState<string>()
   const [reading, setReading] = useState(0)
   const [dragging, setDragging] = useState(false)
-  const previews = useRef(new Set<string>())
   const latest = useRef(items)
   useEffect(() => {
     latest.current = items

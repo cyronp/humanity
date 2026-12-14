@@ -56,7 +56,11 @@ export interface HumanityTools {
   readonly openThread?: (
     request: OpenThreadRequest,
   ) => Effect.Effect<OpenedThread, OpenThreadFailed>
-  readonly terminal?: (tool: TerminalToolName, args: unknown) => Effect.Effect<ToolText>
+  readonly terminal?: (
+    tool: TerminalToolName,
+    args: unknown,
+    toolUseId?: string | undefined,
+  ) => Effect.Effect<ToolText>
   readonly skills?: {
     readonly catalog: ReadonlyArray<ServedSkill>
     readonly load: (args: unknown) => Effect.Effect<ToolText>
@@ -144,6 +148,18 @@ const INVALID_REQUEST = -32600
 const METHOD_NOT_FOUND = -32601
 const INVALID_PARAMS = -32602
 
+const TOOL_USE_ID_META = ["claudecode/toolUseId", "humanity/toolUseId"] as const
+
+export const callerToolUseId = (params: Record<string, unknown>): string | undefined => {
+  const meta = params["_meta"]
+  if (!isRecord(meta)) return undefined
+  for (const key of TOOL_USE_ID_META) {
+    const value = meta[key]
+    if (typeof value === "string" && value.trim() !== "") return value
+  }
+  return undefined
+}
+
 const callTool = (tools: HumanityTools, params: Record<string, unknown>) => {
   const name = params["name"]
   const { terminal, openThread, skills, history, threadResult } = tools
@@ -172,7 +188,7 @@ const callTool = (tools: HumanityTools, params: Record<string, unknown>) => {
   if (typeof name === "string" && isTerminalToolName(name)) {
     if (terminal === undefined) return Option.none()
     return Option.some(
-      Effect.map(terminal(name, params["arguments"] ?? {}), (said) =>
+      Effect.map(terminal(name, params["arguments"] ?? {}, callerToolUseId(params)), (said) =>
         toolText(said.text, said.isError),
       ),
     )

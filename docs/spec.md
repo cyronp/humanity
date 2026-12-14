@@ -467,6 +467,18 @@ The Usage page is rebuilt around one question at a time. Where this section and 
 - **Plan limits, a tab per provider.** Each provider with limits read has a tab with its highest limit, in orange when a window is used faster than it passes. A tab lists its accounts, each with its 5-hour and 7-day bars, when they reset and the mark of even use. The tab of the provider picked in the filter opens, else the most urgent.
 - **Left out:** where the tokens went (read from cache, input, written to cache, output) and where the time went. The thread's header still shows its own time on hover; the report still carries `time` and `timeBySession`.
 
+## Amendment: drafts, a retained Browser and safer terminals (2026-12-14)
+
+Quick fixes to state that was lost and permissions that leaked. Where this section and the sections above disagree, it wins. It adds no library to the stack of section 3.
+
+- **Drafts outlive a thread switch.** The chat box's unsent text, mentions and attachments, the commit message with the files left out of it, and the page that opens a pull request (title, description, base, draft) are kept per thread in the page's memory until they are sent, committed or opened, or the thread is deleted. A thread with an unsent message shows a pencil in the sidebar.
+- **The Browser stays loaded.** Once a thread's Browser was opened, it stays mounted, off screen, while another tool shows or the panel is closed, so its pages, console errors, recording and the screenshots around each turn go on.
+- **Protected files ask in Auto mode too.** A file change under `.git`, `.claude`, `.codex`, `.kiro`, `.gemini`, `.vscode`, `.idea` or `.husky`, or to `.mcp.json`, `.gitmodules`, `.gitconfig` or a shell's startup file, is reviewed in every mode, and its card says why. This supersedes "Auto mode is unchanged" of "Closing permission gaps".
+- **The terminal tools ask under names of their own.** Typing into a terminal, opening one with a command and closing one the human opened reach the permission check as `TerminalSend`, `TerminalOpen` and `TerminalClose`, not `Bash`, so "Always allow" of `Bash` never covers them, nor theirs `Bash`. Where the provider names the call (Claude Code's `claudecode/toolUseId` in the MCP call's `_meta`), the decision is recorded under that call's id. This supersedes "decides them as `Bash`" of "Terminals in a dock".
+- **A terminal without shell integration** (`cmd`, WSL, or integration turned off) runs `terminal_open`'s command once its output settles, at most 1.5 seconds after it starts, instead of waiting ten.
+- **PDFs are refused up front** on Kiro and Antigravity, as on Codex.
+- **Keys.** `a`, `d` and `c` decide the first command card as they do a file change; Ctrl+B leaves a terminal's keys alone; the terminal dock's X says it closes every terminal.
+
 ## 1. Product vision
 
 Humanity is a coding agent app, similar in spirit to Claude Code or Codex, built around one premise: **human in the loop, not AI in the loop**.

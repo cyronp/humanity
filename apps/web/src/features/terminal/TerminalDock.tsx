@@ -258,7 +258,7 @@ export function TerminalDock({
           <Minus />
         </DockAction>
         <DockAction
-          label="Close terminal"
+          label="Close all terminals"
           onClick={requestCloseAll}
           disabled={terminals === undefined || terminals.length === 0}
         >

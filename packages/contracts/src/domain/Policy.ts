@@ -54,6 +54,24 @@ export const AUTO_TOOLS: ReadonlyArray<string> = [
 
 export const SHELL_TOOL = "Bash"
 
+export const TERMINAL_SEND_TOOL = "TerminalSend"
+
+export const TERMINAL_OPEN_TOOL = "TerminalOpen"
+
+export const TERMINAL_CLOSE_TOOL = "TerminalClose"
+
+export const TERMINAL_COMMAND_TOOLS: ReadonlyArray<string> = [
+  TERMINAL_SEND_TOOL,
+  TERMINAL_OPEN_TOOL,
+  TERMINAL_CLOSE_TOOL,
+]
+
+export const isTerminalCommandTool = (toolName: string): boolean =>
+  TERMINAL_COMMAND_TOOLS.includes(toolName)
+
+export const isCommandTool = (toolName: string): boolean =>
+  toolName === SHELL_TOOL || isTerminalCommandTool(toolName)
+
 export const PATCH_TOOL = "ApplyPatch"
 
 export const MCP_REQUEST_TOOL = "McpRequest"
@@ -98,4 +116,39 @@ export const parseMcpToolName = (
   const separator = rest.indexOf("__")
   if (separator <= 0) return undefined
   return { server: rest.slice(0, separator), tool: rest.slice(separator + 2) }
+}
+
+const PROTECTED_FOLDERS = new Set([
+  ".git",
+  ".claude",
+  ".codex",
+  ".kiro",
+  ".gemini",
+  ".vscode",
+  ".idea",
+  ".husky",
+])
+
+const PROTECTED_FILES = new Set([
+  ".mcp.json",
+  ".gitmodules",
+  ".gitconfig",
+  ".bashrc",
+  ".bash_profile",
+  ".zshrc",
+  ".zprofile",
+  ".zshenv",
+  ".profile",
+])
+
+export const isProtectedPath = (relativePath: string): boolean => {
+  const segments = relativePath
+    .split(/[\\/]/)
+    .filter((segment) => segment !== "")
+    .map((segment) => segment.toLowerCase())
+  const last = segments.at(-1)
+  return (
+    segments.some((segment) => PROTECTED_FOLDERS.has(segment)) ||
+    (last !== undefined && PROTECTED_FILES.has(last))
+  )
 }

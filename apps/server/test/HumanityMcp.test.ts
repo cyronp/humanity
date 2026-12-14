@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { HUMANITY_TOOL_TOKENS, ProjectId, SessionId } from "@humanity/contracts"
 import { Effect, Exit, Layer, Scope } from "effect"
 import {
+  callerToolUseId,
   answerMcp,
   HumanityMcp,
   OPEN_THREAD_TOOL_DEFINITION,
@@ -306,4 +307,15 @@ describe("Humanity's MCP server", () => {
       ),
     ),
   )
+})
+
+describe("callerToolUseId", () => {
+  it("reads the tool use id a provider puts in the call's _meta", () => {
+    assert.strictEqual(
+      callerToolUseId({ name: "terminal_send", _meta: { "claudecode/toolUseId": "toolu_1" } }),
+      "toolu_1",
+    )
+    assert.isUndefined(callerToolUseId({ name: "terminal_send" }))
+    assert.isUndefined(callerToolUseId({ _meta: { "claudecode/toolUseId": " " } }))
+  })
 })

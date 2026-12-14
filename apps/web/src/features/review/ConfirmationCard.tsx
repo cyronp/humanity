@@ -1,5 +1,11 @@
-import { type PendingConfirmation, parseMcpToolName } from "@humanity/contracts"
-import { ShieldAlert } from "lucide-react"
+import {
+  isTerminalCommandTool,
+  type PendingConfirmation,
+  parseMcpToolName,
+  TERMINAL_CLOSE_TOOL,
+  TERMINAL_OPEN_TOOL,
+} from "@humanity/contracts"
+import { ShieldAlert, SquareTerminal } from "lucide-react"
 import { memo } from "react"
 import { ErrorNote } from "@/components/ErrorNote"
 import { Badge } from "@/components/ui/badge"
@@ -13,6 +19,7 @@ import { decideConfirmationAtom } from "@/features/session/atoms"
 import { JsonBlock } from "@/features/tools/renderers/common"
 import { DecisionActions, type Verdict } from "./DecisionActions.tsx"
 import { DecisionCard } from "./DecisionCard.tsx"
+import { useDecisionShortcuts } from "./decisionShortcuts.ts"
 import { useAction } from "@/lib/useAction"
 
 const asRecord = (input: unknown): Record<string, unknown> =>
@@ -41,7 +48,27 @@ function CallPreview({ confirmation }: { readonly confirmation: PendingConfirmat
   return <JsonBlock value={confirmation.input} className="max-h-48" />
 }
 
-function ToolName({ name }: { readonly name: string }) {
+const terminalAction = (name: string) =>
+  name === TERMINAL_OPEN_TOOL ? "open" : name === TERMINAL_CLOSE_TOOL ? "close" : "send"
+
+function ToolName({ name, input }: { readonly name: string; readonly input: unknown }) {
+  if (isTerminalCommandTool(name)) {
+    const terminal = asRecord(input)["terminal"]
+    return (
+      <span className="flex min-w-0 items-center gap-1" title={name}>
+        <Badge variant="outline" className="h-4 gap-0.5 px-1 text-[10px]">
+          <SquareTerminal className="size-2.5" />
+          Terminal
+        </Badge>
+        <span className="truncate font-mono">
+          {terminalAction(name)}
+          {typeof terminal === "string" && (
+            <span className="text-muted-foreground"> {terminal}</span>
+          )}
+        </span>
+      </span>
+    )
+  }
   const mcp = parseMcpToolName(name)
   if (mcp === undefined) return <span className="font-mono">{name}</span>
   return (
@@ -61,11 +88,14 @@ function ToolName({ name }: { readonly name: string }) {
 export const ConfirmationCard = memo(function ConfirmationCard({
   confirmation,
   sensitivePath,
+  shortcuts = false,
 }: {
   readonly confirmation: PendingConfirmation
   readonly sensitivePath?: string | undefined
+  readonly shortcuts?: boolean
 }) {
   const { run: decide, error, pending } = useAction(decideConfirmationAtom)
+  useDecisionShortcuts(shortcuts ? `[data-confirmation-id="${confirmation.id}"]` : undefined)
 
   const submit = async (verdict: Verdict) => {
     if (pending) return
@@ -78,7 +108,8 @@ export const ConfirmationCard = memo(function ConfirmationCard({
   return (
     <DecisionCard
       label={`The agent wants to run ${confirmation.toolName}`}
-      kind={<ToolName name={confirmation.toolName} />}
+      data-confirmation-id={confirmation.id}
+      kind={<ToolName name={confirmation.toolName} input={confirmation.input} />}
       title={
         <p className="text-sm font-medium">
           {description !== "" ? description : `Run ${confirmation.toolName}`}
@@ -90,6 +121,7 @@ export const ConfirmationCard = memo(function ConfirmationCard({
             toolName={confirmation.toolName}
             pending={pending}
             onDecide={(verdict) => void submit(verdict)}
+            shortcuts={shortcuts}
           />
           {error !== undefined && <ErrorNote title="The decision was not sent" message={error} />}
         </>

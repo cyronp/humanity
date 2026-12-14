@@ -1,0 +1,136 @@
+import { HumanityRpcs } from "@humanity/contracts"
+import { Schema } from "effect"
+import { RpcSchema } from "effect/rpc"
+
+export type MockReply =
+  | { readonly _tag: "value"; readonly value: unknown }
+  | { readonly _tag: "stream"; readonly values: ReadonlyArray<unknown> }
+  | { readonly _tag: "pending" }
+
+export type MockHandler = (payload: never) => MockReply
+
+export type MockHandlers = Readonly<Record<string, MockHandler>>
+
+export const value = (value: unknown): MockReply => ({ _tag: "value", value })
+export const stream = (...values: ReadonlyArray<unknown>): MockReply => ({ _tag: "stream", values })
+export const pending: MockReply = { _tag: "pending" }
+
+const rpcs = HumanityRpcs.requests as ReadonlyMap<
+  string,
+  { readonly successSchema: Schema.Top; readonly payloadSchema: Schema.Top }
+>
+
+const encoderFor = (tag: string): ((value: unknown) => unknown) => {
+  const rpc = rpcs.get(tag)
+  if (rpc === undefined) throw new Error(`No RPC named ${tag}`)
+  const success = RpcSchema.isStreamSchema(rpc.successSchema)
+    ? rpc.successSchema.success
+    : rpc.successSchema
+  return Schema.encodeUnknownSync(success as Schema.Codec<unknown, unknown>)
+}
+
+const decoderFor = (tag: string): ((value: unknown) => unknown) => {
+  const rpc = rpcs.get(tag)
+  if (rpc === undefined) return (value) => value
+  return Schema.decodeUnknownSync(rpc.payloadSchema as Schema.Codec<unknown, unknown>)
+}
+
+export const unmockedCalls = new Set<string>()
+
+export const installMockSocket = (handlers: MockHandlers): void => {
+  class MockWebSocket extends EventTarget {
+    static readonly CONNECTING = 0
+    static readonly OPEN = 1
+    static readonly CLOSING = 2
+    static readonly CLOSED = 3
+    readonly CONNECTING = 0
+    readonly OPEN = 1
+    readonly CLOSING = 2
+    readonly CLOSED = 3
+    readyState = 0
+    binaryType: BinaryType = "blob"
+    readonly protocol = ""
+    readonly extensions = ""
+    readonly bufferedAmount = 0
+    readonly url: string
+    onopen: ((event: Event) => void) | null = null
+    onmessage: ((event: MessageEvent) => void) | null = null
+    onclose: ((event: CloseEvent) => void) | null = null
+    onerror: ((event: Event) => void) | null = null
+
+    constructor(url: string | URL) {
+      super()
+      this.url = String(url)
+      setTimeout(() => {
+        this.readyState = 1
+        this.emit(new Event("open"))
+      }, 0)
+    }
+
+    private emit(event: Event) {
+      this.dispatchEvent(event)
+      const handler = (this as unknown as Record<string, unknown>)[`on${event.type}`]
+      if (typeof handler === "function") (handler as (event: Event) => void).call(this, event)
+    }
+
+    private reply(message: unknown) {
+      setTimeout(() => {
+        if (this.readyState !== 1) return
+        this.emit(new MessageEvent("message", { data: JSON.stringify(message) }))
+      }, 0)
+    }
+
+    send(data: string) {
+      const messages = JSON.parse(data) as unknown
+      for (const message of Array.isArray(messages) ? messages : [messages]) {
+        this.answer(message as Record<string, unknown>)
+      }
+    }
+
+    private answer(message: Record<string, unknown>) {
+      if (message["_tag"] === "Ping") {
+        this.reply({ _tag: "Pong" })
+        return
+      }
+      if (message["_tag"] !== "Request") return
+      const tag = String(message["tag"])
+      const requestId = message["id"] as string | number
+      const handler = handlers[tag]
+      if (handler === undefined) {
+        if (!unmockedCalls.has(tag)) console.warn(`[mock] not mocked: ${tag}`)
+        unmockedCalls.add(tag)
+        return
+      }
+      let said: MockReply
+      try {
+        said = handler(decoderFor(tag)(message["payload"]) as never)
+      } catch (cause) {
+        console.warn(`[mock] ${tag} threw`, cause)
+        return
+      }
+      const encode = encoderFor(tag)
+      switch (said._tag) {
+        case "pending":
+          return
+        case "value":
+          this.reply({
+            _tag: "Exit",
+            requestId,
+            exit: { _tag: "Success", value: encode(said.value) },
+          })
+          return
+        case "stream":
+          if (said.values.length > 0) {
+            this.reply({ _tag: "Chunk", requestId, values: said.values.map(encode) })
+          }
+          return
+      }
+    }
+
+    close() {
+      this.readyState = 3
+      this.emit(new CloseEvent("close", { code: 1000 }))
+    }
+  }
+  globalThis.WebSocket = MockWebSocket as unknown as typeof WebSocket
+}

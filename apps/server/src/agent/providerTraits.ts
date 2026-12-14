@@ -26,13 +26,13 @@ export const PROVIDER_TRAITS: Readonly<Record<AgentProvider, ProviderTraits>> = 
   kiro: {
     normalize: normalizeAcpEvent,
     reportsCost: false,
-    refusesPdfs: false,
+    refusesPdfs: true,
     forksOwnThread: false,
   },
   antigravity: {
     normalize: normalizeAcpEvent,
     reportsCost: false,
-    refusesPdfs: false,
+    refusesPdfs: true,
     forksOwnThread: false,
   },
 }

@@ -239,12 +239,13 @@ export function Workspace({
           onSelect={onSelect}
         />
       )}
-      panel={({ tool }) => (
+      panel={({ tool, visible }) => (
         <ToolPanel
           key={session.id}
           session={session}
           activity={activity}
           tool={tool}
+          visible={visible}
           browser={browser}
           onCapture={
             canReference
@@ -338,10 +339,11 @@ export function Workspace({
           {(cards.length > 0 || changes.length > 0) && (
             <div className="min-h-0 scrollbar-thin scrollbar-gutter-stable overflow-y-auto">
               <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-4 pt-4 *:pointer-events-auto">
-                {cards.map((confirmation) => (
+                {cards.map((confirmation, position) => (
                   <div key={confirmation.id} className="rounded-lg bg-background">
                     <ConfirmationCard
                       confirmation={confirmation}
+                      shortcuts={position === 0}
                       sensitivePath={sensitivePathNamed(
                         project.settings.sensitivePaths,
                         confirmation.toolName,
@@ -351,7 +353,7 @@ export function Workspace({
                     />
                   </div>
                 ))}
-                <ChangeCards changes={changes} file={search.file} />
+                <ChangeCards changes={changes} file={search.file} shortcuts={cards.length === 0} />
               </div>
             </div>
           )}

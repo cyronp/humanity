@@ -678,6 +678,22 @@ describe("autonomy", () => {
     }),
   )
 
+  it.live("auto mode still asks before changing a protected file", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      const script: FakeScript = () => [
+        { tool: "Write", input: { file_path: ".mcp.json", content: "{}\n" } },
+      ]
+
+      yield* Effect.gen(function* () {
+        const { session } = yield* createWith(repo, "auto")
+        const change = yield* pendingChange(session.id)
+        assert.strictEqual(change.filePath, ".mcp.json")
+        assert.isFalse(existsSync(join(session.worktreePath, ".mcp.json")))
+      }).pipe(Effect.provide(services(home, script)))
+    }),
+  )
+
   it.live("denies, in every mode, an edit that leads outside the worktree through a link", () =>
     Effect.gen(function* () {
       const { home, repo } = yield* setup()

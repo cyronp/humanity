@@ -55,7 +55,9 @@ export function useFileMention({
   searchSymbols,
   recentScope,
   disabled = false,
+  initialChosen = [],
 }: {
+  readonly initialChosen?: ReadonlyArray<string>
   readonly text: string
   readonly setText: Dispatch<SetStateAction<string>>
   readonly textarea: RefObject<HTMLTextAreaElement | null>
@@ -68,7 +70,7 @@ export function useFileMention({
   const [focused, setFocused] = useState(false)
   const [dismissed, setDismissed] = useState<number>()
   const [highlightState, setHighlight] = useState({ query: "", index: 0 })
-  const [chosen, setChosen] = useState<ReadonlyArray<string>>([])
+  const [chosen, setChosen] = useState<ReadonlyArray<string>>(initialChosen)
   const [recent, setRecent] = useState(() => ({
     scope: recentScope,
     paths: readRecentMentions(recentScope),
@@ -212,5 +214,5 @@ export function useFileMention({
     setChosen([])
   }
 
-  return { menu, onKeyDown, textareaProps, picked, sent }
+  return { menu, onKeyDown, textareaProps, picked, chosen, sent }
 }

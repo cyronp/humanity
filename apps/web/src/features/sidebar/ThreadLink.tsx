@@ -9,11 +9,13 @@ import {
   GitBranch,
   GitFork,
   Network,
+  PencilLine,
   SquareTerminal,
 } from "lucide-react"
 import { SearchSnippet } from "@/components/SearchSnippet"
 import { ProjectIcon } from "@/features/projects/ProjectIcon"
 import { ProviderIcon, sessionProvider } from "@/features/providers/ProviderIcon"
+import { useHasComposerDraft } from "@/features/session/drafts"
 import { STATUS_TONE, TONE_TEXT } from "@/features/session/statusTone"
 import { formatElapsed, useNow } from "@/lib/elapsed"
 import { useUiPreferences } from "@/lib/uiPreferences"
@@ -72,6 +74,7 @@ function TitleLine({
     <div className="flex items-center gap-2">
       {children}
       <span className="min-w-0 flex-1 truncate text-sm font-medium">{session.title}</span>
+      <DraftMark sessionId={session.id} />
       {session.unreadAt != null && (
         <span className="size-2 shrink-0 rounded-full bg-brand-mark" title="Unread">
           <span className="sr-only">Unread</span>
@@ -92,6 +95,16 @@ function TitleLine({
         </span>
       </span>
     </div>
+  )
+}
+
+function DraftMark({ sessionId }: { readonly sessionId: string }) {
+  if (!useHasComposerDraft(sessionId)) return null
+  return (
+    <span className="shrink-0 text-muted-foreground" title="Unsent draft">
+      <PencilLine className="size-3" aria-hidden />
+      <span className="sr-only">Unsent draft</span>
+    </span>
   )
 }
 

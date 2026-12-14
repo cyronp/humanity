@@ -6,6 +6,9 @@ import {
   PROVIDER_NAMES,
   QUESTION_TOOL,
   SHELL_TOOL,
+  TERMINAL_CLOSE_TOOL,
+  TERMINAL_OPEN_TOOL,
+  TERMINAL_SEND_TOOL,
   THREAD_HISTORY_TOOL_NAME,
   type ToolCall,
 } from "@humanity/contracts"
@@ -82,6 +85,14 @@ export const describeCall = (name: string, input: unknown): string => {
       const command = stringField(fields, "command") ?? ""
       return `Ran \`${head(oneLine(command), 600)}\``
     }
+    case TERMINAL_SEND_TOOL:
+    case TERMINAL_OPEN_TOOL: {
+      const command = stringField(fields, "command") ?? ""
+      const terminal = stringField(fields, "terminal")
+      return `${name === TERMINAL_OPEN_TOOL ? "Opened a terminal running" : `Typed into terminal ${terminal ?? ""}`.trimEnd()} \`${head(oneLine(command), 600)}\``
+    }
+    case TERMINAL_CLOSE_TOOL:
+      return `Closed terminal ${stringField(fields, "terminal") ?? ""}`.trimEnd()
     case "Edit":
     case "MultiEdit":
       return `Edited ${stringField(fields, "file_path", "path") ?? "a file"}`

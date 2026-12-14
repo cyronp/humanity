@@ -28,6 +28,7 @@ export function DecisionCard({
   readonly footer: ReactNode
   readonly className?: string
   readonly "data-change-id"?: string
+  readonly "data-confirmation-id"?: string
 }) {
   return (
     <section

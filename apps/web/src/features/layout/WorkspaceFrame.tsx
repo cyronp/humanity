@@ -79,7 +79,13 @@ const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: r
 
 export interface PanelProps {
   readonly tool: ShelfTool
+  readonly visible: boolean
 }
+
+const RETAINED_PANEL =
+  "pointer-events-none fixed top-0 left-[-200vw] flex h-dvh w-[min(55vw,60rem)] flex-col"
+
+const ignoreWidePanel = () => undefined
 
 export function WorkspaceFrame({
   terminals,
@@ -395,27 +401,32 @@ export function WorkspaceFrame({
             </div>
           )}
         </div>
-        {panelOpen && (
+        {hasPanel && (
           <aside
-            ref={panelElement}
-            inert={!railShown}
-            className={cn(
-              "relative flex min-h-0 min-w-0 flex-1 flex-col border-l lg:min-w-80 lg:flex-none",
-              widePanel ? "lg:max-w-[calc(100%-30.5rem)]" : "lg:max-w-[calc(100%-38rem)]",
-              panelWidth === null
-                ? widePanel
-                  ? "lg:w-[55%]"
-                  : "lg:w-[clamp(20rem,36%,28rem)]"
-                : "lg:w-(--panel-width)",
-              !chatShown && "pt-12",
-            )}
+            ref={panelOpen ? panelElement : undefined}
+            inert={!panelOpen || !railShown}
+            aria-hidden={panelOpen ? undefined : true}
+            className={
+              panelOpen
+                ? cn(
+                    "relative flex min-h-0 min-w-0 flex-1 flex-col border-l lg:min-w-80 lg:flex-none",
+                    widePanel ? "lg:max-w-[calc(100%-30.5rem)]" : "lg:max-w-[calc(100%-38rem)]",
+                    panelWidth === null
+                      ? widePanel
+                        ? "lg:w-[55%]"
+                        : "lg:w-[clamp(20rem,36%,28rem)]"
+                      : "lg:w-(--panel-width)",
+                    !chatShown && "pt-12",
+                  )
+                : RETAINED_PANEL
+            }
             style={
-              panelWidth === null
-                ? undefined
-                : ({ "--panel-width": `${panelWidth}px` } as CSSProperties)
+              panelOpen && panelWidth !== null
+                ? ({ "--panel-width": `${panelWidth}px` } as CSSProperties)
+                : undefined
             }
           >
-            {chatShown && (
+            {panelOpen && chatShown && (
               <ResizeHandle
                 edge="start"
                 label="Resize the panel"
@@ -429,8 +440,8 @@ export function WorkspaceFrame({
                 onReset={() => setPanelWidth(null)}
               />
             )}
-            <WidePanel.Provider value={setWidePanel}>
-              {panel({ tool: shelf.tool })}
+            <WidePanel.Provider value={panelOpen ? setWidePanel : ignoreWidePanel}>
+              {panel({ tool: shelf.tool, visible: panelOpen })}
             </WidePanel.Provider>
           </aside>
         )}

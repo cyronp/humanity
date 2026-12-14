@@ -1,8 +1,9 @@
 import { useAtomSet } from "@effect/atom-react"
-import type { ProposedChange } from "@humanity/contracts"
+import { isProtectedPath, type ProposedChange } from "@humanity/contracts"
 import { countChanges, hunkHeader } from "@humanity/diff"
 import { cn } from "cn"
 import { Exit } from "effect"
+import { ShieldAlert } from "lucide-react"
 import { useMemo, useState } from "react"
 import { ErrorNote } from "@/components/ErrorNote"
 import { ChangeCount } from "@/features/diff/FileDiffView"
@@ -72,6 +73,7 @@ export function ChangeCard({ change }: { readonly change: ProposedChange }) {
 
   const slash = change.filePath.lastIndexOf("/") + 1
   const created = change.kind === "create"
+  const guarded = isProtectedPath(change.filePath)
 
   return (
     <DecisionCard
@@ -113,6 +115,16 @@ export function ChangeCard({ change }: { readonly change: ProposedChange }) {
         </>
       }
     >
+      {guarded && (
+        <p className="flex items-start gap-1.5 px-4 pb-3 text-xs text-amber-600 dark:text-amber-400">
+          <ShieldAlert className="mt-px size-3.5 shrink-0" />
+          <span>
+            <span className="font-medium">Protected path.</span> Files like this one make things run
+            (git hooks, agent and editor settings, MCP servers), so it asks in every mode, Auto mode
+            included.
+          </span>
+        </p>
+      )}
       <div className="max-h-80 overflow-y-auto border-t bg-background scrollbar-thin">
         {change.hunks.map((hunk, position) => (
           <div key={hunk.index} className={cn(position > 0 && "border-t border-dashed")}>

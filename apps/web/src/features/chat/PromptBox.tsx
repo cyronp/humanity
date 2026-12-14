@@ -1,7 +1,18 @@
 import type { ReactNode } from "react"
-import { type KeyboardEvent, useId, useState } from "react"
+import { type KeyboardEvent, useEffect, useId, useState } from "react"
+import {
+  type ComposerDraft,
+  EMPTY_COMPOSER_DRAFT,
+  readComposerDraft,
+  writeComposerDraft,
+} from "@/features/session/drafts"
 import { usePromptInsert } from "@/features/extensions/usePromptInsert"
-import { AttachmentTray, dropTargetClass, useAttachmentDraft } from "./attachments.tsx"
+import {
+  AttachmentTray,
+  dropTargetClass,
+  storedAttachments,
+  useAttachmentDraft,
+} from "./attachments.tsx"
 import { ChatBox, ChatBoxFooter, noteMessageSent, sendKeyPressed } from "./ChatBox.tsx"
 import { FileMentionMenu, fileMentionIds } from "./FileMentionMenu.tsx"
 import { MentionTextarea } from "./MentionTextarea.tsx"
@@ -13,15 +24,20 @@ export const usePromptDraft = ({
   searchSymbols,
   recentScope,
   disabled,
+  persistKey,
 }: {
+  readonly persistKey?: string | undefined
   readonly initialText?: string
   readonly search: FileSearch
   readonly searchSymbols?: SymbolSearch | undefined
   readonly recentScope: string
   readonly disabled: boolean
 }) => {
-  const [text, setText] = useState(initialText)
-  const files = useAttachmentDraft()
+  const [restored] = useState<ComposerDraft>(() =>
+    persistKey === undefined ? EMPTY_COMPOSER_DRAFT : readComposerDraft(persistKey),
+  )
+  const [text, setText] = useState(restored.text === "" ? initialText : restored.text)
+  const files = useAttachmentDraft(restored.attachments)
   const { textarea, insert } = usePromptInsert(text, setText)
   const mentions = useFileMention({
     text,
@@ -31,7 +47,14 @@ export const usePromptDraft = ({
     searchSymbols,
     recentScope,
     disabled,
+    initialChosen: restored.chosen,
   })
+  const { chosen } = mentions
+  const items = files.items
+  useEffect(() => {
+    if (persistKey === undefined) return
+    writeComposerDraft(persistKey, { text, chosen, attachments: storedAttachments(items) })
+  }, [persistKey, text, chosen, items])
   const extras = {
     ...(files.uploads.length === 0 ? {} : { attachments: files.uploads }),
     ...(mentions.picked.length === 0 ? {} : { mentions: mentions.picked }),

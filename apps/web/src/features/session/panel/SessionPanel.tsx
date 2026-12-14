@@ -161,10 +161,14 @@ function RailFrame({ children }: { readonly children: ReactNode }) {
   )
 }
 
+const RETAINED_BROWSER =
+  "pointer-events-none fixed top-0 left-[-200vw] flex h-dvh w-[min(55vw,60rem)] flex-col"
+
 export function ToolPanel({
   session,
   activity,
   tool,
+  visible,
   browser,
   onReference,
   onCapture,
@@ -172,11 +176,15 @@ export function ToolPanel({
   readonly session: Session
   readonly activity: number
   readonly tool: ShelfTool
+  readonly visible: boolean
   readonly browser: BrowserState
   readonly onReference?: ((reference: string) => void) | undefined
   readonly onCapture?: CaptureTarget | undefined
 }) {
-  useWidePanel(tool === "browser")
+  const browserShown = visible && tool === "browser"
+  const [browserKept, setBrowserKept] = useState(browserShown)
+  if (browserShown && !browserKept) setBrowserKept(true)
+  useWidePanel(browserShown)
   const [openFiles, setOpenFiles] = useState<ReadonlySet<string>>(new Set())
   const setFileOpen = (key: string, open: boolean) =>
     setOpenFiles((current) => {
@@ -187,17 +195,17 @@ export function ToolPanel({
     })
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {tool === "files" && (
+      {visible && tool === "files" && (
         <Suspense fallback={null}>
           <FilesPanel session={session} activity={activity} onReference={onReference} />
         </Suspense>
       )}
-      {tool === "notes" && (
+      {visible && tool === "notes" && (
         <Suspense fallback={null}>
           <NotesPanel session={session} />
         </Suspense>
       )}
-      {tool === "git" && (
+      {visible && tool === "git" && (
         <GitPanel
           session={session}
           activity={activity}
@@ -207,12 +215,19 @@ export function ToolPanel({
           onFileOpenChange={setFileOpen}
         />
       )}
-      {tool === "browser" && (
-        <BrowserView
-          browser={browser}
-          titlebarPadding={titlebarPaddingEnd(RAIL_WIDTH)}
-          onCapture={onCapture}
-        />
+      {browserKept && (
+        <div
+          className={browserShown ? "flex min-h-0 flex-1 flex-col" : RETAINED_BROWSER}
+          inert={!browserShown}
+          aria-hidden={browserShown ? undefined : true}
+        >
+          <BrowserView
+            browser={browser}
+            visible={browserShown}
+            titlebarPadding={titlebarPaddingEnd(RAIL_WIDTH)}
+            onCapture={onCapture}
+          />
+        </div>
       )}
     </div>
   )
