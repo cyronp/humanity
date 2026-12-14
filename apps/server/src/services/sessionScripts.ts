@@ -1,5 +1,13 @@
-import { CHECKS_OUTPUT_LINES, CHECKS_TIMEOUT_MS, type SessionId } from "@humanity/contracts"
+import {
+  CHECKS_OUTPUT_LINES,
+  CHECKS_TIMEOUT_MS,
+  type CheckSuite,
+  type ChecksResult,
+  type SessionId,
+} from "@humanity/contracts"
 import { Clock, Effect } from "effect"
+import { ChildProcess, type ChildProcessSpawner } from "effect/process"
+import { runProcess } from "../process.ts"
 import type { TerminalService } from "../terminal/TerminalService.ts"
 import { withoutPromptLine } from "./sessionHelpers.ts"
 
@@ -20,30 +28,76 @@ export const shellReady = (terminals: Terminals, terminalId: string, waitMs = SH
     }
   })
 
-export const runChecksIn = (terminals: Terminals, sessionId: SessionId, command: string) =>
+export const lastLines = (text: string, lines: number): string =>
+  text.trimEnd().split(/\r?\n/).slice(-lines).join("\n")
+
+export interface SuiteRunner {
+  readonly terminals: Terminals
+  readonly spawner: ChildProcessSpawner.ChildProcessSpawner["Service"]
+  readonly cwd: string
+  readonly environment: Readonly<Record<string, string>>
+}
+
+const inProcess = (runner: SuiteRunner, suite: CheckSuite, started: number) =>
+  runProcess(
+    runner.spawner,
+    ChildProcess.make(suite.command, [], {
+      cwd: runner.cwd,
+      shell: true,
+      extendEnv: true,
+      env: { ...runner.environment },
+    }),
+  ).pipe(
+    Effect.timeoutOption(CHECKS_TIMEOUT_MS),
+    Effect.flatMap((ran) =>
+      Effect.map(Clock.currentTimeMillis, (ended): ChecksResult => {
+        if (ran._tag === "None") {
+          return {
+            suite: suite.name,
+            terminalId: null,
+            command: suite.command,
+            outcome: "timeout",
+            exitCode: null,
+            durationMs: ended - started,
+            output: "",
+          }
+        }
+        const { stdout, stderr, exitCode } = ran.value
+        return {
+          suite: suite.name,
+          terminalId: null,
+          command: suite.command,
+          outcome: exitCode === 0 ? "passed" : "failed",
+          exitCode,
+          durationMs: ended - started,
+          output: lastLines(`${stdout}${stderr === "" ? "" : `\n${stderr}`}`, CHECKS_OUTPUT_LINES),
+        }
+      }),
+    ),
+  )
+
+export const runSuite = (runner: SuiteRunner, sessionId: SessionId, suite: CheckSuite) =>
   Effect.gen(function* () {
+    const { terminals } = runner
+    const started = yield* Clock.currentTimeMillis
     const terminal = yield* terminals.open(
       { _tag: "Session", sessionId },
-      { opener: "human", title: "Checks" },
+      { opener: "human", title: suite.name === "checks" ? "Checks" : `Check: ${suite.name}` },
     )
     const tracked = yield* shellReady(terminals, terminal.id)
-    const cursor = yield* terminals.agentCursor(terminal.id)
-    yield* terminals.agentWrite(terminal.id, `${command}\r`)
     if (!tracked) {
-      return {
-        terminalId: terminal.id,
-        command,
-        outcome: "untracked" as const,
-        exitCode: null,
-        output: "",
-      }
+      yield* terminals.close(terminal.id).pipe(Effect.ignore)
+      return yield* inProcess(runner, suite, started)
     }
+    const cursor = yield* terminals.agentCursor(terminal.id)
+    yield* terminals.agentWrite(terminal.id, `${suite.command}\r`)
     const waited = yield* terminals.agentWait(terminal.id, {
       for: { _tag: "command" },
       since: cursor,
       timeoutMs: CHECKS_TIMEOUT_MS,
       maxLines: CHECKS_OUTPUT_LINES,
     })
+    const ended = yield* Clock.currentTimeMillis
     const outcome =
       waited.outcome === "timeout"
         ? ("timeout" as const)
@@ -53,10 +107,18 @@ export const runChecksIn = (terminals: Terminals, sessionId: SessionId, command:
             ? ("passed" as const)
             : ("failed" as const)
     return {
+      suite: suite.name,
       terminalId: terminal.id,
-      command,
+      command: suite.command,
       outcome,
       exitCode: waited.exitCode,
+      durationMs: waited.outcome === "timeout" ? null : ended - started,
       output: waited.outcome === "command" ? withoutPromptLine(waited.text) : waited.text,
-    }
+    } satisfies ChecksResult
   })
+
+export const runSuites = (
+  runner: SuiteRunner,
+  sessionId: SessionId,
+  suites: ReadonlyArray<CheckSuite>,
+) => Effect.forEach(suites, (suite) => runSuite(runner, sessionId, suite))

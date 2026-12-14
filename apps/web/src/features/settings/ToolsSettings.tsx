@@ -90,6 +90,32 @@ function ToolsView({ preferences }: { readonly preferences: ToolsPreferences }) 
           onCheckedChange={(preview) => void change({ preview })}
         />
         <SwitchSetting
+          label="Project checks and secret scan"
+          detail={
+            <>
+              The agent runs the checks you set for the project (run_checks), in terminals you see,
+              and scans its changes for secrets before committing or pushing (scan_secrets). In a
+              thread that asks first, running the checks asks too.
+              <TokenCost tool="checks" />
+            </>
+          }
+          checked={preferences.checks}
+          onCheckedChange={(checks) => void change({ checks })}
+        />
+        <SwitchSetting
+          label="Pull request and CI tools"
+          detail={
+            <>
+              The agent reads its branch's pull request, its review comments and the logs of failed
+              CI checks on GitHub or GitLab (pr_status, pr_comments, ci_logs). It reads only; it
+              cannot comment, merge or push.
+              <TokenCost tool="forge" />
+            </>
+          }
+          checked={preferences.forge}
+          onCheckedChange={(forge) => void change({ forge })}
+        />
+        <SwitchSetting
           label="Open new threads"
           detail={
             <>

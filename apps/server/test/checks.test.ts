@@ -1,10 +1,20 @@
 import { assert, describe, it } from "@effect/vitest"
 import { checksMessage, DEFAULT_PROJECT_SETTINGS } from "@humanity/contracts"
-import { Effect } from "effect"
+import { writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { Effect, Ref } from "effect"
+import { FakeAgentLog } from "../src/agent/AgentRunnerFake.ts"
 import { ProjectService } from "../src/services/ProjectService.ts"
 import { SessionService } from "../src/services/SessionService.ts"
 import { makeFakePtyHost } from "../src/terminal/PtyHost.ts"
-import { addProject, services, setup, waitForStatus } from "./sessionHelpers.ts"
+import {
+  addProject,
+  contents,
+  eventually,
+  services,
+  setup,
+  waitForStatus,
+} from "./sessionHelpers.ts"
 
 const osc = (payload: string) => `\x1b]${payload}\x07`
 
@@ -22,8 +32,11 @@ const fakeShell = () =>
     },
   })
 
+const withShell = (home: string, script: Parameters<typeof services>[1] = () => []) =>
+  services(home, script, undefined, undefined, undefined, undefined, fakeShell().layer)
+
 describe("running a project's checks", () => {
-  it.live("runs them in a terminal of the thread and reports how they ended", () =>
+  it.live("runs each suite in a terminal of the thread and reports how it ended", () =>
     Effect.gen(function* () {
       const { home, repo } = yield* setup()
       yield* Effect.gen(function* () {
@@ -41,30 +54,197 @@ describe("running a project's checks", () => {
           ...DEFAULT_PROJECT_SETTINGS,
           checkScript: "npm run lint\n\nnpm run typecheck\n",
         })
-        const passed = yield* sessions.runChecks(thread.id)
-        assert.strictEqual(passed.outcome, "passed")
-        assert.strictEqual(passed.command, "npm run lint && npm run typecheck")
-        assert.strictEqual(passed.exitCode, 0)
+        const [passed] = yield* sessions.runChecks(thread.id)
+        assert.strictEqual(passed?.suite, "checks")
+        assert.strictEqual(passed?.outcome, "passed")
+        assert.strictEqual(passed?.command, "npm run lint && npm run typecheck")
+        assert.strictEqual(passed?.exitCode, 0)
+        assert.isNotNull(passed?.durationMs)
 
         yield* projects.setSettings(project.id, {
           ...DEFAULT_PROJECT_SETTINGS,
-          checkScript: "npm run lint\nnpm test",
+          checkScript: "ignored",
+          checks: [
+            { name: "lint", command: "npm run lint", autoRun: true },
+            { name: "test", command: "npm test", autoRun: false },
+          ],
         })
-        const failed = yield* sessions.runChecks(thread.id)
-        assert.strictEqual(failed.outcome, "failed")
-        assert.strictEqual(failed.exitCode, 1)
+        const both = yield* sessions.runChecks(thread.id)
+        assert.deepStrictEqual(
+          both.map((result) => [result.suite, result.outcome, result.exitCode]),
+          [
+            ["lint", "passed", 0],
+            ["test", "failed", 1],
+          ],
+        )
+        const failed = both[1]!
         assert.include(failed.output, "expected 2, got 3")
         assert.notMatch(failed.output, /\$\s*$/)
-        assert.notStrictEqual(failed.terminalId, passed.terminalId)
 
-        const message = checksMessage(failed)
-        assert.include(message, "The checks failed (exit code 1): `npm run lint && npm test`")
+        const one = yield* sessions.runChecks(thread.id, "lint")
+        assert.deepStrictEqual(
+          one.map((result) => result.suite),
+          ["lint"],
+        )
+        const unknown = yield* Effect.flip(sessions.runChecks(thread.id, "e2e"))
+        assert.include(unknown.message, 'no check suite named "e2e"')
+
+        const message = checksMessage(both)
+        assert.include(message, "`test` failed (exit code 1): `npm test`")
         assert.include(message, "FAIL login.test.ts")
+      }).pipe(Effect.provide(withShell(home)))
+    }),
+  )
+
+  it.live("runs the suites marked to run after a turn that changed files, when asked to", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup({ "a.txt": "start\n" })
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const projects = yield* ProjectService
+        const project = yield* addProject(repo)
+        yield* projects.setSettings(project.id, {
+          ...DEFAULT_PROJECT_SETTINGS,
+          autoVerify: true,
+          checks: [
+            { name: "lint", command: "npm run lint", autoRun: true },
+            { name: "test", command: "npm test", autoRun: false },
+          ],
+        })
+        const thread = yield* sessions.create({ projectId: project.id, prompt: "just talk" })
+        yield* waitForStatus(thread.id, "idle")
+        yield* sessions.sendMessage(thread.id, "now write")
+        const checks = yield* eventually(
+          "the checks after the turn",
+          Effect.map(contents(thread.id), (snapshot) =>
+            snapshot.messages.find((message) => message.content._tag === "checks"),
+          ),
+        )
+        if (checks.content._tag !== "checks") return assert.fail("expected checks")
+        assert.strictEqual(checks.content.trigger, "auto")
+        assert.deepStrictEqual(
+          checks.content.results.map((result) => [result.suite, result.outcome]),
+          [["lint", "passed"]],
+        )
+        const all = (yield* contents(thread.id)).messages.filter(
+          (message) => message.content._tag === "checks",
+        )
+        assert.lengthOf(all, 1)
+        yield* waitForStatus(thread.id, "idle")
+        yield* sessions.sendMessage(thread.id, "next")
+        yield* waitForStatus(thread.id, "idle")
+        const log = yield* FakeAgentLog
+        const told = (yield* Ref.get(log.prompts)).find((prompt) => prompt.endsWith("next"))
+        assert.include(told, '<humanity-checks trigger="after-turn">')
+        assert.include(told, "lint passed")
       }).pipe(
         Effect.provide(
-          services(home, () => [], undefined, undefined, undefined, undefined, fakeShell().layer),
+          withShell(home, (prompt) =>
+            prompt.endsWith("write")
+              ? [
+                  {
+                    tool: "Write",
+                    input: { file_path: join(repo, "a.txt"), content: "changed\n" },
+                  },
+                  { text: "done" },
+                ]
+              : [{ text: "ok" }],
+          ),
         ),
       )
+    }),
+  )
+})
+
+describe("a commit or push that would carry a secret", () => {
+  it.live("asks the human in Auto mode, with what was found", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup({ "a.txt": "start\n" })
+      writeFileSync(join(repo, "config.ts"), 'export const key = "AKIAIOSFODNN7EXAMPLE"\n')
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const project = yield* addProject(repo)
+        const thread = yield* sessions.create({ projectId: project.id, prompt: "commit" })
+        yield* waitForStatus(thread.id, "waiting_for_human")
+        const snapshot = yield* contents(thread.id)
+        const [approval] = snapshot.approvals
+        if (approval?._tag !== "confirmation") return assert.fail("expected a confirmation")
+        assert.strictEqual(approval.confirmation.toolName, "Bash")
+        assert.deepStrictEqual(
+          approval.confirmation.secrets?.map((finding) => [finding.file, finding.kind]),
+          [["config.ts", "AWS access key"]],
+        )
+        assert.notInclude(JSON.stringify(approval.confirmation.secrets), "AKIAIOSFODNN7EXAMPLE")
+      }).pipe(
+        Effect.provide(
+          services(home, () => [
+            { tool: "Bash", input: { command: "git add -A && git commit -m 'wip'" } },
+            { text: "done" },
+          ]),
+        ),
+      )
+    }),
+  )
+
+  it.live("runs a commit with nothing secret in it without asking", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup({ "a.txt": "start\n" })
+      writeFileSync(join(repo, "b.txt"), "plain\n")
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const project = yield* addProject(repo)
+        const thread = yield* sessions.create({ projectId: project.id, prompt: "commit" })
+        yield* waitForStatus(thread.id, "idle")
+        assert.deepStrictEqual((yield* contents(thread.id)).approvals, [])
+      }).pipe(
+        Effect.provide(
+          services(home, () => [
+            { tool: "Bash", input: { command: "git commit -am 'wip'" } },
+            { text: "done" },
+          ]),
+        ),
+      )
+    }),
+  )
+})
+
+describe("a worktree's setup script", () => {
+  it.live("tells the agent how it went with the next message, and the chat when it ends", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup({ "a.txt": "start\n" })
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const projects = yield* ProjectService
+        const log = yield* FakeAgentLog
+        const project = yield* addProject(repo)
+        yield* projects.setSettings(project.id, {
+          ...DEFAULT_PROJECT_SETTINGS,
+          setupScript: "npm test",
+        })
+        const thread = yield* sessions.create({ projectId: project.id, prompt: "hi" })
+        yield* waitForStatus(thread.id, "idle")
+        yield* sessions.setupWorktree(thread.id)
+        const notice = yield* eventually(
+          "the setup notice",
+          Effect.map(contents(thread.id), (snapshot) =>
+            snapshot.messages.find(
+              (message) =>
+                message.content._tag === "notice" && message.content.text.includes("setup script"),
+            ),
+          ),
+        )
+        if (notice.content._tag !== "notice") return assert.fail("expected a notice")
+        assert.include(notice.content.text, "failed with exit code 1")
+        yield* sessions.sendMessage(thread.id, "carry on")
+        yield* waitForStatus(thread.id, "idle")
+        yield* sessions.sendMessage(thread.id, "and again")
+        yield* waitForStatus(thread.id, "idle")
+        const prompts = yield* Ref.get(log.prompts)
+        const told = prompts.find((prompt) => prompt.includes("carry on"))
+        assert.include(told, '<humanity-setup status="failed" exit-code="1">')
+        assert.include(told, "expected 2, got 3")
+        assert.notInclude(prompts.at(-1), "humanity-setup")
+      }).pipe(Effect.provide(withShell(home, () => [{ text: "ok" }])))
     }),
   )
 })

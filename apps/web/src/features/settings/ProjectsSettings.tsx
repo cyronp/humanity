@@ -1,3 +1,4 @@
+import { ProjectChecks } from "./ProjectChecks.tsx"
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import type { Project } from "@humanity/contracts"
 import { useNavigate, useParams } from "@tanstack/react-router"
@@ -128,6 +129,10 @@ function ProjectDetail({ project }: { readonly project: Project }) {
         <ProjectPermissions project={project} />
         <ProjectModel project={project} />
         <ProjectTrust project={project} />
+      </div>
+
+      <div className="flex flex-col border-b py-5">
+        <ProjectChecks project={project} />
       </div>
 
       <div className="flex flex-col border-b py-5">

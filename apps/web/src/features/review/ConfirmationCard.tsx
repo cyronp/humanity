@@ -3,10 +3,12 @@ import {
   type PendingConfirmation,
   parseMcpToolName,
   PREVIEW_NAVIGATE_TOOL,
+  RUN_CHECKS_TOOL,
+  type SecretFinding,
   TERMINAL_CLOSE_TOOL,
   TERMINAL_OPEN_TOOL,
 } from "@humanity/contracts"
-import { Globe, ShieldAlert, SquareTerminal } from "lucide-react"
+import { Globe, KeyRound, ListChecks, ShieldAlert, SquareTerminal } from "lucide-react"
 import { memo } from "react"
 import { ErrorNote } from "@/components/ErrorNote"
 import { Badge } from "@/components/ui/badge"
@@ -83,6 +85,17 @@ function ToolName({ name, input }: { readonly name: string; readonly input: unkn
       </span>
     )
   }
+  if (name === RUN_CHECKS_TOOL) {
+    return (
+      <span className="flex min-w-0 items-center gap-1" title={name}>
+        <Badge variant="outline" className="h-4 gap-0.5 px-1 text-[10px]">
+          <ListChecks className="size-2.5" />
+          Checks
+        </Badge>
+        <span className="truncate font-mono">run</span>
+      </span>
+    )
+  }
   if (name === PREVIEW_NAVIGATE_TOOL) {
     return (
       <span className="flex min-w-0 items-center gap-1" title={name}>
@@ -107,6 +120,34 @@ function ToolName({ name, input }: { readonly name: string; readonly input: unkn
         {mcp.tool}
       </span>
     </span>
+  )
+}
+
+function SecretFindings({ findings }: { readonly findings: ReadonlyArray<SecretFinding> }) {
+  return (
+    <div className="flex flex-col gap-1.5 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs">
+      <p className="flex items-center gap-1.5 font-medium text-destructive">
+        <KeyRound className="size-3.5 shrink-0" />
+        {findings.length === 1
+          ? "This would carry a possible secret"
+          : `This would carry ${findings.length} possible secrets`}
+        , so it asks in every mode.
+      </p>
+      <ul className="flex flex-col gap-0.5 font-mono">
+        {findings.map((finding, index) => (
+          <li key={`${finding.file}:${finding.line ?? ""}:${index}`} className="flex gap-2">
+            <span className="truncate">
+              {finding.file}
+              {finding.line === null ? "" : `:${finding.line}`}
+            </span>
+            <span className="shrink-0 font-sans text-muted-foreground">{finding.kind}</span>
+            {finding.excerpt !== "" && (
+              <span className="ml-auto shrink-0 text-muted-foreground">{finding.excerpt}</span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 
@@ -161,6 +202,9 @@ export const ConfirmationCard = memo(function ConfirmationCard({
               as sensitive, so it asks in every mode.
             </span>
           </p>
+        )}
+        {confirmation.secrets !== undefined && confirmation.secrets.length > 0 && (
+          <SecretFindings findings={confirmation.secrets} />
         )}
         <CallPreview confirmation={confirmation} />
       </div>

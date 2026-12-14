@@ -6,6 +6,7 @@ import {
   PROVIDER_NAMES,
   QUESTION_TOOL,
   SHELL_TOOL,
+  checksOverview,
   PREVIEW_NAVIGATE_TOOL,
   TERMINAL_CLOSE_TOOL,
   TERMINAL_OPEN_TOOL,
@@ -220,6 +221,9 @@ export const historyEntries = (
             : `Humanity: the thread moved from ${PROVIDER_NAMES[content.from]} to ${PROVIDER_NAMES[content.to]}.`,
         )
         speaker = content.to
+        break
+      case "checks":
+        push("event", `Humanity ran the project's checks: ${checksOverview(content.results)}.`)
         break
       case "cli_handoff":
         push(

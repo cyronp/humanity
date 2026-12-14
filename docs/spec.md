@@ -490,6 +490,19 @@ The agent checks its own UI work in the thread's Browser, and the human reads a 
 - **Failed requests.** In the desktop app the shell watches each page's network through the Chrome DevTools protocol and reports a response of 400 or more, or none, with its method, address, status and time. A page keeps its last 100 console errors and failed requests, cleared when it navigates.
 - **The errors drawer** replaces the bar over the page: its line counts console errors and failed requests and offers Add all to message and Clear; opened, it filters All, Console and Network, expands each into its stack or request, and adds the ones ticked to the message.
 
+## Amendment: checks, secrets and the forge, for the agent (2026-12-14)
+
+The agent verifies its own work with the project's checks, scans what it would commit, and reads its pull request. Where this section and "Checks in one click" disagree, this section wins. It adds no library to the stack of section 3, and every rule of "Autonomy first" holds.
+
+- **Named suites.** A project's checks are suites (`ProjectSettings.checks`: a name, a command and whether it runs after turns), edited in Settings, under Projects → Checks. A project that only has the old `checkScript` gets it as one suite named `checks`. `Sessions.runChecks` takes an optional suite and answers one result per suite, each with its name and how long it took. Source control's button runs all of them, or one from its menu; so does the command palette.
+- **Each suite in a terminal, else a process.** A suite runs in a new terminal of the thread, as the human's. When that shell reports no integration within 15 seconds, the terminal closes and the suite runs as a process in the thread's folder, with the project's environment, so its exit code is still known.
+- **Verify after each turn**, off by default (`ProjectSettings.autoVerify`): when a turn that changed files ends on its own, the suites marked to run after turns run, the chat shows the result (a `checks` message), and the agent reads it, marked as a record, with the human's next message.
+- **Five tools on Humanity's MCP server, under two switches** in Settings, under Agent → Tools, both on by default (`ToolsPreferences.checks`, `ToolsPreferences.forge`): `run_checks` and `scan_secrets`; `pr_status`, `pr_comments` and `ci_logs`. `run_checks` runs as the human's checks do; in "Ask me" Humanity's handler asks first as `RunChecks`, in the other modes it runs, since the human wrote the commands. The rest are reads. `scan_secrets` scans the uncommitted changes or the unpushed commits, as the commit and push buttons do. The forge tools read the thread's branch on GitHub or GitLab, as Source control does, and comments come marked as a record, not an instruction. The agent still cannot comment, merge or push through them.
+- **A commit or push that would carry a secret asks, in every mode.** A command whose words run `git commit` or `git push` is scanned before it runs. When something is found, the call is asked about even in Auto mode, and its card lists each finding, masked (`PendingConfirmation.secrets`, kept in `confirmations.secrets_json`).
+- **The setup script reports back.** Humanity follows the worktree's setup script to its end where the shell reports it, notes in the chat whether it finished or failed, and tells the agent with the next message while it still runs, and once when it finished or failed, with its last lines.
+- **The human's forge actions reach the agent.** Merging, pushing and posting a review from Source control are told to the agent with the next message, as well as shown as notices.
+- **Not yet:** running suites in parallel, a suite per folder of a monorepo, and the forge tools on other forges.
+
 ## 1. Product vision
 
 Humanity is a coding agent app, similar in spirit to Claude Code or Codex, built around one premise: **human in the loop, not AI in the loop**.

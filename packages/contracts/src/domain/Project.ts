@@ -1,4 +1,5 @@
 import { Effect, Schema } from "effect"
+import { CheckSuite, MAX_CHECK_SUITES } from "./Checks.ts"
 import { Autonomy } from "./Policy.ts"
 import { ModelDefault } from "./Provider.ts"
 import { MergeMethod } from "./PullRequest.ts"
@@ -30,6 +31,8 @@ export const ProjectSettings = Schema.Struct({
   worktreeForNewThreads: Schema.Boolean,
   setupScript: Schema.NullOr(Schema.String.check(Schema.isMaxLength(MAX_SETUP_SCRIPT_LENGTH))),
   checkScript: Schema.NullOr(Schema.String.check(Schema.isMaxLength(MAX_SETUP_SCRIPT_LENGTH))),
+  checks: Schema.Array(CheckSuite).check(Schema.isMaxLength(MAX_CHECK_SUITES)),
+  autoVerify: Schema.Boolean,
   branchPrefix: BranchPrefix,
   mergeMethod: Schema.NullOr(MergeMethod),
   draftPullRequests: Schema.Boolean,
@@ -44,6 +47,8 @@ export const DEFAULT_PROJECT_SETTINGS: ProjectSettings = {
   worktreeForNewThreads: false,
   setupScript: null,
   checkScript: null,
+  checks: [],
+  autoVerify: false,
   branchPrefix: DEFAULT_BRANCH_PREFIX,
   mergeMethod: null,
   draftPullRequests: false,
@@ -63,6 +68,8 @@ export const StoredProjectSettings = Schema.Struct({
   checkScript: Schema.NullOr(Schema.String).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed(null)),
   ),
+  checks: Schema.Array(CheckSuite).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+  autoVerify: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
   branchPrefix: BranchPrefix.pipe(
     Schema.withDecodingDefaultKey(Effect.succeed(DEFAULT_BRANCH_PREFIX)),
   ),

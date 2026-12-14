@@ -2,6 +2,10 @@ import {
   AgentProvider,
   formatOpenedThread,
   HUMANITY_MCP_SERVER,
+  type CheckToolName,
+  type ForgeToolName,
+  isCheckToolName,
+  isForgeToolName,
   isPreviewToolName,
   isTerminalToolName,
   OPEN_THREAD_TOOL_NAME,
@@ -21,6 +25,8 @@ import { THREAD_HISTORY_TOOL_DEFINITION } from "../agent/handoff.ts"
 import { THREAD_RESULT_TOOL_DEFINITION } from "../agent/threadResult.ts"
 import type { ServedSkill } from "../extensions/skillCatalog.ts"
 import { PREVIEW_TOOL_DEFINITIONS, type PreviewReply } from "../preview/agentTools.ts"
+import { CHECK_TOOL_DEFINITIONS } from "../checks/agentTools.ts"
+import { FORGE_TOOL_DEFINITIONS } from "../forge/agentTools.ts"
 import { skillToolDefinition } from "../extensions/skillTool.ts"
 import { ServerConfig } from "../ServerConfig.ts"
 import {
@@ -75,6 +81,12 @@ export interface HumanityTools {
     args: unknown,
     toolUseId?: string | undefined,
   ) => Effect.Effect<PreviewReply>
+  readonly checks?: (
+    tool: CheckToolName,
+    args: unknown,
+    toolUseId?: string | undefined,
+  ) => Effect.Effect<ToolText>
+  readonly forge?: (tool: ForgeToolName, args: unknown) => Effect.Effect<ToolText>
 }
 
 const providers = AgentProvider.literals
@@ -128,6 +140,8 @@ const listTools = (tools: HumanityTools): ReadonlyArray<unknown> => [
   ...(tools.threadResult === undefined ? [] : [THREAD_RESULT_TOOL_DEFINITION]),
   ...(tools.terminal === undefined ? [] : TERMINAL_TOOL_DEFINITIONS),
   ...(tools.preview === undefined ? [] : PREVIEW_TOOL_DEFINITIONS),
+  ...(tools.checks === undefined ? [] : CHECK_TOOL_DEFINITIONS),
+  ...(tools.forge === undefined ? [] : FORGE_TOOL_DEFINITIONS),
   ...(tools.skills === undefined || tools.skills.catalog.length === 0
     ? []
     : [skillToolDefinition(tools.skills.catalog)]),
@@ -179,9 +193,30 @@ export const callerToolUseId = (params: Record<string, unknown>): string | undef
   return undefined
 }
 
-const callTool = (tools: HumanityTools, params: Record<string, unknown>) => {
+type ToolReply = ReturnType<typeof previewContent>
+
+const callTool = (
+  tools: HumanityTools,
+  params: Record<string, unknown>,
+): Option.Option<Effect.Effect<ToolReply>> => {
   const name = params["name"]
-  const { terminal, openThread, skills, history, threadResult, preview } = tools
+  const { terminal, openThread, skills, history, threadResult, preview, checks, forge } = tools
+  if (typeof name === "string" && isCheckToolName(name)) {
+    if (checks === undefined) return Option.none()
+    return Option.some(
+      Effect.map(checks(name, params["arguments"] ?? {}, callerToolUseId(params)), (said) =>
+        toolText(said.text, said.isError),
+      ),
+    )
+  }
+  if (typeof name === "string" && isForgeToolName(name)) {
+    if (forge === undefined) return Option.none()
+    return Option.some(
+      Effect.map(forge(name, params["arguments"] ?? {}), (said) =>
+        toolText(said.text, said.isError),
+      ),
+    )
+  }
   if (typeof name === "string" && isPreviewToolName(name)) {
     if (preview === undefined) return Option.none()
     return Option.some(

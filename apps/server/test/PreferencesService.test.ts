@@ -85,10 +85,19 @@ describe("PreferencesService", () => {
         openThread: true,
         skills: true,
         preview: true,
+        checks: true,
+        forge: true,
       })
 
       yield* PreferencesService.use((preferences) =>
-        preferences.setTools({ terminals: false, openThread: true, skills: true, preview: false }),
+        preferences.setTools({
+          terminals: false,
+          openThread: true,
+          skills: true,
+          preview: false,
+          checks: false,
+          forge: false,
+        }),
       ).pipe(Effect.provide(services(home)))
       const restored = yield* PreferencesService.use((preferences) => preferences.tools).pipe(
         Effect.provide(services(home)),
@@ -98,6 +107,8 @@ describe("PreferencesService", () => {
         openThread: true,
         skills: true,
         preview: false,
+        checks: false,
+        forge: false,
       })
     }),
   )
@@ -119,6 +130,8 @@ describe("PreferencesService", () => {
         openThread: true,
         skills: true,
         preview: true,
+        checks: true,
+        forge: true,
       })
     }),
   )

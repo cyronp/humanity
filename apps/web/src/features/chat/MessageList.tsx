@@ -1,3 +1,4 @@
+import { ChecksLine } from "./ChecksLine.tsx"
 import {
   type Approval,
   type Attachment,
@@ -280,6 +281,8 @@ const TranscriptEntry = memo(function TranscriptEntry({
       return <RewindLine messageId={message.id} content={content} undoable={undoable} />
     case "cli_handoff":
       return <CliHandoffLine content={content} createdAt={message.createdAt} />
+    case "checks":
+      return <ChecksLine content={content} />
     default:
       return null
   }

@@ -12,6 +12,7 @@ import {
   ProposedChangeStatus,
   QUESTION_TOOL,
   QuestionAnswers,
+  SecretFinding,
   SessionId,
   TALK_ABOUT_IT_MESSAGE,
 } from "@humanity/contracts"
@@ -66,6 +67,7 @@ const ConfirmationRow = Schema.Struct({
   status: ConfirmationStatus,
   comment: Schema.NullOr(Schema.String),
   answers_json: Schema.NullOr(Schema.fromJsonString(QuestionAnswers)),
+  secrets_json: Schema.NullOr(Schema.fromJsonString(Schema.Array(SecretFinding))),
   created_at: Schema.String,
   decided_at: Schema.NullOr(Schema.String),
 })
@@ -79,6 +81,7 @@ const toConfirmation = (row: typeof ConfirmationRow.Type): PendingConfirmation =
   status: row.status,
   ...(row.comment === null ? {} : { comment: row.comment }),
   ...(row.answers_json === null ? {} : { answers: row.answers_json }),
+  ...(row.secrets_json === null ? {} : { secrets: row.secrets_json }),
   createdAt: row.created_at,
   ...(row.decided_at === null ? {} : { decidedAt: row.decided_at }),
 })
@@ -294,6 +297,8 @@ export class ApprovalService extends Context.Service<
                 tool_use_id: confirmation.toolUseId,
                 tool_name: confirmation.toolName,
                 input_json: JSON.stringify(confirmation.input ?? null),
+                secrets_json:
+                  confirmation.secrets === undefined ? null : JSON.stringify(confirmation.secrets),
                 status: confirmation.status,
                 comment: null,
                 created_at: confirmation.createdAt,

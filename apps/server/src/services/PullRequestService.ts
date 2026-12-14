@@ -49,6 +49,7 @@ import { ProjectService } from "./ProjectService.ts"
 import { placeReviewComments } from "./reviewPlacement.ts"
 import type { LoggedCommit } from "./gitParsers.ts"
 import { isBusy, threadBranch } from "./sessionHelpers.ts"
+import { ForgeTools } from "../forge/agentTools.ts"
 import { COMMIT_LIST_LIMIT, SessionService } from "./SessionService.ts"
 
 type Base = SessionNotFound | ProjectNotFound | GitError
@@ -348,6 +349,12 @@ export class PullRequestService extends Context.Service<
         })
         const target = targetOf(remote, branch)
         if (target !== null) yield* sync.changed(target)
+        yield* sessions
+          .tell(session.id, {
+            notice: `Pushed ${branch}.`,
+            agent: `The human pushed ${branch} to origin: every commit on it so far is on the remote.`,
+          })
+          .pipe(Effect.ignore)
         return describe(after)
       })
 
@@ -466,6 +473,7 @@ export class PullRequestService extends Context.Service<
         if (target !== null) yield* sync.updated(target, merged)
         yield* sessions.tell(session.id, {
           notice: `Merged ${forge.symbol}${merged.number} into ${merged.base}, ${MERGED_HOW[input.method]}.`,
+          agent: `The human merged ${forge.symbol}${merged.number} into ${merged.base}, ${MERGED_HOW[input.method]}. This branch's work is now on ${merged.base}; don't push more commits to this pull request.`,
         })
         return merged
       })
@@ -534,6 +542,7 @@ export class PullRequestService extends Context.Service<
         yield* forge.review(pullRequest, { body: input.body, comments: placed })
         yield* sessions.tell(session.id, {
           notice: `Posted a review on ${forge.symbol}${pullRequest.number} with ${plural(placed.length, "comment")}.`,
+          agent: `The human posted a review on ${forge.symbol}${pullRequest.number} with ${plural(placed.length, "comment")}. pr_comments reads it.`,
         })
         return pullRequest
       })
@@ -799,6 +808,7 @@ export class PullRequestService extends Context.Service<
         } else if (pushed > 0) {
           yield* sessions.tell(session.id, {
             notice: `Pushed ${commits(pushed)} of ${branch} to ${target}.`,
+            agent: `The human pushed ${commits(pushed)} of ${branch} to ${target}.`,
           })
         }
 
@@ -1043,6 +1053,21 @@ export class PullRequestService extends Context.Service<
           return yield* new WritingUnavailable({ reason: "Claude Code wrote no title." })
         }
         return written
+      })
+
+      const forgeTools = yield* ForgeTools
+      const reason = (error: unknown) =>
+        typeof error === "object" && error !== null && "message" in error
+          ? String((error as { readonly message: unknown }).message)
+          : String(error)
+      forgeTools.provide({
+        feed: (sessionId) =>
+          Effect.gen(function* () {
+            yield* refresh(sessionId).pipe(Effect.ignore)
+            const head = yield* Stream.runHead(watch(sessionId))
+            return Option.getOrElse(head, () => EMPTY_FEED)
+          }).pipe(Effect.mapError(reason)),
+        checkLog: (sessionId, name) => checkLog(sessionId, name).pipe(Effect.mapError(reason)),
       })
 
       return PullRequestService.of({

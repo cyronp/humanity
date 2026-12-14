@@ -67,7 +67,7 @@ export function SettingsGroup({
   readonly children: ReactNode
 }) {
   return (
-    <section className="flex flex-col gap-3 not-first:mt-8">
+    <section className="flex flex-col gap-3 not-first:mt-8" data-setting={title}>
       {title !== undefined && <h3 className="text-base font-semibold">{title}</h3>}
       {children}
     </section>

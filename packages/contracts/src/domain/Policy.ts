@@ -55,6 +55,32 @@ export const isPreviewToolName = (name: string): name is PreviewToolName =>
 
 export const PREVIEW_NAVIGATE_TOOL = "PreviewNavigate"
 
+export const CHECK_TOOL_NAMES = ["run_checks", "scan_secrets"] as const
+export type CheckToolName = (typeof CHECK_TOOL_NAMES)[number]
+
+export const CHECK_TOOLS: ReadonlyArray<string> = CHECK_TOOL_NAMES.map(humanityTool)
+
+export const isCheckToolName = (name: string): name is CheckToolName =>
+  CHECK_TOOL_NAMES.some((each) => each === name)
+
+export const RUN_CHECKS_TOOL = "RunChecks"
+
+export const FORGE_TOOL_NAMES = ["pr_status", "pr_comments", "ci_logs"] as const
+export type ForgeToolName = (typeof FORGE_TOOL_NAMES)[number]
+
+export const FORGE_TOOLS: ReadonlyArray<string> = FORGE_TOOL_NAMES.map(humanityTool)
+
+export const isForgeToolName = (name: string): name is ForgeToolName =>
+  FORGE_TOOL_NAMES.some((each) => each === name)
+
+const GIT_COMMIT_OR_PUSH =
+  /(?:^|[;&|(\s])git(?:\s+(?:-[cC]\s+\S+|--[\w-]+(?:=\S+)?|-[a-zA-Z]+))*\s+(commit|push)\b/
+
+export const gitCommandIn = (command: string): "commit" | "push" | undefined => {
+  const found = GIT_COMMIT_OR_PUSH.exec(command)
+  return found?.[1] === "commit" ? "commit" : found?.[1] === "push" ? "push" : undefined
+}
+
 export const AUTO_TOOLS: ReadonlyArray<string> = [
   "Read",
   "Glob",
@@ -67,6 +93,8 @@ export const AUTO_TOOLS: ReadonlyArray<string> = [
   THREAD_RESULT_TOOL,
   ...TERMINAL_TOOLS,
   ...PREVIEW_TOOLS,
+  ...CHECK_TOOLS,
+  ...FORGE_TOOLS,
 ]
 
 export const SHELL_TOOL = "Bash"

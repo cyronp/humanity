@@ -1,3 +1,4 @@
+import { SecretFinding } from "./Secrets.ts"
 import { Schema } from "effect"
 import { Hunk } from "./Diff.ts"
 import { QuestionAnswers } from "./Question.ts"
@@ -47,6 +48,7 @@ export const PendingConfirmation = Schema.Struct({
   status: ConfirmationStatus,
   comment: Schema.optional(Schema.String),
   answers: Schema.optional(QuestionAnswers),
+  secrets: Schema.optional(Schema.Array(SecretFinding)),
   createdAt: Schema.String,
   decidedAt: Schema.optional(Schema.String),
 })

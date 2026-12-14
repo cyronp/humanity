@@ -425,8 +425,8 @@ export const SessionsRpcs = RpcGroup.make(
     error: SessionNotFound,
   }),
   Rpc.make("Sessions.runChecks", {
-    payload: { sessionId: SessionId },
-    success: ChecksResult,
+    payload: { sessionId: SessionId, suite: Schema.NullOr(Schema.String) },
+    success: Schema.Array(ChecksResult),
     error: Schema.Union([SessionNotFound, SessionEnded, ChecksUnavailable]),
   }),
   Rpc.make("Sessions.subscribe", {

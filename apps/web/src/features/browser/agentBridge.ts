@@ -93,14 +93,14 @@ export const usePreviewAgent = (sessionId: string) => {
   const result = useAtomValue(agentRequestsAtom(sessionId))
   const reply = useAtomSet(agentReplyAtom, { mode: "promiseExit" })
   const handled = useRef(new Set<string>())
-  const requests = AsyncResult.isSuccess(result) ? result.value : []
   useEffect(() => {
-    for (const request of requests) {
+    if (!AsyncResult.isSuccess(result)) return
+    for (const request of result.value) {
       if (handled.current.has(request.id)) continue
       handled.current.add(request.id)
       void runPreviewAction(sessionId, request.action).then((outcome) =>
         reply({ payload: { requestId: request.id, outcome } }),
       )
     }
-  }, [requests, sessionId, reply])
+  }, [result, sessionId, reply])
 }
