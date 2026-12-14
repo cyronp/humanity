@@ -5,6 +5,7 @@ import {
   localUrlRanges,
   localUrls,
   type OfferedUrl,
+  trimTrailing,
 } from "@humanity/contracts"
 
 export type ForgeLinkKind = "pull" | "issue" | "commit" | "repo" | "other"
@@ -171,7 +172,7 @@ export const indexFiles = (files: ReadonlyArray<string>): FileIndex => {
   return { files: new Set(files), byName }
 }
 
-const folderKey = (path: string) => path.replace(/\\/g, "/").replace(/\/+$/, "")
+const folderKey = (path: string) => trimTrailing(path.replace(/\\/g, "/"), "/")
 
 export const resolveFile = (path: string, index: FileIndex, folder: string): string | undefined => {
   const root = folderKey(folder)

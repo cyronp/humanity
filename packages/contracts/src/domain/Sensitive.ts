@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { trimTrailing } from "../text.ts"
 import { PATCH_TOOL, SHELL_TOOL } from "./Policy.ts"
 
 export const MAX_SENSITIVE_PATTERNS = 100
@@ -68,7 +69,7 @@ const compile = (raw: string): CompiledPattern | undefined => {
   const negated = pattern.startsWith("!")
   if (negated) pattern = pattern.slice(1)
   const directoryOnly = pattern.endsWith("/")
-  pattern = pattern.replace(/\/+$/, "")
+  pattern = trimTrailing(pattern, "/")
   if (pattern === "") return undefined
   const anchored = pattern.includes("/")
   pattern = pattern.replace(/^\/+/, "")
@@ -105,7 +106,7 @@ export const sensitiveMatcher = (patterns: ReadonlyArray<string>): ((path: strin
   }
 }
 
-const normalizeFolder = (folder: string) => folder.replace(/\\/g, "/").replace(/\/+$/, "")
+const normalizeFolder = (folder: string) => trimTrailing(folder.replace(/\\/g, "/"), "/")
 
 const isAbsolutePath = (path: string) => path.startsWith("/") || /^[A-Za-z]:\//.test(path)
 
