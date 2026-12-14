@@ -77,6 +77,19 @@ function ToolsView({ preferences }: { readonly preferences: ToolsPreferences }) 
           onCheckedChange={(terminals) => void change({ terminals })}
         />
         <SwitchSetting
+          label="Browser preview tools"
+          detail={
+            <>
+              The agent lists the local servers, opens one in the thread's Browser, reads its
+              console errors and failed requests, takes screenshots and inspects the page, to check
+              its own UI work. Errors, screenshots and inspecting need the desktop app.
+              <TokenCost tool="preview" />
+            </>
+          }
+          checked={preferences.preview}
+          onCheckedChange={(preview) => void change({ preview })}
+        />
+        <SwitchSetting
           label="Open new threads"
           detail={
             <>

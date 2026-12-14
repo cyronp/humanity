@@ -16,7 +16,7 @@ import {
   type TerminalInfo,
 } from "@humanity/contracts"
 import { at } from "../fixtures.ts"
-import { type MockHandlers, stream, value } from "../mockSocket.ts"
+import { type MockHandlers, pending, stream, value } from "../mockSocket.ts"
 
 const CLAUDE_MODELS = [
   {
@@ -111,6 +111,7 @@ export const baseHandlers = (options: BaseOptions): MockHandlers => ({
     readonly owner: { readonly _tag: string; readonly sessionId?: string }
   }) => stream(options.terminals?.[payload.owner.sessionId ?? ""] ?? []),
   "Preview.servers": () => stream(options.servers ?? []),
+  "Preview.agentRequests": () => pending,
   "Files.list": () => value({ files: options.files ?? [] }),
   "Sessions.commits": () =>
     value({ branch: "main", base: "main", commits: options.commits ?? [], more: false }),

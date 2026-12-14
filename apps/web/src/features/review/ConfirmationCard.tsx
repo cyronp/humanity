@@ -2,10 +2,11 @@ import {
   isTerminalCommandTool,
   type PendingConfirmation,
   parseMcpToolName,
+  PREVIEW_NAVIGATE_TOOL,
   TERMINAL_CLOSE_TOOL,
   TERMINAL_OPEN_TOOL,
 } from "@humanity/contracts"
-import { ShieldAlert, SquareTerminal } from "lucide-react"
+import { Globe, ShieldAlert, SquareTerminal } from "lucide-react"
 import { memo } from "react"
 import { ErrorNote } from "@/components/ErrorNote"
 import { Badge } from "@/components/ui/badge"
@@ -28,6 +29,19 @@ const asRecord = (input: unknown): Record<string, unknown> =>
 function CallPreview({ confirmation }: { readonly confirmation: PendingConfirmation }) {
   const input = asRecord(confirmation.input)
   const command = input["command"]
+  const url = input["url"]
+  if (confirmation.toolName === PREVIEW_NAVIGATE_TOOL && typeof url === "string") {
+    return (
+      <CodeBlock size="sm" className="bg-muted">
+        <CodeBlockActions>
+          <CodeBlockCopyButton value={url} />
+        </CodeBlockActions>
+        <CodeBlockContent wrap className="break-all">
+          {url}
+        </CodeBlockContent>
+      </CodeBlock>
+    )
+  }
   if (typeof command === "string") {
     return (
       <div className="flex flex-col gap-1">
@@ -66,6 +80,17 @@ function ToolName({ name, input }: { readonly name: string; readonly input: unkn
             <span className="text-muted-foreground"> {terminal}</span>
           )}
         </span>
+      </span>
+    )
+  }
+  if (name === PREVIEW_NAVIGATE_TOOL) {
+    return (
+      <span className="flex min-w-0 items-center gap-1" title={name}>
+        <Badge variant="outline" className="h-4 gap-0.5 px-1 text-[10px]">
+          <Globe className="size-2.5" />
+          Browser
+        </Badge>
+        <span className="truncate font-mono">open</span>
       </span>
     )
   }

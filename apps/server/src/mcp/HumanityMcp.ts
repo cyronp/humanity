@@ -2,10 +2,12 @@ import {
   AgentProvider,
   formatOpenedThread,
   HUMANITY_MCP_SERVER,
+  isPreviewToolName,
   isTerminalToolName,
   OPEN_THREAD_TOOL_NAME,
   type OpenedThread,
   PROVIDER_NAMES,
+  type PreviewToolName,
   ReasoningEffort,
   SKILL_TOOL_NAME,
   type TerminalToolName,
@@ -18,6 +20,7 @@ import type { AgentMcpServer } from "../agent/AgentRunner.ts"
 import { THREAD_HISTORY_TOOL_DEFINITION } from "../agent/handoff.ts"
 import { THREAD_RESULT_TOOL_DEFINITION } from "../agent/threadResult.ts"
 import type { ServedSkill } from "../extensions/skillCatalog.ts"
+import { PREVIEW_TOOL_DEFINITIONS, type PreviewReply } from "../preview/agentTools.ts"
 import { skillToolDefinition } from "../extensions/skillTool.ts"
 import { ServerConfig } from "../ServerConfig.ts"
 import {
@@ -67,6 +70,11 @@ export interface HumanityTools {
   }
   readonly history?: (args: unknown) => Effect.Effect<ToolText>
   readonly threadResult?: (args: unknown) => Effect.Effect<ToolText>
+  readonly preview?: (
+    tool: PreviewToolName,
+    args: unknown,
+    toolUseId?: string | undefined,
+  ) => Effect.Effect<PreviewReply>
 }
 
 const providers = AgentProvider.literals
@@ -119,6 +127,7 @@ const listTools = (tools: HumanityTools): ReadonlyArray<unknown> => [
   ...(tools.openThread === undefined ? [] : [OPEN_THREAD_TOOL_DEFINITION]),
   ...(tools.threadResult === undefined ? [] : [THREAD_RESULT_TOOL_DEFINITION]),
   ...(tools.terminal === undefined ? [] : TERMINAL_TOOL_DEFINITIONS),
+  ...(tools.preview === undefined ? [] : PREVIEW_TOOL_DEFINITIONS),
   ...(tools.skills === undefined || tools.skills.catalog.length === 0
     ? []
     : [skillToolDefinition(tools.skills.catalog)]),
@@ -143,6 +152,16 @@ const toolText = (text: string, isError = false) => ({
   ...(isError ? { isError: true } : {}),
 })
 
+const previewContent = (reply: PreviewReply) => ({
+  content: [
+    ...(reply.image === undefined
+      ? []
+      : [{ type: "image", data: reply.image.data, mimeType: reply.image.mimeType }]),
+    { type: "text", text: reply.text },
+  ],
+  ...(reply.isError ? { isError: true } : {}),
+})
+
 const PARSE_ERROR = -32700
 const INVALID_REQUEST = -32600
 const METHOD_NOT_FOUND = -32601
@@ -162,7 +181,13 @@ export const callerToolUseId = (params: Record<string, unknown>): string | undef
 
 const callTool = (tools: HumanityTools, params: Record<string, unknown>) => {
   const name = params["name"]
-  const { terminal, openThread, skills, history, threadResult } = tools
+  const { terminal, openThread, skills, history, threadResult, preview } = tools
+  if (typeof name === "string" && isPreviewToolName(name)) {
+    if (preview === undefined) return Option.none()
+    return Option.some(
+      Effect.map(preview(name, params["arguments"] ?? {}, callerToolUseId(params)), previewContent),
+    )
+  }
   if (name === THREAD_RESULT_TOOL_NAME) {
     if (threadResult === undefined) return Option.none()
     return Option.some(

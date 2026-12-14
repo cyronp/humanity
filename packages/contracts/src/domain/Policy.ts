@@ -39,6 +39,22 @@ export const TERMINAL_TOOLS: ReadonlyArray<string> = TERMINAL_TOOL_NAMES.map(hum
 export const isTerminalToolName = (name: string): name is TerminalToolName =>
   TERMINAL_TOOL_NAMES.some((each) => each === name)
 
+export const PREVIEW_TOOL_NAMES = [
+  "preview_list_servers",
+  "preview_navigate",
+  "preview_console_errors",
+  "preview_screenshot",
+  "preview_inspect",
+] as const
+export type PreviewToolName = (typeof PREVIEW_TOOL_NAMES)[number]
+
+export const PREVIEW_TOOLS: ReadonlyArray<string> = PREVIEW_TOOL_NAMES.map(humanityTool)
+
+export const isPreviewToolName = (name: string): name is PreviewToolName =>
+  PREVIEW_TOOL_NAMES.some((each) => each === name)
+
+export const PREVIEW_NAVIGATE_TOOL = "PreviewNavigate"
+
 export const AUTO_TOOLS: ReadonlyArray<string> = [
   "Read",
   "Glob",
@@ -50,6 +66,7 @@ export const AUTO_TOOLS: ReadonlyArray<string> = [
   THREAD_HISTORY_TOOL,
   THREAD_RESULT_TOOL,
   ...TERMINAL_TOOLS,
+  ...PREVIEW_TOOLS,
 ]
 
 export const SHELL_TOOL = "Bash"

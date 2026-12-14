@@ -1,6 +1,6 @@
 import {
-  addPageError,
-  type PageError,
+  addPageIssue,
+  type PageIssue,
   PREVIEW_PARTITION,
   type PreviewColorScheme,
 } from "@humanity/contracts"
@@ -24,7 +24,7 @@ export interface TabLive {
   readonly failure: { readonly url: string; readonly description: string } | undefined
   readonly crashed: boolean
   readonly found: { readonly active: number; readonly matches: number } | undefined
-  readonly errors: ReadonlyArray<PageError>
+  readonly issues: ReadonlyArray<PageIssue>
 }
 
 export const IDLE_TAB: TabLive = {
@@ -37,7 +37,7 @@ export const IDLE_TAB: TabLive = {
   failure: undefined,
   crashed: false,
   found: undefined,
-  errors: [],
+  issues: [],
 }
 
 export interface TabController {
@@ -56,7 +56,8 @@ export interface TabController {
   readonly guestId: () => number | undefined
   readonly execute: (code: string) => Promise<unknown>
   readonly focus: () => void
-  readonly clearErrors: () => void
+  readonly clearErrors: (upTo?: number) => void
+  readonly zoom: () => number
 }
 
 interface WebviewEvent extends Event {
@@ -122,7 +123,7 @@ export function WebviewTab({
     element.appendChild(webview)
     view.current = webview
     let crashes: CrashRecovery = NO_CRASHES
-    let errors: ReadonlyArray<PageError> = []
+    let issues: ReadonlyArray<PageIssue> = []
     let crashTimer: ReturnType<typeof setTimeout> | undefined
 
     const live = (patch: Partial<TabLive>) => callbacks.current.onLive(tabId, patch)
@@ -140,9 +141,9 @@ export function WebviewTab({
     const navigated = (event: Event) => {
       const { url: next, isMainFrame } = event as WebviewEvent
       if (next === undefined || isMainFrame === false) return
-      if (event.type === "did-navigate" && errors.length > 0) {
-        errors = []
-        live({ errors })
+      if (event.type === "did-navigate" && issues.length > 0) {
+        issues = []
+        live({ issues })
       }
       shownUrl.current = next
       callbacks.current.onNavigated(tabId, next)
@@ -189,12 +190,14 @@ export function WebviewTab({
       "console-message": (event) => {
         const logged = event as WebviewEvent
         if (logged.level !== CONSOLE_ERROR || logged.message === undefined) return
-        errors = addPageError(errors, {
+        issues = addPageIssue(issues, {
+          kind: "console",
+          at: new Date().toISOString(),
           message: logged.message,
           source: logged.sourceId ?? "",
           line: logged.line ?? 0,
         })
-        live({ errors })
+        live({ issues })
       },
       "found-in-page": (event) => {
         const result = (event as WebviewEvent).result
@@ -206,6 +209,11 @@ export function WebviewTab({
     for (const [name, listener] of Object.entries(listeners)) {
       webview.addEventListener(name, listener)
     }
+    const stopNetwork = desktopPreview()?.onNetworkIssue?.(({ guest, ...failure }) => {
+      if (!ready.current || guest !== webview.getWebContentsId()) return
+      issues = addPageIssue(issues, { kind: "network", at: new Date().toISOString(), ...failure })
+      live({ issues })
+    })
     const stopShortcuts = desktopPreview()?.onShortcut(({ guest, ...key }) => {
       if (!ready.current || guest !== webview.getWebContentsId()) return
       webview.dispatchEvent(
@@ -218,9 +226,9 @@ export function WebviewTab({
     }
     callbacks.current.onLive(tabId, {})
     register(tabId, {
-      clearErrors: () => {
-        errors = []
-        live({ errors })
+      clearErrors: (upTo) => {
+        issues = upTo === undefined ? [] : issues.filter((issue) => issue.id > upTo)
+        live({ issues })
       },
       back: () => whenReady(() => webview.goBack()),
       forward: () => whenReady(() => webview.goForward()),
@@ -262,6 +270,7 @@ export function WebviewTab({
         void bridge.setColorScheme(webview.getWebContentsId(), colorScheme).catch(() => undefined)
       },
       guestId: () => (ready.current ? webview.getWebContentsId() : undefined),
+      zoom: () => settings.current.zoom,
       focus: () => webview.focus(),
       execute: (code) =>
         ready.current
@@ -270,6 +279,7 @@ export function WebviewTab({
     })
 
     return () => {
+      stopNetwork?.()
       stopShortcuts?.()
       clearTimeout(crashTimer)
       register(tabId, undefined)

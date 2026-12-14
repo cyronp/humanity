@@ -80,19 +80,29 @@ describe("PreferencesService", () => {
         Effect.provide(services(home)),
       )
       assert.deepStrictEqual(initial, DEFAULT_TOOLS_PREFERENCES)
-      assert.deepStrictEqual(initial, { terminals: true, openThread: true, skills: true })
+      assert.deepStrictEqual(initial, {
+        terminals: true,
+        openThread: true,
+        skills: true,
+        preview: true,
+      })
 
       yield* PreferencesService.use((preferences) =>
-        preferences.setTools({ terminals: false, openThread: true, skills: true }),
+        preferences.setTools({ terminals: false, openThread: true, skills: true, preview: false }),
       ).pipe(Effect.provide(services(home)))
       const restored = yield* PreferencesService.use((preferences) => preferences.tools).pipe(
         Effect.provide(services(home)),
       )
-      assert.deepStrictEqual(restored, { terminals: false, openThread: true, skills: true })
+      assert.deepStrictEqual(restored, {
+        terminals: false,
+        openThread: true,
+        skills: true,
+        preview: false,
+      })
     }),
   )
 
-  it.live("keeps the tools saved before skills had a switch, with skills on", () =>
+  it.live("keeps the tools saved before skills and preview had a switch, with both on", () =>
     Effect.gen(function* () {
       const home = yield* tempDir()
       const tools = yield* Effect.gen(function* () {
@@ -104,7 +114,12 @@ describe("PreferencesService", () => {
         return yield* PreferencesService.use((preferences) => preferences.tools)
       }).pipe(Effect.provide(services(home)))
 
-      assert.deepStrictEqual(tools, { terminals: false, openThread: true, skills: true })
+      assert.deepStrictEqual(tools, {
+        terminals: false,
+        openThread: true,
+        skills: true,
+        preview: true,
+      })
     }),
   )
 

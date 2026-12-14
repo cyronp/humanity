@@ -1,8 +1,12 @@
 import type { Scenario } from "../fixtures.ts"
 import { m1DraftPersistence, m1ProtectedPath, m1TerminalPermission } from "./m1.ts"
+import { m2BrowserErrorsDrawer, m2PreviewToolCards, m2SettingsToolsPreview } from "./m2.ts"
 
 export const scenarios: Readonly<Record<string, Scenario>> = {
   "m1-protected-path": m1ProtectedPath,
   "m1-terminal-permission": m1TerminalPermission,
   "m1-draft-persistence": m1DraftPersistence,
+  "m2-browser-errors-drawer": m2BrowserErrorsDrawer,
+  "m2-preview-tool-cards": m2PreviewToolCards,
+  "m2-settings-tools-preview": m2SettingsToolsPreview,
 }

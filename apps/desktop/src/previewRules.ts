@@ -59,3 +59,95 @@ export const isRecording = (home: string, path: string): boolean => {
   const inside = relative(join(home, "recordings"), resolve(path))
   return inside !== "" && !inside.startsWith("..") && !isAbsolute(inside)
 }
+
+export interface NetworkFailure {
+  readonly method: string
+  readonly url: string
+  readonly status: number | null
+  readonly errorText: string
+  readonly durationMs: number | null
+}
+
+interface PendingRequest {
+  readonly method: string
+  readonly url: string
+  readonly startedAt: number
+}
+
+const MAX_TRACKED_REQUESTS = 500
+
+const recordOf = (value: unknown): Record<string, unknown> =>
+  typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {}
+
+const textOf = (value: unknown): string => (typeof value === "string" ? value : "")
+
+const numberOf = (value: unknown): number | null => (typeof value === "number" ? value : null)
+
+export const makeNetworkTracker = () => {
+  const pending = new Map<string, PendingRequest>()
+  const forget = (id: string) => pending.delete(id)
+  const durationOf = (request: PendingRequest | undefined, timestamp: number | null) =>
+    request === undefined || timestamp === null
+      ? null
+      : Math.max(0, (timestamp - request.startedAt) * 1000)
+
+  return (method: string, params: unknown): NetworkFailure | undefined => {
+    const fields = recordOf(params)
+    const id = textOf(fields["requestId"])
+    if (method === "Network.requestWillBeSent") {
+      const request = recordOf(fields["request"])
+      if (pending.size >= MAX_TRACKED_REQUESTS) {
+        const oldest = pending.keys().next().value
+        if (oldest !== undefined) pending.delete(oldest)
+      }
+      pending.set(id, {
+        method: textOf(request["method"]) || "GET",
+        url: textOf(request["url"]),
+        startedAt: numberOf(fields["timestamp"]) ?? 0,
+      })
+      return undefined
+    }
+    if (method === "Network.responseReceived") {
+      const response = recordOf(fields["response"])
+      const status = numberOf(response["status"])
+      const request = pending.get(id)
+      if (status === null || status < 400) return undefined
+      forget(id)
+      return {
+        method: request?.method ?? "GET",
+        url: textOf(response["url"]) || request?.url || "",
+        status,
+        errorText: textOf(response["statusText"]),
+        durationMs: durationOf(request, numberOf(fields["timestamp"])),
+      }
+    }
+    if (method === "Network.loadingFinished") {
+      forget(id)
+      return undefined
+    }
+    if (method === "Network.loadingFailed") {
+      const request = pending.get(id)
+      forget(id)
+      if (fields["canceled"] === true || request === undefined) return undefined
+      return {
+        method: request.method,
+        url: request.url,
+        status: null,
+        errorText: textOf(fields["errorText"]),
+        durationMs: durationOf(request, numberOf(fields["timestamp"])),
+      }
+    }
+    return undefined
+  }
+}
+
+export const fullPageClip = (
+  size: { readonly width: number; readonly height: number },
+  maxHeight: number,
+) => ({
+  x: 0,
+  y: 0,
+  width: Math.max(1, Math.ceil(size.width)),
+  height: Math.max(1, Math.min(Math.ceil(size.height), maxHeight)),
+  scale: 1,
+})

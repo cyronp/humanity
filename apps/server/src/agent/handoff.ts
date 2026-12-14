@@ -6,6 +6,7 @@ import {
   PROVIDER_NAMES,
   QUESTION_TOOL,
   SHELL_TOOL,
+  PREVIEW_NAVIGATE_TOOL,
   TERMINAL_CLOSE_TOOL,
   TERMINAL_OPEN_TOOL,
   TERMINAL_SEND_TOOL,
@@ -93,6 +94,21 @@ export const describeCall = (name: string, input: unknown): string => {
     }
     case TERMINAL_CLOSE_TOOL:
       return `Closed terminal ${stringField(fields, "terminal") ?? ""}`.trimEnd()
+    case PREVIEW_NAVIGATE_TOOL:
+    case "mcp__humanity__preview_navigate":
+      return `Opened ${stringField(fields, "url") ?? "a page"} in the Browser`
+    case "mcp__humanity__preview_screenshot":
+      return "Took a screenshot of the Browser's page"
+    case "mcp__humanity__preview_console_errors":
+      return "Read the Browser page's errors"
+    case "mcp__humanity__preview_inspect": {
+      const selector = stringField(fields, "selector")
+      return selector === undefined
+        ? "Inspected the Browser's page"
+        : `Inspected \`${selector}\` in the Browser's page`
+    }
+    case "mcp__humanity__preview_list_servers":
+      return "Listed the local servers"
     case "Edit":
     case "MultiEdit":
       return `Edited ${stringField(fields, "file_path", "path") ?? "a file"}`

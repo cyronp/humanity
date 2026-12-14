@@ -1,4 +1,4 @@
-;async (page) => {
+async (page) => {
   const harness = "http://127.0.0.1:5179/test/screenshots/harness.html"
   const out = "docs/screenshots/ade-roadmap/"
   const shots = [

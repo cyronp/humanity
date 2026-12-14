@@ -266,6 +266,12 @@ export const requestPreview = (
   return true
 }
 
+export const requestBrowserPanel = (): boolean => {
+  if (openers.size === 0) return false
+  for (const opener of openers) opener()
+  return true
+}
+
 export const onPreviewOpen = (listener: () => void) => {
   openers.add(listener)
   return () => void openers.delete(listener)

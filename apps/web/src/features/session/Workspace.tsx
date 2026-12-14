@@ -1,3 +1,4 @@
+import { usePreviewAgent } from "@/features/browser/agentBridge"
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   acceptsMessages,
@@ -65,6 +66,7 @@ export function Workspace({
   readonly search: WorkspaceSearch
 }) {
   const { session, approvals } = view
+  usePreviewAgent(session.id)
   const changes = useMemo(() => pendingChanges(approvals), [approvals])
   const confirmations = useMemo(() => pendingConfirmations(approvals), [approvals])
   const byToolUse = useMemo(() => approvalsByToolUse(approvals), [approvals])

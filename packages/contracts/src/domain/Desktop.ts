@@ -21,16 +21,38 @@ export interface PreviewShortcut {
   readonly metaKey: boolean
 }
 
+export interface PreviewNetworkIssue {
+  readonly guest: number
+  readonly method: string
+  readonly url: string
+  readonly status: number | null
+  readonly errorText: string
+  readonly durationMs: number | null
+}
+
+export interface PreviewCaptureOptions {
+  readonly rect?: {
+    readonly x: number
+    readonly y: number
+    readonly width: number
+    readonly height: number
+  }
+  readonly fullPage?: boolean
+}
+
+export const MAX_FULL_PAGE_HEIGHT = 8_000
+
 export interface DesktopPreviewBridge {
   readonly setColorScheme: (guest: number, scheme: PreviewColorScheme) => Promise<void>
   readonly clearData: () => Promise<void>
-  readonly capture: (guest: number) => Promise<Uint8Array>
+  readonly capture: (guest: number, options?: PreviewCaptureOptions) => Promise<Uint8Array>
   readonly prepareCapture: (guest: number) => Promise<void>
   readonly saveRecording: (threadId: string, data: Uint8Array) => Promise<string>
   readonly reveal: (path: string) => Promise<void>
   readonly onOpenTab: (listener: (request: PreviewOpenTab) => void) => () => void
   readonly onDownload: (listener: (download: PreviewDownload) => void) => () => void
   readonly onShortcut: (listener: (shortcut: PreviewShortcut) => void) => () => void
+  readonly onNetworkIssue?: (listener: (issue: PreviewNetworkIssue) => void) => () => void
 }
 
 export interface HumanityDesktop {
@@ -47,4 +69,5 @@ export const PREVIEW_CHANNELS = {
   openTab: "preview:open-tab",
   download: "preview:download",
   shortcut: "preview:shortcut",
+  networkIssue: "preview:network-issue",
 } as const

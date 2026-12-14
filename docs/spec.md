@@ -479,6 +479,17 @@ Quick fixes to state that was lost and permissions that leaked. Where this secti
 - **PDFs are refused up front** on Kiro and Antigravity, as on Codex.
 - **Keys.** `a`, `d` and `c` decide the first command card as they do a file change; Ctrl+B leaves a terminal's keys alone; the terminal dock's X says it closes every terminal.
 
+## Amendment: the agent's Browser tools and the errors drawer (2026-12-14)
+
+The agent checks its own UI work in the thread's Browser, and the human reads a page's errors in one place. It adds no library to the stack of section 3.
+
+- **Five tools on Humanity's MCP server,** under a switch of their own, Browser preview tools, in Settings under Agent → Tools (`ToolsPreferences.preview`, on by default; preferences saved before it count as on): `preview_list_servers` (the local servers the port scan finds, with the thread's terminal that started each), `preview_navigate`, `preview_console_errors` (a page's console errors and failed requests, numbered, with a cursor and an optional clear), `preview_screenshot` (the visible part, one element or the whole page up to 8,000 pixels tall, returned as an image) and `preview_inspect` (an element's text, attributes, box, main styles and React component, or the page's headings and visible controls). All but `preview_navigate` are reads.
+- **Opening a page is a command,** unless a terminal of the thread started its server: Humanity's own handler asks as `PreviewNavigate`, in the thread's mode, with the address. Only `localhost`, `127.0.0.1` and `[::1]` open, never Humanity's own ports.
+- **The daemon reaches the page through the window that shows the thread.** The open thread subscribes to `Preview.agentRequests`; the daemon sends it each call and waits for `Preview.agentReply`, at most 10 to 30 seconds. With no window on the thread, the tool says so. Reading errors, screenshots and inspecting need the desktop app; a browser tab can only open a page.
+- **Screenshots are kept under `~/.humanity/screenshots/<thread>/`,** the newest twenty, deleted with the thread, and shown in the call's card (`Preview.screenshot`).
+- **Failed requests.** In the desktop app the shell watches each page's network through the Chrome DevTools protocol and reports a response of 400 or more, or none, with its method, address, status and time. A page keeps its last 100 console errors and failed requests, cleared when it navigates.
+- **The errors drawer** replaces the bar over the page: its line counts console errors and failed requests and offers Add all to message and Clear; opened, it filters All, Console and Network, expands each into its stack or request, and adds the ones ticked to the message.
+
 ## 1. Product vision
 
 Humanity is a coding agent app, similar in spirit to Claude Code or Codex, built around one premise: **human in the loop, not AI in the loop**.

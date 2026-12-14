@@ -56,6 +56,11 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
   { section: "browser", label: "Cookies and cache", keywords: ["clear"] },
   { section: "browser", label: "Recordings", keywords: ["videos"] },
   { section: "tools", label: "Terminals", keywords: ["agent tools", "mcp"] },
+  {
+    section: "tools",
+    label: "Browser preview tools",
+    keywords: ["preview", "screenshot", "console errors", "network"],
+  },
   { section: "tools", label: "Open new threads", keywords: ["open_thread"] },
   { section: "tools", label: "Skills from your other agents", keywords: ["load_skill"] },
   { section: "repositories", label: "Repository services", keywords: ["github", "gitlab"] },

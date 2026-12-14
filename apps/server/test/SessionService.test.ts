@@ -514,7 +514,12 @@ describe("SessionService", () => {
         const log = yield* FakeAgentLog
         const project = yield* addProject(repo)
 
-        yield* preferences.setTools({ terminals: true, openThread: false, skills: false })
+        yield* preferences.setTools({
+          terminals: true,
+          openThread: false,
+          skills: false,
+          preview: false,
+        })
         const terminalsOnly = yield* sessions.create({ projectId: project.id, prompt: "hi" })
         yield* waitForStatus(terminalsOnly.id, "idle")
         const [first] = yield* Ref.get(log.runs)
@@ -529,7 +534,12 @@ describe("SessionService", () => {
         assert.notInclude(names, "open_thread")
         assert.include(names, "terminal_read")
 
-        yield* preferences.setTools({ terminals: false, openThread: false, skills: false })
+        yield* preferences.setTools({
+          terminals: false,
+          openThread: false,
+          skills: false,
+          preview: false,
+        })
         const neither = yield* sessions.create({ projectId: project.id, prompt: "hi" })
         yield* waitForStatus(neither.id, "idle")
         const second = (yield* Ref.get(log.runs))[1]
@@ -563,7 +573,12 @@ describe("SessionService", () => {
         const log = yield* FakeAgentLog
         const project = yield* addProject(repo)
 
-        yield* preferences.setTools({ terminals: false, openThread: false, skills: true })
+        yield* preferences.setTools({
+          terminals: false,
+          openThread: false,
+          skills: true,
+          preview: false,
+        })
         const thread = yield* sessions.create({ projectId: project.id, prompt: "hi" })
         yield* waitForStatus(thread.id, "idle")
         const [run] = yield* Ref.get(log.runs)
@@ -590,7 +605,12 @@ describe("SessionService", () => {
           .result.content[0]?.text
         assert.include(text, "Find seams.")
 
-        yield* preferences.setTools({ terminals: false, openThread: false, skills: false })
+        yield* preferences.setTools({
+          terminals: false,
+          openThread: false,
+          skills: false,
+          preview: false,
+        })
         const off = yield* sessions.create({ projectId: project.id, prompt: "hi" })
         yield* waitForStatus(off.id, "idle")
         assert.notProperty((yield* Ref.get(log.runs))[1]?.extensions.mcpServers ?? {}, "humanity")

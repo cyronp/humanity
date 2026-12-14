@@ -20,6 +20,7 @@ import { SessionRepo } from "./db/SessionRepo.ts"
 import { HttpApp } from "./http/HttpApp.ts"
 import { HumanityMcp } from "./mcp/HumanityMcp.ts"
 import { PreviewFiles } from "./preview/PreviewFiles.ts"
+import { PreviewBridge } from "./preview/PreviewBridge.ts"
 import { PreviewService } from "./preview/PreviewService.ts"
 import { AgentClisHandlers } from "./rpc/AgentClisHandlers.ts"
 import { ApprovalsHandlers } from "./rpc/ApprovalsHandlers.ts"
@@ -68,12 +69,12 @@ export const Services = Layer.mergeAll(
     FilesService.layer,
     PullRequestService.layer,
     UpdateService.layer,
-    PreviewService.layer(),
     PreviewFiles.layer,
     SystemService.layer,
   ).pipe(
     Layer.provideMerge(ForgeSync.layer),
     Layer.provideMerge(SessionService.layer),
+    Layer.provideMerge(Layer.mergeAll(PreviewService.layer(), PreviewBridge.layer)),
     Layer.provideMerge(CheckpointStore.layer),
     Layer.provideMerge(TerminalService.layer()),
     Layer.provideMerge(ApprovalService.layer),

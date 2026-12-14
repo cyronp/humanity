@@ -8,6 +8,7 @@ import {
   subagentRenderer,
 } from "./misc.tsx"
 import { patchRenderer } from "./patch.tsx"
+import { previewRenderer } from "./preview.tsx"
 import { searchRenderer } from "./search.tsx"
 import { shellRenderer } from "./shell.tsx"
 import { terminalRenderer } from "./terminal.tsx"
@@ -25,6 +26,7 @@ export const toolRenderers: ReadonlyArray<ToolRenderer> = [
   threadRenderer,
   threadResultRenderer,
   terminalRenderer,
+  previewRenderer,
   mcpRenderer,
   genericRenderer,
 ]

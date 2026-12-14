@@ -1,6 +1,8 @@
 import {
   type AccountUsage,
   acceptsMessages,
+  DEFAULT_DAEMON_PORT,
+  DEFAULT_DESKTOP_PORT,
   applyAutonomy,
   type AgentProvider,
   AUTO_TOOLS,
@@ -146,6 +148,9 @@ import { UsageRepo } from "../db/UsageRepo.ts"
 import { DecisionRepo } from "../db/DecisionRepo.ts"
 import { HumanityMcp, OpenThreadFailed, type OpenThreadRequest } from "../mcp/HumanityMcp.ts"
 import { makeTerminalTools, type ToolText } from "../terminal/agentTools.ts"
+import { makePreviewTools } from "../preview/agentTools.ts"
+import { PreviewBridge } from "../preview/PreviewBridge.ts"
+import { PreviewService } from "../preview/PreviewService.ts"
 import { TerminalService } from "../terminal/TerminalService.ts"
 import { PROVIDER_TRAITS } from "../agent/providerTraits.ts"
 import { placeEdit, planChange, reviewTarget } from "../agent/review.ts"
@@ -494,6 +499,8 @@ export class SessionService extends Context.Service<
       const projects = yield* ProjectService
       const git = yield* GitService
       const terminals = yield* TerminalService
+      const previewBridge = yield* PreviewBridge
+      const previewService = yield* PreviewService
       const fileSearch = yield* FileSearchService
       const config = yield* ServerConfig
       const fs = yield* FileSystem.FileSystem
@@ -1073,6 +1080,7 @@ export class SessionService extends Context.Service<
             const humanity =
               offered.openThread ||
               offered.terminals ||
+              offered.preview ||
               skillCatalog.length > 0 ||
               history !== undefined
                 ? yield* mcp
@@ -1089,6 +1097,24 @@ export class SessionService extends Context.Service<
                           }
                         : {}),
                       ...(history === undefined ? {} : { history }),
+                      ...(offered.preview
+                        ? {
+                            preview: makePreviewTools({
+                              sessionId: session.id,
+                              bridge: previewBridge,
+                              preview: previewService,
+                              terminals,
+                              fs,
+                              screenshotsDir: config.screenshotsDir,
+                              ownPorts: new Set([
+                                config.port,
+                                DEFAULT_DAEMON_PORT,
+                                DEFAULT_DESKTOP_PORT,
+                              ]),
+                              decide: decide(session, { denied }),
+                            }),
+                          }
+                        : {}),
                       ...(offered.terminals
                         ? {
                             terminal: makeTerminalTools({
@@ -2418,6 +2444,10 @@ export class SessionService extends Context.Service<
         const attachments = join(config.attachmentsDir, sessionId)
         if (isInsideDir(config.attachmentsDir, attachments)) {
           yield* fs.remove(attachments, { recursive: true }).pipe(Effect.ignore)
+        }
+        const screenshots = join(config.screenshotsDir, sessionId)
+        if (isInsideDir(config.screenshotsDir, screenshots)) {
+          yield* fs.remove(screenshots, { recursive: true }).pipe(Effect.ignore)
         }
         humanEdits.delete(sessionId)
         humanChanges.delete(sessionId)

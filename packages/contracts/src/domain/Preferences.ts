@@ -38,6 +38,7 @@ export const ToolsPreferences = Schema.Struct({
   terminals: Schema.Boolean,
   openThread: Schema.Boolean,
   skills: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
+  preview: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
 })
 export type ToolsPreferences = typeof ToolsPreferences.Type
 
@@ -45,6 +46,7 @@ export const DEFAULT_TOOLS_PREFERENCES: ToolsPreferences = {
   terminals: true,
   openThread: true,
   skills: true,
+  preview: true,
 }
 
 export const WritingPreferences = Schema.Struct({
@@ -120,6 +122,7 @@ export const HUMANITY_TOOL_TOKENS: Readonly<Record<keyof ToolsPreferences, numbe
   terminals: 1_400,
   openThread: 600,
   skills: 250,
+  preview: 1_100,
 }
 
 export const HUMANITY_TOKENS_PER_SKILL = 60
