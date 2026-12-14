@@ -66,12 +66,6 @@ const autoResults: ReadonlyArray<ChecksResult> = [
   }),
 ]
 
-const barResults: ReadonlyArray<ChecksResult> = autoResults.map((each) =>
-  each.suite === "test"
-    ? { ...each, outcome: "passed", exitCode: 0, durationMs: 8_700, output: "" }
-    : each,
-)
-
 const RANGE_BEFORE = `import { subDays } from "date-fns"
 
 export const rangeOf = (days: number, now: Date) => {
@@ -130,6 +124,33 @@ const secondTurn = toolTurn(
   [
     {
       id: "r3",
+      name: "mcp__humanity__pr_status",
+      input: {},
+      output: [
+        '#212 "Fix the 7 day report range" · open · humanity/51b0-reports-range → main',
+        "https://github.com/acme/acme-dashboard/pull/212",
+        "Reviews: maria-l: changes requested",
+        "Checks: 2 passed, 1 FAILED",
+        "  passed build",
+        "  passed lint",
+        "  FAILED unit-tests (1 failed)",
+      ].join("\n"),
+    },
+    {
+      id: "r4",
+      name: "mcp__humanity__ci_logs",
+      input: { check_name: "unit-tests" },
+      output: [
+        "The end of unit-tests's log, https://github.com/acme/acme-dashboard/actions/runs/9921/job/4410:",
+        " FAIL  src/reports/range.test.ts > rangeOf > keeps the last day in a 7 day range",
+        "AssertionError: expected '2026-12-13' to be '2026-12-14'",
+        " ❯ src/reports/range.test.ts:18:32",
+        " Test Files  1 failed | 23 passed (24)",
+        "Error: Process completed with exit code 1.",
+      ].join("\n"),
+    },
+    {
+      id: "r5",
       name: "Edit",
       input: {
         file_path: "src/reports/range.ts",
@@ -139,22 +160,10 @@ const secondTurn = toolTurn(
       output: "The file src/reports/range.ts has been updated.",
     },
     {
-      id: "r4",
+      id: "r6",
       name: "mcp__humanity__run_checks",
       input: { suite: "test" },
       output: "test passed in 8.7s: `npx vitest run --changed`",
-    },
-    {
-      id: "r5",
-      name: "mcp__humanity__run_checks",
-      input: {},
-      output: [
-        "typecheck passed in 11.8s: `npm run typecheck`",
-        "",
-        "lint passed in 6.4s: `npm run lint -- --max-warnings=0`",
-        "",
-        "test passed in 8.7s: `npx vitest run --changed`",
-      ].join("\n"),
     },
   ],
   -6,
@@ -199,11 +208,15 @@ export const m3ChecksBarAndTurn: Scenario = {
             ),
             turnResult("s-range", -13, 64_000),
             message("s-range", { _tag: "checks", trigger: "auto", results: autoResults }, -12),
-            userText("s-range", "The test still fails, see the checks above.", -8),
+            userText(
+              "s-range",
+              "The test still fails here and on the PR. Check CI and fix it.",
+              -8,
+            ),
             ...secondTurn.messages,
             assistantText(
               "s-range",
-              "The end of the range was still `now`, so the last day was cut at the current time. It ends at the end of today now, and typecheck, lint and test all pass.",
+              "CI failed on the same assertion: the end of the range was still `now`, so the last day was cut at the current time. It ends at the end of today now, and `test` passes locally. Maria's review asks for the same fix.",
               -5,
             ),
             turnResult("s-range", -5, 81_000),
@@ -214,7 +227,7 @@ export const m3ChecksBarAndTurn: Scenario = {
       ],
     },
   }),
-  after: () => setChecksState("s-range", { _tag: "done", results: barResults }),
+  after: () => setChecksState("s-range", { _tag: "done", results: autoResults }),
 }
 
 export const m3ProjectChecksSettings: Scenario = {

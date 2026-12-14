@@ -7,6 +7,7 @@ import { useCallback } from "react"
 import { IconButton } from "@/components/IconButton"
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -15,7 +16,10 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { useProject } from "@/features/projects/useProject"
 import { openSettings } from "@/features/settings/settings"
+import { setProjectSettingsAtom } from "@/features/projects/atoms"
 import { describeCause } from "@/lib/errors"
+import { keys } from "@/lib/rpc"
+import { useAction } from "@/lib/useAction"
 import { runChecksAtom } from "./atoms.ts"
 import { checksRunning, setChecksState, useChecksState } from "./checks.ts"
 
@@ -52,6 +56,12 @@ export const useCheckSuites = (session: Session): ReadonlyArray<CheckSuite> => {
 
 export function ChecksButton({ session }: { readonly session: Session }) {
   const suites = useCheckSuites(session)
+  const project = useProject(session.projectId)
+  const { run: save } = useAction(setProjectSettingsAtom)
+  const settings =
+    AsyncResult.isSuccess(project) && project.value !== undefined && project.value !== null
+      ? project.value.settings
+      : undefined
   const state = useChecksState(session.id)
   const runChecks = useRunChecks(session)
   const running = state?._tag === "running"
@@ -65,26 +75,6 @@ export function ChecksButton({ session }: { readonly session: Session }) {
         label="Set up checks for this project"
         onClick={() => openSettings("projects", session.projectId)}
         tooltip="Set up checks for this project in Settings, under Projects."
-      >
-        {icon}
-      </IconButton>
-    )
-  }
-  if (suites.length === 1) {
-    const [only] = suites
-    return (
-      <IconButton
-        variant="ghost"
-        size="icon-sm"
-        label={running ? "Running the checks…" : "Run checks"}
-        disabled={running}
-        onClick={() => void runChecks()}
-        tooltip={
-          <>
-            Run checks
-            <span className="block font-mono text-xs opacity-80">{only?.command}</span>
-          </>
-        }
       >
         {icon}
       </IconButton>
@@ -108,16 +98,40 @@ export function ChecksButton({ session }: { readonly session: Session }) {
           <ListChecks />
           Run all checks
         </DropdownMenuItem>
+        {suites.length > 1 && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="text-xs text-muted-foreground">
+              One suite
+            </DropdownMenuLabel>
+          </>
+        )}
+        {suites.length > 1 &&
+          suites.map((suite) => (
+            <DropdownMenuItem key={suite.name} onSelect={() => void runChecks(suite.name)}>
+              <span className="font-mono text-xs">{suite.name}</span>
+              <span className="ml-auto truncate pl-3 font-mono text-xs text-muted-foreground">
+                {suite.command}
+              </span>
+            </DropdownMenuItem>
+          ))}
         <DropdownMenuSeparator />
-        <DropdownMenuLabel className="text-xs text-muted-foreground">One suite</DropdownMenuLabel>
-        {suites.map((suite) => (
-          <DropdownMenuItem key={suite.name} onSelect={() => void runChecks(suite.name)}>
-            <span className="font-mono text-xs">{suite.name}</span>
-            <span className="ml-auto truncate pl-3 font-mono text-xs text-muted-foreground">
-              {suite.command}
-            </span>
-          </DropdownMenuItem>
-        ))}
+        <DropdownMenuCheckboxItem
+          checked={settings?.autoVerify ?? false}
+          disabled={settings === undefined || !suites.some((suite) => suite.autoRun)}
+          onCheckedChange={(autoVerify) => {
+            if (settings === undefined) return
+            void save({
+              payload: { projectId: session.projectId, settings: { ...settings, autoVerify } },
+              reactivityKeys: [keys.projects],
+            })
+          }}
+        >
+          Verify after each turn
+        </DropdownMenuCheckboxItem>
+        <DropdownMenuItem onSelect={() => openSettings("projects", session.projectId)}>
+          Edit checks…
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )
