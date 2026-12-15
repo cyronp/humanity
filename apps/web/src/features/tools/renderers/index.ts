@@ -12,7 +12,7 @@ import { previewRenderer } from "./preview.tsx"
 import { searchRenderer } from "./search.tsx"
 import { shellRenderer } from "./shell.tsx"
 import { terminalRenderer } from "./terminal.tsx"
-import { threadRenderer, threadResultRenderer } from "./thread.tsx"
+import { threadControlRenderer, threadRenderer, threadResultRenderer } from "./thread.tsx"
 import { verifyRenderer } from "./verify.tsx"
 
 export const toolRenderers: ReadonlyArray<ToolRenderer> = [
@@ -26,6 +26,7 @@ export const toolRenderers: ReadonlyArray<ToolRenderer> = [
   questionRenderer,
   threadRenderer,
   threadResultRenderer,
+  threadControlRenderer,
   terminalRenderer,
   previewRenderer,
   verifyRenderer,

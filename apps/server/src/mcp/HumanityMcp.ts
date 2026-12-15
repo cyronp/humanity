@@ -5,6 +5,8 @@ import {
   type CheckToolName,
   type ForgeToolName,
   isCheckToolName,
+  isThreadControlToolName,
+  type ThreadControlToolName,
   isForgeToolName,
   isPreviewToolName,
   isTerminalToolName,
@@ -26,6 +28,7 @@ import { THREAD_RESULT_TOOL_DEFINITION } from "../agent/threadResult.ts"
 import type { ServedSkill } from "../extensions/skillCatalog.ts"
 import { PREVIEW_TOOL_DEFINITIONS, type PreviewReply } from "../preview/agentTools.ts"
 import { CHECK_TOOL_DEFINITIONS } from "../checks/agentTools.ts"
+import { THREAD_CONTROL_TOOL_DEFINITIONS } from "../agent/threadTools.ts"
 import { FORGE_TOOL_DEFINITIONS } from "../forge/agentTools.ts"
 import { skillToolDefinition } from "../extensions/skillTool.ts"
 import { ServerConfig } from "../ServerConfig.ts"
@@ -53,6 +56,7 @@ export const OpenThreadRequest = Schema.Struct({
   provider: Schema.optional(Schema.NullOr(AgentProvider)),
   model: Schema.optional(Schema.NullOr(Schema.String)),
   effort: Schema.optional(Schema.NullOr(ReasoningEffort)),
+  worktree: Schema.optional(Schema.NullOr(Schema.Boolean)),
 })
 export type OpenThreadRequest = typeof OpenThreadRequest.Type
 const decodeOpenThread = Schema.decodeUnknownOption(OpenThreadRequest)
@@ -72,10 +76,12 @@ export interface HumanityTools {
   ) => Effect.Effect<ToolText>
   readonly skills?: {
     readonly catalog: ReadonlyArray<ServedSkill>
+    readonly refresh?: Effect.Effect<ReadonlyArray<ServedSkill>>
     readonly load: (args: unknown) => Effect.Effect<ToolText>
   }
   readonly history?: (args: unknown) => Effect.Effect<ToolText>
   readonly threadResult?: (args: unknown) => Effect.Effect<ToolText>
+  readonly threads?: (tool: ThreadControlToolName, args: unknown) => Effect.Effect<ToolText>
   readonly preview?: (
     tool: PreviewToolName,
     args: unknown,
@@ -94,7 +100,7 @@ const providers = AgentProvider.literals
   .join(", ")
 
 const OPEN_THREAD_DESCRIPTION = `Opens a new thread in Humanity, in the same project as this one, and starts it on the given prompt. Use it only when the human asks you to open, start or hand work to another thread, optionally on a specific provider, model or reasoning effort; never on your own initiative.
-The new thread is a separate conversation with its own agent: it sees nothing of this one, so the prompt must stand on its own (the problem, the files involved, what done looks like). It starts in the project's checkout, which this thread may also be working in. To wait for it to finish and read its reply, call thread_result with the id the result gives.
+The new thread is a separate conversation with its own agent: it sees nothing of this one, so the prompt must stand on its own (the problem, the files involved, what done looks like). It starts in the project's checkout, which this thread may also be working in; pass \`worktree: true\` to start it in a worktree and branch of its own, from the commit this thread's folder is on (uncommitted changes stay behind), so the two never edit the same files. To wait for it to finish and read its reply, call thread_result with the id the result gives; thread_list, thread_diff, thread_send and thread_cancel follow and steer the threads you opened.
 The result gives you a markdown link to the new thread. Use it inline in your reply, where you mention the thread: the human sees it as the project's icon and the thread's title, and clicks it to go there.`
 
 export const OPEN_THREAD_TOOL_DEFINITION = {
@@ -127,6 +133,11 @@ export const OPEN_THREAD_TOOL_DEFINITION = {
         enum: [...ReasoningEffort.literals],
         description: "How hard the model reasons. Leave out for the model's default.",
       },
+      worktree: {
+        type: "boolean",
+        description:
+          "Start the thread in a git worktree and branch of its own instead of the project's checkout.",
+      },
     },
     required: ["prompt"],
     additionalProperties: false,
@@ -135,16 +146,18 @@ export const OPEN_THREAD_TOOL_DEFINITION = {
   _meta: { "anthropic/alwaysLoad": true },
 }
 
-const listTools = (tools: HumanityTools): ReadonlyArray<unknown> => [
+const listTools = (
+  tools: HumanityTools,
+  catalog: ReadonlyArray<ServedSkill> = tools.skills?.catalog ?? [],
+): ReadonlyArray<unknown> => [
   ...(tools.openThread === undefined ? [] : [OPEN_THREAD_TOOL_DEFINITION]),
   ...(tools.threadResult === undefined ? [] : [THREAD_RESULT_TOOL_DEFINITION]),
+  ...(tools.threads === undefined ? [] : THREAD_CONTROL_TOOL_DEFINITIONS),
   ...(tools.terminal === undefined ? [] : TERMINAL_TOOL_DEFINITIONS),
   ...(tools.preview === undefined ? [] : PREVIEW_TOOL_DEFINITIONS),
   ...(tools.checks === undefined ? [] : CHECK_TOOL_DEFINITIONS),
   ...(tools.forge === undefined ? [] : FORGE_TOOL_DEFINITIONS),
-  ...(tools.skills === undefined || tools.skills.catalog.length === 0
-    ? []
-    : [skillToolDefinition(tools.skills.catalog)]),
+  ...(tools.skills === undefined || catalog.length === 0 ? [] : [skillToolDefinition(catalog)]),
   ...(tools.history === undefined ? [] : [THREAD_HISTORY_TOOL_DEFINITION]),
 ]
 
@@ -200,7 +213,16 @@ const callTool = (
   params: Record<string, unknown>,
 ): Option.Option<Effect.Effect<ToolReply>> => {
   const name = params["name"]
-  const { terminal, openThread, skills, history, threadResult, preview, checks, forge } = tools
+  const { terminal, openThread, skills, history, threadResult, preview, checks, forge, threads } =
+    tools
+  if (typeof name === "string" && isThreadControlToolName(name)) {
+    if (threads === undefined) return Option.none()
+    return Option.some(
+      Effect.map(threads(name, params["arguments"] ?? {}), (said) =>
+        toolText(said.text, said.isError),
+      ),
+    )
+  }
   if (typeof name === "string" && isCheckToolName(name)) {
     if (checks === undefined) return Option.none()
     return Option.some(
@@ -238,7 +260,9 @@ const callTool = (
     )
   }
   if (name === SKILL_TOOL_NAME) {
-    if (skills === undefined || skills.catalog.length === 0) return Option.none()
+    if (skills === undefined || (skills.catalog.length === 0 && skills.refresh === undefined)) {
+      return Option.none()
+    }
     return Option.some(
       Effect.map(skills.load(params["arguments"] ?? {}), (said) =>
         toolText(said.text, said.isError),
@@ -306,7 +330,10 @@ const answer = (tools: HumanityTools, message: unknown): Effect.Effect<unknown> 
     case "ping":
       return Effect.succeed(result(id, {}))
     case "tools/list":
-      return Effect.succeed(result(id, { tools: listTools(tools) }))
+      return Effect.map(
+        tools.skills?.refresh ?? Effect.succeed(tools.skills?.catalog ?? []),
+        (catalog) => result(id, { tools: listTools(tools, catalog) }),
+      )
     case "tools/call":
       return Option.match(callTool(tools, params), {
         onNone: () =>

@@ -1,4 +1,4 @@
-import { OPEN_THREAD_TOOL } from "@humanity/contracts"
+import { type Autonomy, OPEN_THREAD_TOOL, PROTECTED_PATHS } from "@humanity/contracts"
 
 const SYSTEM_PROMPT_APPEND = `You are running inside Humanity, an app where a human runs coding agents in threads.
 The human chooses how much each thread does on its own. Depending on that, a file change, shell command or MCP tool may wait for them to allow or deny it.
@@ -7,5 +7,56 @@ When a tool call is denied, the message you receive is the human's decision and 
 const OPEN_THREAD_APPEND = `
 When the human asks you to open or start a new thread, use the ${OPEN_THREAD_TOOL} tool. Do not use it on your own initiative.`
 
-export const systemPromptAppend = (offersOpenThread: boolean): string =>
-  offersOpenThread ? SYSTEM_PROMPT_APPEND + OPEN_THREAD_APPEND : SYSTEM_PROMPT_APPEND
+export const AUTONOMY_EXPLAINED: Readonly<Record<Autonomy, string>> = {
+  ask: "Ask me: every file change, command and tool that is not a read waits for the human to allow it.",
+  accept_edits:
+    "Accept edits: file changes in your folder run without asking; commands and other tools wait for the human.",
+  auto: "Auto mode: your calls run without asking, except the sensitive and protected files below and a commit or push that would carry a secret.",
+}
+
+export interface WorkspaceContext {
+  readonly autonomy: Autonomy
+  readonly folder: string
+  readonly branch: string
+  readonly inWorktree: boolean
+  readonly defaultBranch: string
+  readonly checks: ReadonlyArray<string>
+  readonly sensitivePaths: ReadonlyArray<string>
+}
+
+const MAX_LISTED = 24
+
+const listed = (items: ReadonlyArray<string>) =>
+  items.length > MAX_LISTED
+    ? `${items.slice(0, MAX_LISTED).join(", ")} and ${items.length - MAX_LISTED} more`
+    : items.join(", ")
+
+export const workspaceContext = (context: WorkspaceContext): string =>
+  [
+    "<humanity-workspace>",
+    `Permissions: ${AUTONOMY_EXPLAINED[context.autonomy]} The human can change this while you work; Humanity tells you when they do.`,
+    context.inWorktree
+      ? `Folder: a git worktree of this thread's own at ${context.folder}, on branch ${context.branch}; the project's default branch is ${context.defaultBranch}. No other thread edits these files.`
+      : `Folder: the project's checkout at ${context.folder}, on branch ${context.branch}. Other threads may work in this folder too, so expect files to change under you.`,
+    context.checks.length === 0
+      ? "Checks: the human set none for this project."
+      : `Checks: ${context.checks.join(", ")}. Run them with run_checks before you say you are done.`,
+    ...(context.sensitivePaths.length === 0
+      ? []
+      : [
+          `Sensitive files, asked about in every mode, even to read: ${listed(context.sensitivePaths)}.`,
+        ]),
+    `Protected paths, whose changes the human always reviews: ${listed(PROTECTED_PATHS)}.`,
+    "</humanity-workspace>",
+  ].join("\n")
+
+export const systemPromptAppend = (offersOpenThread: boolean, workspace?: string): string =>
+  [
+    SYSTEM_PROMPT_APPEND + (offersOpenThread ? OPEN_THREAD_APPEND : ""),
+    ...(workspace === undefined ? [] : [workspace]),
+  ].join("\n\n")
+
+export const AUTONOMY_NOTE_PREFIX = "[Humanity] The human changed this thread's permissions."
+
+export const autonomyChangedNote = (autonomy: Autonomy): string =>
+  `${AUTONOMY_NOTE_PREFIX} ${AUTONOMY_EXPLAINED[autonomy]}`

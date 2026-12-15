@@ -54,6 +54,7 @@ describe("toolMode", () => {
       "mcp__humanity__terminal_wait",
       "mcp__humanity__terminal_open",
       "mcp__humanity__terminal_close",
+      "mcp__humanity__terminal_restart",
     ])
     for (const tool of TERMINAL_TOOLS) expect(toolMode(tool)).toBe("auto")
     expect(isTerminalToolName("terminal_send")).toBe(true)
@@ -107,7 +108,7 @@ describe("open_thread", () => {
         'Opened the thread "Fix [login]" on Claude Code, opus, high effort. It is working now.',
         "When you tell the human about it, link to it inline in your sentence, with exactly this markdown: [Fix \\[login\\]](/projects/p1/sessions/s1)",
         "Humanity shows that link as the project's icon and the thread's title, so add no id, path or separate link.",
-        'To wait for it to finish, or to read what it did, call thread_result with thread_id "s1".',
+        'To wait for it to finish, or to read what it did, call thread_result with thread_id "s1". thread_diff shows its changes, thread_send gives it a follow-up once it stopped, thread_cancel stops it.',
       ].join("\n"),
     )
     expect(

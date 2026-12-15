@@ -24,6 +24,20 @@ export const THREAD_RESULT_TOOL_NAME = "thread_result"
 
 export const THREAD_RESULT_TOOL = humanityTool(THREAD_RESULT_TOOL_NAME)
 
+export const THREAD_CONTROL_TOOL_NAMES = [
+  "thread_list",
+  "thread_send",
+  "thread_diff",
+  "thread_cancel",
+] as const
+export type ThreadControlToolName = (typeof THREAD_CONTROL_TOOL_NAMES)[number]
+
+export const THREAD_CONTROL_TOOLS: ReadonlyArray<string> =
+  THREAD_CONTROL_TOOL_NAMES.map(humanityTool)
+
+export const isThreadControlToolName = (name: string): name is ThreadControlToolName =>
+  THREAD_CONTROL_TOOL_NAMES.some((each) => each === name)
+
 export const TERMINAL_TOOL_NAMES = [
   "terminal_list",
   "terminal_read",
@@ -31,6 +45,7 @@ export const TERMINAL_TOOL_NAMES = [
   "terminal_wait",
   "terminal_open",
   "terminal_close",
+  "terminal_restart",
 ] as const
 export type TerminalToolName = (typeof TERMINAL_TOOL_NAMES)[number]
 
@@ -91,6 +106,7 @@ export const AUTO_TOOLS: ReadonlyArray<string> = [
   SKILL_TOOL,
   THREAD_HISTORY_TOOL,
   THREAD_RESULT_TOOL,
+  ...THREAD_CONTROL_TOOLS,
   ...TERMINAL_TOOLS,
   ...PREVIEW_TOOLS,
   ...CHECK_TOOLS,
@@ -105,10 +121,13 @@ export const TERMINAL_OPEN_TOOL = "TerminalOpen"
 
 export const TERMINAL_CLOSE_TOOL = "TerminalClose"
 
+export const TERMINAL_RESTART_TOOL = "TerminalRestart"
+
 export const TERMINAL_COMMAND_TOOLS: ReadonlyArray<string> = [
   TERMINAL_SEND_TOOL,
   TERMINAL_OPEN_TOOL,
   TERMINAL_CLOSE_TOOL,
+  TERMINAL_RESTART_TOOL,
 ]
 
 export const isTerminalCommandTool = (toolName: string): boolean =>
@@ -185,6 +204,11 @@ const PROTECTED_FILES = new Set([
   ".zshenv",
   ".profile",
 ])
+
+export const PROTECTED_PATHS: ReadonlyArray<string> = [
+  ...[...PROTECTED_FOLDERS].map((folder) => `${folder}/`),
+  ...PROTECTED_FILES,
+]
 
 export const isProtectedPath = (relativePath: string): boolean => {
   const segments = relativePath

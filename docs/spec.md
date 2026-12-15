@@ -503,6 +503,22 @@ The agent verifies its own work with the project's checks, scans what it would c
 - **The human's forge actions reach the agent.** Merging, pushing and posting a review from Source control are told to the agent with the next message, as well as shown as notices.
 - **Not yet:** running suites in parallel, a suite per folder of a monorepo, and the forge tools on other forges.
 
+## Amendment: threads that steer the threads they open (2026-12-14)
+
+A thread follows and steers the threads it opened, every agent knows the workspace it runs in, and the providers come closer to one another. Where this section and "Threads that open threads" or "Humanity's tools on every provider" disagree, this section wins. It adds no library to the stack of section 3, and every rule of "Autonomy first" holds.
+
+- **`open_thread` can isolate.** With `worktree: true` the new thread starts in a worktree and branch of its own, from the commit its opener's folder is on (uncommitted changes stay behind); its card shows a worktree badge. Without it, the project's own setting decides, as before.
+- **Four more tools under the `open_thread` switch,** reads or commands on threads this thread opened only (`relation` `opened`), never another: `thread_list` (each with its status, folder and branch and what it changed so far), `thread_diff` (what it changed since its first checkpoint, as a unified diff cut past 30,000 characters), `thread_send` (a message to a thread that stopped working; one working, waiting for the human or ended takes none) and `thread_cancel` (stops it). They run without asking, like `open_thread`, whose own description and token estimate grow with them.
+- **`thread_result` waits on the thread's events,** not by polling, and a turn that ended on tool calls with no reply after them is summed up: the last text its agent wrote and its last calls with how each ended.
+- **Terminals.** `terminal_list` names the local addresses a terminal serves, which its card opens in the Browser. `terminal_restart` gives a terminal a fresh shell in its folder; one the human opened asks first, as `TerminalRestart`, under a name of its own like the other terminal commands.
+- **The agent knows its workspace.** Every provider's instructions carry a `<humanity-workspace>` block: the thread's mode, whether it works in a worktree of its own (with its branch and the project's default branch) or the shared checkout, the names of the project's checks when the check tools are on, its sensitive-file patterns and the protected paths. Kiro, which takes no system prompt, gets the instructions in front of its first prompt. When the human changes the mode, the agent is told with the next message.
+- **Send now carries what was waiting.** A message steered into a running turn takes the notes that would have gone with the next message (the human's saves and file changes, a move to a worktree, the setup script, a changed mode), and a checkpoint, so the turn it joins can be rewound.
+- **A resume that fails retries once on its own.** When an agent cannot pick up its earlier session before it starts, Humanity sends the human's last message again with the whole conversation as a `<humanity-handoff>`, instead of asking the human to send it again.
+- **Skills follow edits.** `load_skill`'s list is read again at each `tools/list` and each call, so a skill added, changed or removed reaches a running thread.
+- **A repository's `.mcp.json` reaches every provider** once the project trusts its repository settings (`trustRepositorySettings`); Claude Code still reads it itself.
+- **ACP parity.** An HTTP MCP server's `timeoutMs` goes to the agent with it, and an ACP `plan` update is recorded as a `TodoWrite` call, so the plan shows in the chat and goes with a handoff.
+- **Mentions** reach Claude Code and Codex as a `<humanity-mentions>` block naming the files and folders mentioned inside the session's folder, as ACP agents get them as links.
+
 ## 1. Product vision
 
 Humanity is a coding agent app, similar in spirit to Claude Code or Codex, built around one premise: **human in the loop, not AI in the loop**.

@@ -1,5 +1,11 @@
-import { parseMcpToolName, HUMANITY_MCP_SERVER, isTerminalToolName } from "@humanity/contracts"
-import { SquareTerminal } from "lucide-react"
+import {
+  parseMcpToolName,
+  HUMANITY_MCP_SERVER,
+  isTerminalToolName,
+  localUrls,
+} from "@humanity/contracts"
+import { Globe, RotateCcw, SquareTerminal } from "lucide-react"
+import { requestPreview } from "@/features/browser/browser"
 import type { ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { showTerminal } from "@/features/terminal/showTerminal"
@@ -37,10 +43,18 @@ const typed = (input: unknown) =>
 
 const headline = (props: ToolCallProps) => props.call?.output?.content.split("\n")[0]
 
-function Line({ verb, children }: { readonly verb: string; readonly children?: ReactNode }) {
+function Line({
+  verb,
+  children,
+  icon,
+}: {
+  readonly verb: string
+  readonly children?: ReactNode
+  readonly icon?: ReactNode
+}) {
   return (
     <span className="flex min-w-0 items-center gap-1.5">
-      <SquareTerminal className="size-3.5 shrink-0 text-muted-foreground" />
+      {icon ?? <SquareTerminal className="size-3.5 shrink-0 text-muted-foreground" />}
       <span className="shrink-0 text-muted-foreground">{verb}</span>
       {children}
     </span>
@@ -51,8 +65,25 @@ function Summary(props: ToolCallProps) {
   const { toolName, input } = props
   const terminal = label(terminalOf(props))
   switch (toolOf(toolName)) {
-    case "terminal_list":
-      return <Line verb="Listed the terminals" />
+    case "terminal_list": {
+      const urls = servedUrls(props.call?.output?.content)
+      return (
+        <Line verb="Listed the terminals">
+          {urls.length > 0 && (
+            <span className="truncate text-muted-foreground">
+              · serving {urls.map((url) => url.replace(/^https?:\/\//, "")).join(", ")}
+            </span>
+          )}
+        </Line>
+      )
+    }
+    case "terminal_restart":
+      return (
+        <Line
+          verb={`Restarted terminal ${terminal}`}
+          icon={<RotateCcw className="size-3.5 shrink-0 text-muted-foreground" />}
+        />
+      )
     case "terminal_read":
       return (
         <Line verb={`Read terminal ${terminal}`}>
@@ -98,6 +129,13 @@ function Summary(props: ToolCallProps) {
   }
 }
 
+const servedUrls = (text: string | undefined): ReadonlyArray<string> =>
+  text === undefined ? [] : [...new Set(localUrls(text))]
+
+const openUrl = (url: string) => {
+  if (!requestPreview(url, { explicit: true })) window.open(url, "_blank", "noopener,noreferrer")
+}
+
 function Detail(props: ToolCallProps) {
   const { toolName, input, call } = props
   const tool = toolOf(toolName)
@@ -135,6 +173,18 @@ function Detail(props: ToolCallProps) {
             text={output.content}
             {...(output.isError ? { className: "border-destructive/40" } : {})}
           />
+        </DetailSection>
+      )}
+      {tool === "terminal_list" && servedUrls(output?.content).length > 0 && (
+        <DetailSection label="Serving">
+          <div className="flex flex-wrap gap-1.5">
+            {servedUrls(output?.content).map((url) => (
+              <Button key={url} size="xs" variant="outline" onClick={() => openUrl(url)}>
+                <Globe />
+                {url}
+              </Button>
+            ))}
+          </div>
         </DetailSection>
       )}
       {terminal !== undefined && tool !== "terminal_close" && (

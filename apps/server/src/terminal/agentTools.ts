@@ -1,6 +1,7 @@
 import {
   type SessionId,
   TERMINAL_CLOSE_TOOL,
+  TERMINAL_RESTART_TOOL,
   TERMINAL_OPEN_TOOL,
   TERMINAL_SEND_TOOL,
   type TerminalInfo,
@@ -156,6 +157,20 @@ export const TERMINAL_TOOL_DEFINITIONS = [
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     _meta: ALWAYS_LOAD,
   },
+  {
+    name: "terminal_restart",
+    title: "Restart a terminal",
+    description:
+      "Restarts a terminal's shell in its folder, stopping what runs in it and keeping what it showed: use it when a shell is stuck or exited. Restarting one the human opened is a command: in a thread that asks first, they allow or deny it before.",
+    inputSchema: {
+      type: "object",
+      properties: { terminal: terminalArgument },
+      required: ["terminal"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+    _meta: ALWAYS_LOAD,
+  },
 ] as const
 
 const Terminal = Schema.String.check(Schema.isMinLength(1))
@@ -263,6 +278,9 @@ const describe = (terminal: TerminalInfo): string => {
     state,
     terminal.opener === "agent" ? "opened by you" : "opened by the human",
     terminal.location === "checkout" ? "left in the project's checkout" : undefined,
+    terminal.urls.length === 0
+      ? undefined
+      : `serves ${terminal.urls.map((offer) => offer.url).join(", ")} (preview_navigate opens it)`,
     `id ${terminal.id}`,
   ]
     .filter((part) => part !== undefined)
@@ -484,6 +502,29 @@ export const makeTerminalTools = (deps: TerminalToolsDeps) => {
       return ok(`Closed terminal #${terminal.ordinal}.`)
     })
 
+  const restart = (args: unknown, toolUseId: string | undefined) =>
+    Effect.gen(function* () {
+      const parsed = decode(CloseArgs, args)
+      if (Option.isNone(parsed)) return invalid("terminal_restart")
+      const terminal = yield* resolve(parsed.value.terminal)
+      if (terminal === undefined) return noTerminal(parsed.value.terminal)
+      if (terminal.opener !== "agent") {
+        const decision = yield* ask(TERMINAL_RESTART_TOOL, toolUseId, {
+          command: `restart terminal #${terminal.ordinal} "${terminalLabel(terminal)}"`,
+          description: "Restarts the shell of a terminal the human opened, stopping what runs in it",
+          terminal: `#${terminal.ordinal}`,
+        })
+        if (decision.behavior === "deny") {
+          return fail(`The terminal was not restarted. ${decision.message}`)
+        }
+      }
+      const restarted = yield* terminals.restart(terminal.id)
+      const cursor = yield* terminals.agentCursor(restarted.id)
+      return ok(
+        `Restarted terminal #${restarted.ordinal}: a fresh ${restarted.shellName} in ${restarted.cwd}. [cursor: ${cursor}]`,
+      )
+    })
+
   return (
     tool: TerminalToolName,
     args: unknown,
@@ -503,6 +544,8 @@ export const makeTerminalTools = (deps: TerminalToolsDeps) => {
           return open(args, toolUseId)
         case "terminal_close":
           return close(args, toolUseId)
+        case "terminal_restart":
+          return restart(args, toolUseId)
       }
     }
     return run().pipe(Effect.catch((error) => Effect.succeed(fail(error.message))))

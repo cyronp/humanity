@@ -7,6 +7,7 @@ import {
   type SecretFinding,
   TERMINAL_CLOSE_TOOL,
   TERMINAL_OPEN_TOOL,
+  TERMINAL_RESTART_TOOL,
 } from "@humanity/contracts"
 import { Globe, KeyRound, ListChecks, ShieldAlert, SquareTerminal } from "lucide-react"
 import { memo } from "react"
@@ -65,7 +66,13 @@ function CallPreview({ confirmation }: { readonly confirmation: PendingConfirmat
 }
 
 const terminalAction = (name: string) =>
-  name === TERMINAL_OPEN_TOOL ? "open" : name === TERMINAL_CLOSE_TOOL ? "close" : "send"
+  name === TERMINAL_OPEN_TOOL
+    ? "open"
+    : name === TERMINAL_CLOSE_TOOL
+      ? "close"
+      : name === TERMINAL_RESTART_TOOL
+        ? "restart"
+        : "send"
 
 function ToolName({ name, input }: { readonly name: string; readonly input: unknown }) {
   if (isTerminalCommandTool(name)) {

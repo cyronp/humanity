@@ -2,6 +2,7 @@ import type { Scenario } from "../fixtures.ts"
 import { m1DraftPersistence, m1ProtectedPath, m1TerminalPermission } from "./m1.ts"
 import { m2BrowserErrorsDrawer, m2PreviewToolCards, m2SettingsToolsPreview } from "./m2.ts"
 import { m3AgentSecretGate, m3ChecksBarAndTurn, m3ProjectChecksSettings } from "./m3.ts"
+import { m4MultiThreadTools, m4TerminalListUrls } from "./m4.ts"
 
 export const scenarios: Readonly<Record<string, Scenario>> = {
   "m1-protected-path": m1ProtectedPath,
@@ -13,4 +14,6 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   "m3-project-checks-settings": m3ProjectChecksSettings,
   "m3-checks-bar-and-turn": m3ChecksBarAndTurn,
   "m3-agent-secret-gate": m3AgentSecretGate,
+  "m4-multi-thread-tools": m4MultiThreadTools,
+  "m4-terminal-list-urls": m4TerminalListUrls,
 }

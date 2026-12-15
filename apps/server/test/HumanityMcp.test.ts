@@ -11,6 +11,8 @@ import {
   type OpenThreadRequest,
 } from "../src/mcp/HumanityMcp.ts"
 import { ServerConfig } from "../src/ServerConfig.ts"
+import { THREAD_RESULT_TOOL_DEFINITION } from "../src/agent/threadResult.ts"
+import { THREAD_CONTROL_TOOL_DEFINITIONS } from "../src/agent/threadTools.ts"
 import { systemPromptAppend } from "../src/agent/AgentRunnerLive.ts"
 import { HUMANITY_INSTRUCTIONS, TERMINAL_TOOL_DEFINITIONS } from "../src/terminal/agentTools.ts"
 
@@ -192,6 +194,8 @@ describe("Humanity's MCP server", () => {
     const terminals = TERMINAL_TOOL_DEFINITIONS.map(sent).join("") + HUMANITY_INSTRUCTIONS
     const openThread =
       sent(OPEN_THREAD_TOOL_DEFINITION) +
+      sent(THREAD_RESULT_TOOL_DEFINITION) +
+      THREAD_CONTROL_TOOL_DEFINITIONS.map(sent).join("") +
       systemPromptAppend(true).slice(systemPromptAppend(false).length)
     for (const [tool, text] of [
       ["terminals", terminals],

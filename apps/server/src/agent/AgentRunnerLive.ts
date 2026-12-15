@@ -21,6 +21,7 @@ import {
 } from "./AgentRunner.ts"
 import { startCodexRun } from "./CodexRunner.ts"
 import { startAcpRun } from "./AcpRunner.ts"
+import { withMentions } from "./mentions.ts"
 import { systemPromptAppend } from "./instructions.ts"
 import { Kiro } from "../kiro/Kiro.ts"
 import { Antigravity } from "../antigravity/Antigravity.ts"
@@ -230,7 +231,7 @@ export const AgentRunnerLive = Layer.effect(
             systemPrompt: {
               type: "preset",
               preset: "claude_code",
-              append: systemPromptAppend(options.offersOpenThread),
+              append: systemPromptAppend(options.offersOpenThread, options.workspace),
             },
             includePartialMessages: true,
             mcpServers: sdkMcpServers(options.extensions),
@@ -264,18 +265,18 @@ export const AgentRunnerLive = Layer.effect(
             (cause) => new AgentRunError({ message: errorMessage(cause) }),
           ),
           send: (message: AgentUserMessage) =>
-            Effect.sync(() =>
+            Effect.map(withMentions(options.cwd, message), (said) =>
               inbox.push({
                 type: "user",
-                message: { role: "user", content: userContent(message) },
+                message: { role: "user", content: userContent(said) },
                 parent_tool_use_id: null,
               }),
             ),
           steer: (message: AgentUserMessage) =>
-            Effect.sync(() => {
+            Effect.map(withMentions(options.cwd, message), (said) => {
               inbox.push({
                 type: "user",
-                message: { role: "user", content: userContent(message) },
+                message: { role: "user", content: userContent(said) },
                 parent_tool_use_id: null,
                 priority: "next",
               })

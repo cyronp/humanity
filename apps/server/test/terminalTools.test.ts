@@ -87,6 +87,7 @@ describe("Humanity's MCP server", () => {
         "terminal_wait",
         "terminal_open",
         "terminal_close",
+        "terminal_restart",
       ])
     }),
   )
@@ -292,6 +293,57 @@ describe("the agent's terminal tools", () => {
           assert.include(refused?.text, "U+0017")
           assert.deepStrictEqual(pty.written, [])
           assert.lengthOf((yield* contents(session.id)).approvals, 0)
+        }).pipe(
+          Effect.provide(
+            services(home, script, undefined, undefined, undefined, undefined, host.layer),
+          ),
+        )
+      }),
+    { timeout: 30_000 },
+  )
+
+  it.live(
+    "restart a terminal the human opened only once allowed, as TerminalRestart",
+    () =>
+      Effect.gen(function* () {
+        const { home, repo } = yield* setup()
+        const host = fakeShell()
+        const script: FakeScript = (prompt) =>
+          prompt === "restart"
+            ? [
+                { tool: humanityTool("terminal_restart"), input: { terminal: "1" } },
+                { tool: humanityTool("terminal_restart"), input: { terminal: "1" } },
+              ]
+            : []
+        yield* Effect.gen(function* () {
+          const terminals = yield* TerminalService
+          const approvals = yield* ApprovalService
+          const sessions = yield* SessionService
+          const { session } = yield* startThread(repo, "hello", "ask")
+          yield* waitForStatus(session.id, "idle")
+          yield* terminals.open(ownTerminals(session.id), { opener: "human" })
+          const spawned = host.spawned.length
+
+          yield* sessions.sendMessage(session.id, "restart")
+          const first = yield* pendingConfirmation(session.id)
+          assert.strictEqual(first.toolName, "TerminalRestart")
+          yield* approvals.decideConfirmation(first.id, { decision: "deny", comment: "Not now." })
+          const second = yield* eventually(
+            "the second confirmation",
+            Effect.map(pendingConfirmation(session.id), (each) =>
+              each.id === first.id ? undefined : each,
+            ),
+          )
+          assert.strictEqual(host.spawned.length, spawned, "no shell restarted before allowing")
+          yield* approvals.decideConfirmation(second.id, { decision: "allow" })
+          yield* waitForStatus(session.id, "idle")
+
+          const [denied, restarted] = yield* results(session.id)
+          assert.strictEqual(denied?.status, "failed")
+          assert.include(denied?.text, "The terminal was not restarted.")
+          assert.include(denied?.text, "Not now.")
+          assert.include(restarted?.text, "Restarted terminal #1")
+          assert.isAbove(host.spawned.length, spawned)
         }).pipe(
           Effect.provide(
             services(home, script, undefined, undefined, undefined, undefined, host.layer),

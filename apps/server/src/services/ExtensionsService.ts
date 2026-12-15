@@ -11,7 +11,7 @@ import {
 } from "@humanity/contracts"
 import { Context, Effect, FileSystem, Layer, Ref, Semaphore } from "effect"
 import { join } from "node:path"
-import type { AgentExtensions } from "../agent/AgentRunner.ts"
+import type { AgentExtensions, AgentMcpServer } from "../agent/AgentRunner.ts"
 import {
   type McpConfig,
   mcpConfigFromInput,
@@ -76,6 +76,9 @@ export class ExtensionsService extends Context.Service<
     ) => Effect.Effect<Skill, ExtensionInvalid | ExtensionNotFound>
     readonly removeSkill: (name: string) => Effect.Effect<void, ExtensionNotFound>
     readonly forAgent: Effect.Effect<AgentExtensionsSnapshot>
+    readonly projectMcpServers: (
+      folder: string,
+    ) => Effect.Effect<Readonly<Record<string, AgentMcpServer>>>
     readonly skillsForThread: (thread: {
       readonly provider: AgentProvider
       readonly onDefaultLogin: boolean
@@ -429,8 +432,19 @@ export class ExtensionsService extends Context.Service<
         } satisfies AgentExtensionsSnapshot
       })
 
+      const projectMcpServers = (folder: string) =>
+        Effect.map(readJson(join(folder, ".mcp.json")), (document) =>
+          Object.fromEntries(
+            readMcpServers(document).map(([name, server]) => [
+              name,
+              toAgentMcpServer(server, process.env),
+            ]),
+          ),
+        )
+
       return ExtensionsService.of({
         list,
+        projectMcpServers,
         saveMcpServer,
         importMcpServers,
         setMcpServerEnabled,

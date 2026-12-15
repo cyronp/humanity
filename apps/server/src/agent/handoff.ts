@@ -7,6 +7,7 @@ import {
   QUESTION_TOOL,
   SHELL_TOOL,
   checksOverview,
+  TERMINAL_RESTART_TOOL,
   PREVIEW_NAVIGATE_TOOL,
   TERMINAL_CLOSE_TOOL,
   TERMINAL_OPEN_TOOL,
@@ -110,6 +111,27 @@ export const describeCall = (name: string, input: unknown): string => {
     }
     case "mcp__humanity__preview_list_servers":
       return "Listed the local servers"
+    case TERMINAL_RESTART_TOOL:
+    case "mcp__humanity__terminal_restart":
+      return `Restarted terminal ${stringField(fields, "terminal") ?? ""}`.trimEnd()
+    case "mcp__humanity__run_checks":
+      return `Ran the project's checks${stringField(fields, "suite") === undefined ? "" : ` (${stringField(fields, "suite")})`}`
+    case "mcp__humanity__scan_secrets":
+      return "Scanned for secrets"
+    case "mcp__humanity__pr_status":
+      return "Read the pull request's status"
+    case "mcp__humanity__pr_comments":
+      return "Read the pull request's comments"
+    case "mcp__humanity__ci_logs":
+      return `Read the CI log${stringField(fields, "check_name") === undefined ? "" : ` of ${stringField(fields, "check_name")}`}`
+    case "mcp__humanity__thread_list":
+      return "Listed the threads it opened"
+    case "mcp__humanity__thread_send":
+      return `Sent a message to thread ${stringField(fields, "thread_id") ?? ""}`.trimEnd()
+    case "mcp__humanity__thread_diff":
+      return `Read the changes of thread ${stringField(fields, "thread_id") ?? ""}`.trimEnd()
+    case "mcp__humanity__thread_cancel":
+      return `Stopped thread ${stringField(fields, "thread_id") ?? ""}`.trimEnd()
     case "Edit":
     case "MultiEdit":
       return `Edited ${stringField(fields, "file_path", "path") ?? "a file"}`

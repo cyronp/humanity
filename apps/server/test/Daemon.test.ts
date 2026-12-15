@@ -318,6 +318,7 @@ describe("daemon", () => {
             "terminal_wait",
             "terminal_open",
             "terminal_close",
+            "terminal_restart",
           ],
         )
         const notified = yield* post(

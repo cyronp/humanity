@@ -10,6 +10,7 @@ export const OpenedThread = Schema.Struct({
   provider: AgentProvider,
   model: Schema.NullOr(Schema.String),
   effort: Schema.NullOr(ReasoningEffort),
+  worktree: Schema.optional(Schema.NullOr(Schema.String)),
 })
 export type OpenedThread = typeof OpenedThread.Type
 
@@ -72,9 +73,9 @@ export const formatOpenedThread = (thread: OpenedThread): string => {
     ...(thread.effort === null ? [] : [`${thread.effort} effort`]),
   ].join(", ")
   return [
-    `Opened the thread "${thread.title}" on ${PROVIDER_NAMES[thread.provider]}, ${runsOn}. It is working now.`,
+    `Opened the thread "${thread.title}" on ${PROVIDER_NAMES[thread.provider]}, ${runsOn}${thread.worktree === undefined || thread.worktree === null ? "" : `, in a worktree of its own on branch ${thread.worktree}`}. It is working now.`,
     `When you tell the human about it, link to it inline in your sentence, with exactly this markdown: ${threadMarkdownLink(thread)}`,
     "Humanity shows that link as the project's icon and the thread's title, so add no id, path or separate link.",
-    `To wait for it to finish, or to read what it did, call thread_result with thread_id "${thread.sessionId}".`,
+    `To wait for it to finish, or to read what it did, call thread_result with thread_id "${thread.sessionId}". thread_diff shows its changes, thread_send gives it a follow-up once it stopped, thread_cancel stops it.`,
   ].join("\n")
 }

@@ -123,8 +123,8 @@ export const DEFAULT_CLI_PATH_PREFERENCES: CliPathPreferences = {
 }
 
 export const HUMANITY_TOOL_TOKENS: Readonly<Record<keyof ToolsPreferences, number>> = {
-  terminals: 1_400,
-  openThread: 600,
+  terminals: 1_550,
+  openThread: 1_400,
   skills: 250,
   preview: 1_100,
   checks: 450,
