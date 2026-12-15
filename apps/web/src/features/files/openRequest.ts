@@ -1,13 +1,19 @@
 export interface OpenFileRequest {
   readonly path: string
   readonly line: number | null
+  readonly column?: number | null | undefined
 }
 
 const pending = new Map<string, OpenFileRequest>()
 const openers = new Set<(sessionId: string) => void>()
 
-export const requestOpenFile = (sessionId: string, path: string, line: number | null = null) => {
-  pending.set(sessionId, { path, line })
+export const requestOpenFile = (
+  sessionId: string,
+  path: string,
+  line: number | null = null,
+  column: number | null = null,
+) => {
+  pending.set(sessionId, { path, line, column })
   for (const opener of openers) opener(sessionId)
 }
 

@@ -22,6 +22,12 @@ function OpenFile(props: ToolCallProps) {
   return <OpenInBrowserButton sessionId={call.sessionId} path={path} labeled />
 }
 
+const readOffset = (input: unknown): number | undefined => {
+  if (typeof input !== "object" || input === null) return undefined
+  const offset = (input as Record<string, unknown>)["offset"]
+  return typeof offset === "number" && offset >= 1 ? Math.floor(offset) : undefined
+}
+
 export const readRenderer: ToolRenderer = {
   name: "Read",
   match: (toolName) => toolName === "Read",
@@ -30,7 +36,7 @@ export const readRenderer: ToolRenderer = {
     return (
       <span className="flex min-w-0 items-center gap-1.5">
         <span className="text-muted-foreground">Read</span>
-        <Path path={filePath(props)} />
+        <Path path={filePath(props)} line={readOffset(props.input)} />
         {range !== undefined && <span className="shrink-0 text-muted-foreground">{range}</span>}
       </span>
     )

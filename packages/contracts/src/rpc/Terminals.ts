@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { CommandHistoryEntry, CommandHistoryQuery } from "../domain/CommandHistory.ts"
 import {
+  FailedCommand,
   ShellInfo,
   TerminalAttachEvent,
   TerminalColors,
@@ -40,6 +41,11 @@ export const TerminalsRpcs = RpcGroup.make(
   Rpc.make("Terminals.history", {
     payload: CommandHistoryQuery,
     success: Schema.Array(CommandHistoryEntry),
+  }),
+  Rpc.make("Terminals.lastFailed", {
+    payload: { terminalId: TerminalId },
+    success: Schema.NullOr(FailedCommand),
+    error: TerminalNotFound,
   }),
   Rpc.make("Terminals.close", {
     payload: { terminalId: TerminalId },

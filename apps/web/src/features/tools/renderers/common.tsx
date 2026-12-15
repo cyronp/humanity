@@ -1,12 +1,59 @@
+import type { Session } from "@humanity/contracts"
 import { cn } from "cn"
+import { useChatThread, useResolvedFile } from "@/features/chat/RichLinks"
+import { requestOpenFile } from "@/features/files/openRequest"
 import { type ReactNode, useMemo } from "react"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { CodeBlock } from "../CodeBlock.tsx"
 
-export function Path({ path }: { readonly path: string }) {
+export function Path({
+  path,
+  line,
+}: {
+  readonly path: string
+  readonly line?: number | undefined
+}) {
+  const session = useChatThread()
+  if (session === null || path === "") return <PlainPath path={path} />
+  return <PathLink session={session} path={path} line={line} />
+}
+
+function PlainPath({ path }: { readonly path: string }) {
   return (
     <code className="truncate font-mono" title={path}>
       {path === "" ? "(no path)" : path}
+    </code>
+  )
+}
+
+function PathLink({
+  session,
+  path,
+  line,
+}: {
+  readonly session: Session
+  readonly path: string
+  readonly line: number | undefined
+}) {
+  const resolved = useResolvedFile(session, path)
+  if (resolved === undefined) return <PlainPath path={path} />
+  const open = (event: { stopPropagation: () => void; preventDefault: () => void }) => {
+    event.stopPropagation()
+    event.preventDefault()
+    requestOpenFile(session.id, resolved, line ?? null)
+  }
+  return (
+    <code
+      role="link"
+      tabIndex={0}
+      title={`Open ${resolved}${line === undefined ? "" : `:${line}`} in Files`}
+      onClick={open}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") open(event)
+      }}
+      className="cursor-pointer truncate font-mono underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none"
+    >
+      {path}
     </code>
   )
 }

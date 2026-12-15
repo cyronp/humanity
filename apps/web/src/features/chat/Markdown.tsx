@@ -7,12 +7,13 @@ import { shikiCodePlugin } from "./codePlugin.ts"
 import { remarkFileLinks } from "./chatLinks.ts"
 import { lazyMermaidPlugin, mermaidTheme } from "./mermaidPlugin.ts"
 import { MarkdownInlineCode, MarkdownLink } from "./RichLinks.tsx"
+import { MarkdownPre } from "./RunnableCode.tsx"
 
 const plugins = { code: shikiCodePlugin, mermaid: lazyMermaidPlugin }
 
 const remarkPlugins = [...Object.values(defaultRemarkPlugins), remarkFileLinks]
 
-const components = { a: MarkdownLink, inlineCode: MarkdownInlineCode }
+const components = { a: MarkdownLink, inlineCode: MarkdownInlineCode, pre: MarkdownPre }
 
 export const Markdown = memo(function Markdown({
   text,

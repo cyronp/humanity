@@ -12,7 +12,7 @@ import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { COMPARE_RUNS } from "@humanity/contracts"
 import { FolderPlus } from "lucide-react"
-import { type FormEvent, useMemo, useState } from "react"
+import { type FormEvent, useEffect, useMemo, useState } from "react"
 import { ErrorNote } from "@/components/ErrorNote"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -37,6 +37,7 @@ import { PROVIDER_IDS } from "@/features/providers/ProviderIcon"
 import { useProviderStatuses } from "@/features/providers/useProviderModels"
 import { usePinnedDefaults } from "./pinnedDefaults.ts"
 import { type ThreadDefaults, threadDefaults } from "./threadDefaults.ts"
+import { registerComposer } from "@/features/chat/composerBus"
 
 export function NewChat({
   projectId,
@@ -159,6 +160,15 @@ function NewChatForm({
     disabled: pending,
   })
   const { text, files, insert } = draft
+  const fileAdd = files.add
+  useEffect(
+    () =>
+      registerComposer(`project-${project.id}`, {
+        block: (block) => insert({ kind: "block", text: block }),
+        attach: (added) => void fileAdd(added),
+      }),
+    [project.id, insert, fileAdd],
+  )
 
   const branches = useAtomValue(branchesAtom(project.id))
   const chosen = chosenBranch?.projectId === project.id ? chosenBranch.name : undefined

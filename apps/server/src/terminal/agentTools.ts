@@ -1,4 +1,5 @@
 import {
+  hiddenCharacterIn,
   type SessionId,
   TERMINAL_CLOSE_TOOL,
   TERMINAL_RESTART_TOOL,
@@ -237,21 +238,7 @@ export const keySequence = (key: string): string | undefined => {
     : String.fromCharCode(letter.toUpperCase().charCodeAt(0) & 0x1f)
 }
 
-const isHidden = (code: number) =>
-  (code < 0x20 && code !== 0x0a) ||
-  (code >= 0x7f && code <= 0x9f) ||
-  (code >= 0x200b && code <= 0x200f) ||
-  (code >= 0x202a && code <= 0x202e) ||
-  (code >= 0x2060 && code <= 0x2069) ||
-  code === 0xfeff
-
-export const hiddenCharacterIn = (text: string): string | undefined => {
-  for (const character of text) {
-    const code = character.codePointAt(0) ?? 0
-    if (isHidden(code)) return `U+${code.toString(16).toUpperCase().padStart(4, "0")}`
-  }
-  return undefined
-}
+export { hiddenCharacterIn }
 
 const hiddenRefusal = (what: string, character: string) =>
   `${what} has a control or invisible character (${character}), which the human would not see in what they allow. Type keys such as Tab, Escape or Ctrl+C with \`keys\` instead.`

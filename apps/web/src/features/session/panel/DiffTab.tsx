@@ -15,6 +15,7 @@ import { AsyncView } from "@/components/AsyncView"
 import { OpenInBrowserButton } from "@/features/browser/OpenInBrowserButton"
 import { FileDiffView } from "@/features/diff/FileDiffView"
 import { PanelEmpty } from "@/components/PanelEmpty"
+import { requestOpenFile } from "@/features/files/openRequest"
 import { publicationAtom, sessionDiffAtom } from "../atoms.ts"
 import { CheckoutMovedNote } from "./CheckoutMovedNote.tsx"
 import { checkoutMoved } from "./publication.ts"
@@ -98,6 +99,7 @@ export function DiffTab({
                   onReference={onReference}
                   comments={lineComments}
                   editorRoot={session.worktreePath}
+                  onOpenFile={(path, line) => requestOpenFile(session.id, path, line)}
                   open={open.has(key)}
                   onOpenChange={(next) => onOpenChange(key, next)}
                   headerActions={

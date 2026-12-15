@@ -3,6 +3,12 @@ import { m1DraftPersistence, m1ProtectedPath, m1TerminalPermission } from "./m1.
 import { m2BrowserErrorsDrawer, m2PreviewToolCards, m2SettingsToolsPreview } from "./m2.ts"
 import { m3AgentSecretGate, m3ChecksBarAndTurn, m3ProjectChecksSettings } from "./m3.ts"
 import { m4MultiThreadTools, m4TerminalListUrls } from "./m4.ts"
+import {
+  m5CodeblockRunAndNotes,
+  m5DiffAndToolcardFileLinks,
+  m5SettingsExternalEditor,
+  m5TerminalToChatAndFiles,
+} from "./m5.ts"
 
 export const scenarios: Readonly<Record<string, Scenario>> = {
   "m1-protected-path": m1ProtectedPath,
@@ -16,4 +22,8 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   "m3-agent-secret-gate": m3AgentSecretGate,
   "m4-multi-thread-tools": m4MultiThreadTools,
   "m4-terminal-list-urls": m4TerminalListUrls,
+  "m5-terminal-to-chat-and-files": m5TerminalToChatAndFiles,
+  "m5-diff-and-toolcard-file-links": m5DiffAndToolcardFileLinks,
+  "m5-codeblock-run-and-notes": m5CodeblockRunAndNotes,
+  "m5-settings-external-editor": m5SettingsExternalEditor,
 }

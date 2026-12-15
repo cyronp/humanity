@@ -1,7 +1,9 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   DEFAULT_TERMINAL_PREFERENCES,
+  failedCommandMessage,
   type TerminalInfo,
+  terminalSelectionMessage,
   terminalLabel,
   type TerminalOwner,
   terminalOwnerKey,
@@ -9,7 +11,19 @@ import {
 import { cn } from "cn"
 import { Cause, Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Bot, ChevronDown, Eraser, History, Minus, Plus, RotateCcw, Search, X } from "lucide-react"
+import {
+  Bot,
+  ChevronDown,
+  Eraser,
+  History,
+  MessageSquareQuote,
+  MessageSquareWarning,
+  Minus,
+  Plus,
+  RotateCcw,
+  Search,
+  X,
+} from "lucide-react"
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import {
   AlertDialog,
@@ -29,11 +43,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { sendToComposer, useHasComposer } from "@/features/chat/composerBus"
 import { copyToClipboard } from "@/lib/clipboard"
 import { controlShortcut } from "@/lib/shortcuts"
 import { IconButton } from "@/components/IconButton"
 import {
   closeTerminalAtom,
+  lastFailedCommandAtom,
   openTerminalAtom,
   renameTerminalAtom,
   restartTerminalAtom,
@@ -47,7 +63,7 @@ import { findTerminal, type ShowTerminalRequest } from "./showTerminal.ts"
 import type { TerminalCommand } from "./keys.ts"
 import { ShellIcon } from "./ShellIcon.tsx"
 import { TerminalFind } from "./TerminalFind.tsx"
-import { TerminalView, type TerminalViewHandle } from "./TerminalView.tsx"
+import { type TerminalFileOpener, TerminalView, type TerminalViewHandle } from "./TerminalView.tsx"
 
 const failureMessage = (exit: Exit.Exit<unknown, unknown>): string | undefined => {
   if (Exit.isSuccess(exit)) return undefined
@@ -62,6 +78,7 @@ export interface DockCommands {
 export function TerminalDock({
   owner,
   unavailable,
+  files,
   onHide,
   commandsRef,
   newTerminalRequest,
@@ -71,6 +88,7 @@ export function TerminalDock({
 }: {
   readonly owner: TerminalOwner
   readonly unavailable?: string | undefined
+  readonly files?: TerminalFileOpener | undefined
   readonly onHide: () => void
   readonly commandsRef: { current: DockCommands | null }
   readonly newTerminalRequest: number
@@ -105,6 +123,10 @@ export function TerminalDock({
   }>()
   const views = useRef(new Map<string, TerminalViewHandle>())
   const canOpen = unavailable === undefined
+  const composerKey = owner._tag === "Home" ? undefined : ownerKey
+  const hasComposer = useHasComposer(composerKey)
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set())
+  const lastFailed = useAtomSet(lastFailedCommandAtom, { mode: "promiseExit" })
 
   const open = useAtomSet(openTerminalAtom, { mode: "promiseExit" })
   const close = useAtomSet(closeTerminalAtom, { mode: "promiseExit" })
@@ -195,6 +217,34 @@ export function TerminalDock({
   }
 
   const shownView = () => (active === undefined ? undefined : views.current.get(active))
+
+  const sendSelection = (terminal: TerminalInfo) => {
+    const text = views.current.get(terminal.id)?.selection() ?? ""
+    if (text.trim() === "" || composerKey === undefined) return
+    sendToComposer(composerKey, terminalSelectionMessage(text, terminalLabel(terminal)))
+  }
+
+  const sendLastFailed = async (terminal: TerminalInfo) => {
+    if (composerKey === undefined) return
+    setError(undefined)
+    const exit = await lastFailed({ payload: { terminalId: terminal.id } })
+    if (Exit.isFailure(exit)) return setError(failureMessage(exit))
+    if (exit.value === null) {
+      setError(`No command has failed in ${terminalLabel(terminal)} since it started.`)
+      return
+    }
+    sendToComposer(composerKey, failedCommandMessage(exit.value))
+  }
+
+  const setSelectedOf = useCallback((terminalId: string, has: boolean) => {
+    setSelected((current) => {
+      if (current.has(terminalId) === has) return current
+      const next = new Set(current)
+      if (has) next.add(terminalId)
+      else next.delete(terminalId)
+      return next
+    })
+  }, [])
   const find = () => setFinding(shownView())
 
   const onCommand = (command: TerminalCommand) => {
@@ -234,6 +284,22 @@ export function TerminalDock({
           ))}
           <NewTerminalButtons disabled={!canOpen} onOpen={(shell) => void openTerminal(shell)} />
         </div>
+        {hasComposer && current !== undefined && selected.has(current.id) && (
+          <DockAction label="Send selection to chat" onClick={() => sendSelection(current)}>
+            <MessageSquareQuote />
+          </DockAction>
+        )}
+        {hasComposer &&
+          current !== undefined &&
+          current.lastExitCode !== null &&
+          current.lastExitCode !== 0 && (
+            <DockAction
+              label="Send last failed command to chat"
+              onClick={() => void sendLastFailed(current)}
+            >
+              <MessageSquareWarning />
+            </DockAction>
+          )}
         <DockAction label="Command history" onClick={() => onHistoryOpenChange(true)}>
           <History />
         </DockAction>
@@ -288,6 +354,8 @@ export function TerminalDock({
             onContextMenu={(at) =>
               setMenu({ ...at, terminal, view: views.current.get(terminal.id) })
             }
+            onSelectionChange={(has) => setSelectedOf(terminal.id, has)}
+            files={files}
           />
         ))}
         {terminals !== undefined && terminals.length === 0 && (
@@ -354,6 +422,16 @@ export function TerminalDock({
             onRename={() => setRenaming(menu.terminal.id)}
             onRestart={() => void restartTerminal(menu.terminal)}
             onCloseTerminal={() => requestClose(menu.terminal)}
+            onSendSelection={
+              hasComposer && selected.has(menu.terminal.id)
+                ? () => sendSelection(menu.terminal)
+                : undefined
+            }
+            onSendFailed={
+              hasComposer && menu.terminal.integration
+                ? () => void sendLastFailed(menu.terminal)
+                : undefined
+            }
           />
         )}
       </div>
@@ -560,8 +638,12 @@ function TerminalMenu({
   onRename,
   onRestart,
   onCloseTerminal,
+  onSendSelection,
+  onSendFailed,
 }: {
   readonly at: { readonly x: number; readonly y: number }
+  readonly onSendSelection: (() => void) | undefined
+  readonly onSendFailed: (() => void) | undefined
   readonly view: TerminalViewHandle | undefined
   readonly onClose: () => void
   readonly onFind: () => void
@@ -587,6 +669,19 @@ function TerminalMenu({
           Paste
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => view?.selectAll()}>Select all</DropdownMenuItem>
+        {(onSendSelection !== undefined || onSendFailed !== undefined) && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem disabled={onSendSelection === undefined} onSelect={onSendSelection}>
+              <MessageSquareQuote />
+              Send selection to chat
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={onSendFailed === undefined} onSelect={onSendFailed}>
+              <MessageSquareWarning />
+              Send last failed command to chat
+            </DropdownMenuItem>
+          </>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={onFind}>Find…</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => view?.clear()}>Clear</DropdownMenuItem>

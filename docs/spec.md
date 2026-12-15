@@ -519,6 +519,19 @@ A thread follows and steers the threads it opened, every agent knows the workspa
 - **ACP parity.** An HTTP MCP server's `timeoutMs` goes to the agent with it, and an ACP `plan` update is recorded as a `TodoWrite` call, so the plan shows in the chat and goes with a handoff.
 - **Mentions** reach Claude Code and Codex as a `<humanity-mentions>` block naming the files and folders mentioned inside the session's folder, as ACP agents get them as links.
 
+## Amendment: terminals, diffs, notes and the chat, connected (2026-12-14)
+
+What one panel shows reaches the others in one click. It adds no library to the stack of section 3, and every rule of "Autonomy first" holds: nothing reaches the agent until the human sends it, and what the human runs is their own keystroke.
+
+- **Terminal to chat.** The dock's bar and a terminal's menu offer "Send selection to chat" while text is selected and "Send last failed command to chat" after a command failed (`Terminals.lastFailed`: the last command shell integration saw end with a nonzero code, its folder, exit code and the last 200 lines it printed). Each goes into the composer as a fenced block its backticks cannot close. Outside a thread they reach the new-thread page's composer of that project; the human's own terminals have none.
+- **Terminal to Files.** In a thread's terminal, `path:line:col`, `path(line,col)` and Python's `File "path", line N` that name a file of the thread's folder are links that open it in Files at that line and column.
+- **Diffs to Files.** Changes, the pull request's files and Changes in this turn open a file in Files at a hunk's or a line's place; Changes in this turn also takes line comments and references, as Changes does. A path in a tool call's card, and the file and line of a pull request's inline comment, open the file in Files.
+- **An external editor.** Settings, under Editor, picks where the editor buttons open a file: VS Code, Cursor, Windsurf, Zed, a JetBrains IDE, or a URL of the human's own with `{path}`, `{line}` and `{column}` (`EditorPreferences.externalEditor`, `externalEditorUrl`). A URL must have a scheme of its own: `javascript:`, `data:`, `file:` and `vbscript:` are refused. Humanity runs no command for it.
+- **Open folder in file manager** (`System.openWorkFolder`): a thread's folder, from Source control's `…` and the command palette, and a project's checkout, from its settings.
+- **Chat to terminal.** A shell code block in the agent's reply (`bash`, `sh`, `zsh`, `fish`, `pwsh`, `powershell`, `cmd`, …) offers "Run in terminal": the human's click types it, prompts dropped, into the thread's active idle terminal, else a new one, and presses Enter. A block with a control or invisible character other than a newline is not typed.
+- **Browser.** A local server's row shows the terminal that started it. A saved recording offers Add to message (its path, since no agent takes video) and Copy path beside Reveal.
+- **Notes.** Send to chat puts the notes, or the text selected, in the composer. A preview renders them as Markdown with a checklist whose boxes tick in the text (kept in the browser, `humanity.notes.preview`).
+
 ## 1. Product vision
 
 Humanity is a coding agent app, similar in spirit to Claude Code or Codex, built around one premise: **human in the loop, not AI in the loop**.

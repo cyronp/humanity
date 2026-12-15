@@ -6,6 +6,7 @@ import {
   CircleCheck,
   Copy,
   Ellipsis,
+  FolderOpen,
   GitBranchPlus,
   GitPullRequest,
   GitPullRequestDraft,
@@ -26,6 +27,7 @@ import { GitLabIcon } from "@/features/gitlab/GitLabIcon"
 import { describeCause } from "@/lib/errors"
 import { copyToClipboard } from "@/lib/clipboard"
 import { IconButton } from "@/components/IconButton"
+import { openWorkFolderAtom } from "@/features/system/atoms"
 import { setPullRequestDraftAtom, setPullRequestOpenAtom } from "../atoms.ts"
 import type { PanelError } from "./PrimaryAction.tsx"
 import { useSetupWorktree } from "./useSetupWorktree.ts"
@@ -61,6 +63,7 @@ export function MoreMenu({
   const setOpen = useAtomSet(setPullRequestOpenAtom, { mode: "promiseExit" })
   const setDraft = useAtomSet(setPullRequestDraftAtom, { mode: "promiseExit" })
   const worktree = useSetupWorktree(session)
+  const openFolder = useAtomSet(openWorkFolderAtom, { mode: "promiseExit" })
   const [pending, setPending] = useState(false)
 
   const act = async (title: string, run: () => Promise<Exit.Exit<unknown, unknown>>) => {
@@ -201,6 +204,20 @@ export function MoreMenu({
   }
 
   if (items.length > 0) items.push(<DropdownMenuSeparator key="refresh-separator" />)
+  items.push(
+    <DropdownMenuItem
+      key="folder"
+      title={session.worktreePath}
+      onSelect={() =>
+        void act("The folder did not open", () =>
+          openFolder({ payload: { sessionId: session.id, projectId: null } }),
+        )
+      }
+    >
+      <FolderOpen />
+      Open folder in file manager
+    </DropdownMenuItem>,
+  )
   items.push(
     <DropdownMenuItem key="refresh" onSelect={onRefresh}>
       <RefreshCw />

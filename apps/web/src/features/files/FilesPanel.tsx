@@ -155,7 +155,7 @@ export default function FilesPanel({
       if (request === undefined) return
       workspace.expand(ancestorsOf(request.path))
       if (request.line === null) workspace.open(request.path, { focus: true })
-      else workspace.reveal(request.path, request.line, 1, 0)
+      else workspace.reveal(request.path, request.line, request.column ?? 1, 0)
     }
     take()
     return onOpenFileRequest((sessionId) => {

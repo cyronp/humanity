@@ -29,6 +29,7 @@ export class SystemService extends Context.Service<
   {
     readonly info: Effect.Effect<SystemInfo>
     readonly openFolder: (folder: SystemFolder) => Effect.Effect<void, FolderOpenFailed>
+    readonly openPath: (path: string) => Effect.Effect<void, FolderOpenFailed>
     readonly recordings: Effect.Effect<RecordingsUsage>
     readonly clearRecordings: Effect.Effect<RecordingsUsage>
   }
@@ -55,9 +56,18 @@ export class SystemService extends Context.Service<
       const folderPath = (folder: SystemFolder) => (folder === "data" ? config.home : recordingsDir)
 
       const openFolder = (folder: SystemFolder) =>
+        fs.makeDirectory(folderPath(folder), { recursive: true }).pipe(
+          Effect.mapError(
+            (error) => new FolderOpenFailed({ path: folderPath(folder), reason: error.message }),
+          ),
+          Effect.andThen(openPath(folderPath(folder))),
+        )
+
+      const openPath = (path: string) =>
         Effect.gen(function* () {
-          const path = folderPath(folder)
-          yield* fs.makeDirectory(path, { recursive: true })
+          if (!(yield* fs.exists(path))) {
+            return yield* new FolderOpenFailed({ path, reason: "the folder does not exist" })
+          }
           const opener = folderOpener(process.platform, path)
           const handle = yield* spawner.spawn(
             ChildProcess.make(opener.command, [...opener.args], {
@@ -69,8 +79,10 @@ export class SystemService extends Context.Service<
           yield* handle.exitCode.pipe(Effect.timeout(OPEN_TIMEOUT), Effect.ignore)
         }).pipe(
           Effect.scoped,
-          Effect.mapError(
-            (error) => new FolderOpenFailed({ path: folderPath(folder), reason: error.message }),
+          Effect.mapError((error) =>
+            error._tag === "FolderOpenFailed"
+              ? error
+              : new FolderOpenFailed({ path, reason: error.message }),
           ),
         )
 
@@ -101,7 +113,7 @@ export class SystemService extends Context.Service<
         return yield* recordings
       })
 
-      return SystemService.of({ info, openFolder, recordings, clearRecordings })
+      return SystemService.of({ info, openFolder, openPath, recordings, clearRecordings })
     }),
   )
 }

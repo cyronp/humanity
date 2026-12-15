@@ -17,6 +17,8 @@ import { AsyncView } from "@/components/AsyncView"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Markdown } from "@/features/chat/Markdown"
+import { useResolvedFile } from "@/features/chat/RichLinks"
+import { requestOpenFile } from "@/features/files/openRequest"
 import { PanelEmpty } from "@/components/PanelEmpty"
 import { publicationAtom } from "../atoms.ts"
 import { CheckoutMovedNote } from "./CheckoutMovedNote.tsx"
@@ -131,6 +133,7 @@ function PullRequestView({
       )}
       <PullRequestFiles session={session} pullRequest={pullRequest} />
       <CommentsSection
+        session={session}
         pullRequest={pullRequest}
         comments={feed.comments}
         onInsert={acceptsMessages(session) ? onInsert : undefined}
@@ -140,10 +143,12 @@ function PullRequestView({
 }
 
 function CommentsSection({
+  session,
   pullRequest,
   comments,
   onInsert,
 }: {
+  readonly session: Session
   readonly pullRequest: PullRequest
   readonly comments: ReadonlyArray<PullRequestComment>
   readonly onInsert: Insert
@@ -176,6 +181,7 @@ function CommentsSection({
         {comments.map((comment) => (
           <CommentEntry
             key={comment.id}
+            session={session}
             comment={comment}
             onAdd={
               add === undefined || comment.body.trim() === "" ? undefined : () => add([comment])
@@ -188,9 +194,11 @@ function CommentsSection({
 }
 
 function CommentEntry({
+  session,
   comment,
   onAdd,
 }: {
+  readonly session: Session
   readonly comment: PullRequestComment
   readonly onAdd: (() => void) | undefined
 }) {
@@ -204,10 +212,7 @@ function CommentEntry({
         </Avatar>
         <span className="font-medium">{comment.author}</span>
         {comment.kind === "inline" && comment.path !== null && (
-          <code className="min-w-0 truncate text-muted-foreground">
-            {comment.path}
-            {comment.line !== null && `:${comment.line}`}
-          </code>
+          <CommentPath session={session} path={comment.path} line={comment.line} />
         )}
         {comment.kind === "review" && comment.reviewState !== null && (
           <Badge variant="outline">{comment.reviewState.replaceAll("_", " ")}</Badge>
@@ -245,5 +250,31 @@ function CommentEntry({
       </header>
       {comment.body.trim() !== "" && <Markdown text={comment.body} />}
     </article>
+  )
+}
+
+function CommentPath({
+  session,
+  path,
+  line,
+}: {
+  readonly session: Session
+  readonly path: string
+  readonly line: number | null
+}) {
+  const resolved = useResolvedFile(session, path)
+  const label = `${path}${line === null ? "" : `:${line}`}`
+  if (resolved === undefined) {
+    return <code className="min-w-0 truncate text-muted-foreground">{label}</code>
+  }
+  return (
+    <button
+      type="button"
+      title={`Open ${label} in Files`}
+      onClick={() => requestOpenFile(session.id, resolved, line)}
+      className="min-w-0 truncate font-mono text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+    >
+      {label}
+    </button>
   )
 }

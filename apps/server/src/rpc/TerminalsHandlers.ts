@@ -13,6 +13,7 @@ export const TerminalsHandlers = TerminalsRpcs.toLayer(
       "Terminals.close": ({ terminalId }) => terminals.close(terminalId),
       "Terminals.rename": ({ terminalId, title }) => terminals.rename(terminalId, title),
       "Terminals.restart": ({ terminalId }) => terminals.restart(terminalId),
+      "Terminals.lastFailed": ({ terminalId }) => terminals.lastFailed(terminalId),
       "Terminals.attach": ({ terminalId, attachmentId, cols, rows }) =>
         terminals.attach(terminalId, attachmentId, { cols, rows }),
       "Terminals.write": ({ terminalId, data }) => terminals.write(terminalId, data),

@@ -7,6 +7,7 @@ export const recordingsAtom = HumanityClient.query("System.recordings", undefine
 })
 
 export const openFolderAtom = HumanityClient.mutation("System.openFolder")
+export const openWorkFolderAtom = HumanityClient.mutation("System.openWorkFolder")
 
 export const clearRecordingsAtom = HumanityClient.mutation("System.clearRecordings")
 

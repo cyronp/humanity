@@ -150,6 +150,40 @@ const withDefault = <S extends Schema.Top & { readonly "~type.make": unknown }>(
   value: S["Type"],
 ) => schema.pipe(Schema.withDecodingDefaultKey(Effect.succeed(value)))
 
+export const ExternalEditor = Schema.Literals([
+  "vscode",
+  "cursor",
+  "windsurf",
+  "zed",
+  "jetbrains",
+  "custom",
+])
+export type ExternalEditor = typeof ExternalEditor.Type
+
+export const EXTERNAL_EDITOR_TEMPLATES: Readonly<
+  Record<Exclude<ExternalEditor, "custom">, string>
+> = {
+  vscode: "vscode://file{path}:{line}:{column}",
+  cursor: "cursor://file{path}:{line}:{column}",
+  windsurf: "windsurf://file{path}:{line}:{column}",
+  zed: "zed://file{path}:{line}:{column}",
+  jetbrains: "jetbrains://idea/navigate/reference?path={path}:{line}:{column}",
+}
+
+export const EXTERNAL_EDITOR_NAMES: Readonly<Record<ExternalEditor, string>> = {
+  vscode: "VS Code",
+  cursor: "Cursor",
+  windsurf: "Windsurf",
+  zed: "Zed",
+  jetbrains: "JetBrains IDE",
+  custom: "Custom URL",
+}
+
+export const isEditorUrlTemplate = (template: string): boolean =>
+  /^[a-z][a-z0-9+.-]*:/i.test(template.trim()) &&
+  !/^(javascript|data|file|vbscript):/i.test(template.trim()) &&
+  template.includes("{path}")
+
 export const EditorPreferences = Schema.Struct({
   autoSave: withDefault(EditorAutoSave, "off"),
   autoSaveDelay: withDefault(
@@ -179,6 +213,8 @@ export const EditorPreferences = Schema.Struct({
   wordWrap: withDefault(Schema.Boolean, false),
   lineNumbers: withDefault(Schema.Boolean, true),
   fileIcons: withDefault(Schema.Boolean, true),
+  externalEditor: withDefault(ExternalEditor, "vscode"),
+  externalEditorUrl: withDefault(Schema.NullOr(Schema.String), null),
 })
 export type EditorPreferences = typeof EditorPreferences.Type
 
@@ -193,4 +229,6 @@ export const DEFAULT_EDITOR_PREFERENCES: EditorPreferences = {
   wordWrap: false,
   lineNumbers: true,
   fileIcons: true,
+  externalEditor: "vscode",
+  externalEditorUrl: null,
 }

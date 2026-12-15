@@ -371,6 +371,37 @@ describe("command history", () => {
   )
 })
 
+describe("the last failed command", () => {
+  it.live("answers the last command that failed, with what it printed", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      const host = makeFakePtyHost()
+      yield* Effect.gen(function* () {
+        const terminals = yield* TerminalService
+        const session = yield* startThread(repo)
+        const terminal = yield* terminals.open(thread(session.id), { opener: "human" })
+        const pty = lastPty(host.spawned)
+        assert.strictEqual(yield* terminals.lastFailed(terminal.id), null)
+        const run = (line: string, output: string, exitCode: number) => {
+          pty.print(`\x1b]633;E;${line}\x07\x1b]133;C\x07${output}\r\n`)
+          pty.print(`\x1b]133;D;${exitCode}\x07\x1b]133;A\x07$ `)
+        }
+        run("npx tsc", "src/app.ts(3,7): error TS2322: Type 'string' is not assignable", 2)
+        run("npm run lint", "all good", 0)
+        const failed = yield* eventually(
+          "the failed command",
+          terminals.lastFailed(terminal.id).pipe(Effect.map((found) => found ?? undefined)),
+        )
+        assert.strictEqual(failed.command, "npx tsc")
+        assert.strictEqual(failed.exitCode, 2)
+        assert.include(failed.output, "error TS2322")
+        assert.notInclude(failed.output, "all good")
+        assert.isFalse(failed.truncated)
+      }).pipe(Effect.provide(layerFor(home, host)))
+    }),
+  )
+})
+
 describe("TerminalService outside a thread", () => {
   it.live("opens a project's terminals in its checkout, apart from its threads'", () =>
     Effect.gen(function* () {

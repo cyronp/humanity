@@ -34,6 +34,11 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
   { section: "editor", label: "Word wrap" },
   { section: "editor", label: "Line numbers" },
   { section: "editor", label: "Detect indentation" },
+  {
+    section: "editor",
+    label: "Open files in",
+    keywords: ["external editor", "vs code", "cursor", "zed", "windsurf", "jetbrains"],
+  },
   { section: "editor", label: "Indent with spaces", keywords: ["tabs"] },
   { section: "editor", label: "File icons" },
   { section: "terminal", label: "Shell", keywords: ["pwsh", "bash", "zsh", "powershell"] },

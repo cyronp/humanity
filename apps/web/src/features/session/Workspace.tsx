@@ -50,6 +50,8 @@ import type { TranscriptActions } from "@/features/chat/transcriptActions"
 import { useTranscript } from "./useTranscript.ts"
 import { failureMessage } from "@/lib/errors"
 import { openDecisions } from "@/features/decisions/decisions"
+import { registerComposer } from "@/features/chat/composerBus"
+import { useTerminalFiles } from "@/features/terminal/useTerminalFiles"
 
 export interface WorkspaceSearch {
   readonly file?: string | undefined
@@ -84,6 +86,14 @@ export function Workspace({
     (): TerminalOwner => ({ _tag: "Session", sessionId: session.id }),
     [session.id],
   )
+  const terminalFiles = useTerminalFiles(session)
+  useEffect(() => {
+    if (!canReference) return
+    return registerComposer(session.id, {
+      block: (text) => composer.current?.insert({ kind: "block", text }),
+      attach: (files) => composer.current?.attach(files),
+    })
+  }, [canReference, session.id])
 
   const browser = useBrowser(
     session.id,
@@ -224,6 +234,7 @@ export function Workspace({
       terminals={{
         owner: terminalOwner,
         unavailable: session.status === "ended" ? "This thread has ended." : undefined,
+        files: terminalFiles,
       }}
       header={(actions) => (
         <SessionHeader
@@ -269,9 +280,17 @@ export function Workspace({
         <div className="min-h-0 flex-1">
           <ForkDialog session={session} target={forking} onClose={() => setForking(undefined)} />
           <TurnChangesDialog
-            sessionId={session.id}
+            session={session}
             changes={turnChangesShown}
             onClose={() => setTurnChangesShown(undefined)}
+            onReference={
+              canReference
+                ? (reference) => composer.current?.insert({ kind: "reference", reference })
+                : undefined
+            }
+            onInsert={
+              canReference ? (text) => composer.current?.insert({ kind: "block", text }) : undefined
+            }
           />
           <RewindDialog
             session={session}

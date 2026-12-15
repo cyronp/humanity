@@ -4,7 +4,7 @@ import type { Project } from "@humanity/contracts"
 import { useNavigate, useParams } from "@tanstack/react-router"
 import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Plus } from "lucide-react"
+import { FolderOpen, Plus } from "lucide-react"
 import type { ReactNode } from "react"
 import { AsyncView } from "@/components/AsyncView"
 import { ConfirmRemove } from "@/components/ConfirmRemove"
@@ -13,6 +13,7 @@ import { ProjectPermissions } from "@/features/policy/ProjectPermissions"
 import { openAddRepository } from "@/features/projects/addRepository"
 import { projectsAtom, removeProjectAtom } from "@/features/projects/atoms"
 import { ProjectIcon } from "@/features/projects/ProjectIcon"
+import { openWorkFolderAtom } from "@/features/system/atoms"
 import { describeCause } from "@/lib/errors"
 import { keys } from "@/lib/rpc"
 import {
@@ -94,7 +95,10 @@ function ProjectDetail({ project }: { readonly project: Project }) {
       <dl className="divide-y border-b text-sm">
         <ProjectName project={project} />
         <Row label="Folder">
-          <code className="font-mono text-xs break-all">{project.localPath}</code>
+          <span className="flex items-center gap-2">
+            <code className="min-w-0 font-mono text-xs break-all">{project.localPath}</code>
+            <OpenProjectFolder project={project} />
+          </span>
         </Row>
         {project.githubFullName !== null && (
           <Row label="GitHub">
@@ -204,5 +208,20 @@ function RemoveProject({ project }: { readonly project: Project }) {
       confirmLabel="Remove project"
       onConfirm={confirm}
     />
+  )
+}
+
+function OpenProjectFolder({ project }: { readonly project: Project }) {
+  const open = useAtomSet(openWorkFolderAtom, { mode: "promiseExit" })
+  return (
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      aria-label="Open folder in file manager"
+      title="Open folder in file manager"
+      onClick={() => void open({ payload: { sessionId: null, projectId: project.id } })}
+    >
+      <FolderOpen />
+    </Button>
   )
 }

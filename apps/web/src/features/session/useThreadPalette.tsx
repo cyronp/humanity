@@ -27,6 +27,7 @@ import { useProviderAccounts, useProviderModels } from "@/features/providers/use
 import { describeCause } from "@/lib/errors"
 import { keys } from "@/lib/rpc"
 import { copyToClipboard } from "@/lib/clipboard"
+import { openWorkFolderAtom } from "@/features/system/atoms"
 import { pushAtom, syncAtom } from "./atoms.ts"
 import { useCheckSuites, useRunChecks } from "./ChecksButton.tsx"
 import { withSecretsCheck } from "@/features/secrets/secretsPrompt"
@@ -49,9 +50,19 @@ export function useThreadPalette(
   const sync = useAtomSet(syncAtom, { mode: "promiseExit" })
   const suites = useCheckSuites(session)
   const runChecks = useRunChecks(session)
+  const openWorkFolder = useAtomSet(openWorkFolderAtom, { mode: "promiseExit" })
 
   const commands = useMemo((): ReadonlyArray<PaletteCommand> => {
     const sourceControl: ReadonlyArray<PaletteCommand> = [
+      {
+        id: "thread.open-folder",
+        title: "Open the thread's folder in the file manager",
+        group: "Source control",
+        detail: session.worktreePath,
+        keywords: ["explorer", "finder", "reveal", "worktree", "folder"],
+        run: async () =>
+          outcomeOf(await openWorkFolder({ payload: { sessionId: session.id, projectId: null } })),
+      },
       {
         id: "git.copy-branch",
         title: "Copy the branch name",
@@ -195,7 +206,7 @@ export function useThreadPalette(
       },
       ...sourceControl,
     ]
-  }, [suites, composer, modelItems, push, runChecks, session, sync, writable])
+  }, [suites, composer, modelItems, openWorkFolder, push, runChecks, session, sync, writable])
   usePaletteCommands("thread-extras", commands)
 
   const files = useMemo(

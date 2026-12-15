@@ -44,7 +44,9 @@ export function FileDiffView({
   headerActions,
   flat = false,
   comments,
+  onOpenFile,
 }: {
+  readonly onOpenFile?: ((path: string, line: number) => void) | undefined
   readonly comments?: LineComments | undefined
   readonly file: FileDiff
   readonly flat?: boolean
@@ -64,7 +66,15 @@ export function FileDiffView({
   const counts = countChanges(file.hunks)
   const root = file.kind === "delete" ? undefined : editorRoot
   const [first] = file.hunks
-  const links = { filePath: file.filePath, onReference, editorRoot: root }
+  const links = {
+    filePath: file.filePath,
+    onReference,
+    editorRoot: root,
+    onOpenFile:
+      onOpenFile === undefined || file.kind === "delete"
+        ? undefined
+        : (line: number) => onOpenFile(file.filePath, line),
+  }
 
   return (
     <Collapsible open={open} onOpenChange={setOpen} asChild>
@@ -132,6 +142,7 @@ function FileDiffBody({
     readonly filePath: string
     readonly onReference?: ((reference: string) => void) | undefined
     readonly editorRoot?: string | undefined
+    readonly onOpenFile?: ((line: number) => void) | undefined
   }
 }) {
   const [first, ...rest] = file.hunks

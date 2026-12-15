@@ -28,6 +28,7 @@ import {
   setLinkTarget,
 } from "@/features/browser/browser"
 import { onOpenFileRequest } from "@/features/files/openRequest"
+import type { TerminalFileOpener } from "@/features/terminal/TerminalView"
 import { ServerResults } from "@/features/browser/ServerResults"
 import { useAppHeaderInsetEnd } from "@/features/layout/AppHeader"
 import { WidePanel } from "@/features/layout/panelWidth"
@@ -95,7 +96,12 @@ export function WorkspaceFrame({
   children,
 }: {
   readonly terminals:
-    { readonly owner: TerminalOwner; readonly unavailable?: string | undefined } | undefined
+    | {
+        readonly owner: TerminalOwner
+        readonly unavailable?: string | undefined
+        readonly files?: TerminalFileOpener | undefined
+      }
+    | undefined
   readonly header: (actions: ReactNode) => ReactNode
   readonly rail?:
     ((shelf: ShelfState, onSelect: (tool: ShelfTool) => void) => ReactNode) | undefined
@@ -391,6 +397,7 @@ export function WorkspaceFrame({
                 key={terminalOwnerKey(terminals.owner)}
                 owner={terminals.owner}
                 unavailable={terminals.unavailable}
+                files={terminals.files}
                 commandsRef={dockCommands}
                 newTerminalRequest={newTerminalRequest}
                 historyOpen={historyOpen}

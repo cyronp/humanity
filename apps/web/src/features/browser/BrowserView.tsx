@@ -9,6 +9,7 @@ import {
   previewTarget,
 } from "@humanity/contracts"
 import { cn } from "cn"
+import { copyToClipboard } from "@/lib/clipboard"
 import { Exit } from "effect"
 import { Download, ExternalLink, Globe, RotateCw, TriangleAlert, Video, X } from "lucide-react"
 import {
@@ -562,6 +563,11 @@ export function BrowserView({
       <RecordingNotice
         state={recorder.state}
         onReveal={(path) => void bridge?.reveal(path)}
+        onAdd={
+          onCapture === undefined
+            ? undefined
+            : (path) => onCapture.block(recordingMessage(path, tabUrl))
+        }
         onDismiss={recorder.dismiss}
       />
       {native && tabUrl !== null && live.issues.length > 0 && (
@@ -670,13 +676,18 @@ export function BrowserView({
   )
 }
 
+const recordingMessage = (path: string, url: string | null) =>
+  `A screen recording${url === null ? "" : ` of ${url}`} is saved at \`${path}\` (WebM video).`
+
 function RecordingNotice({
   state,
   onReveal,
+  onAdd,
   onDismiss,
 }: {
   readonly state: RecorderState
   readonly onReveal: (path: string) => void
+  readonly onAdd: ((path: string) => void) | undefined
   readonly onDismiss: () => void
 }) {
   if (state._tag === "Idle" || state._tag === "Recording") return null
@@ -700,9 +711,24 @@ function RecordingNotice({
             : `The recording failed: ${state.reason}`}
       </span>
       {state._tag === "Saved" && (
-        <Button variant="ghost" size="xs" onClick={() => onReveal(state.path)}>
-          Reveal
-        </Button>
+        <>
+          {onAdd !== undefined && (
+            <Button
+              variant="ghost"
+              size="xs"
+              title="Put the recording's path in your message"
+              onClick={() => onAdd(state.path)}
+            >
+              Add to message
+            </Button>
+          )}
+          <Button variant="ghost" size="xs" onClick={() => void copyToClipboard(state.path)}>
+            Copy path
+          </Button>
+          <Button variant="ghost" size="xs" onClick={() => onReveal(state.path)}>
+            Reveal
+          </Button>
+        </>
       )}
       {state._tag !== "Saving" && (
         <Button variant="ghost" size="icon-xs" aria-label="Dismiss" onClick={onDismiss}>

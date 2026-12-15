@@ -6,9 +6,20 @@ import {
   EDITOR_TAB_SIZES,
   type EditorAutoSave,
   type EditorPreferences,
+  EXTERNAL_EDITOR_NAMES,
+  ExternalEditor,
+  isEditorUrlTemplate,
 } from "@humanity/contracts"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { AsyncResult } from "effect/reactivity"
 import { useId } from "react"
+import { CommitInput } from "@/components/CommitInput"
 import { editorPreferencesAtom, setEditorPreferencesAtom } from "@/features/files/atoms"
 import { keys } from "@/lib/rpc"
 import {
@@ -152,7 +163,74 @@ export function EditorSettings() {
         <SettingsGroup title="Files">
           <SettingsRows>{TOGGLES.files.map(toggleRow)}</SettingsRows>
         </SettingsGroup>
+        <SettingsGroup title="External editor">
+          <SettingsRows>
+            <ExternalEditorSetting preferences={preferences} change={change} />
+          </SettingsRows>
+        </SettingsGroup>
       </SettingsPane>
     </SettingsFrame>
+  )
+}
+
+const TEMPLATE_HINT = "myeditor://open?file={path}&line={line}&column={column}"
+
+function ExternalEditorSetting({
+  preferences,
+  change,
+}: {
+  readonly preferences: EditorPreferences
+  readonly change: (patch: Partial<EditorPreferences>) => void
+}) {
+  const labelId = useId()
+  const urlId = useId()
+  const custom = preferences.externalEditorUrl ?? ""
+  const valid = custom === "" || isEditorUrlTemplate(custom)
+  return (
+    <>
+      <SettingsRow
+        label="Open files in"
+        labelId={labelId}
+        detail="Where the editor buttons of diffs open a file, at its line. Files opens it in Humanity."
+      >
+        <Select
+          value={preferences.externalEditor}
+          onValueChange={(next) => change({ externalEditor: next as ExternalEditor })}
+        >
+          <SelectTrigger className="w-56" aria-labelledby={labelId}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {ExternalEditor.literals.map((editor) => (
+              <SelectItem key={editor} value={editor}>
+                {EXTERNAL_EDITOR_NAMES[editor]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </SettingsRow>
+      {preferences.externalEditor === "custom" && (
+        <SettingsRow
+          label="Editor URL"
+          labelId={urlId}
+          detail={
+            valid
+              ? `Your editor's URL, with {path}, {line} and {column}, such as ${TEMPLATE_HINT}.`
+              : "Not a URL Humanity opens: it needs a scheme of its own and {path}."
+          }
+        >
+          <CommitInput
+            aria-labelledby={urlId}
+            aria-invalid={!valid}
+            className="w-72 font-mono text-xs"
+            placeholder={TEMPLATE_HINT}
+            value={custom}
+            onCommit={(next) => {
+              if (next !== custom) change({ externalEditorUrl: next === "" ? null : next })
+            }}
+          />
+        </SettingsRow>
+      )}
+    </>
   )
 }

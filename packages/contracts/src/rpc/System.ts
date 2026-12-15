@@ -1,7 +1,9 @@
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { BackupState, RecordingsUsage, SystemFolder, SystemInfo } from "../domain/System.ts"
-import { BackupFailed, FolderOpenFailed } from "../Errors.ts"
+import { ProjectId } from "../domain/Project.ts"
+import { SessionId } from "../domain/Session.ts"
+import { BackupFailed, FolderOpenFailed, ProjectNotFound, SessionNotFound } from "../Errors.ts"
 
 export const SystemRpcs = RpcGroup.make(
   Rpc.make("System.info", {
@@ -10,6 +12,10 @@ export const SystemRpcs = RpcGroup.make(
   Rpc.make("System.openFolder", {
     payload: { folder: SystemFolder },
     error: FolderOpenFailed,
+  }),
+  Rpc.make("System.openWorkFolder", {
+    payload: { sessionId: Schema.NullOr(SessionId), projectId: Schema.NullOr(ProjectId) },
+    error: Schema.Union([FolderOpenFailed, SessionNotFound, ProjectNotFound]),
   }),
   Rpc.make("System.recordings", {
     success: RecordingsUsage,

@@ -137,3 +137,49 @@ export const terminalLabel = (
   const folder = trimTrailing(terminal.cwd, "\\/").split(/[\\/]/).at(-1)
   return folder === undefined || folder === "" ? `Terminal ${terminal.ordinal}` : folder
 }
+
+export const FailedCommand = Schema.Struct({
+  command: Schema.NullOr(Schema.String),
+  exitCode: Schema.Number,
+  cwd: Schema.String,
+  output: Schema.String,
+  truncated: Schema.Boolean,
+})
+export type FailedCommand = typeof FailedCommand.Type
+
+export const failedCommandMessage = (failed: FailedCommand): string => {
+  const longest = Math.max(2, ...[...failed.output.matchAll(/`+/g)].map((run) => run[0].length))
+  const fence = "`".repeat(longest + 1)
+  return [
+    `This command failed with exit code ${failed.exitCode} in ${failed.cwd}:`,
+    "",
+    `${fence}console`,
+    ...(failed.command === null ? [] : [`$ ${failed.command}`]),
+    ...(failed.truncated ? ["…"] : []),
+    failed.output,
+    fence,
+  ].join("\n")
+}
+
+export const terminalSelectionMessage = (selection: string, title: string): string => {
+  const text = selection.replace(/\s+$/, "")
+  const longest = Math.max(2, ...[...text.matchAll(/`+/g)].map((run) => run[0].length))
+  const fence = "`".repeat(longest + 1)
+  return [`From terminal ${title}:`, "", `${fence}console`, text, fence].join("\n")
+}
+
+const isHidden = (code: number) =>
+  (code < 0x20 && code !== 0x0a) ||
+  (code >= 0x7f && code <= 0x9f) ||
+  (code >= 0x200b && code <= 0x200f) ||
+  (code >= 0x202a && code <= 0x202e) ||
+  (code >= 0x2060 && code <= 0x2069) ||
+  code === 0xfeff
+
+export const hiddenCharacterIn = (text: string): string | undefined => {
+  for (const character of text) {
+    const code = character.codePointAt(0) ?? 0
+    if (isHidden(code)) return `U+${code.toString(16).toUpperCase().padStart(4, "0")}`
+  }
+  return undefined
+}
