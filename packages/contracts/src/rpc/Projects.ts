@@ -4,6 +4,8 @@ import { ProjectEnvironment } from "../domain/Environment.ts"
 import { CloneEvent, GitHubFullName } from "../domain/GitHub.ts"
 import { GitLabFullPath } from "../domain/GitLab.ts"
 import { Autonomy } from "../domain/Policy.ts"
+import { PermissionRule } from "../domain/Guardrails.ts"
+import { RepoConfigState } from "../domain/RepoConfig.ts"
 import {
   FolderEntry,
   MAX_PROJECT_NAME_LENGTH,
@@ -27,6 +29,7 @@ import {
   PathNotFound,
   ProjectAlreadyExists,
   ProjectNotFound,
+  RepoConfigChanged,
 } from "../Errors.ts"
 
 export const ProjectsRpcs = RpcGroup.make(
@@ -104,6 +107,21 @@ export const ProjectsRpcs = RpcGroup.make(
   }),
   Rpc.make("Projects.setSettings", {
     payload: { projectId: ProjectId, settings: ProjectSettings },
+    success: Project,
+    error: ProjectNotFound,
+  }),
+  Rpc.make("Projects.repoConfig", {
+    payload: { projectId: ProjectId },
+    success: RepoConfigState,
+    error: ProjectNotFound,
+  }),
+  Rpc.make("Projects.trustRepoConfig", {
+    payload: { projectId: ProjectId, hash: Schema.NullOr(Schema.String) },
+    success: Project,
+    error: Schema.Union([ProjectNotFound, RepoConfigChanged]),
+  }),
+  Rpc.make("Projects.addPermissionRule", {
+    payload: { projectId: ProjectId, rule: PermissionRule },
     success: Project,
     error: ProjectNotFound,
   }),

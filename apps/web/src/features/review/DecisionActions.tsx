@@ -1,5 +1,5 @@
 import { type ApprovalDecision, plural } from "@humanity/contracts"
-import { Check, CheckCheck, ChevronDown, X } from "lucide-react"
+import { Check, CheckCheck, ChevronDown, ListPlus, X } from "lucide-react"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import {
@@ -23,12 +23,16 @@ export function DecisionActions({
   onDecide,
   lineComments = 0,
   shortcuts = false,
+  rulePattern,
+  onAllowMatching,
 }: {
   readonly toolName: string
   readonly pending: boolean
   readonly onDecide: (verdict: Verdict) => void
   readonly lineComments?: number
   readonly shortcuts?: boolean
+  readonly rulePattern?: string | undefined
+  readonly onAllowMatching?: (() => void) | undefined
 }) {
   const [comment, setComment] = useState("")
   const decide = (decision: ApprovalDecision, allowForSession = false) => {
@@ -106,6 +110,23 @@ export function DecisionActions({
                   </span>
                 </span>
               </DropdownMenuItem>
+              {rulePattern !== undefined && onAllowMatching !== undefined && (
+                <DropdownMenuItem
+                  onSelect={onAllowMatching}
+                  className="items-start gap-2.5 px-2.5 py-2"
+                >
+                  <ListPlus className="mt-0.5" />
+                  <span className="flex flex-col gap-0.5">
+                    <span className="font-medium">
+                      Allow matching <span className="font-mono">{rulePattern}</span> in this
+                      project
+                    </span>
+                    <span className="text-xs whitespace-nowrap text-muted-foreground">
+                      Adds a rule every thread of the project follows
+                    </span>
+                  </span>
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>

@@ -1,6 +1,8 @@
 import {
   DEFAULT_SENSITIVE_PATHS,
   isBranchPrefix,
+  isCopiedFilePattern,
+  MAX_COPIED_FILES,
   MAX_SENSITIVE_PATTERN_LENGTH,
   MAX_SENSITIVE_PATTERNS,
   MAX_PROJECT_NAME_LENGTH,
@@ -44,7 +46,7 @@ const ON_END: ReadonlyArray<{ readonly value: WorktreeOnEnd; readonly label: str
   { value: "remove", label: "Delete it" },
 ]
 
-const useProjectSettings = (project: Project) => {
+export const useProjectSettings = (project: Project) => {
   const { run: save, error } = useAction(setProjectSettingsAtom)
   const change = async (patch: Partial<ProjectSettings>) => {
     await save({
@@ -122,7 +124,10 @@ export function ProjectWorktrees({ project }: { readonly project: Project }) {
   const { settings } = project
   const prefixId = useId()
   const scriptId = useId()
+  const teardownId = useId()
+  const copyId = useId()
   const endId = useId()
+  const copied = settings.copyIgnoredFiles.join("\n")
   const [prefixError, setPrefixError] = useState<string>()
 
   return (
@@ -179,6 +184,52 @@ export function ProjectWorktrees({ project }: { readonly project: Project }) {
               if (next.trim() !== saved.trim()) {
                 void change({ setupScript: next.trim() === "" ? null : next })
               }
+            }}
+          />
+        </SettingsRow>
+        <SettingsRow
+          label="Teardown script"
+          labelId={teardownId}
+          stacked
+          detail="Runs before a worktree is deleted, from inside it, such as stopping a database it started. It gets HUMANITY_WORKTREE_PATH, HUMANITY_ROOT_PATH, HUMANITY_BRANCH, HUMANITY_SESSION_ID and HUMANITY_PORT_OFFSET, like the setup script."
+        >
+          <Textarea
+            key={settings.teardownScript ?? ""}
+            aria-labelledby={teardownId}
+            className="font-mono text-xs"
+            rows={2}
+            maxLength={MAX_SETUP_SCRIPT_LENGTH}
+            placeholder="docker compose down"
+            defaultValue={settings.teardownScript ?? ""}
+            onBlur={(event) => {
+              const next = event.currentTarget.value
+              const saved = settings.teardownScript ?? ""
+              if (next.trim() !== saved.trim()) {
+                void change({ teardownScript: next.trim() === "" ? null : next })
+              }
+            }}
+          />
+        </SettingsRow>
+        <SettingsRow
+          label="Ignored files to copy"
+          labelId={copyId}
+          stacked
+          detail="Copied from your checkout into each new worktree, one per line, such as .env.local. A * matches within the last part of a path. A file already in the worktree is never replaced."
+        >
+          <Textarea
+            key={copied}
+            aria-labelledby={copyId}
+            className="font-mono text-xs"
+            rows={2}
+            placeholder={".env.local\nconfig/*.local.json"}
+            defaultValue={copied}
+            onBlur={(event) => {
+              const next = event.currentTarget.value
+                .split(/\r?\n/)
+                .map((line) => line.trim())
+                .filter((line) => line !== "" && isCopiedFilePattern(line))
+                .slice(0, MAX_COPIED_FILES)
+              if (next.join("\n") !== copied) void change({ copyIgnoredFiles: next })
             }}
           />
         </SettingsRow>

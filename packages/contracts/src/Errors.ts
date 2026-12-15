@@ -1,11 +1,29 @@
 import { Schema } from "effect"
+import { BudgetStatus, budgetMessage } from "./domain/Guardrails.ts"
 import { SecretFinding } from "./domain/Secrets.ts"
+
+export class BudgetReached extends Schema.TaggedError<BudgetReached>()("BudgetReached", {
+  status: BudgetStatus,
+}) {
+  override get message() {
+    return `${budgetMessage(this.status)} Raise the cap in the project's settings to go on.`
+  }
+}
 
 export class ProjectNotFound extends Schema.TaggedError<ProjectNotFound>()("ProjectNotFound", {
   projectId: Schema.String,
 }) {
   override get message() {
     return `Project ${this.projectId} does not exist.`
+  }
+}
+
+export class RepoConfigChanged extends Schema.TaggedError<RepoConfigChanged>()(
+  "RepoConfigChanged",
+  { projectId: Schema.String },
+) {
+  override get message() {
+    return "The project's .humanity.json changed while you reviewed it. Review it again."
   }
 }
 

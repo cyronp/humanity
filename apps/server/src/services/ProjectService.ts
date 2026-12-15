@@ -14,8 +14,19 @@ import {
   type ProjectEnvironment,
   ProjectNotFound,
   ProjectSettings,
+  MAX_REPO_CONFIG_BYTES,
+  mergeRepoConfig,
+  parseRepoConfig,
+  type PermissionRule,
+  type RepoConfig,
+  REPO_CONFIG_FILE,
+  RepoConfigChanged,
+  type RepoConfigState,
+  sameRule,
   StoredProjectSettings,
 } from "@humanity/contracts"
+import { createHash } from "node:crypto"
+import { lstat, readFile } from "node:fs/promises"
 import {
   readProjectEnvironment,
   removeProjectEnvironment,
@@ -71,6 +82,61 @@ const toProject = (row: typeof ProjectRow.Type): Project => ({
   createdAt: row.created_at,
 })
 
+interface RepoFile {
+  readonly path: string
+  readonly found: boolean
+  readonly config: RepoConfig | undefined
+  readonly error: string | null
+  readonly hash: string | null
+}
+
+const repoFileCache = new Map<string, { readonly stamp: string; readonly file: RepoFile }>()
+
+const readRepoFile = (localPath: string): Effect.Effect<RepoFile> =>
+  Effect.tryPromise(async (): Promise<RepoFile> => {
+    const path = join(localPath, REPO_CONFIG_FILE)
+    const stat = await lstat(path).catch(() => undefined)
+    if (stat === undefined)
+      return { path, found: false, config: undefined, error: null, hash: null }
+    const stamp = `${stat.mtimeMs}:${stat.size}`
+    const cached = repoFileCache.get(path)
+    if (cached?.stamp === stamp) return cached.file
+    const file: RepoFile = !stat.isFile()
+      ? { path, found: true, config: undefined, error: "It is not a plain file.", hash: null }
+      : stat.size > MAX_REPO_CONFIG_BYTES
+        ? { path, found: true, config: undefined, error: "It is larger than 64 KB.", hash: null }
+        : await readFile(path, "utf8").then((text) => {
+            const parsed = parseRepoConfig(text)
+            const hash = createHash("sha256").update(text).digest("hex")
+            return "config" in parsed
+              ? { path, found: true, config: parsed.config, error: null, hash }
+              : { path, found: true, config: undefined, error: parsed.error, hash }
+          })
+    repoFileCache.set(path, { stamp, file })
+    return file
+  }).pipe(
+    Effect.orElseSucceed((): RepoFile => ({
+      path: join(localPath, REPO_CONFIG_FILE),
+      found: true,
+      config: undefined,
+      error: "It could not be read.",
+      hash: null,
+    })),
+  )
+
+const trustedFor = (settings: ProjectSettings, file: RepoFile) =>
+  file.hash !== null && settings.trustedRepoConfig === file.hash
+
+const withEffective = (project: Project): Effect.Effect<Project> =>
+  Effect.map(readRepoFile(project.localPath), (file) => ({
+    ...project,
+    effectiveSettings: mergeRepoConfig(
+      project.settings,
+      file.config,
+      trustedFor(project.settings, file),
+    ),
+  }))
+
 const MAX_FOLDERS = 50
 const MAX_CANDIDATES = 500
 
@@ -97,6 +163,15 @@ export class ProjectService extends Context.Service<
     readonly setSettings: (
       projectId: string,
       settings: ProjectSettings,
+    ) => Effect.Effect<Project, ProjectNotFound>
+    readonly repoConfig: (projectId: string) => Effect.Effect<RepoConfigState, ProjectNotFound>
+    readonly trustRepoConfig: (
+      projectId: string,
+      hash: string | null,
+    ) => Effect.Effect<Project, ProjectNotFound | RepoConfigChanged>
+    readonly addPermissionRule: (
+      projectId: string,
+      rule: PermissionRule,
     ) => Effect.Effect<Project, ProjectNotFound>
     readonly remove: (projectId: string) => Effect.Effect<void, ProjectNotFound>
     readonly environment: (
@@ -143,15 +218,62 @@ export class ProjectService extends Context.Service<
       })
 
       const list = selectAll().pipe(
-        Effect.map((rows) => rows.map(toProject)),
         Effect.orDie,
+        Effect.flatMap((rows) =>
+          Effect.forEach(rows, (row) => withEffective(toProject(row)), { concurrency: 8 }),
+        ),
         Effect.withSpan("ProjectService.list"),
       )
 
       const get = Effect.fn("ProjectService.get")(function* (projectId: string) {
         const row = yield* selectById(projectId).pipe(Effect.orDie)
         if (Option.isNone(row)) return yield* new ProjectNotFound({ projectId })
-        return toProject(row.value)
+        return yield* withEffective(toProject(row.value))
+      })
+
+      const repoConfig = Effect.fn("ProjectService.repoConfig")(function* (projectId: string) {
+        const project = yield* get(projectId)
+        const file = yield* readRepoFile(project.localPath)
+        const trusted = trustedFor(project.settings, file)
+        return {
+          path: file.path,
+          found: file.found,
+          config: file.config ?? null,
+          error: file.error,
+          hash: file.hash,
+          trusted,
+          changedSinceTrust: project.settings.trustedRepoConfig !== null && file.found && !trusted,
+          effective: mergeRepoConfig(project.settings, file.config, trusted),
+        } satisfies RepoConfigState
+      })
+
+      const trustRepoConfig = Effect.fn("ProjectService.trustRepoConfig")(function* (
+        projectId: string,
+        hash: string | null,
+      ) {
+        const project = yield* get(projectId)
+        if (hash !== null) {
+          const file = yield* readRepoFile(project.localPath)
+          if (file.hash !== hash || file.config === undefined) {
+            return yield* new RepoConfigChanged({ projectId })
+          }
+        }
+        return yield* setSettings(projectId, { ...project.settings, trustedRepoConfig: hash })
+      })
+
+      const addPermissionRule = Effect.fn("ProjectService.addPermissionRule")(function* (
+        projectId: string,
+        rule: PermissionRule,
+      ) {
+        const project = yield* get(projectId)
+        const rules = project.settings.permissionRules
+        if (rules.some((each) => sameRule(each, rule))) return project
+        const firstOther = rules.findIndex((each) => each.action !== "deny")
+        const at = firstOther === -1 ? rules.length : firstOther
+        return yield* setSettings(projectId, {
+          ...project.settings,
+          permissionRules: [...rules.slice(0, at), rule, ...rules.slice(at)],
+        })
       })
 
       const listFolders = Effect.fn("ProjectService.listFolders")(function* (
@@ -225,7 +347,7 @@ export class ProjectService extends Context.Service<
           })}
         `.pipe(Effect.orDie)
 
-        return project
+        return yield* withEffective(project)
       })
 
       const sessionWorktrees = SqlSchema.findAll({
@@ -243,7 +365,7 @@ export class ProjectService extends Context.Service<
         yield* sql`UPDATE projects SET default_autonomy = ${autonomy} WHERE id = ${projectId}`.pipe(
           Effect.orDie,
         )
-        return { ...project, defaultAutonomy: autonomy }
+        return yield* withEffective({ ...project, defaultAutonomy: autonomy })
       })
 
       const rename = Effect.fn("ProjectService.rename")(function* (
@@ -254,7 +376,7 @@ export class ProjectService extends Context.Service<
         const trimmed = name.trim()
         if (trimmed === "" || trimmed === project.name) return project
         yield* sql`UPDATE projects SET name = ${trimmed} WHERE id = ${projectId}`.pipe(Effect.orDie)
-        return { ...project, name: trimmed }
+        return yield* withEffective({ ...project, name: trimmed })
       })
 
       const environment = (projectId: string) =>
@@ -270,11 +392,12 @@ export class ProjectService extends Context.Service<
         const project = yield* get(projectId)
         const setupScript = settings.setupScript?.trim() ? settings.setupScript : null
         const checkScript = settings.checkScript?.trim() ? settings.checkScript : null
-        const next: ProjectSettings = { ...settings, setupScript, checkScript }
+        const teardownScript = settings.teardownScript?.trim() ? settings.teardownScript : null
+        const next: ProjectSettings = { ...settings, setupScript, checkScript, teardownScript }
         yield* sql`UPDATE projects SET settings_json = ${encodeSettings(next)} WHERE id = ${projectId}`.pipe(
           Effect.orDie,
         )
-        return { ...project, settings: next }
+        return yield* withEffective({ ...project, settings: next })
       })
 
       const remove = Effect.fn("ProjectService.remove")(function* (projectId: string) {
@@ -418,6 +541,9 @@ export class ProjectService extends Context.Service<
         setDefaultAutonomy,
         rename,
         setSettings,
+        repoConfig,
+        trustRepoConfig,
+        addPermissionRule,
         environment,
         setEnvironment,
         remove,

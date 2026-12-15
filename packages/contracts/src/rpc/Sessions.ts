@@ -11,6 +11,7 @@ import { UsageReport } from "../domain/Usage.ts"
 import { MAX_NOTES_LENGTH, SessionNotes, TimeSpent } from "../domain/TimeSpent.ts"
 import { SidebarGroup, SidebarGroupName } from "../domain/SidebarGroup.ts"
 import { Autonomy } from "../domain/Policy.ts"
+import { BudgetStatus } from "../domain/Guardrails.ts"
 import { ProjectId } from "../domain/Project.ts"
 import { AgentProvider } from "../domain/Provider.ts"
 import {
@@ -28,6 +29,7 @@ import { ThreadTelemetry } from "../domain/Telemetry.ts"
 import { SessionEvent, TranscriptPage } from "../domain/SessionEvent.ts"
 import {
   AttachmentNotFound,
+  BudgetReached,
   AttachmentRejected,
   BranchNotCheckedOut,
   ChecksUnavailable,
@@ -224,7 +226,13 @@ export const SessionsRpcs = RpcGroup.make(
   }),
   Rpc.make("Sessions.sendQueuedNow", {
     payload: { sessionId: SessionId, queuedId: Schema.String },
-    error: Schema.Union([SessionNotFound, SessionEnded, QueueUnavailable, AttachmentRejected]),
+    error: Schema.Union([
+      SessionNotFound,
+      SessionEnded,
+      QueueUnavailable,
+      AttachmentRejected,
+      BudgetReached,
+    ]),
   }),
   Rpc.make("Sessions.attachment", {
     payload: { sessionId: SessionId, attachmentId: Schema.String },
@@ -243,6 +251,11 @@ export const SessionsRpcs = RpcGroup.make(
   Rpc.make("Sessions.delete", {
     payload: { sessionId: SessionId, removeWorktree: Schema.Boolean },
     error: Schema.Union([SessionNotFound, GitNotInstalled, GitCommandFailed, GitNotARepository]),
+  }),
+  Rpc.make("Sessions.budget", {
+    payload: { sessionId: SessionId },
+    success: Schema.NullOr(BudgetStatus),
+    error: SessionNotFound,
   }),
   Rpc.make("Sessions.diff", {
     payload: {

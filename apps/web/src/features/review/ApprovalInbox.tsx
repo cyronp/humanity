@@ -4,6 +4,7 @@ import {
   parseQuestions,
   QUESTION_TOOL,
   sensitivePathNamed,
+  effectiveSettingsOf,
 } from "@humanity/contracts"
 import { useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
@@ -314,8 +315,9 @@ function InboxItem({
   return (
     <ConfirmationCard
       confirmation={confirmation}
+      projectId={thread.session.projectId}
       sensitivePath={sensitivePathNamed(
-        thread.project?.settings.sensitivePaths ?? [],
+        thread.project === undefined ? [] : effectiveSettingsOf(thread.project).sensitivePaths,
         confirmation.toolName,
         confirmation.input,
         thread.session.worktreePath,

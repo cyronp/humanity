@@ -10,6 +10,7 @@ import {
   type BranchComparison,
   type BranchPublication,
   type CommitSummary,
+  effectiveSettingsOf,
   forgeTerms,
   type GitRefNotFound,
   GITLAB_DEFAULT_HOST,
@@ -346,7 +347,12 @@ export class PullRequestService extends Context.Service<
       ) =>
         Effect.gen(function* () {
           if (allowSecrets === true) return
-          const findings = yield* scanUnpushed(git, cwd, branch, project.settings.sensitivePaths)
+          const findings = yield* scanUnpushed(
+            git,
+            cwd,
+            branch,
+            effectiveSettingsOf(project).sensitivePaths,
+          )
           if (findings.length > 0) return yield* new SecretsFound({ action: "push", findings })
         })
 

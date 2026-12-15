@@ -5,6 +5,7 @@ import {
   QUESTION_TOOL,
   type Session,
   sensitivePathNamed,
+  effectiveSettingsOf,
 } from "@humanity/contracts"
 
 export interface InboxThread {
@@ -82,7 +83,8 @@ export const bulkPlan = (
   readonly allow: ReadonlyArray<Approval>
   readonly flagged: ReadonlyArray<{ readonly approval: Approval; readonly reason: FlagReason }>
 } => {
-  const patterns = thread.project?.settings.sensitivePaths ?? []
+  const patterns =
+    thread.project === undefined ? [] : effectiveSettingsOf(thread.project).sensitivePaths
   const allow: Array<Approval> = []
   const flagged: Array<{ readonly approval: Approval; readonly reason: FlagReason }> = []
   for (const approval of thread.approvals) {

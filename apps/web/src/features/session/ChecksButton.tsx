@@ -1,5 +1,10 @@
 import { useAtomSet } from "@effect/atom-react"
-import { type CheckSuite, checkSuitesOf, type Session } from "@humanity/contracts"
+import {
+  type CheckSuite,
+  checkSuitesOf,
+  type Session,
+  effectiveSettingsOf,
+} from "@humanity/contracts"
 import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { ListChecks, LoaderCircle } from "lucide-react"
@@ -50,7 +55,7 @@ const NO_SUITES: ReadonlyArray<CheckSuite> = []
 export const useCheckSuites = (session: Session): ReadonlyArray<CheckSuite> => {
   const project = useProject(session.projectId)
   return AsyncResult.isSuccess(project) && project.value !== undefined && project.value !== null
-    ? checkSuitesOf(project.value.settings)
+    ? checkSuitesOf(effectiveSettingsOf(project.value))
     : NO_SUITES
 }
 

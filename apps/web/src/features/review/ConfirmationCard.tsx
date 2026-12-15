@@ -2,13 +2,16 @@ import {
   isTerminalCommandTool,
   type PendingConfirmation,
   parseMcpToolName,
+  type ProjectId,
   PREVIEW_NAVIGATE_TOOL,
   RUN_CHECKS_TOOL,
   type SecretFinding,
+  suggestedRule,
   TERMINAL_CLOSE_TOOL,
   TERMINAL_OPEN_TOOL,
   TERMINAL_RESTART_TOOL,
 } from "@humanity/contracts"
+import { Exit } from "effect"
 import { Globe, KeyRound, ListChecks, ShieldAlert, SquareTerminal } from "lucide-react"
 import { memo } from "react"
 import { ErrorNote } from "@/components/ErrorNote"
@@ -20,6 +23,8 @@ import {
   CodeBlockCopyButton,
 } from "@/components/ui/code-block"
 import { decideConfirmationAtom } from "@/features/session/atoms"
+import { addPermissionRuleAtom } from "@/features/projects/atoms"
+import { keys } from "@/lib/rpc"
 import { JsonBlock } from "@/features/tools/renderers/common"
 import { DecisionActions, type Verdict } from "./DecisionActions.tsx"
 import { DecisionCard } from "./DecisionCard.tsx"
@@ -162,12 +167,29 @@ export const ConfirmationCard = memo(function ConfirmationCard({
   confirmation,
   sensitivePath,
   shortcuts = false,
+  projectId,
 }: {
   readonly confirmation: PendingConfirmation
   readonly sensitivePath?: string | undefined
   readonly shortcuts?: boolean
+  readonly projectId?: ProjectId | undefined
 }) {
   const { run: decide, error, pending } = useAction(decideConfirmationAtom)
+  const addRule = useAction(addPermissionRuleAtom)
+  const rule =
+    projectId === undefined ||
+    sensitivePath !== undefined ||
+    (confirmation.secrets?.length ?? 0) > 0
+      ? undefined
+      : suggestedRule(confirmation.toolName, confirmation.input)
+  const allowMatching = async () => {
+    if (projectId === undefined || rule === undefined || pending || addRule.pending) return
+    const added = await addRule.run({
+      payload: { projectId, rule },
+      reactivityKeys: [keys.projects],
+    })
+    if (Exit.isSuccess(added)) await submit({ decision: "allow" })
+  }
   useDecisionShortcuts(shortcuts ? `[data-confirmation-id="${confirmation.id}"]` : undefined)
 
   const submit = async (verdict: Verdict) => {
@@ -195,8 +217,13 @@ export const ConfirmationCard = memo(function ConfirmationCard({
             pending={pending}
             onDecide={(verdict) => void submit(verdict)}
             shortcuts={shortcuts}
+            rulePattern={rule?.pattern}
+            onAllowMatching={rule === undefined ? undefined : () => void allowMatching()}
           />
           {error !== undefined && <ErrorNote title="The decision was not sent" message={error} />}
+          {addRule.error !== undefined && (
+            <ErrorNote title="The rule was not added" message={addRule.error} />
+          )}
         </>
       }
     >

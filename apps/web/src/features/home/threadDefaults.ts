@@ -28,10 +28,11 @@ export const threadDefaults = (
   project?: {
     readonly defaultAutonomy: Autonomy | null
     readonly settings?: { readonly defaultModel: ModelDefault | null }
+    readonly effectiveSettings?: { readonly defaultModel: ModelDefault | null } | undefined
   },
 ): ThreadDefaults => {
   const last = sessions[0]
-  const chosen = project?.settings?.defaultModel ?? pinned.model
+  const chosen = (project?.effectiveSettings ?? project?.settings)?.defaultModel ?? pinned.model
   const provider = chosen?.provider ?? last?.provider ?? DEFAULT_PROVIDER
   const wanted = chosen === null ? last?.model : chosen.model
   const known = models[provider]

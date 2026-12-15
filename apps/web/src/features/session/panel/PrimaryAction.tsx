@@ -8,6 +8,7 @@ import {
   type Session,
   plural,
   forgeTerms,
+  effectiveSettingsOf,
 } from "@humanity/contracts"
 import { countChanges } from "@humanity/diff"
 import { cn } from "cn"
@@ -553,7 +554,8 @@ function MergeAction({
   readonly feed: PullRequestFeed
 }) {
   const merge = useAtomSet(mergePullRequestAtom, { mode: "promiseExit" })
-  const preferred = useProject(session.projectId)?.settings.mergeMethod ?? null
+  const project = useProject(session.projectId)
+  const preferred = project === undefined ? null : effectiveSettingsOf(project).mergeMethod
   const [open, setOpen] = useState(false)
   const [comment, setComment] = useState("")
   const [pending, setPending] = useState<MergeMethod | null>(null)

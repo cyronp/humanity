@@ -10,6 +10,7 @@ import {
   sensitivePathNamed,
   type TerminalOwner,
   type TurnChanges,
+  effectiveSettingsOf,
 } from "@humanity/contracts"
 import { AsyncResult } from "effect/reactivity"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -27,6 +28,7 @@ import { ChatThreadProvider } from "@/features/chat/RichLinks"
 import { WorkspaceFrame } from "@/features/layout/WorkspaceFrame"
 import { QuestionPanel } from "@/features/questions/QuestionPanel"
 import { ChangeCards } from "@/features/review/ChangeCards"
+import { BudgetBanner } from "@/features/chat/BudgetBanner"
 import { ConfirmationCard } from "@/features/review/ConfirmationCard"
 import { ToolPanel, ToolRail } from "./panel/SessionPanel.tsx"
 import { SessionHeader } from "./SessionHeader.tsx"
@@ -419,8 +421,9 @@ export function Workspace({
                     <ConfirmationCard
                       confirmation={confirmation}
                       shortcuts={position === 0}
+                      projectId={project.id}
                       sensitivePath={sensitivePathNamed(
-                        project.settings.sensitivePaths,
+                        effectiveSettingsOf(project).sensitivePaths,
                         confirmation.toolName,
                         confirmation.input,
                         session.worktreePath,
@@ -445,6 +448,12 @@ export function Workspace({
                     <KeyHint typing={typing} className={HINT_CLASS} />
                   ) : undefined
                 }
+              />
+              <BudgetBanner
+                sessionId={session.id}
+                project={project}
+                queued={view.queued}
+                usage={view.usage}
               />
               <QueuedMessages
                 sessionId={session.id}

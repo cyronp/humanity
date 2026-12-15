@@ -39,6 +39,18 @@ export const foldersAtom = HumanityClient.runtime.atom((get) => {
 
 export const renameProjectAtom = HumanityClient.mutation("Projects.rename")
 
+export const repoConfigAtom = Atom.family((projectId: ProjectId) =>
+  HumanityClient.query(
+    "Projects.repoConfig",
+    { projectId },
+    { reactivityKeys: [keys.projects, keys.repoConfig(projectId)] },
+  ),
+)
+
+export const trustRepoConfigAtom = HumanityClient.mutation("Projects.trustRepoConfig")
+
+export const addPermissionRuleAtom = HumanityClient.mutation("Projects.addPermissionRule")
+
 export const setProjectSettingsAtom = HumanityClient.mutation("Projects.setSettings")
 
 export const useProject = (projectId: string): Project | undefined => {

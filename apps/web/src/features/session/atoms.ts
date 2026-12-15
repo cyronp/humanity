@@ -108,6 +108,14 @@ export const sessionCommitsAtom = Atom.family((sessionId: SessionId) =>
   ),
 )
 
+export const budgetAtom = Atom.family((sessionId: SessionId) =>
+  HumanityClient.query(
+    "Sessions.budget",
+    { sessionId },
+    { reactivityKeys: [keys.projects, keys.budget(sessionId)] },
+  ),
+)
+
 export const comparisonKey = (sessionId: SessionId, base: string): string => `${sessionId}\n${base}`
 
 export const comparisonAtom = Atom.family((key: string) => {

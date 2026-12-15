@@ -6,6 +6,7 @@ import {
   type Forge,
   type Session,
   forgeTerms,
+  effectiveSettingsOf,
 } from "@humanity/contracts"
 import { cn } from "cn"
 import { Exit } from "effect"
@@ -84,7 +85,9 @@ export function OpenPullRequestPage({
     setTitle(exit.value.title)
     setBody(exit.value.body)
   }
-  const draftByDefault = useProject(session.projectId)?.settings.draftPullRequests ?? false
+  const project = useProject(session.projectId)
+  const draftByDefault =
+    project === undefined ? false : effectiveSettingsOf(project).draftPullRequests
   const draft = prDraft.isDraft ?? draftByDefault
   const setDraft = (isDraft: boolean) => setPrDraft((current) => ({ ...current, isDraft }))
   const busy = isBusy(session.status)

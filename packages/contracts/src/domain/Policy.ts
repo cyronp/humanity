@@ -195,6 +195,7 @@ const PROTECTED_FOLDERS = new Set([
 
 const PROTECTED_FILES = new Set([
   ".mcp.json",
+  ".humanity.json",
   ".gitmodules",
   ".gitconfig",
   ".bashrc",

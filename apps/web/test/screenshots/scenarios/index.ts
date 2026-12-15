@@ -24,6 +24,12 @@ import {
   m7TranscriptSearchAndMeters,
 } from "./m7.ts"
 import { m8EditorSymbolAndMarkdown, m8ShortcutsCheatsheet, m8WorkspaceFindReplace } from "./m8.ts"
+import {
+  m9AllowMatchingRule,
+  m9BudgetGuardrailBanner,
+  m9PermissionRulesAndBudgets,
+  m9RepoConfigTrustPanel,
+} from "./m9.ts"
 
 export const scenarios: Readonly<Record<string, Scenario>> = {
   "m1-protected-path": m1ProtectedPath,
@@ -54,4 +60,8 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   "m8-workspace-find-replace": m8WorkspaceFindReplace,
   "m8-editor-symbol-and-markdown": m8EditorSymbolAndMarkdown,
   "m8-shortcuts-cheatsheet": m8ShortcutsCheatsheet,
+  "m9-repo-config-trust-panel": m9RepoConfigTrustPanel,
+  "m9-permission-rules-and-budgets": m9PermissionRulesAndBudgets,
+  "m9-allow-matching-rule": m9AllowMatchingRule,
+  "m9-budget-guardrail-banner": m9BudgetGuardrailBanner,
 }
