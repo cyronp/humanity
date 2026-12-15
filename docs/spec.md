@@ -532,6 +532,18 @@ What one panel shows reaches the others in one click. It adds no library to the 
 - **Browser.** A local server's row shows the terminal that started it. A saved recording offers Add to message (its path, since no agent takes video) and Copy path beside Reveal.
 - **Notes.** Send to chat puts the notes, or the text selected, in the composer. A preview renders them as Markdown with a checklist whose boxes tick in the text (kept in the browser, `humanity.notes.preview`).
 
+## Amendment: the approval inbox and mission control (2026-12-14)
+
+The human sees and answers what every thread waits on in one place, and reads each thread's state from the sidebar. It adds no library to the stack of section 3, and every rule of "Autonomy first" holds.
+
+- **What waits, across threads.** `Approvals.watchPending` streams every pending file change and call (questions too) of threads whose agent still waits on them, oldest first.
+- **The approval inbox** (Ctrl/Cmd+Shift+A, the command palette, or the inbox button over the sidebar, badged with the count) lists them grouped by thread, with the project, the branch and whether it is a worktree. Each item is the card the thread itself shows: a diff to allow or deny with a comment, a command, a question. `j`/`k` move between items, `a`, `d` and `c` decide the one focused. Jump to thread opens it.
+- **Allow all in thread** asks first, naming each request and how many. It never allows, in bulk, a question, a file that makes things run (the protected paths), a sensitive file or a commit or push that carries a secret: those are listed as left for the human, one by one. Each request allowed is one ordinary Allow.
+- **Thread telemetry.** `Sessions.watchTelemetry` streams, per open thread, how many requests wait, what the agent does now ("Editing src/app.ts", "Running npm test"), its uncommitted changes (files, lines added and removed, their paths) and its pull request's state with its checks, from the forge's last read for that branch: Humanity polls the forge no more for it. The sidebar shows the diff stat, a pull request dot, a pending pill and, while the agent works, the activity line; the minimal rows show the pill.
+- **Several threads at once.** Shift+click selects threads in the sidebar (then a click adds or removes one; Esc clears). A bar at its foot archives them, moves them to a group, ends them (asking, with their worktrees optionally deleted), or deletes the worktrees of the ended ones among them. Ending a thread that ended already only removes its worktree.
+- **Files two threads change.** When another open thread of the same project, in another folder, has uncommitted changes to a file this one changed, the thread's header and Source control's Changes show a warning; its popover names each thread, its branch and the files, which open in Files.
+- **Two tools side by side.** Alt+click on a rail icon, or the palette's "Open … beside", opens a second tool next to the one shown, with a divider to drag; clicking either icon closes its side. The header's maximize button, or the palette, gives the tools the chat's width too, until restored. Both are remembered in the browser with the shelf (`humanity.shelf`, `humanity.splitWidth`).
+
 ## 1. Product vision
 
 Humanity is a coding agent app, similar in spirit to Claude Code or Codex, built around one premise: **human in the loop, not AI in the loop**.

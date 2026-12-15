@@ -7,6 +7,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { AppHeader } from "@/features/layout/AppHeader"
 import { ProjectBreadcrumb } from "@/features/layout/ProjectBreadcrumb"
 import { ThreadStatus } from "@/features/session/ThreadStatus"
+import { OverlapBadge } from "@/features/telemetry/OverlapBadge"
 import { TimeSpentTooltip } from "./TimeSpentTooltip.tsx"
 
 export function SessionHeader({
@@ -57,11 +58,14 @@ export function SessionHeader({
         project={project}
         page={session.title}
         status={
-          <TimeSpentTooltip sessionId={session.id}>
-            <span className="text-xs text-muted-foreground">
-              <ThreadStatus status={session.status} />
-            </span>
-          </TimeSpentTooltip>
+          <span className="flex min-w-0 items-center gap-2">
+            <TimeSpentTooltip sessionId={session.id}>
+              <span className="text-xs text-muted-foreground">
+                <ThreadStatus status={session.status} />
+              </span>
+            </TimeSpentTooltip>
+            <OverlapBadge session={session} compact />
+          </span>
         }
       />
     </AppHeader>

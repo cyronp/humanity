@@ -1,0 +1,107 @@
+import {
+  type Approval,
+  isProtectedPath,
+  type Project,
+  QUESTION_TOOL,
+  type Session,
+  sensitivePathNamed,
+} from "@humanity/contracts"
+
+export interface InboxThread {
+  readonly session: Session
+  readonly project: Project | undefined
+  readonly approvals: ReadonlyArray<Approval>
+}
+
+const sessionOf = (approval: Approval): string =>
+  approval._tag === "change" ? approval.change.sessionId : approval.confirmation.sessionId
+
+export const inboxThreads = (
+  approvals: ReadonlyArray<Approval>,
+  sessions: ReadonlyArray<Session>,
+  projects: ReadonlyArray<Project>,
+): ReadonlyArray<InboxThread> => {
+  const byId = new Map(sessions.map((session) => [session.id as string, session]))
+  const projectOf = new Map(projects.map((project) => [project.id as string, project]))
+  const grouped = new Map<string, Array<Approval>>()
+  for (const approval of approvals) {
+    const id = sessionOf(approval)
+    if (!byId.has(id)) continue
+    grouped.set(id, [...(grouped.get(id) ?? []), approval])
+  }
+  return [...grouped.entries()].flatMap(([id, list]) => {
+    const session = byId.get(id)
+    return session === undefined
+      ? []
+      : [{ session, project: projectOf.get(session.projectId), approvals: list }]
+  })
+}
+
+export type FlagReason = "question" | "protected" | "sensitive" | "secrets"
+
+export const FLAG_TEXT: Readonly<Record<FlagReason, string>> = {
+  question: "a question only you can answer",
+  protected: "a file that makes things run",
+  sensitive: "a sensitive file",
+  secrets: "a commit or push that carries a secret",
+}
+
+export const flagOf = (
+  approval: Approval,
+  sensitivePatterns: ReadonlyArray<string>,
+  folder: string,
+): FlagReason | undefined => {
+  if (approval._tag === "change") {
+    const { change } = approval
+    if (isProtectedPath(change.filePath)) return "protected"
+    return sensitivePathNamed(
+      sensitivePatterns,
+      change.toolName,
+      { file_path: change.filePath },
+      folder,
+    ) === undefined
+      ? undefined
+      : "sensitive"
+  }
+  const { confirmation } = approval
+  if (confirmation.toolName === QUESTION_TOOL) return "question"
+  if ((confirmation.secrets?.length ?? 0) > 0) return "secrets"
+  return sensitivePathNamed(
+    sensitivePatterns,
+    confirmation.toolName,
+    confirmation.input,
+    folder,
+  ) === undefined
+    ? undefined
+    : "sensitive"
+}
+
+export const bulkPlan = (
+  thread: InboxThread,
+): {
+  readonly allow: ReadonlyArray<Approval>
+  readonly flagged: ReadonlyArray<{ readonly approval: Approval; readonly reason: FlagReason }>
+} => {
+  const patterns = thread.project?.settings.sensitivePaths ?? []
+  const allow: Array<Approval> = []
+  const flagged: Array<{ readonly approval: Approval; readonly reason: FlagReason }> = []
+  for (const approval of thread.approvals) {
+    const reason = flagOf(approval, patterns, thread.session.worktreePath)
+    if (reason === undefined) allow.push(approval)
+    else flagged.push({ approval, reason })
+  }
+  return { allow, flagged }
+}
+
+export const nextIndex = (current: number, count: number, step: 1 | -1): number =>
+  count === 0 ? 0 : Math.min(count - 1, Math.max(0, current + step))
+
+export const approvalTitle = (approval: Approval): string => {
+  if (approval._tag === "change") return approval.change.filePath
+  const input = approval.confirmation.input
+  const command =
+    typeof input === "object" && input !== null
+      ? (input as Record<string, unknown>)["command"]
+      : undefined
+  return typeof command === "string" ? command : approval.confirmation.toolName
+}

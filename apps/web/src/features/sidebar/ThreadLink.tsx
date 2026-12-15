@@ -20,7 +20,17 @@ import { STATUS_TONE, TONE_TEXT } from "@/features/session/statusTone"
 import { formatElapsed, useNow } from "@/lib/elapsed"
 import { useUiPreferences } from "@/lib/uiPreferences"
 import { THREAD_STATE, ThreadStatus } from "@/features/session/ThreadStatus"
+import { useThreadTelemetry } from "@/features/telemetry/atoms"
+import {
+  ActivityLine,
+  DiffStat,
+  PendingPill,
+  PullRequestDot,
+} from "@/features/telemetry/ThreadBadges"
+import { useAtom } from "@effect/atom-react"
+import { Checkbox } from "@/components/ui/checkbox"
 import { isShelved } from "./ArchiveThreadButton.tsx"
+import { selectedThreadsAtom, toggleSelected } from "./atoms.ts"
 
 export function ThreadLink({
   session,
@@ -39,21 +49,40 @@ export function ThreadLink({
 }) {
   const [{ threadRows }] = useUiPreferences()
   const minimal = threadRows === "minimal"
+  const [selected, setSelected] = useAtom(selectedThreadsAtom)
+  const selecting = selected.size > 0
+  const isSelected = selected.has(session.id)
   return (
     <Link
       to="/projects/$projectId/sessions/$sessionId"
       params={{ projectId: project.id, sessionId: session.id }}
       search={hit === undefined ? {} : { message: hit.messageId }}
-      onClick={onNavigate}
+      onClick={(event) => {
+        if (event.shiftKey || selecting) {
+          event.preventDefault()
+          setSelected(toggleSelected(selected, session.id))
+          return
+        }
+        onNavigate()
+      }}
       draggable={false}
       data-active={active}
+      data-selected={isSelected}
       aria-current={active ? "page" : undefined}
       title={minimal ? `${project.name} · ${session.branch}` : undefined}
       className={cn(
-        "flex w-full rounded-md text-left ring-sidebar-ring outline-hidden transition-colors group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground",
+        "flex w-full gap-2 rounded-md text-left ring-sidebar-ring outline-hidden transition-colors data-[selected=true]:bg-sidebar-primary/10 data-[selected=true]:ring-1 data-[selected=true]:ring-sidebar-primary/50 group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground",
         minimal ? "px-2 py-1.5" : "p-2",
       )}
     >
+      {selecting && (
+        <Checkbox
+          checked={isSelected}
+          tabIndex={-1}
+          aria-label={isSelected ? "Selected" : "Not selected"}
+          className="mt-0.5 pointer-events-none"
+        />
+      )}
       {minimal ? (
         <MinimalRow session={session} attention={attention} hit={hit} />
       ) : (
@@ -117,11 +146,13 @@ function MinimalRow({
   readonly attention: SessionStatus | undefined
   readonly hit: MessageHit | undefined
 }) {
+  const telemetry = useThreadTelemetry(session.id)
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
       <TitleLine session={session}>
         <ThreadStatus status={session.status} archived={isShelved(session)} iconOnly />
         {attention !== undefined && <ChildAttention status={attention} />}
+        <PendingPill telemetry={telemetry} />
       </TitleLine>
       {hit !== undefined && (
         <SearchSnippet
@@ -144,10 +175,17 @@ function FullRow({
   readonly attention: SessionStatus | undefined
   readonly hit: MessageHit | undefined
 }) {
+  const telemetry = useThreadTelemetry(session.id)
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1">
       <TitleLine session={session} />
-      <ThreadBranch session={session} />
+      <div className="flex min-w-0 items-start gap-2">
+        <span className="min-w-0 flex-1">
+          <ThreadBranch session={session} />
+        </span>
+        <DiffStat telemetry={telemetry} className="mt-0.5" />
+      </div>
+      <ActivityLine telemetry={telemetry} />
       {hit !== undefined && (
         <SearchSnippet
           snippet={hit.snippet}
@@ -158,12 +196,14 @@ function FullRow({
         <span className="flex min-w-0 items-center gap-1.5">
           <ThreadStatus status={session.status} archived={isShelved(session)} />
           {attention !== undefined && <ChildAttention status={attention} />}
+          <PendingPill telemetry={telemetry} />
           <span aria-hidden className="text-muted-foreground/60">
             ·
           </span>
           <span className="truncate">{project.name}</span>
         </span>
         <span className="flex shrink-0 items-center gap-1.5">
+          <PullRequestDot telemetry={telemetry} />
           {session.groupId != null && (
             <span title="One of several runs compared">
               <Columns3 className="size-3.5" aria-hidden />

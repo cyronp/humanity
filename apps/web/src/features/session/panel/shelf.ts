@@ -24,6 +24,8 @@ export const GIT_VIEW_LABELS: Readonly<Record<GitView, string>> = {
 export interface ShelfState {
   readonly open: boolean
   readonly tool: ShelfTool
+  readonly split?: ShelfTool | undefined
+  readonly maximized?: boolean | undefined
 }
 
 export const DEFAULT_SHELF: ShelfState = { open: false, tool: "git" }
@@ -39,10 +41,17 @@ export const parseShelf = (raw: string | null): ShelfState => {
   try {
     const parsed: unknown = JSON.parse(raw ?? "null")
     if (typeof parsed !== "object" || parsed === null) return DEFAULT_SHELF
-    const { open, tool } = parsed as Record<string, unknown>
+    const { open, tool, split, maximized } = parsed as Record<string, unknown>
+    const primary = isTool(tool)
+      ? tool
+      : FORMER_GIT_TOOLS.includes(tool)
+        ? "git"
+        : DEFAULT_SHELF.tool
     return {
       open: open === true,
-      tool: isTool(tool) ? tool : FORMER_GIT_TOOLS.includes(tool) ? "git" : DEFAULT_SHELF.tool,
+      tool: primary,
+      ...(isTool(split) && split !== primary ? { split } : {}),
+      ...(maximized === true ? { maximized: true } : {}),
     }
   } catch {
     return DEFAULT_SHELF
@@ -63,8 +72,35 @@ export const readStoredGitView = (): GitView => parseGitView(readStored(GIT_VIEW
 
 export const storeGitView = (view: GitView) => writeStored(GIT_VIEW_KEY, view)
 
-export const toggleTool = (shelf: ShelfState, tool: ShelfTool): ShelfState =>
-  shelf.open && shelf.tool === tool ? { ...shelf, open: false } : { open: true, tool }
+const withoutSplit = ({ split: _split, ...rest }: ShelfState): ShelfState => rest
+
+const closed = ({ maximized: _maximized, ...rest }: ShelfState): ShelfState => ({
+  ...rest,
+  open: false,
+})
+
+export const toggleTool = (shelf: ShelfState, tool: ShelfTool): ShelfState => {
+  if (!shelf.open) return { ...withoutSplit(shelf), open: true, tool }
+  if (shelf.split === tool) return withoutSplit(shelf)
+  if (shelf.tool === tool) {
+    return shelf.split === undefined ? closed(shelf) : { ...withoutSplit(shelf), tool: shelf.split }
+  }
+  return { ...shelf, tool }
+}
+
+export const openTool = (shelf: ShelfState, tool: ShelfTool): ShelfState =>
+  shelf.open && (shelf.tool === tool || shelf.split === tool)
+    ? shelf
+    : { ...shelf, open: true, tool }
+
+export const openBeside = (shelf: ShelfState, tool: ShelfTool): ShelfState => {
+  if (!shelf.open) return { ...withoutSplit(shelf), open: true, tool }
+  if (shelf.tool === tool || shelf.split === tool) return shelf
+  return { ...shelf, split: tool }
+}
+
+export const shelfTools = (shelf: ShelfState): ReadonlyArray<ShelfTool> =>
+  shelf.split === undefined || shelf.split === shelf.tool ? [shelf.tool] : [shelf.tool, shelf.split]
 
 export interface ShelfBadge {
   readonly count: number

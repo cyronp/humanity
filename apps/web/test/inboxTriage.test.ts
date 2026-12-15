@@ -1,0 +1,91 @@
+import { describe, expect, it } from "vitest"
+import {
+  type Approval,
+  ChangeId,
+  ConfirmationId,
+  DEFAULT_PROJECT_SETTINGS,
+  type Project,
+  type Session,
+  SessionId,
+} from "@humanity/contracts"
+import { bulkPlan, inboxThreads, nextIndex } from "../src/features/review/inboxTriage.ts"
+
+const session = (id: string) =>
+  ({
+    id: SessionId.make(id),
+    projectId: "p",
+    worktreePath: "/repo",
+    title: id,
+  }) as unknown as Session
+const project = { id: "p", settings: DEFAULT_PROJECT_SETTINGS } as unknown as Project
+
+const change = (id: string, sessionId: string, filePath: string): Approval => ({
+  _tag: "change",
+  change: {
+    id: ChangeId.make(id),
+    sessionId: SessionId.make(sessionId),
+    toolUseId: id,
+    toolName: "Edit",
+    filePath,
+    kind: "modify",
+    originalContent: "",
+    proposedContent: "",
+    hunks: [],
+    status: "pending",
+    createdAt: "2026-12-14T10:00:00.000Z",
+  },
+})
+
+const confirmation = (
+  id: string,
+  sessionId: string,
+  toolName: string,
+  input: unknown,
+): Approval => ({
+  _tag: "confirmation",
+  confirmation: {
+    id: ConfirmationId.make(id),
+    sessionId: SessionId.make(sessionId),
+    toolUseId: id,
+    toolName,
+    input,
+    status: "pending",
+    createdAt: "2026-12-14T10:00:00.000Z",
+  },
+})
+
+describe("approval inbox triage", () => {
+  const approvals = [
+    change("c1", "a", "src/app.ts"),
+    confirmation("q1", "b", "AskUserQuestion", { questions: [] }),
+    change("c2", "a", ".husky/pre-commit"),
+    confirmation("x1", "a", "Bash", { command: "npm test" }),
+    confirmation("x2", "a", "Bash", { command: "cat .env" }),
+    confirmation("x3", "gone", "Bash", { command: "ls" }),
+  ]
+
+  it("groups requests by thread, in order, and drops unknown threads", () => {
+    const threads = inboxThreads(approvals, [session("a"), session("b")], [project])
+    expect(threads.map((thread) => [thread.session.id, thread.approvals.length])).toEqual([
+      ["a", 4],
+      ["b", 1],
+    ])
+    expect(threads[0]?.project).toBe(project)
+  })
+
+  it("never bulk-allows protected or sensitive files, questions or secrets", () => {
+    const [first, second] = inboxThreads(approvals, [session("a"), session("b")], [project])
+    if (first === undefined || second === undefined) throw new Error("threads expected")
+    const plan = bulkPlan(first)
+    expect(plan.allow.map((approval) => approval._tag)).toEqual(["change", "confirmation"])
+    expect(plan.flagged.map((flag) => flag.reason)).toEqual(["protected", "sensitive"])
+    expect(bulkPlan(second).flagged.map((flag) => flag.reason)).toEqual(["question"])
+  })
+
+  it("moves the focus within the list", () => {
+    expect(nextIndex(0, 3, -1)).toBe(0)
+    expect(nextIndex(1, 3, 1)).toBe(2)
+    expect(nextIndex(2, 3, 1)).toBe(2)
+    expect(nextIndex(0, 0, 1)).toBe(0)
+  })
+})

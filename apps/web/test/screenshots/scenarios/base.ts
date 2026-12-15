@@ -1,5 +1,7 @@
 import {
   type AgentProvider,
+  type Approval,
+  type ThreadTelemetry,
   type BranchPublication,
   type CommitSummary,
   type PullRequestFeed,
@@ -77,6 +79,8 @@ export interface BaseOptions {
   readonly commits?: ReadonlyArray<CommitSummary>
   readonly feed?: Partial<PullRequestFeed>
   readonly files?: ReadonlyArray<string>
+  readonly pending?: ReadonlyArray<Approval>
+  readonly telemetry?: ReadonlyArray<ThreadTelemetry>
   readonly extra?: MockHandlers
 }
 
@@ -86,6 +90,8 @@ export const baseHandlers = (options: BaseOptions): MockHandlers => ({
   "Projects.icon": () => value(null),
   "Sessions.watchAll": () => stream(options.sessions),
   "Sessions.sidebarGroups": () => value([]),
+  "Approvals.watchPending": () => stream(options.pending ?? []),
+  "Sessions.watchTelemetry": () => stream(options.telemetry ?? []),
   "Sessions.subscribe": (payload: { readonly sessionId: string }) =>
     stream(...(options.views[payload.sessionId] ?? [])),
   "Sessions.diff": (payload: { readonly sessionId: string }) =>

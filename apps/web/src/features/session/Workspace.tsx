@@ -244,20 +244,22 @@ export function Workspace({
           onFork={session.status === "ended" ? undefined : () => setForking({})}
         />
       )}
-      rail={(shelf, onSelect) => (
+      rail={(shelf, onSelect, onSplit) => (
         <ToolRail
           session={session}
           shelf={shelf}
           browserUnseen={browser.unseen && offerLocalAddresses}
           onSelect={onSelect}
+          onSplit={onSplit}
         />
       )}
-      panel={({ tool, visible }) => (
+      panel={({ tool, split, visible }) => (
         <ToolPanel
           key={session.id}
           session={session}
           activity={activity}
           tool={tool}
+          split={split}
           visible={visible}
           browser={browser}
           onCapture={

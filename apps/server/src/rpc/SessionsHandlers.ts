@@ -2,13 +2,16 @@ import { SessionsRpcs } from "@humanity/contracts"
 import { Effect } from "effect"
 import { PullRequestService } from "../services/PullRequestService.ts"
 import { SessionService } from "../services/SessionService.ts"
+import { ThreadTelemetry } from "../services/ThreadTelemetry.ts"
 
 export const SessionsHandlers = SessionsRpcs.toLayer(
   Effect.gen(function* () {
     const sessions = yield* SessionService
     const pullRequests = yield* PullRequestService
+    const telemetry = yield* ThreadTelemetry
     return SessionsRpcs.of({
       "Sessions.watchAll": () => sessions.watchAll,
+      "Sessions.watchTelemetry": () => telemetry.watch,
       "Sessions.get": ({ sessionId }) => sessions.get(sessionId),
       "Sessions.create": (payload) => sessions.create(payload),
       "Sessions.setupWorktree": ({ sessionId }) => sessions.setupWorktree(sessionId),

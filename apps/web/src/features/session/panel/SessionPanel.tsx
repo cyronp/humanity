@@ -11,7 +11,19 @@ import {
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
 import { FolderTree, GitBranch, GitPullRequestArrow, Globe, NotebookPen, X } from "lucide-react"
-import { lazy, type ReactNode, Suspense, useEffect, useId, useMemo, useState } from "react"
+import {
+  type CSSProperties,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
+import { ResizeHandle } from "@/components/ResizeHandle"
+import { useStoredWidth } from "@/lib/resize"
 import { type PaletteCommand, usePaletteCommands } from "@/features/palette/registry"
 import { ErrorNote } from "@/components/ErrorNote"
 import { Button } from "@/components/ui/button"
@@ -76,11 +88,13 @@ export function ToolRail({
   shelf,
   browserUnseen,
   onSelect,
+  onSplit,
 }: {
   readonly session: Session
   readonly shelf: ShelfState
   readonly browserUnseen: boolean
   readonly onSelect: (tool: ShelfTool) => void
+  readonly onSplit?: ((tool: ShelfTool) => void) | undefined
 }) {
   const diff = useAtomValue(sessionDiffAtom(session.id))
   const publication = useAtomValue(publicationAtom(session.id))
@@ -106,7 +120,7 @@ export function ToolRail({
   return (
     <RailFrame>
       {SHELF_TOOLS.map((tool) => {
-        const active = shelf.open && shelf.tool === tool
+        const active = shelf.open && (shelf.tool === tool || shelf.split === tool)
         const badge = badges[tool]
         const dot = tool === "browser" && browserUnseen
         return (
@@ -116,7 +130,10 @@ export function ToolRail({
             size="icon-sm"
             label={SHELF_LABELS[tool]}
             aria-pressed={active}
-            onClick={() => onSelect(tool)}
+            onClick={(event) => {
+              if (event.altKey && onSplit !== undefined) onSplit(tool)
+              else onSelect(tool)
+            }}
             className={cn("relative", !active && "text-muted-foreground")}
             tooltip={
               <>
@@ -125,6 +142,9 @@ export function ToolRail({
                   : badge === undefined
                     ? SHELF_LABELS[tool]
                     : `${SHELF_LABELS[tool]} (${badge.label})`}
+                {onSplit !== undefined && !active && (
+                  <span className="block text-[11px] opacity-70">Alt+click to open beside</span>
+                )}
               </>
             }
             side="left"
@@ -168,6 +188,7 @@ export function ToolPanel({
   session,
   activity,
   tool,
+  split,
   visible,
   browser,
   onReference,
@@ -176,15 +197,21 @@ export function ToolPanel({
   readonly session: Session
   readonly activity: number
   readonly tool: ShelfTool
+  readonly split?: ShelfTool | undefined
   readonly visible: boolean
   readonly browser: BrowserState
   readonly onReference?: ((reference: string) => void) | undefined
   readonly onCapture?: CaptureTarget | undefined
 }) {
-  const browserShown = visible && tool === "browser"
+  const panes = split === undefined || split === tool ? [tool] : [tool, split]
+  const browserPane = panes.indexOf("browser")
+  const browserShown = visible && browserPane !== -1
+  const [splitWidth, setSplitWidth] = useStoredWidth("humanity.splitWidth")
+  const row = useRef<HTMLDivElement>(null)
+  const firstPane = useRef<HTMLDivElement>(null)
   const [browserKept, setBrowserKept] = useState(browserShown)
   if (browserShown && !browserKept) setBrowserKept(true)
-  useWidePanel(browserShown)
+  useWidePanel(browserShown || (visible && panes.length > 1))
   const [openFiles, setOpenFiles] = useState<ReadonlySet<string>>(new Set())
   const setFileOpen = (key: string, open: boolean) =>
     setOpenFiles((current) => {
@@ -193,19 +220,34 @@ export function ToolPanel({
       else next.delete(key)
       return next
     })
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      {visible && tool === "files" && (
+  const paneStyle = (index: number): CSSProperties =>
+    panes.length === 1
+      ? { order: 0 }
+      : index === 0
+        ? {
+            order: 0,
+            flex: splitWidth === null ? "1 1 0%" : `0 0 ${splitWidth}px`,
+          }
+        : { order: 2, flex: "1 1 0%" }
+  const paneClass = (index: number) =>
+    cn(
+      "relative flex min-h-0 min-w-0 flex-col",
+      panes.length === 1 && "flex-1",
+      index === 1 && "border-l",
+    )
+  const content = (pane: ShelfTool) => (
+    <>
+      {pane === "files" && (
         <Suspense fallback={null}>
           <FilesPanel session={session} activity={activity} onReference={onReference} />
         </Suspense>
       )}
-      {visible && tool === "notes" && (
+      {pane === "notes" && (
         <Suspense fallback={null}>
           <NotesPanel session={session} />
         </Suspense>
       )}
-      {visible && tool === "git" && (
+      {pane === "git" && (
         <GitPanel
           session={session}
           activity={activity}
@@ -215,23 +257,61 @@ export function ToolPanel({
           onFileOpenChange={setFileOpen}
         />
       )}
+    </>
+  )
+  const divider =
+    panes.length > 1 ? (
+      <ResizeHandle
+        edge="end"
+        label="Resize the two tools"
+        value={splitWidth ?? undefined}
+        min={SPLIT_MIN_WIDTH}
+        max={() => (row.current?.clientWidth ?? 0) - SPLIT_MIN_WIDTH}
+        measure={() => firstPane.current?.offsetWidth ?? SPLIT_MIN_WIDTH}
+        onResize={setSplitWidth}
+        onReset={() => setSplitWidth(null)}
+      />
+    ) : null
+  return (
+    <div ref={row} className="flex min-h-0 flex-1">
+      {visible &&
+        panes.map((pane, index) =>
+          pane === "browser" ? null : (
+            <div
+              key={pane}
+              ref={index === 0 ? firstPane : undefined}
+              className={paneClass(index)}
+              style={paneStyle(index)}
+              data-shelf-pane={pane}
+            >
+              {content(pane)}
+              {index === 0 && divider}
+            </div>
+          ),
+        )}
       {browserKept && (
         <div
-          className={browserShown ? "flex min-h-0 flex-1 flex-col" : RETAINED_BROWSER}
+          ref={browserShown && browserPane === 0 ? firstPane : undefined}
+          className={browserShown ? paneClass(browserPane) : RETAINED_BROWSER}
+          style={browserShown ? paneStyle(browserPane) : undefined}
           inert={!browserShown}
           aria-hidden={browserShown ? undefined : true}
+          data-shelf-pane="browser"
         >
           <BrowserView
             browser={browser}
             visible={browserShown}
-            titlebarPadding={titlebarPaddingEnd(RAIL_WIDTH)}
+            titlebarPadding={titlebarPaddingEnd(browserPane === panes.length - 1 ? RAIL_WIDTH : 0)}
             onCapture={onCapture}
           />
+          {browserShown && browserPane === 0 && divider}
         </div>
       )}
     </div>
   )
 }
+
+const SPLIT_MIN_WIDTH = 280
 
 function GitPanel({
   session,

@@ -30,6 +30,7 @@ export const ApprovalsHandlers = ApprovalsRpcs.toLayer(
           allowForSession,
           answers,
         }),
+      "Approvals.watchPending": () => approvals.watchPending,
       "Approvals.history": (query) => decisions.list(query),
     })
   }),

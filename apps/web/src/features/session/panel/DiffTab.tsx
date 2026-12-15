@@ -16,6 +16,7 @@ import { OpenInBrowserButton } from "@/features/browser/OpenInBrowserButton"
 import { FileDiffView } from "@/features/diff/FileDiffView"
 import { PanelEmpty } from "@/components/PanelEmpty"
 import { requestOpenFile } from "@/features/files/openRequest"
+import { OverlapBadge } from "@/features/telemetry/OverlapBadge"
 import { publicationAtom, sessionDiffAtom } from "../atoms.ts"
 import { CheckoutMovedNote } from "./CheckoutMovedNote.tsx"
 import { checkoutMoved } from "./publication.ts"
@@ -53,6 +54,7 @@ export function DiffTab({
   if (moved) return <CheckoutMovedNote session={session} publication={publication.value} />
   return (
     <>
+      <OverlapBadge session={session} className="mx-4 my-2 w-fit max-w-[calc(100%-2rem)]" />
       {comments.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 border-b bg-muted/40 px-4 py-2 text-sm">
           <MessageSquareText className="size-4 shrink-0 text-muted-foreground" />

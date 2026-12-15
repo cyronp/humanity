@@ -2852,14 +2852,18 @@ export class SessionService extends Context.Service<
         yield* stopRun(sessionId)
         yield* cliHandover.forget(sessionId)
         yield* terminals.closeOwner({ _tag: "Session", sessionId: session.id })
-        if (options.removeWorktree && isInsideDir(config.worktreesDir, session.worktreePath)) {
+        const worktreeOnDisk =
+          options.removeWorktree &&
+          isInsideDir(config.worktreesDir, session.worktreePath) &&
+          (yield* fs.exists(session.worktreePath).pipe(Effect.orElseSucceed(() => false)))
+        if (worktreeOnDisk) {
           const project = yield* projects.get(session.projectId).pipe(Effect.option)
           if (Option.isSome(project)) {
             yield* git.worktreeRemove(project.value.localPath, session.worktreePath)
           }
         }
         yield* checkpoints.remove(sessionId)
-        yield* setStatus(sessionId, "ended")
+        if (session.status !== "ended") yield* setStatus(sessionId, "ended")
         return yield* get(sessionId)
       })
 

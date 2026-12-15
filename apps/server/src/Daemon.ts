@@ -58,6 +58,7 @@ import { PullRequestService } from "./services/PullRequestService.ts"
 import { SessionEvents } from "./services/SessionEvents.ts"
 import { SessionService } from "./services/SessionService.ts"
 import { SystemService } from "./services/SystemService.ts"
+import { ThreadTelemetry } from "./services/ThreadTelemetry.ts"
 import { UpdateService } from "./services/UpdateService.ts"
 import { PtyHost } from "./terminal/PtyHost.ts"
 import { TerminalService } from "./terminal/TerminalService.ts"
@@ -68,7 +69,7 @@ export const Services = Layer.mergeAll(
   Layer.mergeAll(
     HistoryImport.layer,
     FilesService.layer,
-    PullRequestService.layer,
+    ThreadTelemetry.layer.pipe(Layer.provideMerge(PullRequestService.layer)),
     UpdateService.layer,
     PreviewFiles.layer,
     SystemService.layer,

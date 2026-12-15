@@ -9,6 +9,12 @@ import {
   m5SettingsExternalEditor,
   m5TerminalToChatAndFiles,
 } from "./m5.ts"
+import {
+  m6ApprovalInbox,
+  m6FileOverlapRadar,
+  m6SidebarTelemetryAndBulk,
+  m6SplitShelfLayout,
+} from "./m6.ts"
 
 export const scenarios: Readonly<Record<string, Scenario>> = {
   "m1-protected-path": m1ProtectedPath,
@@ -26,4 +32,8 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   "m5-diff-and-toolcard-file-links": m5DiffAndToolcardFileLinks,
   "m5-codeblock-run-and-notes": m5CodeblockRunAndNotes,
   "m5-settings-external-editor": m5SettingsExternalEditor,
+  "m6-approval-inbox": m6ApprovalInbox,
+  "m6-sidebar-telemetry-and-bulk": m6SidebarTelemetryAndBulk,
+  "m6-file-overlap-radar": m6FileOverlapRadar,
+  "m6-split-shelf-layout": m6SplitShelfLayout,
 }

@@ -3,7 +3,10 @@ import { describe, expect, it } from "vitest"
 import {
   DEFAULT_SHELF,
   parseGitView,
+  openBeside,
+  openTool,
   parseShelf,
+  shelfTools,
   shelfBadges,
   toggleTool,
 } from "@/features/session/panel/shelf"
@@ -70,5 +73,36 @@ describe("shelf", () => {
     })
     expect(shelfBadges(diff(0), publication({ ahead: 0 }))).toEqual({})
     expect(shelfBadges(undefined, publication({ upstream: null, ahead: 4 }))).toEqual({})
+  })
+})
+
+describe("two tools side by side", () => {
+  it("opens a tool beside the one shown, and closes either", () => {
+    const files = toggleTool(DEFAULT_SHELF, "files")
+    const both = openBeside(files, "browser")
+    expect(shelfTools(both)).toEqual(["files", "browser"])
+    expect(openBeside(both, "files")).toBe(both)
+    expect(shelfTools(toggleTool(both, "browser"))).toEqual(["files"])
+    const left = toggleTool(both, "files")
+    expect(left.open).toBe(true)
+    expect(shelfTools(left)).toEqual(["browser"])
+  })
+
+  it("opening a tool keeps the split, and closing the shelf restores it from a maximize", () => {
+    const both = { open: true, tool: "files" as const, split: "notes" as const, maximized: true }
+    expect(openTool(both, "notes")).toBe(both)
+    expect(openTool(both, "git")).toMatchObject({ tool: "git", split: "notes" })
+    const single = { open: true, tool: "git" as const, maximized: true }
+    expect(toggleTool(single, "git")).toEqual({ open: false, tool: "git" })
+  })
+
+  it("reads a stored split and maximize", () => {
+    expect(
+      parseShelf(JSON.stringify({ open: true, tool: "git", split: "browser", maximized: true })),
+    ).toEqual({ open: true, tool: "git", split: "browser", maximized: true })
+    expect(parseShelf(JSON.stringify({ open: true, tool: "git", split: "git" }))).toEqual({
+      open: true,
+      tool: "git",
+    })
   })
 })

@@ -32,7 +32,17 @@ import {
   SyncUnavailable,
   plural,
 } from "@humanity/contracts"
-import { Context, Effect, Fiber, Layer, Option, Semaphore, Stream } from "effect"
+import {
+  Context,
+  Effect,
+  Fiber,
+  Layer,
+  Option,
+  type PubSub,
+  type Scope,
+  Semaphore,
+  Stream,
+} from "effect"
 import {
   type ForgeRepo,
   jobIdOf,
@@ -171,6 +181,8 @@ export class PullRequestService extends Context.Service<
       name: string,
     ) => Effect.Effect<CheckLog, Base | GitHubError | GitLabError | PullRequestUnavailable>
     readonly watch: (sessionId: string) => Stream.Stream<PullRequestFeed, Base>
+    readonly cachedFeed: (sessionId: string) => Effect.Effect<PullRequestFeed | undefined>
+    readonly subscribeFeeds: Effect.Effect<PubSub.Subscription<void>, never, Scope.Scope>
     readonly refresh: (sessionId: string) => Effect.Effect<void, Base>
     readonly syncStatus: (sessionId: string, fetch: boolean) => Effect.Effect<SyncStatus, Base>
     readonly sync: (
@@ -589,6 +601,14 @@ export class PullRequestService extends Context.Service<
             return Stream.make(feed)
           }),
         )
+
+      const cachedFeed = (sessionId: string) =>
+        Effect.gen(function* () {
+          const session = yield* sessions.get(sessionId)
+          const project = yield* projects.get(session.projectId)
+          const target = targetOf(yield* remoteOf(project), threadBranch(session))
+          return target === null ? undefined : sync.peek(target)
+        }).pipe(Effect.orElseSucceed(() => undefined))
 
       const refresh = Effect.fn("PullRequestService.refresh")(function* (sessionId: string) {
         const { remote, branch } = yield* load(sessionId)
@@ -1071,6 +1091,8 @@ export class PullRequestService extends Context.Service<
       })
 
       return PullRequestService.of({
+        cachedFeed,
+        subscribeFeeds: sync.subscribeFeeds,
         writeDescription,
         issues,
         issue,

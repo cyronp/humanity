@@ -24,6 +24,7 @@ import {
 import { BranchCommits, FileEntry, WorkingTreeDiff } from "../domain/Git.ts"
 import { FileMentions } from "../domain/Mention.ts"
 import { TerminalInfo } from "../domain/Terminal.ts"
+import { ThreadTelemetry } from "../domain/Telemetry.ts"
 import { SessionEvent, TranscriptPage } from "../domain/SessionEvent.ts"
 import {
   AttachmentNotFound,
@@ -61,6 +62,10 @@ import {
 export const SessionsRpcs = RpcGroup.make(
   Rpc.make("Sessions.watchAll", {
     success: Schema.Array(Session),
+    stream: true,
+  }),
+  Rpc.make("Sessions.watchTelemetry", {
+    success: Schema.Array(ThreadTelemetry),
     stream: true,
   }),
   Rpc.make("Sessions.get", {
