@@ -2,6 +2,7 @@ import { useAtomSet } from "@effect/atom-react"
 import {
   type PullRequest,
   type PullRequestFiles as Files,
+  type ReviewVerdict,
   type Session,
   plural,
   forgeTerms,
@@ -11,6 +12,7 @@ import { ChevronDown, MessageSquareText, RefreshCw } from "lucide-react"
 import { useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Spinner } from "@/components/ui/spinner"
 import { FileDiffView } from "@/features/diff/FileDiffView"
 import type { LineComments } from "@/features/diff/HunkView"
@@ -18,7 +20,13 @@ import { reviewComments, staleComments, useReviewComments } from "@/features/dif
 import { describeCause } from "@/lib/errors"
 import { IconButton } from "@/components/IconButton"
 import { pullRequestFilesAtom, reviewPullRequestAtom } from "../atoms.ts"
-import { reviewCommentsKey, toReviewPayload } from "./pullRequestReview.ts"
+import {
+  reviewBlocker,
+  reviewCommentsKey,
+  toReviewPayload,
+  VERDICT_LABELS,
+  verdictsFor,
+} from "./pullRequestReview.ts"
 import { useAction } from "@/lib/useAction"
 
 export function PullRequestFiles({
@@ -37,6 +45,7 @@ export function PullRequestFiles({
   const [open, setOpen] = useState(false)
   const [loaded, setLoaded] = useState<Files>()
   const [summary, setSummary] = useState("")
+  const [verdict, setVerdict] = useState<ReviewVerdict>("comment")
   const [posting, setPosting] = useState(false)
   const [posted, setPosted] = useState<string>()
   const [openFiles, setOpenFiles] = useState<ReadonlySet<string>>(new Set())
@@ -70,7 +79,7 @@ export function PullRequestFiles({
     const exit = await post({
       payload: {
         sessionId: session.id,
-        review: toReviewPayload(loaded.headSha, summary, comments),
+        review: toReviewPayload(loaded.headSha, summary, comments, verdict),
       },
     })
     setPosting(false)
@@ -79,15 +88,21 @@ export function PullRequestFiles({
       return
     }
     setPosted(
-      `Posted ${plural(comments.length, "comment")} on ${terms.symbol}${pullRequest.number}.`,
+      verdict === "approve"
+        ? `Approved ${terms.symbol}${pullRequest.number}.`
+        : verdict === "request_changes"
+          ? `Requested changes on ${terms.symbol}${pullRequest.number}.`
+          : `Posted ${plural(comments.length, "comment")} on ${terms.symbol}${pullRequest.number}.`,
     )
     setSummary("")
+    setVerdict("comment")
     store.clear()
   }
 
   const files = loaded?.files ?? []
   const stale = staleComments(files, comments)
   const moved = loaded !== undefined && loaded.headSha !== pullRequest.headSha
+  const blocker = reviewBlocker(verdict, summary, comments.length)
   const live = pullRequest.state === "open" || pullRequest.state === "draft"
 
   return (
@@ -121,12 +136,14 @@ export function PullRequestFiles({
       </div>
       {posted !== undefined && <p className="text-xs text-success">{posted}</p>}
       {error !== undefined && <p className="text-sm text-destructive">{error}</p>}
-      {live && comments.length > 0 && (
+      {live && (comments.length > 0 || (open && loaded !== undefined && !moved)) && (
         <div className="flex flex-col gap-2 rounded-md border bg-muted/40 p-2 text-sm">
           <p className="flex items-center gap-2">
             <MessageSquareText className="size-4 shrink-0 text-muted-foreground" />
             <span className="min-w-0 flex-1">
-              {plural(comments.length, "comment")} for a review
+              {comments.length === 0
+                ? "Your review"
+                : `${plural(comments.length, "comment")} for a review`}
               {stale.size > 0 && loaded !== undefined && (
                 <span className="text-muted-foreground">
                   {" "}
@@ -139,21 +156,42 @@ export function PullRequestFiles({
           <Input
             value={summary}
             onChange={(event) => setSummary(event.target.value)}
-            placeholder="Optional summary"
+            placeholder={verdict === "request_changes" ? "What should change" : "Optional summary"}
             aria-label="Review summary"
           />
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" size="xs" onClick={store.clear}>
-              Discard
-            </Button>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <ToggleGroup
+              type="single"
+              value={verdict}
+              onValueChange={(value) => {
+                const picked = verdictsFor(pullRequest.forge).find((each) => each === value)
+                if (picked !== undefined) setVerdict(picked)
+              }}
+              aria-label="Review verdict"
+              className="mr-auto"
+            >
+              {verdictsFor(pullRequest.forge).map((each) => (
+                <ToggleGroupItem key={each} value={each} size="sm" className="h-6 px-2 text-xs">
+                  {VERDICT_LABELS[each]}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+            {comments.length > 0 && (
+              <Button variant="ghost" size="xs" onClick={store.clear}>
+                Discard
+              </Button>
+            )}
             <Button
               size="xs"
-              disabled={posting || loaded === undefined || moved || stale.size > 0}
-              title={`Post the comments on ${terms.site} as a review, under your account`}
+              variant={verdict === "request_changes" ? "destructive" : "default"}
+              disabled={
+                posting || loaded === undefined || moved || stale.size > 0 || blocker !== undefined
+              }
+              title={blocker ?? `Post the review on ${terms.site}, under your account`}
               onClick={() => void submit()}
             >
               {posting && <Spinner />}
-              Post as a review
+              {verdict === "comment" ? "Post as a review" : VERDICT_LABELS[verdict]}
             </Button>
           </div>
         </div>

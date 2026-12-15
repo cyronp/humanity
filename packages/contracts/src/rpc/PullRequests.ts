@@ -133,6 +133,10 @@ export const PullRequestsRpcs = RpcGroup.make(
     success: PullRequest,
     error: Schema.Union([...Base, ...Forge, PullRequestUnavailable]),
   }),
+  Rpc.make("PullRequests.reply", {
+    payload: { sessionId: SessionId, commentId: Schema.String, body: Schema.NonEmptyString },
+    error: Schema.Union([...Base, ...Forge, PullRequestUnavailable]),
+  }),
   Rpc.make("PullRequests.watch", {
     payload: { sessionId: SessionId },
     success: PullRequestFeed,

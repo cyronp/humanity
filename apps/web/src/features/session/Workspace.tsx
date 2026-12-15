@@ -45,8 +45,11 @@ import { interruptAtom, startFreshAtom, undoRewindAtom } from "./atoms.ts"
 import { useSetupWorktree } from "./panel/useSetupWorktree.ts"
 import { openCompare } from "@/features/compare/compare"
 import { type PaletteCommand, usePaletteCommands } from "@/features/palette/registry"
+import { TranscriptSearch } from "@/features/chat/TranscriptSearch"
+import { insideTerminal, isMac, modPressed, modShortcut } from "@/lib/shortcuts"
 import { useThreadPalette } from "./useThreadPalette.tsx"
 import type { TranscriptActions } from "@/features/chat/transcriptActions"
+import { promptHistory } from "@/features/chat/composerKeys"
 import { useTranscript } from "./useTranscript.ts"
 import { failureMessage } from "@/lib/errors"
 import { openDecisions } from "@/features/decisions/decisions"
@@ -57,6 +60,8 @@ export interface WorkspaceSearch {
   readonly file?: string | undefined
   readonly message?: string | undefined
 }
+
+const SEARCH_TOP_INSET = 144
 
 export function Workspace({
   project,
@@ -73,6 +78,7 @@ export function Workspace({
   const confirmations = useMemo(() => pendingConfirmations(approvals), [approvals])
   const byToolUse = useMemo(() => approvalsByToolUse(approvals), [approvals])
   const transcript = useTranscript(view)
+  const history = useMemo(() => promptHistory(view.messages), [view.messages])
   const waiting = changes.length + confirmations.length
   const asked = confirmations.find((confirmation) => confirmation.toolName === QUESTION_TOOL)
   const questions = asked === undefined ? undefined : parseQuestions(asked.input)
@@ -109,6 +115,20 @@ export function Workspace({
   const [rewinding, setRewinding] = useState<ChatMessage>()
   const [forking, setForking] = useState<ForkTarget>()
   const [turnChangesShown, setTurnChangesShown] = useState<TurnChanges>()
+  const [searching, setSearching] = useState(false)
+  const [searchFocus, setSearchFocus] = useState<string>()
+
+  useEffect(() => {
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key.toLowerCase() !== "f" || event.shiftKey || event.altKey) return
+      if (!modPressed(event, isMac()) || insideTerminal(event.target)) return
+      if (event.target instanceof Element && event.target.closest(".cm-editor") !== null) return
+      event.preventDefault()
+      setSearching(true)
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [])
   const undoRewind = useAtomSet(undoRewindAtom, { mode: "promiseExit" })
   const transcriptActions = useMemo(
     (): TranscriptActions | undefined =>
@@ -133,6 +153,15 @@ export function Workspace({
   const interrupt = useAtomSet(interruptAtom, { mode: "promiseExit" })
   const startFresh = useAtomSet(startFreshAtom, { mode: "promiseExit" })
   const paletteCommands = useMemo((): ReadonlyArray<PaletteCommand> => {
+    const searchThread: PaletteCommand = {
+      id: "thread.search",
+      title: "Search this thread",
+      group: "This thread",
+      shortcut: modShortcut("F"),
+      detail: "Find text, prompts, file edits and errors in the conversation",
+      keywords: ["find", "transcript", "outline", "turns"],
+      run: () => setSearching(true),
+    }
     const decisions: PaletteCommand = {
       id: "thread.decisions",
       title: "Decisions in this thread",
@@ -143,8 +172,9 @@ export function Workspace({
     }
     const compare: ReadonlyArray<PaletteCommand> =
       session.groupId == null
-        ? [decisions]
+        ? [searchThread, decisions]
         : [
+            searchThread,
             decisions,
             {
               id: "thread.compare",
@@ -300,9 +330,23 @@ export function Workspace({
             onClose={() => setRewinding(undefined)}
             onRewound={(text) => composer.current?.replace(text)}
           />
+          {searching && (
+            <div className="pointer-events-none absolute inset-x-0 top-14 z-20 flex justify-center">
+              <TranscriptSearch
+                messages={transcript.messages}
+                toolCalls={transcript.toolCalls}
+                hasEarlier={transcript.hasEarlier}
+                onFocus={setSearchFocus}
+                onClose={() => {
+                  setSearching(false)
+                  setSearchFocus(undefined)
+                }}
+              />
+            </div>
+          )}
           <ChatThreadProvider session={session}>
             <MessageList
-              focus={search.message}
+              focus={searchFocus ?? search.message}
               onFocusMissing={
                 transcript.hasEarlier && !transcript.loading
                   ? () => void transcript.loadEarlier()
@@ -312,6 +356,7 @@ export function Workspace({
               turnChanges={view.turnChanges}
               onShowTurnChanges={setTurnChangesShown}
               bottomInset={dockHeight}
+              topInset={searching ? SEARCH_TOP_INSET : undefined}
               messages={transcript.messages}
               toolCalls={transcript.toolCalls}
               draft={view.draft}
@@ -380,7 +425,7 @@ export function Workspace({
               </div>
             </div>
           )}
-          <div className="max-h-[calc(100svh-3.5rem)] shrink-0 scrollbar-thin scrollbar-gutter-stable overflow-y-auto has-[[data-slot=file-mention-menu]]:overflow-visible">
+          <div className="max-h-[calc(100svh-3.5rem)] shrink-0 scrollbar-thin scrollbar-gutter-stable overflow-y-auto has-[[data-slot=file-mention-menu]]:overflow-visible has-[[data-slot=slash-menu]]:overflow-visible">
             <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 p-4 *:pointer-events-auto">
               <UsageMeters
                 sessionId={session.id}
@@ -409,6 +454,7 @@ export function Workspace({
               ) : (
                 <Composer
                   ref={composer}
+                  history={history}
                   sessionId={session.id}
                   projectId={session.projectId}
                   autonomy={session.autonomy}

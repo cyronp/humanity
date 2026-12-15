@@ -35,6 +35,7 @@ export const FilesHandlers = FilesRpcs.toLayer(
       "Files.create": ({ sessionId, path, kind }) => files.create(sessionId, path, kind),
       "Files.rename": ({ sessionId, from, to }) => files.rename(sessionId, from, to),
       "Files.delete": ({ sessionId, paths }) => files.remove(sessionId, paths),
+      "Files.discard": ({ sessionId, ...request }) => files.discard(sessionId, request),
     })
   }),
 )

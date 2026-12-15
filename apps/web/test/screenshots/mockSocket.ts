@@ -6,6 +6,7 @@ export type MockReply =
   | { readonly _tag: "value"; readonly value: unknown }
   | { readonly _tag: "stream"; readonly values: ReadonlyArray<unknown> }
   | { readonly _tag: "pending" }
+  | { readonly _tag: "failure"; readonly error: unknown }
 
 export type MockHandler = (payload: never) => MockReply
 
@@ -14,10 +15,15 @@ export type MockHandlers = Readonly<Record<string, MockHandler>>
 export const value = (value: unknown): MockReply => ({ _tag: "value", value })
 export const stream = (...values: ReadonlyArray<unknown>): MockReply => ({ _tag: "stream", values })
 export const pending: MockReply = { _tag: "pending" }
+export const failure = (error: unknown): MockReply => ({ _tag: "failure", error })
 
 const rpcs = HumanityRpcs.requests as ReadonlyMap<
   string,
-  { readonly successSchema: Schema.Top; readonly payloadSchema: Schema.Top }
+  {
+    readonly successSchema: Schema.Top
+    readonly payloadSchema: Schema.Top
+    readonly errorSchema: Schema.Top
+  }
 >
 
 const encoderFor = (tag: string): ((value: unknown) => unknown) => {
@@ -27,6 +33,12 @@ const encoderFor = (tag: string): ((value: unknown) => unknown) => {
     ? rpc.successSchema.success
     : rpc.successSchema
   return Schema.encodeUnknownSync(success as Schema.Codec<unknown, unknown>)
+}
+
+const errorEncoderFor = (tag: string): ((value: unknown) => unknown) => {
+  const rpc = rpcs.get(tag)
+  if (rpc === undefined) throw new Error(`No RPC named ${tag}`)
+  return Schema.encodeUnknownSync(rpc.errorSchema as Schema.Codec<unknown, unknown>)
 }
 
 const decoderFor = (tag: string): ((value: unknown) => unknown) => {
@@ -111,6 +123,16 @@ export const installMockSocket = (handlers: MockHandlers): void => {
       const encode = encoderFor(tag)
       switch (said._tag) {
         case "pending":
+          return
+        case "failure":
+          this.reply({
+            _tag: "Exit",
+            requestId,
+            exit: {
+              _tag: "Failure",
+              cause: [{ _tag: "Fail", error: errorEncoderFor(tag)(said.error) }],
+            },
+          })
           return
         case "value":
           this.reply({

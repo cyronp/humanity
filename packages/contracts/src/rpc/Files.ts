@@ -10,6 +10,7 @@ import {
   OpenedFile,
   SavedFile,
 } from "../domain/Files.ts"
+import { DiffHunk } from "../domain/Diff.ts"
 import { SessionId } from "../domain/Session.ts"
 import { SymbolEntry } from "../domain/Symbols.ts"
 import {
@@ -91,6 +92,22 @@ export const FilesRpcs = RpcGroup.make(
       SessionEnded,
       FileRefused,
       FileNotFound,
+      FileAccessFailed,
+    ]),
+  }),
+  Rpc.make("Files.discard", {
+    payload: {
+      sessionId: SessionId,
+      path: Schema.String,
+      previousPath: Schema.optional(Schema.String),
+      hunk: Schema.optional(DiffHunk),
+    },
+    error: Schema.Union([
+      SessionNotFound,
+      SessionEnded,
+      FileRefused,
+      FileNotFound,
+      FileChangedOnDisk,
       FileAccessFailed,
     ]),
   }),

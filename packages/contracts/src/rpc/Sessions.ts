@@ -210,6 +210,7 @@ export const SessionsRpcs = RpcGroup.make(
       text: Schema.NonEmptyString,
       attachments: Schema.optional(Schema.Array(AttachmentUpload)),
       mentions: Schema.optional(FileMentions),
+      steer: Schema.optional(Schema.Boolean),
     },
     error: Schema.Union([SessionNotFound, SessionEnded, AttachmentRejected]),
   }),
@@ -244,7 +245,11 @@ export const SessionsRpcs = RpcGroup.make(
     error: Schema.Union([SessionNotFound, GitNotInstalled, GitCommandFailed, GitNotARepository]),
   }),
   Rpc.make("Sessions.diff", {
-    payload: { sessionId: SessionId },
+    payload: {
+      sessionId: SessionId,
+      ignoreWhitespace: Schema.optional(Schema.Boolean),
+      context: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 500 }))),
+    },
     success: WorkingTreeDiff,
     error: Schema.Union([SessionNotFound, GitNotARepository, GitNotInstalled, GitCommandFailed]),
   }),
@@ -256,6 +261,17 @@ export const SessionsRpcs = RpcGroup.make(
     },
     success: Schema.Array(FileEntry),
     error: Schema.Union([SessionNotFound, GitNotARepository, GitNotInstalled, GitCommandFailed]),
+  }),
+  Rpc.make("Sessions.commitDiff", {
+    payload: { sessionId: SessionId, sha: Schema.String },
+    success: Schema.Array(FileDiff),
+    error: Schema.Union([
+      SessionNotFound,
+      GitRefNotFound,
+      GitNotARepository,
+      GitNotInstalled,
+      GitCommandFailed,
+    ]),
   }),
   Rpc.make("Sessions.commits", {
     payload: { sessionId: SessionId },

@@ -8,6 +8,7 @@ import {
   type PullRequest,
   type PullRequestCheck,
   type PullRequestComment,
+  type ReviewVerdict,
 } from "@humanity/contracts"
 import { Effect, Option } from "effect"
 import { credentialEnv } from "./gitCredentials.ts"
@@ -66,7 +67,17 @@ export interface ForgeClient extends ForgeTerms {
   ) => Effect.Effect<PullRequest, ForgeError>
   readonly review: (
     pullRequest: PullRequest,
-    review: { readonly body: string; readonly comments: ReadonlyArray<PlacedComment> },
+    review: {
+      readonly body: string
+      readonly comments: ReadonlyArray<PlacedComment>
+      readonly verdict: ReviewVerdict
+    },
+  ) => Effect.Effect<void, ForgeError>
+  readonly verdictRefusal: (verdict: ReviewVerdict) => string | null
+  readonly reply: (
+    pullRequest: PullRequest,
+    comment: PullRequestComment,
+    body: string,
   ) => Effect.Effect<void, ForgeError>
   readonly setOpen: (
     pullRequest: PullRequest,
@@ -86,6 +97,16 @@ export interface ForgeClient extends ForgeTerms {
   readonly issues: Effect.Effect<ReadonlyArray<ForgeIssue>, ForgeError>
   readonly issue: (number: number) => Effect.Effect<ForgeIssueDetail, ForgeError>
   readonly jobLog: (jobId: string) => Effect.Effect<string, ForgeError>
+}
+
+export const replyQuoting = (comment: PullRequestComment, body: string): string => {
+  const quoted = comment.body
+    .trim()
+    .split(/\r?\n/)
+    .slice(0, 6)
+    .map((line) => (line === "" ? ">" : `> ${line}`))
+    .join("\n")
+  return `@${comment.author} wrote:\n\n${quoted}\n\n${body.trim()}`
 }
 
 const GITHUB_JOB = /\/actions\/runs\/\d+\/job\/(\d+)(?:[/?#]|$)/
@@ -170,6 +191,13 @@ export const makeForgeClients = Effect.gen(function* () {
         commitId: pullRequest.headSha,
         ...review,
       }),
+    verdictRefusal: () => null,
+    reply: (pullRequest, comment, body) => {
+      const inline = /^inline-(\d+)$/.exec(comment.id)?.[1]
+      return inline === undefined
+        ? github.commentOnPullRequest(fullName, pullRequest.number, replyQuoting(comment, body))
+        : github.replyToReviewComment(fullName, pullRequest.number, Number(inline), body)
+    },
     setOpen: (pullRequest, open) => github.setPullRequestOpen(fullName, pullRequest.number, open),
     setDraft: (pullRequest, draft) =>
       github.setPullRequestDraft(fullName, pullRequest.number, draft),
@@ -238,7 +266,16 @@ export const makeForgeClients = Effect.gen(function* () {
         sha: pullRequest.headSha,
       }),
     review: (pullRequest, review) =>
-      gitlab.reviewMergeRequest(fullPath, pullRequest.number, review),
+      gitlab.reviewMergeRequest(fullPath, pullRequest.number, {
+        ...review,
+        sha: pullRequest.headSha,
+      }),
+    verdictRefusal: (verdict) =>
+      verdict === "request_changes"
+        ? "GitLab takes no request for changes through its API. Post the review as a comment, or approve it."
+        : null,
+    reply: (pullRequest, comment, body) =>
+      gitlab.commentOnMergeRequest(fullPath, pullRequest.number, replyQuoting(comment, body)),
     setOpen: (pullRequest, open) => gitlab.setMergeRequestOpen(fullPath, pullRequest.number, open),
     setDraft: (pullRequest, draft) => gitlab.setMergeRequestDraft(fullPath, pullRequest, draft),
     checks: (pullRequest) => gitlab.checks(fullPath, pullRequest.number),

@@ -168,10 +168,14 @@ export const PullRequestReviewComment = Schema.Struct({
 })
 export type PullRequestReviewComment = typeof PullRequestReviewComment.Type
 
+export const ReviewVerdict = Schema.Literals(["comment", "approve", "request_changes"])
+export type ReviewVerdict = typeof ReviewVerdict.Type
+
 export const PullRequestReview = Schema.Struct({
   headSha: Schema.String,
   body: Schema.String,
   comments: Schema.Array(PullRequestReviewComment),
+  verdict: Schema.optional(ReviewVerdict),
 })
 export type PullRequestReview = typeof PullRequestReview.Type
 

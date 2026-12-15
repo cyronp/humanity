@@ -220,4 +220,58 @@ describe("FilesService", () => {
       }).pipe(Effect.provide(services(home, () => [{ text: "ok" }])))
     }),
   )
+  it.live("discards a file or one hunk of it, and reads the diff without whitespace", () =>
+    Effect.gen(function* () {
+      const lines = Array.from({ length: 30 }, (_, line) => `line ${line + 1}`)
+      const { home, repo } = yield* setup({
+        "src/app.ts": `${lines.join("\n")}\n`,
+        "src/keep.ts": "const a = 1\n",
+      })
+      const changed = [...lines]
+      changed[2] = "line three"
+      changed[24] = "line twenty-five"
+      writeFileSync(join(repo, "src/app.ts"), `${changed.join("\n")}\n`)
+      writeFileSync(join(repo, "src/keep.ts"), "const  a  =  1\n")
+      writeFileSync(join(repo, "src/new.ts"), "export {}\n")
+
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const files = yield* FilesService
+        const project = yield* addProject(repo)
+        const session = yield* sessions.create({ projectId: project.id, prompt: "hello" })
+        yield* waitForStatus(session.id, "idle")
+
+        const quiet = yield* sessions.diff(session.id, { ignoreWhitespace: true })
+        assert.notInclude(
+          quiet.files.map((file) => file.filePath),
+          "src/keep.ts",
+        )
+        const diff = yield* sessions.diff(session.id)
+        const app = diff.files.find((file) => file.filePath === "src/app.ts")
+        assert.strictEqual(app?.hunks.length, 2)
+        const wide = yield* sessions.diff(session.id, { context: 30 })
+        assert.strictEqual(
+          wide.files.find((file) => file.filePath === "src/app.ts")?.hunks.length,
+          1,
+        )
+
+        yield* files.discard(session.id, { path: "src/app.ts", hunk: app?.hunks[0] })
+        const after = readFileSync(join(repo, "src/app.ts"), "utf8")
+        assert.include(after, "line 3\n")
+        assert.include(after, "line twenty-five\n")
+
+        const stale = yield* Effect.flip(
+          files.discard(session.id, { path: "src/app.ts", hunk: app?.hunks[0] }),
+        )
+        assert.strictEqual(stale._tag, "FileChangedOnDisk")
+
+        yield* files.discard(session.id, { path: "src/app.ts" })
+        assert.strictEqual(readFileSync(join(repo, "src/app.ts"), "utf8"), `${lines.join("\n")}\n`)
+        yield* files.discard(session.id, { path: "src/new.ts" })
+        assert.isFalse(existsSync(join(repo, "src/new.ts")))
+        const refused = yield* Effect.flip(files.discard(session.id, { path: "../outside.ts" }))
+        assert.strictEqual(refused._tag, "FileRefused")
+      }).pipe(Effect.provide(services(home, () => [{ text: "ok" }])))
+    }),
+  )
 })

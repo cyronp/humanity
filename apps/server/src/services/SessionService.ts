@@ -171,7 +171,7 @@ import { isInsideDir } from "../paths.ts"
 import { ServerConfig } from "../ServerConfig.ts"
 import { projectEnvironmentVariables } from "./projectEnvironment.ts"
 import { ApprovalService, INTERRUPTED_MESSAGE } from "./ApprovalService.ts"
-import { type GitError, GitService } from "./GitService.ts"
+import { type DiffOptions, type GitError, GitService } from "./GitService.ts"
 import type { LoggedCommit } from "./gitParsers.ts"
 import { type HumanFileChange, humanChangesNote, humanEditsNote } from "../files/humanEdits.ts"
 import { ExtensionsService } from "./ExtensionsService.ts"
@@ -398,6 +398,7 @@ export class SessionService extends Context.Service<
       text: string,
       attachments?: ReadonlyArray<AttachmentUpload>,
       mentions?: ReadonlyArray<string>,
+      options?: { readonly steer?: boolean },
     ) => Effect.Effect<void, SessionNotFound | SessionEnded | AttachmentRejected>
     readonly unqueue: (
       sessionId: string,
@@ -443,7 +444,14 @@ export class SessionService extends Context.Service<
       recent?: ReadonlyArray<string>,
     ) => Effect.Effect<ReadonlyArray<FileEntry>, SessionNotFound | GitError>
     readonly stopProject: (projectId: string) => Effect.Effect<void>
-    readonly diff: (sessionId: string) => Effect.Effect<WorkingTreeDiff, SessionNotFound | GitError>
+    readonly commitDiff: (
+      sessionId: string,
+      sha: string,
+    ) => Effect.Effect<ReadonlyArray<FileDiff>, SessionNotFound | GitError | GitRefNotFound>
+    readonly diff: (
+      sessionId: string,
+      options?: DiffOptions,
+    ) => Effect.Effect<WorkingTreeDiff, SessionNotFound | GitError>
     readonly commits: (
       sessionId: string,
     ) => Effect.Effect<
@@ -1662,6 +1670,7 @@ export class SessionService extends Context.Service<
         text: string,
         uploads: ReadonlyArray<AttachmentUpload> = [],
         mentions: ReadonlyArray<string> = [],
+        options: { readonly steer?: boolean } = {},
       ) {
         const session = yield* get(sessionId)
         if (!acceptsMessages(session)) return yield* new SessionEnded({ sessionId })
@@ -1669,15 +1678,22 @@ export class SessionService extends Context.Service<
         yield* checkReadable(session.provider, files)
         if (session.cliSince != null) yield* cliHandover.takeBack(sessionId)
         if (isBusy(session)) {
+          const queuedId = randomUUID()
           yield* queue.add({
-            id: randomUUID(),
+            id: queuedId,
             sessionId,
             text,
             uploads,
             mentions,
             createdAt: yield* now,
           })
-          return yield* publishQueue(sessionId)
+          yield* publishQueue(sessionId)
+          if (options.steer !== true) return
+          return yield* sendQueuedNow(sessionId, queuedId).pipe(
+            Effect.catchTag("QueueUnavailable", (error) =>
+              Effect.logInfo("the message waits for the turn to end", { reason: error.reason }),
+            ),
+          )
         }
         if (session.archivedAt != null) {
           yield* repo.update(sessionId, { archivedAt: null, updatedAt: session.updatedAt })
@@ -2904,8 +2920,13 @@ export class SessionService extends Context.Service<
         yield* events.publishListChanged
       })
 
-      const diff = (sessionId: string) =>
-        Effect.flatMap(get(sessionId), (session) => git.diff(session.worktreePath))
+      const commitDiff = (sessionId: string, sha: string) =>
+        Effect.flatMap(get(sessionId), (session) => git.commitDiff(session.worktreePath, sha))
+
+      const diff = (sessionId: string, options: DiffOptions = {}) =>
+        Effect.flatMap(get(sessionId), (session) =>
+          git.diff(session.worktreePath, undefined, options),
+        )
 
       const searchFiles = (sessionId: string, query: string, recent?: ReadonlyArray<string>) =>
         Effect.flatMap(get(sessionId), (session) =>
@@ -3754,6 +3775,7 @@ export class SessionService extends Context.Service<
         takeBackFromCli: cliHandover.takeBackFromCli,
         stopProject,
         diff,
+        commitDiff,
         searchFiles,
         commits,
         commit,

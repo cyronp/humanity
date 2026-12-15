@@ -1,5 +1,11 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
-import { type Session, type SyncStatus, plural } from "@humanity/contracts"
+import {
+  acceptsMessages,
+  type RebaseConflicts,
+  type Session,
+  type SyncStatus,
+  plural,
+} from "@humanity/contracts"
 import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { ArrowDown, ArrowDownUp, ArrowUp, Check, LoaderCircle } from "lucide-react"
@@ -14,6 +20,7 @@ import { fetchOriginAtom, syncAtom, syncStatusAtom } from "./atoms.ts"
 import { isBusy } from "./state.ts"
 import { useAction } from "@/lib/useAction"
 import { withSecretsCheck } from "@/features/secrets/secretsPrompt"
+import { conflictsIn, SyncConflicts } from "./SyncConflicts.tsx"
 
 const commits = (count: number) => plural(count, "commit")
 
@@ -45,6 +52,7 @@ export function SyncButton({ session }: { readonly session: Session }) {
   const fetchOrigin = useAtomSet(fetchOriginAtom, { mode: "promiseExit" })
   const { run: sync, error, setError, pending } = useAction(syncAtom)
   const [settled, setSettled] = useState(false)
+  const [conflicts, setConflicts] = useState<RebaseConflicts>()
   const busy = isBusy(session.status)
   const [{ fetchMinutes }] = useUiPreferences()
 
@@ -85,6 +93,7 @@ export function SyncButton({ session }: { readonly session: Session }) {
 
   const onSync = async () => {
     setSettled(false)
+    setConflicts(undefined)
     const exit = await withSecretsCheck((allowSecrets) =>
       sync({
         payload: { sessionId: session.id, ...(allowSecrets ? { allowSecrets } : {}) },
@@ -97,6 +106,7 @@ export function SyncButton({ session }: { readonly session: Session }) {
         ],
       }),
     )
+    setConflicts(conflictsIn(exit))
     if (Exit.isSuccess(exit) && exit.value.pulled === 0 && exit.value.pushed === 0) setSettled(true)
   }
 
@@ -104,7 +114,10 @@ export function SyncButton({ session }: { readonly session: Session }) {
     <Popover
       open={error !== undefined}
       onOpenChange={(open) => {
-        if (!open) setError(undefined)
+        if (!open) {
+          setError(undefined)
+          setConflicts(undefined)
+        }
       }}
     >
       <Tooltip>
@@ -146,7 +159,19 @@ export function SyncButton({ session }: { readonly session: Session }) {
         <TooltipContent className="max-w-72">{describeSync(status, busy)}</TooltipContent>
       </Tooltip>
       <PopoverContent align="end" className="w-80 p-0">
-        {error !== undefined && <ErrorNote title="Sync stopped" message={error} />}
+        {conflicts !== undefined ? (
+          <SyncConflicts
+            sessionId={session.id}
+            conflicts={conflicts}
+            canAsk={acceptsMessages(session)}
+            onDone={() => {
+              setError(undefined)
+              setConflicts(undefined)
+            }}
+          />
+        ) : (
+          error !== undefined && <ErrorNote title="Sync stopped" message={error} />
+        )}
       </PopoverContent>
     </Popover>
   )

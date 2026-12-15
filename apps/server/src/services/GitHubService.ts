@@ -13,6 +13,7 @@ import {
   type PullRequest,
   type PullRequestCheck,
   type PullRequestComment,
+  type ReviewVerdict,
 } from "@humanity/contracts"
 import { Clock, Context, Effect, flow, Layer, Option, Redacted, Schema, Stream } from "effect"
 import {
@@ -267,6 +268,12 @@ export const nextPageUrl = (link: string | undefined): string | undefined => {
 
 const MAX_REPOS = 1000
 
+const GITHUB_REVIEW_EVENT: Record<ReviewVerdict, string> = {
+  comment: "COMMENT",
+  approve: "APPROVE",
+  request_changes: "REQUEST_CHANGES",
+}
+
 export class GitHubService extends Context.Service<
   GitHubService,
   {
@@ -307,7 +314,14 @@ export class GitHubService extends Context.Service<
         readonly commitId: string
         readonly body: string
         readonly comments: ReadonlyArray<PlacedComment>
+        readonly verdict: ReviewVerdict
       },
+    ) => Effect.Effect<void, GitHubError>
+    readonly replyToReviewComment: (
+      fullName: string,
+      number: number,
+      commentId: number,
+      body: string,
     ) => Effect.Effect<void, GitHubError>
     readonly setPullRequestOpen: (
       fullName: string,
@@ -651,6 +665,7 @@ ${absolute(url)}`
           readonly commitId: string
           readonly body: string
           readonly comments: ReadonlyArray<PlacedComment>
+          readonly verdict: ReviewVerdict
         },
       ) =>
         Effect.gen(function* () {
@@ -659,7 +674,7 @@ ${absolute(url)}`
             `/repos/${fullName}/pulls/${number}/reviews`,
             {
               commit_id: review.commitId,
-              event: "COMMENT",
+              event: GITHUB_REVIEW_EVENT[review.verdict],
               ...(review.body.trim() === "" ? {} : { body: review.body.trim() }),
               comments: review.comments.map((comment) => ({
                 path: comment.side === "old" ? comment.previousPath : comment.path,
@@ -668,6 +683,21 @@ ${absolute(url)}`
                 body: comment.body,
               })),
             },
+            token,
+          )
+        })
+
+      const replyToReviewComment = (
+        fullName: string,
+        number: number,
+        commentId: number,
+        body: string,
+      ) =>
+        Effect.gen(function* () {
+          const token = yield* requireToken
+          yield* post(
+            `/repos/${fullName}/pulls/${number}/comments/${commentId}/replies`,
+            { body: body.trim() },
             token,
           )
         })
@@ -893,6 +923,7 @@ ${absolute(url)}`
         mergePullRequest,
         commentOnPullRequest,
         reviewPullRequest,
+        replyToReviewComment,
         setPullRequestOpen,
         setPullRequestDraft,
         checks,

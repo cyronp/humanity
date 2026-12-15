@@ -15,6 +15,14 @@ import {
   m6SidebarTelemetryAndBulk,
   m6SplitShelfLayout,
 } from "./m6.ts"
+import {
+  m7CommitsDiffAndPrReview,
+  m7ComposerSlashMenu,
+  m7PrReviewVerdict,
+  m7RebaseConflictHelper,
+  m7SplitDiffAndTriage,
+  m7TranscriptSearchAndMeters,
+} from "./m7.ts"
 
 export const scenarios: Readonly<Record<string, Scenario>> = {
   "m1-protected-path": m1ProtectedPath,
@@ -36,4 +44,10 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   "m6-sidebar-telemetry-and-bulk": m6SidebarTelemetryAndBulk,
   "m6-file-overlap-radar": m6FileOverlapRadar,
   "m6-split-shelf-layout": m6SplitShelfLayout,
+  "m7-composer-slash-menu": m7ComposerSlashMenu,
+  "m7-split-diff-and-triage": m7SplitDiffAndTriage,
+  "m7-commits-diff-and-pr-review": m7CommitsDiffAndPrReview,
+  "m7-pr-review-verdict": m7PrReviewVerdict,
+  "m7-rebase-conflict-helper": m7RebaseConflictHelper,
+  "m7-transcript-search-and-meters": m7TranscriptSearchAndMeters,
 }

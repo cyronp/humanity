@@ -21,6 +21,8 @@ export const PullRequestsHandlers = PullRequestsRpcs.toLayer(
       "PullRequests.setOpen": ({ sessionId, open }) => pullRequests.setOpen(sessionId, open),
       "PullRequests.files": ({ sessionId }) => pullRequests.files(sessionId),
       "PullRequests.review": ({ sessionId, review }) => pullRequests.review(sessionId, review),
+      "PullRequests.reply": ({ sessionId, commentId, body }) =>
+        pullRequests.reply(sessionId, commentId, body),
       "PullRequests.setDraft": ({ sessionId, draft }) => pullRequests.setDraft(sessionId, draft),
       "PullRequests.watch": ({ sessionId }) => pullRequests.watch(sessionId),
       "PullRequests.refresh": ({ sessionId }) => pullRequests.refresh(sessionId),

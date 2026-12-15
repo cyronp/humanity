@@ -61,8 +61,10 @@ export const Composer = memo(function Composer({
   busy,
   onTypingChange,
   dock,
+  history,
   ref,
 }: {
+  readonly history?: ReadonlyArray<string> | undefined
   readonly ref?: Ref<ComposerHandle>
   readonly sessionId: SessionId
   readonly projectId: ProjectId
@@ -91,6 +93,7 @@ export const Composer = memo(function Composer({
     recentScope: projectId,
     disabled,
     persistKey: sessionId,
+    projectId,
   })
   const { text, setText, files, textarea, insert } = draft
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -113,7 +116,7 @@ export const Composer = memo(function Composer({
   const typing = !disabled && text.trim() !== ""
   useEffect(() => onTypingChange?.(typing), [typing, onTypingChange])
 
-  const submit = async (event?: FormEvent) => {
+  const submit = async (event?: FormEvent, steer = false) => {
     event?.preventDefault()
     const trimmed = text.trim()
     if (trimmed === "" || pending || disabled || files.reading) return
@@ -122,6 +125,7 @@ export const Composer = memo(function Composer({
         sessionId,
         text: trimmed,
         ...draft.extras,
+        ...(steer ? { steer: true } : {}),
       },
     })
     if (Exit.isSuccess(exit)) draft.sent()
@@ -180,12 +184,16 @@ export const Composer = memo(function Composer({
         draft={draft}
         disabled={disabled}
         onSubmit={() => void submit()}
+        history={history}
+        onSteer={busy ? () => void submit(undefined, true) : undefined}
         placeholder={
           disabled
             ? "This thread has ended."
             : dock !== undefined
               ? "Sending a message closes the CLI and brings the thread back."
-              : "Ask anything. @ files."
+              : busy
+                ? "Queued until the turn ends. Alt+Enter steers it now. / skills, @ files."
+                : "Ask anything. / skills, @ files."
         }
         dock={dock}
         label="Message to the agent"

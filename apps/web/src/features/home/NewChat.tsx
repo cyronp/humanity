@@ -158,6 +158,7 @@ function NewChatForm({
     search: (query, recent) => searchFiles({ payload: { projectId: project.id, query, recent } }),
     recentScope: project.id,
     disabled: pending,
+    projectId: project.id,
   })
   const { text, files, insert } = draft
   const fileAdd = files.add
@@ -246,7 +247,7 @@ function NewChatForm({
         draft={draft}
         disabled={pending}
         onSubmit={() => void submit()}
-        placeholder="Ask anything. @ files."
+        placeholder="Ask anything. / skills, @ files."
         label="First message to the agent"
         autoFocus
         className="max-h-72 min-h-20"

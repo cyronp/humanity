@@ -1,4 +1,9 @@
-import { useAtomValue } from "@effect/atom-react"
+import { useAtomSet, useAtomValue } from "@effect/atom-react"
+import { Exit } from "effect"
+import { useState } from "react"
+import { Spinner } from "@/components/ui/spinner"
+import { Textarea } from "@/components/ui/textarea"
+import { describeCause } from "@/lib/errors"
 import {
   acceptsMessages,
   type BranchPublication,
@@ -10,7 +15,7 @@ import {
   forgeTerms,
   reviewCommentsMessage,
 } from "@humanity/contracts"
-import { ExternalLink, MessageSquarePlus } from "lucide-react"
+import { ExternalLink, MessageSquarePlus, Reply } from "lucide-react"
 import { IconButton } from "@/components/IconButton"
 import { Button } from "@/components/ui/button"
 import { AsyncView } from "@/components/AsyncView"
@@ -20,7 +25,7 @@ import { Markdown } from "@/features/chat/Markdown"
 import { useResolvedFile } from "@/features/chat/RichLinks"
 import { requestOpenFile } from "@/features/files/openRequest"
 import { PanelEmpty } from "@/components/PanelEmpty"
-import { publicationAtom } from "../atoms.ts"
+import { publicationAtom, replyPullRequestAtom } from "../atoms.ts"
 import { CheckoutMovedNote } from "./CheckoutMovedNote.tsx"
 import { FeedNote } from "./FeedNote.tsx"
 import { checkoutMoved, remoteStatus } from "./publication.ts"
@@ -183,6 +188,8 @@ function CommentsSection({
             key={comment.id}
             session={session}
             comment={comment}
+            canReply={pullRequest.state === "open" || pullRequest.state === "draft"}
+            site={forgeTerms(pullRequest.forge).site}
             onAdd={
               add === undefined || comment.body.trim() === "" ? undefined : () => add([comment])
             }
@@ -197,12 +204,17 @@ function CommentEntry({
   session,
   comment,
   onAdd,
+  canReply,
+  site,
 }: {
   readonly session: Session
   readonly comment: PullRequestComment
   readonly onAdd: (() => void) | undefined
+  readonly canReply: boolean
+  readonly site: string
 }) {
   const when = comment.createdAt === "" ? null : new Date(comment.createdAt)
+  const [replying, setReplying] = useState(false)
   return (
     <article className="group/comment flex flex-col gap-2 py-3">
       <header className="flex flex-wrap items-center gap-2 text-xs">
@@ -234,6 +246,17 @@ function CommentEntry({
               <MessageSquarePlus />
             </IconButton>
           )}
+          {canReply && (
+            <IconButton
+              variant="ghost"
+              size="icon-xs"
+              className="-my-1 opacity-0 transition-opacity group-hover/comment:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+              label={`Reply on ${site}`}
+              onClick={() => setReplying(true)}
+            >
+              <Reply />
+            </IconButton>
+          )}
           {comment.url !== null && (
             <a
               href={comment.url}
@@ -249,7 +272,76 @@ function CommentEntry({
         </span>
       </header>
       {comment.body.trim() !== "" && <Markdown text={comment.body} />}
+      {replying && (
+        <ReplyBox
+          session={session}
+          comment={comment}
+          site={site}
+          onDone={() => setReplying(false)}
+        />
+      )}
     </article>
+  )
+}
+
+function ReplyBox({
+  session,
+  comment,
+  site,
+  onDone,
+}: {
+  readonly session: Session
+  readonly comment: PullRequestComment
+  readonly site: string
+  readonly onDone: () => void
+}) {
+  const reply = useAtomSet(replyPullRequestAtom, { mode: "promiseExit" })
+  const [body, setBody] = useState("")
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string>()
+  const send = async () => {
+    if (body.trim() === "") return
+    setPending(true)
+    setError(undefined)
+    const exit = await reply({
+      payload: { sessionId: session.id, commentId: comment.id, body: body.trim() },
+    })
+    setPending(false)
+    if (Exit.isFailure(exit)) {
+      setError(describeCause(exit.cause))
+      return
+    }
+    onDone()
+  }
+  return (
+    <div className="flex flex-col gap-2 rounded-md border bg-muted/40 p-2">
+      <Textarea
+        autoFocus
+        value={body}
+        onChange={(event) => setBody(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") onDone()
+          if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) void send()
+        }}
+        placeholder={`Reply to ${comment.author}`}
+        aria-label={`Reply to ${comment.author}`}
+        className="min-h-16 text-sm"
+      />
+      {error !== undefined && <p className="text-xs text-destructive">{error}</p>}
+      <div className="flex items-center justify-end gap-2">
+        <span className="mr-auto text-xs text-muted-foreground">
+          {comment.kind === "inline" ? "Posted in its thread" : "Posted quoting it"}, under your{" "}
+          {site} account.
+        </span>
+        <Button variant="ghost" size="xs" onClick={onDone}>
+          Cancel
+        </Button>
+        <Button size="xs" disabled={pending || body.trim() === ""} onClick={() => void send()}>
+          {pending && <Spinner />}
+          Reply
+        </Button>
+      </div>
+    </div>
   )
 }
 

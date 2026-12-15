@@ -14,6 +14,7 @@ import {
   type GitRefNotFound,
   GITLAB_DEFAULT_HOST,
   type MergeMethod,
+  type ReviewVerdict,
   type MergePullRequest,
   type NewPullRequest,
   type Project,
@@ -155,6 +156,11 @@ export class PullRequestService extends Context.Service<
       sessionId: string,
       review: PullRequestReview,
     ) => Effect.Effect<PullRequest, Base | GitHubError | GitLabError | PullRequestUnavailable>
+    readonly reply: (
+      sessionId: string,
+      commentId: string,
+      body: string,
+    ) => Effect.Effect<void, Base | GitHubError | GitLabError | PullRequestUnavailable>
     readonly setDraft: (
       sessionId: string,
       draft: boolean,
@@ -453,6 +459,12 @@ export class PullRequestService extends Context.Service<
         })
       }
 
+      const REVIEW_WHAT: Record<ReviewVerdict, string> = {
+        comment: "Posted a review on",
+        approve: "Approved",
+        request_changes: "Requested changes on",
+      }
+
       const MERGED_HOW: Record<MergeMethod, string> = {
         squash: "squashed",
         merge: "with a merge commit",
@@ -537,9 +549,17 @@ export class PullRequestService extends Context.Service<
             reason: `This ${noun} has new commits since you looked at it, so nothing was posted. Look at its files again, then post.`,
           })
         }
-        if (input.comments.length === 0 && input.body.trim() === "") {
+        const verdict = input.verdict ?? "comment"
+        if (verdict === "comment" && input.comments.length === 0 && input.body.trim() === "") {
           return yield* new PullRequestUnavailable({ reason: "There is nothing to post." })
         }
+        if (verdict === "request_changes" && input.body.trim() === "") {
+          return yield* new PullRequestUnavailable({
+            reason: "Say what should change in the summary before requesting changes.",
+          })
+        }
+        const refusal = forgeOf(remote).verdictRefusal(verdict)
+        if (refusal !== null) return yield* new PullRequestUnavailable({ reason: refusal })
         const { placed, missing } = placeReviewComments(
           yield* filesOf(session.worktreePath, pullRequest),
           input.comments,
@@ -551,12 +571,38 @@ export class PullRequestService extends Context.Service<
           })
         }
         const forge = forgeOf(remote)
-        yield* forge.review(pullRequest, { body: input.body, comments: placed })
+        yield* forge.review(pullRequest, { body: input.body, comments: placed, verdict })
+        const what = REVIEW_WHAT[verdict]
         yield* sessions.tell(session.id, {
-          notice: `Posted a review on ${forge.symbol}${pullRequest.number} with ${plural(placed.length, "comment")}.`,
-          agent: `The human posted a review on ${forge.symbol}${pullRequest.number} with ${plural(placed.length, "comment")}. pr_comments reads it.`,
+          notice: `${what} ${forge.symbol}${pullRequest.number} with ${plural(placed.length, "comment")}.`,
+          agent: `The human ${what.toLowerCase()} ${forge.symbol}${pullRequest.number} with ${plural(placed.length, "comment")}. pr_comments reads it.`,
         })
         return pullRequest
+      })
+
+      const reply = Effect.fn("PullRequestService.reply")(function* (
+        sessionId: string,
+        commentId: string,
+        body: string,
+      ) {
+        const { session, remote, pullRequest } = yield* current(sessionId)
+        const { noun } = forgeTerms(remote.forge)
+        if (body.trim() === "") {
+          return yield* new PullRequestUnavailable({ reason: "There is nothing to post." })
+        }
+        const forge = forgeOf(remote)
+        const comments = yield* forge.comments(pullRequest)
+        const comment = comments.find((each) => each.id === commentId)
+        if (comment === undefined) {
+          return yield* new PullRequestUnavailable({
+            reason: `That comment is no longer on this ${noun}.`,
+          })
+        }
+        yield* forge.reply(pullRequest, comment, body)
+        yield* sessions.tell(session.id, {
+          notice: `Replied to ${comment.author} on ${forge.symbol}${pullRequest.number}.`,
+          agent: `The human replied to ${comment.author}'s comment on ${forge.symbol}${pullRequest.number}. pr_comments reads it.`,
+        })
       })
 
       const setOpen = Effect.fn("PullRequestService.setOpen")(function* (
@@ -782,9 +828,10 @@ export class PullRequestService extends Context.Service<
               ),
             )
           if (conflicts.length > 0) {
-            return yield* unavailable(
-              `Nothing was changed: replaying ${branch}'s ${commits(before.ahead)} onto ${target} conflicts in ${listPaths(conflicts, 10)}. Ask the agent to rebase onto ${target} and resolve the conflicts, then sync again.`,
-            )
+            return yield* new SyncUnavailable({
+              reason: `Nothing was changed: replaying ${branch}'s ${commits(before.ahead)} onto ${target} conflicts in ${listPaths(conflicts, 10)}. Ask the agent to rebase onto ${target} and resolve the conflicts, then sync again.`,
+              conflicts: { branch, target, commits: before.ahead, files: conflicts },
+            })
           }
           rebased = true
         }
@@ -1106,6 +1153,7 @@ export class PullRequestService extends Context.Service<
         merge,
         files: pullRequestFiles,
         review,
+        reply,
         setOpen,
         setDraft,
         watch,

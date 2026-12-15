@@ -245,8 +245,26 @@ export class PullRequestUnavailable extends Schema.TaggedError<PullRequestUnavai
   }
 }
 
+export const RebaseConflicts = Schema.Struct({
+  branch: Schema.String,
+  target: Schema.String,
+  commits: Schema.Int,
+  files: Schema.Array(Schema.String),
+})
+export type RebaseConflicts = typeof RebaseConflicts.Type
+
+export const conflictsPrompt = (conflicts: RebaseConflicts): string =>
+  [
+    `Rebase ${conflicts.branch} onto ${conflicts.target} and resolve the conflicts. Replaying its ${conflicts.commits === 1 ? "commit" : `${conflicts.commits} commits`} conflicts in:`,
+    "",
+    ...conflicts.files.map((file) => `- ${file}`),
+    "",
+    `Keep what each side meant; ask me when the two cannot both hold. Run the checks once it builds, and stop before pushing.`,
+  ].join("\n")
+
 export class SyncUnavailable extends Schema.TaggedError<SyncUnavailable>()("SyncUnavailable", {
   reason: Schema.String,
+  conflicts: Schema.optional(RebaseConflicts),
 }) {
   override get message() {
     return this.reason
