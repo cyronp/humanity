@@ -46,6 +46,7 @@ import { useSetupWorktree } from "./panel/useSetupWorktree.ts"
 import { openCompare } from "@/features/compare/compare"
 import { type PaletteCommand, usePaletteCommands } from "@/features/palette/registry"
 import { TranscriptSearch } from "@/features/chat/TranscriptSearch"
+import { filesActionFor, requestFilesAction } from "@/features/files/openRequest"
 import { insideTerminal, isMac, modPressed, modShortcut } from "@/lib/shortcuts"
 import { useThreadPalette } from "./useThreadPalette.tsx"
 import type { TranscriptActions } from "@/features/chat/transcriptActions"
@@ -120,15 +121,21 @@ export function Workspace({
 
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key.toLowerCase() !== "f" || event.shiftKey || event.altKey) return
       if (!modPressed(event, isMac()) || insideTerminal(event.target)) return
+      const files = filesActionFor(event, isMac())
+      if (files !== undefined) {
+        event.preventDefault()
+        requestFilesAction(session.id, files)
+        return
+      }
+      if (event.key.toLowerCase() !== "f" || event.shiftKey || event.altKey) return
       if (event.target instanceof Element && event.target.closest(".cm-editor") !== null) return
       event.preventDefault()
       setSearching(true)
     }
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
-  }, [])
+  }, [session.id])
   const undoRewind = useAtomSet(undoRewindAtom, { mode: "promiseExit" })
   const transcriptActions = useMemo(
     (): TranscriptActions | undefined =>

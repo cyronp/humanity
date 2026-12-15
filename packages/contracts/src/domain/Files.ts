@@ -232,3 +232,77 @@ export const DEFAULT_EDITOR_PREFERENCES: EditorPreferences = {
   externalEditor: "vscode",
   externalEditorUrl: null,
 }
+
+export const FileReplaceResult = Schema.Struct({
+  files: Schema.Array(
+    Schema.Struct({
+      path: Schema.String,
+      replacements: Schema.Int,
+      version: Schema.String,
+      previous: Schema.String,
+      bom: Schema.Boolean,
+    }),
+  ),
+  replacements: Schema.Int,
+  skipped: Schema.Array(Schema.Struct({ path: Schema.String, reason: Schema.String })),
+})
+export type FileReplaceResult = typeof FileReplaceResult.Type
+
+const escapeForRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+
+export const replacePattern = (
+  options: Pick<FileSearchOptions, "query" | "caseSensitive" | "wholeWord" | "regex">,
+): RegExp | undefined => {
+  if (options.query === "") return undefined
+  const source = options.regex ? options.query : escapeForRegex(options.query)
+  try {
+    const pattern = new RegExp(
+      options.wholeWord ? `(?<![\\w])(?:${source})(?![\\w])` : source,
+      options.caseSensitive ? "g" : "gi",
+    )
+    return pattern.test("") ? undefined : pattern
+  } catch {
+    return undefined
+  }
+}
+
+export const replaceLine = (
+  line: string,
+  pattern: RegExp,
+  replacement: string,
+  regex: boolean,
+): { readonly text: string; readonly count: number } => {
+  let count = 0
+  pattern.lastIndex = 0
+  const text = line.replace(pattern, (...args: Array<unknown>) => {
+    count += 1
+    if (!regex) return replacement
+    const match = args[0] as string
+    const groups = args.slice(1, -2) as Array<string | undefined>
+    return replacement.replace(/\$(\$|&|\d{1,2})/g, (token, key: string) => {
+      if (key === "$") return "$"
+      if (key === "&") return match
+      const group = groups[Number(key) - 1]
+      return group === undefined ? token : group
+    })
+  })
+  return { text, count }
+}
+
+export const replaceInText = (
+  content: string,
+  options: Pick<FileSearchOptions, "query" | "caseSensitive" | "wholeWord" | "regex">,
+  replacement: string,
+): { readonly content: string; readonly count: number } => {
+  const pattern = replacePattern(options)
+  if (pattern === undefined) return { content, count: 0 }
+  let count = 0
+  const lines = content.split("\n").map((raw) => {
+    const carriage = raw.endsWith("\r")
+    const line = carriage ? raw.slice(0, -1) : raw
+    const replaced = replaceLine(line, pattern, replacement, options.regex)
+    count += replaced.count
+    return carriage ? `${replaced.text}\r` : replaced.text
+  })
+  return { content: lines.join("\n"), count }
+}

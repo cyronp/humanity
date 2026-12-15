@@ -3,6 +3,7 @@ import { Rpc, RpcGroup } from "effect/rpc"
 import {
   FileGitState,
   FileListing,
+  FileReplaceResult,
   FileSearchOptions,
   FileSearchResult,
   FileVersion,
@@ -74,6 +75,16 @@ export const FilesRpcs = RpcGroup.make(
     payload: { sessionId: SessionId, options: FileSearchOptions },
     success: FileSearchResult,
     error: Schema.Union([SessionNotFound, GitNotInstalled, GitCommandFailed, FileRefused]),
+  }),
+  Rpc.make("Files.replace", {
+    payload: {
+      sessionId: SessionId,
+      options: FileSearchOptions,
+      replacement: Schema.String,
+      paths: Schema.Array(Schema.String),
+    },
+    success: FileReplaceResult,
+    error: Schema.Union([SessionNotFound, SessionEnded, FileRefused]),
   }),
   Rpc.make("Files.create", {
     payload: { sessionId: SessionId, path: Schema.String, kind: NewEntryKind },

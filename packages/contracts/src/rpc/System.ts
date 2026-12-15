@@ -14,7 +14,11 @@ export const SystemRpcs = RpcGroup.make(
     error: FolderOpenFailed,
   }),
   Rpc.make("System.openWorkFolder", {
-    payload: { sessionId: Schema.NullOr(SessionId), projectId: Schema.NullOr(ProjectId) },
+    payload: {
+      sessionId: Schema.NullOr(SessionId),
+      projectId: Schema.NullOr(ProjectId),
+      folder: Schema.optional(Schema.String),
+    },
     error: Schema.Union([FolderOpenFailed, SessionNotFound, ProjectNotFound]),
   }),
   Rpc.make("System.recordings", {

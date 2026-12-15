@@ -6,6 +6,7 @@ import { FakeAgentLog } from "../src/agent/AgentRunnerFake.ts"
 import {
   createEntry,
   deleteEntries,
+  existingFolder,
   fileSearchArgs,
   parseGrep,
   renameEntry,
@@ -41,6 +42,17 @@ describe("file operations", () => {
           (yield* Effect.flip(createEntry(root, path, "file")))._tag,
           "FileRefused",
         )
+      }
+    }),
+  )
+
+  it.effect("names a folder inside the root to reveal, and nothing else", () =>
+    Effect.gen(function* () {
+      const root = yield* folder({ "src/a.ts": "a" })
+      assert.isTrue((yield* existingFolder(root, "src")).endsWith("src"))
+      for (const path of ["src/a.ts", "../", "missing"]) {
+        const refused = yield* Effect.flip(existingFolder(root, path))
+        assert.include(["FileRefused", "FileNotFound", "FileAccessFailed"], refused._tag)
       }
     }),
   )
@@ -220,6 +232,62 @@ describe("FilesService", () => {
       }).pipe(Effect.provide(services(home, () => [{ text: "ok" }])))
     }),
   )
+  it.live("replaces across files, keeps line endings and skips what it cannot write", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup({
+        "src/a.ts": "const total = price * count\r\nlog(count)\r\n",
+        "src/b.ts": "export const counter = 1\n",
+      })
+
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const files = yield* FilesService
+        const project = yield* addProject(repo)
+        const session = yield* sessions.create({ projectId: project.id, prompt: "hello" })
+        yield* waitForStatus(session.id, "idle")
+
+        const result = yield* files.replace(
+          session.id,
+          { query: "count", caseSensitive: true, wholeWord: true, regex: false },
+          "amount",
+          ["src/a.ts", "src/b.ts", "../outside.ts"],
+        )
+        assert.strictEqual(result.replacements, 2)
+        assert.deepStrictEqual(
+          result.files.map((file) => [file.path, file.replacements]),
+          [["src/a.ts", 2]],
+        )
+        assert.strictEqual(
+          result.files[0]?.previous,
+          "const total = price * count\r\nlog(count)\r\n",
+        )
+        assert.deepStrictEqual(
+          result.skipped.map((each) => each.path),
+          ["../outside.ts"],
+        )
+        assert.strictEqual(
+          readFileSync(join(repo, "src/a.ts"), "utf8"),
+          "const total = price * amount\r\nlog(amount)\r\n",
+        )
+        assert.strictEqual(
+          readFileSync(join(repo, "src/b.ts"), "utf8"),
+          "export const counter = 1\n",
+        )
+
+        yield* files.replace(
+          session.id,
+          { query: "(\\w+) = 1", caseSensitive: true, wholeWord: false, regex: true },
+          "$1 = 2",
+          ["src/b.ts"],
+        )
+        assert.strictEqual(
+          readFileSync(join(repo, "src/b.ts"), "utf8"),
+          "export const counter = 2\n",
+        )
+      }).pipe(Effect.provide(services(home, () => [{ text: "ok" }])))
+    }),
+  )
+
   it.live("discards a file or one hunk of it, and reads the diff without whitespace", () =>
     Effect.gen(function* () {
       const lines = Array.from({ length: 30 }, (_, line) => `line ${line + 1}`)

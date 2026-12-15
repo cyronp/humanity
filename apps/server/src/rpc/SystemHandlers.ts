@@ -1,4 +1,5 @@
-import { SystemRpcs } from "@humanity/contracts"
+import { FolderOpenFailed, SystemRpcs } from "@humanity/contracts"
+import { existingFolder } from "../files/fileOps.ts"
 import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
 import { ServerConfig } from "../ServerConfig.ts"
@@ -17,15 +18,23 @@ export const SystemHandlers = SystemRpcs.toLayer(
     return SystemRpcs.of({
       "System.info": () => system.info,
       "System.openFolder": ({ folder }) => system.openFolder(folder),
-      "System.openWorkFolder": ({ sessionId, projectId }) =>
+      "System.openWorkFolder": ({ sessionId, projectId, folder: inside }) =>
         Effect.gen(function* () {
-          const folder =
+          const root =
             sessionId !== null
               ? (yield* sessions.get(sessionId)).worktreePath
               : projectId !== null
                 ? (yield* projects.get(projectId)).localPath
                 : undefined
-          if (folder === undefined) return
+          if (root === undefined) return
+          const folder =
+            inside === undefined || inside === ""
+              ? root
+              : yield* existingFolder(root, inside).pipe(
+                  Effect.mapError(
+                    (error) => new FolderOpenFailed({ path: inside, reason: error.message }),
+                  ),
+                )
           yield* system.openPath(folder)
         }),
       "System.recordings": () => system.recordings,

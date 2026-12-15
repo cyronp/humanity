@@ -25,7 +25,7 @@ import { ACME, backgroundThreads, projects } from "./world.ts"
 
 const WORKTREE = "C:/Users/dev/.humanity/worktrees/p-acme/s-range"
 
-const range = session({
+export const range = session({
   id: "s-range",
   projectId: ACME,
   title: "Let the reports page pick its date range",
@@ -375,7 +375,7 @@ const feed = {
   ],
 }
 
-const common = {
+export const common = {
   projects,
   sessions,
   files: DIFFS.map((file) => file.filePath),

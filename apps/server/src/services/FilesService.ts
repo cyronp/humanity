@@ -4,6 +4,7 @@ import {
   FileChangedOnDisk,
   type FileGitState,
   type FileSearchOptions,
+  replaceInText,
   FileRefused,
   isSymbolQuery,
   parseSymbolGrep,
@@ -163,6 +164,67 @@ const make = Effect.gen(function* () {
       yield* sessions.noteHumanEdit(sessionId, path)
     })
 
+  const replace = (
+    sessionId: string,
+    options: FileSearchOptions,
+    replacement: string,
+    paths: ReadonlyArray<string>,
+  ) =>
+    Effect.gen(function* () {
+      const folder = yield* writable(sessionId)
+      const files: Array<{
+        path: string
+        replacements: number
+        version: string
+        previous: string
+        bom: boolean
+      }> = []
+      const skipped: Array<{ path: string; reason: string }> = []
+      for (const path of new Set(paths)) {
+        const opened = yield* readWorkspaceFile(folder, path).pipe(
+          Effect.map((file) => ({ file })),
+          Effect.catch((error) => Effect.succeed({ error: error.message })),
+        )
+        if ("error" in opened) {
+          skipped.push({ path, reason: opened.error })
+          continue
+        }
+        if (opened.file._tag !== "Text") {
+          skipped.push({ path, reason: "Not a text file." })
+          continue
+        }
+        const replaced = replaceInText(opened.file.content, options, replacement)
+        if (replaced.count === 0) continue
+        const saved = yield* writeWorkspaceFile(folder, {
+          path,
+          content: replaced.content,
+          bom: opened.file.bom,
+          baseVersion: opened.file.version,
+          overwrite: false,
+        }).pipe(
+          Effect.map((file) => ({ file })),
+          Effect.catch((error) => Effect.succeed({ error: error.message })),
+        )
+        if ("error" in saved) {
+          skipped.push({ path, reason: saved.error })
+          continue
+        }
+        files.push({
+          path,
+          replacements: replaced.count,
+          version: saved.file.version,
+          previous: opened.file.content,
+          bom: opened.file.bom,
+        })
+        yield* sessions.noteHumanEdit(sessionId, path)
+      }
+      return {
+        files,
+        replacements: files.reduce((sum, file) => sum + file.replacements, 0),
+        skipped,
+      }
+    })
+
   const gitState = (sessionId: string, path: string, blame: boolean) =>
     Effect.gen(function* () {
       const problem = workspacePathProblem(path)
@@ -239,6 +301,7 @@ const make = Effect.gen(function* () {
     remove,
     discard,
     search,
+    replace,
     gitState,
     symbols,
   }

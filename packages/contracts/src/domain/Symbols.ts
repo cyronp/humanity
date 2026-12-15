@@ -107,3 +107,12 @@ export const parseSymbolGrep = (output: string, query: string): ReadonlyArray<Sy
 
 export const symbolNote = (symbol: Pick<SymbolEntry, "name" | "line">): string =>
   `(\`${symbol.name}\`, line ${symbol.line})`
+
+export const symbolsInFile = (
+  content: string,
+): ReadonlyArray<{ readonly name: string; readonly kind: string; readonly line: number }> =>
+  content
+    .split("\n")
+    .flatMap((text, index) =>
+      definitionsIn(text, "").map((definition) => ({ ...definition, line: index + 1 })),
+    )

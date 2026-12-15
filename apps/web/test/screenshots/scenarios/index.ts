@@ -23,6 +23,7 @@ import {
   m7SplitDiffAndTriage,
   m7TranscriptSearchAndMeters,
 } from "./m7.ts"
+import { m8EditorSymbolAndMarkdown, m8ShortcutsCheatsheet, m8WorkspaceFindReplace } from "./m8.ts"
 
 export const scenarios: Readonly<Record<string, Scenario>> = {
   "m1-protected-path": m1ProtectedPath,
@@ -50,4 +51,7 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   "m7-pr-review-verdict": m7PrReviewVerdict,
   "m7-rebase-conflict-helper": m7RebaseConflictHelper,
   "m7-transcript-search-and-meters": m7TranscriptSearchAndMeters,
+  "m8-workspace-find-replace": m8WorkspaceFindReplace,
+  "m8-editor-symbol-and-markdown": m8EditorSymbolAndMarkdown,
+  "m8-shortcuts-cheatsheet": m8ShortcutsCheatsheet,
 }

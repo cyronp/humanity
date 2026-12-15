@@ -96,6 +96,8 @@ export class FileWorkspace {
   private expanded: ReadonlyArray<string> = []
   private readonly docs = new Map<string, Doc>()
   private readonly listeners = new Set<() => void>()
+  private readonly textListeners = new Set<(path: string) => void>()
+  private recent: ReadonlyArray<string> = []
   private revision = 0
   private snapshot: WorkspaceSnapshot = {
     tabs: NO_TABS,
@@ -128,6 +130,33 @@ export class FileWorkspace {
   }
 
   getSnapshot = () => this.snapshot
+
+  onText = (listener: (path: string) => void) => {
+    this.textListeners.add(listener)
+    return () => {
+      this.textListeners.delete(listener)
+    }
+  }
+
+  recentTabs(): ReadonlyArray<string> {
+    const open = this.tabs.open
+    return [
+      ...this.recent.filter((path) => open.includes(path)),
+      ...open.filter((path) => !this.recent.includes(path)),
+    ]
+  }
+
+  private touch(path: string) {
+    this.recent = [path, ...this.recent.filter((each) => each !== path)]
+  }
+
+  closeMany(paths: ReadonlyArray<string>): ReadonlyArray<string> {
+    const kept = paths.filter((path) => this.isDirty(path))
+    for (const path of paths) {
+      if (!kept.includes(path)) this.close(path)
+    }
+    return kept
+  }
 
   connect(calls: FileCalls, readOnly: boolean, preferences: EditorPreferences) {
     this.calls = calls
@@ -178,6 +207,7 @@ export class FileWorkspace {
       window.setTimeout(() => this.view?.focus())
     }
     this.tabs = openTab(this.tabs, path)
+    this.touch(path)
     if (!this.docs.has(path)) {
       this.docs.set(path, { snapshot: this.fresh(path, { kind: "loading" }), text: undefined })
       void this.load(path)
@@ -201,6 +231,7 @@ export class FileWorkspace {
   }
 
   activate(path: string) {
+    this.touch(path)
     this.tabs = { ...this.tabs, active: path }
     this.emit()
   }
@@ -208,6 +239,7 @@ export class FileWorkspace {
   close(path: string) {
     this.cancelAutoSave(path)
     this.tabs = closeTab(this.tabs, path)
+    this.recent = this.recent.filter((each) => each !== path)
     this.docs.delete(path)
     if (this.shown === path) this.shown = null
     this.emit()
@@ -439,6 +471,7 @@ export class FileWorkspace {
           onChange: (next) => {
             this.markDirty(path, next)
             this.scheduleAutoSave(path)
+            for (const listener of this.textListeners) listener(path)
           },
           onBlur: () => {
             if (this.preferences.autoSave === "onFocusChange") void this.autoSave(path)

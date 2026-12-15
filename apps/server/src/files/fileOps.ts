@@ -47,6 +47,20 @@ const existingEntry = (root: string, path: string) =>
     return absolute
   })
 
+export const existingFolder = (root: string, path: string) =>
+  Effect.gen(function* () {
+    if (path === "") return yield* realRoot(root)
+    const absolute = yield* checkedPath(root, path)
+    const rootReal = yield* realRoot(root)
+    const real = yield* attempt(path, () => realpath(absolute))
+    if (!insideRoot(rootReal, real)) {
+      return yield* refuse(path, "It leads outside the thread's folder.")
+    }
+    const stat = yield* attempt(path, () => lstat(real))
+    if (!stat.isDirectory()) return yield* refuse(path, "It is not a folder.")
+    return real
+  })
+
 const newEntry = (root: string, path: string) =>
   Effect.gen(function* () {
     const absolute = yield* checkedPath(root, path)

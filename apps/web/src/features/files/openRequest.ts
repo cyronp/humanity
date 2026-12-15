@@ -1,3 +1,5 @@
+import { matchesShortcut, type ShortcutKey } from "@/lib/shortcuts"
+
 export interface OpenFileRequest {
   readonly path: string
   readonly line: number | null
@@ -27,3 +29,27 @@ export const takeOpenFileRequest = (sessionId: string): OpenFileRequest | undefi
   pending.delete(sessionId)
   return request
 }
+
+export type FilesAction = "quickOpen" | "search" | "replace"
+
+const actions = new Map<string, FilesAction>()
+
+export const requestFilesAction = (sessionId: string, action: FilesAction) => {
+  actions.set(sessionId, action)
+  for (const opener of openers) opener(sessionId)
+}
+
+export const takeFilesAction = (sessionId: string): FilesAction | undefined => {
+  const action = actions.get(sessionId)
+  actions.delete(sessionId)
+  return action
+}
+
+export const filesActionFor = (event: ShortcutKey, mac: boolean): FilesAction | undefined =>
+  matchesShortcut("files.quickOpen", event, mac)
+    ? "quickOpen"
+    : matchesShortcut("files.search", event, mac)
+      ? "search"
+      : matchesShortcut("files.replace", event, mac)
+        ? "replace"
+        : undefined
