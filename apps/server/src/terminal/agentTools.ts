@@ -511,7 +511,8 @@ export const makeTerminalTools = (deps: TerminalToolsDeps) => {
       if (terminal.opener !== "agent") {
         const decision = yield* ask(TERMINAL_RESTART_TOOL, toolUseId, {
           command: `restart terminal #${terminal.ordinal} "${terminalLabel(terminal)}"`,
-          description: "Restarts the shell of a terminal the human opened, stopping what runs in it",
+          description:
+            "Restarts the shell of a terminal the human opened, stopping what runs in it",
           terminal: `#${terminal.ordinal}`,
         })
         if (decision.behavior === "deny") {
