@@ -1,26 +1,28 @@
-async (page) => {
+;async (page) => {
   const harness = "http://127.0.0.1:5179/test/screenshots/harness.html"
   const out = "docs/screenshots/ade-roadmap/"
   const shots = [
     {
-      file: "m4-multi-thread-tools.png",
-      scenario: "m4-multi-thread-tools",
+      file: "m2-browser-errors-drawer.png",
+      scenario: "browser-errors-drawer",
       viewport: { width: 1920, height: 1080 },
       act: async () => {
-        await page.getByText("Listed the threads it opened").click()
+        await page.getByRole("button", { name: /console errors/ }).click()
+        await page.getByRole("button", { name: /TypeError: Cannot read/ }).click()
+        await page.getByRole("checkbox", { name: /TypeError/ }).click()
+        await page
+          .getByRole("checkbox", { name: /GET http:\/\/localhost:5173\/api\/reports\?range/ })
+          .click()
       },
     },
     {
-      file: "m4-terminal-list-urls.png",
-      scenario: "m4-terminal-list-urls",
-      act: async () => {
-        await page.getByText(/^Worked for/).first().click()
-        await page.waitForTimeout(300)
-        const phase = page.getByText(/^(Ran|Running)\b/).first()
-        if (await phase.isVisible()) await phase.click()
-        await page.waitForTimeout(300)
-        await page.getByText("Listed the terminals").click()
-      },
+      file: "m2-preview-tool-cards.png",
+      scenario: "preview-tool-cards",
+      viewport: { width: 1440, height: 1280 },
+    },
+    {
+      file: "m2-settings-tools-preview.png",
+      scenario: "settings-tools-preview",
     },
   ]
   const problems = []

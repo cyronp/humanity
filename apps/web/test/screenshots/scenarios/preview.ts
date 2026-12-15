@@ -62,7 +62,7 @@ const errorsWork = toolTurn(
   -6,
 )
 
-export const m2BrowserErrorsDrawer: Scenario = {
+export const browserErrorsDrawer: Scenario = {
   path: "/projects/p-acme/sessions/s-reports",
   storage: {
     "humanity.shelf": JSON.stringify({ open: true, tool: "browser" }),
@@ -268,7 +268,7 @@ const cardsWork = toolTurn(
   -4,
 )
 
-export const m2PreviewToolCards: Scenario = {
+export const previewToolCards: Scenario = {
   path: "/projects/p-acme/sessions/s-verify",
   storage: { "humanity.preferences": JSON.stringify({ expandToolCalls: true }) },
   handlers: baseHandlers({
@@ -302,8 +302,8 @@ export const m2PreviewToolCards: Scenario = {
   }),
 }
 
-export const m2SettingsToolsPreview: Scenario = {
+export const settingsToolsPreview: Scenario = {
   path: "/projects/p-acme/sessions/s-verify",
-  handlers: m2PreviewToolCards.handlers,
+  handlers: previewToolCards.handlers,
   after: () => openSettings("tools"),
 }

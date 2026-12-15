@@ -399,17 +399,17 @@ const common = {
   },
 }
 
-export const m6ApprovalInbox: Scenario = {
+export const approvalInbox: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   handlers: baseHandlers(common),
 }
 
-export const m6SidebarTelemetryAndBulk: Scenario = {
+export const sidebarTelemetryAndBulk: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   handlers: baseHandlers(common),
 }
 
-export const m6FileOverlapRadar: Scenario = {
+export const fileOverlapRadar: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   storage: {
     "humanity.shelf": JSON.stringify({ open: true, tool: "git" }),
@@ -418,7 +418,7 @@ export const m6FileOverlapRadar: Scenario = {
   handlers: baseHandlers(common),
 }
 
-export const m6SplitShelfLayout: Scenario = {
+export const splitShelfLayout: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   storage: {
     "humanity.shelf": JSON.stringify({ open: true, tool: "git", split: "notes" }),

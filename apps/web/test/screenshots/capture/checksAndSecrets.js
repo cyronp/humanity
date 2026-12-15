@@ -1,12 +1,29 @@
-async (page) => {
+;async (page) => {
   const harness = "http://127.0.0.1:5179/test/screenshots/harness.html"
   const out = "docs/screenshots/ade-roadmap/"
   const shots = [
-    { file: "m1-protected-path-auto-review.png", scenario: "m1-protected-path" },
-    { file: "m1-terminal-permission-card.png", scenario: "m1-terminal-permission" },
-    { file: "m1-draft-persistence-indicator.png", scenario: "m1-draft-persistence" },
+    {
+      file: "m3-project-checks-settings.png",
+      scenario: "project-checks-settings",
+      act: async () => {
+        await page.evaluate(() =>
+          document.querySelector('[data-setting="Checks"]')?.scrollIntoView({ block: "start" }),
+        )
+      },
+    },
+    {
+      file: "m3-checks-bar-and-turn.png",
+      scenario: "checks-bar-and-turn",
+      viewport: { width: 1920, height: 1080 },
+    },
+    {
+      file: "m3-agent-secret-gate.png",
+      scenario: "agent-secret-gate",
+      viewport: { width: 1440, height: 1000 },
+    },
   ]
   const problems = []
+  const unmocked = []
   page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`))
   page.on("console", (message) => {
     if (message.type() === "error") problems.push(`console: ${message.text()}`)
@@ -19,10 +36,10 @@ async (page) => {
     await page.waitForTimeout(1500)
     if (shot.act !== undefined) {
       await shot.act()
-      await page.waitForTimeout(600)
+      await page.waitForTimeout(700)
     }
     await page.screenshot({ path: out + shot.file })
+    unmocked.push(...(await page.evaluate(() => [...window.__unmockedCalls])))
   }
-  const unmocked = await page.evaluate(() => [...window.__unmockedCalls])
-  return { problems, unmocked }
+  return { problems, unmocked: [...new Set(unmocked)] }
 }

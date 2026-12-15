@@ -1,10 +1,10 @@
-async (page) => {
+;async (page) => {
   const harness = "http://127.0.0.1:5179/test/screenshots/harness.html"
   const out = "docs/screenshots/ade-roadmap/"
   const shots = [
     {
       file: "m7-composer-slash-menu.png",
-      scenario: "m7-composer-slash-menu",
+      scenario: "composer-slash-menu",
       act: async () => {
         const box = page.getByRole("textbox", { name: /Message/ }).first()
         await box.click()
@@ -16,7 +16,7 @@ async (page) => {
     },
     {
       file: "m7-split-diff-and-triage.png",
-      scenario: "m7-split-diff-and-triage",
+      scenario: "split-diff-and-triage",
       theme: "light",
       viewport: { width: 1920, height: 1080 },
       act: async () => {
@@ -27,37 +27,48 @@ async (page) => {
         await page.locator("[data-diff-anchor=file]").first().focus()
         await page.keyboard.press("j")
         await page.waitForTimeout(300)
-        await page.getByRole("button", { name: /^Discard the changes to/ }).first().hover()
+        await page
+          .getByRole("button", { name: /^Discard the changes to/ })
+          .first()
+          .hover()
         await page.waitForTimeout(300)
       },
     },
     {
       file: "m7-commits-diff-and-pr-review.png",
-      scenario: "m7-commits-diff-and-pr-review",
+      scenario: "commits-diff-and-pr-review",
       act: async () => {
         await page.getByRole("button", { name: /fix: answer 401 for an expired session/ }).click()
         await page.waitForTimeout(600)
-        await page.getByRole("button", { name: /src\/auth\/requireAuth\.ts/ }).first().click()
+        await page
+          .getByRole("button", { name: /src\/auth\/requireAuth\.ts/ })
+          .first()
+          .click()
         await page.waitForTimeout(400)
       },
     },
     {
       file: "m7-pr-review-verdict.png",
-      scenario: "m7-pr-review-verdict",
+      scenario: "pr-review-verdict",
       act: async () => {
         await page.getByRole("button", { name: /Files changed/ }).click()
         await page.waitForTimeout(600)
         await page.getByRole("radio", { name: "Request changes" }).click()
-        await page.getByRole("textbox", { name: "Review summary" }).fill("Reject negative days in rangeOf and add a test for it.")
+        await page
+          .getByRole("textbox", { name: "Review summary" })
+          .fill("Reject negative days in rangeOf and add a test for it.")
         await page.getByText("Clamp this to").hover()
-        await page.getByRole("button", { name: /^Reply on GitHub/ }).first().click()
+        await page
+          .getByRole("button", { name: /^Reply on GitHub/ })
+          .first()
+          .click()
         await page.keyboard.type("Done in 9f1c2e7: it clamps to MAX_DAYS now.")
         await page.waitForTimeout(300)
       },
     },
     {
       file: "m7-rebase-conflict-helper.png",
-      scenario: "m7-rebase-conflict-helper",
+      scenario: "rebase-conflict-helper",
       act: async () => {
         await page.getByRole("button", { name: "Sync with origin" }).click()
         await page.waitForTimeout(700)
@@ -65,9 +76,12 @@ async (page) => {
     },
     {
       file: "m7-transcript-search-and-meters.png",
-      scenario: "m7-transcript-search-and-meters",
+      scenario: "transcript-search-and-meters",
       act: async () => {
-        await page.getByRole("textbox", { name: /Message/ }).first().click()
+        await page
+          .getByRole("textbox", { name: /Message/ })
+          .first()
+          .click()
         await page.keyboard.press("Control+f")
         await page.waitForTimeout(300)
         await page.keyboard.type("auth")

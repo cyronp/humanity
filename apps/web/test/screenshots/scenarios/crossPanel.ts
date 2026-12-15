@@ -303,7 +303,7 @@ const REVIEW_COMMENTS = JSON.stringify([
   },
 ])
 
-export const m5TerminalToChatAndFiles: Scenario = {
+export const terminalToChatAndFiles: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   storage: { "humanity.terminalDock": "1", "humanity.terminalHeight": "430" },
   handlers: baseHandlers({
@@ -316,7 +316,7 @@ export const m5TerminalToChatAndFiles: Scenario = {
   }),
 }
 
-export const m5DiffAndToolcardFileLinks: Scenario = {
+export const diffAndToolcardFileLinks: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   storage: {
     "humanity.shelf": JSON.stringify({ open: true, tool: "git" }),
@@ -347,7 +347,7 @@ const NOTES = [
   "Release note: the date range now sticks across reloads.",
 ].join("\n")
 
-export const m5CodeblockRunAndNotes: Scenario = {
+export const codeblockRunAndNotes: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   storage: {
     "humanity.shelf": JSON.stringify({ open: true, tool: "notes" }),
@@ -388,7 +388,7 @@ export const m5CodeblockRunAndNotes: Scenario = {
   }),
 }
 
-export const m5SettingsExternalEditor: Scenario = {
+export const settingsExternalEditor: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   after: () => openSettings("editor"),
   handlers: baseHandlers({

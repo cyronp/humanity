@@ -1,4 +1,4 @@
-async (page) => {
+;async (page) => {
   const harness = "http://127.0.0.1:5179/test/screenshots/harness.html"
   const out = "docs/screenshots/ade-roadmap/"
   const scrollTo = (name) =>
@@ -10,19 +10,19 @@ async (page) => {
   const shots = [
     {
       file: "m9-repo-config-trust-panel.png",
-      scenario: "m9-repo-config-trust-panel",
+      scenario: "repo-config-trust-panel",
       viewport: { width: 1440, height: 1000 },
       act: () => scrollTo("Repository config"),
     },
     {
       file: "m9-permission-rules-and-budgets.png",
-      scenario: "m9-permission-rules-and-budgets",
+      scenario: "permission-rules-and-budgets",
       viewport: { width: 1440, height: 1000 },
       act: () => scrollTo("Permission rules"),
     },
     {
       file: "m9-allow-matching-rule.png",
-      scenario: "m9-allow-matching-rule",
+      scenario: "allow-matching-rule",
       settle: true,
       act: async () => {
         const trigger = page.getByRole("button", { name: "More ways to allow" }).first()
@@ -32,12 +32,17 @@ async (page) => {
           await page.waitForTimeout(500)
         }
         await page.getByRole("menuitem", { name: /Allow matching/ }).waitFor()
-        await page.evaluate(() => document.querySelector("[role=menu]")?.getAnimations().forEach((each) => each.finish()))
+        await page.evaluate(() =>
+          document
+            .querySelector("[role=menu]")
+            ?.getAnimations()
+            .forEach((each) => each.finish()),
+        )
       },
     },
     {
       file: "m9-budget-guardrail-banner.png",
-      scenario: "m9-budget-guardrail-banner",
+      scenario: "budget-guardrail-banner",
       act: () => page.getByRole("status", { name: "Spend cap reached" }).waitFor(),
     },
   ]

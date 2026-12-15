@@ -22,7 +22,7 @@ import {
 } from "../fixtures.ts"
 import { value } from "../mockSocket.ts"
 import { baseHandlers } from "./base.ts"
-import { common, range } from "./m7.ts"
+import { common, range } from "./review.ts"
 import { ACME, acme, backgroundThreads, billing } from "./world.ts"
 
 const SETTINGS: ProjectSettings = {
@@ -83,13 +83,13 @@ const settingsHandlers = {
   },
 }
 
-export const m9RepoConfigTrustPanel: Scenario = {
+export const repoConfigTrustPanel: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   handlers: baseHandlers(settingsHandlers),
   after: () => openSettings("projects", ACME),
 }
 
-export const m9PermissionRulesAndBudgets: Scenario = {
+export const permissionRulesAndBudgets: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   handlers: baseHandlers(settingsHandlers),
   after: () => openSettings("projects", ACME),
@@ -140,7 +140,7 @@ const runTests = confirmationApproval({
   },
 })
 
-export const m9AllowMatchingRule: Scenario = {
+export const allowMatchingRule: Scenario = {
   path: "/projects/p-acme/sessions/s-tests",
   handlers: baseHandlers({
     ...settingsHandlers,
@@ -215,7 +215,7 @@ const budgetView = (): SessionEvent => {
     : base
 }
 
-export const m9BudgetGuardrailBanner: Scenario = {
+export const budgetGuardrailBanner: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   handlers: baseHandlers({
     ...settingsHandlers,

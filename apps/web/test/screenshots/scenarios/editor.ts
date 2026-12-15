@@ -2,7 +2,7 @@ import type { FileSearchResult, SymbolEntry } from "@humanity/contracts"
 import type { Scenario } from "../fixtures.ts"
 import { value } from "../mockSocket.ts"
 import { baseHandlers } from "./base.ts"
-import { common } from "./m7.ts"
+import { common } from "./review.ts"
 
 const FILES = [
   "README.md",
@@ -133,7 +133,7 @@ const filesHandlers = {
   },
 }
 
-export const m8WorkspaceFindReplace: Scenario = {
+export const workspaceFindReplace: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   storage: {
     "humanity.shelf": JSON.stringify({ open: true, tool: "files" }),
@@ -142,7 +142,7 @@ export const m8WorkspaceFindReplace: Scenario = {
   handlers: baseHandlers(filesHandlers),
 }
 
-export const m8EditorSymbolAndMarkdown: Scenario = {
+export const editorSymbolAndMarkdown: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   storage: {
     "humanity.shelf": JSON.stringify({ open: true, tool: "files", maximized: true }),
@@ -151,7 +151,7 @@ export const m8EditorSymbolAndMarkdown: Scenario = {
   handlers: baseHandlers(filesHandlers),
 }
 
-export const m8ShortcutsCheatsheet: Scenario = {
+export const shortcutsCheatsheet: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   handlers: baseHandlers(common),
 }

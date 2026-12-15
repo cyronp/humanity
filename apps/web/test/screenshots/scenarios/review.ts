@@ -395,12 +395,12 @@ export const common = {
   },
 }
 
-export const m7ComposerSlashMenu: Scenario = {
+export const composerSlashMenu: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   handlers: baseHandlers(common),
 }
 
-export const m7SplitDiffAndTriage: Scenario = {
+export const splitDiffAndTriage: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   storage: {
     "humanity.shelf": JSON.stringify({ open: true, tool: "git", maximized: true }),
@@ -411,7 +411,7 @@ export const m7SplitDiffAndTriage: Scenario = {
   handlers: baseHandlers(common),
 }
 
-export const m7CommitsDiffAndPrReview: Scenario = {
+export const commitsDiffAndPrReview: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   storage: {
     "humanity.shelf": JSON.stringify({ open: true, tool: "git" }),
@@ -421,7 +421,7 @@ export const m7CommitsDiffAndPrReview: Scenario = {
   handlers: baseHandlers({ ...common, feed: feed as never }),
 }
 
-export const m7PrReviewVerdict: Scenario = {
+export const prReviewVerdict: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   storage: {
     "humanity.shelf": JSON.stringify({ open: true, tool: "git" }),
@@ -431,7 +431,7 @@ export const m7PrReviewVerdict: Scenario = {
   handlers: baseHandlers({ ...common, feed: feed as never }),
 }
 
-export const m7RebaseConflictHelper: Scenario = {
+export const rebaseConflictHelper: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   storage: {
     "humanity.shelf": JSON.stringify({ open: true, tool: "git" }),
@@ -469,7 +469,7 @@ export const m7RebaseConflictHelper: Scenario = {
   }),
 }
 
-export const m7TranscriptSearchAndMeters: Scenario = {
+export const transcriptSearchAndMeters: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   handlers: baseHandlers(common),
 }

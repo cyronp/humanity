@@ -169,7 +169,7 @@ const secondTurn = toolTurn(
   -6,
 )
 
-export const m3ChecksBarAndTurn: Scenario = {
+export const checksBarAndTurn: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   storage: {
     "humanity.shelf": JSON.stringify({ open: true, tool: "git" }),
@@ -230,9 +230,9 @@ export const m3ChecksBarAndTurn: Scenario = {
   after: () => setChecksState("s-range", { _tag: "done", results: autoResults }),
 }
 
-export const m3ProjectChecksSettings: Scenario = {
+export const projectChecksSettings: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
-  handlers: m3ChecksBarAndTurn.handlers,
+  handlers: checksBarAndTurn.handlers,
   after: () => openSettings("projects", ACME),
 }
 
@@ -324,7 +324,7 @@ const gatedCommit =
       }
     : commitConfirmation
 
-export const m3AgentSecretGate: Scenario = {
+export const agentSecretGate: Scenario = {
   path: "/projects/p-acme/sessions/s-stripe",
   storage: { "humanity.preferences": JSON.stringify({ expandToolCalls: true }) },
   handlers: baseHandlers({

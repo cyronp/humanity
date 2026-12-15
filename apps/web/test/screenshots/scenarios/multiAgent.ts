@@ -158,7 +158,7 @@ const turn = toolTurn(
   -9,
 )
 
-export const m4MultiThreadTools: Scenario = {
+export const multiThreadTools: Scenario = {
   path: "/projects/p-acme/sessions/s-orch",
   handlers: baseHandlers({
     projects,
@@ -235,7 +235,7 @@ const terminalTurn = toolTurn(
   -5,
 )
 
-export const m4TerminalListUrls: Scenario = {
+export const terminalListUrls: Scenario = {
   path: "/projects/p-acme/sessions/s-dev",
   handlers: baseHandlers({
     projects,

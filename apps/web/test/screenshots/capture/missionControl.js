@@ -1,14 +1,17 @@
-async (page) => {
+;async (page) => {
   const harness = "http://127.0.0.1:5179/test/screenshots/harness.html"
   const out = "docs/screenshots/ade-roadmap/"
   const openInbox = async () => {
-    await page.getByRole("button", { name: /^Approval inbox/ }).first().click()
+    await page
+      .getByRole("button", { name: /^Approval inbox/ })
+      .first()
+      .click()
     await page.waitForTimeout(900)
   }
   const shots = [
     {
       file: "m6-approval-inbox-dark.png",
-      scenario: "m6-approval-inbox",
+      scenario: "approval-inbox",
       act: async () => {
         await openInbox()
         await page.keyboard.press("j")
@@ -17,7 +20,7 @@ async (page) => {
     },
     {
       file: "m6-approval-inbox-light.png",
-      scenario: "m6-approval-inbox",
+      scenario: "approval-inbox",
       theme: "light",
       act: async () => {
         await openInbox()
@@ -28,37 +31,52 @@ async (page) => {
     },
     {
       file: "m6-approval-inbox-allow-all.png",
-      scenario: "m6-approval-inbox",
+      scenario: "approval-inbox",
       theme: "light",
       act: async () => {
         await openInbox()
-        await page.getByRole("button", { name: /^Allow all in thread/ }).first().click()
+        await page
+          .getByRole("button", { name: /^Allow all in thread/ })
+          .first()
+          .click()
         await page.waitForTimeout(500)
       },
     },
     {
       file: "m6-sidebar-telemetry-and-bulk.png",
-      scenario: "m6-sidebar-telemetry-and-bulk",
+      scenario: "sidebar-telemetry-and-bulk",
       act: async () => {
-        await page.getByRole("link", { name: /Fix flaky date picker test/ }).first().click({ modifiers: ["Shift"] })
+        await page
+          .getByRole("link", { name: /Fix flaky date picker test/ })
+          .first()
+          .click({ modifiers: ["Shift"] })
         await page.waitForTimeout(200)
-        await page.getByRole("link", { name: /Refactor auth middleware/ }).first().click()
+        await page
+          .getByRole("link", { name: /Refactor auth middleware/ })
+          .first()
+          .click()
         await page.waitForTimeout(200)
-        await page.getByRole("link", { name: /Document the webhook retry policy/ }).first().click()
+        await page
+          .getByRole("link", { name: /Document the webhook retry policy/ })
+          .first()
+          .click()
         await page.waitForTimeout(400)
       },
     },
     {
       file: "m6-file-overlap-radar.png",
-      scenario: "m6-file-overlap-radar",
+      scenario: "file-overlap-radar",
       act: async () => {
-        await page.getByRole("button", { name: /also changed in/ }).first().click()
+        await page
+          .getByRole("button", { name: /also changed in/ })
+          .first()
+          .click()
         await page.waitForTimeout(500)
       },
     },
     {
       file: "m6-split-shelf-layout.png",
-      scenario: "m6-split-shelf-layout",
+      scenario: "split-shelf-layout",
       viewport: { width: 1920, height: 1080 },
       act: async () => {
         await page.getByRole("separator", { name: "Resize the two tools" }).hover()

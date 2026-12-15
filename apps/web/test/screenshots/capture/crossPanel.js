@@ -1,10 +1,10 @@
-async (page) => {
+;async (page) => {
   const harness = "http://127.0.0.1:5179/test/screenshots/harness.html"
   const out = "docs/screenshots/ade-roadmap/"
   const shots = [
     {
       file: "m5-terminal-to-chat-and-files.png",
-      scenario: "m5-terminal-to-chat-and-files",
+      scenario: "terminal-to-chat-and-files",
       act: async () => {
         await page.getByText("checks", { exact: true }).first().click()
         await page.waitForTimeout(1200)
@@ -19,10 +19,13 @@ async (page) => {
     },
     {
       file: "m5-diff-and-toolcard-file-links.png",
-      scenario: "m5-diff-and-toolcard-file-links",
+      scenario: "diff-and-toolcard-file-links",
       viewport: { width: 1920, height: 1080 },
       act: async () => {
-        await page.getByText(/^Worked for/).first().click()
+        await page
+          .getByText(/^Worked for/)
+          .first()
+          .click()
         await page.waitForTimeout(300)
         for (const phase of [/^Explored\b/, /^Edited\b/]) {
           const found = page.getByText(phase).first()
@@ -31,12 +34,16 @@ async (page) => {
         }
         await page.locator("code[role=link]").first().hover()
         await page.waitForTimeout(300)
-        await page.getByTitle(/in Files$/).filter({ hasText: "ReportsPage" }).first().hover()
+        await page
+          .getByTitle(/in Files$/)
+          .filter({ hasText: "ReportsPage" })
+          .first()
+          .hover()
       },
     },
     {
       file: "m5-turn-changes-dialog.png",
-      scenario: "m5-diff-and-toolcard-file-links",
+      scenario: "diff-and-toolcard-file-links",
       viewport: { width: 1920, height: 1080 },
       act: async () => {
         await page.getByText("2 files", { exact: false }).first().click()
@@ -46,7 +53,7 @@ async (page) => {
     },
     {
       file: "m5-codeblock-run-and-notes.png",
-      scenario: "m5-codeblock-run-and-notes",
+      scenario: "codeblock-run-and-notes",
       act: async () => {
         await page.getByText("Run in terminal").first().hover()
         await page.waitForTimeout(300)
@@ -54,7 +61,7 @@ async (page) => {
     },
     {
       file: "m5-settings-external-editor.png",
-      scenario: "m5-settings-external-editor",
+      scenario: "settings-external-editor",
       act: async () => {
         await page.getByText("External editor").first().scrollIntoViewIfNeeded()
       },

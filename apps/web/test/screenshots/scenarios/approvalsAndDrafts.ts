@@ -89,7 +89,7 @@ const protectedWork = toolTurn(
   -6,
 )
 
-export const m1ProtectedPath: Scenario = {
+export const protectedPath: Scenario = {
   path: "/projects/p-acme/sessions/s-mcp",
   handlers: baseHandlers({
     projects,
@@ -167,7 +167,7 @@ const terminalWork = toolTurn(
   -4,
 )
 
-export const m1TerminalPermission: Scenario = {
+export const terminalPermission: Scenario = {
   path: "/projects/p-acme/sessions/s-repro",
   handlers: baseHandlers({
     projects,
@@ -273,7 +273,7 @@ export function RevenueChart({ points }: Props) {
 }
 `
 
-export const m1DraftPersistence: Scenario = {
+export const draftPersistence: Scenario = {
   path: "/projects/p-acme/sessions/s-chart",
   storage: {
     "humanity.shelf": JSON.stringify({ open: true, tool: "git" }),
