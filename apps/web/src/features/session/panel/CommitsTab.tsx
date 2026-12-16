@@ -26,6 +26,7 @@ import { formatTimeAgo, useNow } from "@/lib/elapsed"
 import { PanelEmpty } from "@/components/PanelEmpty"
 import { commitDiffAtom, sessionCommitsAtom } from "../atoms.ts"
 import { ForgeLink } from "./ForgeLink.tsx"
+import { usePullRequest } from "./usePullRequestFeed.ts"
 
 export function CommitsTab({
   session,
@@ -52,6 +53,11 @@ function CommitList({
   readonly forge: Forge | null
 }) {
   const now = useNow(60_000)
+  const pullRequest = usePullRequest(session.id, value.branch)
+  const mergedIn =
+    pullRequest?.state === "merged"
+      ? `${forgeTerms(pullRequest.forge).symbol}${pullRequest.number}`
+      : undefined
   if (value.commits.length === 0) {
     return (
       <PanelEmpty className="px-4">
@@ -69,7 +75,14 @@ function CommitList({
     <>
       <ul className="divide-y border-b">
         {value.commits.map((commit) => (
-          <CommitRow key={commit.hash} commit={commit} forge={forge} now={now} session={session} />
+          <CommitRow
+            key={commit.hash}
+            commit={commit}
+            forge={forge}
+            now={now}
+            session={session}
+            mergedIn={mergedIn}
+          />
         ))}
       </ul>
       {value.more && (
@@ -91,11 +104,13 @@ export function CommitRow({
   forge,
   now,
   session,
+  mergedIn,
 }: {
   readonly commit: CommitSummary
   readonly forge: Forge | null
   readonly now: number
   readonly session?: Session | undefined
+  readonly mergedIn?: string | undefined
 }) {
   const [expanded, setExpanded] = useState(false)
   const [loaded, setLoaded] = useState<Loaded>()
@@ -123,6 +138,7 @@ export function CommitRow({
         commit={commit}
         forge={forge}
         now={now}
+        mergedIn={mergedIn}
         expanded={expanded}
         onToggle={session === undefined ? undefined : toggle}
       />
@@ -169,12 +185,14 @@ function CommitLine({
   commit,
   forge,
   now,
+  mergedIn,
   expanded,
   onToggle,
 }: {
   readonly commit: CommitSummary
   readonly forge: Forge | null
   readonly now: number
+  readonly mergedIn: string | undefined
   readonly expanded: boolean
   readonly onToggle: (() => void) | undefined
 }) {
@@ -251,8 +269,12 @@ function CommitLine({
           url={commit.url}
           forge={forge}
           label={`Open ${commit.shortHash}`}
-          className="opacity-70 group-hover/row:opacity-100"
+          className="opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
         />
+      ) : mergedIn !== undefined ? (
+        <Badge variant="outline" className="shrink-0 font-normal text-muted-foreground">
+          merged in {mergedIn}
+        </Badge>
       ) : (
         !commit.pushed && (
           <Badge

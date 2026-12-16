@@ -28,10 +28,10 @@ import { PanelEmpty } from "@/components/PanelEmpty"
 import { publicationAtom, replyPullRequestAtom } from "../atoms.ts"
 import { CheckoutMovedNote } from "./CheckoutMovedNote.tsx"
 import { FeedNote } from "./FeedNote.tsx"
-import { checkoutMoved, remoteStatus } from "./publication.ts"
+import { checkoutMoved } from "./publication.ts"
 import { PullRequestFiles } from "./PullRequestFiles.tsx"
 import { PullRequestHeading } from "./PullRequestHeading.tsx"
-import { usePullRequestFeed } from "./usePullRequestFeed.ts"
+import { usePullRequest, usePullRequestFeed } from "./usePullRequestFeed.ts"
 
 type Insert = ((text: string) => void) | undefined
 
@@ -47,11 +47,10 @@ export function OverviewTab({
     <AsyncView result={publication} errorTitle="Could not read the branch">
       {(value) =>
         checkoutMoved(value) ? (
-          <CheckoutMovedNote session={session} publication={value} />
+          <MovedOverview session={session} publication={value} />
         ) : value.forge === null ? (
-          <PanelEmpty className="flex flex-col items-center gap-1 py-6">
+          <PanelEmpty className="py-6">
             Pull requests need an origin on GitHub or a connected GitLab.
-            <Standing publication={value} />
           </PanelEmpty>
         ) : (
           <Followed session={session} publication={value} forge={value.forge} onInsert={onInsert} />
@@ -61,8 +60,31 @@ export function OverviewTab({
   )
 }
 
-function Standing({ publication }: { readonly publication: BranchPublication }) {
-  return <p className="text-xs">{remoteStatus(publication)}</p>
+function MovedOverview({
+  session,
+  publication,
+}: {
+  readonly session: Session
+  readonly publication: BranchPublication
+}) {
+  const pullRequest = usePullRequest(session.id, publication.branch)
+  if (pullRequest?.state !== "merged") {
+    return <CheckoutMovedNote session={session} publication={publication} />
+  }
+  return (
+    <div className="flex flex-col gap-4">
+      <PullRequestHeading pullRequest={pullRequest} />
+      {pullRequest.body.trim() !== "" && (
+        <div className="text-sm">
+          <Markdown text={pullRequest.body} />
+        </div>
+      )}
+      <p className="text-xs text-muted-foreground">
+        Merged into <code>{pullRequest.base}</code>. The checkout is on{" "}
+        <code>{publication.checkedOut ?? "a detached HEAD"}</code> now.
+      </p>
+    </div>
+  )
 }
 
 function Followed({
@@ -94,7 +116,7 @@ function Followed({
           ) : (
             branch !== null &&
             value.fetchedAt !== null && (
-              <PanelEmpty className="flex flex-col items-center gap-1 py-6">
+              <PanelEmpty className="py-6">
                 <p>
                   {branch === publication.defaultBranch ? (
                     <>
@@ -107,7 +129,6 @@ function Followed({
                     </>
                   )}
                 </p>
-                <Standing publication={publication} />
               </PanelEmpty>
             )
           )}
