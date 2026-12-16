@@ -588,7 +588,7 @@ function ReferenceCell({
   )
 }
 
-function EditorIcon({
+export function EditorIcon({
   vscode,
   className,
 }: {
