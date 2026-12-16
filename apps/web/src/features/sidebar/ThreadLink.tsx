@@ -39,6 +39,7 @@ export function ThreadLink({
   onNavigate,
   attention,
   hit,
+  inArchive = false,
 }: {
   readonly session: Session
   readonly project: Project
@@ -46,6 +47,7 @@ export function ThreadLink({
   readonly onNavigate: () => void
   readonly attention?: SessionStatus | undefined
   readonly hit?: MessageHit | undefined
+  readonly inArchive?: boolean
 }) {
   const [{ threadRows }] = useUiPreferences()
   const minimal = threadRows === "minimal"
@@ -84,9 +86,20 @@ export function ThreadLink({
         />
       )}
       {minimal ? (
-        <MinimalRow session={session} attention={attention} hit={hit} />
+        <MinimalRow
+          session={session}
+          attention={attention}
+          hit={hit}
+          archived={!inArchive && isShelved(session)}
+        />
       ) : (
-        <FullRow session={session} project={project} attention={attention} hit={hit} />
+        <FullRow
+          session={session}
+          project={project}
+          attention={attention}
+          hit={hit}
+          archived={!inArchive && isShelved(session)}
+        />
       )}
     </Link>
   )
@@ -141,16 +154,18 @@ function MinimalRow({
   session,
   attention,
   hit,
+  archived,
 }: {
   readonly session: Session
   readonly attention: SessionStatus | undefined
   readonly hit: MessageHit | undefined
+  readonly archived: boolean
 }) {
   const telemetry = useThreadTelemetry(session.id)
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
       <TitleLine session={session}>
-        <ThreadStatus status={session.status} archived={isShelved(session)} iconOnly />
+        <ThreadStatus status={session.status} archived={archived} iconOnly />
         {attention !== undefined && <ChildAttention status={attention} />}
         <PendingPill telemetry={telemetry} />
       </TitleLine>
@@ -169,11 +184,13 @@ function FullRow({
   project,
   attention,
   hit,
+  archived,
 }: {
   readonly session: Session
   readonly project: Project
   readonly attention: SessionStatus | undefined
   readonly hit: MessageHit | undefined
+  readonly archived: boolean
 }) {
   const telemetry = useThreadTelemetry(session.id)
   return (
@@ -194,7 +211,7 @@ function FullRow({
       )}
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
         <span className="flex min-w-0 items-center gap-1.5">
-          <ThreadStatus status={session.status} archived={isShelved(session)} />
+          <ThreadStatus status={session.status} archived={archived} />
           {attention !== undefined && <ChildAttention status={attention} />}
           <PendingPill telemetry={telemetry} />
           <span aria-hidden className="text-muted-foreground/60">
