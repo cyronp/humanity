@@ -66,7 +66,7 @@ export function SlashMenu({
                   <span className="truncate font-mono text-xs font-medium">
                     {skill.invocation.startsWith("/") ? skill.invocation : `/${skill.name}`}
                   </span>
-                  <Badge variant="secondary" className={cn(TAG, "shrink-0 px-1 text-[0.65rem]")}>
+                  <Badge variant="secondary" className={cn(TAG, "shrink-0 px-1 text-xs")}>
                     {SOURCE_LABEL[skill.source]}
                   </Badge>
                   {!skill.invocation.startsWith("/") && (

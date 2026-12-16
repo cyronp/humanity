@@ -116,7 +116,7 @@ export function ProjectRepoConfig({ project }: { readonly project: Project }) {
       <div
         className={cn(
           "flex flex-col gap-3 rounded-lg border p-4",
-          status.tone === "warn" && "border-amber-500/40 bg-amber-500/5",
+          status.tone === "warn" && "border-warning/40 bg-warning/5",
         )}
         aria-label={`${REPO_CONFIG_FILE} review`}
       >
@@ -126,9 +126,8 @@ export function ProjectRepoConfig({ project }: { readonly project: Project }) {
           <Badge
             variant="outline"
             className={cn(
-              status.tone === "ok" &&
-                "border-emerald-500/40 text-emerald-600 dark:text-emerald-400",
-              status.tone === "warn" && "border-amber-500/40 text-amber-600 dark:text-amber-400",
+              status.tone === "ok" && "border-success/40 text-success",
+              status.tone === "warn" && "border-warning/40 text-warning",
             )}
           >
             {status.label}
@@ -154,14 +153,12 @@ export function ProjectRepoConfig({ project }: { readonly project: Project }) {
             {scripts.length > 0 && (
               <div className="flex flex-col gap-2">
                 <p className="flex items-center gap-1.5 text-xs font-medium">
-                  <ShieldAlert className="size-3.5 text-amber-600 dark:text-amber-400" />
+                  <ShieldAlert className="size-3.5 text-warning" />
                   {scripts.length === 1 ? "A script it runs" : `${scripts.length} scripts it runs`}
                 </p>
                 {scripts.map((script) => (
                   <div key={script.label} className="flex flex-col gap-1">
-                    <span className="font-mono text-[11px] text-muted-foreground">
-                      {script.label}
-                    </span>
+                    <span className="font-mono text-xs text-muted-foreground">{script.label}</span>
                     <pre className="overflow-x-auto rounded-md bg-muted px-3 py-2 font-mono text-xs whitespace-pre-wrap">
                       {script.text}
                     </pre>

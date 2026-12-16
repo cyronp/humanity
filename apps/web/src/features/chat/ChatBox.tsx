@@ -22,9 +22,9 @@ export function ChatBox({
       {dock}
       <InputGroup
         className={cn(
-          "z-10 rounded-2xl border-border/60 shadow-xs backdrop-blur-md",
+          "z-10 rounded-2xl border-border/60 shadow-xs",
           dock !== undefined && "rounded-t-none border-t-border/40",
-          "[--chat-box:color-mix(in_oklab,var(--card)_75%,transparent)] focus-within:[--chat-box:var(--card)] has-[[data-state=open]]:[--chat-box:var(--card)]",
+          "[--chat-box:var(--card)]",
           "bg-(--chat-box) has-disabled:bg-(--chat-box) dark:bg-(--chat-box) dark:has-disabled:bg-(--chat-box)",
           "has-disabled:opacity-100 has-[[data-slot=input-group-control]:disabled]:opacity-50",
           "has-[[data-slot=input-group-control]:focus-visible]:border-ring/50 has-[[data-slot=input-group-control]:focus-visible]:ring-0",
@@ -41,7 +41,7 @@ export function ChatBoxFooter({ className, ...props }: ComponentProps<typeof Inp
     <InputGroupAddon
       align="block-end"
       className={cn(
-        "gap-1 px-2 pb-2 opacity-70 transition-opacity",
+        "min-w-0 gap-1 px-2 pb-2 opacity-70 transition-opacity",
         "group-focus-within/input-group:opacity-100 group-has-[[data-state=open]]/input-group:opacity-100 group-has-[textarea:not(:placeholder-shown)]/input-group:opacity-100",
         className,
       )}
@@ -103,7 +103,7 @@ const readSends = (): number => Number(readStored(KEY_HINT_KEY)) || 0
 
 export const noteMessageSent = () => writeStored(KEY_HINT_KEY, String(readSends() + 1))
 
-const KEY = "h-4 min-w-4 px-1 text-[0.625rem] leading-none"
+const KEY = "h-4 min-w-4 px-1 text-2xs leading-none"
 
 export const useKeyHintShown = (): boolean => useState(() => readSends() < KEY_HINT_SENDS)[0]
 

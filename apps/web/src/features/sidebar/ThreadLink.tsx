@@ -21,12 +21,7 @@ import { formatElapsed, useNow } from "@/lib/elapsed"
 import { useUiPreferences } from "@/lib/uiPreferences"
 import { THREAD_STATE, ThreadStatus } from "@/features/session/ThreadStatus"
 import { useThreadTelemetry } from "@/features/telemetry/atoms"
-import {
-  ActivityLine,
-  DiffStat,
-  PendingPill,
-  PullRequestDot,
-} from "@/features/telemetry/ThreadBadges"
+import { ActivityLine, PendingPill, PullRequestDot } from "@/features/telemetry/ThreadBadges"
 import { useAtom } from "@effect/atom-react"
 import { Checkbox } from "@/components/ui/checkbox"
 import { isShelved } from "./ArchiveThreadButton.tsx"
@@ -39,6 +34,7 @@ export function ThreadLink({
   onNavigate,
   attention,
   hit,
+  inArchive = false,
 }: {
   readonly session: Session
   readonly project: Project
@@ -46,6 +42,7 @@ export function ThreadLink({
   readonly onNavigate: () => void
   readonly attention?: SessionStatus | undefined
   readonly hit?: MessageHit | undefined
+  readonly inArchive?: boolean
 }) {
   const [{ threadRows }] = useUiPreferences()
   const minimal = threadRows === "minimal"
@@ -84,9 +81,20 @@ export function ThreadLink({
         />
       )}
       {minimal ? (
-        <MinimalRow session={session} attention={attention} hit={hit} />
+        <MinimalRow
+          session={session}
+          attention={attention}
+          hit={hit}
+          archived={!inArchive && isShelved(session)}
+        />
       ) : (
-        <FullRow session={session} project={project} attention={attention} hit={hit} />
+        <FullRow
+          session={session}
+          project={project}
+          attention={attention}
+          hit={hit}
+          archived={!inArchive && isShelved(session)}
+        />
       )}
     </Link>
   )
@@ -131,7 +139,7 @@ function DraftMark({ sessionId }: { readonly sessionId: string }) {
   if (!useHasComposerDraft(sessionId)) return null
   return (
     <span className="shrink-0 text-muted-foreground" title="Unsent draft">
-      <PencilLine className="size-3" aria-hidden />
+      <PencilLine className="size-3.5" aria-hidden />
       <span className="sr-only">Unsent draft</span>
     </span>
   )
@@ -141,16 +149,18 @@ function MinimalRow({
   session,
   attention,
   hit,
+  archived,
 }: {
   readonly session: Session
   readonly attention: SessionStatus | undefined
   readonly hit: MessageHit | undefined
+  readonly archived: boolean
 }) {
   const telemetry = useThreadTelemetry(session.id)
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
       <TitleLine session={session}>
-        <ThreadStatus status={session.status} archived={isShelved(session)} iconOnly />
+        <ThreadStatus status={session.status} archived={archived} iconOnly />
         {attention !== undefined && <ChildAttention status={attention} />}
         <PendingPill telemetry={telemetry} />
       </TitleLine>
@@ -169,22 +179,19 @@ function FullRow({
   project,
   attention,
   hit,
+  archived,
 }: {
   readonly session: Session
   readonly project: Project
   readonly attention: SessionStatus | undefined
   readonly hit: MessageHit | undefined
+  readonly archived: boolean
 }) {
   const telemetry = useThreadTelemetry(session.id)
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1">
       <TitleLine session={session} />
-      <div className="flex min-w-0 items-start gap-2">
-        <span className="min-w-0 flex-1">
-          <ThreadBranch session={session} />
-        </span>
-        <DiffStat telemetry={telemetry} className="mt-0.5" />
-      </div>
+      <ThreadBranch session={session} />
       <ActivityLine telemetry={telemetry} />
       {hit !== undefined && (
         <SearchSnippet
@@ -194,7 +201,7 @@ function FullRow({
       )}
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
         <span className="flex min-w-0 items-center gap-1.5">
-          <ThreadStatus status={session.status} archived={isShelved(session)} />
+          <ThreadStatus status={session.status} archived={archived} />
           {attention !== undefined && <ChildAttention status={attention} />}
           <PendingPill telemetry={telemetry} />
           <span aria-hidden className="text-muted-foreground/60">

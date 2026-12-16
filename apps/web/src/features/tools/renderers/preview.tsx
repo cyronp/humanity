@@ -131,7 +131,7 @@ function IssueBadges({ lines }: { readonly lines: ReadonlyArray<PageIssueLine> }
   return (
     <span className="flex min-w-0 items-center gap-1">
       {consoles > 0 && (
-        <span className="shrink-0 rounded bg-destructive/10 px-1 font-mono text-[10px] text-destructive">
+        <span className="shrink-0 rounded bg-destructive/10 px-1 font-mono text-xs text-destructive">
           {consoles} console
         </span>
       )}
@@ -139,9 +139,9 @@ function IssueBadges({ lines }: { readonly lines: ReadonlyArray<PageIssueLine> }
         <span
           key={status}
           className={cn(
-            "shrink-0 rounded px-1 font-mono text-[10px]",
+            "shrink-0 rounded px-1 font-mono text-xs",
             status.startsWith("4")
-              ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+              ? "bg-warning/15 text-warning"
               : "bg-destructive/10 text-destructive",
           )}
         >

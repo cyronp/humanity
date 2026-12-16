@@ -36,7 +36,7 @@ export const issuesSummary = (issues: ReadonlyArray<PageIssue>): string => {
 function IssueBadge({ issue }: { readonly issue: PageIssue }) {
   if (issue.kind === "console") {
     return (
-      <span className="shrink-0 rounded bg-destructive/10 px-1 py-px font-mono text-[10px] text-destructive">
+      <span className="shrink-0 rounded bg-destructive/10 px-1 py-px font-mono text-xs text-destructive">
         console
       </span>
     )
@@ -45,10 +45,10 @@ function IssueBadge({ issue }: { readonly issue: PageIssue }) {
   return (
     <span
       className={cn(
-        "shrink-0 rounded px-1 py-px font-mono text-[10px] tabular-nums",
+        "shrink-0 rounded px-1 py-px font-mono text-xs tabular-nums",
         issue.status === null || server
           ? "bg-destructive/10 text-destructive"
-          : "bg-amber-500/15 text-amber-600 dark:text-amber-400",
+          : "bg-warning/15 text-warning",
       )}
     >
       {issue.status === null ? "failed" : issue.status}
@@ -60,11 +60,11 @@ function IssueDetails({ issue }: { readonly issue: PageIssue }) {
   if (issue.kind === "console") {
     return (
       <div className="flex flex-col gap-1 pb-2 pl-11 pr-3">
-        <pre className="max-h-48 overflow-auto rounded-md bg-muted/60 p-2 font-mono text-[11px] whitespace-pre-wrap text-foreground scrollbar-thin">
+        <pre className="max-h-48 overflow-auto rounded-md bg-muted/60 p-2 font-mono text-xs whitespace-pre-wrap text-foreground scrollbar-thin">
           {issue.message}
         </pre>
         {issue.source !== "" && (
-          <span className="truncate font-mono text-[11px] text-muted-foreground">
+          <span className="truncate font-mono text-xs text-muted-foreground">
             {issue.source}
             {issue.line > 0 ? `:${issue.line}` : ""}
           </span>
@@ -73,7 +73,7 @@ function IssueDetails({ issue }: { readonly issue: PageIssue }) {
     )
   }
   return (
-    <dl className="grid grid-cols-[5rem_1fr] gap-x-2 gap-y-0.5 pb-2 pl-11 pr-3 text-[11px]">
+    <dl className="grid grid-cols-[5rem_1fr] gap-x-2 gap-y-0.5 pb-2 pl-11 pr-3 text-xs">
       <dt className="text-muted-foreground">Request</dt>
       <dd className="min-w-0 break-all font-mono">
         {issue.method} {issue.url}
@@ -239,14 +239,14 @@ export function IssuesDrawer({
                         <ChevronRight className="size-3 shrink-0 text-muted-foreground" />
                       )}
                       <IssueBadge issue={issue} />
-                      <span className="min-w-0 flex-1 truncate font-mono text-[11px]">
+                      <span className="min-w-0 flex-1 truncate font-mono text-xs">
                         {issue.kind === "console"
                           ? issueHeadline(issue)
                           : `${issue.method} ${issue.url}`}
                       </span>
                       <time
                         dateTime={issue.at}
-                        className="shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground"
+                        className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground"
                       >
                         {new Date(issue.at).toLocaleTimeString([], { hour12: false })}
                       </time>

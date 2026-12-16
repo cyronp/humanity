@@ -25,7 +25,13 @@ import { downloadText, fileStamp } from "@/lib/download"
 import { describeCause } from "@/lib/errors"
 import { formatTimeAgo } from "@/lib/elapsed"
 import { readStored, writeStored } from "@/lib/storage"
-import { SettingsGroup, SettingsRow, SettingsRows } from "./SettingsLayout.tsx"
+import {
+  SettingsFrame,
+  SettingsGroup,
+  SettingsPane,
+  SettingsRow,
+  SettingsRows,
+} from "./SettingsLayout.tsx"
 
 const decodeBundle = Schema.decodeUnknownExit(Schema.fromJsonString(SettingsBundle))
 
@@ -37,7 +43,18 @@ const browserSettings = (): Record<string, string> =>
     }),
   )
 
-export function SettingsTransfer() {
+export function DataSettings() {
+  return (
+    <SettingsFrame id="settings-data" title="Data">
+      <SettingsPane>
+        <SettingsTransfer />
+        <Backups />
+      </SettingsPane>
+    </SettingsFrame>
+  )
+}
+
+function SettingsTransfer() {
   const exportAll = useAtomSet(exportSettingsAtom, { mode: "promiseExit" })
   const importAll = useAtomSet(importSettingsAtom, { mode: "promiseExit" })
   const input = useRef<HTMLInputElement>(null)
@@ -142,7 +159,7 @@ export function SettingsTransfer() {
   )
 }
 
-export function Backups() {
+function Backups() {
   const load = useAtomSet(backupsAtom, { mode: "promiseExit" })
   const backUp = useAtomSet(backUpAtom, { mode: "promiseExit" })
   const restore = useAtomSet(restoreBackupAtom, { mode: "promiseExit" })

@@ -20,9 +20,8 @@ export interface Verdict {
 
 export type Guard = "always-asks" | "secret"
 
-const ON_PRIMARY =
-  "ml-0.5 h-4 min-w-4 bg-primary-foreground/15 text-[10px] text-primary-foreground/80"
-const ON_OUTLINE = "ml-0.5 h-4 min-w-4 bg-muted/60 text-[10px]"
+const ON_PRIMARY = "ml-0.5 h-4 min-w-4 bg-primary-foreground/15 text-xs text-primary-foreground/80"
+const ON_OUTLINE = "ml-0.5 h-4 min-w-4 bg-muted/60 text-xs"
 
 export function DecisionActions({
   toolName,

@@ -10,7 +10,7 @@ import {
 } from "@humanity/contracts"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
-import { FolderTree, GitBranch, GitPullRequestArrow, Globe, NotebookPen, X } from "lucide-react"
+import { FolderTree, GitBranch, GitPullRequestArrow, Globe, StickyNote, X } from "lucide-react"
 import {
   type CSSProperties,
   lazy,
@@ -77,7 +77,7 @@ const ICONS: Readonly<Record<ShelfTool, ReactNode>> = {
   files: <FolderTree />,
   git: <GitPullRequestArrow />,
   browser: <Globe />,
-  notes: <NotebookPen />,
+  notes: <StickyNote />,
 }
 
 export const titlebarPaddingEnd = (covered: number) =>
@@ -89,12 +89,14 @@ export function ToolRail({
   browserUnseen,
   onSelect,
   onSplit,
+  footer,
 }: {
   readonly session: Session
   readonly shelf: ShelfState
   readonly browserUnseen: boolean
   readonly onSelect: (tool: ShelfTool) => void
   readonly onSplit?: ((tool: ShelfTool) => void) | undefined
+  readonly footer?: ReactNode
 }) {
   const diff = useAtomValue(sessionDiffAtom(session.id))
   const publication = useAtomValue(publicationAtom(session.id))
@@ -118,7 +120,7 @@ export function ToolRail({
   }
 
   return (
-    <RailFrame>
+    <RailFrame footer={footer}>
       {SHELF_TOOLS.map((tool) => {
         const active = shelf.open && (shelf.tool === tool || shelf.split === tool)
         const badge = badges[tool]
@@ -126,15 +128,18 @@ export function ToolRail({
         return (
           <IconButton
             key={tool}
-            variant={active ? "secondary" : "ghost"}
-            size="icon-sm"
+            variant="ghost"
+            size="icon"
             label={SHELF_LABELS[tool]}
             aria-pressed={active}
             onClick={(event) => {
               if (event.altKey && onSplit !== undefined) onSplit(tool)
               else onSelect(tool)
             }}
-            className={cn("relative", !active && "text-muted-foreground")}
+            className={cn(
+              "relative [&_svg]:size-[1.125rem]",
+              active ? "bg-muted text-foreground" : "text-muted-foreground",
+            )}
             tooltip={
               <>
                 {dot
@@ -143,7 +148,7 @@ export function ToolRail({
                     ? SHELF_LABELS[tool]
                     : `${SHELF_LABELS[tool]} (${badge.label})`}
                 {onSplit !== undefined && !active && (
-                  <span className="block text-[11px] opacity-70">Alt+click to open beside</span>
+                  <span className="block text-xs opacity-70">Alt+click to open beside</span>
                 )}
               </>
             }
@@ -151,7 +156,7 @@ export function ToolRail({
           >
             {ICONS[tool]}
             {badge !== undefined && (
-              <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full border bg-background px-1 text-[10px] leading-none font-medium text-foreground tabular-nums">
+              <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full border bg-background px-1 text-2xs leading-none font-medium text-foreground tabular-nums">
                 {badge.count > 99 ? "99+" : badge.count}
               </span>
             )}
@@ -168,7 +173,13 @@ export function ToolRail({
   )
 }
 
-function RailFrame({ children }: { readonly children: ReactNode }) {
+function RailFrame({
+  children,
+  footer,
+}: {
+  readonly children: ReactNode
+  readonly footer?: ReactNode
+}) {
   return (
     <nav
       aria-label="Tools"
@@ -177,6 +188,7 @@ function RailFrame({ children }: { readonly children: ReactNode }) {
     >
       <div aria-hidden="true" className="titlebar h-(--titlebar-height) w-full shrink-0" />
       <div className="flex flex-col items-center gap-1 py-2">{children}</div>
+      {footer != null && <div className="mt-auto flex flex-col items-center py-2">{footer}</div>}
     </nav>
   )
 }
@@ -211,7 +223,7 @@ export function ToolPanel({
   const firstPane = useRef<HTMLDivElement>(null)
   const [browserKept, setBrowserKept] = useState(browserShown)
   if (browserShown && !browserKept) setBrowserKept(true)
-  useWidePanel(browserShown || (visible && panes.length > 1))
+  useWidePanel(visible && panes.length > 1)
   const [openFiles, setOpenFiles] = useState<ReadonlySet<string>>(new Set())
   const setFileOpen = (key: string, open: boolean) =>
     setOpenFiles((current) => {
@@ -352,7 +364,6 @@ function GitPanel({
   const [error, setError] = useState<PanelError>()
   const [view, setView] = useState<GitView>(readStoredGitView)
   useEffect(() => onGitViewRequest(setView), [])
-  useWidePanel(opening || view === "changes")
   const body = {
     session,
     error,
@@ -628,7 +639,7 @@ function GitBody({
 
 function TabCount({ children }: { readonly children: ReactNode }) {
   return (
-    <span className="rounded-full bg-muted px-1.5 text-[0.6875rem] leading-4 font-medium text-foreground tabular-nums">
+    <span className="rounded-full bg-muted px-1.5 text-xs leading-4 font-medium text-foreground tabular-nums">
       {children}
     </span>
   )

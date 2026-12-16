@@ -160,7 +160,7 @@ export function NotesPanel({ session }: { readonly session: Session }) {
           maxLength={MAX_NOTES_LENGTH}
           placeholder="To-dos, ideas, what to check before merging…"
           aria-label="Notes for this thread"
-          className="min-h-0 flex-1 resize-none rounded-none border-0 p-3 font-mono text-sm shadow-none focus-visible:ring-0"
+          className="min-h-0 flex-1 resize-none rounded-none border-0 p-3 text-sm shadow-none focus-visible:ring-0"
         />
       )}
     </div>

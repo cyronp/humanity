@@ -85,10 +85,10 @@ function SuiteBadges({ lines }: { readonly lines: ReadonlyArray<SuiteLine> }) {
           <span
             key={line.suite}
             className={cn(
-              "inline-flex shrink-0 items-center gap-1 rounded px-1 font-mono text-[10px]",
+              "inline-flex shrink-0 items-center gap-1 rounded px-1 font-mono text-xs",
               line.outcome === "passed" && "bg-success/10 text-success",
               line.outcome === "failed" && "bg-destructive/10 text-destructive",
-              line.outcome === "other" && "bg-amber-500/15 text-amber-600 dark:text-amber-400",
+              line.outcome === "other" && "bg-warning/15 text-warning",
             )}
           >
             <Icon className="size-2.5" />
@@ -128,7 +128,7 @@ function Summary({ toolName, input, call }: ToolCallProps) {
             (found === undefined ? (
               <span className="text-muted-foreground">· none found</span>
             ) : (
-              <span className="shrink-0 rounded bg-destructive/10 px-1 font-mono text-[10px] text-destructive">
+              <span className="shrink-0 rounded bg-destructive/10 px-1 font-mono text-xs text-destructive">
                 {found} found
               </span>
             ))}

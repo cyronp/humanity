@@ -5,7 +5,7 @@ import { defaultFilter } from "cmdk"
 import { cn } from "cn"
 import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { ChevronLeft, ChevronRight, CornerDownLeft, Filter } from "lucide-react"
+import { ChevronLeft, ChevronRight, Filter } from "lucide-react"
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -590,6 +590,7 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
       )
     }
     const frequent = !textual && showActions ? frequentCommands(commands, usage, openedAt) : []
+    const recentIds = new Set(frequent.map((command) => command.id))
     return (
       <>
         {typingFilter && suggestionGroup}
@@ -608,7 +609,7 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
         {showThreads && !textual && renderThreadGroups("attention")}
         {showActions &&
           groupCommands([
-            ...commands,
+            ...commands.filter((command) => !recentIds.has(command.id)),
             ...(textual ? [...flattenPages(commands), ...settingCommands] : []),
           ]).map(([group, items]) => (
             <CommandGroup key={group} heading={group}>
@@ -793,7 +794,7 @@ function PaletteItem({
       data-checked={command.checked === true}
       aria-current={command.checked === true ? "true" : undefined}
     >
-      {command.icon ?? <CornerDownLeft className="size-4 text-muted-foreground" />}
+      {command.icon ?? <span aria-hidden className="size-4 shrink-0" />}
       <span className="min-w-0 flex-1 truncate">{command.title}</span>
       {command.detail !== undefined && (
         <span className="min-w-0 max-w-[55%] truncate text-right text-xs text-muted-foreground">

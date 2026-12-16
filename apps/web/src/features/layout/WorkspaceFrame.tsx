@@ -111,6 +111,7 @@ export function WorkspaceFrame({
         shelf: ShelfState,
         onSelect: (tool: ShelfTool) => void,
         onSplit: (tool: ShelfTool) => void,
+        footer: ReactNode,
       ) => ReactNode)
     | undefined
   readonly panel?: ((props: PanelProps) => ReactNode) | undefined
@@ -421,20 +422,12 @@ export function WorkspaceFrame({
           terminalsOwner={terminals?.owner}
           terminalsOpen={terminalsOpen}
           railShown={railShown}
-          maximized={panelOpen ? maximized : undefined}
-          onToggleMaximized={() => setShelf({ ...shelf, maximized: !maximized })}
           onToggleTerminals={() => setTerminalsOpen(!terminalsOpen)}
           onToggleRail={hasRail ? () => setRailShown(!railShown) : undefined}
         />,
       )}
-      <div ref={shelfRow} className="flex min-h-0 flex-1">
-        <div
-          ref={attachChat}
-          className={cn(
-            "flex min-w-0 flex-1 flex-col",
-            maximized ? "hidden" : panelOpen && "hidden lg:flex",
-          )}
-        >
+      <div ref={shelfRow} className="relative flex min-h-0 flex-1">
+        <div ref={attachChat} className={cn("flex min-w-0 flex-1 flex-col", maximized && "hidden")}>
           {children}
           {terminalsOpen && terminals !== undefined && (
             <div
@@ -480,13 +473,14 @@ export function WorkspaceFrame({
                       !chatShown && "pt-12",
                     )
                   : cn(
-                      "relative flex min-h-0 min-w-0 flex-1 flex-col border-l lg:min-w-80 lg:flex-none",
-                      widePanel ? "lg:max-w-[calc(100%-30.5rem)]" : "lg:max-w-[calc(100%-38rem)]",
+                      "relative flex min-h-0 min-w-0 flex-1 flex-col border-l xl:min-w-80 xl:flex-none",
+                      "max-xl:absolute max-xl:top-12 max-xl:right-12 max-xl:bottom-0 max-xl:z-30 max-xl:w-[min(calc(100%-3rem),26rem)] max-xl:rounded-tl-lg max-xl:border-t max-xl:bg-background max-xl:shadow-lg",
+                      widePanel ? "xl:max-w-[calc(100%-30.5rem)]" : "xl:max-w-[calc(100%-38rem)]",
                       panelWidth === null
                         ? widePanel
-                          ? "lg:w-[55%]"
-                          : "lg:w-[clamp(20rem,36%,28rem)]"
-                        : "lg:w-(--panel-width)",
+                          ? "xl:w-[55%]"
+                          : "xl:w-[clamp(22rem,42%,40rem)]"
+                        : "xl:w-(--panel-width)",
                       !chatShown && "pt-12",
                     )
                 : RETAINED_PANEL
@@ -498,18 +492,22 @@ export function WorkspaceFrame({
             }
           >
             {panelOpen && chatShown && !maximized && (
-              <ResizeHandle
-                edge="start"
-                label="Resize the panel"
-                value={panelWidth ?? undefined}
-                min={PANEL_MIN_WIDTH}
-                max={() =>
-                  rowWidth - RAIL_WIDTH - (widePanel ? CHAT_MIN_WIDTH_BESIDE_WIDE : CHAT_MIN_WIDTH)
-                }
-                measure={() => panelElement.current?.offsetWidth ?? PANEL_MIN_WIDTH}
-                onResize={setPanelWidth}
-                onReset={() => setPanelWidth(null)}
-              />
+              <div className="max-xl:hidden">
+                <ResizeHandle
+                  edge="start"
+                  label="Resize the panel"
+                  value={panelWidth ?? undefined}
+                  min={PANEL_MIN_WIDTH}
+                  max={() =>
+                    rowWidth -
+                    RAIL_WIDTH -
+                    (widePanel ? CHAT_MIN_WIDTH_BESIDE_WIDE : CHAT_MIN_WIDTH)
+                  }
+                  measure={() => panelElement.current?.offsetWidth ?? PANEL_MIN_WIDTH}
+                  onResize={setPanelWidth}
+                  onReset={() => setPanelWidth(null)}
+                />
+              </div>
             )}
             <WidePanel.Provider value={panelOpen ? setWidePanel : ignoreWidePanel}>
               {panel({ tool: shelf.tool, split: shelf.split, visible: panelOpen })}
@@ -522,6 +520,12 @@ export function WorkspaceFrame({
               shelf,
               (tool) => setShelf(toggleTool(shelf, tool)),
               (tool) => setShelf(openBeside(shelf, tool)),
+              panelOpen ? (
+                <MaximizeButton
+                  maximized={maximized}
+                  onToggle={() => setShelf({ ...shelf, maximized: !maximized })}
+                />
+              ) : null,
             )}
           </div>
         )}
@@ -574,7 +578,7 @@ function BusyBadge({ owner }: { readonly owner: TerminalOwner }) {
   return (
     <span
       aria-label={busy === 1 ? "A command runs" : `${busy} commands run`}
-      className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-info px-0.5 text-[9px] leading-none font-medium text-white tabular-nums"
+      className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-info px-0.5 text-2xs leading-none font-medium text-white tabular-nums"
     >
       {busy}
     </span>
@@ -585,16 +589,12 @@ function LayoutButtons({
   terminalsOwner,
   terminalsOpen,
   railShown,
-  maximized,
-  onToggleMaximized,
   onToggleTerminals,
   onToggleRail,
 }: {
   readonly terminalsOwner: TerminalOwner | undefined
   readonly terminalsOpen: boolean
   readonly railShown: boolean
-  readonly maximized: boolean | undefined
-  readonly onToggleMaximized: () => void
   readonly onToggleTerminals: () => void
   readonly onToggleRail: (() => void) | undefined
 }) {
@@ -615,20 +615,6 @@ function LayoutButtons({
         <PanelBottom />
         {terminalsOwner !== undefined && <BusyBadge owner={terminalsOwner} />}
       </IconButton>
-      {maximized !== undefined && (
-        <IconButton
-          variant="ghost"
-          size="icon-sm"
-          label={maximized ? "Restore the tools" : "Maximize the tools"}
-          aria-pressed={maximized}
-          onClick={onToggleMaximized}
-          className={cn(!maximized && "text-muted-foreground")}
-          tooltip={maximized ? "Restore the tools beside the chat" : "Maximize the tools"}
-          side="bottom"
-        >
-          {maximized ? <Minimize2 /> : <Maximize2 />}
-        </IconButton>
-      )}
       {onToggleRail !== undefined && (
         <IconButton
           variant="ghost"
@@ -644,5 +630,28 @@ function LayoutButtons({
         </IconButton>
       )}
     </div>
+  )
+}
+
+function MaximizeButton({
+  maximized,
+  onToggle,
+}: {
+  readonly maximized: boolean
+  readonly onToggle: () => void
+}) {
+  return (
+    <IconButton
+      variant="ghost"
+      size="icon"
+      label={maximized ? "Restore the tools" : "Maximize the tools"}
+      aria-pressed={maximized}
+      onClick={onToggle}
+      className="text-muted-foreground [&_svg]:size-4"
+      tooltip={maximized ? "Restore the tools beside the chat" : "Maximize the tools"}
+      side="left"
+    >
+      {maximized ? <Minimize2 /> : <Maximize2 />}
+    </IconButton>
   )
 }

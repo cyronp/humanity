@@ -79,7 +79,8 @@ export function ThreadHistory({
         onClick={() => setOpen((current) => !current)}
       >
         Archived
-        <span className="sr-only">, {ended.length} threads</span>
+        <span className="tabular-nums">{ended.length}</span>
+        <span className="sr-only"> threads</span>
         <span aria-hidden className="h-px flex-1 bg-border" />
         <ChevronDown className={cn("transition-transform", !open && "-rotate-90")} />
       </Button>
@@ -107,6 +108,7 @@ export function ThreadHistory({
                     active={thread.session.id === activeId}
                     onNavigate={onNavigate}
                     hit={matchesQuery(thread, query) ? undefined : messages.get(thread.session.id)}
+                    inArchive
                   />
                 </DraggableItem>
               ))}

@@ -152,7 +152,7 @@ export function IssuePicker({
                             </span>
                           )}
                           {issue.labels.slice(0, 3).map((label) => (
-                            <Badge key={label} variant="secondary" className="px-1 text-[0.65rem]">
+                            <Badge key={label} variant="secondary" className="px-1 text-xs">
                               {label}
                             </Badge>
                           ))}

@@ -39,22 +39,21 @@ export function ProjectsSettings() {
   }
 
   return (
-    <SettingsFrame
-      id="settings-projects"
-      title="Projects"
-      action={
-        <Button variant="outline" size="sm" onClick={addRepository}>
-          <Plus />
-          Add repository
-        </Button>
-      }
-    >
+    <SettingsFrame id="settings-projects" title="Projects">
       {AsyncResult.isSuccess(projects) && projects.value.length > 0 ? (
-        <ProjectList projects={projects.value} />
+        <ProjectList projects={projects.value} onAdd={addRepository} />
       ) : (
         <SettingsPane>
           <AsyncView result={projects} errorTitle="Could not load projects">
-            {() => <p className="border-y py-4 text-sm text-muted-foreground">No projects yet.</p>}
+            {() => (
+              <div className="flex items-center justify-between gap-3 border-y py-4 text-sm text-muted-foreground">
+                No projects yet.
+                <Button variant="outline" size="sm" onClick={addRepository}>
+                  <Plus />
+                  Add repository
+                </Button>
+              </div>
+            )}
           </AsyncView>
         </SettingsPane>
       )}
@@ -62,7 +61,13 @@ export function ProjectsSettings() {
   )
 }
 
-function ProjectList({ projects }: { readonly projects: ReadonlyArray<Project> }) {
+function ProjectList({
+  projects,
+  onAdd,
+}: {
+  readonly projects: ReadonlyArray<Project>
+  readonly onAdd: () => void
+}) {
   const { projectId: openProjectId } = useParams({ strict: false })
   const { items } = useSettings()
   const project =
@@ -81,6 +86,7 @@ function ProjectList({ projects }: { readonly projects: ReadonlyArray<Project> }
       }))}
       selected={project.id}
       onSelect={(id) => selectSettingsItem("projects", id)}
+      add={{ label: "Add repository", onClick: onAdd }}
     >
       <ProjectDetail key={project.id} project={project} />
     </SettingsSplit>

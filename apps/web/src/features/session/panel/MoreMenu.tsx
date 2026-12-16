@@ -10,6 +10,7 @@ import {
   GitBranchPlus,
   GitPullRequest,
   GitPullRequestDraft,
+  ListChecks,
   MessageSquarePlus,
   RefreshCw,
   X,
@@ -27,8 +28,10 @@ import { GitLabIcon } from "@/features/gitlab/GitLabIcon"
 import { describeCause } from "@/lib/errors"
 import { copyToClipboard } from "@/lib/clipboard"
 import { IconButton } from "@/components/IconButton"
+import { openSettings } from "@/features/settings/settings"
 import { openWorkFolderAtom } from "@/features/system/atoms"
 import { setPullRequestDraftAtom, setPullRequestOpenAtom } from "../atoms.ts"
+import { useCheckSuites } from "../ChecksButton.tsx"
 import type { PanelError } from "./PrimaryAction.tsx"
 import { useSetupWorktree } from "./useSetupWorktree.ts"
 
@@ -64,6 +67,7 @@ export function MoreMenu({
   const setDraft = useAtomSet(setPullRequestDraftAtom, { mode: "promiseExit" })
   const worktree = useSetupWorktree(session)
   const openFolder = useAtomSet(openWorkFolderAtom, { mode: "promiseExit" })
+  const suites = useCheckSuites(session)
   const [pending, setPending] = useState(false)
 
   const act = async (title: string, run: () => Promise<Exit.Exit<unknown, unknown>>) => {
@@ -218,6 +222,14 @@ export function MoreMenu({
       Open folder in file manager
     </DropdownMenuItem>,
   )
+  if (suites.length === 0 && session.status !== "ended") {
+    items.push(
+      <DropdownMenuItem key="checks" onSelect={() => openSettings("projects", session.projectId)}>
+        <ListChecks />
+        <Labelled label="Set up checks…" detail="Commands that verify the agent's work" />
+      </DropdownMenuItem>,
+    )
+  }
   items.push(
     <DropdownMenuItem key="refresh" onSelect={onRefresh}>
       <RefreshCw />

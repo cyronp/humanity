@@ -206,9 +206,7 @@ function SymbolRow({
     <span className="flex min-w-0 flex-1 items-center gap-2">
       <Shapes className="size-3.5 shrink-0 text-muted-foreground" />
       <span className="truncate font-mono text-[0.8125rem]">{name}</span>
-      <span className="shrink-0 rounded bg-muted px-1.5 text-[0.6875rem] text-muted-foreground">
-        {kind}
-      </span>
+      <span className="shrink-0 rounded bg-muted px-1.5 text-xs text-muted-foreground">{kind}</span>
       <span className="ml-auto min-w-0 truncate font-mono text-xs text-muted-foreground">
         {where}
       </span>

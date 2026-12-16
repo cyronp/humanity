@@ -468,7 +468,7 @@ function ModelStack({ runs }: { readonly runs: ReadonlyArray<StackedModel> }) {
         </span>
       ))}
       {runs.length > 2 && (
-        <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-[0.6rem] leading-none font-medium text-muted-foreground tabular-nums">
+        <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-2xs leading-none font-medium text-muted-foreground tabular-nums">
           +{runs.length - 1}
         </span>
       )}
@@ -772,24 +772,29 @@ function ModelRow({
       keywords={[model.displayName, model.description, provider.vendor]}
       onSelect={onSelect}
       title={model.description}
-      className="gap-3 py-2 select-none [&>svg:last-child]:hidden"
+      className="group/model gap-3 py-2 select-none [&>svg:last-child]:hidden"
     >
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <span className="flex min-w-0 flex-1 items-center gap-2">
+        <ProviderIcon provider={model.provider} className="size-4 shrink-0" />
         <span className="truncate font-medium">{model.displayName}</span>
-        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <ProviderIcon provider={model.provider} className="size-3" />
-          {provider.vendor}
-        </span>
       </span>
       {selected && <Check className="text-foreground" aria-label="Selected" />}
-      {shortcut !== undefined && <Kbd className="pointer-coarse:hidden">{shortcut}</Kbd>}
+      {shortcut !== undefined && (
+        <Kbd className="hidden group-data-[selected=true]/model:inline-flex pointer-coarse:hidden">
+          {shortcut}
+        </Kbd>
+      )}
       <RowToggle
         label={favorite ? `Unstar ${model.displayName}` : `Star ${model.displayName}`}
         pressed={favorite}
         onToggle={onToggleFavorite}
-        className="text-muted-foreground"
+        className={cn(
+          "text-muted-foreground",
+          !favorite &&
+            "opacity-0 group-hover/model:opacity-100 group-data-[selected=true]/model:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100",
+        )}
       >
-        <Star className={cn("size-3.5", favorite && "fill-amber-400 text-amber-400")} />
+        <Star className={cn("size-3.5", favorite && "fill-warning text-warning")} />
       </RowToggle>
     </CommandItem>
   )

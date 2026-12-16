@@ -15,6 +15,7 @@ export const SETTINGS_SECTIONS = [
   "projects",
   "repositories",
   "commits",
+  "data",
   "updates",
   "about",
 ] as const
@@ -27,7 +28,7 @@ export const SECTION_GROUPS: ReadonlyArray<{
   { label: "App", sections: ["general", "chat", "editor", "terminal", "browser"] },
   { label: "Agent", sections: ["providers", "tools", "mcp", "skills"] },
   { label: "Workspace", sections: ["projects", "repositories", "commits"] },
-  { label: "Humanity", sections: ["updates", "about"] },
+  { label: "Humanity", sections: ["data", "updates", "about"] },
 ]
 
 export const SECTION_INFO: Record<
@@ -215,6 +216,19 @@ export const SECTION_INFO: Record<
   updates: {
     label: "Updates",
     keywords: ["version", "upgrade", "nightly", "stable", "release", "download", "install"],
+  },
+  data: {
+    label: "Data",
+    keywords: [
+      "export",
+      "import",
+      "backup",
+      "backups",
+      "restore",
+      "settings file",
+      "transfer",
+      "another computer",
+    ],
   },
   about: {
     label: "About",

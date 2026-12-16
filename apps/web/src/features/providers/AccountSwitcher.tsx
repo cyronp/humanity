@@ -1,6 +1,6 @@
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
-import { Check, CircleUserRound, Settings } from "lucide-react"
+import { ChartColumn, Check, CircleUserRound, Settings } from "lucide-react"
 import {
   type MouseEvent,
   type PointerEvent,
@@ -15,6 +15,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Spinner } from "@/components/ui/spinner"
 import { openSettings } from "@/features/settings/settings"
+import { openUsage } from "@/features/usage/usage"
 import { describeCause } from "@/lib/errors"
 import { configuredProviders } from "./accounts/configured.ts"
 import { accountLine } from "./accounts/summary.ts"
@@ -133,7 +134,20 @@ export function AccountSwitcher({ onNavigate }: { readonly onNavigate?: () => vo
             )}
           </div>
         </ScrollArea>
-        <div className="border-t p-1.5">
+        <div className="flex flex-col gap-0.5 border-t p-1.5">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="w-full justify-start"
+            onClick={() => {
+              menu.close()
+              onNavigate?.()
+              openUsage()
+            }}
+          >
+            <ChartColumn />
+            Usage
+          </Button>
           <Button
             variant="ghost"
             size="sm"
@@ -230,7 +244,7 @@ function AccountChoices<E>({
                 onClick={() => void use(account)}
                 className={cn(
                   "flex items-center gap-2.5 rounded-md px-1.5 py-1 text-left outline-none hover:bg-muted focus-visible:bg-muted disabled:opacity-60",
-                  account.active && "bg-muted/60",
+                  account.active && value.length > 1 && "bg-muted/60",
                 )}
               >
                 <span className="flex min-w-0 flex-1 flex-col">
@@ -242,7 +256,10 @@ function AccountChoices<E>({
                 ) : (
                   <Check
                     aria-hidden
-                    className={cn("size-4 shrink-0", account.active ? "opacity-100" : "opacity-0")}
+                    className={cn(
+                      "size-4 shrink-0",
+                      account.active && value.length > 1 ? "opacity-100" : "opacity-0",
+                    )}
                   />
                 )}
               </button>

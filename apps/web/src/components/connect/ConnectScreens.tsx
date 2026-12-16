@@ -113,7 +113,7 @@ function DiagramNode({
       <span className="flex flex-col gap-0.5">
         <span className="text-xs font-medium">{label}</span>
         {detail !== undefined && (
-          <span className="font-mono text-[11px] text-muted-foreground">{detail}</span>
+          <span className="font-mono text-xs text-muted-foreground">{detail}</span>
         )}
       </span>
     </div>

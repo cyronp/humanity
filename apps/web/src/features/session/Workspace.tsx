@@ -273,16 +273,10 @@ export function Workspace({
         unavailable: session.status === "ended" ? "This thread has ended." : undefined,
         files: terminalFiles,
       }}
-      header={(actions) => (
-        <SessionHeader
-          project={project}
-          session={session}
-          actions={actions}
-          onFork={session.status === "ended" ? undefined : () => setForking({})}
-        />
-      )}
-      rail={(shelf, onSelect, onSplit) => (
+      header={(actions) => <SessionHeader project={project} session={session} actions={actions} />}
+      rail={(shelf, onSelect, onSplit, footer) => (
         <ToolRail
+          footer={footer}
           session={session}
           shelf={shelf}
           browserUnseen={browser.unseen && offerLocalAddresses}
@@ -411,7 +405,7 @@ export function Workspace({
           ref={attachDock}
           className="pointer-events-none absolute inset-x-0 bottom-0 flex max-h-[calc(100%-3.5rem)] flex-col"
         >
-          <div className="max-h-[calc(100svh-3.5rem)] shrink-0 scrollbar-thin scrollbar-gutter-stable overflow-y-auto has-[[data-slot=file-mention-menu]]:overflow-visible has-[[data-slot=slash-menu]]:overflow-visible">
+          <div className="max-h-[calc(100svh-3.5rem)] shrink-0 bg-[linear-gradient(to_bottom,transparent,var(--background)_1.5rem)] scrollbar-thin scrollbar-gutter-stable overflow-y-auto has-[[data-slot=file-mention-menu]]:overflow-visible has-[[data-slot=slash-menu]]:overflow-visible">
             <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 p-4 *:pointer-events-auto">
               <UsageMeters
                 sessionId={session.id}

@@ -35,15 +35,15 @@ export function ProjectBreadcrumb({
   readonly status?: ReactNode
 }) {
   return (
-    <Breadcrumb>
-      <BreadcrumbList className="flex-nowrap">
-        <BreadcrumbItem>
+    <Breadcrumb className="min-w-0">
+      <BreadcrumbList className="min-w-0 flex-nowrap">
+        <BreadcrumbItem className="min-w-0">
           <ProjectSwitcher current={project} quiet={page !== undefined} />
         </BreadcrumbItem>
         {page !== undefined && (
           <>
-            <BreadcrumbSeparator />
-            <BreadcrumbItem className="min-w-0 gap-2">
+            <BreadcrumbSeparator className="shrink-0" />
+            <BreadcrumbItem className="min-w-0 flex-1 gap-2">
               <BreadcrumbPage className="truncate font-semibold" title={page}>
                 {page}
               </BreadcrumbPage>
@@ -74,7 +74,7 @@ function ProjectSwitcher({
           variant="ghost"
           size="sm"
           className={cn(
-            "-ml-1 max-w-56 gap-2 px-2",
+            "-ml-1 max-w-56 min-w-0 gap-2 px-2",
             quiet ? "font-normal text-muted-foreground" : "text-foreground",
           )}
         >

@@ -32,16 +32,16 @@ import { wordMarks } from "./wordMarks.ts"
 export type DiffLayout = "unified" | "split"
 
 const MARK_CLASS: Partial<Record<DiffLine["kind"], string>> = {
-  add: "rounded-[2px] bg-emerald-500/35",
-  remove: "rounded-[2px] bg-red-500/35",
+  add: "rounded-[2px] bg-git-added/35",
+  remove: "rounded-[2px] bg-git-deleted/35",
 }
 
 const GUTTER_BUTTON =
   "flex size-5 items-center justify-center rounded-sm text-muted-foreground opacity-0 group-hover/row:opacity-100 hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 
 const ROW_STYLES: Record<DiffLine["kind"], string> = {
-  add: "bg-emerald-500/12",
-  remove: "bg-red-500/12",
+  add: "bg-git-added/12",
+  remove: "bg-git-deleted/12",
   context: "",
   meta: "text-muted-foreground italic",
 }
@@ -266,8 +266,8 @@ export function HunkLines({
                   <td
                     className={cn(
                       "w-5 px-1 text-center select-none",
-                      row.kind === "add" && "text-emerald-600 dark:text-emerald-400",
-                      row.kind === "remove" && "text-red-600 dark:text-red-400",
+                      row.kind === "add" && "text-git-added",
+                      row.kind === "remove" && "text-git-deleted",
                     )}
                   >
                     {SIGN[row.kind]}
@@ -392,8 +392,8 @@ function SplitLines({
             aria-hidden
             className={cn(
               "mr-1 select-none",
-              row.kind === "add" && "text-emerald-600 dark:text-emerald-400",
-              row.kind === "remove" && "text-red-600 dark:text-red-400",
+              row.kind === "add" && "text-git-added",
+              row.kind === "remove" && "text-git-deleted",
             )}
           >
             {SIGN[row.kind]}
@@ -588,7 +588,7 @@ function ReferenceCell({
   )
 }
 
-function EditorIcon({
+export function EditorIcon({
   vscode,
   className,
 }: {

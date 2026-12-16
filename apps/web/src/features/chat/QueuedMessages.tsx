@@ -71,7 +71,7 @@ export const QueuedMessages = memo(function QueuedMessages({
         <ErrorNote title="The queued message was not changed" message={error} />
       )}
       <div
-        className="flex flex-col divide-y rounded-lg border bg-background/80 text-sm backdrop-blur-sm"
+        className="flex flex-col divide-y rounded-lg border bg-card text-sm"
         aria-label="Queued messages"
       >
         <p className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-muted-foreground">

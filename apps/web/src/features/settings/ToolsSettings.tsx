@@ -21,7 +21,7 @@ const TOOL_KEYS = Object.keys(HUMANITY_TOOL_TOKENS) as ReadonlyArray<keyof Tools
 
 function TokenCost({ tool }: { readonly tool: keyof ToolsPreferences }) {
   return (
-    <span className="mt-2 block font-medium text-warning">
+    <span className="mt-1 block text-muted-foreground tabular-nums">
       {tool === "skills"
         ? `Adds about ${HUMANITY_TOOL_TOKENS.skills.toLocaleString()} tokens, and ${HUMANITY_TOKENS_PER_SKILL} per skill, to every thread that gets one.`
         : `Adds about ${HUMANITY_TOOL_TOKENS[tool].toLocaleString()} tokens to every thread.`}
