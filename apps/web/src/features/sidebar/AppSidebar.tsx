@@ -3,7 +3,7 @@ import type { Project, Session } from "@humanity/contracts"
 import { Link, useParams } from "@tanstack/react-router"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
-import { ChartColumn, Search, Settings, SquarePen } from "lucide-react"
+import { Search, Settings, SquarePen } from "lucide-react"
 import { type MouseEvent, type ReactNode, useMemo, useState } from "react"
 import { BrandMark } from "@/components/BrandMark"
 import { Button } from "@/components/ui/button"
@@ -29,7 +29,6 @@ import { ArchiveThreadButton } from "./ArchiveThreadButton.tsx"
 import { BulkBar } from "./BulkBar.tsx"
 import { InboxButton } from "@/features/review/ApprovalInbox"
 import { openSettings } from "@/features/settings/settings"
-import { openUsage } from "@/features/usage/usage"
 import { groupNamingAtom, sidebarGroupsAtom, threadFilterAtom } from "./atoms.ts"
 import { SidebarGroupTree } from "./SidebarGroups.tsx"
 import { DropArea, DropZone } from "./ThreadDrop.tsx"
@@ -132,22 +131,6 @@ export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode
               variant="ghost"
               size="icon"
               className="ml-auto"
-              aria-label="Usage"
-              onClick={() => {
-                close()
-                openUsage()
-              }}
-            >
-              <ChartColumn />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Usage</TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
               aria-label="Settings"
               onClick={() => {
                 close()

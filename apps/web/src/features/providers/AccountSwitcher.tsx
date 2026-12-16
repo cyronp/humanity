@@ -1,6 +1,6 @@
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
-import { Check, CircleUserRound, Settings } from "lucide-react"
+import { ChartColumn, Check, CircleUserRound, Settings } from "lucide-react"
 import {
   type MouseEvent,
   type PointerEvent,
@@ -15,6 +15,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Spinner } from "@/components/ui/spinner"
 import { openSettings } from "@/features/settings/settings"
+import { openUsage } from "@/features/usage/usage"
 import { describeCause } from "@/lib/errors"
 import { configuredProviders } from "./accounts/configured.ts"
 import { accountLine } from "./accounts/summary.ts"
@@ -133,7 +134,20 @@ export function AccountSwitcher({ onNavigate }: { readonly onNavigate?: () => vo
             )}
           </div>
         </ScrollArea>
-        <div className="border-t p-1.5">
+        <div className="flex flex-col gap-0.5 border-t p-1.5">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="w-full justify-start"
+            onClick={() => {
+              menu.close()
+              onNavigate?.()
+              openUsage()
+            }}
+          >
+            <ChartColumn />
+            Usage
+          </Button>
           <Button
             variant="ghost"
             size="sm"
