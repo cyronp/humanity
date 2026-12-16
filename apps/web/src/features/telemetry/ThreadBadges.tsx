@@ -14,26 +14,6 @@ const CI_LABEL: Readonly<Record<CiState, string>> = {
   pending: "checks running",
 }
 
-export function DiffStat({
-  telemetry,
-  className,
-}: {
-  readonly telemetry: ThreadTelemetry | undefined
-  readonly className?: string
-}) {
-  const diff = telemetry?.diff
-  if (diff == null) return null
-  return (
-    <span
-      className={cn("shrink-0 font-mono text-xs whitespace-nowrap", className)}
-      title={`${diff.files} file${diff.files === 1 ? "" : "s"} changed, not committed`}
-    >
-      <span className="text-git-added">+{diff.additions}</span>{" "}
-      <span className="text-git-deleted">−{diff.deletions}</span>
-    </span>
-  )
-}
-
 export function PullRequestDot({ telemetry }: { readonly telemetry: ThreadTelemetry | undefined }) {
   const pullRequest = telemetry?.pullRequest
   if (pullRequest == null) return null

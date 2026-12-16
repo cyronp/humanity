@@ -21,12 +21,7 @@ import { formatElapsed, useNow } from "@/lib/elapsed"
 import { useUiPreferences } from "@/lib/uiPreferences"
 import { THREAD_STATE, ThreadStatus } from "@/features/session/ThreadStatus"
 import { useThreadTelemetry } from "@/features/telemetry/atoms"
-import {
-  ActivityLine,
-  DiffStat,
-  PendingPill,
-  PullRequestDot,
-} from "@/features/telemetry/ThreadBadges"
+import { ActivityLine, PendingPill, PullRequestDot } from "@/features/telemetry/ThreadBadges"
 import { useAtom } from "@effect/atom-react"
 import { Checkbox } from "@/components/ui/checkbox"
 import { isShelved } from "./ArchiveThreadButton.tsx"
@@ -196,12 +191,7 @@ function FullRow({
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1">
       <TitleLine session={session} />
-      <div className="flex min-w-0 items-start gap-2">
-        <span className="min-w-0 flex-1">
-          <ThreadBranch session={session} />
-        </span>
-        <DiffStat telemetry={telemetry} className="mt-0.5" />
-      </div>
+      <ThreadBranch session={session} />
       <ActivityLine telemetry={telemetry} />
       {hit !== undefined && (
         <SearchSnippet
