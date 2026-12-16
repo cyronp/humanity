@@ -42,12 +42,16 @@ export function ChangeCount({
   readonly removed: number
 }) {
   return (
-    <span className="font-mono text-xs whitespace-nowrap">
-      <span className="text-success">+{added}</span>{" "}
-      <span className="text-destructive">−{removed}</span>
+    <span className="shrink-0 font-mono text-xs whitespace-nowrap">
+      <span className="text-git-added">+{added}</span>{" "}
+      <span className="text-git-deleted">−{removed}</span>
     </span>
   )
 }
+
+const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/") + 1)
+
+const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1)
 
 export function FileDiffView({
   file,
@@ -114,7 +118,7 @@ export function FileDiffView({
             <button
               type="button"
               className={cn(
-                "flex min-w-0 flex-1 flex-wrap items-center gap-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "flex min-w-0 flex-1 items-center gap-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 flat ? "-my-2 -ml-4 py-2 pl-4" : "-my-1.5 -ml-3 py-1.5 pl-3",
               )}
               aria-label={`${open ? "Hide" : "Show"} the changes to ${file.filePath}`}
@@ -122,17 +126,19 @@ export function FileDiffView({
               <ChevronRight className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-[state=open]/file:rotate-90" />
               <Icon className={`size-4 shrink-0 ${FILE_STATUS[file.kind].color}`} />
               <code
-                className={`font-mono text-xs font-medium break-all ${fileNameClass(file.kind)}`}
+                className={`flex min-w-0 font-mono text-xs font-medium ${fileNameClass(file.kind)}`}
+                title={file.filePath}
               >
-                {file.filePath}
+                <span className="truncate text-muted-foreground">{folderOf(file.filePath)}</span>
+                <span className="shrink-0">{nameOf(file.filePath)}</span>
               </code>
               {file.previousPath !== undefined && (
-                <span className="text-xs text-muted-foreground">
+                <span className="min-w-0 truncate text-xs text-muted-foreground">
                   from <code>{file.previousPath}</code>
                 </span>
               )}
               <ChangeCount {...counts} />
-              <FileStatusLetter kind={file.kind} className="ml-auto" />
+              <FileStatusLetter kind={file.kind} className="ml-auto shrink-0" />
             </button>
           </CollapsibleTrigger>
           {(headerActions !== undefined ||
