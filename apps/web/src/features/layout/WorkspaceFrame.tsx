@@ -111,6 +111,7 @@ export function WorkspaceFrame({
         shelf: ShelfState,
         onSelect: (tool: ShelfTool) => void,
         onSplit: (tool: ShelfTool) => void,
+        footer: ReactNode,
       ) => ReactNode)
     | undefined
   readonly panel?: ((props: PanelProps) => ReactNode) | undefined
@@ -421,8 +422,6 @@ export function WorkspaceFrame({
           terminalsOwner={terminals?.owner}
           terminalsOpen={terminalsOpen}
           railShown={railShown}
-          maximized={panelOpen ? maximized : undefined}
-          onToggleMaximized={() => setShelf({ ...shelf, maximized: !maximized })}
           onToggleTerminals={() => setTerminalsOpen(!terminalsOpen)}
           onToggleRail={hasRail ? () => setRailShown(!railShown) : undefined}
         />,
@@ -521,6 +520,12 @@ export function WorkspaceFrame({
               shelf,
               (tool) => setShelf(toggleTool(shelf, tool)),
               (tool) => setShelf(openBeside(shelf, tool)),
+              panelOpen ? (
+                <MaximizeButton
+                  maximized={maximized}
+                  onToggle={() => setShelf({ ...shelf, maximized: !maximized })}
+                />
+              ) : null,
             )}
           </div>
         )}
@@ -584,16 +589,12 @@ function LayoutButtons({
   terminalsOwner,
   terminalsOpen,
   railShown,
-  maximized,
-  onToggleMaximized,
   onToggleTerminals,
   onToggleRail,
 }: {
   readonly terminalsOwner: TerminalOwner | undefined
   readonly terminalsOpen: boolean
   readonly railShown: boolean
-  readonly maximized: boolean | undefined
-  readonly onToggleMaximized: () => void
   readonly onToggleTerminals: () => void
   readonly onToggleRail: (() => void) | undefined
 }) {
@@ -614,20 +615,6 @@ function LayoutButtons({
         <PanelBottom />
         {terminalsOwner !== undefined && <BusyBadge owner={terminalsOwner} />}
       </IconButton>
-      {maximized !== undefined && (
-        <IconButton
-          variant="ghost"
-          size="icon-sm"
-          label={maximized ? "Restore the tools" : "Maximize the tools"}
-          aria-pressed={maximized}
-          onClick={onToggleMaximized}
-          className={cn(!maximized && "text-muted-foreground")}
-          tooltip={maximized ? "Restore the tools beside the chat" : "Maximize the tools"}
-          side="bottom"
-        >
-          {maximized ? <Minimize2 /> : <Maximize2 />}
-        </IconButton>
-      )}
       {onToggleRail !== undefined && (
         <IconButton
           variant="ghost"
@@ -643,5 +630,28 @@ function LayoutButtons({
         </IconButton>
       )}
     </div>
+  )
+}
+
+function MaximizeButton({
+  maximized,
+  onToggle,
+}: {
+  readonly maximized: boolean
+  readonly onToggle: () => void
+}) {
+  return (
+    <IconButton
+      variant="ghost"
+      size="icon"
+      label={maximized ? "Restore the tools" : "Maximize the tools"}
+      aria-pressed={maximized}
+      onClick={onToggle}
+      className="text-muted-foreground [&_svg]:size-4"
+      tooltip={maximized ? "Restore the tools beside the chat" : "Maximize the tools"}
+      side="left"
+    >
+      {maximized ? <Minimize2 /> : <Maximize2 />}
+    </IconButton>
   )
 }

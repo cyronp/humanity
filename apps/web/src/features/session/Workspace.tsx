@@ -273,16 +273,10 @@ export function Workspace({
         unavailable: session.status === "ended" ? "This thread has ended." : undefined,
         files: terminalFiles,
       }}
-      header={(actions) => (
-        <SessionHeader
-          project={project}
-          session={session}
-          actions={actions}
-          onFork={session.status === "ended" ? undefined : () => setForking({})}
-        />
-      )}
-      rail={(shelf, onSelect, onSplit) => (
+      header={(actions) => <SessionHeader project={project} session={session} actions={actions} />}
+      rail={(shelf, onSelect, onSplit, footer) => (
         <ToolRail
+          footer={footer}
           session={session}
           shelf={shelf}
           browserUnseen={browser.unseen && offerLocalAddresses}

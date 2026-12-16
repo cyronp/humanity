@@ -1,5 +1,5 @@
 import type { Project, Session } from "@humanity/contracts"
-import { Columns3, GitFork } from "lucide-react"
+import { Columns3 } from "lucide-react"
 import { openCompare } from "@/features/compare/compare"
 import type { ReactNode } from "react"
 import { Button } from "@/components/ui/button"
@@ -14,12 +14,10 @@ export function SessionHeader({
   project,
   session,
   actions,
-  onFork,
 }: {
   readonly project: Project
   readonly session: Session
   readonly actions?: ReactNode
-  readonly onFork?: (() => void) | undefined
 }) {
   return (
     <AppHeader
@@ -38,16 +36,6 @@ export function SessionHeader({
                 </Button>
               </TooltipTrigger>
               <TooltipContent>Compare runs</TooltipContent>
-            </Tooltip>
-          )}
-          {onFork !== undefined && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button variant="muted" size="icon" aria-label="Fork thread" onClick={onFork}>
-                  <GitFork />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Fork thread</TooltipContent>
             </Tooltip>
           )}
           {actions}

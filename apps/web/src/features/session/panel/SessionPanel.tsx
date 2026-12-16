@@ -89,12 +89,14 @@ export function ToolRail({
   browserUnseen,
   onSelect,
   onSplit,
+  footer,
 }: {
   readonly session: Session
   readonly shelf: ShelfState
   readonly browserUnseen: boolean
   readonly onSelect: (tool: ShelfTool) => void
   readonly onSplit?: ((tool: ShelfTool) => void) | undefined
+  readonly footer?: ReactNode
 }) {
   const diff = useAtomValue(sessionDiffAtom(session.id))
   const publication = useAtomValue(publicationAtom(session.id))
@@ -118,7 +120,7 @@ export function ToolRail({
   }
 
   return (
-    <RailFrame>
+    <RailFrame footer={footer}>
       {SHELF_TOOLS.map((tool) => {
         const active = shelf.open && (shelf.tool === tool || shelf.split === tool)
         const badge = badges[tool]
@@ -171,7 +173,13 @@ export function ToolRail({
   )
 }
 
-function RailFrame({ children }: { readonly children: ReactNode }) {
+function RailFrame({
+  children,
+  footer,
+}: {
+  readonly children: ReactNode
+  readonly footer?: ReactNode
+}) {
   return (
     <nav
       aria-label="Tools"
@@ -180,6 +188,7 @@ function RailFrame({ children }: { readonly children: ReactNode }) {
     >
       <div aria-hidden="true" className="titlebar h-(--titlebar-height) w-full shrink-0" />
       <div className="flex flex-col items-center gap-1 py-2">{children}</div>
+      {footer != null && <div className="mt-auto flex flex-col items-center py-2">{footer}</div>}
     </nav>
   )
 }
