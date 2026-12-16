@@ -125,7 +125,8 @@ export default function FilesPanel({
   const openWorkFolder = useAtomSet(openWorkFolderAtom, { mode: "promiseExit" })
 
   const editing = snapshot.tabs.open.length > 0
-  const treeFills = treeShown && !editing
+  const treeVisible = treeShown || !editing
+  const treeFills = treeVisible && !editing
   const [treeWidth, setTreeWidth] = useStoredWidth("humanity.files-tree-width")
   const body = useRef<HTMLDivElement>(null)
   const treeColumn = useRef<HTMLDivElement>(null)
@@ -291,7 +292,7 @@ export default function FilesPanel({
         </div>
       </div>
       <div ref={body} className="flex min-h-0 flex-1">
-        {treeShown && (
+        {treeVisible && (
           <div
             ref={treeColumn}
             className={cn(
