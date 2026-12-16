@@ -6,6 +6,7 @@ import {
   GitCommitHorizontal,
   FolderGit2,
   Globe,
+  HardDrive,
   Info,
   MessageSquare,
   Plug,
@@ -22,6 +23,7 @@ import { Kbd } from "@/components/ui/kbd"
 import { Separator } from "@/components/ui/separator"
 import { McpIcon } from "@/features/extensions/McpIcon"
 import { AboutSettings } from "./AboutSettings.tsx"
+import { DataSettings } from "./DataSettings.tsx"
 import { ChatSettings } from "./ChatSettings.tsx"
 import { McpSettings, SkillSettings } from "./ExtensionsSettings.tsx"
 import { GeneralSettings } from "./GeneralSettings.tsx"
@@ -63,6 +65,7 @@ const SECTION_VIEWS: Record<
   projects: { icon: FolderCog, View: ProjectsSettings },
   mcp: { icon: McpIcon, View: McpSettings },
   skills: { icon: Blocks, View: SkillSettings },
+  data: { icon: HardDrive, View: DataSettings },
   updates: { icon: RefreshCw, View: UpdatesSettings },
   about: { icon: Info, View: AboutSettings },
 }
