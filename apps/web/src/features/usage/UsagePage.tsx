@@ -320,11 +320,16 @@ function Report({
 
   if (report.totals.turns === 0) {
     return (
-      <p className="py-10 text-center text-sm text-muted-foreground">
-        {provider === undefined || providersIn(report).length === 0
-          ? "No turns in this range yet."
-          : `No turns on ${PROVIDER_NAMES[provider]} in this range.`}
-      </p>
+      <div className="flex flex-col items-center gap-1 py-10 text-center text-sm text-muted-foreground">
+        <p>
+          {provider === undefined || providersIn(report).length === 0
+            ? "No turns in this range yet."
+            : `No turns on ${PROVIDER_NAMES[provider]} in this range.`}
+        </p>
+        <p className="text-xs">
+          Each turn that finishes in Humanity counts here, with the tokens its agent reports.
+        </p>
+      </div>
     )
   }
 
@@ -626,6 +631,8 @@ function BreakdownLine({
   )
 }
 
+const STALE_AFTER_MS = 24 * 60 * 60 * 1000
+
 function Limits({
   report,
   now,
@@ -641,6 +648,7 @@ function Limits({
   if (tabs.length === 0) return null
   const current = picked ?? firstLimitTab(tabs, preferred) ?? tabs[0]?.provider
   const readAt = Math.max(...tabs.flatMap((tab) => tab.accounts.map((account) => account.readAt)))
+  const stale = now - readAt > STALE_AFTER_MS
   const nameOf = (row: LimitAccount): string => {
     const listed = accounts[row.provider]
     const id = row.accountKey === "" ? DEFAULT_ACCOUNT : row.accountKey
@@ -651,39 +659,45 @@ function Limits({
 
   return (
     <section aria-label="Plan limits" className="flex flex-col gap-3.5 border-t pt-4">
-      <div className="flex items-baseline justify-between gap-2">
+      <div className="flex flex-col gap-0.5">
         <h3 className="text-sm font-medium">Plan limits</h3>
-        <span className="text-xs text-muted-foreground">read {formatAgo(readAt, now)}</span>
+        <span className="text-xs text-muted-foreground">
+          {stale
+            ? `Last read ${formatAgo(readAt, now)}, too old to show.`
+            : `Read ${formatAgo(readAt, now)}`}
+        </span>
       </div>
-      <Tabs value={current} onValueChange={setPicked} className="gap-3.5">
-        {tabs.length > 1 && (
-          <TabsList className="w-full" aria-label="Plan limits by provider">
-            {tabs.map((tab) => (
-              <TabsTrigger key={tab.provider} value={tab.provider} className="min-w-0 text-xs">
-                <span className="truncate">{PROVIDER_NAMES[tab.provider]}</span>
-                <span className={cn("tabular-nums", tab.ahead ? AHEAD : "text-muted-foreground")}>
-                  {Math.round(tab.highest)}%
-                </span>
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        )}
-        {tabs.map((tab) => (
-          <TabsContent key={tab.provider} value={tab.provider} className="flex flex-col gap-4">
-            {tab.accounts.map((account) => (
-              <div key={account.key} className="flex flex-col gap-2">
-                <div className="flex min-w-0 items-center gap-2 text-sm">
-                  <ProviderIcon provider={account.provider} className="size-3.5 shrink-0" />
-                  <span className="min-w-0 truncate font-medium">{nameOf(account)}</span>
+      {!stale && (
+        <Tabs value={current} onValueChange={setPicked} className="gap-3.5">
+          {tabs.length > 1 && (
+            <TabsList className="w-full" aria-label="Plan limits by provider">
+              {tabs.map((tab) => (
+                <TabsTrigger key={tab.provider} value={tab.provider} className="min-w-0 text-xs">
+                  <span className="truncate">{PROVIDER_NAMES[tab.provider]}</span>
+                  <span className={cn("tabular-nums", tab.ahead ? AHEAD : "text-muted-foreground")}>
+                    {Math.round(tab.highest)}%
+                  </span>
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          )}
+          {tabs.map((tab) => (
+            <TabsContent key={tab.provider} value={tab.provider} className="flex flex-col gap-4">
+              {tab.accounts.map((account) => (
+                <div key={account.key} className="flex flex-col gap-2">
+                  <div className="flex min-w-0 items-center gap-2 text-sm">
+                    <ProviderIcon provider={account.provider} className="size-3.5 shrink-0" />
+                    <span className="min-w-0 truncate font-medium">{nameOf(account)}</span>
+                  </div>
+                  {account.windows.map((window) => (
+                    <LimitBar key={window.window} window={window} now={now} />
+                  ))}
                 </div>
-                {account.windows.map((window) => (
-                  <LimitBar key={window.window} window={window} now={now} />
-                ))}
-              </div>
-            ))}
-          </TabsContent>
-        ))}
-      </Tabs>
+              ))}
+            </TabsContent>
+          ))}
+        </Tabs>
+      )}
     </section>
   )
 }
@@ -692,7 +706,7 @@ function LimitBar({ window, now }: { readonly window: LimitWindow; readonly now:
   const used = Math.round(window.used)
   const ahead = aheadOfPace(window)
   const resets = window.resetSince
-    ? "reset since"
+    ? "has reset"
     : window.resetsAt === undefined
       ? ""
       : `resets in ${formatSpan(window.resetsAt - now)}`
