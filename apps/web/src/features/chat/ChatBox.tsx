@@ -41,7 +41,7 @@ export function ChatBoxFooter({ className, ...props }: ComponentProps<typeof Inp
     <InputGroupAddon
       align="block-end"
       className={cn(
-        "gap-1 px-2 pb-2 opacity-70 transition-opacity",
+        "min-w-0 gap-1 px-2 pb-2 opacity-70 transition-opacity",
         "group-focus-within/input-group:opacity-100 group-has-[[data-state=open]]/input-group:opacity-100 group-has-[textarea:not(:placeholder-shown)]/input-group:opacity-100",
         className,
       )}

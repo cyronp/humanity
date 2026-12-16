@@ -427,14 +427,8 @@ export function WorkspaceFrame({
           onToggleRail={hasRail ? () => setRailShown(!railShown) : undefined}
         />,
       )}
-      <div ref={shelfRow} className="flex min-h-0 flex-1">
-        <div
-          ref={attachChat}
-          className={cn(
-            "flex min-w-0 flex-1 flex-col",
-            maximized ? "hidden" : panelOpen && "hidden lg:flex",
-          )}
-        >
+      <div ref={shelfRow} className="relative flex min-h-0 flex-1">
+        <div ref={attachChat} className={cn("flex min-w-0 flex-1 flex-col", maximized && "hidden")}>
           {children}
           {terminalsOpen && terminals !== undefined && (
             <div
@@ -480,13 +474,14 @@ export function WorkspaceFrame({
                       !chatShown && "pt-12",
                     )
                   : cn(
-                      "relative flex min-h-0 min-w-0 flex-1 flex-col border-l lg:min-w-80 lg:flex-none",
-                      widePanel ? "lg:max-w-[calc(100%-30.5rem)]" : "lg:max-w-[calc(100%-38rem)]",
+                      "relative flex min-h-0 min-w-0 flex-1 flex-col border-l xl:min-w-80 xl:flex-none",
+                      "max-xl:absolute max-xl:top-12 max-xl:right-12 max-xl:bottom-0 max-xl:z-30 max-xl:w-[min(calc(100%-3rem),26rem)] max-xl:rounded-tl-lg max-xl:border-t max-xl:bg-background max-xl:shadow-lg",
+                      widePanel ? "xl:max-w-[calc(100%-30.5rem)]" : "xl:max-w-[calc(100%-38rem)]",
                       panelWidth === null
                         ? widePanel
-                          ? "lg:w-[55%]"
-                          : "lg:w-[clamp(20rem,36%,28rem)]"
-                        : "lg:w-(--panel-width)",
+                          ? "xl:w-[55%]"
+                          : "xl:w-[clamp(22rem,42%,40rem)]"
+                        : "xl:w-(--panel-width)",
                       !chatShown && "pt-12",
                     )
                 : RETAINED_PANEL
@@ -498,18 +493,22 @@ export function WorkspaceFrame({
             }
           >
             {panelOpen && chatShown && !maximized && (
-              <ResizeHandle
-                edge="start"
-                label="Resize the panel"
-                value={panelWidth ?? undefined}
-                min={PANEL_MIN_WIDTH}
-                max={() =>
-                  rowWidth - RAIL_WIDTH - (widePanel ? CHAT_MIN_WIDTH_BESIDE_WIDE : CHAT_MIN_WIDTH)
-                }
-                measure={() => panelElement.current?.offsetWidth ?? PANEL_MIN_WIDTH}
-                onResize={setPanelWidth}
-                onReset={() => setPanelWidth(null)}
-              />
+              <div className="max-xl:hidden">
+                <ResizeHandle
+                  edge="start"
+                  label="Resize the panel"
+                  value={panelWidth ?? undefined}
+                  min={PANEL_MIN_WIDTH}
+                  max={() =>
+                    rowWidth -
+                    RAIL_WIDTH -
+                    (widePanel ? CHAT_MIN_WIDTH_BESIDE_WIDE : CHAT_MIN_WIDTH)
+                  }
+                  measure={() => panelElement.current?.offsetWidth ?? PANEL_MIN_WIDTH}
+                  onResize={setPanelWidth}
+                  onReset={() => setPanelWidth(null)}
+                />
+              </div>
             )}
             <WidePanel.Provider value={panelOpen ? setWidePanel : ignoreWidePanel}>
               {panel({ tool: shelf.tool, split: shelf.split, visible: panelOpen })}
