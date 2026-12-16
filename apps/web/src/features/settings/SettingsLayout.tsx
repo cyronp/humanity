@@ -1,5 +1,5 @@
 import { cn } from "cn"
-import { XIcon } from "lucide-react"
+import { Plus, XIcon } from "lucide-react"
 import { type ComponentType, createContext, type ReactNode, useContext } from "react"
 import { Button } from "@/components/ui/button"
 import { DialogClose } from "@/components/ui/dialog"
@@ -11,13 +11,11 @@ export function SettingsFrame({
   id,
   title,
   description,
-  action,
   children,
 }: {
   readonly id: string
   readonly title: string
   readonly description?: ReactNode
-  readonly action?: ReactNode
   readonly children: ReactNode
 }) {
   return (
@@ -32,7 +30,6 @@ export function SettingsFrame({
             {title}
           </h2>
         </div>
-        {action}
         <DialogClose asChild>
           <Button variant="ghost" size="icon-sm">
             <XIcon />
@@ -86,12 +83,14 @@ export function SettingsSplit({
   items,
   selected,
   onSelect,
+  add,
   children,
 }: {
   readonly label: string
   readonly items: ReadonlyArray<SettingsListItem>
   readonly selected: string
   readonly onSelect: (id: string) => void
+  readonly add?: { readonly label: string; readonly onClick: () => void }
   readonly children: ReactNode
 }) {
   return (
@@ -128,6 +127,18 @@ export function SettingsSplit({
               </li>
             )
           })}
+          {add !== undefined && (
+            <li className="shrink-0 px-2 last:pr-0 md:px-0 md:py-2 md:last:pb-0">
+              <Button
+                variant="ghost"
+                onClick={add.onClick}
+                className="size-24 flex-col gap-2 border border-dashed p-2 text-xs font-normal whitespace-normal text-muted-foreground"
+              >
+                <Plus className="size-5" />
+                <span className="line-clamp-2 w-full text-center leading-tight">{add.label}</span>
+              </Button>
+            </li>
+          )}
         </ul>
       </nav>
       <SettingsPane>{children}</SettingsPane>
