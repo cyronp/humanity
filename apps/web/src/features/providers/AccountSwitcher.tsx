@@ -230,7 +230,7 @@ function AccountChoices<E>({
                 onClick={() => void use(account)}
                 className={cn(
                   "flex items-center gap-2.5 rounded-md px-1.5 py-1 text-left outline-none hover:bg-muted focus-visible:bg-muted disabled:opacity-60",
-                  account.active && "bg-muted/60",
+                  account.active && value.length > 1 && "bg-muted/60",
                 )}
               >
                 <span className="flex min-w-0 flex-1 flex-col">
@@ -242,7 +242,10 @@ function AccountChoices<E>({
                 ) : (
                   <Check
                     aria-hidden
-                    className={cn("size-4 shrink-0", account.active ? "opacity-100" : "opacity-0")}
+                    className={cn(
+                      "size-4 shrink-0",
+                      account.active && value.length > 1 ? "opacity-100" : "opacity-0",
+                    )}
                   />
                 )}
               </button>

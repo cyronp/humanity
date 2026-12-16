@@ -226,7 +226,7 @@ function Entries({
               <Sparkles className="mt-0.5 text-muted-foreground" />
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="flex items-center gap-2">
-                  <span className="truncate font-mono text-xs font-medium">{skill.invocation}</span>
+                  <span className="truncate font-medium">{skill.name}</span>
                   <Origin source={skill.source} />
                 </span>
                 {skill.description !== "" && (
@@ -269,10 +269,10 @@ function Entries({
 }
 
 function Origin({ source }: { readonly source: Skill["source"] | McpServer["source"] }) {
-  if (source === "humanity") return null
+  if (source !== "project") return null
   return (
     <Badge variant="secondary" className={cn(TAG, "shrink-0 px-1 text-xs")}>
-      {source === "user" ? "yours" : "repository"}
+      repository
     </Badge>
   )
 }

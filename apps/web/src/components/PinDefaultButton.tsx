@@ -25,9 +25,15 @@ export function PinDefaultButton({
       pressed={pinned}
       disabled={disabled}
       onToggle={onToggle}
-      {...(className === undefined ? {} : { className })}
+      className={cn(
+        pinned
+          ? "w-auto gap-1 px-1.5"
+          : "opacity-0 focus-visible:opacity-100 pointer-coarse:opacity-100 [[data-highlighted]>&]:opacity-100 [:hover>&]:opacity-100",
+        className,
+      )}
     >
       <Pin className={cn("size-3.5", pinned && "fill-current")} />
+      {pinned && <span className="text-xs">Default</span>}
     </RowToggle>
   )
 }
