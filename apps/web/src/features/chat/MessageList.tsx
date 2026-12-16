@@ -13,6 +13,7 @@ import {
   ArrowRight,
   Eye,
   History,
+  Info,
   RotateCcw,
   Terminal as TerminalIcon,
   TriangleAlert,
@@ -446,7 +447,7 @@ ${providerSwitchDetail(content)}`}
 function Notice({ content }: { readonly content: Content<"notice"> }) {
   return (
     <Alert variant={content.level === "error" ? "destructive" : "default"}>
-      <TriangleAlert />
+      {content.level === "info" ? <Info /> : <TriangleAlert />}
       <AlertDescription>{content.text}</AlertDescription>
     </Alert>
   )

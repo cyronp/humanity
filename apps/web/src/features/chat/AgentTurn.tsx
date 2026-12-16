@@ -7,18 +7,8 @@ import {
   type TurnChanges,
   plural,
 } from "@humanity/contracts"
-import {
-  Brain,
-  Coins,
-  FileDiff,
-  GitFork,
-  Info,
-  Pencil,
-  Search,
-  SquareTerminal,
-  TriangleAlert,
-} from "lucide-react"
-import { memo, type ReactNode, useMemo, useState } from "react"
+import { Ban, Brain, Check, FileDiff, GitFork, Info, TriangleAlert, X } from "lucide-react"
+import { memo, useMemo, useState } from "react"
 import { Spinner } from "@/components/ui/spinner"
 import {
   Trace,
@@ -126,6 +116,9 @@ export const AgentTurn = memo(function AgentTurn({
   }
   const folded = live || parts.init !== undefined || parts.steps.length > 0
   const tools = parts.steps.filter(isToolStep).length
+  const toolCount = `${tools} tool call${tools === 1 ? "" : "s"}`
+  const worked = live ? undefined : workedMs(startedAt, messages, parts.result)
+  const instant = worked !== undefined && worked < 1000 && tools > 0
   const error = parts.result?.isError === true ? parts.result : undefined
   const resultId = messages.find((message) => message.content._tag === "result")?.id
 
@@ -140,15 +133,13 @@ export const AgentTurn = memo(function AgentTurn({
                   <TraceTitle>
                     {live ? (
                       <LiveElapsed startedAt={startedAt} />
+                    ) : instant ? (
+                      toolCount
                     ) : (
-                      <WorkedFor ms={workedMs(startedAt, messages, parts.result)} />
+                      <WorkedFor ms={worked} />
                     )}
                   </TraceTitle>
-                  {tools > 0 && (
-                    <TraceDescription>
-                      · {tools} tool call{tools === 1 ? "" : "s"}
-                    </TraceDescription>
-                  )}
+                  {tools > 0 && !instant && <TraceDescription>· {toolCount}</TraceDescription>}
                   {pending && !open && (
                     <span className="shrink-0 animate-pulse font-medium text-warning">
                       waiting for you
@@ -222,8 +213,7 @@ function TurnUsagePill({ result }: { readonly result: Content<"result"> }) {
       className="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground tabular-nums"
       title={`This turn: ${breakdown} tokens${costUsd > 0 ? `, $${costUsd.toFixed(4)}` : ""}`}
     >
-      <Coins className="size-3.5" />
-      {formatTokens(total)}
+      {formatTokens(total)} tokens
       {costUsd > 0 && <span>· {formatCost(costUsd)}</span>}
     </span>
   )
@@ -282,12 +272,6 @@ function Steps({
   })
 }
 
-const PHASE_ICON: Record<"explore" | "edit" | "run", ReactNode> = {
-  explore: <Search className="size-3.5" />,
-  edit: <Pencil className="size-3.5" />,
-  run: <SquareTerminal className="size-3.5" />,
-}
-
 function PhaseView({ phase, context }: { readonly phase: Phase; readonly context: StepContext }) {
   const [{ expandToolCalls }] = useUiPreferences()
   const [chosen, setChosen] = useState<boolean>()
@@ -315,8 +299,12 @@ function PhaseView({ phase, context }: { readonly phase: Phase; readonly context
             <TraceIcon>
               {running && !pending ? (
                 <Spinner className="size-3.5 shrink-0 text-muted-foreground" />
+              ) : failed > 0 ? (
+                <X className="size-3.5 shrink-0 text-destructive" />
+              ) : denied > 0 ? (
+                <Ban className="size-3.5 shrink-0 text-warning" />
               ) : (
-                PHASE_ICON[phase.kind]
+                <Check className="size-3.5 shrink-0 text-success" />
               )}
             </TraceIcon>
             <TraceTitle>

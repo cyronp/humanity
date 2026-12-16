@@ -28,7 +28,7 @@ export const Markdown = memo(function Markdown({
   return (
     <Streamdown
       key={`${codeTheme}-${theme}`}
-      className="text-sm leading-relaxed [&_pre]:text-xs"
+      className="text-sm leading-relaxed [&_h1]:text-lg [&_h2]:text-base [&_h3]:text-sm [&_h4]:text-sm [&_pre]:text-xs"
       mode={streaming ? "streaming" : "static"}
       isAnimating={streaming}
       plugins={plugins}
