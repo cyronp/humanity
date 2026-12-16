@@ -103,7 +103,7 @@ const readSends = (): number => Number(readStored(KEY_HINT_KEY)) || 0
 
 export const noteMessageSent = () => writeStored(KEY_HINT_KEY, String(readSends() + 1))
 
-const KEY = "h-4 min-w-4 px-1 text-[0.625rem] leading-none"
+const KEY = "h-4 min-w-4 px-1 text-2xs leading-none"
 
 export const useKeyHintShown = (): boolean => useState(() => readSends() < KEY_HINT_SENDS)[0]
 

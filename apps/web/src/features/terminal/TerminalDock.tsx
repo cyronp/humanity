@@ -538,12 +538,12 @@ function TerminalTab({
             />
           )}
           {terminal.location === "checkout" && (
-            <span className="shrink-0 rounded-sm bg-warning/15 px-1 text-[10px] text-warning-foreground">
+            <span className="shrink-0 rounded-sm bg-warning/15 px-1 text-xs text-warning-foreground">
               checkout
             </span>
           )}
           {terminal.state === "exited" && (
-            <span className="shrink-0 text-[10px] text-muted-foreground">exited</span>
+            <span className="shrink-0 text-xs text-muted-foreground">exited</span>
           )}
         </button>
       )}

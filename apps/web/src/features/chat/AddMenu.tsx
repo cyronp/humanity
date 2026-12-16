@@ -271,7 +271,7 @@ function Entries({
 function Origin({ source }: { readonly source: Skill["source"] | McpServer["source"] }) {
   if (source === "humanity") return null
   return (
-    <Badge variant="secondary" className={cn(TAG, "shrink-0 px-1 text-[0.65rem]")}>
+    <Badge variant="secondary" className={cn(TAG, "shrink-0 px-1 text-xs")}>
       {source === "user" ? "yours" : "repository"}
     </Badge>
   )

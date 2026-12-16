@@ -224,7 +224,7 @@ export default function DecisionsPage({ scope }: { readonly scope: DecisionsScop
                         {record.summary}
                       </span>
                       {record.sensitivePath !== null && (
-                        <span className="flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400">
+                        <span className="flex items-center gap-1 text-xs text-warning">
                           <ShieldAlert className="size-3" />
                           Sensitive: {record.sensitivePath}
                         </span>

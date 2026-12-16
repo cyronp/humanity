@@ -43,8 +43,8 @@ export function ChangeCount({
 }) {
   return (
     <span className="font-mono text-xs whitespace-nowrap">
-      <span className="text-emerald-600 dark:text-emerald-400">+{added}</span>{" "}
-      <span className="text-red-600 dark:text-red-400">−{removed}</span>
+      <span className="text-success">+{added}</span>{" "}
+      <span className="text-destructive">−{removed}</span>
     </span>
   )
 }

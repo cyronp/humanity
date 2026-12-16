@@ -35,8 +35,8 @@ const KINDS: ReadonlyArray<{ readonly value: RuleKind; readonly label: string }>
 
 const ACTION_TONE: Readonly<Record<RuleAction, string>> = {
   deny: "text-destructive",
-  ask: "text-amber-600 dark:text-amber-400",
-  allow: "text-emerald-600 dark:text-emerald-400",
+  ask: "text-warning",
+  allow: "text-success",
 }
 
 export const moveRule = (

@@ -211,10 +211,7 @@ function TreeRow({
       </span>
       {kind !== undefined && (
         <span
-          className={cn(
-            "shrink-0 font-mono text-[0.6875rem] font-semibold",
-            FILE_STATUS[kind].color,
-          )}
+          className={cn("shrink-0 font-mono text-xs font-semibold", FILE_STATUS[kind].color)}
           aria-label={FILE_STATUS[kind].label}
         >
           {FILE_STATUS[kind].letter}

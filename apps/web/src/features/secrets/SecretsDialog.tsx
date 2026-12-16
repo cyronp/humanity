@@ -24,7 +24,7 @@ export function SecretsDialog() {
       <AlertDialogContent className="sm:max-w-xl">
         <AlertDialogHeader>
           <AlertDialogTitle className="flex items-center gap-2">
-            <ShieldAlert className="size-4 text-amber-600 dark:text-amber-400" />
+            <ShieldAlert className="size-4 text-warning" />
             This {verb} looks like it carries a secret
           </AlertDialogTitle>
           <AlertDialogDescription>

@@ -574,7 +574,7 @@ function BusyBadge({ owner }: { readonly owner: TerminalOwner }) {
   return (
     <span
       aria-label={busy === 1 ? "A command runs" : `${busy} commands run`}
-      className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-info px-0.5 text-[9px] leading-none font-medium text-white tabular-nums"
+      className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-info px-0.5 text-2xs leading-none font-medium text-white tabular-nums"
     >
       {busy}
     </span>

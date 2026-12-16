@@ -36,7 +36,7 @@ export function ProjectIcon({
           className="rounded-none object-contain"
         />
       )}
-      <AvatarFallback className="bg-[oklch(0.9_0.06_var(--project-hue))] text-[0.625rem] font-semibold text-[oklch(0.35_0.08_var(--project-hue))] uppercase dark:bg-[oklch(0.35_0.06_var(--project-hue))] dark:text-[oklch(0.92_0.05_var(--project-hue))]">
+      <AvatarFallback className="bg-[oklch(0.9_0.06_var(--project-hue))] text-2xs font-semibold text-[oklch(0.35_0.08_var(--project-hue))] uppercase dark:bg-[oklch(0.35_0.06_var(--project-hue))] dark:text-[oklch(0.92_0.05_var(--project-hue))]">
         {project.name.trim().charAt(0) || "?"}
       </AvatarFallback>
     </Avatar>

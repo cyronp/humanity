@@ -43,7 +43,7 @@ export function DiffToolbar({
           title={`${viewedCount} of ${files.length} files viewed`}
         >
           <span
-            className="absolute inset-y-0 left-0 rounded-full bg-emerald-500"
+            className="absolute inset-y-0 left-0 rounded-full bg-success"
             style={{ width: `${Math.round(share * 100)}%` }}
           />
         </span>

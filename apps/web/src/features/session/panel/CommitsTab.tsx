@@ -224,7 +224,7 @@ function CommitLine({
           <span className="flex min-w-0 items-center gap-1.5">
             <Avatar className="size-4 after:hidden">
               {commit.avatarUrl !== null && <AvatarImage src={commit.avatarUrl} alt="" />}
-              <AvatarFallback className="text-[0.5rem]">
+              <AvatarFallback className="text-2xs">
                 {commit.author.trim().charAt(0).toUpperCase() || "?"}
               </AvatarFallback>
             </Avatar>

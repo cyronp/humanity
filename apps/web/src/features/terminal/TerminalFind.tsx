@@ -74,7 +74,7 @@ export function TerminalFind({
         }}
         className="h-6 w-40 bg-transparent px-1.5 text-xs outline-none"
       />
-      <span className="min-w-12 px-1 text-right text-[11px] text-muted-foreground tabular-nums">
+      <span className="min-w-12 px-1 text-right text-xs text-muted-foreground tabular-nums">
         {results === undefined || query === ""
           ? ""
           : results.count === 0

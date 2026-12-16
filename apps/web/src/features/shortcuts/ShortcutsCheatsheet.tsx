@@ -103,7 +103,7 @@ function Cheatsheet() {
           <div className="columns-1 gap-x-8 md:columns-2">
             {groups.map((group) => (
               <section key={group.category} className="mb-5 break-inside-avoid">
-                <h3 className="mb-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                <h3 className="mb-1.5 text-xs font-medium text-muted-foreground">
                   {group.category}
                 </h3>
                 <ul className="divide-y rounded-md border">

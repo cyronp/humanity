@@ -85,7 +85,7 @@ function ToolName({ name, input }: { readonly name: string; readonly input: unkn
     const terminal = asRecord(input)["terminal"]
     return (
       <span className="flex min-w-0 items-center gap-1" title={name}>
-        <Badge variant="outline" className="h-4 gap-0.5 px-1 text-[10px]">
+        <Badge variant="outline" className="h-4 gap-0.5 px-1 text-xs">
           <SquareTerminal className="size-2.5" />
           Terminal
         </Badge>
@@ -101,7 +101,7 @@ function ToolName({ name, input }: { readonly name: string; readonly input: unkn
   if (name === RUN_CHECKS_TOOL) {
     return (
       <span className="flex min-w-0 items-center gap-1" title={name}>
-        <Badge variant="outline" className="h-4 gap-0.5 px-1 text-[10px]">
+        <Badge variant="outline" className="h-4 gap-0.5 px-1 text-xs">
           <ListChecks className="size-2.5" />
           Checks
         </Badge>
@@ -112,7 +112,7 @@ function ToolName({ name, input }: { readonly name: string; readonly input: unkn
   if (name === PREVIEW_NAVIGATE_TOOL) {
     return (
       <span className="flex min-w-0 items-center gap-1" title={name}>
-        <Badge variant="outline" className="h-4 gap-0.5 px-1 text-[10px]">
+        <Badge variant="outline" className="h-4 gap-0.5 px-1 text-xs">
           <Globe className="size-2.5" />
           Browser
         </Badge>
@@ -124,7 +124,7 @@ function ToolName({ name, input }: { readonly name: string; readonly input: unkn
   if (mcp === undefined) return <span className="font-mono">{name}</span>
   return (
     <span className="flex min-w-0 items-center gap-1">
-      <Badge variant="outline" className="h-4 px-1 text-[10px]">
+      <Badge variant="outline" className="h-4 px-1 text-xs">
         MCP
       </Badge>
       <span className="truncate font-mono">

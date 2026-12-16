@@ -143,7 +143,7 @@ export function ToolRail({
                     ? SHELF_LABELS[tool]
                     : `${SHELF_LABELS[tool]} (${badge.label})`}
                 {onSplit !== undefined && !active && (
-                  <span className="block text-[11px] opacity-70">Alt+click to open beside</span>
+                  <span className="block text-xs opacity-70">Alt+click to open beside</span>
                 )}
               </>
             }
@@ -151,7 +151,7 @@ export function ToolRail({
           >
             {ICONS[tool]}
             {badge !== undefined && (
-              <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full border bg-background px-1 text-[10px] leading-none font-medium text-foreground tabular-nums">
+              <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full border bg-background px-1 text-2xs leading-none font-medium text-foreground tabular-nums">
                 {badge.count > 99 ? "99+" : badge.count}
               </span>
             )}
@@ -628,7 +628,7 @@ function GitBody({
 
 function TabCount({ children }: { readonly children: ReactNode }) {
   return (
-    <span className="rounded-full bg-muted px-1.5 text-[0.6875rem] leading-4 font-medium text-foreground tabular-nums">
+    <span className="rounded-full bg-muted px-1.5 text-xs leading-4 font-medium text-foreground tabular-nums">
       {children}
     </span>
   )

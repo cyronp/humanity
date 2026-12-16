@@ -468,7 +468,7 @@ function ModelStack({ runs }: { readonly runs: ReadonlyArray<StackedModel> }) {
         </span>
       ))}
       {runs.length > 2 && (
-        <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-[0.6rem] leading-none font-medium text-muted-foreground tabular-nums">
+        <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-2xs leading-none font-medium text-muted-foreground tabular-nums">
           +{runs.length - 1}
         </span>
       )}
@@ -789,7 +789,7 @@ function ModelRow({
         onToggle={onToggleFavorite}
         className="text-muted-foreground"
       >
-        <Star className={cn("size-3.5", favorite && "fill-amber-400 text-amber-400")} />
+        <Star className={cn("size-3.5", favorite && "fill-warning text-warning")} />
       </RowToggle>
     </CommandItem>
   )

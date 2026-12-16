@@ -103,7 +103,7 @@ export function ChangeCard({
             <span className="font-medium">{change.filePath.slice(slash)}</span>
           </span>
           {created && (
-            <span className="shrink-0 rounded-full bg-success/10 px-2 py-0.5 text-[11px] font-medium text-success">
+            <span className="shrink-0 rounded-full bg-success/10 px-2 py-0.5 text-xs font-medium text-success">
               New file
             </span>
           )}
@@ -145,7 +145,7 @@ export function ChangeCard({
         {change.hunks.map((hunk, position) => (
           <div key={hunk.index} className={cn(position > 0 && "border-t border-dashed")}>
             {change.hunks.length > 1 && (
-              <p className="bg-muted/40 px-3 py-1 font-mono text-[11px] text-muted-foreground">
+              <p className="bg-muted/40 px-3 py-1 font-mono text-xs text-muted-foreground">
                 {hunkHeader(hunk)}
               </p>
             )}

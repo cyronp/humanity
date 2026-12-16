@@ -406,9 +406,7 @@ function OtherAccounts({ state }: { readonly state: Others }) {
     ))
   return (
     <section className="flex flex-col border-t pt-2.5" aria-label="Other accounts">
-      <span className="pb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-        Other accounts
-      </span>
+      <span className="pb-1 text-xs font-medium text-muted-foreground">Other accounts</span>
       {expanded ? (
         <div className="max-h-44 scrollbar-thin overflow-y-auto overscroll-contain">
           {list(accounts)}

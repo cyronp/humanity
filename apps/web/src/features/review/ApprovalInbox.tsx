@@ -334,7 +334,7 @@ function InboxListItem({
       <span className="flex w-full min-w-0 items-center gap-2 text-sm">
         <span className="min-w-0 truncate">{headline}</span>
         {counts !== undefined && (
-          <span className="ml-auto shrink-0 font-mono text-[11px]">
+          <span className="ml-auto shrink-0 font-mono text-xs">
             <span className="text-git-added">+{counts.added}</span>{" "}
             <span className="text-git-deleted">−{counts.removed}</span>
           </span>
@@ -342,7 +342,7 @@ function InboxListItem({
         {reason !== undefined && FlagIcon !== undefined && (
           <span
             className={cn(
-              "flex shrink-0 items-center gap-1 text-[11px]",
+              "flex shrink-0 items-center gap-1 text-xs",
               counts === undefined && "ml-auto",
               reason === "secrets" ? "text-destructive" : "text-muted-foreground",
             )}
@@ -352,7 +352,7 @@ function InboxListItem({
           </span>
         )}
       </span>
-      <span className="truncate font-mono text-[11px] text-muted-foreground">{detail}</span>
+      <span className="truncate font-mono text-xs text-muted-foreground">{detail}</span>
     </button>
   )
 }

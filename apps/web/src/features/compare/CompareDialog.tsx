@@ -175,7 +175,7 @@ function RunColumn({
                 headerActions={
                   shared.has(file.filePath) ? (
                     <span
-                      className="text-[0.6875rem] text-muted-foreground"
+                      className="text-xs text-muted-foreground"
                       title="Another run changed this file too"
                     >
                       also elsewhere

@@ -183,14 +183,10 @@ function GroupBlock({
             />
             <span className="truncate font-semibold">{group.name}</span>
             {!open && node.waiting > 0 && (
-              <span className="shrink-0 text-[0.6875rem] text-amber-700 dark:text-amber-400">
-                {node.waiting} waiting
-              </span>
+              <span className="shrink-0 text-xs text-warning">{node.waiting} waiting</span>
             )}
             {!open && node.stopped > 0 && (
-              <span className="shrink-0 text-[0.6875rem] text-destructive">
-                {node.stopped} stopped
-              </span>
+              <span className="shrink-0 text-xs text-destructive">{node.stopped} stopped</span>
             )}
           </button>
           <span
