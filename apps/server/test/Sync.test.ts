@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Effect, Exit, Ref } from "effect"
+import { Cause, Effect, Exit, Ref } from "effect"
+import { SyncUnavailable } from "@humanity/contracts"
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { FakeAgentLog } from "../src/agent/AgentRunnerFake.ts"
@@ -169,6 +170,11 @@ describe("Sync", { timeout: 60_000 }, () => {
         const exit = yield* Effect.exit(pullRequests.sync(session.id))
         const reason = reasonOf(exit)
         assert.include(reason, "conflicts in README.md")
+        const failure = Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined
+        assert.deepStrictEqual(
+          failure instanceof SyncUnavailable ? failure.conflicts?.files : undefined,
+          ["README.md"],
+        )
         assert.strictEqual(head(repo), before)
         assert.strictEqual(git(repo, "status", "--porcelain").trim(), "")
       }).pipe(Effect.provide(services(home, () => [{ text: "hi" }])))

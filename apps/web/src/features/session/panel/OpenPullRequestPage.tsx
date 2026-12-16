@@ -6,6 +6,7 @@ import {
   type Forge,
   type Session,
   forgeTerms,
+  effectiveSettingsOf,
 } from "@humanity/contracts"
 import { cn } from "cn"
 import { Exit } from "effect"
@@ -48,6 +49,7 @@ import { Hinted, WAIT_FOR_AGENT, WriteButton } from "./PrimaryAction.tsx"
 import { baseBranches } from "./publication.ts"
 import { useAction } from "@/lib/useAction"
 import { withSecretsCheck } from "@/features/secrets/secretsPrompt"
+import { EMPTY_PULL_REQUEST_DRAFT, usePullRequestDraft } from "../drafts.ts"
 
 export function OpenPullRequestPage({
   session,
@@ -67,10 +69,14 @@ export function OpenPullRequestPage({
   const { run: create, error, pending } = useAction(createPullRequestAtom)
   const branches = useAtomValue(branchesAtom(session.projectId))
   const terms = forgeTerms(forge)
-  const [base, setBase] = useState(publication.defaultBranch)
+  const [prDraft, setPrDraft] = usePullRequestDraft(session.id)
+  const base = prDraft.baseBranch ?? publication.defaultBranch
+  const setBase = (baseBranch: string) => setPrDraft((current) => ({ ...current, baseBranch }))
   const comparison = useAtomValue(comparisonAtom(comparisonKey(session.id, base)))
-  const [title, setTitle] = useState<string | null>(null)
-  const [body, setBody] = useState("")
+  const title = prDraft.title
+  const body = prDraft.body
+  const setTitle = (next: string | null) => setPrDraft((current) => ({ ...current, title: next }))
+  const setBody = (next: string) => setPrDraft((current) => ({ ...current, body: next }))
   const writeDescription = useAction(writeDescriptionAtom)
   const writes = useWritingEnabled()
   const write = async () => {
@@ -79,8 +85,11 @@ export function OpenPullRequestPage({
     setTitle(exit.value.title)
     setBody(exit.value.body)
   }
-  const draftByDefault = useProject(session.projectId)?.settings.draftPullRequests ?? false
-  const [draft, setDraft] = useState(draftByDefault)
+  const project = useProject(session.projectId)
+  const draftByDefault =
+    project === undefined ? false : effectiveSettingsOf(project).draftPullRequests
+  const draft = prDraft.isDraft ?? draftByDefault
+  const setDraft = (isDraft: boolean) => setPrDraft((current) => ({ ...current, isDraft }))
   const busy = isBusy(session.status)
 
   const known = AsyncResult.isSuccess(branches) ? branches.value : []
@@ -109,7 +118,10 @@ export function OpenPullRequestPage({
         ],
       }),
     )
-    if (Exit.isSuccess(exit)) onBack()
+    if (Exit.isSuccess(exit)) {
+      setPrDraft(EMPTY_PULL_REQUEST_DRAFT)
+      onBack()
+    }
   }
 
   const cut = branch.lastIndexOf("/") + 1

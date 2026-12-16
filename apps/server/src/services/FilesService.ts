@@ -1,6 +1,10 @@
 import {
+  type DiffHunk,
+  FileAccessFailed,
+  FileChangedOnDisk,
   type FileGitState,
   type FileSearchOptions,
+  replaceInText,
   FileRefused,
   isSymbolQuery,
   parseSymbolGrep,
@@ -16,6 +20,7 @@ import {
   parseGrep,
   renameEntry,
 } from "../files/fileOps.ts"
+import { revertHunk } from "@humanity/diff"
 import { Context, Effect, Layer } from "effect"
 import {
   readWorkspaceFile,
@@ -86,6 +91,138 @@ const make = Effect.gen(function* () {
       yield* deleteEntries(yield* writable(sessionId), paths)
       for (const path of paths)
         yield* sessions.noteHumanChange(sessionId, { _tag: "deleted", path })
+    })
+
+  const restoreFromHead = (folder: string, path: string) =>
+    Effect.gen(function* () {
+      const problem = workspacePathProblem(path)
+      if (problem !== undefined) return yield* new FileRefused({ path, reason: problem })
+      const known = yield* git
+        .execResult(folder, ["cat-file", "-e", `HEAD:./${path}`])
+        .pipe(Effect.orElseSucceed(() => undefined))
+      if (known?.exitCode === 0) {
+        const restored = yield* git
+          .execResult(folder, ["checkout", "HEAD", "--", `:(literal)${path}`])
+          .pipe(Effect.orElseSucceed(() => undefined))
+        if (restored?.exitCode !== 0) {
+          return yield* new FileAccessFailed({
+            path,
+            detail: restored?.stderr.trim() || "git could not restore it.",
+          })
+        }
+        return
+      }
+      yield* git
+        .execResult(folder, [
+          "rm",
+          "--cached",
+          "--quiet",
+          "--ignore-unmatch",
+          "--",
+          `:(literal)${path}`,
+        ])
+        .pipe(Effect.ignore)
+      yield* deleteEntries(folder, [path]).pipe(Effect.catchTag("FileNotFound", () => Effect.void))
+    })
+
+  const discard = (
+    sessionId: string,
+    request: {
+      readonly path: string
+      readonly previousPath?: string | undefined
+      readonly hunk?: DiffHunk | undefined
+    },
+  ) =>
+    Effect.gen(function* () {
+      const folder = yield* writable(sessionId)
+      const { path, hunk } = request
+      if (hunk === undefined) {
+        yield* restoreFromHead(folder, path)
+        if (request.previousPath !== undefined && request.previousPath !== path) {
+          yield* restoreFromHead(folder, request.previousPath)
+        }
+      } else {
+        const opened = yield* readWorkspaceFile(folder, path)
+        if (opened._tag !== "Text") {
+          return yield* new FileRefused({
+            path,
+            reason: "Only a text file's hunk can be discarded.",
+          })
+        }
+        const reverted = revertHunk(opened.content, hunk)
+        if (reverted === undefined) {
+          return yield* new FileChangedOnDisk({ path, version: opened.version })
+        }
+        yield* writeWorkspaceFile(folder, {
+          path,
+          content: reverted,
+          bom: opened.bom,
+          baseVersion: opened.version,
+          overwrite: false,
+        })
+      }
+      yield* sessions.noteHumanEdit(sessionId, path)
+    })
+
+  const replace = (
+    sessionId: string,
+    options: FileSearchOptions,
+    replacement: string,
+    paths: ReadonlyArray<string>,
+  ) =>
+    Effect.gen(function* () {
+      const folder = yield* writable(sessionId)
+      const files: Array<{
+        path: string
+        replacements: number
+        version: string
+        previous: string
+        bom: boolean
+      }> = []
+      const skipped: Array<{ path: string; reason: string }> = []
+      for (const path of new Set(paths)) {
+        const opened = yield* readWorkspaceFile(folder, path).pipe(
+          Effect.map((file) => ({ file })),
+          Effect.catch((error) => Effect.succeed({ error: error.message })),
+        )
+        if ("error" in opened) {
+          skipped.push({ path, reason: opened.error })
+          continue
+        }
+        if (opened.file._tag !== "Text") {
+          skipped.push({ path, reason: "Not a text file." })
+          continue
+        }
+        const replaced = replaceInText(opened.file.content, options, replacement)
+        if (replaced.count === 0) continue
+        const saved = yield* writeWorkspaceFile(folder, {
+          path,
+          content: replaced.content,
+          bom: opened.file.bom,
+          baseVersion: opened.file.version,
+          overwrite: false,
+        }).pipe(
+          Effect.map((file) => ({ file })),
+          Effect.catch((error) => Effect.succeed({ error: error.message })),
+        )
+        if ("error" in saved) {
+          skipped.push({ path, reason: saved.error })
+          continue
+        }
+        files.push({
+          path,
+          replacements: replaced.count,
+          version: saved.file.version,
+          previous: opened.file.content,
+          bom: opened.file.bom,
+        })
+        yield* sessions.noteHumanEdit(sessionId, path)
+      }
+      return {
+        files,
+        replacements: files.reduce((sum, file) => sum + file.replacements, 0),
+        skipped,
+      }
     })
 
   const gitState = (sessionId: string, path: string, blame: boolean) =>
@@ -162,7 +299,9 @@ const make = Effect.gen(function* () {
     create,
     rename: renameTo,
     remove,
+    discard,
     search,
+    replace,
     gitState,
     symbols,
   }

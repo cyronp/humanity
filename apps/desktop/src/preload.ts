@@ -3,6 +3,7 @@ import {
   type HumanityDesktop,
   PREVIEW_CHANNELS,
   type PreviewDownload,
+  type PreviewNetworkIssue,
   type PreviewOpenTab,
   type PreviewShortcut,
 } from "@humanity/contracts"
@@ -20,7 +21,7 @@ const preview: DesktopPreviewBridge = {
   setColorScheme: (guest, scheme) =>
     ipcRenderer.invoke(PREVIEW_CHANNELS.setColorScheme, guest, scheme),
   clearData: () => ipcRenderer.invoke(PREVIEW_CHANNELS.clearData),
-  capture: (guest) => ipcRenderer.invoke(PREVIEW_CHANNELS.capture, guest),
+  capture: (guest, options) => ipcRenderer.invoke(PREVIEW_CHANNELS.capture, guest, options),
   prepareCapture: (guest) => ipcRenderer.invoke(PREVIEW_CHANNELS.prepareCapture, guest),
   saveRecording: (threadId, data) =>
     ipcRenderer.invoke(PREVIEW_CHANNELS.saveRecording, threadId, data),
@@ -28,6 +29,7 @@ const preview: DesktopPreviewBridge = {
   onOpenTab: subscribe<PreviewOpenTab>(PREVIEW_CHANNELS.openTab),
   onDownload: subscribe<PreviewDownload>(PREVIEW_CHANNELS.download),
   onShortcut: subscribe<PreviewShortcut>(PREVIEW_CHANNELS.shortcut),
+  onNetworkIssue: subscribe<PreviewNetworkIssue>(PREVIEW_CHANNELS.networkIssue),
 }
 
 const desktop: HumanityDesktop = { preview }

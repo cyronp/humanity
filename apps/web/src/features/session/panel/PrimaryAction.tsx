@@ -8,6 +8,7 @@ import {
   type Session,
   plural,
   forgeTerms,
+  effectiveSettingsOf,
 } from "@humanity/contracts"
 import { countChanges } from "@humanity/diff"
 import { cn } from "cn"
@@ -52,6 +53,7 @@ import {
   summarizeChecks,
 } from "./publication.ts"
 import { withSecretsCheck } from "@/features/secrets/secretsPrompt"
+import { EMPTY_COMMIT_DRAFT, useCommitDraft } from "../drafts.ts"
 
 const SMALL_CHECKBOX = "size-3.5 [&_svg]:size-3"
 
@@ -244,8 +246,10 @@ export function CommitBar({
   const [writing, setWriting] = useState(false)
   const writes = useWritingEnabled()
   const [open, setOpen] = useState(false)
-  const [left, setLeft] = useState<ReadonlySet<string>>(new Set())
-  const [message, setMessage] = useState("")
+  const [commitDraft, setCommitDraft] = useCommitDraft(session.id)
+  const message = commitDraft.message
+  const left = new Set(commitDraft.excludedPaths)
+  const setMessage = (next: string) => setCommitDraft((current) => ({ ...current, message: next }))
   const [pending, setPending] = useState<CommitMethod | null>(null)
   const [error, setError] = useState<PanelError>()
   const busy = isBusy(session.status)
@@ -259,12 +263,12 @@ export function CommitBar({
   const ready = message.trim() !== "" && picked.length > 0 && !busy
 
   const toggle = (path: string) =>
-    setLeft((current) => {
-      const next = new Set(current)
-      if (next.has(path)) next.delete(path)
-      else next.add(path)
-      return next
-    })
+    setCommitDraft((current) => ({
+      ...current,
+      excludedPaths: current.excludedPaths.includes(path)
+        ? current.excludedPaths.filter((each) => each !== path)
+        : [...current.excludedPaths, path],
+    }))
 
   const run = async (method: CommitMethod) => {
     if (!ready || pending !== null) return
@@ -291,8 +295,7 @@ export function CommitBar({
       setError({ title: "The commit failed", message: describeCause(exit.cause) })
       return
     }
-    setMessage("")
-    setLeft(new Set())
+    setCommitDraft(EMPTY_COMMIT_DRAFT)
     if (method === "commit-push") {
       const pushed = await withSecretsCheck((allowSecrets) =>
         push({
@@ -413,9 +416,10 @@ export function CommitBar({
                       className={SMALL_CHECKBOX}
                       checked={everything ? true : picked.length > 0 ? "indeterminate" : false}
                       onCheckedChange={() =>
-                        setLeft(
-                          everything ? new Set(files.map((file) => file.filePath)) : new Set(),
-                        )
+                        setCommitDraft((current) => ({
+                          ...current,
+                          excludedPaths: everything ? files.map((file) => file.filePath) : [],
+                        }))
                       }
                     />
                     {picked.length} of {plural(files.length, "file")}
@@ -550,7 +554,8 @@ function MergeAction({
   readonly feed: PullRequestFeed
 }) {
   const merge = useAtomSet(mergePullRequestAtom, { mode: "promiseExit" })
-  const preferred = useProject(session.projectId)?.settings.mergeMethod ?? null
+  const project = useProject(session.projectId)
+  const preferred = project === undefined ? null : effectiveSettingsOf(project).mergeMethod
   const [open, setOpen] = useState(false)
   const [comment, setComment] = useState("")
   const [pending, setPending] = useState<MergeMethod | null>(null)

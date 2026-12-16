@@ -5,19 +5,36 @@ import {
   hunkHeader,
   hunkReference,
   lineReference,
+  splitRows,
   toDiffLines,
 } from "@humanity/diff"
 import { cn } from "cn"
-import { AtSign, MessageSquarePlus, Pencil, Trash2 } from "lucide-react"
+import {
+  AtSign,
+  FileCode,
+  MessageSquarePlus,
+  Pencil,
+  SquareArrowOutUpRight,
+  Trash2,
+} from "lucide-react"
 import { Fragment, type ReactNode, useMemo, useState } from "react"
 import { Textarea } from "@/components/ui/textarea"
-import { languageForPath, useHighlightedLines } from "@/lib/highlighter"
+import { type CodeToken, languageForPath, useHighlightedLines } from "@/lib/highlighter"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { vscodeUrl } from "@/lib/editor"
-import { CodeLine } from "@/components/CodeLine"
+import { editorUrl } from "@/lib/editor"
+import { useExternalEditor } from "@/features/files/useExternalEditor"
+import { type CodeMark, CodeLine } from "@/components/CodeLine"
 import { type CommentAnchor, type ReviewComment, sameAnchor } from "./reviewComments.ts"
 import { VsCodeIcon } from "./VsCodeIcon.tsx"
+import { wordMarks } from "./wordMarks.ts"
+
+export type DiffLayout = "unified" | "split"
+
+const MARK_CLASS: Partial<Record<DiffLine["kind"], string>> = {
+  add: "rounded-[2px] bg-emerald-500/35",
+  remove: "rounded-[2px] bg-red-500/35",
+}
 
 const GUTTER_BUTTON =
   "flex size-5 items-center justify-center rounded-sm text-muted-foreground opacity-0 group-hover/row:opacity-100 hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
@@ -38,6 +55,7 @@ export function HunkView({
   footer,
   onReference,
   editorRoot,
+  onOpenFile,
   className,
   comments,
 }: {
@@ -47,6 +65,7 @@ export function HunkView({
   readonly footer?: ReactNode
   readonly onReference?: ((reference: string) => void) | undefined
   readonly editorRoot?: string | undefined
+  readonly onOpenFile?: ((line: number) => void) | undefined
   readonly className?: string
   readonly comments?: LineComments | undefined
 }) {
@@ -56,13 +75,17 @@ export function HunkView({
         <code className="font-mono text-xs text-muted-foreground">
           <span className="font-medium text-foreground">Hunk {hunk.index}</span> {hunkHeader(hunk)}
         </code>
-        {(actions !== undefined || onReference !== undefined || editorRoot !== undefined) && (
+        {(actions !== undefined ||
+          onReference !== undefined ||
+          editorRoot !== undefined ||
+          onOpenFile !== undefined) && (
           <div className="flex items-center gap-1">
             <HunkButtons
               hunk={hunk}
               filePath={filePath}
               onReference={onReference}
               editorRoot={editorRoot}
+              onOpenFile={onOpenFile}
             />
             {actions}
           </div>
@@ -73,6 +96,7 @@ export function HunkView({
         filePath={filePath}
         onReference={onReference}
         editorRoot={editorRoot}
+        onOpenFile={onOpenFile}
         comments={comments}
       />
       {footer}
@@ -88,10 +112,12 @@ export interface LineComments {
 }
 
 interface HunkLinkProps {
+  readonly layout?: DiffLayout | undefined
   readonly hunk: DiffHunk
   readonly filePath: string
   readonly onReference?: ((reference: string) => void) | undefined
   readonly editorRoot?: string | undefined
+  readonly onOpenFile?: ((line: number) => void) | undefined
   readonly comments?: LineComments | undefined
 }
 
@@ -106,17 +132,37 @@ export const anchorOf = (filePath: string, row: DiffLine): CommentAnchor | undef
         ? undefined
         : { path: filePath, side: "new", line: row.newNumber, lineText: row.text }
 
-export function HunkButtons({ hunk, filePath, onReference, editorRoot }: HunkLinkProps) {
+export function HunkButtons({
+  hunk,
+  filePath,
+  onReference,
+  editorRoot,
+  onOpenFile,
+}: HunkLinkProps) {
+  const editor = useExternalEditor()
+  const line = Math.max(1, hunk.newStart)
   return (
     <>
-      {editorRoot !== undefined && (
+      {onOpenFile !== undefined && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          onClick={() => onOpenFile(line)}
+          aria-label={`Open ${filePath} in Files`}
+          title={`Open ${filePath}:${line} in Files`}
+        >
+          <FileCode />
+        </Button>
+      )}
+      {editorRoot !== undefined && editor.template !== undefined && (
         <Button variant="ghost" size="icon-xs" asChild>
           <a
-            href={vscodeUrl(editorRoot, filePath, Math.max(1, hunk.newStart))}
-            aria-label={`Open ${filePath} in VS Code`}
-            title={`Open ${filePath} in VS Code`}
+            href={editorUrl(editor.template, editorRoot, filePath, line)}
+            aria-label={`Open ${filePath} in ${editor.name}`}
+            title={`Open ${filePath} in ${editor.name}`}
           >
-            <VsCodeIcon />
+            <EditorIcon vscode={editor.vscode} />
           </a>
         </Button>
       )}
@@ -138,12 +184,35 @@ export function HunkButtons({ hunk, filePath, onReference, editorRoot }: HunkLin
 
 const PINNED_TO_VIEW = "sticky left-0 w-[100cqw] px-2"
 
-export function HunkLines({ hunk, filePath, onReference, editorRoot, comments }: HunkLinkProps) {
+export function HunkLines({
+  hunk,
+  filePath,
+  onReference,
+  editorRoot,
+  onOpenFile,
+  comments,
+  layout = "unified",
+}: HunkLinkProps) {
   const [writing, setWriting] = useState<CommentAnchor>()
   const rows = useMemo(() => toDiffLines(hunk), [hunk])
   const current = useMemo(() => currentLineNumbers(rows), [rows])
   const texts = useMemo(() => rows.map((row) => row.text), [rows])
+  const marks = useMemo(() => wordMarks(rows), [rows])
   const tokens = useHighlightedLines(texts, languageForPath(filePath))
+
+  if (layout === "split") {
+    return (
+      <SplitLines
+        rows={rows}
+        tokens={tokens}
+        marks={marks}
+        filePath={filePath}
+        comments={comments}
+        writing={writing}
+        setWriting={setWriting}
+      />
+    )
+  }
 
   return (
     <ScrollArea orientation="horizontal" className="@container/hunk">
@@ -157,7 +226,7 @@ export function HunkLines({ hunk, filePath, onReference, editorRoot, comments }:
                 : (comments?.list ?? []).filter((comment) => sameAnchor(comment, anchor))
             const span =
               4 +
-              (editorRoot === undefined ? 0 : 1) +
+              (editorRoot === undefined && onOpenFile === undefined ? 0 : 1) +
               (onReference === undefined ? 0 : 1) +
               (comments === undefined ? 0 : 1)
             return (
@@ -178,8 +247,13 @@ export function HunkLines({ hunk, filePath, onReference, editorRoot, comments }:
                       )}
                     </td>
                   )}
-                  {editorRoot !== undefined && (
-                    <OpenLineCell root={editorRoot} filePath={filePath} line={current[position]} />
+                  {(editorRoot !== undefined || onOpenFile !== undefined) && (
+                    <OpenLineCell
+                      root={editorRoot}
+                      filePath={filePath}
+                      line={current[position]}
+                      onOpenFile={onOpenFile}
+                    />
                   )}
                   {onReference !== undefined && (
                     <ReferenceCell
@@ -202,7 +276,12 @@ export function HunkLines({ hunk, filePath, onReference, editorRoot, comments }:
                     {row.kind === "meta" ? (
                       row.text
                     ) : (
-                      <CodeLine text={row.text} tokens={tokens?.[position]} />
+                      <CodeLine
+                        text={row.text}
+                        tokens={tokens?.[position]}
+                        marks={marks.get(position)}
+                        markClassName={MARK_CLASS[row.kind]}
+                      />
                     )}
                   </td>
                 </tr>
@@ -241,6 +320,156 @@ export function HunkLines({ hunk, filePath, onReference, editorRoot, comments }:
         </tbody>
       </table>
     </ScrollArea>
+  )
+}
+
+function SplitLines({
+  rows,
+  tokens,
+  marks,
+  filePath,
+  comments,
+  writing,
+  setWriting,
+}: {
+  readonly rows: ReadonlyArray<DiffLine>
+  readonly tokens: ReadonlyArray<ReadonlyArray<CodeToken>> | undefined
+  readonly marks: ReadonlyMap<number, ReadonlyArray<CodeMark>>
+  readonly filePath: string
+  readonly comments: LineComments | undefined
+  readonly writing: CommentAnchor | undefined
+  readonly setWriting: (anchor: CommentAnchor | undefined) => void
+}) {
+  const pairs = useMemo(() => splitRows(rows), [rows])
+  const side = (position: number | undefined, which: "left" | "right") => {
+    const row = position === undefined ? undefined : rows[position]
+    if (row === undefined || position === undefined) {
+      return (
+        <>
+          <td className="w-5 min-w-5 bg-muted/30 p-0" />
+          <td className="w-10 min-w-10 border-r bg-muted/30" />
+          <td className={cn("bg-muted/30", which === "left" && "border-r")} />
+        </>
+      )
+    }
+    const tone =
+      row.kind === "remove" ? ROW_STYLES.remove : row.kind === "add" ? ROW_STYLES.add : ""
+    const anchor =
+      comments === undefined || (which === "left" && row.kind === "context")
+        ? undefined
+        : anchorOf(filePath, row)
+    return (
+      <>
+        <td className={cn("w-5 min-w-5 p-0 align-top select-none", tone)}>
+          {anchor !== undefined && (
+            <button
+              type="button"
+              onClick={() => setWriting(anchor)}
+              className={GUTTER_BUTTON}
+              aria-label={`Comment on line ${anchor.line} for the agent`}
+              title="Comment on this line for the agent"
+            >
+              <MessageSquarePlus className="size-3" />
+            </button>
+          )}
+        </td>
+        <td
+          className={cn(
+            "w-10 min-w-10 border-r px-2 text-right align-top text-muted-foreground/70 select-none",
+            tone,
+          )}
+        >
+          {which === "left" ? row.oldNumber : row.newNumber}
+        </td>
+        <td
+          className={cn(
+            "px-2 align-top break-all whitespace-pre-wrap",
+            tone,
+            which === "left" && "border-r",
+          )}
+        >
+          <span
+            aria-hidden
+            className={cn(
+              "mr-1 select-none",
+              row.kind === "add" && "text-emerald-600 dark:text-emerald-400",
+              row.kind === "remove" && "text-red-600 dark:text-red-400",
+            )}
+          >
+            {SIGN[row.kind]}
+          </span>
+          {row.kind === "meta" ? (
+            row.text
+          ) : (
+            <CodeLine
+              text={row.text}
+              tokens={tokens?.[position]}
+              marks={marks.get(position)}
+              markClassName={MARK_CLASS[row.kind]}
+            />
+          )}
+        </td>
+      </>
+    )
+  }
+  return (
+    <table className="w-full table-fixed border-collapse font-mono text-xs leading-5">
+      <colgroup>
+        <col className="w-5" />
+        <col className="w-10" />
+        <col />
+        <col className="w-5" />
+        <col className="w-10" />
+        <col />
+      </colgroup>
+      <tbody>
+        {pairs.map(({ left, right }, index) => {
+          const anchors = [left, right].flatMap((position) => {
+            const row = position === undefined ? undefined : rows[position]
+            const anchor = row === undefined ? undefined : anchorOf(filePath, row)
+            return anchor === undefined ? [] : [anchor]
+          })
+          const attached =
+            comments === undefined
+              ? []
+              : comments.list.filter((comment) =>
+                  anchors.some((anchor) => sameAnchor(comment, anchor)),
+                )
+          const editing =
+            writing !== undefined && anchors.some((anchor) => sameAnchor(writing, anchor))
+          return (
+            <Fragment key={index}>
+              <tr className="group/row">
+                {side(left, "left")}
+                {side(right, "right")}
+              </tr>
+              {comments !== undefined &&
+                attached.map((comment) => (
+                  <tr key={comment.id}>
+                    <td colSpan={6} className="border-y bg-muted/40 px-2 py-2 font-sans">
+                      <CommentCard comment={comment} comments={comments} />
+                    </td>
+                  </tr>
+                ))}
+              {comments !== undefined && editing && writing !== undefined && (
+                <tr>
+                  <td colSpan={6} className="border-y bg-muted/40 px-2 py-2 font-sans">
+                    <CommentEditor
+                      initial=""
+                      onCancel={() => setWriting(undefined)}
+                      onSave={(body) => {
+                        comments.add(writing, body)
+                        setWriting(undefined)
+                      }}
+                    />
+                  </td>
+                </tr>
+              )}
+            </Fragment>
+          )
+        })}
+      </tbody>
+    </table>
   )
 }
 
@@ -359,27 +588,55 @@ function ReferenceCell({
   )
 }
 
+function EditorIcon({
+  vscode,
+  className,
+}: {
+  readonly vscode: boolean
+  readonly className?: string
+}) {
+  return vscode ? (
+    <VsCodeIcon className={className} />
+  ) : (
+    <SquareArrowOutUpRight className={className} />
+  )
+}
+
 function OpenLineCell({
   root,
   filePath,
   line,
+  onOpenFile,
 }: {
-  readonly root: string
+  readonly root: string | undefined
   readonly filePath: string
   readonly line: number | undefined
+  readonly onOpenFile: ((line: number) => void) | undefined
 }) {
+  const editor = useExternalEditor()
+  if (line === undefined) return <td className="w-5 min-w-5 p-0" />
   return (
     <td className="w-5 min-w-5 p-0 align-middle select-none">
-      {line !== undefined && (
-        <a
-          href={vscodeUrl(root, filePath, line)}
+      {onOpenFile !== undefined ? (
+        <button
+          type="button"
+          onClick={() => onOpenFile(line)}
           className={GUTTER_BUTTON}
-          aria-label={`Open ${filePath}:${line} in VS Code`}
-          title={`Open ${filePath}:${line} in VS Code`}
+          aria-label={`Open ${filePath}:${line} in Files`}
+          title={`Open ${filePath}:${line} in Files`}
         >
-          <VsCodeIcon className="size-3" />
+          <FileCode className="size-3" />
+        </button>
+      ) : root !== undefined && editor.template !== undefined ? (
+        <a
+          href={editorUrl(editor.template, root, filePath, line)}
+          className={GUTTER_BUTTON}
+          aria-label={`Open ${filePath}:${line} in ${editor.name}`}
+          title={`Open ${filePath}:${line} in ${editor.name}`}
+        >
+          <EditorIcon vscode={editor.vscode} className="size-3" />
         </a>
-      )}
+      ) : null}
     </td>
   )
 }

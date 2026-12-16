@@ -1,0 +1,67 @@
+import type { Scenario } from "../fixtures.ts"
+import { draftPersistence, protectedPath, terminalPermission } from "./approvalsAndDrafts.ts"
+import { browserErrorsDrawer, previewToolCards, settingsToolsPreview } from "./preview.ts"
+import { agentSecretGate, checksBarAndTurn, projectChecksSettings } from "./checksAndSecrets.ts"
+import { multiThreadTools, terminalListUrls } from "./multiAgent.ts"
+import {
+  codeblockRunAndNotes,
+  diffAndToolcardFileLinks,
+  settingsExternalEditor,
+  terminalToChatAndFiles,
+} from "./crossPanel.ts"
+import {
+  approvalInbox,
+  fileOverlapRadar,
+  sidebarTelemetryAndBulk,
+  splitShelfLayout,
+} from "./missionControl.ts"
+import {
+  commitsDiffAndPrReview,
+  composerSlashMenu,
+  prReviewVerdict,
+  rebaseConflictHelper,
+  splitDiffAndTriage,
+  transcriptSearchAndMeters,
+} from "./review.ts"
+import { editorSymbolAndMarkdown, shortcutsCheatsheet, workspaceFindReplace } from "./editor.ts"
+import {
+  allowMatchingRule,
+  budgetGuardrailBanner,
+  permissionRulesAndBudgets,
+  repoConfigTrustPanel,
+} from "./guardrails.ts"
+
+export const scenarios: Readonly<Record<string, Scenario>> = {
+  "protected-path": protectedPath,
+  "terminal-permission": terminalPermission,
+  "draft-persistence": draftPersistence,
+  "browser-errors-drawer": browserErrorsDrawer,
+  "preview-tool-cards": previewToolCards,
+  "settings-tools-preview": settingsToolsPreview,
+  "project-checks-settings": projectChecksSettings,
+  "checks-bar-and-turn": checksBarAndTurn,
+  "agent-secret-gate": agentSecretGate,
+  "multi-thread-tools": multiThreadTools,
+  "terminal-list-urls": terminalListUrls,
+  "terminal-to-chat-and-files": terminalToChatAndFiles,
+  "diff-and-toolcard-file-links": diffAndToolcardFileLinks,
+  "codeblock-run-and-notes": codeblockRunAndNotes,
+  "settings-external-editor": settingsExternalEditor,
+  "approval-inbox": approvalInbox,
+  "sidebar-telemetry-and-bulk": sidebarTelemetryAndBulk,
+  "file-overlap-radar": fileOverlapRadar,
+  "split-shelf-layout": splitShelfLayout,
+  "composer-slash-menu": composerSlashMenu,
+  "split-diff-and-triage": splitDiffAndTriage,
+  "commits-diff-and-pr-review": commitsDiffAndPrReview,
+  "pr-review-verdict": prReviewVerdict,
+  "rebase-conflict-helper": rebaseConflictHelper,
+  "transcript-search-and-meters": transcriptSearchAndMeters,
+  "workspace-find-replace": workspaceFindReplace,
+  "editor-symbol-and-markdown": editorSymbolAndMarkdown,
+  "shortcuts-cheatsheet": shortcutsCheatsheet,
+  "repo-config-trust-panel": repoConfigTrustPanel,
+  "permission-rules-and-budgets": permissionRulesAndBudgets,
+  "allow-matching-rule": allowMatchingRule,
+  "budget-guardrail-banner": budgetGuardrailBanner,
+}

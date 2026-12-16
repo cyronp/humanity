@@ -253,6 +253,7 @@ describe("GitHub pull requests", () => {
           commitId: "abc123",
           body: " Looks close ",
           comments: [placed("new", 12, undefined, 12), placed("old", 4, 4, undefined)],
+          verdict: "comment",
         }),
       ).pipe(Effect.provide(github(client, "tok")))
       assert.deepStrictEqual(
@@ -267,6 +268,45 @@ describe("GitHub pull requests", () => {
               { path: "src/auth.ts", line: 4, side: "LEFT", body: "Why here?" },
             ],
           },
+        ],
+      )
+    }),
+  )
+
+  it.effect("approves or requests changes, and replies in an inline comment's thread", () =>
+    Effect.gen(function* () {
+      const { client, requests } = yield* fakeApi({
+        [`POST ${REPO}/pulls/7/reviews`]: { body: { id: 9 } },
+        [`POST ${REPO}/pulls/7/comments/41/replies`]: { status: 201, body: { id: 42 } },
+      })
+      yield* GitHubService.use((service) =>
+        Effect.all([
+          service.reviewPullRequest("acme/app", 7, {
+            commitId: "abc123",
+            body: "",
+            comments: [],
+            verdict: "approve",
+          }),
+          service.reviewPullRequest("acme/app", 7, {
+            commitId: "abc123",
+            body: "Split the parser first.",
+            comments: [],
+            verdict: "request_changes",
+          }),
+          service.replyToReviewComment("acme/app", 7, 41, " Done in the next commit. "),
+        ]),
+      ).pipe(Effect.provide(github(client, "tok")))
+      assert.deepStrictEqual(
+        (yield* Ref.get(requests)).map((request) => request.body),
+        [
+          { commit_id: "abc123", event: "APPROVE", comments: [] },
+          {
+            commit_id: "abc123",
+            event: "REQUEST_CHANGES",
+            body: "Split the parser first.",
+            comments: [],
+          },
+          { body: "Done in the next commit." },
         ],
       )
     }),
@@ -548,6 +588,8 @@ describe("GitLab merge requests", () => {
         service.reviewMergeRequest("acme/app", 5, {
           body: "Overall fine",
           comments: [placed("new", 12, 10, 12), placed("old", 4, 4, undefined)],
+          verdict: "comment",
+          sha: "def456",
         }),
       ).pipe(Effect.provide(gitlab(client, "glpat")))
       const position = {

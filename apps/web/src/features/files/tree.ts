@@ -18,7 +18,10 @@ const parentOf = (path: string) => {
 
 export const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1)
 
-export const buildFileTree = (files: ReadonlyArray<string>): ReadonlyMap<string, FileNode> => {
+export const buildFileTree = (
+  files: ReadonlyArray<string>,
+  extraFolders: ReadonlyArray<string> = [],
+): ReadonlyMap<string, FileNode> => {
   const children = new Map<string, Set<string>>([[ROOT_ID, new Set()]])
   const folders = new Set<string>([ROOT_ID])
   const link = (child: string) => {
@@ -34,6 +37,11 @@ export const buildFileTree = (files: ReadonlyArray<string>): ReadonlyMap<string,
     }
   }
   for (const file of files) link(file)
+  for (const folder of extraFolders) {
+    if (folder === ROOT_ID || files.includes(folder)) continue
+    link(folder)
+    folders.add(folder)
+  }
   const sorted = (ids: Iterable<string>) =>
     [...ids].sort((a, b) => {
       const folderFirst = Number(folders.has(b)) - Number(folders.has(a))

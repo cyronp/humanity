@@ -1,4 +1,4 @@
-import type { FileSearchMatch } from "@humanity/contracts"
+import { type FileSearchMatch, replaceLine, replacePattern } from "@humanity/contracts"
 
 const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
@@ -27,4 +27,19 @@ export const matchRange = (
       : { start: found.index, length: found[0].length }
   }
   return (match.column - 1 < match.preview.length ? search(from) : undefined) ?? search(0)
+}
+
+export const replacementFor = (
+  matched: string,
+  options: {
+    readonly query: string
+    readonly caseSensitive: boolean
+    readonly wholeWord: boolean
+    readonly regex: boolean
+  },
+  replacement: string,
+): string => {
+  if (!options.regex) return replacement
+  const pattern = replacePattern({ ...options, wholeWord: false })
+  return pattern === undefined ? replacement : replaceLine(matched, pattern, replacement, true).text
 }

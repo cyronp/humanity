@@ -11,6 +11,7 @@ import { UsageReport } from "../domain/Usage.ts"
 import { MAX_NOTES_LENGTH, SessionNotes, TimeSpent } from "../domain/TimeSpent.ts"
 import { SidebarGroup, SidebarGroupName } from "../domain/SidebarGroup.ts"
 import { Autonomy } from "../domain/Policy.ts"
+import { BudgetStatus } from "../domain/Guardrails.ts"
 import { ProjectId } from "../domain/Project.ts"
 import { AgentProvider } from "../domain/Provider.ts"
 import {
@@ -24,9 +25,11 @@ import {
 import { BranchCommits, FileEntry, WorkingTreeDiff } from "../domain/Git.ts"
 import { FileMentions } from "../domain/Mention.ts"
 import { TerminalInfo } from "../domain/Terminal.ts"
+import { ThreadTelemetry } from "../domain/Telemetry.ts"
 import { SessionEvent, TranscriptPage } from "../domain/SessionEvent.ts"
 import {
   AttachmentNotFound,
+  BudgetReached,
   AttachmentRejected,
   BranchNotCheckedOut,
   ChecksUnavailable,
@@ -61,6 +64,10 @@ import {
 export const SessionsRpcs = RpcGroup.make(
   Rpc.make("Sessions.watchAll", {
     success: Schema.Array(Session),
+    stream: true,
+  }),
+  Rpc.make("Sessions.watchTelemetry", {
+    success: Schema.Array(ThreadTelemetry),
     stream: true,
   }),
   Rpc.make("Sessions.get", {
@@ -205,6 +212,7 @@ export const SessionsRpcs = RpcGroup.make(
       text: Schema.NonEmptyString,
       attachments: Schema.optional(Schema.Array(AttachmentUpload)),
       mentions: Schema.optional(FileMentions),
+      steer: Schema.optional(Schema.Boolean),
     },
     error: Schema.Union([SessionNotFound, SessionEnded, AttachmentRejected]),
   }),
@@ -218,7 +226,13 @@ export const SessionsRpcs = RpcGroup.make(
   }),
   Rpc.make("Sessions.sendQueuedNow", {
     payload: { sessionId: SessionId, queuedId: Schema.String },
-    error: Schema.Union([SessionNotFound, SessionEnded, QueueUnavailable, AttachmentRejected]),
+    error: Schema.Union([
+      SessionNotFound,
+      SessionEnded,
+      QueueUnavailable,
+      AttachmentRejected,
+      BudgetReached,
+    ]),
   }),
   Rpc.make("Sessions.attachment", {
     payload: { sessionId: SessionId, attachmentId: Schema.String },
@@ -238,8 +252,17 @@ export const SessionsRpcs = RpcGroup.make(
     payload: { sessionId: SessionId, removeWorktree: Schema.Boolean },
     error: Schema.Union([SessionNotFound, GitNotInstalled, GitCommandFailed, GitNotARepository]),
   }),
-  Rpc.make("Sessions.diff", {
+  Rpc.make("Sessions.budget", {
     payload: { sessionId: SessionId },
+    success: Schema.NullOr(BudgetStatus),
+    error: SessionNotFound,
+  }),
+  Rpc.make("Sessions.diff", {
+    payload: {
+      sessionId: SessionId,
+      ignoreWhitespace: Schema.optional(Schema.Boolean),
+      context: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 500 }))),
+    },
     success: WorkingTreeDiff,
     error: Schema.Union([SessionNotFound, GitNotARepository, GitNotInstalled, GitCommandFailed]),
   }),
@@ -251,6 +274,17 @@ export const SessionsRpcs = RpcGroup.make(
     },
     success: Schema.Array(FileEntry),
     error: Schema.Union([SessionNotFound, GitNotARepository, GitNotInstalled, GitCommandFailed]),
+  }),
+  Rpc.make("Sessions.commitDiff", {
+    payload: { sessionId: SessionId, sha: Schema.String },
+    success: Schema.Array(FileDiff),
+    error: Schema.Union([
+      SessionNotFound,
+      GitRefNotFound,
+      GitNotARepository,
+      GitNotInstalled,
+      GitCommandFailed,
+    ]),
   }),
   Rpc.make("Sessions.commits", {
     payload: { sessionId: SessionId },
@@ -425,8 +459,8 @@ export const SessionsRpcs = RpcGroup.make(
     error: SessionNotFound,
   }),
   Rpc.make("Sessions.runChecks", {
-    payload: { sessionId: SessionId },
-    success: ChecksResult,
+    payload: { sessionId: SessionId, suite: Schema.NullOr(Schema.String) },
+    success: Schema.Array(ChecksResult),
     error: Schema.Union([SessionNotFound, SessionEnded, ChecksUnavailable]),
   }),
   Rpc.make("Sessions.subscribe", {

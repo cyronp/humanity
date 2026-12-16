@@ -34,6 +34,7 @@ import {
   setTerminalColorsAtom,
   writeTerminalAtom,
 } from "./atoms.ts"
+import { findFileLinks } from "./fileLinks.ts"
 import { type TerminalCommand, terminalCommand } from "./keys.ts"
 import {
   TERMINAL_FONT_FAMILY,
@@ -51,7 +52,13 @@ export interface TerminalViewHandle {
   readonly selectAll: () => void
   readonly copySelection: () => Promise<void>
   readonly paste: (text: string) => void
+  readonly selection: () => string
   readonly search: SearchAddon | undefined
+}
+
+export interface TerminalFileOpener {
+  readonly resolve: (path: string, cwd: string) => string | undefined
+  readonly open: (path: string, line: number, column: number | null) => void
 }
 
 const silenceQueries = (terminal: Terminal) => {
@@ -103,6 +110,8 @@ export function TerminalView({
   preferences,
   onCommand,
   onContextMenu,
+  onSelectionChange,
+  files,
   ref,
 }: {
   readonly info: TerminalInfo
@@ -110,6 +119,8 @@ export function TerminalView({
   readonly preferences: TerminalPreferences
   readonly onCommand: (command: TerminalCommand) => void
   readonly onContextMenu: (at: { readonly x: number; readonly y: number }) => void
+  readonly onSelectionChange?: ((selected: boolean) => void) | undefined
+  readonly files?: TerminalFileOpener | undefined
   readonly ref?: Ref<TerminalViewHandle>
 }) {
   const container = useRef<HTMLDivElement>(null)
@@ -242,6 +253,52 @@ export function TerminalView({
 
   const { gpuAcceleration, copyOnSelect, rightClickPaste } = preferences
 
+  const filesRef = useRef(files)
+  const cwdRef = useRef(info.cwd)
+  useLayoutEffect(() => {
+    filesRef.current = files
+    cwdRef.current = info.cwd
+  })
+
+  useEffect(() => {
+    if (mounted === null) return
+    const terminal = mounted.terminal
+    const provider = terminal.registerLinkProvider({
+      provideLinks: (y, callback) => {
+        const opener = filesRef.current
+        const line = terminal.buffer.active.getLine(y - 1)
+        if (opener === undefined || line === undefined) return callback(undefined)
+        const text = line.translateToString(true)
+        const links = findFileLinks(text).flatMap((found) => {
+          const resolved = opener.resolve(found.path, cwdRef.current)
+          if (resolved === undefined) return []
+          return [
+            {
+              range: { start: { x: found.start + 1, y }, end: { x: found.end, y } },
+              text: text.slice(found.start, found.end),
+              decorations: { underline: true, pointerCursor: true },
+              activate: () => filesRef.current?.open(resolved, found.line, found.column),
+            },
+          ]
+        })
+        callback(links.length === 0 ? undefined : links)
+      },
+    })
+    return () => provider.dispose()
+  }, [mounted])
+
+  const onSelectionRef = useRef(onSelectionChange)
+  useLayoutEffect(() => {
+    onSelectionRef.current = onSelectionChange
+  })
+  useEffect(() => {
+    if (mounted === null) return
+    const changed = mounted.terminal.onSelectionChange(() =>
+      onSelectionRef.current?.(mounted.terminal.hasSelection()),
+    )
+    return () => changed.dispose()
+  }, [mounted])
+
   useEffect(() => {
     if (mounted === null || !copyOnSelect) return
     const selection = mounted.terminal.onSelectionChange(() => {
@@ -304,6 +361,7 @@ export function TerminalView({
         if (selection !== "") await navigator.clipboard.writeText(selection)
       },
       paste: (text) => mounted?.terminal.paste(text),
+      selection: () => mounted?.terminal.getSelection() ?? "",
       search: mounted?.search,
     }),
     [mounted],

@@ -1,0 +1,90 @@
+import type { Skill } from "@humanity/contracts"
+import { cn } from "cn"
+import { Sparkles } from "lucide-react"
+import { useEffect } from "react"
+import { Badge } from "@/components/ui/badge"
+import { TAG } from "@/features/extensions/styles"
+import type { SlashMenuState } from "./useSlashMenu.ts"
+
+export const slashMenuIds = (base: string) => ({
+  list: `${base}-skills`,
+  option: (index: number) => `${base}-skill-${index}`,
+})
+
+const SOURCE_LABEL: Readonly<Record<Skill["source"], string>> = {
+  humanity: "Humanity",
+  project: "repository",
+  user: "yours",
+}
+
+export function SlashMenu({
+  menu,
+  idBase,
+}: {
+  readonly menu: SlashMenuState
+  readonly idBase: string
+}) {
+  const ids = slashMenuIds(idBase)
+  useEffect(() => {
+    document
+      .getElementById(slashMenuIds(idBase).option(menu.highlighted))
+      ?.scrollIntoView({ block: "nearest" })
+  }, [idBase, menu.highlighted])
+  return (
+    <div
+      data-slot="slash-menu"
+      onMouseDown={(event) => event.preventDefault()}
+      className="absolute inset-x-0 bottom-[calc(100%-1rem)] overflow-hidden rounded-t-2xl border border-b-0 border-border/60 bg-card pb-4 text-sm text-card-foreground shadow-md"
+    >
+      <div
+        id={ids.list}
+        role="listbox"
+        aria-label="Skills"
+        className="max-h-80 overflow-y-auto p-1.5"
+      >
+        {menu.skills.length === 0 ? (
+          <p className="px-2 py-1.5 text-muted-foreground" role="status">
+            No skill matches.
+          </p>
+        ) : (
+          menu.skills.map((skill, index) => (
+            <div
+              key={`${skill.source}:${skill.location}:${skill.name}`}
+              id={ids.option(index)}
+              role="option"
+              aria-selected={index === menu.highlighted}
+              onMouseEnter={() => menu.highlight(index)}
+              onClick={() => menu.pick(skill)}
+              className={cn(
+                "flex cursor-default items-start gap-2.5 rounded-lg px-2.5 py-1.5 select-none",
+                index === menu.highlighted && "bg-file-ref/10 text-foreground",
+              )}
+            >
+              <Sparkles className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="truncate font-mono text-xs font-medium">
+                    {skill.invocation.startsWith("/") ? skill.invocation : `/${skill.name}`}
+                  </span>
+                  <Badge variant="secondary" className={cn(TAG, "shrink-0 px-1 text-[0.65rem]")}>
+                    {SOURCE_LABEL[skill.source]}
+                  </Badge>
+                  {!skill.invocation.startsWith("/") && (
+                    <span className="truncate text-xs text-muted-foreground">
+                      sent as “{skill.invocation}”
+                    </span>
+                  )}
+                </span>
+                {skill.description !== "" && (
+                  <span className="line-clamp-2 text-xs text-muted-foreground">
+                    {skill.description}
+                  </span>
+                )}
+              </span>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  )
+}

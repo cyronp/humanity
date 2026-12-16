@@ -10,6 +10,7 @@ describe("toReviewPayload", () => {
       ]),
     ).toEqual({
       headSha: "abc123",
+      verdict: "comment",
       body: "Close",
       comments: [{ path: "a.ts", side: "new", line: 3, body: "Why?" }],
     })

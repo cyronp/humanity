@@ -59,6 +59,15 @@ const toAmount = (row: {
   costUsd: row.cost_usd,
 })
 
+const EMPTY_AMOUNT: UsageAmount = {
+  turns: 0,
+  inputTokens: 0,
+  outputTokens: 0,
+  cacheReadTokens: 0,
+  cacheCreationTokens: 0,
+  costUsd: null,
+}
+
 const TOKENS = "input_tokens + output_tokens + cache_read_tokens + cache_creation_tokens"
 
 const Range = Schema.Struct({
@@ -84,6 +93,7 @@ export class UsageRepo extends Context.Service<
       sampledAt: string,
     ) => Effect.Effect<void>
     readonly sessionTotal: (sessionId: string) => Effect.Effect<UsageAmount>
+    readonly projectTotalSince: (projectId: string, since: string) => Effect.Effect<UsageAmount>
     readonly report: (options: {
       readonly from: string
       readonly to: string
@@ -326,6 +336,22 @@ export class UsageRepo extends Context.Service<
           sql.unsafe(`SELECT ${AMOUNT_COLUMNS} FROM turn_usage WHERE session_id = ?`, [sessionId]),
       })
 
+      const findProjectSince = SqlSchema.findAll({
+        Request: Schema.Struct({ projectId: Schema.String, since: Schema.String }),
+        Result: Schema.Struct(AmountFields),
+        execute: ({ projectId, since }) =>
+          sql.unsafe(
+            `SELECT ${AMOUNT_COLUMNS} FROM turn_usage WHERE project_id = ? AND ended_at >= ?`,
+            [projectId, since],
+          ),
+      })
+
+      const projectTotalSince = (projectId: string, since: string) =>
+        findProjectSince({ projectId, since }).pipe(
+          Effect.map(([row]) => (row === undefined ? EMPTY_AMOUNT : toAmount(row))),
+          Effect.orDie,
+        )
+
       const sessionTotal = (sessionId: string) =>
         findSessionTotal(sessionId).pipe(
           Effect.map(([row]) =>
@@ -343,7 +369,7 @@ export class UsageRepo extends Context.Service<
           Effect.orDie,
         )
 
-      return UsageRepo.of({ recordTurn, recordPlan, report, sessionTotal })
+      return UsageRepo.of({ recordTurn, recordPlan, report, sessionTotal, projectTotalSince })
     }),
   )
 }

@@ -1,5 +1,5 @@
 import { useAtomSet } from "@effect/atom-react"
-import { type SessionId, plural } from "@humanity/contracts"
+import { type NewEntryKind, type SessionId, plural } from "@humanity/contracts"
 import { Exit } from "effect"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
@@ -40,7 +40,11 @@ export function EntryDialog({
       <DialogContent className="sm:max-w-md">
         {action !== undefined && (
           <EntryForm
-            key={action.kind === "new" ? `new:${action.folder}` : `${action.kind}:${action.path}`}
+            key={
+              action.kind === "new"
+                ? `new:${action.entry ?? "file"}:${action.folder}`
+                : `${action.kind}:${action.path}`
+            }
             sessionId={sessionId}
             action={action}
             files={files}
@@ -56,7 +60,7 @@ export function EntryDialog({
 }
 
 export type EntryResult =
-  | { readonly kind: "new"; readonly path: string }
+  | { readonly kind: "new"; readonly path: string; readonly entry: NewEntryKind }
   | { readonly kind: "rename"; readonly from: string; readonly to: string }
   | { readonly kind: "delete"; readonly path: string }
 
@@ -92,6 +96,7 @@ function EntryForm({
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string>()
   const reactivityKeys = [keys.files(sessionId), keys.sessionDiff(sessionId)]
+  const entry: NewEntryKind = action.kind === "new" ? (action.entry ?? "file") : "file"
   const edited = action.kind !== "new" && dirty(action.path)
   const problem = action.kind === "delete" ? undefined : entryPathProblem(value)
 
@@ -102,7 +107,7 @@ function EntryForm({
     const path = normalizeEntryPath(value)
     const exit =
       action.kind === "new"
-        ? await create({ payload: { sessionId, path, kind: "file" }, reactivityKeys })
+        ? await create({ payload: { sessionId, path, kind: entry }, reactivityKeys })
         : action.kind === "rename"
           ? await rename({ payload: { sessionId, from: action.path, to: path }, reactivityKeys })
           : await remove({ payload: { sessionId, paths: [action.path] }, reactivityKeys })
@@ -113,7 +118,7 @@ function EntryForm({
     }
     onDone(
       action.kind === "new"
-        ? { kind: "new", path }
+        ? { kind: "new", path, entry }
         : action.kind === "rename"
           ? { kind: "rename", from: action.path, to: path }
           : { kind: "delete", path: action.path },
@@ -123,7 +128,9 @@ function EntryForm({
 
   const title =
     action.kind === "new"
-      ? "New file"
+      ? entry === "folder"
+        ? "New folder"
+        : "New file"
       : action.kind === "rename"
         ? `Rename or move ${action.folder ? "folder" : "file"}`
         : `Delete ${action.path}?`
@@ -151,7 +158,7 @@ function EntryForm({
           autoFocus
           value={value}
           onChange={(event) => setValue(event.target.value)}
-          aria-label={action.kind === "new" ? "Path of the new file" : "New path"}
+          aria-label={action.kind === "new" ? `Path of the new ${entry}` : "New path"}
           className="font-mono text-sm"
           spellCheck={false}
         />

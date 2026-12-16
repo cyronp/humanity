@@ -38,6 +38,7 @@ import {
   type AgentRunOptions,
   type AgentUserMessage,
 } from "./AgentRunner.ts"
+import { withMentions } from "./mentions.ts"
 import { CODEX_READY, codexEvent, type CodexTurnUsage, patchInput } from "./normalizeCodex.ts"
 
 export type CodexConnect = (options: {
@@ -54,8 +55,11 @@ When a command or file change is declined, the message that follows is the human
 const OPEN_THREAD_INSTRUCTIONS = `
 When the human asks you to open or start a new thread, use the ${OPEN_THREAD_TOOL_NAME} tool of the ${HUMANITY_MCP_SERVER} MCP server. Do not use it on your own initiative.`
 
-export const codexInstructions = (offersOpenThread: boolean): string =>
-  offersOpenThread ? INSTRUCTIONS + OPEN_THREAD_INSTRUCTIONS : INSTRUCTIONS
+export const codexInstructions = (offersOpenThread: boolean, workspace?: string): string =>
+  [
+    offersOpenThread ? INSTRUCTIONS + OPEN_THREAD_INSTRUCTIONS : INSTRUCTIONS,
+    ...(workspace === undefined ? [] : [workspace]),
+  ].join("\n\n")
 
 const APPROVAL_POLICY = "untrusted"
 const APPROVALS_REVIEWER = "user"
@@ -343,7 +347,7 @@ export const startCodexRun =
           const started = yield* Effect.result(
             connected.request("turn/start", {
               threadId: thread,
-              input: codexUserInput(message),
+              input: codexUserInput(yield* withMentions(options.cwd, message)),
               approvalPolicy: APPROVAL_POLICY,
               approvalsReviewer: APPROVALS_REVIEWER,
               sandboxPolicy: { type: "dangerFullAccess" },
@@ -390,7 +394,7 @@ export const startCodexRun =
           approvalPolicy: APPROVAL_POLICY,
           approvalsReviewer: APPROVALS_REVIEWER,
           sandbox: "danger-full-access",
-          developerInstructions: codexInstructions(options.offersOpenThread),
+          developerInstructions: codexInstructions(options.offersOpenThread, options.workspace),
           ...(Object.keys(mcpServers).length === 0 ? {} : { config: { mcp_servers: mcpServers } }),
           ...(model === undefined ? {} : { model }),
         }
@@ -436,16 +440,17 @@ export const startCodexRun =
       )
 
       const steerTurn = (message: AgentUserMessage) =>
-        Effect.suspend(() => {
+        Effect.gen(function* () {
+          const said = yield* withMentions(options.cwd, message)
           const active = turn?.id
           if (server === undefined || threadId === undefined || active === undefined) {
-            return Effect.succeed(false)
+            return false
           }
-          return server
+          return yield* server
             .request("turn/steer", {
               threadId,
               expectedTurnId: active,
-              input: codexUserInput(message),
+              input: codexUserInput(said),
             })
             .pipe(
               Effect.as(true),

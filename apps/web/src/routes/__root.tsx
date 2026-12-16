@@ -3,6 +3,8 @@ import type { CSSProperties } from "react"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { AppHeaderHost } from "@/features/layout/AppHeader"
 import { NextThreadShortcut } from "@/features/attention/NextThreadShortcut"
+import { ShortcutsCheatsheet } from "@/features/shortcuts/ShortcutsCheatsheet"
+import { ApprovalInbox } from "@/features/review/ApprovalInbox"
 import { NotificationWatcher } from "@/features/notifications/NotificationWatcher"
 import { UnreadWatcher } from "@/features/sidebar/UnreadWatcher"
 import { CommandPalette, type MessageSearch } from "@/features/palette/CommandPalette"
@@ -78,6 +80,8 @@ function RootLayout() {
       <NotificationWatcher />
       <UnreadWatcher />
       <NextThreadShortcut />
+      <ShortcutsCheatsheet />
+      <ApprovalInbox />
       <ThreadNumberShortcuts />
       <AddRepositoryDialog />
       <CommandPalette messages={MESSAGE_SEARCH} />

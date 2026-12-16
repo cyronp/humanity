@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { HUMANITY_TOOL_TOKENS, ProjectId, SessionId } from "@humanity/contracts"
 import { Effect, Exit, Layer, Scope } from "effect"
 import {
+  callerToolUseId,
   answerMcp,
   HumanityMcp,
   OPEN_THREAD_TOOL_DEFINITION,
@@ -10,6 +11,8 @@ import {
   type OpenThreadRequest,
 } from "../src/mcp/HumanityMcp.ts"
 import { ServerConfig } from "../src/ServerConfig.ts"
+import { THREAD_RESULT_TOOL_DEFINITION } from "../src/agent/threadResult.ts"
+import { THREAD_CONTROL_TOOL_DEFINITIONS } from "../src/agent/threadTools.ts"
 import { systemPromptAppend } from "../src/agent/AgentRunnerLive.ts"
 import { HUMANITY_INSTRUCTIONS, TERMINAL_TOOL_DEFINITIONS } from "../src/terminal/agentTools.ts"
 
@@ -191,6 +194,8 @@ describe("Humanity's MCP server", () => {
     const terminals = TERMINAL_TOOL_DEFINITIONS.map(sent).join("") + HUMANITY_INSTRUCTIONS
     const openThread =
       sent(OPEN_THREAD_TOOL_DEFINITION) +
+      sent(THREAD_RESULT_TOOL_DEFINITION) +
+      THREAD_CONTROL_TOOL_DEFINITIONS.map(sent).join("") +
       systemPromptAppend(true).slice(systemPromptAppend(false).length)
     for (const [tool, text] of [
       ["terminals", terminals],
@@ -306,4 +311,15 @@ describe("Humanity's MCP server", () => {
       ),
     ),
   )
+})
+
+describe("callerToolUseId", () => {
+  it("reads the tool use id a provider puts in the call's _meta", () => {
+    assert.strictEqual(
+      callerToolUseId({ name: "terminal_send", _meta: { "claudecode/toolUseId": "toolu_1" } }),
+      "toolu_1",
+    )
+    assert.isUndefined(callerToolUseId({ name: "terminal_send" }))
+    assert.isUndefined(callerToolUseId({ _meta: { "claudecode/toolUseId": " " } }))
+  })
 })

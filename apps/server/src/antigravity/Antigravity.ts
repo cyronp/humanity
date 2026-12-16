@@ -270,7 +270,11 @@ export const antigravityProfile =
     mode: ANTIGRAVITY_SUPERVISED_MODE,
     sessionMeta: (agent) =>
       antigravityTakesSystemPrompt(agent)
-        ? { antigravity: { systemPrompt: { append: systemPromptAppend(run.offersOpenThread) } } }
+        ? {
+            antigravity: {
+              systemPrompt: { append: systemPromptAppend(run.offersOpenThread, run.workspace) },
+            },
+          }
         : undefined,
     question: (call) => call.toolCallId.startsWith(QUESTION_PREFIX),
     toolCall: (call) =>

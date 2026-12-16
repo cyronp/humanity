@@ -11,8 +11,6 @@ import {
   Scope,
   Stream,
 } from "effect"
-import { realpath, stat } from "node:fs/promises"
-import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import { type AcpConnection, AcpFailed, type AgentMessage } from "../acp/Connection.ts"
 import {
@@ -30,7 +28,6 @@ import {
   ToolCallFields,
   UsageUpdate,
 } from "../acp/protocol.ts"
-import { isInsideDir } from "../paths.ts"
 import {
   type AgentExtensions,
   type AgentRun,
@@ -53,6 +50,7 @@ import {
   type NamedTool,
 } from "./normalizeAcp.ts"
 import { decode, isRecord } from "../unknown.ts"
+import { mentionedFiles } from "./mentions.ts"
 
 export type AcpConnect = (options: {
   readonly configDir?: string | undefined
@@ -68,6 +66,7 @@ export interface AcpRunContext {
   readonly cwd: string
   readonly mcpServers: ReadonlyArray<string>
   readonly offersOpenThread: boolean
+  readonly workspace?: string | undefined
 }
 
 export interface AcpProfile {
@@ -92,6 +91,7 @@ export interface AcpProfile {
   readonly mode?: string
   readonly sessionMeta?: (agent: InitializeResponse) => Record<string, unknown> | undefined
   readonly question?: (call: ToolCallFields) => boolean
+  readonly instructionsInPrompt?: string
 }
 
 interface OptionKind {
@@ -141,10 +141,32 @@ export const acpMcpServers = (
         name,
         url: server.url,
         headers: nameValues(server.headers),
+        ...(server.timeoutMs === undefined ? {} : { timeoutMs: server.timeoutMs }),
       })
     }
   }
   return servers
+}
+
+export const ACP_PLAN_TOOL = "TodoWrite"
+
+const PLAN_STATUSES = new Set(["pending", "in_progress", "completed"])
+
+export const acpPlanTodos = (
+  update: Readonly<Record<string, unknown>>,
+): ReadonlyArray<{ readonly content: string; readonly status: string }> | undefined => {
+  const entries = update["entries"]
+  if (!Array.isArray(entries)) return undefined
+  return entries.flatMap((entry: unknown) => {
+    if (!isRecord(entry) || typeof entry["content"] !== "string") return []
+    const status = typeof entry["status"] === "string" ? entry["status"] : "pending"
+    return [
+      {
+        content: entry["content"],
+        status: PLAN_STATUSES.has(status) ? status : "pending",
+      },
+    ]
+  })
 }
 
 export interface AcpFileLink {
@@ -156,23 +178,16 @@ export const acpFileLinks = (
   cwd: string,
   mentions: ReadonlyArray<string>,
 ): Effect.Effect<ReadonlyArray<AcpFileLink>> =>
-  Effect.promise(async () => {
-    if (mentions.length === 0) return []
-    const root = await realpath(cwd).catch(() => undefined)
-    if (root === undefined) return []
-    const links = new Map<string, AcpFileLink>()
-    for (const name of mentions) {
-      if (name.endsWith("/")) continue
-      const target = await realpath(resolve(root, name)).catch(() => undefined)
-      if (target === undefined || links.has(target) || !isInsideDir(root, target)) continue
-      const file = await stat(target).then(
-        (info) => info.isFile(),
-        () => false,
-      )
-      if (file) links.set(target, { uri: pathToFileURL(target).href, name })
-    }
-    return [...links.values()]
-  })
+  Effect.map(
+    mentionedFiles(
+      cwd,
+      mentions.filter((name) => !name.endsWith("/")),
+    ),
+    (files) =>
+      files.flatMap((file) =>
+        file.folder ? [] : [{ uri: pathToFileURL(file.path).href, name: file.name }],
+      ),
+  )
 
 export const acpPrompt = (
   message: AgentUserMessage,
@@ -261,6 +276,7 @@ export const startAcpRun =
         cwd: options.cwd,
         mcpServers: Object.keys(options.extensions.mcpServers),
         offersOpenThread: options.offersOpenThread,
+        workspace: options.workspace,
       })
       const { product } = profile
       const outer = yield* Effect.scope
@@ -284,7 +300,10 @@ export const startAcpRun =
       let modes: SessionModes | undefined
       let configWaiters: Array<Deferred.Deferred<void>> = []
       let context: ContextUsage | undefined
+      let pendingInstructions: string | undefined =
+        options.resume === undefined ? profile.instructionsInPrompt : undefined
       let turn: Turn | undefined
+      let plans = 0
       let text = ""
       let thought = ""
 
@@ -529,6 +548,28 @@ export const startAcpRun =
                 inSubtask ? (subtasks.get(subtask.id) ?? null) : null,
               )
             }
+            case "plan": {
+              if (inSubtask) return
+              const todos = acpPlanTodos(update)
+              if (todos === undefined) return
+              plans += 1
+              const toolCallId = `humanity-plan-${plans}`
+              yield* flush
+              yield* emit(ACP_TOOL_STARTED, {
+                toolCallId,
+                toolName: ACP_PLAN_TOOL,
+                input: { todos },
+                parent: null,
+                call: { toolCallId },
+              })
+              return yield* emit(ACP_TOOL_COMPLETED, {
+                toolCallId,
+                content: "",
+                isError: false,
+                parent: null,
+                call: { toolCallId },
+              })
+            }
             case "usage_update": {
               const usage = decodeUsage(update)
               if (Option.isSome(usage) && usage.value.size > 0) {
@@ -669,6 +710,7 @@ export const startAcpRun =
           turn = current
           const startedAt = yield* Clock.currentTimeMillis
           const told = notes.splice(0)
+          const instructions = pendingInstructions
           const answered = yield* Effect.result(
             Effect.gen(function* () {
               yield* holdAll(connected, session)
@@ -679,11 +721,19 @@ export const startAcpRun =
               current.prompted = true
               return yield* connected.request("session/prompt", {
                 sessionId: session,
-                prompt: acpPrompt(message, {
-                  images: connected.agent.agentCapabilities?.promptCapabilities?.image === true,
-                  notes: told,
-                  links,
-                }),
+                prompt: acpPrompt(
+                  instructions === undefined
+                    ? message
+                    : {
+                        ...message,
+                        text: `<humanity-instructions>\n${instructions}\n</humanity-instructions>\n\n${message.text}`,
+                      },
+                  {
+                    images: connected.agent.agentCapabilities?.promptCapabilities?.image === true,
+                    notes: told,
+                    links,
+                  },
+                ),
               })
             }),
           )
@@ -693,6 +743,7 @@ export const startAcpRun =
           allowed.clear()
           turn = undefined
           if (!current.prompted) notes.unshift(...told)
+          else pendingInstructions = undefined
           const prompted =
             answered._tag === "Success"
               ? Option.getOrUndefined(decodePrompt(answered.success))

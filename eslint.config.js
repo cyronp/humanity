@@ -60,4 +60,9 @@ export default tseslint.config(
     ...reactHooks.configs.flat.recommended,
     languageOptions: { globals: globals.browser },
   },
+  {
+    files: ["apps/web/test/screenshots/capture/**/*.js"],
+    languageOptions: { globals: globals.browser },
+    rules: { "@typescript-eslint/no-unused-expressions": "off" },
+  },
 )

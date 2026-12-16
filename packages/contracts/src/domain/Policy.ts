@@ -24,6 +24,20 @@ export const THREAD_RESULT_TOOL_NAME = "thread_result"
 
 export const THREAD_RESULT_TOOL = humanityTool(THREAD_RESULT_TOOL_NAME)
 
+export const THREAD_CONTROL_TOOL_NAMES = [
+  "thread_list",
+  "thread_send",
+  "thread_diff",
+  "thread_cancel",
+] as const
+export type ThreadControlToolName = (typeof THREAD_CONTROL_TOOL_NAMES)[number]
+
+export const THREAD_CONTROL_TOOLS: ReadonlyArray<string> =
+  THREAD_CONTROL_TOOL_NAMES.map(humanityTool)
+
+export const isThreadControlToolName = (name: string): name is ThreadControlToolName =>
+  THREAD_CONTROL_TOOL_NAMES.some((each) => each === name)
+
 export const TERMINAL_TOOL_NAMES = [
   "terminal_list",
   "terminal_read",
@@ -31,6 +45,7 @@ export const TERMINAL_TOOL_NAMES = [
   "terminal_wait",
   "terminal_open",
   "terminal_close",
+  "terminal_restart",
 ] as const
 export type TerminalToolName = (typeof TERMINAL_TOOL_NAMES)[number]
 
@@ -38,6 +53,48 @@ export const TERMINAL_TOOLS: ReadonlyArray<string> = TERMINAL_TOOL_NAMES.map(hum
 
 export const isTerminalToolName = (name: string): name is TerminalToolName =>
   TERMINAL_TOOL_NAMES.some((each) => each === name)
+
+export const PREVIEW_TOOL_NAMES = [
+  "preview_list_servers",
+  "preview_navigate",
+  "preview_console_errors",
+  "preview_screenshot",
+  "preview_inspect",
+] as const
+export type PreviewToolName = (typeof PREVIEW_TOOL_NAMES)[number]
+
+export const PREVIEW_TOOLS: ReadonlyArray<string> = PREVIEW_TOOL_NAMES.map(humanityTool)
+
+export const isPreviewToolName = (name: string): name is PreviewToolName =>
+  PREVIEW_TOOL_NAMES.some((each) => each === name)
+
+export const PREVIEW_NAVIGATE_TOOL = "PreviewNavigate"
+
+export const CHECK_TOOL_NAMES = ["run_checks", "scan_secrets"] as const
+export type CheckToolName = (typeof CHECK_TOOL_NAMES)[number]
+
+export const CHECK_TOOLS: ReadonlyArray<string> = CHECK_TOOL_NAMES.map(humanityTool)
+
+export const isCheckToolName = (name: string): name is CheckToolName =>
+  CHECK_TOOL_NAMES.some((each) => each === name)
+
+export const RUN_CHECKS_TOOL = "RunChecks"
+
+export const FORGE_TOOL_NAMES = ["pr_status", "pr_comments", "ci_logs"] as const
+export type ForgeToolName = (typeof FORGE_TOOL_NAMES)[number]
+
+export const FORGE_TOOLS: ReadonlyArray<string> = FORGE_TOOL_NAMES.map(humanityTool)
+
+export const isForgeToolName = (name: string): name is ForgeToolName =>
+  FORGE_TOOL_NAMES.some((each) => each === name)
+
+const GIT_COMMIT_OR_PUSH =
+  /(?:^|[;&|(\s])git(?:\s+(?:-[cC]\s+\S+|--[\w-]+(?:=\S+)?|-[a-zA-Z]+))*\s+(commit|push)\b/
+
+export const gitCommandIn = (command: string): "commit" | "push" | undefined => {
+  const found = GIT_COMMIT_OR_PUSH.exec(command)
+  return found?.[1] === "commit" ? "commit" : found?.[1] === "push" ? "push" : undefined
+}
 
 export const AUTO_TOOLS: ReadonlyArray<string> = [
   "Read",
@@ -49,10 +106,35 @@ export const AUTO_TOOLS: ReadonlyArray<string> = [
   SKILL_TOOL,
   THREAD_HISTORY_TOOL,
   THREAD_RESULT_TOOL,
+  ...THREAD_CONTROL_TOOLS,
   ...TERMINAL_TOOLS,
+  ...PREVIEW_TOOLS,
+  ...CHECK_TOOLS,
+  ...FORGE_TOOLS,
 ]
 
 export const SHELL_TOOL = "Bash"
+
+export const TERMINAL_SEND_TOOL = "TerminalSend"
+
+export const TERMINAL_OPEN_TOOL = "TerminalOpen"
+
+export const TERMINAL_CLOSE_TOOL = "TerminalClose"
+
+export const TERMINAL_RESTART_TOOL = "TerminalRestart"
+
+export const TERMINAL_COMMAND_TOOLS: ReadonlyArray<string> = [
+  TERMINAL_SEND_TOOL,
+  TERMINAL_OPEN_TOOL,
+  TERMINAL_CLOSE_TOOL,
+  TERMINAL_RESTART_TOOL,
+]
+
+export const isTerminalCommandTool = (toolName: string): boolean =>
+  TERMINAL_COMMAND_TOOLS.includes(toolName)
+
+export const isCommandTool = (toolName: string): boolean =>
+  toolName === SHELL_TOOL || isTerminalCommandTool(toolName)
 
 export const PATCH_TOOL = "ApplyPatch"
 
@@ -98,4 +180,45 @@ export const parseMcpToolName = (
   const separator = rest.indexOf("__")
   if (separator <= 0) return undefined
   return { server: rest.slice(0, separator), tool: rest.slice(separator + 2) }
+}
+
+const PROTECTED_FOLDERS = new Set([
+  ".git",
+  ".claude",
+  ".codex",
+  ".kiro",
+  ".gemini",
+  ".vscode",
+  ".idea",
+  ".husky",
+])
+
+const PROTECTED_FILES = new Set([
+  ".mcp.json",
+  ".humanity.json",
+  ".gitmodules",
+  ".gitconfig",
+  ".bashrc",
+  ".bash_profile",
+  ".zshrc",
+  ".zprofile",
+  ".zshenv",
+  ".profile",
+])
+
+export const PROTECTED_PATHS: ReadonlyArray<string> = [
+  ...[...PROTECTED_FOLDERS].map((folder) => `${folder}/`),
+  ...PROTECTED_FILES,
+]
+
+export const isProtectedPath = (relativePath: string): boolean => {
+  const segments = relativePath
+    .split(/[\\/]/)
+    .filter((segment) => segment !== "")
+    .map((segment) => segment.toLowerCase())
+  const last = segments.at(-1)
+  return (
+    segments.some((segment) => PROTECTED_FOLDERS.has(segment)) ||
+    (last !== undefined && PROTECTED_FILES.has(last))
+  )
 }

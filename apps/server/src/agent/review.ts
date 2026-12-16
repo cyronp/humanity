@@ -5,7 +5,7 @@ import {
   simulateEdit,
   simulateWrite,
 } from "@humanity/diff"
-import { PATCH_TOOL } from "@humanity/contracts"
+import { isProtectedPath, PATCH_TOOL } from "@humanity/contracts"
 import { Effect, Predicate } from "effect"
 import { lstat, realpath } from "node:fs/promises"
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
@@ -137,40 +137,7 @@ export const planChange = (options: {
   return { _tag: "Change", proposedContent: simulation.content, hunks }
 }
 
-const PROTECTED_FOLDERS = new Set([
-  ".git",
-  ".claude",
-  ".codex",
-  ".kiro",
-  ".gemini",
-  ".vscode",
-  ".idea",
-  ".husky",
-])
-
-const PROTECTED_FILES = new Set([
-  ".mcp.json",
-  ".gitmodules",
-  ".gitconfig",
-  ".bashrc",
-  ".bash_profile",
-  ".zshrc",
-  ".zprofile",
-  ".zshenv",
-  ".profile",
-])
-
-export const isProtectedPath = (relativePath: string): boolean => {
-  const segments = relativePath
-    .split(/[\\/]/)
-    .filter((segment) => segment !== "")
-    .map((segment) => segment.toLowerCase())
-  const last = segments.at(-1)
-  return (
-    segments.some((segment) => PROTECTED_FOLDERS.has(segment)) ||
-    (last !== undefined && PROTECTED_FILES.has(last))
-  )
-}
+export { isProtectedPath }
 
 export const editedPaths = (
   toolName: string,

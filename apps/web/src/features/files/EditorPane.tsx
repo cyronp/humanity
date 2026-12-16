@@ -1,4 +1,4 @@
-import { type FileDiff, filePreviewKind } from "@humanity/contracts"
+import { type FileDiff, filePreviewKind, type Session } from "@humanity/contracts"
 import { computeHunks } from "@humanity/diff"
 import { EditorView } from "@codemirror/view"
 import { cn } from "cn"
@@ -6,6 +6,8 @@ import {
   AlertTriangle,
   AtSign,
   Circle,
+  Columns2,
+  Copy,
   Eye,
   FileQuestion,
   GitCommitHorizontal,
@@ -14,7 +16,17 @@ import {
   Save,
   X,
 } from "lucide-react"
-import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react"
+import {
+  type KeyboardEvent,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useDeferredValue,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,9 +45,20 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { copyToClipboard } from "@/lib/clipboard"
 import { FileDiffView } from "@/features/diff/FileDiffView"
-import { modShortcut } from "@/lib/shortcuts"
+import { isMac, matchesShortcut, modShortcut, shortcutLabel } from "@/lib/shortcuts"
+import { EditorJump, type JumpMode } from "./EditorJump.tsx"
+import { absolutePathOf } from "./entries.ts"
 import { FileIcon } from "./FileIcon.tsx"
 import { nameOf } from "./tree.ts"
 import type { DocSnapshot, FileWorkspace, WorkspaceSnapshot } from "./workspace.ts"
@@ -43,16 +66,36 @@ import "./editor.css"
 
 const FilePreview = lazy(() => import("./FilePreview.tsx"))
 
+export type PreviewMode = "edit" | "split" | "preview"
+
+const useLiveText = (workspace: FileWorkspace, path: string | null, live: boolean) =>
+  useSyncExternalStore(
+    (listener) => {
+      if (!live) return () => {}
+      const text = workspace.onText((changed) => {
+        if (changed === path) listener()
+      })
+      const any = workspace.subscribe(listener)
+      return () => {
+        text()
+        any()
+      }
+    },
+    () => (live && path !== null ? (workspace.contentOf(path) ?? "") : ""),
+  )
+
 const sizeLabel = (bytes: number) =>
   bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
 
 export function EditorPane({
+  session,
   workspace,
   snapshot,
   readOnly,
   icons,
   onReference,
 }: {
+  readonly session: Session
   readonly icons: boolean
   readonly workspace: FileWorkspace
   readonly snapshot: WorkspaceSnapshot
@@ -62,26 +105,92 @@ export function EditorPane({
   const host = useRef<HTMLDivElement>(null)
   const [closing, setClosing] = useState<string>()
   const [comparing, setComparing] = useState<{ path: string; diff: FileDiff }>()
-  const [previewing, setPreviewing] = useState<ReadonlySet<string>>(new Set())
+  const [previewModes, setPreviewModes] = useState<ReadonlyMap<string, PreviewMode>>(new Map())
+  const [jump, setJump] = useState<JumpMode>()
+  const [switching, setSwitching] = useState<{
+    readonly order: ReadonlyArray<string>
+    readonly index: number
+  }>()
+  const [tabMenu, setTabMenu] = useState<{ x: number; y: number; path: string }>()
   const active = snapshot.tabs.active
   const doc = active === null ? undefined : snapshot.docs.get(active)
   const previewKind = active === null ? undefined : filePreviewKind(active)
+  const mode: PreviewMode =
+    doc?.view.kind === "text" && previewKind !== undefined && active !== null
+      ? (previewModes.get(active) ?? "edit")
+      : "edit"
+  const liveText = useDeferredValue(useLiveText(workspace, active, mode !== "edit"))
   const preview =
-    doc?.view.kind === "text" &&
-    previewKind !== undefined &&
-    active !== null &&
-    previewing.has(active)
-      ? { kind: previewKind, text: workspace.contentOf(active) ?? "" }
-      : undefined
-  const textShown = doc?.view.kind === "text" && preview === undefined
+    mode !== "edit" && previewKind !== undefined ? { kind: previewKind, text: liveText } : undefined
+  const textShown = doc?.view.kind === "text" && mode !== "preview"
+  const split = mode === "split"
 
-  const togglePreview = (path: string) =>
-    setPreviewing((current) => {
-      const next = new Set(current)
-      if (next.has(path)) next.delete(path)
-      else next.add(path)
-      return next
+  const setPreviewMode = (path: string, next: PreviewMode) =>
+    setPreviewModes((current) => {
+      const modes = new Map(current)
+      if (next === "edit") modes.delete(path)
+      else modes.set(path, next)
+      return modes
     })
+
+  const closeMany = (paths: ReadonlyArray<string>) => {
+    const kept = workspace.closeMany(paths)
+    if (kept.length === 1 && kept[0] !== undefined) {
+      workspace.activate(kept[0])
+      setClosing(kept[0])
+    }
+  }
+
+  const onKeyDownCapture = (event: KeyboardEvent) => {
+    const mac = isMac()
+    if (matchesShortcut("editor.line", event, mac)) {
+      if (!textShown) return
+      event.preventDefault()
+      event.stopPropagation()
+      setJump("line")
+      return
+    }
+    if (matchesShortcut("editor.symbol", event, mac)) {
+      if (doc?.view.kind !== "text") return
+      event.preventDefault()
+      event.stopPropagation()
+      setJump("symbol")
+      return
+    }
+    if (matchesShortcut("editor.close", event, mac)) {
+      if (active === null) return
+      event.preventDefault()
+      event.stopPropagation()
+      requestClose(active)
+      return
+    }
+    if (event.ctrlKey && !event.metaKey && !event.altKey && event.key === "Tab") {
+      event.preventDefault()
+      event.stopPropagation()
+      const order = switching?.order ?? workspace.recentTabs()
+      if (order.length < 2) return
+      const step = event.shiftKey ? -1 : 1
+      const from = switching?.index ?? 0
+      setSwitching({ order, index: (from + step + order.length) % order.length })
+    }
+  }
+
+  useEffect(() => {
+    if (switching === undefined) return
+    const onKeyUp = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Control") return
+      const path = switching.order[switching.index]
+      setSwitching(undefined)
+      if (path !== undefined) workspace.open(path, { focus: true })
+    }
+    const onBlur = () => setSwitching(undefined)
+    window.addEventListener("keyup", onKeyUp)
+    window.addEventListener("blur", onBlur)
+    return () => {
+      window.removeEventListener("keyup", onKeyUp)
+      window.removeEventListener("blur", onBlur)
+    }
+  }, [switching, workspace])
 
   useEffect(() => {
     const parent = host.current
@@ -112,7 +221,7 @@ export function EditorPane({
   }
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col" onKeyDownCapture={onKeyDownCapture}>
       {snapshot.tabs.open.length > 0 && (
         <div
           role="tablist"
@@ -128,6 +237,7 @@ export function EditorPane({
               icons={icons}
               onSelect={() => workspace.activate(path)}
               onClose={() => requestClose(path)}
+              onMenu={(x, y) => setTabMenu({ x, y, path })}
             />
           ))}
         </div>
@@ -136,12 +246,10 @@ export function EditorPane({
         <DocBar
           doc={doc}
           readOnly={readOnly}
-          previewing={
-            doc.view.kind === "text" && filePreviewKind(doc.path) !== undefined
-              ? previewing.has(doc.path)
-              : undefined
+          previewMode={
+            doc.view.kind === "text" && filePreviewKind(doc.path) !== undefined ? mode : undefined
           }
-          onTogglePreview={() => togglePreview(doc.path)}
+          onPreviewMode={(next) => setPreviewMode(doc.path, next)}
           blame={snapshot.blame}
           onToggleBlame={() => workspace.toggleBlame()}
           onSave={() => void workspace.save(doc.path)}
@@ -168,14 +276,54 @@ export function EditorPane({
       <div className="relative min-h-0 flex-1">
         <div
           ref={host}
-          className={cn("files-editor absolute inset-0", !textShown && "invisible")}
+          className={cn(
+            "files-editor absolute inset-y-0 left-0",
+            split ? "right-1/2 border-r" : "right-0",
+            !textShown && "invisible",
+          )}
         />
+        <div
+          className={cn(
+            "pointer-events-none absolute inset-y-0 left-0 z-20",
+            split ? "right-1/2" : "right-0",
+          )}
+        >
+          {jump !== undefined && active !== null && (
+            <EditorJump
+              mode={jump}
+              sessionId={session.id}
+              path={active}
+              content={workspace.contentOf(active) ?? ""}
+              onJump={(path, line, column) => {
+                setJump(undefined)
+                workspace.reveal(path, line, column, 0)
+              }}
+              onClose={() => {
+                setJump(undefined)
+                workspace.open(active, { focus: true })
+              }}
+            />
+          )}
+          {switching !== undefined && (
+            <TabSwitcher
+              order={switching.order}
+              index={switching.index}
+              docs={snapshot.docs}
+              icons={icons}
+            />
+          )}
+        </div>
         {preview !== undefined ? (
-          <div className="absolute inset-0 overflow-auto">
+          <div
+            className={cn(
+              "absolute inset-y-0 right-0 overflow-auto",
+              split ? "left-1/2" : "left-0",
+            )}
+          >
             <Suspense
               fallback={<Loader2 className="m-6 size-5 animate-spin text-muted-foreground" />}
             >
-              <FilePreview kind={preview.kind} text={preview.text} />
+              <FilePreview kind={preview.kind} text={preview.text} session={session} />
             </Suspense>
           </div>
         ) : doc?.view.kind === "image" ? (
@@ -194,6 +342,54 @@ export function EditorPane({
           )
         )}
       </div>
+      {tabMenu !== undefined && (
+        <DropdownMenu open onOpenChange={(next) => !next && setTabMenu(undefined)}>
+          <DropdownMenuTrigger asChild>
+            <span
+              aria-hidden="true"
+              className="fixed size-0"
+              style={{ left: tabMenu.x, top: tabMenu.y }}
+            />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="min-w-52">
+            <DropdownMenuItem onSelect={() => requestClose(tabMenu.path)}>
+              Close
+              <span className="ml-auto text-xs text-muted-foreground">
+                {shortcutLabel("editor.close")}
+              </span>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={snapshot.tabs.open.length < 2}
+              onSelect={() => closeMany(snapshot.tabs.open.filter((path) => path !== tabMenu.path))}
+            >
+              Close others
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => closeMany(snapshot.tabs.open)}>
+              Close all
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onSelect={() =>
+                closeMany(snapshot.tabs.open.filter((path) => !workspace.isDirty(path)))
+              }
+            >
+              Close saved
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onSelect={() =>
+                void copyToClipboard(absolutePathOf(session.worktreePath, tabMenu.path))
+              }
+            >
+              <Copy />
+              Copy path
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => void copyToClipboard(tabMenu.path)}>
+              <Copy />
+              Copy relative path
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
       <AlertDialog
         open={closing !== undefined}
         onOpenChange={(open) => !open && setClosing(undefined)}
@@ -267,6 +463,7 @@ function EditorTab({
   icons,
   onSelect,
   onClose,
+  onMenu,
 }: {
   readonly icons: boolean
   readonly path: string
@@ -274,6 +471,7 @@ function EditorTab({
   readonly active: boolean
   readonly onSelect: () => void
   readonly onClose: () => void
+  readonly onMenu: (x: number, y: number) => void
 }) {
   const dirty = doc?.view.kind === "text" && doc.view.dirty
   return (
@@ -286,6 +484,10 @@ function EditorTab({
       )}
       onAuxClick={(event) => {
         if (event.button === 1) onClose()
+      }}
+      onContextMenu={(event) => {
+        event.preventDefault()
+        onMenu(event.clientX, event.clientY)
       }}
     >
       {icons && <FileIcon path={path} />}
@@ -325,8 +527,8 @@ function EditorTab({
 function DocBar({
   doc,
   readOnly,
-  previewing,
-  onTogglePreview,
+  previewMode,
+  onPreviewMode,
   blame,
   onToggleBlame,
   onSave,
@@ -336,8 +538,8 @@ function DocBar({
   readonly onToggleBlame: () => void
   readonly doc: DocSnapshot
   readonly readOnly: boolean
-  readonly previewing: boolean | undefined
-  readonly onTogglePreview: () => void
+  readonly previewMode: PreviewMode | undefined
+  readonly onPreviewMode: (mode: PreviewMode) => void
   readonly onSave: () => void
   readonly onReference: (() => void) | undefined
 }) {
@@ -354,7 +556,7 @@ function DocBar({
       {doc.view.kind === "image" && (
         <span className="text-xs text-muted-foreground">{sizeLabel(doc.view.size)}</span>
       )}
-      {text !== undefined && previewing !== true && (
+      {text !== undefined && previewMode !== "preview" && (
         <Button
           variant="ghost"
           size="xs"
@@ -367,17 +569,44 @@ function DocBar({
           Blame
         </Button>
       )}
-      {previewing !== undefined && (
-        <Button
-          variant="ghost"
-          size="xs"
-          aria-pressed={previewing}
-          onClick={onTogglePreview}
-          title={previewing ? "Back to the editor" : "Show it rendered"}
+      {previewMode !== undefined && (
+        <ToggleGroup
+          type="single"
+          value={previewMode}
+          onValueChange={(next) => {
+            if (next === "edit" || next === "split" || next === "preview") onPreviewMode(next)
+          }}
+          aria-label="Show the source, both, or the rendered file"
+          className="h-6"
         >
-          {previewing ? <PencilLine /> : <Eye />}
-          {previewing ? "Edit" : "Preview"}
-        </Button>
+          <ToggleGroupItem
+            value="edit"
+            aria-label="Edit"
+            title="Edit"
+            size="sm"
+            className="h-6 px-1.5"
+          >
+            <PencilLine />
+          </ToggleGroupItem>
+          <ToggleGroupItem
+            value="split"
+            aria-label="Edit and preview"
+            title="Edit and preview side by side"
+            size="sm"
+            className="h-6 px-1.5"
+          >
+            <Columns2 />
+          </ToggleGroupItem>
+          <ToggleGroupItem
+            value="preview"
+            aria-label="Preview"
+            title="Show it rendered"
+            size="sm"
+            className="h-6 px-1.5"
+          >
+            <Eye />
+          </ToggleGroupItem>
+        </ToggleGroup>
       )}
       {onReference !== undefined && (
         <Button
@@ -402,6 +631,48 @@ function DocBar({
           Save
         </Button>
       )}
+    </div>
+  )
+}
+
+function TabSwitcher({
+  order,
+  index,
+  docs,
+  icons,
+}: {
+  readonly order: ReadonlyArray<string>
+  readonly index: number
+  readonly docs: ReadonlyMap<string, DocSnapshot>
+  readonly icons: boolean
+}) {
+  return (
+    <div
+      role="listbox"
+      aria-label="Recently used files"
+      className="pointer-events-auto absolute inset-x-0 top-2 z-20 mx-auto w-[min(26rem,calc(100%-2rem))] overflow-hidden rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg"
+    >
+      {order.map((path, at) => {
+        const view = docs.get(path)?.view
+        return (
+          <div
+            key={path}
+            role="option"
+            aria-selected={at === index}
+            className={cn(
+              "flex items-center gap-2 rounded-md px-2 py-1 text-[0.8125rem]",
+              at === index && "bg-accent text-accent-foreground",
+            )}
+          >
+            {icons && <FileIcon path={path} />}
+            <span className="truncate font-medium">{nameOf(path)}</span>
+            {view?.kind === "text" && view.dirty && (
+              <Circle className="size-2 shrink-0 fill-current" aria-label="Unsaved" />
+            )}
+            <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground">{path}</span>
+          </div>
+        )
+      })}
     </div>
   )
 }

@@ -45,6 +45,7 @@ export interface AgentRunOptions {
   readonly extensions: AgentExtensions
   readonly allowedTools: ReadonlyArray<string>
   readonly offersOpenThread: boolean
+  readonly workspace?: string | undefined
   readonly trustProjectSettings?: boolean | undefined
   readonly ephemeral?: boolean | undefined
   readonly canUseTool: (request: ToolPermissionRequest) => Effect.Effect<PermissionDecision>

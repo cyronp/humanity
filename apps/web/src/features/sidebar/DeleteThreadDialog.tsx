@@ -18,6 +18,7 @@ import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
 import { useProject } from "@/features/projects/atoms"
 import { deleteSessionAtom } from "@/features/session/atoms"
+import { clearSessionDrafts } from "@/features/session/drafts"
 import { describeCause } from "@/lib/errors"
 import { keys } from "@/lib/rpc"
 
@@ -57,6 +58,7 @@ export function DeleteThreadDialog({
       setError(describeCause(exit.cause))
       return
     }
+    clearSessionDrafts(session.id)
     if (activeId === session.id) void navigate({ to: "/" })
     close()
   }

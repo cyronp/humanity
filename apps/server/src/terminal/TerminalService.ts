@@ -14,6 +14,7 @@ import {
   type TerminalAttachEvent,
   type TerminalColors,
   TerminalId,
+  type FailedCommand,
   type TerminalInfo,
   TerminalNotFound,
   type TerminalOpener,
@@ -63,12 +64,14 @@ const SAVE_INTERVAL = "5 seconds"
 const EXIT_WAIT = "5 seconds"
 
 const COMMANDS_KEPT = 200
+const FAILED_OUTPUT_LINES = 200
 const URLS_KEPT = 5
 const URL_CARRY = 4_096
 const CWD_SAVE_MS = 1_000
 
 export interface CommandSpan {
   readonly ordinal: number
+  readonly command: string | undefined
   readonly start: Marker
   end: Marker | undefined
   exitCode: number | null
@@ -148,6 +151,15 @@ interface Live {
   commandLine: string | undefined
   historyId: string | undefined
   readonly env: Readonly<Record<string, string>>
+  integrationExpected: boolean
+  outputAt: number | undefined
+}
+
+export interface TerminalReadiness {
+  readonly integration: boolean
+  readonly integrationExpected: boolean
+  readonly exited: boolean
+  readonly outputAt: number | undefined
 }
 
 const HistoryRow = Schema.Struct({
@@ -223,6 +235,10 @@ export class TerminalService extends Context.Service<
     ) => Effect.Effect<ReadonlyArray<CommandHistoryEntry>>
 
     readonly info: (terminalId: string) => Effect.Effect<TerminalInfo, TerminalNotFound>
+    readonly lastFailed: (
+      terminalId: string,
+    ) => Effect.Effect<FailedCommand | null, TerminalNotFound>
+    readonly readiness: (terminalId: string) => Effect.Effect<TerminalReadiness, TerminalNotFound>
     readonly agentCursor: (
       terminalId: string,
     ) => Effect.Effect<string, TerminalNotFound | TerminalSpawnFailed>
@@ -454,9 +470,11 @@ export class TerminalService extends Context.Service<
               patch.busy = true
               const start = live.screen.marker()
               live.commandsStarted++
+              const typed = live.commandLine
               if (start !== undefined) {
                 live.commands.push({
                   ordinal: live.commandsStarted,
+                  command: typed === undefined ? undefined : keptCommandLine(typed),
                   start,
                   end: undefined,
                   exitCode: null,
@@ -659,9 +677,12 @@ export class TerminalService extends Context.Service<
               )
             live.pty = pty
             live.urlCarry = ""
+            live.integrationExpected = launch.integrated
+            live.outputAt = undefined
             live.exited = new Promise((resolve) => pty.onExit(() => resolve()))
             pty.onData((data) => {
               if (live.generation !== generation) return
+              live.outputAt = Date.now()
               feed(live, data)
               scanUrls(live, data)
             })
@@ -722,6 +743,8 @@ export class TerminalService extends Context.Service<
             commandLine: undefined,
             historyId: undefined,
             env: options.env ?? {},
+            integrationExpected: false,
+            outputAt: undefined,
           }
           live.screen.onReply((reply) => live.pty?.write(reply))
           live.screen.onOsc(133, (data) => onCommandMark(live, data))
@@ -1126,6 +1149,33 @@ export class TerminalService extends Context.Service<
 
         const info = (terminalId: string) => Effect.map(find(terminalId), (live) => live.info)
 
+        const lastFailed = (terminalId: string) =>
+          Effect.gen(function* () {
+            const live = yield* find(terminalId)
+            yield* settled(live)
+            const span = live.commands.findLast(
+              (each) => each.done && each.exitCode !== null && each.exitCode !== 0,
+            )
+            if (span === undefined || span.exitCode === null) return null
+            const to = span.end === undefined ? cursorLine(live) : span.end.line - 1
+            const output = lastLines(linesText(live, span.start.line, to), FAILED_OUTPUT_LINES)
+            return {
+              command: span.command ?? null,
+              exitCode: span.exitCode,
+              cwd: live.info.cwd,
+              output: output.text,
+              truncated: output.truncated,
+            } satisfies FailedCommand
+          })
+
+        const readiness = (terminalId: string) =>
+          Effect.map(find(terminalId), (live): TerminalReadiness => ({
+            integration: live.info.integration,
+            integrationExpected: live.integrationExpected,
+            exited: live.info.state === "exited",
+            outputAt: live.outputAt,
+          }))
+
         const agentCursor = (terminalId: string) =>
           Effect.gen(function* () {
             const live = yield* find(terminalId)
@@ -1252,6 +1302,8 @@ export class TerminalService extends Context.Service<
             return ids
           }),
           info,
+          lastFailed,
+          readiness,
           agentCursor,
           agentRead,
           agentWrite,

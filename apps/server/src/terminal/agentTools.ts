@@ -1,6 +1,10 @@
 import {
+  hiddenCharacterIn,
   type SessionId,
-  SHELL_TOOL,
+  TERMINAL_CLOSE_TOOL,
+  TERMINAL_RESTART_TOOL,
+  TERMINAL_OPEN_TOOL,
+  TERMINAL_SEND_TOOL,
   type TerminalInfo,
   terminalLabel,
   type TerminalToolName,
@@ -21,6 +25,8 @@ const DEFAULT_WAIT_MS = 30_000
 const MAX_WAIT_MS = 600_000
 const DEFAULT_QUIET_MS = 2_000
 const OPEN_READY_MS = 10_000
+const OPEN_GRACE_MS = 1_500
+const OPEN_SETTLE_MS = 250
 
 const terminalArgument = {
   type: "string",
@@ -152,6 +158,20 @@ export const TERMINAL_TOOL_DEFINITIONS = [
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     _meta: ALWAYS_LOAD,
   },
+  {
+    name: "terminal_restart",
+    title: "Restart a terminal",
+    description:
+      "Restarts a terminal's shell in its folder, stopping what runs in it and keeping what it showed: use it when a shell is stuck or exited. Restarting one the human opened is a command: in a thread that asks first, they allow or deny it before.",
+    inputSchema: {
+      type: "object",
+      properties: { terminal: terminalArgument },
+      required: ["terminal"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+    _meta: ALWAYS_LOAD,
+  },
 ] as const
 
 const Terminal = Schema.String.check(Schema.isMinLength(1))
@@ -218,21 +238,7 @@ export const keySequence = (key: string): string | undefined => {
     : String.fromCharCode(letter.toUpperCase().charCodeAt(0) & 0x1f)
 }
 
-const isHidden = (code: number) =>
-  (code < 0x20 && code !== 0x0a) ||
-  (code >= 0x7f && code <= 0x9f) ||
-  (code >= 0x200b && code <= 0x200f) ||
-  (code >= 0x202a && code <= 0x202e) ||
-  (code >= 0x2060 && code <= 0x2069) ||
-  code === 0xfeff
-
-export const hiddenCharacterIn = (text: string): string | undefined => {
-  for (const character of text) {
-    const code = character.codePointAt(0) ?? 0
-    if (isHidden(code)) return `U+${code.toString(16).toUpperCase().padStart(4, "0")}`
-  }
-  return undefined
-}
+export { hiddenCharacterIn }
 
 const hiddenRefusal = (what: string, character: string) =>
   `${what} has a control or invisible character (${character}), which the human would not see in what they allow. Type keys such as Tab, Escape or Ctrl+C with \`keys\` instead.`
@@ -259,6 +265,9 @@ const describe = (terminal: TerminalInfo): string => {
     state,
     terminal.opener === "agent" ? "opened by you" : "opened by the human",
     terminal.location === "checkout" ? "left in the project's checkout" : undefined,
+    terminal.urls.length === 0
+      ? undefined
+      : `serves ${terminal.urls.map((offer) => offer.url).join(", ")} (preview_navigate opens it)`,
     `id ${terminal.id}`,
   ]
     .filter((part) => part !== undefined)
@@ -318,11 +327,15 @@ export const makeTerminalTools = (deps: TerminalToolsDeps) => {
       )
     })
 
-  const asBash = (command: string, description: string) =>
+  const ask = (
+    toolName: string,
+    toolUseId: string | undefined,
+    input: { readonly command: string; readonly description: string; readonly terminal?: string },
+  ) =>
     deps.decide({
-      toolName: SHELL_TOOL,
-      input: { command, description },
-      toolUseId: `terminal-${randomUUID()}`,
+      toolName,
+      input,
+      toolUseId: toolUseId ?? `terminal-${randomUUID()}`,
     })
 
   const noTerminal = (reference: string) =>
@@ -356,7 +369,7 @@ export const makeTerminalTools = (deps: TerminalToolsDeps) => {
       return ok(readText(result, describe(terminal)))
     })
 
-  const send = (args: unknown) =>
+  const send = (args: unknown, toolUseId: string | undefined) =>
     Effect.gen(function* () {
       const parsed = decode(SendArgs, args)
       if (Option.isNone(parsed)) return invalid("terminal_send")
@@ -372,10 +385,11 @@ export const makeTerminalTools = (deps: TerminalToolsDeps) => {
       if (terminal === undefined) return noTerminal(reference)
 
       const shown = typedCommand(text, keys)
-      const decision = yield* asBash(
-        shown,
-        `Typed into terminal #${terminal.ordinal} "${terminalLabel(terminal)}"${enter ? ", then Enter" : ""}`,
-      )
+      const decision = yield* ask(TERMINAL_SEND_TOOL, toolUseId, {
+        command: shown,
+        description: `Typed into terminal #${terminal.ordinal} "${terminalLabel(terminal)}"${enter ? ", then Enter" : ""}`,
+        terminal: `#${terminal.ordinal}`,
+      })
       if (decision.behavior === "deny") return fail(`Nothing was typed. ${decision.message}`)
       const cursor = yield* terminals.agentCursor(terminal.id)
       yield* terminals.agentWrite(terminal.id, `${text}${enter ? "\r" : ""}${sequences.join("")}`)
@@ -414,7 +428,7 @@ export const makeTerminalTools = (deps: TerminalToolsDeps) => {
       return ok(readText(result, waitHeading(result, timeoutMs)))
     })
 
-  const open = (args: unknown) =>
+  const open = (args: unknown, toolUseId: string | undefined) =>
     Effect.gen(function* () {
       const parsed = decode(OpenArgs, args)
       if (Option.isNone(parsed)) return invalid("terminal_open")
@@ -425,10 +439,10 @@ export const makeTerminalTools = (deps: TerminalToolsDeps) => {
         return fail(`No terminal was opened: ${hiddenRefusal("`command`", hidden)}`)
       }
       if (command !== "") {
-        const decision = yield* asBash(
+        const decision = yield* ask(TERMINAL_OPEN_TOOL, toolUseId, {
           command,
-          `Run in a new terminal${title === undefined ? "" : ` "${title}"`}`,
-        )
+          description: `Run in a new terminal${title === undefined ? "" : ` "${title}"`}`,
+        })
         if (decision.behavior === "deny") return fail(`No terminal was opened. ${decision.message}`)
       }
       const opened = yield* terminals.open(owner, { opener: "agent", title: title ?? null })
@@ -436,10 +450,15 @@ export const makeTerminalTools = (deps: TerminalToolsDeps) => {
         const cursor = yield* terminals.agentCursor(opened.id)
         return ok(`Opened terminal #${opened.ordinal}. [cursor: ${cursor}]`)
       }
-      const deadline = Date.now() + OPEN_READY_MS
-      while (Date.now() < deadline) {
-        const info = yield* terminals.info(opened.id)
-        if (info.integration || info.state === "exited") break
+      const started = Date.now()
+      while (Date.now() < started + OPEN_READY_MS) {
+        const ready = yield* terminals.readiness(opened.id)
+        if (ready.integration || ready.exited) break
+        if (!ready.integrationExpected) {
+          const now = Date.now()
+          if (now >= started + OPEN_GRACE_MS) break
+          if (ready.outputAt !== undefined && now - ready.outputAt >= OPEN_SETTLE_MS) break
+        }
         yield* Effect.sleep("100 millis")
       }
       const cursor = yield* terminals.agentCursor(opened.id)
@@ -451,17 +470,18 @@ export const makeTerminalTools = (deps: TerminalToolsDeps) => {
       Effect.catch((error) => Effect.succeed(fail(`No terminal was opened: ${error.message}`))),
     )
 
-  const close = (args: unknown) =>
+  const close = (args: unknown, toolUseId: string | undefined) =>
     Effect.gen(function* () {
       const parsed = decode(CloseArgs, args)
       if (Option.isNone(parsed)) return invalid("terminal_close")
       const terminal = yield* resolve(parsed.value.terminal)
       if (terminal === undefined) return noTerminal(parsed.value.terminal)
       if (terminal.opener !== "agent") {
-        const decision = yield* asBash(
-          `close terminal #${terminal.ordinal} "${terminalLabel(terminal)}"`,
-          "Closes a terminal the human opened, stopping what runs in it",
-        )
+        const decision = yield* ask(TERMINAL_CLOSE_TOOL, toolUseId, {
+          command: `close terminal #${terminal.ordinal} "${terminalLabel(terminal)}"`,
+          description: "Closes a terminal the human opened, stopping what runs in it",
+          terminal: `#${terminal.ordinal}`,
+        })
         if (decision.behavior === "deny")
           return fail(`The terminal stays open. ${decision.message}`)
       }
@@ -469,7 +489,35 @@ export const makeTerminalTools = (deps: TerminalToolsDeps) => {
       return ok(`Closed terminal #${terminal.ordinal}.`)
     })
 
-  return (tool: TerminalToolName, args: unknown): Effect.Effect<ToolText> => {
+  const restart = (args: unknown, toolUseId: string | undefined) =>
+    Effect.gen(function* () {
+      const parsed = decode(CloseArgs, args)
+      if (Option.isNone(parsed)) return invalid("terminal_restart")
+      const terminal = yield* resolve(parsed.value.terminal)
+      if (terminal === undefined) return noTerminal(parsed.value.terminal)
+      if (terminal.opener !== "agent") {
+        const decision = yield* ask(TERMINAL_RESTART_TOOL, toolUseId, {
+          command: `restart terminal #${terminal.ordinal} "${terminalLabel(terminal)}"`,
+          description:
+            "Restarts the shell of a terminal the human opened, stopping what runs in it",
+          terminal: `#${terminal.ordinal}`,
+        })
+        if (decision.behavior === "deny") {
+          return fail(`The terminal was not restarted. ${decision.message}`)
+        }
+      }
+      const restarted = yield* terminals.restart(terminal.id)
+      const cursor = yield* terminals.agentCursor(restarted.id)
+      return ok(
+        `Restarted terminal #${restarted.ordinal}: a fresh ${restarted.shellName} in ${restarted.cwd}. [cursor: ${cursor}]`,
+      )
+    })
+
+  return (
+    tool: TerminalToolName,
+    args: unknown,
+    toolUseId?: string | undefined,
+  ): Effect.Effect<ToolText> => {
     const run = (): Effect.Effect<ToolText, { readonly message: string }> => {
       switch (tool) {
         case "terminal_list":
@@ -477,13 +525,15 @@ export const makeTerminalTools = (deps: TerminalToolsDeps) => {
         case "terminal_read":
           return read(args)
         case "terminal_send":
-          return send(args)
+          return send(args, toolUseId)
         case "terminal_wait":
           return wait(args)
         case "terminal_open":
-          return open(args)
+          return open(args, toolUseId)
         case "terminal_close":
-          return close(args)
+          return close(args, toolUseId)
+        case "terminal_restart":
+          return restart(args, toolUseId)
       }
     }
     return run().pipe(Effect.catch((error) => Effect.succeed(fail(error.message))))

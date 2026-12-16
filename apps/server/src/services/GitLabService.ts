@@ -12,6 +12,7 @@ import {
   type PullRequest,
   type PullRequestCheck,
   type PullRequestComment,
+  type ReviewVerdict,
 } from "@humanity/contracts"
 import { Clock, Context, Effect, flow, Layer, Option, Redacted, Schema, Stream } from "effect"
 import {
@@ -257,7 +258,12 @@ export class GitLabService extends Context.Service<
     readonly reviewMergeRequest: (
       fullPath: string,
       iid: number,
-      review: { readonly body: string; readonly comments: ReadonlyArray<PlacedComment> },
+      review: {
+        readonly body: string
+        readonly comments: ReadonlyArray<PlacedComment>
+        readonly verdict: ReviewVerdict
+        readonly sha: string
+      },
     ) => Effect.Effect<void, GitLabError>
     readonly setMergeRequestOpen: (
       fullPath: string,
@@ -567,7 +573,12 @@ ${path}`
       const reviewMergeRequest = (
         fullPath: string,
         iid: number,
-        review: { readonly body: string; readonly comments: ReadonlyArray<PlacedComment> },
+        review: {
+          readonly body: string
+          readonly comments: ReadonlyArray<PlacedComment>
+          readonly verdict: ReviewVerdict
+          readonly sha: string
+        },
       ) =>
         Effect.gen(function* () {
           const using = yield* requireToken
@@ -603,6 +614,13 @@ ${path}`
           const body = review.body.trim()
           if (body !== "") {
             yield* post(`${project(fullPath)}/merge_requests/${iid}/notes`, { body }, using)
+          }
+          if (review.verdict === "approve") {
+            yield* post(
+              `${project(fullPath)}/merge_requests/${iid}/approve`,
+              { sha: review.sha },
+              using,
+            )
           }
         })
 

@@ -20,6 +20,8 @@ import { SessionRepo } from "./db/SessionRepo.ts"
 import { HttpApp } from "./http/HttpApp.ts"
 import { HumanityMcp } from "./mcp/HumanityMcp.ts"
 import { PreviewFiles } from "./preview/PreviewFiles.ts"
+import { ForgeTools } from "./forge/agentTools.ts"
+import { PreviewBridge } from "./preview/PreviewBridge.ts"
 import { PreviewService } from "./preview/PreviewService.ts"
 import { AgentClisHandlers } from "./rpc/AgentClisHandlers.ts"
 import { ApprovalsHandlers } from "./rpc/ApprovalsHandlers.ts"
@@ -56,6 +58,7 @@ import { PullRequestService } from "./services/PullRequestService.ts"
 import { SessionEvents } from "./services/SessionEvents.ts"
 import { SessionService } from "./services/SessionService.ts"
 import { SystemService } from "./services/SystemService.ts"
+import { ThreadTelemetry } from "./services/ThreadTelemetry.ts"
 import { UpdateService } from "./services/UpdateService.ts"
 import { PtyHost } from "./terminal/PtyHost.ts"
 import { TerminalService } from "./terminal/TerminalService.ts"
@@ -66,14 +69,16 @@ export const Services = Layer.mergeAll(
   Layer.mergeAll(
     HistoryImport.layer,
     FilesService.layer,
-    PullRequestService.layer,
+    ThreadTelemetry.layer.pipe(Layer.provideMerge(PullRequestService.layer)),
     UpdateService.layer,
-    PreviewService.layer(),
     PreviewFiles.layer,
     SystemService.layer,
   ).pipe(
     Layer.provideMerge(ForgeSync.layer),
     Layer.provideMerge(SessionService.layer),
+    Layer.provideMerge(
+      Layer.mergeAll(PreviewService.layer(), PreviewBridge.layer, ForgeTools.layer),
+    ),
     Layer.provideMerge(CheckpointStore.layer),
     Layer.provideMerge(TerminalService.layer()),
     Layer.provideMerge(ApprovalService.layer),

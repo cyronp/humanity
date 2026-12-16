@@ -7,7 +7,7 @@ import {
 } from "@humanity/contracts"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
-import { PanelBottom, PanelRight } from "lucide-react"
+import { Maximize2, Minimize2, PanelBottom, PanelRight } from "lucide-react"
 import {
   type CSSProperties,
   type ReactNode,
@@ -28,6 +28,7 @@ import {
   setLinkTarget,
 } from "@/features/browser/browser"
 import { onOpenFileRequest } from "@/features/files/openRequest"
+import type { TerminalFileOpener } from "@/features/terminal/TerminalView"
 import { ServerResults } from "@/features/browser/ServerResults"
 import { useAppHeaderInsetEnd } from "@/features/layout/AppHeader"
 import { WidePanel } from "@/features/layout/panelWidth"
@@ -40,6 +41,8 @@ import {
   type ShelfState,
   type ShelfTool,
   storeShelf,
+  openBeside,
+  openTool,
   toggleTool,
 } from "@/features/session/panel/shelf"
 import {
@@ -79,7 +82,14 @@ const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: r
 
 export interface PanelProps {
   readonly tool: ShelfTool
+  readonly split: ShelfTool | undefined
+  readonly visible: boolean
 }
+
+const RETAINED_PANEL =
+  "pointer-events-none fixed top-0 left-[-200vw] flex h-dvh w-[min(55vw,60rem)] flex-col"
+
+const ignoreWidePanel = () => undefined
 
 export function WorkspaceFrame({
   terminals,
@@ -89,10 +99,20 @@ export function WorkspaceFrame({
   children,
 }: {
   readonly terminals:
-    { readonly owner: TerminalOwner; readonly unavailable?: string | undefined } | undefined
+    | {
+        readonly owner: TerminalOwner
+        readonly unavailable?: string | undefined
+        readonly files?: TerminalFileOpener | undefined
+      }
+    | undefined
   readonly header: (actions: ReactNode) => ReactNode
   readonly rail?:
-    ((shelf: ShelfState, onSelect: (tool: ShelfTool) => void) => ReactNode) | undefined
+    | ((
+        shelf: ShelfState,
+        onSelect: (tool: ShelfTool) => void,
+        onSplit: (tool: ShelfTool) => void,
+      ) => ReactNode)
+    | undefined
   readonly panel?: ((props: PanelProps) => ReactNode) | undefined
   readonly children: ReactNode
 }) {
@@ -116,6 +136,7 @@ export function WorkspaceFrame({
   }
   const shelfMounted = railShown || shelfClosing
   const panelOpen = shelf.open && shelfMounted && panel !== undefined
+  const maximized = panelOpen && shelf.maximized === true
   const [terminalsOpen, setTerminalsOpen] = useStoredFlag(DOCK_OPEN_KEY, false)
   const [terminalHeight, setTerminalHeight] = useStoredWidth(DOCK_HEIGHT_KEY)
   const terminalArea = useRef<HTMLDivElement>(null)
@@ -149,8 +170,8 @@ export function WorkspaceFrame({
     () =>
       onOpenFileRequest(() => {
         setRailShown(true)
-        setShelfState(() => {
-          const next = { open: true, tool: "files" as const }
+        setShelfState((current) => {
+          const next = openTool(current, "files")
           storeShelf(next)
           return next
         })
@@ -213,13 +234,48 @@ export function WorkspaceFrame({
             keywords: ["tool", "shelf", tool, ...SHELF_KEYWORDS[tool]],
             run: () => {
               setRailShown(true)
-              setShelfState(() => {
-                const next = { open: true, tool }
+              setShelfState((current) => {
+                const next = openTool(current, tool)
                 storeShelf(next)
                 return next
               })
             },
           }))
+        : []),
+      ...(hasRail && hasPanel
+        ? SHELF_TOOLS.map((tool): PaletteCommand => ({
+            id: `shelf.${tool}.beside`,
+            title: `Open ${SHELF_LABELS[tool]} beside`,
+            group: "View",
+            keywords: ["split", "side by side", "two", tool, ...SHELF_KEYWORDS[tool]],
+            run: () => {
+              setRailShown(true)
+              setShelfState((current) => {
+                const next = openBeside(current, tool)
+                storeShelf(next)
+                return next
+              })
+            },
+          }))
+        : []),
+      ...(hasRail && hasPanel && shelf.open
+        ? [
+            {
+              id: "shelf.maximize",
+              title:
+                shelf.maximized === true ? "Restore the tool panel" : "Maximize the tool panel",
+              group: "View",
+              keywords: ["full", "wide", "zoom", "shelf", "panel"],
+              run: () => {
+                setRailShown(true)
+                setShelfState((current) => {
+                  const next = { ...current, maximized: current.maximized !== true }
+                  storeShelf(next)
+                  return next
+                })
+              },
+            },
+          ]
         : []),
       ...(hasRail && hasPanel
         ? [
@@ -237,15 +293,25 @@ export function WorkspaceFrame({
           ]
         : []),
     ],
-    [hasPanel, hasRail, hasTerminals, railShown, setRailShown, setTerminalsOpen, terminalsOpen],
+    [
+      hasPanel,
+      hasRail,
+      hasTerminals,
+      railShown,
+      setRailShown,
+      setTerminalsOpen,
+      shelf.maximized,
+      shelf.open,
+      terminalsOpen,
+    ],
   )
   usePaletteCommands("workspace-frame", paletteCommands)
   useEffect(() => {
     if (!hasPanel) return
     return onGitViewRequest(() => {
       setRailShown(true)
-      setShelfState(() => {
-        const next = { open: true, tool: "git" as const }
+      setShelfState((current) => {
+        const next = openTool(current, "git")
         storeShelf(next)
         return next
       })
@@ -257,9 +323,9 @@ export function WorkspaceFrame({
     return onPreviewOpen(() => {
       setRailShown(true)
       setShelfState((current) => {
-        const next = { open: true, tool: "browser" as const }
+        const next = openTool(current, "browser")
         storeShelf(next)
-        return current.open && current.tool === "browser" ? current : next
+        return next
       })
     })
   }, [hasPanel, setRailShown])
@@ -355,6 +421,8 @@ export function WorkspaceFrame({
           terminalsOwner={terminals?.owner}
           terminalsOpen={terminalsOpen}
           railShown={railShown}
+          maximized={panelOpen ? maximized : undefined}
+          onToggleMaximized={() => setShelf({ ...shelf, maximized: !maximized })}
           onToggleTerminals={() => setTerminalsOpen(!terminalsOpen)}
           onToggleRail={hasRail ? () => setRailShown(!railShown) : undefined}
         />,
@@ -362,7 +430,10 @@ export function WorkspaceFrame({
       <div ref={shelfRow} className="flex min-h-0 flex-1">
         <div
           ref={attachChat}
-          className={cn("flex min-w-0 flex-1 flex-col", panelOpen && "hidden lg:flex")}
+          className={cn(
+            "flex min-w-0 flex-1 flex-col",
+            maximized ? "hidden" : panelOpen && "hidden lg:flex",
+          )}
         >
           {children}
           {terminalsOpen && terminals !== undefined && (
@@ -385,6 +456,7 @@ export function WorkspaceFrame({
                 key={terminalOwnerKey(terminals.owner)}
                 owner={terminals.owner}
                 unavailable={terminals.unavailable}
+                files={terminals.files}
                 commandsRef={dockCommands}
                 newTerminalRequest={newTerminalRequest}
                 historyOpen={historyOpen}
@@ -395,27 +467,37 @@ export function WorkspaceFrame({
             </div>
           )}
         </div>
-        {panelOpen && (
+        {hasPanel && (
           <aside
-            ref={panelElement}
-            inert={!railShown}
-            className={cn(
-              "relative flex min-h-0 min-w-0 flex-1 flex-col border-l lg:min-w-80 lg:flex-none",
-              widePanel ? "lg:max-w-[calc(100%-30.5rem)]" : "lg:max-w-[calc(100%-38rem)]",
-              panelWidth === null
-                ? widePanel
-                  ? "lg:w-[55%]"
-                  : "lg:w-[clamp(20rem,36%,28rem)]"
-                : "lg:w-(--panel-width)",
-              !chatShown && "pt-12",
-            )}
+            ref={panelOpen ? panelElement : undefined}
+            inert={!panelOpen || !railShown}
+            aria-hidden={panelOpen ? undefined : true}
+            className={
+              panelOpen
+                ? maximized
+                  ? cn(
+                      "relative flex min-h-0 min-w-0 flex-1 flex-col border-l",
+                      !chatShown && "pt-12",
+                    )
+                  : cn(
+                      "relative flex min-h-0 min-w-0 flex-1 flex-col border-l lg:min-w-80 lg:flex-none",
+                      widePanel ? "lg:max-w-[calc(100%-30.5rem)]" : "lg:max-w-[calc(100%-38rem)]",
+                      panelWidth === null
+                        ? widePanel
+                          ? "lg:w-[55%]"
+                          : "lg:w-[clamp(20rem,36%,28rem)]"
+                        : "lg:w-(--panel-width)",
+                      !chatShown && "pt-12",
+                    )
+                : RETAINED_PANEL
+            }
             style={
-              panelWidth === null
-                ? undefined
-                : ({ "--panel-width": `${panelWidth}px` } as CSSProperties)
+              panelOpen && !maximized && panelWidth !== null
+                ? ({ "--panel-width": `${panelWidth}px` } as CSSProperties)
+                : undefined
             }
           >
-            {chatShown && (
+            {panelOpen && chatShown && !maximized && (
               <ResizeHandle
                 edge="start"
                 label="Resize the panel"
@@ -429,14 +511,18 @@ export function WorkspaceFrame({
                 onReset={() => setPanelWidth(null)}
               />
             )}
-            <WidePanel.Provider value={setWidePanel}>
-              {panel({ tool: shelf.tool })}
+            <WidePanel.Provider value={panelOpen ? setWidePanel : ignoreWidePanel}>
+              {panel({ tool: shelf.tool, split: shelf.split, visible: panelOpen })}
             </WidePanel.Provider>
           </aside>
         )}
         {shelfMounted && (
           <div ref={shelfEnd} className="flex min-h-0 shrink-0" inert={!railShown}>
-            {rail?.(shelf, (tool) => setShelf(toggleTool(shelf, tool)))}
+            {rail?.(
+              shelf,
+              (tool) => setShelf(toggleTool(shelf, tool)),
+              (tool) => setShelf(openBeside(shelf, tool)),
+            )}
           </div>
         )}
       </div>
@@ -499,12 +585,16 @@ function LayoutButtons({
   terminalsOwner,
   terminalsOpen,
   railShown,
+  maximized,
+  onToggleMaximized,
   onToggleTerminals,
   onToggleRail,
 }: {
   readonly terminalsOwner: TerminalOwner | undefined
   readonly terminalsOpen: boolean
   readonly railShown: boolean
+  readonly maximized: boolean | undefined
+  readonly onToggleMaximized: () => void
   readonly onToggleTerminals: () => void
   readonly onToggleRail: (() => void) | undefined
 }) {
@@ -525,6 +615,20 @@ function LayoutButtons({
         <PanelBottom />
         {terminalsOwner !== undefined && <BusyBadge owner={terminalsOwner} />}
       </IconButton>
+      {maximized !== undefined && (
+        <IconButton
+          variant="ghost"
+          size="icon-sm"
+          label={maximized ? "Restore the tools" : "Maximize the tools"}
+          aria-pressed={maximized}
+          onClick={onToggleMaximized}
+          className={cn(!maximized && "text-muted-foreground")}
+          tooltip={maximized ? "Restore the tools beside the chat" : "Maximize the tools"}
+          side="bottom"
+        >
+          {maximized ? <Minimize2 /> : <Maximize2 />}
+        </IconButton>
+      )}
       {onToggleRail !== undefined && (
         <IconButton
           variant="ghost"

@@ -1,3 +1,4 @@
+import { ChecksLine } from "./ChecksLine.tsx"
 import {
   type Approval,
   type Attachment,
@@ -69,6 +70,7 @@ import { usePinToEndWhileSettling } from "./usePinToEndWhileSettling.ts"
 type Content<Tag extends MessageContent["_tag"]> = Extract<MessageContent, { _tag: Tag }>
 
 const FOCUS_HIGHLIGHT_MS = 2500
+const FOCUS_SCROLL_MARGIN = 16
 const EAGER_ITEMS = 4
 const EAGER_STYLE: CSSProperties = { contentVisibility: "visible" }
 
@@ -83,6 +85,7 @@ export function MessageList({
   earlier,
   footer,
   bottomInset = 0,
+  topInset,
   actions,
   turnChanges,
   onShowTurnChanges,
@@ -99,6 +102,7 @@ export function MessageList({
   readonly earlier?: ReactNode
   readonly footer?: ReactNode
   readonly bottomInset?: number
+  readonly topInset?: number | undefined
   readonly actions?: TranscriptActions | undefined
   readonly turnChanges?: Readonly<Record<string, TurnChanges>> | undefined
   readonly onShowTurnChanges?: ((changes: TurnChanges) => void) | undefined
@@ -138,7 +142,10 @@ export function MessageList({
               aria-label="Conversation"
               aria-busy={draft !== "" || working}
               className="mx-auto w-full max-w-3xl gap-4 px-4 pt-16"
-              style={{ paddingBottom: bottomInset + 16 }}
+              style={{
+                paddingBottom: bottomInset + 16,
+                ...(topInset === undefined ? {} : { paddingTop: topInset }),
+              }}
             >
               {items.length === 0 && draft === "" && empty !== undefined && (
                 <MessageScrollerItem messageId="empty">{empty}</MessageScrollerItem>
@@ -280,6 +287,8 @@ const TranscriptEntry = memo(function TranscriptEntry({
       return <RewindLine messageId={message.id} content={content} undoable={undoable} />
     case "cli_handoff":
       return <CliHandoffLine content={content} createdAt={message.createdAt} />
+    case "checks":
+      return <ChecksLine content={content} />
     default:
       return null
   }
@@ -506,7 +515,8 @@ function FocusMessage({
       return
     }
     const frame = requestAnimationFrame(() => {
-      if (!scrollToMessage(itemId, { behavior: "smooth" })) return
+      if (!scrollToMessage(itemId, { behavior: "smooth", scrollMargin: FOCUS_SCROLL_MARGIN }))
+        return
       setDone(focus)
       onFocused(itemId)
     })

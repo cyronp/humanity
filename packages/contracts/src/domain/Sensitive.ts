@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { trimTrailing } from "../text.ts"
-import { PATCH_TOOL, SHELL_TOOL } from "./Policy.ts"
+import { isCommandTool, PATCH_TOOL } from "./Policy.ts"
 
 export const MAX_SENSITIVE_PATTERNS = 100
 
@@ -139,7 +139,7 @@ const commandTokens = (command: string): ReadonlyArray<string> =>
 
 const namedPaths = (toolName: string, input: unknown): ReadonlyArray<string> => {
   const record = asRecord(input)
-  if (toolName === SHELL_TOOL) {
+  if (isCommandTool(toolName)) {
     const command = record["command"]
     return typeof command === "string" ? commandTokens(command) : []
   }

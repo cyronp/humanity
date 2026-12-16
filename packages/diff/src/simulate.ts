@@ -1,4 +1,3 @@
-
 export type Simulation =
   { readonly ok: true; readonly content: string } | { readonly ok: false; readonly reason: string }
 

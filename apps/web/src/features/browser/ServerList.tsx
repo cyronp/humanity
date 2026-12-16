@@ -17,6 +17,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { daemonAddress } from "@/lib/connection"
 import { describeCause } from "@/lib/errors"
+import { openTerminalDock, showTerminal } from "@/features/terminal/showTerminal"
 import { localServersAtom, stopServerAtom } from "./atoms.ts"
 import { refusedPorts } from "./browser.ts"
 
@@ -73,8 +74,22 @@ export function ServerList({
           <span className="truncate font-sans text-muted-foreground">
             {[server.processName, terminal].filter((part) => part != null).join(" · ")}
           </span>
-          {terminal !== undefined && <SquareTerminal className="ml-auto text-muted-foreground" />}
         </Button>
+        {terminal !== undefined && server.terminalId !== null && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={`Show ${terminal}, which runs the server on port ${server.port}`}
+            title={`Show ${terminal}`}
+            className="text-muted-foreground"
+            onClick={() => {
+              openTerminalDock()
+              showTerminal(server.terminalId ?? "")
+            }}
+          >
+            <SquareTerminal />
+          </Button>
+        )}
         <Button
           variant="ghost"
           size="sm"

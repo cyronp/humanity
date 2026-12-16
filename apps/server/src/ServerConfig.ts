@@ -27,6 +27,7 @@ export interface ServerConfigShape {
   readonly shellIntegrationDir: string
   readonly envDir: string
   readonly backupsDir: string
+  readonly screenshotsDir: string
   readonly webDist: string | undefined
   readonly webOrigin: string
 }
@@ -61,6 +62,7 @@ const make = (options: {
     shellIntegrationDir: join(home, "shell-integration"),
     envDir: join(home, "env"),
     backupsDir: join(home, "backups"),
+    screenshotsDir: join(home, "screenshots"),
     webDist: options.webDist,
     webOrigin: options.webOrigin ?? `http://127.0.0.1:${options.port}`,
   }

@@ -13,6 +13,9 @@ export type FetchInterval = (typeof FETCH_INTERVALS)[number]
 export const THREAD_ROWS = ["full", "minimal"] as const
 export type ThreadRows = (typeof THREAD_ROWS)[number]
 
+export const DIFF_LAYOUTS = ["unified", "split"] as const
+export type DiffLayoutPreference = (typeof DIFF_LAYOUTS)[number]
+
 export const CODE_THEMES = {
   github: { label: "GitHub", light: "github-light", dark: "github-dark" },
   one: { label: "One", light: "one-light", dark: "one-dark-pro" },
@@ -35,6 +38,8 @@ export interface UiPreferences {
   readonly codeTheme: CodeThemeId
   readonly fetchMinutes: FetchInterval
   readonly threadRows: ThreadRows
+  readonly diffLayout: DiffLayoutPreference
+  readonly ignoreWhitespace: boolean
 }
 
 export const DEFAULT_UI_PREFERENCES: UiPreferences = {
@@ -49,6 +54,8 @@ export const DEFAULT_UI_PREFERENCES: UiPreferences = {
   codeTheme: "github",
   fetchMinutes: 5,
   threadRows: "full",
+  diffLayout: "unified",
+  ignoreWhitespace: false,
 }
 
 const STORAGE_KEY = "humanity.preferences"
@@ -85,6 +92,8 @@ export const parseUiPreferences = (raw: string | null): UiPreferences => {
     ),
     fetchMinutes: pick(record["fetchMinutes"], FETCH_INTERVALS, fallback.fetchMinutes),
     threadRows: pick(record["threadRows"], THREAD_ROWS, fallback.threadRows),
+    diffLayout: pick(record["diffLayout"], DIFF_LAYOUTS, fallback.diffLayout),
+    ignoreWhitespace: flag(record["ignoreWhitespace"], fallback.ignoreWhitespace),
   }
 }
 

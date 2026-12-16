@@ -111,6 +111,18 @@ function CodeReference({ text, code }: { readonly text: string; readonly code: C
   )
 }
 
+export const useChatThread = (): Session | null => useContext(ChatThread)
+
+export const useResolvedFile = (session: Session, path: string): string | undefined => {
+  const listing = useAtomValue(fileListAtom(session.id))
+  const files = AsyncResult.isSuccess(listing) ? listing.value.files : undefined
+  return useMemo(
+    () =>
+      files === undefined ? undefined : resolveFile(path, indexOf(files), session.worktreePath),
+    [files, path, session.worktreePath],
+  )
+}
+
 const indexes = new WeakMap<ReadonlyArray<string>, FileIndex>()
 
 const indexOf = (files: ReadonlyArray<string>): FileIndex => {

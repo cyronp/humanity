@@ -1,6 +1,16 @@
 import type { SessionEvent } from "@humanity/contracts"
 import { Context, Effect, Layer, PubSub, type Scope } from "effect"
 
+const FORWARDED: ReadonlySet<SessionEvent["_tag"]> = new Set([
+  "SessionStatusChanged",
+  "SessionUpdated",
+  "ToolCallStarted",
+  "ToolCallFinished",
+  "TurnChangesRecorded",
+  "ApprovalRequested",
+  "ApprovalResolved",
+])
+
 export class SessionEvents extends Context.Service<
   SessionEvents,
   {
@@ -8,6 +18,11 @@ export class SessionEvents extends Context.Service<
     readonly subscribe: (
       sessionId: string,
     ) => Effect.Effect<PubSub.Subscription<SessionEvent>, never, Scope.Scope>
+    readonly subscribeAll: Effect.Effect<
+      PubSub.Subscription<{ readonly sessionId: string; readonly event: SessionEvent }>,
+      never,
+      Scope.Scope
+    >
     readonly publishListChanged: Effect.Effect<void>
     readonly subscribeListChanged: Effect.Effect<PubSub.Subscription<void>, never, Scope.Scope>
   }
@@ -17,6 +32,10 @@ export class SessionEvents extends Context.Service<
     Effect.gen(function* () {
       const hubs = new Map<string, PubSub.PubSub<SessionEvent>>()
       const listChanged = yield* PubSub.sliding<void>(1)
+      const all = yield* PubSub.sliding<{
+        readonly sessionId: string
+        readonly event: SessionEvent
+      }>(1024)
 
       const hub = (sessionId: string) =>
         Effect.gen(function* () {
@@ -30,15 +49,19 @@ export class SessionEvents extends Context.Service<
       yield* Effect.addFinalizer(() =>
         Effect.andThen(
           Effect.forEach(hubs.values(), (pubsub) => PubSub.shutdown(pubsub), { discard: true }),
-          PubSub.shutdown(listChanged),
+          Effect.andThen(PubSub.shutdown(listChanged), PubSub.shutdown(all)),
         ),
       )
 
       return SessionEvents.of({
         publish: (sessionId, event) =>
           Effect.flatMap(hub(sessionId), (pubsub) => PubSub.publish(pubsub, event)).pipe(
+            Effect.andThen(
+              FORWARDED.has(event._tag) ? PubSub.publish(all, { sessionId, event }) : Effect.void,
+            ),
             Effect.asVoid,
           ),
+        subscribeAll: PubSub.subscribe(all),
         subscribe: (sessionId) => Effect.flatMap(hub(sessionId), PubSub.subscribe),
         publishListChanged: PubSub.publish(listChanged, undefined).pipe(Effect.asVoid),
         subscribeListChanged: PubSub.subscribe(listChanged),

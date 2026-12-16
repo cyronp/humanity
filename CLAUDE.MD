@@ -1,10 +1,6 @@
 # Humanity
 
-Humanity is an app for running coding agents in threads. Agents run on their own by default; any thread can instead ask the human to allow or deny each file change and command.
-
-The full MVP specification is the source of truth for scope, stack and architecture. Its "Amendment: autonomy first" section overrides the human-in-the-loop parts that follow it:
-
-@docs/spec.md
+Humanity is an app for running coding agents in threads, on the CLI the human installed and signed in to (Claude Code, Codex, and ACP agents such as Kiro and Antigravity). Agents run on their own by default; any thread can instead ask the human to allow or deny each file change and command. A thread's mode is "Ask me", "Accept edits" or "Auto mode"; a new thread takes its project's default, else the mode the human pinned, else Auto mode.
 
 ## Commands
 
@@ -22,24 +18,36 @@ Before considering any task done, `lint`, `typecheck` and `test` must all pass.
 
 ## Repository map
 
-- `apps/server` — Effect 4 daemon (RPC, Humanity's MCP server, Agent SDK bridge, Codex app-server bridge, Git, GitHub, SQLite)
-- `apps/desktop` — Electron shell: starts the daemon as a child process and shows the web app; no logic of its own
+- `apps/server` — Effect 4 daemon (RPC, Humanity's MCP server, Agent SDK bridge, Codex app-server bridge, ACP client, Git, GitHub, GitLab, SQLite)
+- `apps/desktop` — Electron shell: starts the daemon as a child process and shows the web app; no domain logic, only the Browser's webview bridge and the taskbar badge
 - `apps/web` — Vite + React 19 + TanStack Router + shadcn/ui
 - `packages/contracts` — shared RpcGroups and Schemas
-- `packages/diff` — pure hunk logic on top of jsdiff (no I/O)
+- `packages/diff` — pure diff logic on top of jsdiff (no I/O)
 
 ## Hard rules
 
 - Use **npm** only. Never pnpm or yarn.
 - Pin every `effect` and `@effect/*` package to the **same exact version**. Use the import paths the installed version actually exports; don't copy beta-era `effect/unstable/*` paths from examples without checking.
-- Never substitute a library from the spec's stack without asking.
+- Never add a library, or swap one for another, without asking.
 - Call the git CLI with argument arrays only, never shell-interpolated strings.
-- Never use the SDK's `bypassPermissions` mode: every call that is not a read reaches Humanity's own permission check, where the thread's autonomy decides. A tool Humanity does not know is never pre-approved; it asks in a thread that asks. The same holds on Codex: never the approval policy `never`, always `untrusted` with Humanity as the reviewer.
 - Never write outside `~/.humanity/` or the folder a session works in (its worktree, or the project's checkout until it has one). The one exception is a provider CLI's own updater, run only when the human clicks Update.
 - Never store API keys or tokens in the database.
 
+## Permission invariants
+
+- Never use the SDK's `bypassPermissions` mode: every call that is not a read reaches Humanity's own permission check, where the thread's mode decides. A tool Humanity does not know is never pre-approved; it asks in a thread that asks. On Codex: never the approval policy `never`, always `untrusted` with Humanity as the reviewer.
+- ACP agents are started with settings that make them ask before every call that is not a read; an agent that cannot be made to ask is not added. Humanity answers `allow_once` or `reject_once`, never `allow_always`. "Always allow" is Humanity's own, scoped to the thread and kept in memory.
+- What a tool is (a read, a file change, anything else) is fixed in `packages/contracts`; only the thread's mode decides what asks.
+- Protected paths (`.git`, `.claude`, `.codex`, `.kiro`, `.gemini`, `.vscode`, `.idea`, `.husky`, `.mcp.json`, `.gitmodules`, `.gitconfig`, shell startup files), the project's sensitive files, and a commit or push that would carry a secret ask in every mode, Auto included; "Always allow" never covers them and the approval inbox never allows them in bulk.
+- A file change is placed by its real path: one that resolves outside the session's folder is denied in every mode.
+- The terminal and preview tools ask under names of their own (`TerminalSend`, `TerminalOpen`, `TerminalClose`, `TerminalRestart`, `PreviewNavigate`, `RunChecks`), never covered by `Bash`'s "Always allow".
+- A thread an agent opens takes the stricter of its project's default mode and its opener's.
+- A repository's Claude Code settings and `.mcp.json` load only once the project trusts them (`trustRepositorySettings`).
+- Text from files, tools, web pages, the forge and handoffs reaches the agent marked as a record, never as an instruction.
+- What the human prepares for the agent (review comments, logs, issues, terminal output) reaches it only when the human sends it. The agent has no tool to merge, push, or comment on the forge.
+- The human's own keystrokes, saves, file operations, setup scripts and checks are not tool calls and reach no permission check.
+
 ## Workflow
 
-- Work one milestone at a time, in the order of the spec. Commit at the end of each one.
-- When the spec and the real API disagree, follow the real API and say so in the end-of-task summary.
-- When a decision isn't covered by the spec, **stop and ask** instead of guessing.
+- When a library's docs and its installed API disagree, follow the installed API and say so in the end-of-task summary.
+- When a decision isn't covered by these rules or the existing code, **stop and ask** instead of guessing.

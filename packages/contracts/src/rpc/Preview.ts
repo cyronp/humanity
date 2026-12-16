@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { LocalServer, PreviewProbe } from "../domain/Preview.ts"
+import { PreviewAgentOutcome, PreviewAgentRequest } from "../domain/PreviewAgent.ts"
 import { SessionId } from "../domain/Session.ts"
 import {
   LocalServerNotFound,
@@ -25,6 +26,19 @@ export const PreviewRpcs = RpcGroup.make(
   }),
   Rpc.make("Preview.fileUrl", {
     payload: { sessionId: SessionId, path: Schema.String },
+    success: Schema.String,
+    error: Schema.Union([SessionNotFound, PreviewFileRefused]),
+  }),
+  Rpc.make("Preview.agentRequests", {
+    payload: { sessionId: SessionId },
+    success: PreviewAgentRequest,
+    stream: true,
+  }),
+  Rpc.make("Preview.agentReply", {
+    payload: { requestId: Schema.String, outcome: PreviewAgentOutcome },
+  }),
+  Rpc.make("Preview.screenshot", {
+    payload: { sessionId: SessionId, name: Schema.String },
     success: Schema.String,
     error: Schema.Union([SessionNotFound, PreviewFileRefused]),
   }),

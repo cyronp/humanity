@@ -1,3 +1,4 @@
+import { ChecksResult, ChecksTrigger } from "./Checks.ts"
 import { Schema } from "effect"
 import { Attachment } from "./Attachment.ts"
 import { RewindUndo } from "./Checkpoint.ts"
@@ -190,6 +191,10 @@ export const MessageContent = Schema.Union([
     restored: Schema.Number,
     undo: RewindUndo,
     message: Schema.String,
+  }),
+  Schema.TaggedStruct("checks", {
+    trigger: ChecksTrigger,
+    results: Schema.Array(ChecksResult),
   }),
   Schema.TaggedStruct("cli_handoff", {
     provider: AgentProvider,

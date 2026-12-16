@@ -1,4 +1,6 @@
 import { Effect, Schema } from "effect"
+import { CheckSuite, MAX_CHECK_SUITES } from "./Checks.ts"
+import { NO_SPEND_CAPS, PermissionRule, PermissionRules, SpendCaps } from "./Guardrails.ts"
 import { Autonomy } from "./Policy.ts"
 import { ModelDefault } from "./Provider.ts"
 import { MergeMethod } from "./PullRequest.ts"
@@ -25,17 +27,39 @@ export const isBranchPrefix = (prefix: string): boolean =>
 
 export const BranchPrefix = Schema.String.check(Schema.makeFilter(isBranchPrefix))
 
+export const MAX_COPIED_FILES = 50
+
+export const isCopiedFilePattern = (pattern: string): boolean => {
+  const trimmed = pattern.trim()
+  if (trimmed === "" || trimmed.length > 200) return false
+  if (/^([A-Za-z]:|[\\/]|~)/.test(trimmed)) return false
+  return !trimmed
+    .split(/[\\/]/)
+    .some((segment) => segment === ".." || segment.toLowerCase() === ".git")
+}
+
+export const CopiedFiles = Schema.Array(
+  Schema.String.check(Schema.makeFilter(isCopiedFilePattern)),
+).check(Schema.isMaxLength(MAX_COPIED_FILES))
+
 export const ProjectSettings = Schema.Struct({
   defaultModel: Schema.NullOr(ModelDefault),
   worktreeForNewThreads: Schema.Boolean,
   setupScript: Schema.NullOr(Schema.String.check(Schema.isMaxLength(MAX_SETUP_SCRIPT_LENGTH))),
+  teardownScript: Schema.NullOr(Schema.String.check(Schema.isMaxLength(MAX_SETUP_SCRIPT_LENGTH))),
+  copyIgnoredFiles: CopiedFiles,
   checkScript: Schema.NullOr(Schema.String.check(Schema.isMaxLength(MAX_SETUP_SCRIPT_LENGTH))),
+  checks: Schema.Array(CheckSuite).check(Schema.isMaxLength(MAX_CHECK_SUITES)),
+  autoVerify: Schema.Boolean,
   branchPrefix: BranchPrefix,
   mergeMethod: Schema.NullOr(MergeMethod),
   draftPullRequests: Schema.Boolean,
   worktreeOnEnd: WorktreeOnEnd,
   trustRepositorySettings: Schema.Boolean,
   sensitivePaths: SensitivePaths,
+  trustedRepoConfig: Schema.NullOr(Schema.String),
+  permissionRules: PermissionRules,
+  spendCaps: SpendCaps,
 })
 export type ProjectSettings = typeof ProjectSettings.Type
 
@@ -43,13 +67,20 @@ export const DEFAULT_PROJECT_SETTINGS: ProjectSettings = {
   defaultModel: null,
   worktreeForNewThreads: false,
   setupScript: null,
+  teardownScript: null,
+  copyIgnoredFiles: [],
   checkScript: null,
+  checks: [],
+  autoVerify: false,
   branchPrefix: DEFAULT_BRANCH_PREFIX,
   mergeMethod: null,
   draftPullRequests: false,
   worktreeOnEnd: "ask",
   trustRepositorySettings: false,
   sensitivePaths: DEFAULT_SENSITIVE_PATHS,
+  trustedRepoConfig: null,
+  permissionRules: [],
+  spendCaps: NO_SPEND_CAPS,
 }
 
 export const StoredProjectSettings = Schema.Struct({
@@ -60,9 +91,17 @@ export const StoredProjectSettings = Schema.Struct({
   setupScript: Schema.NullOr(Schema.String).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed(null)),
   ),
+  teardownScript: Schema.NullOr(Schema.String).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(null)),
+  ),
+  copyIgnoredFiles: Schema.Array(Schema.String).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed([])),
+  ),
   checkScript: Schema.NullOr(Schema.String).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed(null)),
   ),
+  checks: Schema.Array(CheckSuite).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+  autoVerify: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
   branchPrefix: BranchPrefix.pipe(
     Schema.withDecodingDefaultKey(Effect.succeed(DEFAULT_BRANCH_PREFIX)),
   ),
@@ -77,6 +116,13 @@ export const StoredProjectSettings = Schema.Struct({
   sensitivePaths: Schema.Array(Schema.String).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed(DEFAULT_SENSITIVE_PATHS)),
   ),
+  trustedRepoConfig: Schema.NullOr(Schema.String).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(null)),
+  ),
+  permissionRules: Schema.Array(PermissionRule).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed([])),
+  ),
+  spendCaps: SpendCaps.pipe(Schema.withDecodingDefaultKey(Effect.succeed(NO_SPEND_CAPS))),
 })
 
 export const MAX_PROJECT_NAME_LENGTH = 80
@@ -90,6 +136,7 @@ export const Project = Schema.Struct({
   defaultBranch: Schema.String,
   defaultAutonomy: Schema.NullOr(Autonomy),
   settings: ProjectSettings,
+  effectiveSettings: Schema.optional(ProjectSettings),
   createdAt: Schema.String,
 })
 export type Project = typeof Project.Type

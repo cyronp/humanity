@@ -33,6 +33,30 @@ describe("GitService", () => {
     }),
   )
 
+  it.live("shows one commit's changes, and refuses what is not a commit", () =>
+    Effect.gen(function* () {
+      const repo = yield* tempRepo({ "README.md": "# fixture\n" })
+      writeFileSync(join(repo, "README.md"), "# fixture\n\nMore.\n")
+      writeFileSync(join(repo, "new.ts"), "export {}\n")
+      git(repo, "add", "-A")
+      git(repo, "commit", "-q", "-m", "second")
+      const sha = git(repo, "rev-parse", "HEAD").trim()
+
+      const files = yield* withGit((service) => service.commitDiff(repo, sha))
+      assert.deepStrictEqual(
+        files.map((file) => [file.filePath, file.kind]),
+        [
+          ["README.md", "modify"],
+          ["new.ts", "create"],
+        ],
+      )
+      const bad = yield* withGit((service) => Effect.flip(service.commitDiff(repo, "--all")))
+      assert.strictEqual(bad._tag, "GitRefNotFound")
+      const missing = yield* withGit((service) => Effect.flip(service.commitDiff(repo, "abcdef12")))
+      assert.strictEqual(missing._tag, "GitRefNotFound")
+    }),
+  )
+
   it.live("lists branches and marks the current one", () =>
     Effect.gen(function* () {
       const repo = yield* tempRepo()

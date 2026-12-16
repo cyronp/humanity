@@ -1,8 +1,11 @@
 import {
+  MAX_FULL_PAGE_HEIGHT,
   PREVIEW_CHANNELS,
   PREVIEW_PARTITION,
   type PreviewColorScheme,
+  type PreviewCaptureOptions,
   type PreviewDownload,
+  type PreviewNetworkIssue,
   type PreviewOpenTab,
   type PreviewShortcut,
 } from "@humanity/contracts"
@@ -16,7 +19,14 @@ import {
 } from "electron"
 import { mkdir, writeFile } from "node:fs/promises"
 import { dirname } from "node:path"
-import { guestDestinationOf, isAppShortcut, isRecording, recordingPath } from "./previewRules.ts"
+import {
+  fullPageClip,
+  guestDestinationOf,
+  isAppShortcut,
+  isRecording,
+  makeNetworkTracker,
+  recordingPath,
+} from "./previewRules.ts"
 
 const ALLOWED_PERMISSIONS = new Set(["clipboard-sanitized-write", "fullscreen"])
 
@@ -59,7 +69,28 @@ export const installPreview = (options: {
     })
   }
 
+  const attachDebugger = (guest: WebContents) => {
+    if (!guest.debugger.isAttached()) guest.debugger.attach("1.3")
+  }
+
+  const watchNetwork = (guest: WebContents) => {
+    const track = makeNetworkTracker()
+    try {
+      attachDebugger(guest)
+    } catch {
+      return
+    }
+    guest.debugger.on("message", (_event, method, params) => {
+      const failure = track(method, params)
+      if (failure === undefined) return
+      const issue: PreviewNetworkIssue = { guest: guest.id, ...failure }
+      guest.hostWebContents?.send(PREVIEW_CHANNELS.networkIssue, issue)
+    })
+    void guest.debugger.sendCommand("Network.enable").catch(() => undefined)
+  }
+
   const confineGuest = (guest: WebContents) => {
+    watchNetwork(guest)
     const refuse = (event: { preventDefault: () => void }, url: string) => {
       const destination = guestDestinationOf(url, appOrigin)
       if (destination === "page") return
@@ -115,7 +146,7 @@ export const installPreview = (options: {
   ipcMain.handle(PREVIEW_CHANNELS.setColorScheme, async (event, id: unknown, scheme: unknown) => {
     const guest = guestOf(event, id)
     const value: PreviewColorScheme = scheme === "light" || scheme === "dark" ? scheme : "system"
-    if (!guest.debugger.isAttached()) guest.debugger.attach("1.3")
+    attachDebugger(guest)
     await guest.debugger.sendCommand("Emulation.setEmulatedMedia", {
       features: [{ name: "prefers-color-scheme", value: value === "system" ? "" : value }],
     })
@@ -127,8 +158,47 @@ export const installPreview = (options: {
     await partition.clearCache()
   })
 
-  ipcMain.handle(PREVIEW_CHANNELS.capture, async (event, id: unknown) => {
-    const image = await guestOf(event, id).capturePage()
+  const captureFullPage = async (guest: WebContents) => {
+    attachDebugger(guest)
+    const metrics = (await guest.debugger.sendCommand("Page.getLayoutMetrics")) as {
+      readonly cssContentSize?: { readonly width: number; readonly height: number }
+      readonly contentSize: { readonly width: number; readonly height: number }
+    }
+    const shot = (await guest.debugger.sendCommand("Page.captureScreenshot", {
+      format: "png",
+      captureBeyondViewport: true,
+      clip: fullPageClip(metrics.cssContentSize ?? metrics.contentSize, MAX_FULL_PAGE_HEIGHT),
+    })) as { readonly data: string }
+    return new Uint8Array(Buffer.from(shot.data, "base64"))
+  }
+
+  const rectOf = (options: unknown): PreviewCaptureOptions["rect"] => {
+    if (typeof options !== "object" || options === null) return undefined
+    const rect = (options as PreviewCaptureOptions).rect
+    if (rect === undefined) return undefined
+    const values = [rect.x, rect.y, rect.width, rect.height]
+    if (!values.every((value) => typeof value === "number" && Number.isFinite(value))) {
+      return undefined
+    }
+    return {
+      x: Math.max(0, Math.floor(rect.x)),
+      y: Math.max(0, Math.floor(rect.y)),
+      width: Math.max(1, Math.ceil(rect.width)),
+      height: Math.max(1, Math.ceil(rect.height)),
+    }
+  }
+
+  ipcMain.handle(PREVIEW_CHANNELS.capture, async (event, id: unknown, options: unknown) => {
+    const guest = guestOf(event, id)
+    if (
+      typeof options === "object" &&
+      options !== null &&
+      (options as PreviewCaptureOptions).fullPage === true
+    ) {
+      return captureFullPage(guest)
+    }
+    const rect = rectOf(options)
+    const image = await (rect === undefined ? guest.capturePage() : guest.capturePage(rect))
     return new Uint8Array(image.toPNG())
   })
 

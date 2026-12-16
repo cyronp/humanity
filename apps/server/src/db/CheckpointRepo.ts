@@ -80,6 +80,7 @@ export class CheckpointRepo extends Context.Service<
       kind: CheckpointKind,
     ) => Effect.Effect<Option.Option<Checkpoint>>
     readonly latest: (sessionId: string) => Effect.Effect<Option.Option<Checkpoint>>
+    readonly earliest: (sessionId: string) => Effect.Effect<Option.Option<Checkpoint>>
     readonly removeForMessages: (
       sessionId: string,
       messageIds: ReadonlyArray<string>,
@@ -114,6 +115,13 @@ export class CheckpointRepo extends Context.Service<
           sql`SELECT * FROM checkpoints WHERE session_id = ${sessionId} ORDER BY rowid DESC LIMIT 1`,
       })
 
+      const findEarliest = SqlSchema.findOneOption({
+        Request: Schema.String,
+        Result: CheckpointRow,
+        execute: (sessionId) =>
+          sql`SELECT * FROM checkpoints WHERE session_id = ${sessionId} ORDER BY rowid ASC LIMIT 1`,
+      })
+
       const insert = (checkpoint: Checkpoint) =>
         sql`
           INSERT INTO checkpoints ${sql.insert({
@@ -136,6 +144,9 @@ export class CheckpointRepo extends Context.Service<
 
       const latest = (sessionId: string) =>
         findLatest(sessionId).pipe(Effect.map(Option.map(toCheckpoint)), Effect.orDie)
+
+      const earliest = (sessionId: string) =>
+        findEarliest(sessionId).pipe(Effect.map(Option.map(toCheckpoint)), Effect.orDie)
 
       const removeForMessages = (sessionId: string, messageIds: ReadonlyArray<string>) =>
         messageIds.length === 0
@@ -203,6 +214,7 @@ export class CheckpointRepo extends Context.Service<
         insert,
         find,
         latest,
+        earliest,
         removeForMessages,
         insertTurnChanges,
         turnChanges,

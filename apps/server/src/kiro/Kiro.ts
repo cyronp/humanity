@@ -1,3 +1,4 @@
+import { systemPromptAppend } from "../agent/instructions.ts"
 import {
   CLI_COMMANDS,
   CLI_INSTALL_URLS,
@@ -171,11 +172,16 @@ export const kiroMcpTool = (call: ToolCallFields): NamedTool | undefined => {
 
 export const kiroProfile =
   (readFile: (path: string) => Effect.Effect<string | undefined>) =>
-  (run: { readonly cwd: string }): AcpProfile => {
+  (run: {
+    readonly cwd: string
+    readonly offersOpenThread?: boolean
+    readonly workspace?: string | undefined
+  }): AcpProfile => {
     const isCloudConfig = cloudConfigFilter()
     const withoutSteeringNote = steeringNoteFilter()
     return {
       product: KIRO_PRODUCT,
+      instructionsInPrompt: systemPromptAppend(run.offersOpenThread ?? false, run.workspace),
       settings: [KIRO_SUPERVISED],
       lateModelOption: KIRO_MODEL_OPTION,
       cancelHold: {

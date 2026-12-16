@@ -1,12 +1,25 @@
 import { useAtomSet } from "@effect/atom-react"
 import { MAX_NOTES_LENGTH, type Session } from "@humanity/contracts"
+import { cn } from "cn"
 import { Exit } from "effect"
+import { Eye, MessageSquareQuote, Pencil } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { IconButton } from "@/components/IconButton"
 import { InlineError } from "@/components/InlineError"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Markdown } from "@/features/chat/Markdown"
+import { sendToComposer, useHasComposer } from "@/features/chat/composerBus"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { sessionNotesAtom, setSessionNotesAtom } from "@/features/session/atoms"
 import { describeCause } from "@/lib/errors"
+import { useStoredFlag } from "@/features/terminal/dock"
+import { noteSegments, taskCounts, toggleTask } from "./checklist.ts"
+
+const PREVIEW_KEY = "humanity.notes.preview"
+
+const notesMessage = (text: string, part: boolean) =>
+  `${part ? "From my notes" : "My notes for this thread"}:\n\n${text.trim()}`
 
 const SAVE_DELAY_MS = 800
 
@@ -27,6 +40,22 @@ export function NotesPanel({ session }: { readonly session: Session }) {
   )
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const sessionId = session.id
+  const [preview, setPreview] = useStoredFlag(PREVIEW_KEY, false)
+  const field = useRef<HTMLTextAreaElement>(null)
+  const hasComposer = useHasComposer(sessionId)
+  const counts = taskCounts(text)
+
+  const sendToChat = () => {
+    const element = field.current
+    const selected =
+      !preview && element !== null && element.selectionStart !== element.selectionEnd
+        ? text.slice(element.selectionStart, element.selectionEnd)
+        : ""
+    const part = selected.trim() !== ""
+    const body = part ? selected : text
+    if (body.trim() === "") return
+    sendToComposer(sessionId, notesMessage(body, part))
+  }
 
   const flush = useRef(async () => {})
   useLayoutEffect(() => {
@@ -76,7 +105,9 @@ export function NotesPanel({ session }: { readonly session: Session }) {
       <div className="titlebar flex h-12 shrink-0 items-center gap-2 border-b px-3">
         <h2 className="text-sm font-medium">Notes</h2>
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-          Yours alone: never sent to the agent.
+          {counts.total > 0
+            ? `${counts.done} of ${counts.total} done`
+            : "Yours alone: the agent never reads them."}
         </span>
         <span className="shrink-0 text-xs text-muted-foreground" role="status">
           {saving === "saving"
@@ -87,6 +118,27 @@ export function NotesPanel({ session }: { readonly session: Session }) {
                 ? ""
                 : null}
         </span>
+        {hasComposer && (
+          <IconButton
+            variant="ghost"
+            size="icon-sm"
+            label="Send to chat"
+            tooltip="Send to chat: your notes, or the text selected"
+            disabled={text.trim() === ""}
+            onClick={sendToChat}
+          >
+            <MessageSquareQuote />
+          </IconButton>
+        )}
+        <IconButton
+          variant="ghost"
+          size="icon-sm"
+          label={preview ? "Edit notes" : "Preview notes"}
+          aria-pressed={preview}
+          onClick={() => setPreview(!preview)}
+        >
+          {preview ? <Pencil /> : <Eye />}
+        </IconButton>
       </div>
       {typeof saving === "object" && (
         <InlineError className="border-b px-3 py-2 text-xs">{saving.error}</InlineError>
@@ -97,8 +149,11 @@ export function NotesPanel({ session }: { readonly session: Session }) {
         </div>
       ) : "error" in shown ? (
         <InlineError className="p-4 text-sm">{shown.error}</InlineError>
+      ) : preview ? (
+        <NotesPreview text={text} onToggle={(line) => change(toggleTask(text, line))} />
       ) : (
         <Textarea
+          ref={field}
           value={text}
           onChange={(event) => change(event.target.value)}
           onBlur={() => void flush.current()}
@@ -107,6 +162,43 @@ export function NotesPanel({ session }: { readonly session: Session }) {
           aria-label="Notes for this thread"
           className="min-h-0 flex-1 resize-none rounded-none border-0 p-3 font-mono text-sm shadow-none focus-visible:ring-0"
         />
+      )}
+    </div>
+  )
+}
+
+function NotesPreview({
+  text,
+  onToggle,
+}: {
+  readonly text: string
+  readonly onToggle: (line: number) => void
+}) {
+  const segments = noteSegments(text)
+  if (segments.length === 0) {
+    return <p className="p-4 text-sm text-muted-foreground">Nothing written yet.</p>
+  }
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-3">
+      {segments.map((segment) =>
+        segment.kind === "text" ? (
+          <Markdown key={`text-${segment.text}`} text={segment.text} />
+        ) : (
+          <label
+            key={`task-${segment.line}`}
+            className="flex items-start gap-2 rounded-sm py-0.5 text-sm hover:bg-muted/50"
+            style={{ paddingLeft: `${segment.indent * 0.5}rem` }}
+          >
+            <Checkbox
+              checked={segment.done}
+              onCheckedChange={() => onToggle(segment.line)}
+              className="mt-0.5"
+            />
+            <span className={cn(segment.done && "text-muted-foreground line-through")}>
+              {segment.text}
+            </span>
+          </label>
+        ),
       )}
     </div>
   )

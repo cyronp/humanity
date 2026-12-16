@@ -8,12 +8,17 @@ import { useTree } from "@headless-tree/react"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { cn } from "cn"
 import {
+  AtSign,
   ChevronRight,
+  Copy,
   Ellipsis,
+  ExternalLink,
   File,
   FilePlus,
   Folder,
   FolderOpen,
+  FolderPlus,
+  FolderSearch,
   Pencil,
   Trash2,
 } from "lucide-react"
@@ -34,8 +39,17 @@ import { buildFileTree, type FileNode, nameOf, ROOT_ID, type TreeChanges } from 
 const ROW_HEIGHT = 24
 const INDENT = 12
 
+export interface TreeMenu {
+  readonly onCopyPath: (path: string, absolute: boolean) => void
+  readonly onReference?: ((path: string) => void) | undefined
+  readonly onReveal: (folder: string) => void
+  readonly externalEditor?:
+    { readonly name: string; readonly href: (path: string) => string } | undefined
+}
+
 export function FileTree({
   files,
+  folders,
   changes,
   active,
   expanded,
@@ -43,7 +57,10 @@ export function FileTree({
   onOpen,
   icons,
   onAction,
+  menu,
 }: {
+  readonly folders?: ReadonlyArray<string> | undefined
+  readonly menu?: TreeMenu | undefined
   readonly onAction?: ((action: EntryAction) => void) | undefined
   readonly icons: boolean
   readonly files: ReadonlyArray<string>
@@ -53,7 +70,7 @@ export function FileTree({
   readonly onExpandedChange: (expanded: ReadonlyArray<string>) => void
   readonly onOpen: (path: string) => void
 }) {
-  const nodes = useMemo(() => buildFileTree(files), [files])
+  const nodes = useMemo(() => buildFileTree(files, folders), [files, folders])
   const selected = useMemo(() => (active === null ? [] : [active]), [active])
   const scroller = useRef<HTMLDivElement | null>(null)
   const scrollTo = useRef<(index: number) => void>(() => {})
@@ -126,6 +143,7 @@ export function FileTree({
               changes={changes}
               icons={icons}
               onAction={onAction}
+              menu={menu}
             />
           )
         })}
@@ -141,8 +159,10 @@ function TreeRow({
   changes,
   icons,
   onAction,
+  menu,
 }: {
   readonly onAction: ((action: EntryAction) => void) | undefined
+  readonly menu: TreeMenu | undefined
   readonly icons: boolean
   readonly item: ItemInstance<FileNode>
   readonly top: number
@@ -203,7 +223,9 @@ function TreeRow({
       {changedInside && (
         <span aria-label="Has changes" className="size-1.5 shrink-0 rounded-full bg-git-modified" />
       )}
-      {onAction !== undefined && <RowMenu node={node} onAction={onAction} />}
+      {(onAction !== undefined || menu !== undefined) && (
+        <RowMenu node={node} onAction={onAction} menu={menu} />
+      )}
     </div>
   )
 }
@@ -211,10 +233,13 @@ function TreeRow({
 function RowMenu({
   node,
   onAction,
+  menu,
 }: {
   readonly node: FileNode
-  readonly onAction: (action: EntryAction) => void
+  readonly onAction: ((action: EntryAction) => void) | undefined
+  readonly menu: TreeMenu | undefined
 }) {
+  const here = node.folder ? node.id : parentOf(node.id)
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -228,29 +253,74 @@ function RowMenu({
           <Ellipsis className="size-3.5" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" onClick={(event) => event.stopPropagation()}>
-        <DropdownMenuItem
-          onSelect={() =>
-            onAction({ kind: "new", folder: node.folder ? node.id : parentOf(node.id) })
-          }
-        >
-          <FilePlus />
-          New file{node.folder ? " here" : " beside it"}
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          onSelect={() => onAction({ kind: "rename", path: node.id, folder: node.folder })}
-        >
-          <Pencil />
-          Rename or move
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          variant="destructive"
-          onSelect={() => onAction({ kind: "delete", path: node.id, folder: node.folder })}
-        >
-          <Trash2 />
-          Delete
-        </DropdownMenuItem>
+      <DropdownMenuContent
+        align="end"
+        className="min-w-56"
+        onClick={(event) => event.stopPropagation()}
+      >
+        {onAction !== undefined && (
+          <>
+            <DropdownMenuItem onSelect={() => onAction({ kind: "new", folder: here })}>
+              <FilePlus />
+              New file{node.folder ? " here" : " beside it"}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onSelect={() => onAction({ kind: "new", folder: here, entry: "folder" })}
+            >
+              <FolderPlus />
+              New folder{node.folder ? " here" : " beside it"}
+            </DropdownMenuItem>
+            {menu !== undefined && <DropdownMenuSeparator />}
+          </>
+        )}
+        {menu !== undefined && (
+          <>
+            <DropdownMenuItem onSelect={() => menu.onCopyPath(node.id, true)}>
+              <Copy />
+              Copy path
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => menu.onCopyPath(node.id, false)}>
+              <Copy />
+              Copy relative path
+            </DropdownMenuItem>
+            {menu.onReference !== undefined && (
+              <DropdownMenuItem onSelect={() => menu.onReference?.(node.id)}>
+                <AtSign />
+                Reference in chat
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem onSelect={() => menu.onReveal(here)}>
+              <FolderSearch />
+              Reveal in file manager
+            </DropdownMenuItem>
+            {!node.folder && menu.externalEditor !== undefined && (
+              <DropdownMenuItem asChild>
+                <a href={menu.externalEditor.href(node.id)}>
+                  <ExternalLink />
+                  Open in {menu.externalEditor.name}
+                </a>
+              </DropdownMenuItem>
+            )}
+          </>
+        )}
+        {onAction !== undefined && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onSelect={() => onAction({ kind: "rename", path: node.id, folder: node.folder })}
+            >
+              <Pencil />
+              Rename or move
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              variant="destructive"
+              onSelect={() => onAction({ kind: "delete", path: node.id, folder: node.folder })}
+            >
+              <Trash2 />
+              Delete
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

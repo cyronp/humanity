@@ -2,13 +2,16 @@ import { SessionsRpcs } from "@humanity/contracts"
 import { Effect } from "effect"
 import { PullRequestService } from "../services/PullRequestService.ts"
 import { SessionService } from "../services/SessionService.ts"
+import { ThreadTelemetry } from "../services/ThreadTelemetry.ts"
 
 export const SessionsHandlers = SessionsRpcs.toLayer(
   Effect.gen(function* () {
     const sessions = yield* SessionService
     const pullRequests = yield* PullRequestService
+    const telemetry = yield* ThreadTelemetry
     return SessionsRpcs.of({
       "Sessions.watchAll": () => sessions.watchAll,
+      "Sessions.watchTelemetry": () => telemetry.watch,
       "Sessions.get": ({ sessionId }) => sessions.get(sessionId),
       "Sessions.create": (payload) => sessions.create(payload),
       "Sessions.setupWorktree": ({ sessionId }) => sessions.setupWorktree(sessionId),
@@ -33,8 +36,10 @@ export const SessionsHandlers = SessionsRpcs.toLayer(
       "Sessions.notes": ({ sessionId }) => sessions.notes(sessionId),
       "Sessions.setNotes": ({ sessionId, text }) => sessions.setNotes(sessionId, text),
       "Sessions.timeSpent": ({ sessionId }) => sessions.timeSpent(sessionId),
-      "Sessions.sendMessage": ({ sessionId, text, attachments, mentions }) =>
-        sessions.sendMessage(sessionId, text, attachments ?? [], mentions ?? []),
+      "Sessions.sendMessage": ({ sessionId, text, attachments, mentions, steer }) =>
+        sessions.sendMessage(sessionId, text, attachments ?? [], mentions ?? [], {
+          steer: steer === true,
+        }),
       "Sessions.attachment": ({ sessionId, attachmentId }) =>
         sessions.attachment(sessionId, attachmentId),
       "Sessions.interrupt": ({ sessionId }) => sessions.interrupt(sessionId),
@@ -48,10 +53,13 @@ export const SessionsHandlers = SessionsRpcs.toLayer(
       "Sessions.takeBackFromCli": ({ sessionId }) => sessions.takeBackFromCli(sessionId),
       "Sessions.delete": ({ sessionId, removeWorktree }) =>
         sessions.remove(sessionId, { removeWorktree }),
-      "Sessions.diff": ({ sessionId }) => sessions.diff(sessionId),
+      "Sessions.diff": ({ sessionId, ignoreWhitespace, context }) =>
+        sessions.diff(sessionId, { ignoreWhitespace, context }),
       "Sessions.searchFiles": ({ sessionId, query, recent }) =>
         sessions.searchFiles(sessionId, query, recent),
       "Sessions.commits": ({ sessionId }) => pullRequests.commits(sessionId),
+      "Sessions.budget": ({ sessionId }) => sessions.budget(sessionId),
+      "Sessions.commitDiff": ({ sessionId, sha }) => sessions.commitDiff(sessionId, sha),
       "Sessions.commit": ({ sessionId, message, paths, allowSecrets }) =>
         sessions.commit(sessionId, message, paths, allowSecrets),
       "Sessions.earlierMessages": ({ sessionId, before }) =>
@@ -72,7 +80,7 @@ export const SessionsHandlers = SessionsRpcs.toLayer(
       "Sessions.fork": ({ sessionId, messageId }) => sessions.fork(sessionId, messageId),
       "Sessions.search": (payload) => sessions.search(payload),
       "Sessions.handoffPreview": ({ sessionId }) => sessions.handoffPreview(sessionId),
-      "Sessions.runChecks": ({ sessionId }) => sessions.runChecks(sessionId),
+      "Sessions.runChecks": ({ sessionId, suite }) => sessions.runChecks(sessionId, suite),
       "Sessions.trimHandoff": ({ sessionId, excluded }) =>
         sessions.trimHandoff(sessionId, excluded),
       "Sessions.createGroup": (payload) => sessions.createGroup(payload),

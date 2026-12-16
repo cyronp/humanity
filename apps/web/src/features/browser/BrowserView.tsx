@@ -2,23 +2,16 @@ import { useAtomSet } from "@effect/atom-react"
 import {
   type LocalServer,
   type OfferedUrl,
-  pageErrorsMessage,
   plural,
+  type PreviewAgentAction,
+  type PreviewAgentOutcome,
   type PreviewProbe,
   previewTarget,
 } from "@humanity/contracts"
 import { cn } from "cn"
+import { copyToClipboard } from "@/lib/clipboard"
 import { Exit } from "effect"
-import {
-  CircleAlert,
-  Download,
-  ExternalLink,
-  Globe,
-  RotateCw,
-  TriangleAlert,
-  Video,
-  X,
-} from "lucide-react"
+import { Download, ExternalLink, Globe, RotateCw, TriangleAlert, Video, X } from "lucide-react"
 import {
   type FormEvent,
   type KeyboardEvent,
@@ -44,6 +37,17 @@ import {
 import { Input } from "@/components/ui/input"
 import { daemonAddress } from "@/lib/connection"
 import { probeAtom } from "./atoms.ts"
+import { registerPreviewExecutor } from "./agentBridge.ts"
+import {
+  formatInspection,
+  type Inspection,
+  inspectScript,
+  issuesReport,
+  pngSize,
+  rectScript,
+  toBase64,
+} from "./agentActions.ts"
+import { IssuesDrawer } from "./IssuesDrawer.tsx"
 import { setPageErrorCount } from "./pageErrors.ts"
 import { dropTurnStart, hasTurnStart, keepTurnEnd, keepTurnStart, shotOf } from "./pageShots.ts"
 import { DeviceMenu, TabStrip, ZoomControl } from "./BrowserControls.tsx"
@@ -80,6 +84,10 @@ const openOutside = (url: string) => void window.open(url, "_blank", "noopener,n
 
 const DOWNLOAD_NOTICE_MS = 6_000
 
+const NAVIGATE_WAIT_MS = 15_000
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
 export interface CaptureTarget {
   readonly block: (text: string) => void
   readonly attach: (files: ReadonlyArray<File>) => void
@@ -87,10 +95,12 @@ export interface CaptureTarget {
 
 export function BrowserView({
   browser,
+  visible = true,
   titlebarPadding,
   onCapture,
 }: {
   readonly browser: BrowserState
+  readonly visible?: boolean
   readonly titlebarPadding: string
   readonly onCapture?: CaptureTarget | undefined
 }) {
@@ -204,8 +214,8 @@ export function BrowserView({
   }, [bridge])
 
   useEffect(() => {
-    onSeen()
-  }, [onSeen])
+    if (visible) onSeen()
+  }, [visible, onSeen])
 
   const checkFrame = async (id: string, loaded: string) => {
     const exit = await probe({ payload: { url: loaded, embedder: window.location.origin } })
@@ -220,11 +230,135 @@ export function BrowserView({
   const sessionId = browser.sessionId
   const errorCount = Object.entries(lives)
     .filter(([id]) => memory.tabs.some((each) => each.id === id))
-    .reduce((total, [, each]) => total + each.errors.length, 0)
+    .reduce((total, [, each]) => total + each.issues.length, 0)
   useEffect(() => {
     setPageErrorCount(sessionId, errorCount)
   }, [sessionId, errorCount])
   useEffect(() => () => setPageErrorCount(sessionId, 0), [sessionId])
+
+  const livesRef = useRef(lives)
+  useLayoutEffect(() => {
+    livesRef.current = lives
+  })
+  const currentPage = () => {
+    const current = activeTab(latest.current)
+    if (current === undefined || current.url === null) return undefined
+    return {
+      url: current.url,
+      live: livesRef.current[current.id] ?? IDLE_TAB,
+      control: controllers.current.get(current.id),
+    }
+  }
+  const execute = useEffectEvent(
+    async (action: PreviewAgentAction): Promise<PreviewAgentOutcome> => {
+      const done = (text: string, png: string | null = null): PreviewAgentOutcome => ({
+        _tag: "Done",
+        text,
+        png,
+      })
+      const refuse = (reason: string): PreviewAgentOutcome => ({ _tag: "Refused", reason })
+      const desktopOnly = (what: string) =>
+        refuse(
+          `${what} needs Humanity's desktop app: in a web browser the Browser shows pages in a frame it can't read.`,
+        )
+      if (action._tag === "Navigate") {
+        const result = target(action.url)
+        if (result._tag === "Refused") return refuse(result.reason)
+        show(action.url)
+        const started = Date.now()
+        await wait(400)
+        while (Date.now() - started < NAVIGATE_WAIT_MS) {
+          const page = currentPage()
+          if (
+            page !== undefined &&
+            !page.live.loading &&
+            (!native || page.control?.guestId() !== undefined)
+          ) {
+            break
+          }
+          await wait(200)
+        }
+        const page = currentPage()
+        if (page === undefined) return refuse("The page did not open.")
+        if (page.live.failure !== undefined) {
+          return done(`${page.live.failure.url} did not load: ${page.live.failure.description}.`)
+        }
+        const tabTitle = activeTab(latest.current)?.title
+        const issues = page.live.issues.length
+        return done(
+          [
+            `Opened ${page.url}${tabTitle === null || tabTitle === undefined || tabTitle === "" ? "" : ` (${tabTitle})`} in the thread's Browser.`,
+            native
+              ? issues === 0
+                ? "The page logged no errors so far."
+                : `The page has ${plural(issues, "error")} already: preview_console_errors lists them.`
+              : "This is Humanity in a web browser: reading the page's errors, screenshots and inspecting it need the desktop app.",
+          ].join(" "),
+        )
+      }
+      const page = currentPage()
+      if (page === undefined)
+        return refuse("The Browser shows no page. preview_navigate opens one.")
+      if (!native || bridge === undefined) {
+        return desktopOnly(
+          action._tag === "Issues"
+            ? "Reading the page's errors"
+            : action._tag === "Screenshot"
+              ? "A screenshot"
+              : "Inspecting the page",
+        )
+      }
+      const control = page.control
+      const guest = control?.guestId()
+      if (control === undefined || guest === undefined) {
+        return refuse("The page is still loading. Try again in a moment.")
+      }
+      switch (action._tag) {
+        case "Issues": {
+          const report = issuesReport(page.url, page.live.issues, action.since, action.kind)
+          if (action.clear) control.clearErrors(page.live.issues.at(-1)?.id)
+          return done(action.clear ? `${report}\nThe list was cleared.` : report)
+        }
+        case "Screenshot": {
+          let rect: { x: number; y: number; width: number; height: number } | undefined
+          if (action.selector !== null) {
+            const box = (await control.execute(rectScript(action.selector))) as typeof rect | null
+            if (box === null || box === undefined) {
+              return refuse(`Nothing on ${page.url} matches "${action.selector}".`)
+            }
+            await wait(150)
+            const zoom = control.zoom()
+            rect = {
+              x: box.x * zoom,
+              y: box.y * zoom,
+              width: Math.max(1, box.width * zoom),
+              height: Math.max(1, box.height * zoom),
+            }
+          }
+          const png = await bridge.capture(
+            guest,
+            rect === undefined ? { fullPage: action.fullPage } : { rect },
+          )
+          const size = pngSize(png)
+          const what =
+            action.selector !== null
+              ? `"${action.selector}"`
+              : action.fullPage
+                ? "the whole page"
+                : "the visible part"
+          return done(
+            `Captured ${what} of ${page.url}${size === undefined ? "" : `, ${size.width}×${size.height}`}.`,
+            toBase64(png),
+          )
+        }
+        case "Inspect": {
+          const inspection = (await control.execute(inspectScript(action.selector))) as Inspection
+          return done(formatInspection(inspection))
+        }
+      }
+    },
+  )
+  useEffect(() => registerPreviewExecutor(sessionId, (action) => execute(action)), [sessionId])
 
   const snapshot = useEffectEvent(async () => {
     const guest = control()?.guestId()
@@ -429,33 +563,21 @@ export function BrowserView({
       <RecordingNotice
         state={recorder.state}
         onReveal={(path) => void bridge?.reveal(path)}
+        onAdd={
+          onCapture === undefined
+            ? undefined
+            : (path) => onCapture.block(recordingMessage(path, tabUrl))
+        }
         onDismiss={recorder.dismiss}
       />
-      {native && tabUrl !== null && live.errors.length > 0 && (
-        <p
-          role="status"
-          className="flex items-center gap-2 border-b bg-muted/50 px-3 py-1.5 text-xs"
-        >
-          <CircleAlert className="size-3.5 shrink-0 text-destructive" />
-          <span className="min-w-0 flex-1 truncate" title={live.errors.at(-1)?.message}>
-            {plural(live.errors.length, "error")} in this page's console
-          </span>
-          {onCapture !== undefined && (
-            <Button
-              size="xs"
-              title="Put the page's console errors in your message, to edit and send"
-              onClick={() => {
-                onCapture.block(pageErrorsMessage(tabUrl, live.errors))
-                control()?.clearErrors()
-              }}
-            >
-              Add to my message
-            </Button>
-          )}
-          <Button variant="ghost" size="xs" onClick={() => control()?.clearErrors()}>
-            Clear
-          </Button>
-        </p>
+      {native && tabUrl !== null && live.issues.length > 0 && (
+        <IssuesDrawer
+          key={tab?.id}
+          url={tabUrl}
+          issues={live.issues}
+          onAdd={onCapture === undefined ? undefined : (text) => onCapture.block(text)}
+          onClear={() => control()?.clearErrors()}
+        />
       )}
       {download !== undefined && (
         <p
@@ -554,13 +676,18 @@ export function BrowserView({
   )
 }
 
+const recordingMessage = (path: string, url: string | null) =>
+  `A screen recording${url === null ? "" : ` of ${url}`} is saved at \`${path}\` (WebM video).`
+
 function RecordingNotice({
   state,
   onReveal,
+  onAdd,
   onDismiss,
 }: {
   readonly state: RecorderState
   readonly onReveal: (path: string) => void
+  readonly onAdd: ((path: string) => void) | undefined
   readonly onDismiss: () => void
 }) {
   if (state._tag === "Idle" || state._tag === "Recording") return null
@@ -584,9 +711,24 @@ function RecordingNotice({
             : `The recording failed: ${state.reason}`}
       </span>
       {state._tag === "Saved" && (
-        <Button variant="ghost" size="xs" onClick={() => onReveal(state.path)}>
-          Reveal
-        </Button>
+        <>
+          {onAdd !== undefined && (
+            <Button
+              variant="ghost"
+              size="xs"
+              title="Put the recording's path in your message"
+              onClick={() => onAdd(state.path)}
+            >
+              Add to message
+            </Button>
+          )}
+          <Button variant="ghost" size="xs" onClick={() => void copyToClipboard(state.path)}>
+            Copy path
+          </Button>
+          <Button variant="ghost" size="xs" onClick={() => onReveal(state.path)}>
+            Reveal
+          </Button>
+        </>
       )}
       {state._tag !== "Saving" && (
         <Button variant="ghost" size="icon-xs" aria-label="Dismiss" onClick={onDismiss}>

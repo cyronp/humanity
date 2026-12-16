@@ -12,10 +12,22 @@ import {
   ProposedChangeStatus,
   QUESTION_TOOL,
   QuestionAnswers,
+  SecretFinding,
   SessionId,
   TALK_ABOUT_IT_MESSAGE,
 } from "@humanity/contracts"
-import { Context, DateTime, Deferred, Effect, Layer, Option, Schema, Semaphore } from "effect"
+import {
+  Context,
+  DateTime,
+  Deferred,
+  Effect,
+  Layer,
+  Option,
+  PubSub,
+  Schema,
+  Semaphore,
+  Stream,
+} from "effect"
 import { SqlClient, SqlSchema } from "effect/sql"
 import type { PermissionDecision } from "../agent/AgentRunner.ts"
 import { SessionEvents } from "./SessionEvents.ts"
@@ -66,6 +78,7 @@ const ConfirmationRow = Schema.Struct({
   status: ConfirmationStatus,
   comment: Schema.NullOr(Schema.String),
   answers_json: Schema.NullOr(Schema.fromJsonString(QuestionAnswers)),
+  secrets_json: Schema.NullOr(Schema.fromJsonString(Schema.Array(SecretFinding))),
   created_at: Schema.String,
   decided_at: Schema.NullOr(Schema.String),
 })
@@ -79,6 +92,7 @@ const toConfirmation = (row: typeof ConfirmationRow.Type): PendingConfirmation =
   status: row.status,
   ...(row.comment === null ? {} : { comment: row.comment }),
   ...(row.answers_json === null ? {} : { answers: row.answers_json }),
+  ...(row.secrets_json === null ? {} : { secrets: row.secrets_json }),
   createdAt: row.created_at,
   ...(row.decided_at === null ? {} : { decidedAt: row.decided_at }),
 })
@@ -103,6 +117,9 @@ export interface DecisionOptions {
   readonly comment?: string | undefined
   readonly allowForSession?: boolean | undefined
 }
+
+const approvalId = (approval: Approval): string =>
+  approval._tag === "change" ? approval.change.id : approval.confirmation.id
 
 const byCreation = (a: Approval, b: Approval) => {
   const at = (approval: Approval) =>
@@ -131,6 +148,8 @@ export class ApprovalService extends Context.Service<
     readonly forgetAllowed: (sessionId: string) => Effect.Effect<void>
     readonly listForSession: (sessionId: string) => Effect.Effect<ReadonlyArray<Approval>>
     readonly pendingCount: (sessionId: string) => Effect.Effect<number>
+    readonly listPending: Effect.Effect<ReadonlyArray<Approval>>
+    readonly watchPending: Stream.Stream<ReadonlyArray<Approval>>
     readonly expireSession: (sessionId: string) => Effect.Effect<void>
   }
 >()("humanity/ApprovalService") {
@@ -167,6 +186,16 @@ export class ApprovalService extends Context.Service<
         execute: (sessionId) =>
           sql`SELECT * FROM proposed_changes WHERE session_id = ${sessionId} ORDER BY rowid`,
       })
+      const findPendingChanges = SqlSchema.findAll({
+        Request: Schema.Void,
+        Result: ChangeRow,
+        execute: () => sql`SELECT * FROM proposed_changes WHERE status = 'pending' ORDER BY rowid`,
+      })
+      const findPendingConfirmations = SqlSchema.findAll({
+        Request: Schema.Void,
+        Result: ConfirmationRow,
+        execute: () => sql`SELECT * FROM confirmations WHERE status = 'pending' ORDER BY rowid`,
+      })
       const findConfirmation = SqlSchema.findOneOption({
         Request: Schema.String,
         Result: ConfirmationRow,
@@ -184,11 +213,18 @@ export class ApprovalService extends Context.Service<
       const getConfirmation = (id: string) =>
         findConfirmation(id).pipe(Effect.map(Option.map(toConfirmation)), Effect.orDie)
 
+      const pendingChanged = yield* PubSub.sliding<void>(1)
+      yield* Effect.addFinalizer(() => PubSub.shutdown(pendingChanged))
+
       const publish = (approval: Approval, tag: "ApprovalRequested" | "ApprovalResolved") =>
-        events.publish(
-          approval._tag === "change" ? approval.change.sessionId : approval.confirmation.sessionId,
-          { _tag: tag, approval },
-        )
+        events
+          .publish(
+            approval._tag === "change"
+              ? approval.change.sessionId
+              : approval.confirmation.sessionId,
+            { _tag: tag, approval },
+          )
+          .pipe(Effect.andThen(PubSub.publish(pendingChanged, undefined)), Effect.asVoid)
 
       const saveChangeOutcome = (change: ProposedChange) =>
         Effect.gen(function* () {
@@ -294,6 +330,8 @@ export class ApprovalService extends Context.Service<
                 tool_use_id: confirmation.toolUseId,
                 tool_name: confirmation.toolName,
                 input_json: JSON.stringify(confirmation.input ?? null),
+                secrets_json:
+                  confirmation.secrets === undefined ? null : JSON.stringify(confirmation.secrets),
                 status: confirmation.status,
                 comment: null,
                 created_at: confirmation.createdAt,
@@ -421,6 +459,29 @@ export class ApprovalService extends Context.Service<
           () => [...waiters.values()].filter((waiter) => waiter.sessionId === sessionId).length,
         )
 
+      const listPending = Effect.gen(function* () {
+        const changes = yield* findPendingChanges(undefined).pipe(Effect.orDie)
+        const confirmations = yield* findPendingConfirmations(undefined).pipe(Effect.orDie)
+        return [
+          ...changes.map((row): Approval => ({ _tag: "change", change: toChange(row) })),
+          ...confirmations.map((row): Approval => ({
+            _tag: "confirmation",
+            confirmation: toConfirmation(row),
+          })),
+        ]
+          .filter((approval) => waiters.has(approvalId(approval)))
+          .sort(byCreation)
+      })
+
+      const watchPending: Stream.Stream<ReadonlyArray<Approval>> = Stream.unwrap(
+        Effect.gen(function* () {
+          const changes = yield* PubSub.subscribe(pendingChanged)
+          return Stream.concat(Stream.succeed(undefined), Stream.fromSubscription(changes)).pipe(
+            Stream.mapEffect(() => listPending),
+          )
+        }),
+      )
+
       const expireSession = (sessionId: string) =>
         decisionLock.withPermits(1)(
           Effect.forEach(
@@ -447,6 +508,8 @@ export class ApprovalService extends Context.Service<
         forgetAllowed,
         listForSession,
         pendingCount,
+        listPending,
+        watchPending,
         expireSession,
       })
     }),

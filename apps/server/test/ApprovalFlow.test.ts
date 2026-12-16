@@ -8,7 +8,7 @@ import {
   type ProposedChange,
   TALK_ABOUT_IT_MESSAGE,
 } from "@humanity/contracts"
-import { Effect, Ref } from "effect"
+import { Effect, Option, Ref, Stream } from "effect"
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { FakeAgentLog, type FakeScript } from "../src/agent/AgentRunnerFake.ts"
@@ -17,6 +17,7 @@ import { ApprovalService, changeDeniedMessage } from "../src/services/ApprovalSe
 import { PreferencesService } from "../src/services/PreferencesService.ts"
 import { ProjectService } from "../src/services/ProjectService.ts"
 import { SessionService } from "../src/services/SessionService.ts"
+import { ThreadTelemetry } from "../src/services/ThreadTelemetry.ts"
 import { git } from "./helpers.ts"
 import {
   addProject,
@@ -133,6 +134,61 @@ describe("file changes", () => {
         assert.strictEqual(readFileSync(file, "utf8"), PROPOSED)
         const snapshot = yield* contents(session.id)
         assert.strictEqual(snapshot.toolCalls[0]?.status, "succeeded")
+      }).pipe(Effect.provide(services(home, script)))
+    }),
+  )
+
+  it.live("lists what waits across threads, and each thread's telemetry", () =>
+    Effect.gen(function* () {
+      const { home, repo, script } = yield* startWithPendingChange()
+
+      yield* Effect.gen(function* () {
+        const approvals = yield* ApprovalService
+        const telemetry = yield* ThreadTelemetry
+        const { session } = yield* createSession(repo)
+        const change = yield* pendingChange(session.id)
+        yield* waitForStatus(session.id, "waiting_for_human")
+
+        const waiting = yield* approvals.listPending
+        assert.deepStrictEqual(
+          waiting.map((approval) => approval._tag === "change" && approval.change.id),
+          [change.id],
+        )
+        const first = yield* eventually(
+          "telemetry with one request",
+          telemetry.watch.pipe(
+            Stream.runHead,
+            Effect.map((found) =>
+              Option.getOrUndefined(found)?.find(
+                (entry) => entry.sessionId === session.id && entry.pending === 1,
+              ),
+            ),
+          ),
+        )
+        assert.strictEqual(first.pending, 1)
+
+        yield* approvals.decideChange(change.id, { decision: "allow" })
+        yield* waitForStatus(session.id, "idle")
+        assert.deepStrictEqual(yield* approvals.listPending, [])
+        const after = yield* eventually(
+          "telemetry with the file changed",
+          telemetry.watch.pipe(
+            Stream.runHead,
+            Effect.map((found) =>
+              Option.getOrUndefined(found)?.find(
+                (entry) => entry.sessionId === session.id && entry.diff !== null,
+              ),
+            ),
+          ),
+        )
+        assert.strictEqual(after.pending, 0)
+        assert.deepStrictEqual(after.diff, {
+          files: 1,
+          additions: 3,
+          deletions: 3,
+          paths: ["data.txt"],
+        })
+        assert.strictEqual(after.activity, null)
       }).pipe(Effect.provide(services(home, script)))
     }),
   )
@@ -674,6 +730,22 @@ describe("autonomy", () => {
         const change = yield* pendingChange(session.id)
         assert.strictEqual(change.filePath, ".git/hooks/pre-commit")
         assert.isFalse(existsSync(join(session.worktreePath, ".git", "hooks", "pre-commit")))
+      }).pipe(Effect.provide(services(home, script)))
+    }),
+  )
+
+  it.live("auto mode still asks before changing a protected file", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      const script: FakeScript = () => [
+        { tool: "Write", input: { file_path: ".mcp.json", content: "{}\n" } },
+      ]
+
+      yield* Effect.gen(function* () {
+        const { session } = yield* createWith(repo, "auto")
+        const change = yield* pendingChange(session.id)
+        assert.strictEqual(change.filePath, ".mcp.json")
+        assert.isFalse(existsSync(join(session.worktreePath, ".mcp.json")))
       }).pipe(Effect.provide(services(home, script)))
     }),
   )

@@ -50,7 +50,7 @@ const LEVEL_CLASS: Record<UsageLevel, string> = {
 
 const FLOATING = "rounded-full bg-background/60 px-2 py-0.5 text-xs tabular-nums backdrop-blur-sm"
 
-const CONTEXT_SHOWN_AT_LEFT = 30
+const CONTEXT_SPELLED_OUT_AT_LEFT = 30
 
 export const UsageMeters = memo(function UsageMeters({
   sessionId,
@@ -68,10 +68,7 @@ export const UsageMeters = memo(function UsageMeters({
   readonly busy?: boolean
 }) {
   const rows = planRows(usage.plan, new Date())
-  const context =
-    usage.context !== null && 100 - contextPercentUsed(usage.context) <= CONTEXT_SHOWN_AT_LEFT
-      ? usage.context
-      : null
+  const context = usage.context
   if (context === null && usage.plan === null && hint === undefined) return null
   return (
     <div className="-mb-1 flex items-center gap-3 px-1">
@@ -126,9 +123,10 @@ function ContextMeter({
             LEVEL_CLASS[usageLevel(used)],
           )}
           aria-label={`Context: ${left}% left, ${detail}`}
+          title={`${left}% of the context left: ${detail}. Click for a fresh session.`}
         >
           <Ring percent={used} />
-          {left}% context left
+          {left <= CONTEXT_SPELLED_OUT_AT_LEFT ? `${left}% context left` : `${left}%`}
         </button>
       </PopoverTrigger>
       <PopoverContent side="top" align="end" className="w-80 gap-3 p-3">

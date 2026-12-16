@@ -30,6 +30,11 @@ import { runProcess } from "../process.ts"
 
 export type GitError = GitCommandFailed | GitNotARepository | GitNotInstalled
 
+export interface DiffOptions {
+  readonly ignoreWhitespace?: boolean | undefined
+  readonly context?: number | undefined
+}
+
 export interface GitResult {
   readonly stdout: string
   readonly stderr: string
@@ -75,12 +80,20 @@ export class GitService extends Context.Service<
       exclude: string,
       limit: number,
     ) => Effect.Effect<ReadonlyArray<string>, GitError>
+    readonly commitDiff: (
+      cwd: string,
+      sha: string,
+    ) => Effect.Effect<ReadonlyArray<FileDiff>, GitError | GitRefNotFound>
     readonly diffRange: (
       cwd: string,
       from: string,
       to: string,
     ) => Effect.Effect<ReadonlyArray<FileDiff>, GitError>
-    readonly diff: (cwd: string, base?: string) => Effect.Effect<WorkingTreeDiff, GitError>
+    readonly diff: (
+      cwd: string,
+      base?: string,
+      options?: DiffOptions,
+    ) => Effect.Effect<WorkingTreeDiff, GitError>
     readonly worktreeAdd: (
       cwd: string,
       options: { readonly path: string; readonly branch: string; readonly base: string },
@@ -297,7 +310,11 @@ export class GitService extends Context.Service<
           } satisfies FileDiff
         }).pipe(Effect.catch(() => Effect.succeed(undefined)))
 
-      const diff = Effect.fn("GitService.diff")(function* (cwd: string, base?: string) {
+      const diff = Effect.fn("GitService.diff")(function* (
+        cwd: string,
+        base?: string,
+        options: DiffOptions = {},
+      ) {
         const hasHead =
           (yield* execResult(cwd, ["rev-parse", "--verify", "--quiet", "HEAD"])).exitCode === 0
         const against = base ?? "HEAD"
@@ -308,6 +325,8 @@ export class GitService extends Context.Service<
               "--no-color",
               "--no-ext-diff",
               "--find-renames",
+              ...(options.ignoreWhitespace === true ? ["--ignore-all-space"] : []),
+              ...(options.context === undefined ? [] : [`--unified=${options.context}`]),
               "--end-of-options",
               against,
             ])
@@ -468,6 +487,25 @@ export class GitService extends Context.Service<
           ),
         )
 
+      const commitDiff = (cwd: string, sha: string) =>
+        Effect.gen(function* () {
+          if (!/^[0-9a-f]{4,64}$/i.test(sha)) return yield* new GitRefNotFound({ ref: sha })
+          const known = yield* execResult(cwd, ["cat-file", "-e", `${sha}^{commit}`])
+          if (known.exitCode !== 0) return yield* new GitRefNotFound({ ref: sha })
+          const shown = yield* exec(cwd, [
+            ...STABLE_OUTPUT,
+            "show",
+            "--format=",
+            "--no-color",
+            "--no-ext-diff",
+            "--find-renames",
+            "--end-of-options",
+            sha,
+            "--",
+          ])
+          return parseUnifiedDiff(shown)
+        })
+
       const diffRange = (cwd: string, from: string, to: string) =>
         exec(cwd, [
           ...STABLE_OUTPUT,
@@ -563,6 +601,7 @@ export class GitService extends Context.Service<
         log,
         commitsNotIn,
         diffRange,
+        commitDiff,
         diff,
         worktreeAdd,
         worktreeRemove,

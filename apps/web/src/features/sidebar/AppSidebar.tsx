@@ -26,6 +26,8 @@ import { AccountSwitcher } from "@/features/providers/AccountSwitcher"
 import { projectsAtom } from "@/features/projects/atoms"
 import { allSessionsAtom } from "@/features/session/atoms"
 import { ArchiveThreadButton } from "./ArchiveThreadButton.tsx"
+import { BulkBar } from "./BulkBar.tsx"
+import { InboxButton } from "@/features/review/ApprovalInbox"
 import { openSettings } from "@/features/settings/settings"
 import { openUsage } from "@/features/usage/usage"
 import { groupNamingAtom, sidebarGroupsAtom, threadFilterAtom } from "./atoms.ts"
@@ -90,6 +92,7 @@ export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode
               className="border-0 bg-transparent pl-8 shadow-none focus-visible:ring-0 dark:bg-transparent"
             />
           </div>
+          <InboxButton />
           <ThreadFilterMenu filter={filter} onChange={setFilter} projects={projects} />
           <HeaderLink label="New thread" onClick={close} exact to="/">
             <SquarePen />
@@ -120,6 +123,7 @@ export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode
           onNavigate={close}
         />
       </SidebarContent>
+      <BulkBar />
       <SidebarFooter className="flex-row items-center gap-1">
         <AccountSwitcher onNavigate={close} />
         <Tooltip>

@@ -12,6 +12,9 @@ import { sessionDiffAtom } from "@/features/session/atoms"
 import { RAIL_WIDTH, titlebarPaddingEnd } from "@/features/session/panel/SessionPanel"
 import { useStoredFlag } from "@/features/terminal/dock"
 import { useStoredWidth } from "@/lib/resize"
+import { openWorkFolderAtom } from "@/features/system/atoms"
+import { copyToClipboard } from "@/lib/clipboard"
+import { editorUrl } from "@/lib/editor"
 import { modShortcut } from "@/lib/shortcuts"
 import {
   editorPreferencesAtom,
@@ -23,11 +26,12 @@ import {
 } from "./atoms.ts"
 import { EditorPane } from "./EditorPane.tsx"
 import { EntryDialog, type EntryResult } from "./EntryDialog.tsx"
-import { type EntryAction, isUnder, movedPath } from "./entries.ts"
+import { absolutePathOf, type EntryAction, isUnder, movedPath } from "./entries.ts"
 import { FileSearch } from "./FileSearch.tsx"
-import { FileTree } from "./FileTree.tsx"
+import { FileTree, type TreeMenu } from "./FileTree.tsx"
 import { QuickOpen } from "./QuickOpen.tsx"
-import { onOpenFileRequest, takeOpenFileRequest } from "./openRequest.ts"
+import { onOpenFileRequest, takeFilesAction, takeOpenFileRequest } from "./openRequest.ts"
+import { useExternalEditor } from "./useExternalEditor.ts"
 import { ancestorsOf, treeChanges } from "./tree.ts"
 import { anyUnsaved, workspaceFor } from "./workspace.ts"
 
@@ -116,21 +120,10 @@ export default function FilesPanel({
   const [finding, setFinding] = useState(false)
   const [searching, setSearching] = useState(false)
   const [entryAction, setEntryAction] = useState<EntryAction>()
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "p") {
-        event.preventDefault()
-        setFinding(true)
-      }
-      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "f") {
-        event.preventDefault()
-        setTreeShown(true)
-        setSearching(true)
-      }
-    }
-    window.addEventListener("keydown", onKeyDown)
-    return () => window.removeEventListener("keydown", onKeyDown)
-  }, [setTreeShown])
+  const [replacing, setReplacing] = useState(false)
+  const [madeFolders, setMadeFolders] = useState<ReadonlyArray<string>>([])
+  const externalEditor = useExternalEditor()
+  const openWorkFolder = useAtomSet(openWorkFolderAtom, { mode: "promiseExit" })
 
   const editing = snapshot.tabs.open.length > 0
   const treeFills = treeShown && !editing
@@ -151,17 +144,24 @@ export default function FilesPanel({
 
   useEffect(() => {
     const take = () => {
+      const action = takeFilesAction(session.id)
+      if (action === "quickOpen") setFinding(true)
+      if (action === "search" || action === "replace") {
+        setTreeShown(true)
+        setSearching(true)
+        setReplacing(action === "replace")
+      }
       const request = takeOpenFileRequest(session.id)
       if (request === undefined) return
       workspace.expand(ancestorsOf(request.path))
       if (request.line === null) workspace.open(request.path, { focus: true })
-      else workspace.reveal(request.path, request.line, 1, 0)
+      else workspace.reveal(request.path, request.line, request.column ?? 1, 0)
     }
     take()
     return onOpenFileRequest((sessionId) => {
       if (sessionId === session.id) take()
     })
-  }, [session.id, workspace])
+  }, [session.id, setTreeShown, workspace])
 
   const fetched = AsyncResult.isSuccess(listing) ? listing.value.files : undefined
   useEffect(() => {
@@ -169,9 +169,27 @@ export default function FilesPanel({
   }, [fetched, session.worktreePath])
   const previous = lastListings.get(session.worktreePath)
   const listed = fetched ?? previous ?? NO_FILES
+  const editorTemplate = externalEditor.template
+  const menu: TreeMenu = {
+    onCopyPath: (path, absolute) =>
+      void copyToClipboard(absolute ? absolutePathOf(session.worktreePath, path) : path),
+    onReference:
+      onReference === undefined ? undefined : (path) => onReference(path === "" ? "./" : path),
+    onReveal: (folder) =>
+      void openWorkFolder({ payload: { sessionId: session.id, projectId: null, folder } }),
+    externalEditor:
+      editorTemplate === undefined
+        ? undefined
+        : {
+            name: externalEditor.name,
+            href: (path) => editorUrl(editorTemplate, session.worktreePath, path),
+          },
+  }
   const tree = (files: ReadonlyArray<string>) => (
     <FileTree
       onAction={readOnly ? undefined : setEntryAction}
+      menu={menu}
+      folders={madeFolders}
       files={files}
       changes={changes}
       active={snapshot.tabs.active}
@@ -188,7 +206,10 @@ export default function FilesPanel({
     refreshListing()
     refreshDiff()
     if (result.kind === "new") {
-      open(result.path)
+      if (result.entry === "folder") {
+        setMadeFolders((current) => [...current, result.path])
+        workspace.expand([...ancestorsOf(result.path), result.path])
+      } else open(result.path)
       return
     }
     const affected = snapshot.tabs.open.filter((path) =>
@@ -285,6 +306,15 @@ export default function FilesPanel({
               <FileSearch
                 sessionId={session.id}
                 icons={preferences.fileIcons}
+                replacing={replacing && !readOnly}
+                onReplacingChange={readOnly ? undefined : setReplacing}
+                isDirty={(path) => workspace.isDirty(path)}
+                onReplaced={() => {
+                  refreshListing()
+                  refreshDiff()
+                  void workspace.poll()
+                }}
+                writeBack={(request) => write({ payload: { sessionId: session.id, ...request } })}
                 onReveal={(path, line, column, length) => {
                   workspace.expand(ancestorsOf(path))
                   workspace.reveal(path, line, column, length)
@@ -315,6 +345,7 @@ export default function FilesPanel({
         )}
         {!treeFills && (
           <EditorPane
+            session={session}
             workspace={workspace}
             snapshot={snapshot}
             readOnly={readOnly}

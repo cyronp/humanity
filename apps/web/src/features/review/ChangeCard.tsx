@@ -1,9 +1,10 @@
 import { useAtomSet } from "@effect/atom-react"
-import type { ProposedChange } from "@humanity/contracts"
+import { isProtectedPath, type ProposedChange } from "@humanity/contracts"
 import { countChanges, hunkHeader } from "@humanity/diff"
 import { cn } from "cn"
 import { Exit } from "effect"
-import { useMemo, useState } from "react"
+import { Lock } from "lucide-react"
+import { type ReactNode, useMemo, useState } from "react"
 import { ErrorNote } from "@/components/ErrorNote"
 import { ChangeCount } from "@/features/diff/FileDiffView"
 import { FileTypeIcon } from "@/features/chat/FileTypeIcon"
@@ -17,9 +18,20 @@ import {
 import { decideChangeAtom } from "@/features/session/atoms"
 import { describeCause } from "@/lib/errors"
 import { DecisionActions, type Verdict } from "./DecisionActions.tsx"
-import { DecisionCard } from "./DecisionCard.tsx"
+import { DecisionCard, type DecisionLayout } from "./DecisionCard.tsx"
+import { AsksAlwaysFlag } from "./RequestFlag.tsx"
 
-export function ChangeCard({ change }: { readonly change: ProposedChange }) {
+export function ChangeCard({
+  change,
+  layout = "docked",
+  pager,
+  shortcuts = true,
+}: {
+  readonly change: ProposedChange
+  readonly layout?: DecisionLayout
+  readonly pager?: ReactNode
+  readonly shortcuts?: boolean
+}) {
   const decide = useAtomSet(decideChangeAtom, { mode: "promiseExit" })
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string>()
@@ -72,13 +84,17 @@ export function ChangeCard({ change }: { readonly change: ProposedChange }) {
 
   const slash = change.filePath.lastIndexOf("/") + 1
   const created = change.kind === "create"
+  const guarded = isProtectedPath(change.filePath)
 
   return (
     <DecisionCard
-      className="scroll-mt-4"
       label={`The agent wants to ${created ? "create" : "change"} ${change.filePath}`}
       data-change-id={change.id}
+      layout={layout}
+      prompt={created ? "Allow this new file?" : "Allow this change?"}
       kind={<span className="font-mono">{change.toolName}</span>}
+      flag={guarded ? <AsksAlwaysFlag icon={Lock}>Protected path</AsksAlwaysFlag> : undefined}
+      pager={pager}
       title={
         <span className="flex min-w-0 items-center gap-2">
           <FileTypeIcon path={change.filePath} />
@@ -101,7 +117,8 @@ export function ChangeCard({ change }: { readonly change: ProposedChange }) {
             pending={pending}
             onDecide={(verdict) => void submit(verdict)}
             lineComments={comments.length}
-            shortcuts
+            shortcuts={shortcuts}
+            guard={guarded ? "always-asks" : undefined}
           />
           {comments.length > 0 && (
             <p className="px-0.5 text-xs text-muted-foreground">
@@ -113,7 +130,18 @@ export function ChangeCard({ change }: { readonly change: ProposedChange }) {
         </>
       }
     >
-      <div className="max-h-80 overflow-y-auto border-t bg-background scrollbar-thin">
+      {guarded && (
+        <p className="px-4 pb-3 text-xs text-muted-foreground">
+          Files like this one make things run (git hooks, agent and editor settings, MCP servers),
+          so Auto mode doesn&apos;t cover them.
+        </p>
+      )}
+      <div
+        className={cn(
+          "border-t bg-background",
+          layout === "docked" && "max-h-[min(20rem,40svh)] overflow-y-auto scrollbar-thin",
+        )}
+      >
         {change.hunks.map((hunk, position) => (
           <div key={hunk.index} className={cn(position > 0 && "border-t border-dashed")}>
             {change.hunks.length > 1 && (

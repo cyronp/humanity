@@ -27,8 +27,9 @@ import { useProviderAccounts, useProviderModels } from "@/features/providers/use
 import { describeCause } from "@/lib/errors"
 import { keys } from "@/lib/rpc"
 import { copyToClipboard } from "@/lib/clipboard"
+import { openWorkFolderAtom } from "@/features/system/atoms"
 import { pushAtom, syncAtom } from "./atoms.ts"
-import { useCheckScript, useRunChecks } from "./ChecksButton.tsx"
+import { useCheckSuites, useRunChecks } from "./ChecksButton.tsx"
 import { withSecretsCheck } from "@/features/secrets/secretsPrompt"
 
 const outcomeOf = (exit: Exit.Exit<unknown, unknown>): PaletteOutcome =>
@@ -47,11 +48,21 @@ export function useThreadPalette(
   const modelItems = useModelItems(session, busy, composer)
   const push = useAtomSet(pushAtom, { mode: "promiseExit" })
   const sync = useAtomSet(syncAtom, { mode: "promiseExit" })
-  const checkScript = useCheckScript(session)
+  const suites = useCheckSuites(session)
   const runChecks = useRunChecks(session)
+  const openWorkFolder = useAtomSet(openWorkFolderAtom, { mode: "promiseExit" })
 
   const commands = useMemo((): ReadonlyArray<PaletteCommand> => {
     const sourceControl: ReadonlyArray<PaletteCommand> = [
+      {
+        id: "thread.open-folder",
+        title: "Open the thread's folder in the file manager",
+        group: "Source control",
+        detail: session.worktreePath,
+        keywords: ["explorer", "finder", "reveal", "worktree", "folder"],
+        run: async () =>
+          outcomeOf(await openWorkFolder({ payload: { sessionId: session.id, projectId: null } })),
+      },
       {
         id: "git.copy-branch",
         title: "Copy the branch name",
@@ -84,18 +95,46 @@ export function useThreadPalette(
                   ),
                 ),
             } satisfies PaletteCommand,
-            ...(checkScript === null
+            ...(suites.length === 0
               ? []
-              : [
-                  {
-                    id: "git.checks",
-                    title: "Run checks",
-                    group: "Source control",
-                    detail: checkScript.trim().split(/\r?\n/).filter(Boolean).join(" && "),
-                    keywords: ["lint", "typecheck", "test", "ci", "verify"],
-                    run: () => void runChecks(),
-                  } satisfies PaletteCommand,
-                ]),
+              : suites.length === 1
+                ? [
+                    {
+                      id: "git.checks",
+                      title: "Run checks",
+                      group: "Source control",
+                      detail: suites[0]?.command,
+                      keywords: ["lint", "typecheck", "test", "ci", "verify"],
+                      run: () => void runChecks(),
+                    } satisfies PaletteCommand,
+                  ]
+                : [
+                    {
+                      id: "git.checks",
+                      title: "Run checks",
+                      group: "Source control",
+                      detail: suites.map((suite) => suite.name).join(", "),
+                      keywords: ["lint", "typecheck", "test", "ci", "verify"],
+                      page: {
+                        title: "Run checks",
+                        items: [
+                          {
+                            id: "git.checks.all",
+                            title: "All checks",
+                            group: "Run checks",
+                            run: () => void runChecks(),
+                          },
+                          ...suites.map((suite): PaletteCommand => ({
+                            id: `git.checks.${suite.name}`,
+                            title: suite.name,
+                            group: "Run checks",
+                            detail: suite.command,
+                            run: () => void runChecks(suite.name),
+                          })),
+                        ],
+                      },
+                    } satisfies PaletteCommand,
+                  ]),
             {
               id: "git.push",
               title: "Push",
@@ -167,7 +206,7 @@ export function useThreadPalette(
       },
       ...sourceControl,
     ]
-  }, [checkScript, composer, modelItems, push, runChecks, session, sync, writable])
+  }, [suites, composer, modelItems, openWorkFolder, push, runChecks, session, sync, writable])
   usePaletteCommands("thread-extras", commands)
 
   const files = useMemo(

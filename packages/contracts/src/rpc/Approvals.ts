@@ -40,6 +40,10 @@ export const ApprovalsRpcs = RpcGroup.make(
     success: PendingConfirmation,
     error: Schema.Union([ApprovalNotFound, ApprovalAlreadyDecided]),
   }),
+  Rpc.make("Approvals.watchPending", {
+    success: Schema.Array(Approval),
+    stream: true,
+  }),
   Rpc.make("Approvals.history", {
     payload: DecisionQuery,
     success: Schema.Array(DecisionRecord),

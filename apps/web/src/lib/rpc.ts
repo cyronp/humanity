@@ -42,6 +42,8 @@ export const keys = {
   publication: (sessionId: string) => `publication:${sessionId}`,
   sync: (sessionId: string) => `sync:${sessionId}`,
   history: (projectId: string) => `history:${projectId}`,
+  repoConfig: (projectId: string) => `repo-config:${projectId}`,
+  budget: (sessionId: string) => `budget:${sessionId}`,
   recordings: "recordings",
   sidebarGroups: "sidebar-groups",
 } as const

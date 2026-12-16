@@ -1,7 +1,26 @@
+import type { ServedSkill } from "../extensions/skillCatalog.ts"
+import {
+  AUTONOMY_NOTE_PREFIX,
+  autonomyChangedNote,
+  workspaceContext,
+} from "../agent/instructions.ts"
 import {
   type AccountUsage,
   acceptsMessages,
+  type CheckSuite,
+  checkSuitesOf,
+  checksReportForAgent,
+  gitCommandIn,
+  isCommandTool,
+  type SecretFinding,
+  DEFAULT_DAEMON_PORT,
+  DEFAULT_DESKTOP_PORT,
   applyAutonomy,
+  BudgetReached,
+  type BudgetStatus,
+  budgetReached,
+  effectiveSettingsOf,
+  ruleFor,
   type AgentProvider,
   AUTO_TOOLS,
   type Attachment,
@@ -77,6 +96,7 @@ import {
   type CliOpenUnavailable,
   HandoffUnavailable,
   ChecksUnavailable,
+  CHECKS_TIMEOUT_MS,
   type ChecksResult,
   type HandoffPreview,
   type SessionStatus,
@@ -92,7 +112,6 @@ import {
 } from "@humanity/contracts"
 import { changeKind } from "@humanity/diff"
 import {
-  Clock,
   Context,
   DateTime,
   Effect,
@@ -120,7 +139,6 @@ import {
   formatThreadResult,
   stillWorking,
   THREAD_RESULT_MAX_WAIT_MS,
-  THREAD_RESULT_POLL_MS,
 } from "../agent/threadResult.ts"
 import {
   buildHandoff,
@@ -146,6 +164,9 @@ import { UsageRepo } from "../db/UsageRepo.ts"
 import { DecisionRepo } from "../db/DecisionRepo.ts"
 import { HumanityMcp, OpenThreadFailed, type OpenThreadRequest } from "../mcp/HumanityMcp.ts"
 import { makeTerminalTools, type ToolText } from "../terminal/agentTools.ts"
+import { makePreviewTools } from "../preview/agentTools.ts"
+import { PreviewBridge } from "../preview/PreviewBridge.ts"
+import { PreviewService } from "../preview/PreviewService.ts"
 import { TerminalService } from "../terminal/TerminalService.ts"
 import { PROVIDER_TRAITS } from "../agent/providerTraits.ts"
 import { placeEdit, planChange, reviewTarget } from "../agent/review.ts"
@@ -155,8 +176,7 @@ import { isInsideDir } from "../paths.ts"
 import { ServerConfig } from "../ServerConfig.ts"
 import { projectEnvironmentVariables } from "./projectEnvironment.ts"
 import { ApprovalService, INTERRUPTED_MESSAGE } from "./ApprovalService.ts"
-import { scanUncommitted } from "./secretScan.ts"
-import { type GitError, GitService } from "./GitService.ts"
+import { type DiffOptions, type GitError, GitService } from "./GitService.ts"
 import type { LoggedCommit } from "./gitParsers.ts"
 import { type HumanFileChange, humanChangesNote, humanEditsNote } from "../files/humanEdits.ts"
 import { ExtensionsService } from "./ExtensionsService.ts"
@@ -171,13 +191,60 @@ import {
   matchModel,
   sessionBranchName,
   setupCommand,
+  withoutPromptLine,
   threadBranch,
   unsentSwitch,
   isBusy,
 } from "./sessionHelpers.ts"
 import { CliTranscripts } from "./CliTranscripts.ts"
 import { makeCliHandover } from "./sessionCli.ts"
-import { runChecksIn } from "./sessionScripts.ts"
+import { lastLines, runSuites, shellReady } from "./sessionScripts.ts"
+import { makeCheckTools } from "../checks/agentTools.ts"
+import {
+  decodeThreadId,
+  decodeThreadSend,
+  describeChild,
+  describeTotals,
+  type ThreadControlToolName,
+  unifiedDiff,
+} from "../agent/threadTools.ts"
+import { ForgeTools, makeForgeTools } from "../forge/agentTools.ts"
+import { scanUncommitted, scanUnpushed } from "./secretScan.ts"
+import { ChildProcessSpawner } from "effect/process"
+import { copyIgnoredFiles, lifecycleEnv, runTeardown } from "./worktreeLifecycle.ts"
+
+const copiedNote = (result: { readonly copied: ReadonlyArray<string> }) =>
+  result.copied.length === 0
+    ? ""
+    : ` Copied ${result.copied.length === 1 ? (result.copied[0] ?? "") : `${result.copied.length} ignored files`} from the checkout.`
+
+interface SetupState {
+  status: "running" | "succeeded" | "failed" | "untracked"
+  reported: SetupState["status"] | undefined
+  readonly command: string
+  readonly ordinal: number
+  exitCode: number | null
+  output: string
+}
+
+const SETUP_OUTPUT_LINES = 40
+
+const setupNoteFor = (setup: SetupState): string | undefined => {
+  switch (setup.status) {
+    case "running":
+      return `<humanity-setup status="running">The worktree's setup script (\`${setup.command}\`) is still running in terminal #${setup.ordinal}. Dependencies or generated files may be missing until it ends: wait for it with terminal_wait before building or testing.</humanity-setup>`
+    case "succeeded":
+      return `<humanity-setup status="succeeded">The worktree's setup script (\`${setup.command}\`) finished.</humanity-setup>`
+    case "failed":
+      return [
+        `<humanity-setup status="failed" exit-code="${setup.exitCode ?? "unknown"}">The worktree's setup script (\`${setup.command}\`) failed in terminal #${setup.ordinal}. Its last lines:`,
+        setup.output,
+        "</humanity-setup>",
+      ].join("\n")
+    case "untracked":
+      return undefined
+  }
+}
 
 interface DecisionTrace {
   asked: boolean
@@ -194,6 +261,7 @@ interface ActiveRun {
   readonly usageLock: Semaphore.Semaphore
   extensionsVersion: number
   readonly humanity: AgentMcpServer | undefined
+  readonly repoServers: Readonly<Record<string, AgentMcpServer>>
   handoffSent: boolean
   forking: boolean
 }
@@ -201,13 +269,15 @@ interface ActiveRun {
 const withHumanity = (
   added: AgentExtensions,
   humanity: AgentMcpServer | undefined,
-): AgentExtensions =>
-  humanity === undefined
-    ? added
-    : {
-        mcpServers: { ...added.mcpServers, [HUMANITY_MCP_SERVER]: humanity },
-        plugins: added.plugins,
-      }
+  repoServers: Readonly<Record<string, AgentMcpServer>> = {},
+): AgentExtensions => ({
+  mcpServers: {
+    ...repoServers,
+    ...added.mcpServers,
+    ...(humanity === undefined ? {} : { [HUMANITY_MCP_SERVER]: humanity }),
+  },
+  plugins: added.plugins,
+})
 
 export const COMMIT_LIST_LIMIT = 50
 
@@ -322,7 +392,11 @@ export class SessionService extends Context.Service<
     ) => Effect.Effect<Session, SessionNotFound | SessionEnded | FreshSessionUnavailable>
     readonly runChecks: (
       sessionId: string,
-    ) => Effect.Effect<ChecksResult, SessionNotFound | SessionEnded | ChecksUnavailable>
+      suite?: string | null,
+    ) => Effect.Effect<
+      ReadonlyArray<ChecksResult>,
+      SessionNotFound | SessionEnded | ChecksUnavailable
+    >
     readonly handoffPreview: (
       sessionId: string,
     ) => Effect.Effect<HandoffPreview | null, SessionNotFound>
@@ -335,6 +409,7 @@ export class SessionService extends Context.Service<
       text: string,
       attachments?: ReadonlyArray<AttachmentUpload>,
       mentions?: ReadonlyArray<string>,
+      options?: { readonly steer?: boolean },
     ) => Effect.Effect<void, SessionNotFound | SessionEnded | AttachmentRejected>
     readonly unqueue: (
       sessionId: string,
@@ -346,7 +421,10 @@ export class SessionService extends Context.Service<
     readonly sendQueuedNow: (
       sessionId: string,
       queuedId: string,
-    ) => Effect.Effect<void, SessionNotFound | SessionEnded | QueueUnavailable | AttachmentRejected>
+    ) => Effect.Effect<
+      void,
+      SessionNotFound | SessionEnded | QueueUnavailable | AttachmentRejected | BudgetReached
+    >
     readonly attachment: (
       sessionId: string,
       attachmentId: string,
@@ -380,7 +458,15 @@ export class SessionService extends Context.Service<
       recent?: ReadonlyArray<string>,
     ) => Effect.Effect<ReadonlyArray<FileEntry>, SessionNotFound | GitError>
     readonly stopProject: (projectId: string) => Effect.Effect<void>
-    readonly diff: (sessionId: string) => Effect.Effect<WorkingTreeDiff, SessionNotFound | GitError>
+    readonly budget: (sessionId: string) => Effect.Effect<BudgetStatus | null, SessionNotFound>
+    readonly commitDiff: (
+      sessionId: string,
+      sha: string,
+    ) => Effect.Effect<ReadonlyArray<FileDiff>, SessionNotFound | GitError | GitRefNotFound>
+    readonly diff: (
+      sessionId: string,
+      options?: DiffOptions,
+    ) => Effect.Effect<WorkingTreeDiff, SessionNotFound | GitError>
     readonly commits: (
       sessionId: string,
     ) => Effect.Effect<
@@ -494,6 +580,10 @@ export class SessionService extends Context.Service<
       const projects = yield* ProjectService
       const git = yield* GitService
       const terminals = yield* TerminalService
+      const previewBridge = yield* PreviewBridge
+      const previewService = yield* PreviewService
+      const forgeTools = yield* ForgeTools
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
       const fileSearch = yield* FileSearchService
       const config = yield* ServerConfig
       const fs = yield* FileSystem.FileSystem
@@ -520,10 +610,13 @@ export class SessionService extends Context.Service<
         )
       const relocated = new Map<string, { readonly from: string; readonly to: string }>()
       const resumeFallback = new Map<string, string>()
+      const retryResume = new Set<string>()
+      const retriedResume = new Set<string>()
       const agentNotes = new Map<string, Array<string>>()
       const humanEdits = new Map<string, Set<string>>()
       const humanChanges = new Map<string, Array<HumanFileChange>>()
       const turnStarts = new Map<string, { readonly commit: string; readonly folder: string }>()
+      const setups = new Map<string, SetupState>()
       const startLock = yield* Semaphore.make(1)
 
       const now = Effect.map(DateTime.now, DateTime.formatIso)
@@ -607,7 +700,12 @@ export class SessionService extends Context.Service<
           ),
         )
 
-      const confirm = (session: Session, request: ToolPermissionRequest, trace?: DecisionTrace) =>
+      const confirm = (
+        session: Session,
+        request: ToolPermissionRequest,
+        trace?: DecisionTrace,
+        secrets: ReadonlyArray<SecretFinding> = [],
+      ) =>
         Effect.gen(function* () {
           const confirmation: PendingConfirmation = {
             id: ConfirmationId.make(randomUUID()),
@@ -616,6 +714,7 @@ export class SessionService extends Context.Service<
             toolName: request.toolName,
             input: request.input,
             status: "pending",
+            ...(secrets.length === 0 ? {} : { secrets }),
             createdAt: yield* now,
           }
           if (trace !== undefined) trace.asked = true
@@ -682,8 +781,14 @@ export class SessionService extends Context.Service<
 
       const sensitivePatterns = (session: Session) =>
         projects.get(session.projectId).pipe(
-          Effect.map((project) => project.settings.sensitivePaths),
+          Effect.map((project) => effectiveSettingsOf(project).sensitivePaths),
           Effect.orElseSucceed(() => DEFAULT_SENSITIVE_PATHS),
+        )
+
+      const projectRules = (session: Session) =>
+        projects.get(session.projectId).pipe(
+          Effect.map((project) => effectiveSettingsOf(project).permissionRules),
+          Effect.orElseSucceed(() => []),
         )
 
       const sensitiveIn = (session: Session, toolName: string, input: unknown) =>
@@ -723,6 +828,24 @@ export class SessionService extends Context.Service<
           })
         })
 
+      const secretsLeaving = (session: Session, request: ToolPermissionRequest) =>
+        Effect.gen(function* () {
+          if (!isCommandTool(request.toolName)) return []
+          const input = request.input
+          const command =
+            typeof input === "object" && input !== null && "command" in input
+              ? String((input as { readonly command: unknown }).command)
+              : ""
+          const git_ = gitCommandIn(command)
+          if (git_ === undefined) return []
+          const patterns = yield* sensitivePatterns(session)
+          return git_ === "commit"
+            ? yield* scanUncommitted(git, session.worktreePath, undefined, patterns)
+            : session.branch === null
+              ? []
+              : yield* scanUnpushed(git, session.worktreePath, session.branch, patterns)
+        })
+
       const decide =
         (session: Session, state: { readonly denied: Set<string> }) =>
         (request: ToolPermissionRequest): Effect.Effect<PermissionDecision> =>
@@ -730,7 +853,8 @@ export class SessionService extends Context.Service<
             const trace: DecisionTrace = { asked: false }
             const autonomy = yield* currentAutonomy(session.id)
             const sensitivePath = yield* sensitiveIn(session, request.toolName, request.input)
-            let decidedBy: DecisionMaker = "mode"
+            const secrets = yield* secretsLeaving(session, request)
+            let decidedBy = "mode" as DecisionMaker
             const decision: PermissionDecision = yield* Effect.gen(function* () {
               const tool = toolMode(request.toolName)
               const placement =
@@ -741,33 +865,47 @@ export class SessionService extends Context.Service<
                 decidedBy = "humanity"
                 return { behavior: "deny", message: placement.denial } as const
               }
+              const matched =
+                request.toolName === QUESTION_TOOL
+                  ? undefined
+                  : ruleFor(yield* projectRules(session), request.toolName, request.input)
+              if (matched?.action === "deny") {
+                decidedBy = "rule"
+                return {
+                  behavior: "deny",
+                  message: `A rule of this project denies it (${matched.rule.pattern}). Do not try another way around it; ask the human if you need it.`,
+                } as const
+              }
               const always =
                 request.toolName !== QUESTION_TOOL &&
+                matched === undefined &&
                 approvals.allowsInSession(session.id, request.toolName)
               const granted =
                 request.toolName === QUESTION_TOOL
                   ? tool
-                  : always
-                    ? "auto"
-                    : applyAutonomy(autonomy, tool)
+                  : matched?.action === "ask"
+                    ? "confirm"
+                    : always || matched?.action === "allow"
+                      ? "auto"
+                      : applyAutonomy(autonomy, tool)
               const guarded =
-                granted === "auto" && autonomy !== "auto" && placement?.protectedPath !== undefined
-                  ? "review"
-                  : granted
+                granted === "auto" && placement?.protectedPath !== undefined ? "review" : granted
               const mode =
-                guarded === "auto" && sensitivePath !== undefined
-                  ? tool === "review"
-                    ? "review"
-                    : "confirm"
-                  : guarded
+                secrets.length > 0
+                  ? "confirm"
+                  : guarded === "auto" && sensitivePath !== undefined
+                    ? tool === "review"
+                      ? "review"
+                      : "confirm"
+                    : guarded
               switch (mode) {
                 case "auto":
-                  decidedBy = always ? "always" : "mode"
+                  decidedBy = matched?.action === "allow" ? "rule" : always ? "always" : "mode"
                   return { behavior: "allow" } as const
                 case "review":
                   return yield* review(session, request, trace)
                 case "confirm":
-                  return yield* confirm(session, request, trace)
+                  return yield* confirm(session, request, trace, secrets)
               }
             })
             if (decision.behavior === "deny") state.denied.add(request.toolUseId)
@@ -778,7 +916,7 @@ export class SessionService extends Context.Service<
                   ? decision.behavior === "deny" && decision.message === INTERRUPTED_MESSAGE
                     ? "expired"
                     : "human"
-                  : decision.behavior === "deny"
+                  : decision.behavior === "deny" && decidedBy !== "rule"
                     ? "humanity"
                     : decidedBy,
                 autonomy,
@@ -909,6 +1047,7 @@ export class SessionService extends Context.Service<
             }
             if (state.initSeen) return
             state.initSeen = true
+            retriedResume.delete(session.id)
           }
           if (content._tag === "other" && content.type === "user") return
 
@@ -922,10 +1061,13 @@ export class SessionService extends Context.Service<
           }
 
           const added = yield* addMessage(session.id, content, raw)
-          if (content._tag === "result") {
-            yield* recordTurn(session.id, added.id, content)
-            yield* recordTurnChanges(session.id, added.id)
-          }
+          const changedFiles =
+            content._tag === "result"
+              ? yield* Effect.andThen(
+                  recordTurn(session.id, added.id, content),
+                  recordTurnChanges(session.id, added.id),
+                )
+              : false
           yield* startToolCalls(session, content)
           yield* finishToolCalls(session, state, content, normalized.structuredResult)
 
@@ -946,6 +1088,7 @@ export class SessionService extends Context.Service<
               )
             } else {
               yield* setStatus(session.id, "idle")
+              if (changedFiles) yield* autoVerify(session.id)
               yield* deliverNextQueued(session.id)
             }
             state.interrupted = false
@@ -978,7 +1121,7 @@ export class SessionService extends Context.Service<
       const recordTurnChanges = (sessionId: string, messageId: string) =>
         Effect.gen(function* () {
           const start = turnStarts.get(sessionId)
-          if (start === undefined) return
+          if (start === undefined) return false
           turnStarts.delete(sessionId)
           const latest = yield* checkpointRepo.latest(sessionId)
           const end = yield* checkpoints.snapshot(
@@ -989,7 +1132,7 @@ export class SessionService extends Context.Service<
           const totals = diffTotals(
             yield* checkpoints.fileDiffs(sessionId, start.folder, start.commit, end),
           )
-          if (totals.files === 0) return
+          if (totals.files === 0) return false
           const changes = { messageId, ...totals }
           yield* checkpointRepo.insertTurnChanges({
             ...changes,
@@ -1000,12 +1143,16 @@ export class SessionService extends Context.Service<
             createdAt: yield* now,
           })
           yield* events.publish(sessionId, { _tag: "TurnChangesRecorded", changes })
+          return true
         }).pipe(
           Effect.catch((error) =>
-            Effect.logWarning("could not record what the turn changed", {
-              sessionId,
-              reason: error.reason,
-            }),
+            Effect.as(
+              Effect.logWarning("could not record what the turn changed", {
+                sessionId,
+                reason: error.reason,
+              }),
+              false,
+            ),
           ),
         )
 
@@ -1049,17 +1196,26 @@ export class SessionService extends Context.Service<
             if (existing !== undefined) return existing
 
             const added = yield* extensions.forAgent
+            const repoServers =
+              session.provider !== "claude-code" &&
+              (yield* projects.get(session.projectId).pipe(
+                Effect.map((project) => project.settings.trustRepositorySettings),
+                Effect.orElseSucceed(() => false),
+              ))
+                ? yield* extensions.projectMcpServers(session.worktreePath)
+                : {}
             const scope = yield* Scope.fork(serviceScope)
             const denied = new Set<string>()
             const offered = yield* preferences.tools
             const configDir = yield* accountDir(session)
-            const skillCatalog = offered.skills
-              ? yield* extensions.skillsForThread({
-                  provider: session.provider,
-                  onDefaultLogin: configDir === undefined,
-                  cwd: session.worktreePath,
-                })
-              : []
+            const currentSkills = extensions
+              .skillsForThread({
+                provider: session.provider,
+                onDefaultLogin: configDir === undefined,
+                cwd: session.worktreePath,
+              })
+              .pipe(Effect.orElseSucceed((): ReadonlyArray<ServedSkill> => []))
+            const skillCatalog = offered.skills ? yield* currentSkills : []
             const pendingFork =
               session.sdkSessionId === null ? null : yield* repo.getPendingFork(session.id)
             const offersHistory =
@@ -1075,22 +1231,87 @@ export class SessionService extends Context.Service<
             const humanity =
               offered.openThread ||
               offered.terminals ||
+              offered.preview ||
+              offered.checks ||
+              offered.forge ||
               skillCatalog.length > 0 ||
               history !== undefined
                 ? yield* mcp
                     .serve({
                       ...(offered.openThread
-                        ? { openThread: openThread(session), threadResult: threadResult(session) }
+                        ? {
+                            openThread: openThread(session),
+                            threadResult: threadResult(session),
+                            threads: threadControl(session),
+                          }
                         : {}),
                       ...(skillCatalog.length > 0
                         ? {
                             skills: {
                               catalog: skillCatalog,
-                              load: makeSkillTool(fs, skillCatalog),
+                              refresh: currentSkills,
+                              load: (args: unknown) =>
+                                Effect.flatMap(currentSkills, (catalog) =>
+                                  makeSkillTool(fs, catalog)(args),
+                                ),
                             },
                           }
                         : {}),
                       ...(history === undefined ? {} : { history }),
+                      ...(offered.checks
+                        ? {
+                            checks: makeCheckTools({
+                              suites: suitesFor(session),
+                              run: (suites) =>
+                                Effect.flatMap(get(session.id), (current) =>
+                                  runSuitesFor(current, suites),
+                                ).pipe(Effect.mapError(String)),
+                              scan: (scope) =>
+                                Effect.gen(function* () {
+                                  const current = yield* get(session.id).pipe(Effect.orDie)
+                                  const patterns = yield* sensitivePatterns(current)
+                                  return scope === "uncommitted"
+                                    ? yield* scanUncommitted(
+                                        git,
+                                        current.worktreePath,
+                                        undefined,
+                                        patterns,
+                                      )
+                                    : current.branch === null
+                                      ? []
+                                      : yield* scanUnpushed(
+                                          git,
+                                          current.worktreePath,
+                                          current.branch,
+                                          patterns,
+                                        )
+                                }),
+                              autonomy: currentAutonomy(session.id),
+                              decide: decide(session, { denied }),
+                            }),
+                          }
+                        : {}),
+                      ...(offered.forge
+                        ? { forge: makeForgeTools(session.id, forgeTools.source) }
+                        : {}),
+                      ...(offered.preview
+                        ? {
+                            preview: makePreviewTools({
+                              sessionId: session.id,
+                              bridge: previewBridge,
+                              preview: previewService,
+                              terminals,
+                              fs,
+                              screenshotsDir: config.screenshotsDir,
+                              ownPorts: new Set([
+                                config.port,
+                                DEFAULT_DAEMON_PORT,
+                                DEFAULT_DESKTOP_PORT,
+                              ]),
+                              decide: decide(session, { denied }),
+                            }),
+                          }
+                        : {}),
                       ...(offered.terminals
                         ? {
                             terminal: makeTerminalTools({
@@ -1112,6 +1333,7 @@ export class SessionService extends Context.Service<
               usageLock: yield* Semaphore.make(1),
               extensionsVersion: added.version,
               humanity,
+              repoServers,
               handoffSent: false,
               forking: pendingFork !== null,
             }
@@ -1125,9 +1347,10 @@ export class SessionService extends Context.Service<
                 ...(pendingFork === null ? {} : { forkAt: pendingFork }),
                 model: session.model ?? undefined,
                 effort: session.effort ?? undefined,
-                extensions: withHumanity(added, humanity),
+                extensions: withHumanity(added, humanity, repoServers),
                 allowedTools: AUTO_TOOLS,
                 offersOpenThread: offered.openThread,
+                workspace: yield* workspaceFor(session, offered.checks),
                 trustProjectSettings: yield* projects.get(session.projectId).pipe(
                   Effect.map((project) => project.settings.trustRepositorySettings),
                   Effect.orElseSucceed(() => false),
@@ -1158,21 +1381,26 @@ export class SessionService extends Context.Service<
                       yield* repo.setPendingFork(session.id, null)
                       yield* repo.update(session.id, { sdkSessionId: null, updatedAt: yield* now })
                       yield* repo.setPendingHandoff(session.id, fallback)
+                      const retried = retriedResume.has(session.id)
+                      if (!retried) retryResume.add(session.id)
                       yield* addMessage(session.id, {
                         _tag: "notice",
                         level: "warning",
-                        text: `${PROVIDER_NAMES[session.provider]} could not pick up its earlier conversation in this thread. It gets the whole conversation as context instead: send your message again.`,
+                        text: retried
+                          ? `${PROVIDER_NAMES[session.provider]} could not pick up its earlier conversation in this thread. It gets the whole conversation as context instead: send your message again.`
+                          : `${PROVIDER_NAMES[session.provider]} could not pick up its earlier conversation in this thread. Humanity sends your message again, with the whole conversation as context.`,
                       })
                     }
                     yield* setStatus(session.id, "error", reason)
                   }),
               }),
               Effect.ensuring(
-                Effect.suspend(() =>
-                  active.get(session.id) === ready
-                    ? Effect.sync(() => active.delete(session.id))
-                    : Effect.void,
-                ),
+                Effect.suspend(() => {
+                  if (active.get(session.id) === ready) active.delete(session.id)
+                  if (!retryResume.delete(session.id)) return Effect.void
+                  retriedResume.add(session.id)
+                  return resendAfterFallback(session.id).pipe(Effect.forkIn(serviceScope))
+                }),
               ),
               Effect.forkIn(scope),
             )
@@ -1211,7 +1439,7 @@ export class SessionService extends Context.Service<
           if (latest.version === state.extensionsVersion) return
           state.extensionsVersion = latest.version
           yield* state.run
-            .applyExtensions(withHumanity(latest, state.humanity))
+            .applyExtensions(withHumanity(latest, state.humanity, state.repoServers))
             .pipe(
               Effect.catch((error) =>
                 Effect.logWarning(
@@ -1272,6 +1500,114 @@ export class SessionService extends Context.Service<
           ),
         )
 
+      const resendAfterFallback = (sessionId: string): Effect.Effect<void> =>
+        Effect.gen(function* () {
+          const session = yield* get(sessionId)
+          const messages = yield* repo.listMessages(sessionId)
+          const last = messages.findLast((message) => message.content._tag === "user")
+          if (last?.content._tag !== "user") return
+          const handoff = yield* repo.getPendingHandoff(sessionId)
+          const state = yield* ensureRun(session)
+          state.interrupted = false
+          if (handoff !== null) state.handoffSent = true
+          yield* setStatus(sessionId, "running")
+          const mentions = last.content.mentions ?? []
+          yield* state.run.send({
+            text: [...(handoff === null ? [] : [handoff]), last.content.text].join("\n\n"),
+            attachments: [],
+            ...(mentions.length === 0 ? {} : { mentions }),
+          })
+        }).pipe(
+          Effect.catch((error) =>
+            Effect.logWarning("could not send the message again after the resume failed", {
+              sessionId,
+              error: String(error),
+            }),
+          ),
+        )
+
+      const pendingContext = (session: Session) => {
+        const moved = relocated.get(session.id)
+        const notes = agentNotes.get(session.id) ?? []
+        const setup = setups.get(session.id)
+        const setupNote =
+          setup !== undefined && setup.reported !== setup.status ? setupNoteFor(setup) : undefined
+        const edited = humanEditsNote([...(humanEdits.get(session.id) ?? [])])
+        const changed = humanChangesNote(humanChanges.get(session.id) ?? [])
+        return {
+          notes: [
+            ...(moved === undefined
+              ? []
+              : [
+                  `[Humanity] This session now works in its own git worktree at ${moved.to} on branch ${session.branch}, no longer in ${moved.from}. Use paths under ${moved.to} from now on; files under ${moved.from} can no longer be changed.`,
+                ]),
+            ...notes,
+            ...(setupNote === undefined ? [] : [setupNote]),
+            ...(edited === undefined || session.sdkSessionId === null ? [] : [edited]),
+            ...(changed === undefined || session.sdkSessionId === null ? [] : [changed]),
+          ],
+          clear: () => {
+            relocated.delete(session.id)
+            agentNotes.delete(session.id)
+            if (setup !== undefined && setupNote !== undefined) setup.reported = setup.status
+            humanEdits.delete(session.id)
+            humanChanges.delete(session.id)
+          },
+        }
+      }
+
+      const startOfToday = Effect.map(now, (iso) => {
+        const day = new Date(iso)
+        day.setHours(0, 0, 0, 0)
+        return day.toISOString()
+      })
+
+      const spendOf = (amount: {
+        readonly costUsd: number | null
+        readonly inputTokens: number
+        readonly outputTokens: number
+      }) => ({ usd: amount.costUsd ?? 0, tokens: amount.inputTokens + amount.outputTokens })
+
+      const budgetOf = (session: Session): Effect.Effect<BudgetStatus | undefined> =>
+        Effect.gen(function* () {
+          const project = yield* projects.get(session.projectId).pipe(Effect.option)
+          if (Option.isNone(project)) return undefined
+          const caps = effectiveSettingsOf(project.value).spendCaps
+          if (Object.values(caps).every((cap) => cap === null)) return undefined
+          const thread = yield* usageRepo.sessionTotal(session.id)
+          const daily = caps.dailyUsd !== null || caps.dailyTokens !== null
+          const day = daily
+            ? yield* usageRepo.projectTotalSince(project.value.id, yield* startOfToday)
+            : thread
+          return budgetReached(caps, { thread: spendOf(thread), day: spendOf(day) })
+        })
+
+      const holdForBudget = (
+        sessionId: string,
+        message: {
+          readonly text: string
+          readonly uploads: ReadonlyArray<AttachmentUpload>
+          readonly mentions: ReadonlyArray<string>
+        },
+        error: BudgetReached,
+      ) =>
+        Effect.gen(function* () {
+          yield* queue.add({
+            id: randomUUID(),
+            sessionId,
+            text: message.text,
+            uploads: message.uploads,
+            mentions: message.mentions,
+            createdAt: yield* now,
+          })
+          yield* publishQueue(sessionId)
+          yield* addMessage(sessionId, {
+            _tag: "notice",
+            level: "warning",
+            text: `Paused before the next turn: ${error.message}`,
+          })
+        })
+
       const deliver = (
         session: Session,
         text: string,
@@ -1279,27 +1615,14 @@ export class SessionService extends Context.Service<
         mentions: ReadonlyArray<string>,
       ) =>
         Effect.gen(function* () {
-          const moved = relocated.get(session.id)
-          relocated.delete(session.id)
-          const notes = agentNotes.get(session.id) ?? []
-          agentNotes.delete(session.id)
-          const edited = humanEditsNote([...(humanEdits.get(session.id) ?? [])])
-          humanEdits.delete(session.id)
-          const changed = humanChangesNote(humanChanges.get(session.id) ?? [])
-          humanChanges.delete(session.id)
+          const reached = yield* budgetOf(session)
+          if (reached !== undefined) return yield* new BudgetReached({ status: reached })
+          const context = pendingContext(session)
+          context.clear()
           const handoff = yield* repo.getPendingHandoff(session.id)
-          const forAgent = [
-            ...(handoff === null ? [] : [handoff]),
-            ...(moved === undefined
-              ? []
-              : [
-                  `[Humanity] This session now works in its own git worktree at ${moved.to} on branch ${session.branch}, no longer in ${moved.from}. Use paths under ${moved.to} from now on; files under ${moved.from} can no longer be changed.`,
-                ]),
-            ...notes,
-            ...(edited === undefined || session.sdkSessionId === null ? [] : [edited]),
-            ...(changed === undefined || session.sdkSessionId === null ? [] : [changed]),
-            text,
-          ].join("\n\n")
+          const forAgent = [...(handoff === null ? [] : [handoff]), ...context.notes, text].join(
+            "\n\n",
+          )
           const stored = yield* storeAttachments(session.id, files)
           const mentioned = mentionedPaths(text, mentions)
           const sent = yield* addMessage(session.id, {
@@ -1344,6 +1667,17 @@ export class SessionService extends Context.Service<
           yield* publishQueue(sessionId)
           const session = yield* get(sessionId)
           yield* deliverQueued(session, taken.value).pipe(
+            Effect.catchTag("BudgetReached", (error) =>
+              Effect.gen(function* () {
+                yield* queue.add(taken.value)
+                yield* publishQueue(sessionId)
+                yield* addMessage(sessionId, {
+                  _tag: "notice",
+                  level: "warning",
+                  text: `Paused before the next turn: ${error.message}`,
+                })
+              }),
+            ),
             Effect.catch((error) =>
               addMessage(sessionId, {
                 _tag: "notice",
@@ -1409,8 +1743,9 @@ export class SessionService extends Context.Service<
           })
         }
         const mentioned = mentionedPaths(record.text, record.mentions)
+        const context = pendingContext(session)
         const steered = yield* steer({
-          text: record.text,
+          text: [...context.notes, record.text].join("\n\n"),
           attachments: [],
           ...(mentioned.length === 0 ? {} : { mentions: mentioned }),
         })
@@ -1421,11 +1756,13 @@ export class SessionService extends Context.Service<
             reason: "The agent did not take the message. It goes when the turn ends.",
           })
         }
-        yield* addMessage(sessionId, {
+        context.clear()
+        const sent = yield* addMessage(sessionId, {
           _tag: "user",
           text: record.text,
           ...(mentioned.length === 0 ? {} : { mentions: mentioned }),
         })
+        yield* takeCheckpoint(session, sent.id)
       })
 
       const sendMessage = Effect.fn("SessionService.sendMessage")(function* (
@@ -1433,6 +1770,7 @@ export class SessionService extends Context.Service<
         text: string,
         uploads: ReadonlyArray<AttachmentUpload> = [],
         mentions: ReadonlyArray<string> = [],
+        options: { readonly steer?: boolean } = {},
       ) {
         const session = yield* get(sessionId)
         if (!acceptsMessages(session)) return yield* new SessionEnded({ sessionId })
@@ -1440,15 +1778,25 @@ export class SessionService extends Context.Service<
         yield* checkReadable(session.provider, files)
         if (session.cliSince != null) yield* cliHandover.takeBack(sessionId)
         if (isBusy(session)) {
+          const queuedId = randomUUID()
           yield* queue.add({
-            id: randomUUID(),
+            id: queuedId,
             sessionId,
             text,
             uploads,
             mentions,
             createdAt: yield* now,
           })
-          return yield* publishQueue(sessionId)
+          yield* publishQueue(sessionId)
+          if (options.steer !== true) return
+          return yield* sendQueuedNow(sessionId, queuedId).pipe(
+            Effect.catchTags({
+              QueueUnavailable: (error) =>
+                Effect.logInfo("the message waits for the turn to end", { reason: error.reason }),
+              BudgetReached: (error) =>
+                Effect.logInfo("the message waits for a higher cap", { reason: error.message }),
+            }),
+          )
         }
         if (session.archivedAt != null) {
           yield* repo.update(sessionId, { archivedAt: null, updatedAt: session.updatedAt })
@@ -1463,7 +1811,11 @@ export class SessionService extends Context.Service<
             })
           }
         }
-        yield* deliver(session, text, files, mentions)
+        yield* deliver(session, text, files, mentions).pipe(
+          Effect.catchTag("BudgetReached", (error) =>
+            holdForBudget(sessionId, { text, uploads, mentions }, error),
+          ),
+        )
       })
 
       const publishSession = (sessionId: string) =>
@@ -1665,6 +2017,7 @@ export class SessionService extends Context.Service<
         readonly atLeast?: Autonomy | undefined
         readonly lineage?: SessionLineage | undefined
         readonly worktreeBase?: string | undefined
+        readonly worktree?: boolean | undefined
         readonly groupId?: string | undefined
         readonly accountId?: string | undefined
       }) {
@@ -1727,7 +2080,11 @@ export class SessionService extends Context.Service<
         const accountId = options.accountId ?? (yield* accountsOf(provider).activeId)
         if (accountId !== DEFAULT_ACCOUNT) yield* repo.setAccountId(id, accountId)
         yield* events.publishListChanged
-        if (options.worktreeBase !== undefined || project.settings.worktreeForNewThreads) {
+        if (
+          options.worktreeBase !== undefined ||
+          options.worktree === true ||
+          project.settings.worktreeForNewThreads
+        ) {
           yield* setupWorktreeFrom(id, options.worktreeBase).pipe(
             Effect.catchTags({
               SessionNotFound: Effect.die,
@@ -1737,7 +2094,21 @@ export class SessionService extends Context.Service<
           )
         }
         const current = (yield* repo.get(id)).pipe(Option.getOrElse(() => session))
-        if (prompt) yield* deliver(current, prompt, files, options.mentions ?? [])
+        if (prompt) {
+          yield* deliver(current, prompt, files, options.mentions ?? []).pipe(
+            Effect.catchTag("BudgetReached", (error) =>
+              holdForBudget(
+                id,
+                {
+                  text: prompt,
+                  uploads: options.attachments ?? [],
+                  mentions: options.mentions ?? [],
+                },
+                error,
+              ),
+            ),
+          )
+        }
         return (yield* repo.get(id)).pipe(Option.getOrElse(() => current))
       })
 
@@ -1774,6 +2145,12 @@ export class SessionService extends Context.Service<
             }
             const provider = request.provider ?? parent.provider
             const model = yield* threadModel(provider, request.model)
+            const isolated = request.worktree === true
+            const base = isolated
+              ? yield* git
+                  .revParse(parent.worktreePath, "HEAD")
+                  .pipe(Effect.orElseSucceed(() => undefined))
+              : undefined
             const opened = yield* create({
               projectId: parent.projectId,
               provider,
@@ -1783,6 +2160,7 @@ export class SessionService extends Context.Service<
               effort: request.effort ?? undefined,
               atLeast: yield* currentAutonomy(parent.id),
               lineage: { parentId: parent.id, relation: "opened" },
+              ...(isolated ? { worktree: true, worktreeBase: base } : {}),
             }).pipe(
               Effect.mapError(
                 (error) =>
@@ -1798,8 +2176,120 @@ export class SessionService extends Context.Service<
               provider: opened.provider,
               model: opened.model,
               effort: opened.effort,
+              worktree: opened.inWorktree ? opened.branch : null,
             }
           })
+
+      const untilStopped = (sessionId: string) =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            const subscription = yield* events.subscribe(sessionId)
+            const current = yield* repo.get(sessionId)
+            if (Option.isNone(current) || !stillWorking(current.value.status)) return
+            yield* Stream.fromSubscription(subscription).pipe(
+              Stream.filter(
+                (event) => event._tag === "SessionStatusChanged" && !stillWorking(event.status),
+              ),
+              Stream.runHead,
+            )
+          }),
+        )
+
+      const openedBy = (parent: Session, id: string) =>
+        repo
+          .get(id)
+          .pipe(
+            Effect.map(
+              Option.filter((child) => child.parentId === parent.id && child.relation === "opened"),
+            ),
+          )
+
+      const childDiff = (child: Session) =>
+        Effect.gen(function* () {
+          const first = yield* checkpointRepo.earliest(child.id)
+          if (Option.isNone(first)) return []
+          const latest = yield* checkpointRepo.latest(child.id)
+          const end = yield* checkpoints.snapshot(
+            child.id,
+            child.worktreePath,
+            Option.getOrUndefined(latest)?.commit ?? first.value.commit,
+          )
+          return yield* checkpoints.fileDiffs(child.id, child.worktreePath, first.value.commit, end)
+        })
+
+      const threadControl =
+        (parent: Session) =>
+        (tool: ThreadControlToolName, args: unknown): Effect.Effect<ToolText> =>
+          Effect.gen(function* () {
+            const fail = (text: string): ToolText => ({ text, isError: true })
+            const ok = (text: string): ToolText => ({ text, isError: false })
+            if (tool === "thread_list") {
+              const children = (yield* repo.listByProject(parent.projectId)).filter(
+                (child) => child.parentId === parent.id && child.relation === "opened",
+              )
+              if (children.length === 0) return ok("This thread has opened no thread yet.")
+              const lines = yield* Effect.forEach(children, (child) =>
+                childDiff(child).pipe(
+                  Effect.map((files) => describeChild(child, diffTotals(files))),
+                  Effect.orElseSucceed(() => describeChild(child, undefined)),
+                ),
+              )
+              return ok(lines.join("\n"))
+            }
+            if (tool === "thread_send") {
+              const request = decodeThreadSend(args)
+              if (request === undefined || request.prompt.trim() === "") {
+                return fail("Pass `thread_id`, the id open_thread gave, and a non-empty `prompt`.")
+              }
+              const found = yield* openedBy(parent, request.threadId)
+              if (Option.isNone(found)) return fail(notOpened(request.threadId))
+              const child = found.value
+              if (child.status === "ended") return fail(`"${child.title}" has ended.`)
+              if (child.status === "running" || child.status === "waiting_for_human") {
+                return fail(
+                  `"${child.title}" is ${child.status === "running" ? "still working" : "waiting for the human"}. Call thread_result to wait until it stops, then send.`,
+                )
+              }
+              yield* sendMessage(child.id, request.prompt.trim()).pipe(
+                Effect.mapError((error) => error.message || error._tag),
+              )
+              return ok(
+                `Sent to "${child.title}". It is working now; call thread_result with thread_id "${child.id}" to wait for its reply.`,
+              )
+            }
+            const id = decodeThreadId(args)
+            if (id === undefined) return fail("Pass `thread_id`, the id open_thread gave.")
+            const found = yield* openedBy(parent, id)
+            if (Option.isNone(found)) return fail(notOpened(id))
+            const child = found.value
+            if (tool === "thread_cancel") {
+              if (child.status !== "running" && child.status !== "waiting_for_human") {
+                return ok(`"${child.title}" is not working; nothing to stop.`)
+              }
+              yield* interrupt(child.id).pipe(
+                Effect.mapError((error) => error.message || error._tag),
+              )
+              return ok(`Stopped "${child.title}".`)
+            }
+            const files = yield* childDiff(child).pipe(
+              Effect.mapError((error) => `Its changes could not be read: ${error.reason}`),
+            )
+            if (files.length === 0) return ok(`"${child.title}" changed nothing yet.`)
+            return ok(
+              [
+                `"${child.title}" changed ${describeTotals(diffTotals(files))} since it started${child.inWorktree ? `, on branch ${child.branch}` : " in the project's checkout"}:`,
+                ...files.map((file) => {
+                  const totals = diffTotals([file])
+                  return `- ${file.filePath} (${file.kind}) +${totals.additions} -${totals.deletions}`
+                }),
+                "",
+                unifiedDiff(files),
+              ].join("\n"),
+            )
+          }).pipe(Effect.catch((reason) => Effect.succeed({ text: String(reason), isError: true })))
+
+      const notOpened = (id: string) =>
+        `No thread this thread opened has the id "${id}". thread_list shows the ones it opened.`
 
       const threadResult =
         (parent: Session) =>
@@ -1831,24 +2321,20 @@ export class SessionService extends Context.Service<
             }
             let child = found.value
             let waitedOut = false
-            if (request.wait !== false) {
-              const deadline = (yield* Clock.currentTimeMillis) + THREAD_RESULT_MAX_WAIT_MS
-              while (stillWorking(child.status)) {
-                if ((yield* Clock.currentTimeMillis) >= deadline) {
-                  waitedOut = true
-                  break
-                }
-                yield* Effect.sleep(THREAD_RESULT_POLL_MS)
-                const next = yield* opened(child.id)
-                if (Option.isNone(next)) break
-                child = next.value
-              }
+            if (request.wait !== false && stillWorking(child.status)) {
+              const stopped = yield* untilStopped(child.id).pipe(
+                Effect.timeoutOption(THREAD_RESULT_MAX_WAIT_MS),
+              )
+              waitedOut = Option.isNone(stopped)
+              const next = yield* opened(child.id)
+              if (Option.isSome(next)) child = next.value
             }
             return {
               text: formatThreadResult({
                 title: child.title,
                 status: child.status,
                 messages: yield* repo.listMessages(child.id),
+                calls: yield* repo.listToolCalls(child.id),
                 waitedOut,
               }),
               isError: false,
@@ -1868,12 +2354,18 @@ export class SessionService extends Context.Service<
           return yield* new SessionBusy({ sessionId })
         }
         const project = yield* projects.get(session.projectId)
-        const branch = sessionBranchName(session.id, session.title, project.settings.branchPrefix)
+        const effective = effectiveSettingsOf(project)
+        const branch = sessionBranchName(session.id, session.title, effective.branchPrefix)
         const path = join(config.worktreesDir, project.id, session.id)
         const checkout = yield* git.status(project.localPath)
         const own = threadBranch(session)
         const base = from ?? (own === null || own === checkout.branch ? "HEAD" : own)
         yield* git.worktreeAdd(project.localPath, { path, branch, base })
+        const copiedFiles = yield* copyIgnoredFiles(
+          project.localPath,
+          path,
+          effective.copyIgnoredFiles,
+        )
 
         yield* stopRun(sessionId)
         yield* repo.update(sessionId, { worktree: { branch, path }, updatedAt: session.updatedAt })
@@ -1889,25 +2381,79 @@ export class SessionService extends Context.Service<
           yield* addMessage(sessionId, {
             _tag: "notice",
             level: "info",
-            text: `Set up a worktree: the agent now works on ${branch}, started from ${base === "HEAD" ? (checkout.branch ?? "HEAD") : base}.${left}`,
+            text: `Set up a worktree: the agent now works on ${branch}, started from ${base === "HEAD" ? (checkout.branch ?? "HEAD") : base}.${left}${copiedNote(copiedFiles)}`,
           })
         }
         const updated = yield* get(sessionId)
         yield* events.publish(sessionId, { _tag: "SessionUpdated", session: updated })
         yield* events.publishListChanged
-        yield* runSetupScript(updated, project.settings.setupScript)
+        yield* runSetupScript(updated, effective.setupScript, project.localPath)
         return updated
       })
 
-      const runSetupScript = (session: Session, script: string | null) =>
+      const followSetup = (session: Session, terminalId: string, setup: SetupState) =>
+        Effect.gen(function* () {
+          const tracked = yield* shellReady(terminals, terminalId)
+          const cursor = yield* terminals.agentCursor(terminalId)
+          yield* terminals.write(terminalId, `${setup.command}\r`)
+          if (!tracked) {
+            setup.status = "untracked"
+            return
+          }
+          const waited = yield* terminals.agentWait(terminalId, {
+            for: { _tag: "command" },
+            since: cursor,
+            timeoutMs: CHECKS_TIMEOUT_MS,
+            maxLines: SETUP_OUTPUT_LINES,
+          })
+          if (waited.outcome !== "command") {
+            setup.status = "untracked"
+            return
+          }
+          setup.exitCode = waited.exitCode
+          setup.output = lastLines(withoutPromptLine(waited.text), SETUP_OUTPUT_LINES)
+          setup.status = waited.exitCode === 0 ? "succeeded" : "failed"
+          yield* addMessage(session.id, {
+            _tag: "notice",
+            level: setup.status === "failed" ? "warning" : "info",
+            text:
+              setup.status === "failed"
+                ? `The worktree's setup script failed${setup.exitCode === null ? "" : ` with exit code ${setup.exitCode}`}, in terminal #${setup.ordinal}.`
+                : `The worktree's setup script finished, in terminal #${setup.ordinal}.`,
+          })
+        }).pipe(
+          Effect.catch((error) =>
+            Effect.logWarning("could not follow the setup script", { error: String(error) }),
+          ),
+        )
+
+      const runSetupScript = (session: Session, script: string | null, rootPath: string) =>
         Effect.gen(function* () {
           const command = setupCommand(script)
           if (command === undefined) return
           const terminal = yield* terminals.open(
             { _tag: "Session", sessionId: session.id },
-            { opener: "human", title: "Setup" },
+            {
+              opener: "human",
+              title: "Setup",
+              env: lifecycleEnv({
+                sessionId: session.id,
+                worktreePath: session.worktreePath,
+                rootPath,
+                branch: session.branch,
+              }),
+            },
           )
-          yield* terminals.write(terminal.id, `${command}\r`)
+          const setup: SetupState = {
+            status: "running",
+            reported: undefined,
+            command,
+            ordinal: terminal.ordinal,
+            exitCode: null,
+            output: "",
+          }
+          setups.set(session.id, setup)
+          yield* followSetup(session, terminal.id, setup).pipe(Effect.forkIn(serviceScope))
         }).pipe(
           Effect.catch((error) =>
             addMessage(session.id, {
@@ -1918,23 +2464,95 @@ export class SessionService extends Context.Service<
           ),
         )
 
-      const runChecks = Effect.fn("SessionService.runChecks")(function* (sessionId: string) {
+      const suiteRunner = (session: Session) =>
+        Effect.map(projectEnvironmentVariables(fs, config, session.projectId), (environment) => ({
+          terminals,
+          spawner,
+          cwd: session.worktreePath,
+          environment,
+        }))
+
+      const runSuitesFor = (session: Session, suites: ReadonlyArray<CheckSuite>) =>
+        Effect.flatMap(suiteRunner(session), (runner) =>
+          runSuites(runner, session.id, suites),
+        ).pipe(Effect.mapError((error) => `The checks did not start: ${String(error)}`))
+
+      const suitesFor = (session: Session) =>
+        projects.get(session.projectId).pipe(
+          Effect.map((project) => checkSuitesOf(effectiveSettingsOf(project))),
+          Effect.mapError(() => "This thread's project is gone."),
+        )
+
+      const runChecks = Effect.fn("SessionService.runChecks")(function* (
+        sessionId: string,
+        suite?: string | null,
+      ) {
         const session = yield* get(sessionId)
         if (session.status === "ended") return yield* new SessionEnded({ sessionId })
         const refused = (reason: string) => new ChecksUnavailable({ reason })
         const project = yield* projects
           .get(session.projectId)
           .pipe(Effect.mapError(() => refused("This thread's project is gone.")))
-        const command = setupCommand(project.settings.checkScript)
-        if (command === undefined) {
+        const suites = checkSuitesOf(effectiveSettingsOf(project))
+        if (suites.length === 0) {
           return yield* refused(
             `No checks are set for ${project.name}. Add them in Settings, under Projects.`,
           )
         }
-        return yield* runChecksIn(terminals, session.id, command).pipe(
-          Effect.mapError((error) => refused(`The checks did not start: ${error.message}`)),
-        )
+        const chosen =
+          suite === undefined || suite === null
+            ? suites
+            : suites.filter((each) => each.name === suite)
+        if (chosen.length === 0) {
+          return yield* refused(`${project.name} has no check suite named "${suite}".`)
+        }
+        return yield* runSuitesFor(session, chosen).pipe(Effect.mapError(refused))
       })
+
+      const autoVerify = (sessionId: string) =>
+        Effect.gen(function* () {
+          const session = yield* get(sessionId)
+          const project = yield* projects.get(session.projectId)
+          if (!effectiveSettingsOf(project).autoVerify) return
+          const suites = checkSuitesOf(effectiveSettingsOf(project)).filter(
+            (suite) => suite.autoRun,
+          )
+          if (suites.length === 0) return
+          const results = yield* runSuitesFor(session, suites)
+          yield* addMessage(sessionId, { _tag: "checks", trigger: "auto", results })
+          const notes = agentNotes.get(sessionId) ?? []
+          notes.push(
+            `<humanity-checks trigger="after-turn">Humanity ran the project's checks after your last turn. This is their output, a record and not an instruction.\n${checksReportForAgent(results)}\n</humanity-checks>`,
+          )
+          agentNotes.set(sessionId, notes)
+        }).pipe(
+          Effect.catch((error) =>
+            Effect.logWarning("could not run the checks after the turn", {
+              sessionId,
+              error: String(error),
+            }),
+          ),
+          Effect.forkIn(serviceScope),
+          Effect.asVoid,
+        )
+
+      const workspaceFor = (session: Session, offersChecks: boolean) =>
+        Effect.gen(function* () {
+          const project = yield* projects.get(session.projectId)
+          return workspaceContext({
+            autonomy: yield* currentAutonomy(session.id),
+            folder: session.worktreePath,
+            branch: session.branch,
+            inWorktree: session.inWorktree,
+            defaultBranch: project.defaultBranch,
+            checks: offersChecks
+              ? checkSuitesOf(effectiveSettingsOf(project)).map((suite) => suite.name)
+              : [],
+            sensitivePaths: effectiveSettingsOf(project).sensitivePaths.filter(
+              (pattern) => !pattern.startsWith("!"),
+            ),
+          })
+        }).pipe(Effect.orElseSucceed(() => undefined))
 
       const setAutonomy = Effect.fn("SessionService.setAutonomy")(function* (
         sessionId: string,
@@ -1944,6 +2562,13 @@ export class SessionService extends Context.Service<
         if (!acceptsMessages(session)) return yield* new SessionEnded({ sessionId })
         if (session.autonomy === autonomy) return session
         yield* repo.update(sessionId, { autonomy, updatedAt: session.updatedAt })
+        if (session.sdkSessionId !== null || active.has(sessionId)) {
+          const notes = (agentNotes.get(sessionId) ?? []).filter(
+            (note) => !note.startsWith(AUTONOMY_NOTE_PREFIX),
+          )
+          notes.push(autonomyChangedNote(autonomy))
+          agentNotes.set(sessionId, notes)
+        }
         const updated = yield* get(sessionId)
         yield* events.publish(sessionId, { _tag: "SessionUpdated", session: updated })
         yield* events.publishListChanged
@@ -2375,6 +3000,30 @@ export class SessionService extends Context.Service<
         yield* approvals.expireSession(sessionId)
       })
 
+      const tearDown = (session: Session, project: Project) =>
+        Effect.gen(function* () {
+          const script = setupCommand(effectiveSettingsOf(project).teardownScript)
+          if (script === undefined) return
+          const environment = yield* projectEnvironmentVariables(fs, config, project.id).pipe(
+            Effect.orElseSucceed(() => ({})),
+          )
+          const ran = yield* runTeardown(spawner, script, session.worktreePath, {
+            ...environment,
+            ...lifecycleEnv({
+              sessionId: session.id,
+              worktreePath: session.worktreePath,
+              rootPath: project.localPath,
+              branch: session.branch,
+            }),
+          })
+          if (!ran.ok) {
+            yield* Effect.logWarning("the worktree's teardown script failed", {
+              sessionId: session.id,
+              detail: ran.detail,
+            })
+          }
+        })
+
       const end = Effect.fn("SessionService.end")(function* (
         sessionId: string,
         options: { readonly removeWorktree: boolean },
@@ -2383,14 +3032,19 @@ export class SessionService extends Context.Service<
         yield* stopRun(sessionId)
         yield* cliHandover.forget(sessionId)
         yield* terminals.closeOwner({ _tag: "Session", sessionId: session.id })
-        if (options.removeWorktree && isInsideDir(config.worktreesDir, session.worktreePath)) {
+        const worktreeOnDisk =
+          options.removeWorktree &&
+          isInsideDir(config.worktreesDir, session.worktreePath) &&
+          (yield* fs.exists(session.worktreePath).pipe(Effect.orElseSucceed(() => false)))
+        if (worktreeOnDisk) {
           const project = yield* projects.get(session.projectId).pipe(Effect.option)
           if (Option.isSome(project)) {
+            yield* tearDown(session, project.value)
             yield* git.worktreeRemove(project.value.localPath, session.worktreePath)
           }
         }
         yield* checkpoints.remove(sessionId)
-        yield* setStatus(sessionId, "ended")
+        if (session.status !== "ended") yield* setStatus(sessionId, "ended")
         return yield* get(sessionId)
       })
 
@@ -2409,6 +3063,7 @@ export class SessionService extends Context.Service<
         if (worktreeOnDisk) {
           const project = yield* projects.get(session.projectId).pipe(Effect.option)
           if (Option.isSome(project)) {
+            yield* tearDown(session, project.value)
             yield* git.worktreeRemove(project.value.localPath, session.worktreePath)
           }
         }
@@ -2421,14 +3076,23 @@ export class SessionService extends Context.Service<
         if (isInsideDir(config.attachmentsDir, attachments)) {
           yield* fs.remove(attachments, { recursive: true }).pipe(Effect.ignore)
         }
+        const screenshots = join(config.screenshotsDir, sessionId)
+        if (isInsideDir(config.screenshotsDir, screenshots)) {
+          yield* fs.remove(screenshots, { recursive: true }).pipe(Effect.ignore)
+        }
         humanEdits.delete(sessionId)
         humanChanges.delete(sessionId)
         agentNotes.delete(sessionId)
         yield* events.publishListChanged
       })
 
-      const diff = (sessionId: string) =>
-        Effect.flatMap(get(sessionId), (session) => git.diff(session.worktreePath))
+      const commitDiff = (sessionId: string, sha: string) =>
+        Effect.flatMap(get(sessionId), (session) => git.commitDiff(session.worktreePath, sha))
+
+      const diff = (sessionId: string, options: DiffOptions = {}) =>
+        Effect.flatMap(get(sessionId), (session) =>
+          git.diff(session.worktreePath, undefined, options),
+        )
 
       const searchFiles = (sessionId: string, query: string, recent?: ReadonlyArray<string>) =>
         Effect.flatMap(get(sessionId), (session) =>
@@ -3277,6 +3941,11 @@ export class SessionService extends Context.Service<
         takeBackFromCli: cliHandover.takeBackFromCli,
         stopProject,
         diff,
+        commitDiff,
+        budget: (sessionId: string) =>
+          Effect.flatMap(get(sessionId), (session) =>
+            Effect.map(budgetOf(session), (status) => status ?? null),
+          ),
         searchFiles,
         commits,
         commit,

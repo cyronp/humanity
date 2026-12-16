@@ -1,0 +1,45 @@
+import { useSyncExternalStore } from "react"
+
+export interface ComposerTarget {
+  readonly block: (text: string) => void
+  readonly attach: (files: ReadonlyArray<File>) => void
+}
+
+const targets = new Map<string, ComposerTarget>()
+const listeners = new Set<() => void>()
+
+const changed = () => {
+  for (const listener of listeners) listener()
+}
+
+export const registerComposer = (key: string, target: ComposerTarget): (() => void) => {
+  targets.set(key, target)
+  changed()
+  return () => {
+    if (targets.get(key) !== target) return
+    targets.delete(key)
+    changed()
+  }
+}
+
+export const sendToComposer = (key: string, text: string): boolean => {
+  const target = targets.get(key)
+  if (target === undefined) return false
+  target.block(text)
+  return true
+}
+
+export const attachToComposer = (key: string, files: ReadonlyArray<File>): boolean => {
+  const target = targets.get(key)
+  if (target === undefined) return false
+  target.attach(files)
+  return true
+}
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener)
+  return () => void listeners.delete(listener)
+}
+
+export const useHasComposer = (key: string | undefined): boolean =>
+  useSyncExternalStore(subscribe, () => key !== undefined && targets.has(key))

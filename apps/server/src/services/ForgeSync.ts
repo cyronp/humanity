@@ -1,5 +1,17 @@
 import type { PullRequest, PullRequestFeed } from "@humanity/contracts"
-import { Clock, Context, Effect, Fiber, Layer, Option, PubSub, Queue, Result, Stream } from "effect"
+import {
+  Clock,
+  Context,
+  Effect,
+  Fiber,
+  Layer,
+  Option,
+  PubSub,
+  Queue,
+  Result,
+  type Scope,
+  Stream,
+} from "effect"
 import { ForgeBackground } from "./ForgeGate.ts"
 import { type ForgeRepo, makeForgeClients } from "./forgeClient.ts"
 
@@ -60,6 +72,8 @@ export class ForgeSync extends Context.Service<
     readonly changed: (target: ForgeTarget) => Effect.Effect<void>
     readonly opened: (target: ForgeTarget, pullRequest: PullRequest) => Effect.Effect<void>
     readonly updated: (target: ForgeTarget, pullRequest: PullRequest) => Effect.Effect<void>
+    readonly peek: (target: ForgeTarget) => PullRequestFeed | undefined
+    readonly subscribeFeeds: Effect.Effect<PubSub.Subscription<void>, never, Scope.Scope>
   }
 >()("humanity/ForgeSync") {
   static readonly layer = Layer.effect(
@@ -68,6 +82,8 @@ export class ForgeSync extends Context.Service<
       const forgeOf = yield* makeForgeClients
       const scope = yield* Effect.scope
       const entries = new Map<string, Entry>()
+      const feedsChanged = yield* PubSub.sliding<void>(1)
+      const peek = (target: ForgeTarget) => entries.get(keyOf(target))?.feed
 
       const entryOf = (target: ForgeTarget) =>
         Effect.gen(function* () {
@@ -98,7 +114,9 @@ export class ForgeSync extends Context.Service<
       const publish = (entry: Entry, feed: PullRequestFeed) =>
         Effect.suspend(() => {
           entry.feed = feed
-          return PubSub.publish(entry.hub, feed)
+          return PubSub.publish(entry.hub, feed).pipe(
+            Effect.andThen(PubSub.publish(feedsChanged, undefined)),
+          )
         }).pipe(Effect.asVoid)
 
       const hasToken = (target: ForgeTarget) => forgeOf(target).hasToken
@@ -274,7 +292,15 @@ export class ForgeSync extends Context.Service<
           yield* hurry(entry, now + MIN_SPACING_MS)
         })
 
-      return ForgeSync.of({ watch, refresh, changed, opened, updated })
+      return ForgeSync.of({
+        watch,
+        refresh,
+        changed,
+        opened,
+        updated,
+        peek,
+        subscribeFeeds: PubSub.subscribe(feedsChanged),
+      })
     }),
   )
 }

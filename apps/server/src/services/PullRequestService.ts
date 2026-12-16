@@ -10,10 +10,12 @@ import {
   type BranchComparison,
   type BranchPublication,
   type CommitSummary,
+  effectiveSettingsOf,
   forgeTerms,
   type GitRefNotFound,
   GITLAB_DEFAULT_HOST,
   type MergeMethod,
+  type ReviewVerdict,
   type MergePullRequest,
   type NewPullRequest,
   type Project,
@@ -32,7 +34,17 @@ import {
   SyncUnavailable,
   plural,
 } from "@humanity/contracts"
-import { Context, Effect, Fiber, Layer, Option, Semaphore, Stream } from "effect"
+import {
+  Context,
+  Effect,
+  Fiber,
+  Layer,
+  Option,
+  type PubSub,
+  type Scope,
+  Semaphore,
+  Stream,
+} from "effect"
 import {
   type ForgeRepo,
   jobIdOf,
@@ -49,6 +61,7 @@ import { ProjectService } from "./ProjectService.ts"
 import { placeReviewComments } from "./reviewPlacement.ts"
 import type { LoggedCommit } from "./gitParsers.ts"
 import { isBusy, threadBranch } from "./sessionHelpers.ts"
+import { ForgeTools } from "../forge/agentTools.ts"
 import { COMMIT_LIST_LIMIT, SessionService } from "./SessionService.ts"
 
 type Base = SessionNotFound | ProjectNotFound | GitError
@@ -144,6 +157,11 @@ export class PullRequestService extends Context.Service<
       sessionId: string,
       review: PullRequestReview,
     ) => Effect.Effect<PullRequest, Base | GitHubError | GitLabError | PullRequestUnavailable>
+    readonly reply: (
+      sessionId: string,
+      commentId: string,
+      body: string,
+    ) => Effect.Effect<void, Base | GitHubError | GitLabError | PullRequestUnavailable>
     readonly setDraft: (
       sessionId: string,
       draft: boolean,
@@ -170,6 +188,8 @@ export class PullRequestService extends Context.Service<
       name: string,
     ) => Effect.Effect<CheckLog, Base | GitHubError | GitLabError | PullRequestUnavailable>
     readonly watch: (sessionId: string) => Stream.Stream<PullRequestFeed, Base>
+    readonly cachedFeed: (sessionId: string) => Effect.Effect<PullRequestFeed | undefined>
+    readonly subscribeFeeds: Effect.Effect<PubSub.Subscription<void>, never, Scope.Scope>
     readonly refresh: (sessionId: string) => Effect.Effect<void, Base>
     readonly syncStatus: (sessionId: string, fetch: boolean) => Effect.Effect<SyncStatus, Base>
     readonly sync: (
@@ -327,7 +347,12 @@ export class PullRequestService extends Context.Service<
       ) =>
         Effect.gen(function* () {
           if (allowSecrets === true) return
-          const findings = yield* scanUnpushed(git, cwd, branch, project.settings.sensitivePaths)
+          const findings = yield* scanUnpushed(
+            git,
+            cwd,
+            branch,
+            effectiveSettingsOf(project).sensitivePaths,
+          )
           if (findings.length > 0) return yield* new SecretsFound({ action: "push", findings })
         })
 
@@ -348,6 +373,12 @@ export class PullRequestService extends Context.Service<
         })
         const target = targetOf(remote, branch)
         if (target !== null) yield* sync.changed(target)
+        yield* sessions
+          .tell(session.id, {
+            notice: `Pushed ${branch}.`,
+            agent: `The human pushed ${branch} to origin: every commit on it so far is on the remote.`,
+          })
+          .pipe(Effect.ignore)
         return describe(after)
       })
 
@@ -434,6 +465,12 @@ export class PullRequestService extends Context.Service<
         })
       }
 
+      const REVIEW_WHAT: Record<ReviewVerdict, string> = {
+        comment: "Posted a review on",
+        approve: "Approved",
+        request_changes: "Requested changes on",
+      }
+
       const MERGED_HOW: Record<MergeMethod, string> = {
         squash: "squashed",
         merge: "with a merge commit",
@@ -466,6 +503,7 @@ export class PullRequestService extends Context.Service<
         if (target !== null) yield* sync.updated(target, merged)
         yield* sessions.tell(session.id, {
           notice: `Merged ${forge.symbol}${merged.number} into ${merged.base}, ${MERGED_HOW[input.method]}.`,
+          agent: `The human merged ${forge.symbol}${merged.number} into ${merged.base}, ${MERGED_HOW[input.method]}. This branch's work is now on ${merged.base}; don't push more commits to this pull request.`,
         })
         return merged
       })
@@ -517,9 +555,17 @@ export class PullRequestService extends Context.Service<
             reason: `This ${noun} has new commits since you looked at it, so nothing was posted. Look at its files again, then post.`,
           })
         }
-        if (input.comments.length === 0 && input.body.trim() === "") {
+        const verdict = input.verdict ?? "comment"
+        if (verdict === "comment" && input.comments.length === 0 && input.body.trim() === "") {
           return yield* new PullRequestUnavailable({ reason: "There is nothing to post." })
         }
+        if (verdict === "request_changes" && input.body.trim() === "") {
+          return yield* new PullRequestUnavailable({
+            reason: "Say what should change in the summary before requesting changes.",
+          })
+        }
+        const refusal = forgeOf(remote).verdictRefusal(verdict)
+        if (refusal !== null) return yield* new PullRequestUnavailable({ reason: refusal })
         const { placed, missing } = placeReviewComments(
           yield* filesOf(session.worktreePath, pullRequest),
           input.comments,
@@ -531,11 +577,38 @@ export class PullRequestService extends Context.Service<
           })
         }
         const forge = forgeOf(remote)
-        yield* forge.review(pullRequest, { body: input.body, comments: placed })
+        yield* forge.review(pullRequest, { body: input.body, comments: placed, verdict })
+        const what = REVIEW_WHAT[verdict]
         yield* sessions.tell(session.id, {
-          notice: `Posted a review on ${forge.symbol}${pullRequest.number} with ${plural(placed.length, "comment")}.`,
+          notice: `${what} ${forge.symbol}${pullRequest.number} with ${plural(placed.length, "comment")}.`,
+          agent: `The human ${what.toLowerCase()} ${forge.symbol}${pullRequest.number} with ${plural(placed.length, "comment")}. pr_comments reads it.`,
         })
         return pullRequest
+      })
+
+      const reply = Effect.fn("PullRequestService.reply")(function* (
+        sessionId: string,
+        commentId: string,
+        body: string,
+      ) {
+        const { session, remote, pullRequest } = yield* current(sessionId)
+        const { noun } = forgeTerms(remote.forge)
+        if (body.trim() === "") {
+          return yield* new PullRequestUnavailable({ reason: "There is nothing to post." })
+        }
+        const forge = forgeOf(remote)
+        const comments = yield* forge.comments(pullRequest)
+        const comment = comments.find((each) => each.id === commentId)
+        if (comment === undefined) {
+          return yield* new PullRequestUnavailable({
+            reason: `That comment is no longer on this ${noun}.`,
+          })
+        }
+        yield* forge.reply(pullRequest, comment, body)
+        yield* sessions.tell(session.id, {
+          notice: `Replied to ${comment.author} on ${forge.symbol}${pullRequest.number}.`,
+          agent: `The human replied to ${comment.author}'s comment on ${forge.symbol}${pullRequest.number}. pr_comments reads it.`,
+        })
       })
 
       const setOpen = Effect.fn("PullRequestService.setOpen")(function* (
@@ -580,6 +653,14 @@ export class PullRequestService extends Context.Service<
             return Stream.make(feed)
           }),
         )
+
+      const cachedFeed = (sessionId: string) =>
+        Effect.gen(function* () {
+          const session = yield* sessions.get(sessionId)
+          const project = yield* projects.get(session.projectId)
+          const target = targetOf(yield* remoteOf(project), threadBranch(session))
+          return target === null ? undefined : sync.peek(target)
+        }).pipe(Effect.orElseSucceed(() => undefined))
 
       const refresh = Effect.fn("PullRequestService.refresh")(function* (sessionId: string) {
         const { remote, branch } = yield* load(sessionId)
@@ -753,9 +834,10 @@ export class PullRequestService extends Context.Service<
               ),
             )
           if (conflicts.length > 0) {
-            return yield* unavailable(
-              `Nothing was changed: replaying ${branch}'s ${commits(before.ahead)} onto ${target} conflicts in ${listPaths(conflicts, 10)}. Ask the agent to rebase onto ${target} and resolve the conflicts, then sync again.`,
-            )
+            return yield* new SyncUnavailable({
+              reason: `Nothing was changed: replaying ${branch}'s ${commits(before.ahead)} onto ${target} conflicts in ${listPaths(conflicts, 10)}. Ask the agent to rebase onto ${target} and resolve the conflicts, then sync again.`,
+              conflicts: { branch, target, commits: before.ahead, files: conflicts },
+            })
           }
           rebased = true
         }
@@ -799,6 +881,7 @@ export class PullRequestService extends Context.Service<
         } else if (pushed > 0) {
           yield* sessions.tell(session.id, {
             notice: `Pushed ${commits(pushed)} of ${branch} to ${target}.`,
+            agent: `The human pushed ${commits(pushed)} of ${branch} to ${target}.`,
           })
         }
 
@@ -1045,7 +1128,24 @@ export class PullRequestService extends Context.Service<
         return written
       })
 
+      const forgeTools = yield* ForgeTools
+      const reason = (error: unknown) =>
+        typeof error === "object" && error !== null && "message" in error
+          ? String((error as { readonly message: unknown }).message)
+          : String(error)
+      forgeTools.provide({
+        feed: (sessionId) =>
+          Effect.gen(function* () {
+            yield* refresh(sessionId).pipe(Effect.ignore)
+            const head = yield* Stream.runHead(watch(sessionId))
+            return Option.getOrElse(head, () => EMPTY_FEED)
+          }).pipe(Effect.mapError(reason)),
+        checkLog: (sessionId, name) => checkLog(sessionId, name).pipe(Effect.mapError(reason)),
+      })
+
       return PullRequestService.of({
+        cachedFeed,
+        subscribeFeeds: sync.subscribeFeeds,
         writeDescription,
         issues,
         issue,
@@ -1059,6 +1159,7 @@ export class PullRequestService extends Context.Service<
         merge,
         files: pullRequestFiles,
         review,
+        reply,
         setOpen,
         setDraft,
         watch,

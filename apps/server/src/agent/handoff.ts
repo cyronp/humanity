@@ -6,6 +6,12 @@ import {
   PROVIDER_NAMES,
   QUESTION_TOOL,
   SHELL_TOOL,
+  checksOverview,
+  TERMINAL_RESTART_TOOL,
+  PREVIEW_NAVIGATE_TOOL,
+  TERMINAL_CLOSE_TOOL,
+  TERMINAL_OPEN_TOOL,
+  TERMINAL_SEND_TOOL,
   THREAD_HISTORY_TOOL_NAME,
   type ToolCall,
 } from "@humanity/contracts"
@@ -82,6 +88,50 @@ export const describeCall = (name: string, input: unknown): string => {
       const command = stringField(fields, "command") ?? ""
       return `Ran \`${head(oneLine(command), 600)}\``
     }
+    case TERMINAL_SEND_TOOL:
+    case TERMINAL_OPEN_TOOL: {
+      const command = stringField(fields, "command") ?? ""
+      const terminal = stringField(fields, "terminal")
+      return `${name === TERMINAL_OPEN_TOOL ? "Opened a terminal running" : `Typed into terminal ${terminal ?? ""}`.trimEnd()} \`${head(oneLine(command), 600)}\``
+    }
+    case TERMINAL_CLOSE_TOOL:
+      return `Closed terminal ${stringField(fields, "terminal") ?? ""}`.trimEnd()
+    case PREVIEW_NAVIGATE_TOOL:
+    case "mcp__humanity__preview_navigate":
+      return `Opened ${stringField(fields, "url") ?? "a page"} in the Browser`
+    case "mcp__humanity__preview_screenshot":
+      return "Took a screenshot of the Browser's page"
+    case "mcp__humanity__preview_console_errors":
+      return "Read the Browser page's errors"
+    case "mcp__humanity__preview_inspect": {
+      const selector = stringField(fields, "selector")
+      return selector === undefined
+        ? "Inspected the Browser's page"
+        : `Inspected \`${selector}\` in the Browser's page`
+    }
+    case "mcp__humanity__preview_list_servers":
+      return "Listed the local servers"
+    case TERMINAL_RESTART_TOOL:
+    case "mcp__humanity__terminal_restart":
+      return `Restarted terminal ${stringField(fields, "terminal") ?? ""}`.trimEnd()
+    case "mcp__humanity__run_checks":
+      return `Ran the project's checks${stringField(fields, "suite") === undefined ? "" : ` (${stringField(fields, "suite")})`}`
+    case "mcp__humanity__scan_secrets":
+      return "Scanned for secrets"
+    case "mcp__humanity__pr_status":
+      return "Read the pull request's status"
+    case "mcp__humanity__pr_comments":
+      return "Read the pull request's comments"
+    case "mcp__humanity__ci_logs":
+      return `Read the CI log${stringField(fields, "check_name") === undefined ? "" : ` of ${stringField(fields, "check_name")}`}`
+    case "mcp__humanity__thread_list":
+      return "Listed the threads it opened"
+    case "mcp__humanity__thread_send":
+      return `Sent a message to thread ${stringField(fields, "thread_id") ?? ""}`.trimEnd()
+    case "mcp__humanity__thread_diff":
+      return `Read the changes of thread ${stringField(fields, "thread_id") ?? ""}`.trimEnd()
+    case "mcp__humanity__thread_cancel":
+      return `Stopped thread ${stringField(fields, "thread_id") ?? ""}`.trimEnd()
     case "Edit":
     case "MultiEdit":
       return `Edited ${stringField(fields, "file_path", "path") ?? "a file"}`
@@ -193,6 +243,9 @@ export const historyEntries = (
             : `Humanity: the thread moved from ${PROVIDER_NAMES[content.from]} to ${PROVIDER_NAMES[content.to]}.`,
         )
         speaker = content.to
+        break
+      case "checks":
+        push("event", `Humanity ran the project's checks: ${checksOverview(content.results)}.`)
         break
       case "cli_handoff":
         push(

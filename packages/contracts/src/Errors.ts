@@ -1,11 +1,29 @@
 import { Schema } from "effect"
+import { BudgetStatus, budgetMessage } from "./domain/Guardrails.ts"
 import { SecretFinding } from "./domain/Secrets.ts"
+
+export class BudgetReached extends Schema.TaggedError<BudgetReached>()("BudgetReached", {
+  status: BudgetStatus,
+}) {
+  override get message() {
+    return `${budgetMessage(this.status)} Raise the cap in the project's settings to go on.`
+  }
+}
 
 export class ProjectNotFound extends Schema.TaggedError<ProjectNotFound>()("ProjectNotFound", {
   projectId: Schema.String,
 }) {
   override get message() {
     return `Project ${this.projectId} does not exist.`
+  }
+}
+
+export class RepoConfigChanged extends Schema.TaggedError<RepoConfigChanged>()(
+  "RepoConfigChanged",
+  { projectId: Schema.String },
+) {
+  override get message() {
+    return "The project's .humanity.json changed while you reviewed it. Review it again."
   }
 }
 
@@ -245,8 +263,26 @@ export class PullRequestUnavailable extends Schema.TaggedError<PullRequestUnavai
   }
 }
 
+export const RebaseConflicts = Schema.Struct({
+  branch: Schema.String,
+  target: Schema.String,
+  commits: Schema.Int,
+  files: Schema.Array(Schema.String),
+})
+export type RebaseConflicts = typeof RebaseConflicts.Type
+
+export const conflictsPrompt = (conflicts: RebaseConflicts): string =>
+  [
+    `Rebase ${conflicts.branch} onto ${conflicts.target} and resolve the conflicts. Replaying its ${conflicts.commits === 1 ? "commit" : `${conflicts.commits} commits`} conflicts in:`,
+    "",
+    ...conflicts.files.map((file) => `- ${file}`),
+    "",
+    `Keep what each side meant; ask me when the two cannot both hold. Run the checks once it builds, and stop before pushing.`,
+  ].join("\n")
+
 export class SyncUnavailable extends Schema.TaggedError<SyncUnavailable>()("SyncUnavailable", {
   reason: Schema.String,
+  conflicts: Schema.optional(RebaseConflicts),
 }) {
   override get message() {
     return this.reason

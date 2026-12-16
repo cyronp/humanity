@@ -1,14 +1,30 @@
 import { useAtomValue } from "@effect/atom-react"
 import {
   type AgentProvider,
+  HUMANITY_MCP_SERVER,
+  isThreadControlToolName,
   OPEN_THREAD_TOOL,
   openedThreadIn,
+  parseMcpToolName,
   PROVIDER_NAMES,
   SessionId,
   THREAD_RESULT_TOOL,
+  type ThreadControlToolName,
 } from "@humanity/contracts"
+import { Link } from "@tanstack/react-router"
 import { AsyncResult } from "effect/reactivity"
-import { Hourglass, MessageSquarePlus } from "lucide-react"
+import {
+  FileDiff,
+  GitBranch,
+  Hourglass,
+  ListTree,
+  MessageSquarePlus,
+  Send,
+  SquareX,
+} from "lucide-react"
+import type { ReactNode } from "react"
+import { Badge } from "@/components/ui/badge"
+import { CodeBlock } from "../CodeBlock.tsx"
 import { Markdown } from "@/features/chat/Markdown"
 import { allSessionsAtom } from "@/features/session/atoms"
 import { ThreadStatus } from "@/features/session/ThreadStatus"
@@ -33,6 +49,12 @@ export const threadRenderer: ToolRenderer = {
       <span className="truncate">
         {stringField(input, "title") ?? stringField(input, "prompt")}
       </span>
+      {worktreeAsked(input) && (
+        <Badge variant="outline" className="shrink-0 gap-1 font-normal">
+          <GitBranch className="size-3" />
+          worktree
+        </Badge>
+      )}
       {call?.status === "succeeded" && call.output !== null && (
         <OpenedThreadStatus text={call.output.content} />
       )}
@@ -111,12 +133,176 @@ export const threadResultRenderer: ToolRenderer = {
     ),
 }
 
+const worktreeAsked = (input: unknown) =>
+  input !== null && typeof input === "object" && Reflect.get(input, "worktree") === true
+
 function ThreadTitle({ sessionId }: { readonly sessionId: SessionId }) {
   const sessions = useAtomValue(allSessionsAtom)
-  const title = AsyncResult.isSuccess(sessions)
-    ? sessions.value.find((session) => session.id === sessionId)?.title
+  const session = AsyncResult.isSuccess(sessions)
+    ? sessions.value.find((each) => each.id === sessionId)
     : undefined
-  return <span className="truncate">{title ?? sessionId}</span>
+  if (session === undefined) return <span className="truncate">{sessionId}</span>
+  return (
+    <Link
+      to="/projects/$projectId/sessions/$sessionId"
+      params={{ projectId: session.projectId, sessionId: session.id }}
+      onClick={(event) => event.stopPropagation()}
+      className="truncate underline-offset-2 hover:underline"
+    >
+      {session.title}
+    </Link>
+  )
+}
+
+const controlToolOf = (toolName: string): ThreadControlToolName | undefined => {
+  const parsed = parseMcpToolName(toolName)
+  return parsed?.server === HUMANITY_MCP_SERVER && isThreadControlToolName(parsed.tool)
+    ? parsed.tool
+    : undefined
+}
+
+const CONTROL: Readonly<
+  Record<
+    ThreadControlToolName,
+    { readonly icon: ReactNode; readonly done: string; readonly doing: string }
+  >
+> = {
+  thread_list: {
+    icon: <ListTree className="size-3.5 shrink-0 text-muted-foreground" />,
+    done: "Listed the threads it opened",
+    doing: "Listing the threads it opened",
+  },
+  thread_send: {
+    icon: <Send className="size-3.5 shrink-0 text-muted-foreground" />,
+    done: "Sent a message to",
+    doing: "Sending a message to",
+  },
+  thread_diff: {
+    icon: <FileDiff className="size-3.5 shrink-0 text-muted-foreground" />,
+    done: "Read the changes of",
+    doing: "Reading the changes of",
+  },
+  thread_cancel: {
+    icon: <SquareX className="size-3.5 shrink-0 text-muted-foreground" />,
+    done: "Stopped",
+    doing: "Stopping",
+  },
+}
+
+const CHILD_LINE = /^(\S+) "([^"]*)" · (.*)$/
+
+const diffTotalsIn = (text: string) => /changed (\d+ files? \+\d+ -\d+)/.exec(text)?.[1]
+
+const unifiedDiffIn = (text: string) => {
+  const start = text.indexOf("\ndiff --git ")
+  const fallback = text.search(/\n--- /)
+  const at = start === -1 ? fallback : start
+  return at === -1 ? undefined : text.slice(at + 1)
+}
+
+export const threadControlRenderer: ToolRenderer = {
+  name: "Thread control",
+  match: (toolName) => controlToolOf(toolName) !== undefined,
+  Summary: ({ toolName, input, call }) => {
+    const tool = controlToolOf(toolName) ?? "thread_list"
+    const shown = CONTROL[tool]
+    const threadId = stringField(input, "thread_id")
+    const totals =
+      tool === "thread_diff" && call?.output != null && !call.output.isError
+        ? diffTotalsIn(call.output.content)
+        : undefined
+    return (
+      <span className="flex min-w-0 items-center gap-1.5">
+        {shown.icon}
+        <span className="shrink-0 text-muted-foreground">
+          {call === undefined || call.status === "running" ? shown.doing : shown.done}
+        </span>
+        {threadId !== undefined && <ThreadTitle sessionId={SessionId.make(threadId)} />}
+        {totals !== undefined && (
+          <span className="shrink-0 font-mono text-xs text-muted-foreground">{totals}</span>
+        )}
+        {threadId !== undefined && <ChildStatus sessionId={SessionId.make(threadId)} />}
+      </span>
+    )
+  },
+  Detail: ({ toolName, input, call }) => {
+    const tool = controlToolOf(toolName)
+    const output = call?.output
+    const prompt = tool === "thread_send" ? stringField(input, "prompt") : undefined
+    return (
+      <div className="flex flex-col gap-2">
+        {prompt !== undefined && (
+          <DetailSection label="Message">
+            <div className="rounded-md border bg-muted/40 p-2">
+              <Markdown text={prompt} />
+            </div>
+          </DetailSection>
+        )}
+        {output != null &&
+          (output.isError ? (
+            <DetailSection label="Error">
+              <OutputText text={output.content} error />
+            </DetailSection>
+          ) : tool === "thread_list" ? (
+            <ChildList text={output.content} />
+          ) : tool === "thread_diff" ? (
+            <ChildDiff text={output.content} />
+          ) : (
+            <DetailSection label="Result">
+              <OutputText text={output.content} />
+            </DetailSection>
+          ))}
+      </div>
+    )
+  },
+}
+
+function ChildList({ text }: { readonly text: string }) {
+  const rows = text.split("\n").map((line) => CHILD_LINE.exec(line))
+  if (rows.some((row) => row === null)) {
+    return (
+      <DetailSection label="Result">
+        <OutputText text={text} />
+      </DetailSection>
+    )
+  }
+  return (
+    <DetailSection label="Threads">
+      <ul className="divide-y rounded-md border">
+        {rows.map((row) =>
+          row === null ? null : (
+            <li key={row[1]} className="flex min-w-0 items-center gap-2 px-2 py-1.5">
+              <ThreadTitle sessionId={SessionId.make(row[1] ?? "")} />
+              <span className="min-w-0 truncate text-xs text-muted-foreground">
+                {(row[3] ?? "")
+                  .split(" · ")
+                  .filter((part, index) => index !== 1)
+                  .join(" · ")}
+              </span>
+              <ChildStatus sessionId={SessionId.make(row[1] ?? "")} />
+            </li>
+          ),
+        )}
+      </ul>
+    </DetailSection>
+  )
+}
+
+function ChildDiff({ text }: { readonly text: string }) {
+  const diff = unifiedDiffIn(text)
+  const summary = diff === undefined ? text : text.slice(0, text.length - diff.length).trim()
+  return (
+    <>
+      <DetailSection label="Files">
+        <OutputText text={summary} />
+      </DetailSection>
+      {diff !== undefined && (
+        <DetailSection label="Diff">
+          <CodeBlock code={diff} language="diff" maxLines={200} />
+        </DetailSection>
+      )}
+    </>
+  )
 }
 
 function OpenedThreadStatus({ text }: { readonly text: string }) {

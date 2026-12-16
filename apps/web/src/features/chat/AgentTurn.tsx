@@ -9,6 +9,7 @@ import {
 } from "@humanity/contracts"
 import {
   Brain,
+  Coins,
   FileDiff,
   GitFork,
   Info,
@@ -32,6 +33,7 @@ import {
 import { ToolCallCard } from "@/features/tools/ToolCallCard"
 import { ChangeCount } from "@/features/diff/FileDiffView"
 import { useNow } from "@/lib/elapsed"
+import { formatTokens } from "@/features/session/usage"
 import { useUiPreferences } from "@/lib/uiPreferences"
 import { CopyButton } from "@/components/CopyButton"
 import { IconButton } from "@/components/IconButton"
@@ -155,6 +157,7 @@ export const AgentTurn = memo(function AgentTurn({
                 </TraceLine>
               </TraceCollapsibleTrigger>
               {changes !== undefined && <TurnChangesButton changes={changes} />}
+              {parts.result !== undefined && <TurnUsagePill result={parts.result} />}
               <TurnPageButton resultId={resultId} />
               {error === undefined && <TurnActions turn={end} />}
             </div>
@@ -202,6 +205,31 @@ function TurnChangesButton({ changes }: { readonly changes: TurnChanges }) {
     </button>
   )
 }
+
+function TurnUsagePill({ result }: { readonly result: Content<"result"> }) {
+  const { usage, costUsd } = result
+  const total =
+    usage.inputTokens + usage.outputTokens + usage.cacheReadTokens + usage.cacheCreationTokens
+  if (total === 0) return null
+  const breakdown = [
+    `${usage.inputTokens.toLocaleString()} input`,
+    `${usage.cacheReadTokens.toLocaleString()} read from cache`,
+    `${usage.cacheCreationTokens.toLocaleString()} written to cache`,
+    `${usage.outputTokens.toLocaleString()} output`,
+  ].join(", ")
+  return (
+    <span
+      className="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground tabular-nums"
+      title={`This turn: ${breakdown} tokens${costUsd > 0 ? `, $${costUsd.toFixed(4)}` : ""}`}
+    >
+      <Coins className="size-3.5" />
+      {formatTokens(total)}
+      {costUsd > 0 && <span>· {formatCost(costUsd)}</span>}
+    </span>
+  )
+}
+
+const formatCost = (usd: number) => (usd < 0.01 ? "<$0.01" : `$${usd.toFixed(2)}`)
 
 function WorkedFor({ ms }: { readonly ms: number | undefined }) {
   return ms === undefined ? "Steps" : `Worked for ${formatWorked(ms)}`

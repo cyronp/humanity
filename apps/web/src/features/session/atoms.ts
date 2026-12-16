@@ -85,11 +85,34 @@ export const sessionDiffAtom = Atom.family((sessionId: SessionId) =>
   ).pipe(Atom.setIdleTTL(THREAD_IDLE_TTL)),
 )
 
+export const sessionDiffViewAtom = Atom.family((key: string) => {
+  const { sessionId, ignoreWhitespace, context } = JSON.parse(key) as {
+    readonly sessionId: SessionId
+    readonly ignoreWhitespace: boolean
+    readonly context: number | null
+  }
+  return HumanityClient.query(
+    "Sessions.diff",
+    { sessionId, ignoreWhitespace, ...(context === null ? {} : { context }) },
+    { reactivityKeys: [keys.sessionDiff(sessionId)] },
+  ).pipe(Atom.setIdleTTL(THREAD_IDLE_TTL))
+})
+
+export const commitDiffAtom = HumanityClient.mutation("Sessions.commitDiff")
+
 export const sessionCommitsAtom = Atom.family((sessionId: SessionId) =>
   HumanityClient.query(
     "Sessions.commits",
     { sessionId },
     { reactivityKeys: [keys.sessionCommits(sessionId)] },
+  ),
+)
+
+export const budgetAtom = Atom.family((sessionId: SessionId) =>
+  HumanityClient.query(
+    "Sessions.budget",
+    { sessionId },
+    { reactivityKeys: [keys.projects, keys.budget(sessionId)] },
   ),
 )
 
@@ -162,6 +185,7 @@ export const issuesAtom = HumanityClient.mutation("PullRequests.issues")
 export const issueAtom = HumanityClient.mutation("PullRequests.issue")
 export const checkLogAtom = HumanityClient.mutation("PullRequests.checkLog")
 export const reviewPullRequestAtom = HumanityClient.mutation("PullRequests.review")
+export const replyPullRequestAtom = HumanityClient.mutation("PullRequests.reply")
 export const setPullRequestOpenAtom = HumanityClient.mutation("PullRequests.setOpen")
 export const setPullRequestDraftAtom = HumanityClient.mutation("PullRequests.setDraft")
 

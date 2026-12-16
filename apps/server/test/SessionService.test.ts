@@ -514,7 +514,14 @@ describe("SessionService", () => {
         const log = yield* FakeAgentLog
         const project = yield* addProject(repo)
 
-        yield* preferences.setTools({ terminals: true, openThread: false, skills: false })
+        yield* preferences.setTools({
+          terminals: true,
+          openThread: false,
+          skills: false,
+          preview: false,
+          checks: false,
+          forge: false,
+        })
         const terminalsOnly = yield* sessions.create({ projectId: project.id, prompt: "hi" })
         yield* waitForStatus(terminalsOnly.id, "idle")
         const [first] = yield* Ref.get(log.runs)
@@ -529,7 +536,14 @@ describe("SessionService", () => {
         assert.notInclude(names, "open_thread")
         assert.include(names, "terminal_read")
 
-        yield* preferences.setTools({ terminals: false, openThread: false, skills: false })
+        yield* preferences.setTools({
+          terminals: false,
+          openThread: false,
+          skills: false,
+          preview: false,
+          checks: false,
+          forge: false,
+        })
         const neither = yield* sessions.create({ projectId: project.id, prompt: "hi" })
         yield* waitForStatus(neither.id, "idle")
         const second = (yield* Ref.get(log.runs))[1]
@@ -563,7 +577,14 @@ describe("SessionService", () => {
         const log = yield* FakeAgentLog
         const project = yield* addProject(repo)
 
-        yield* preferences.setTools({ terminals: false, openThread: false, skills: true })
+        yield* preferences.setTools({
+          terminals: false,
+          openThread: false,
+          skills: true,
+          preview: false,
+          checks: false,
+          forge: false,
+        })
         const thread = yield* sessions.create({ projectId: project.id, prompt: "hi" })
         yield* waitForStatus(thread.id, "idle")
         const [run] = yield* Ref.get(log.runs)
@@ -590,7 +611,14 @@ describe("SessionService", () => {
           .result.content[0]?.text
         assert.include(text, "Find seams.")
 
-        yield* preferences.setTools({ terminals: false, openThread: false, skills: false })
+        yield* preferences.setTools({
+          terminals: false,
+          openThread: false,
+          skills: false,
+          preview: false,
+          checks: false,
+          forge: false,
+        })
         const off = yield* sessions.create({ projectId: project.id, prompt: "hi" })
         yield* waitForStatus(off.id, "idle")
         assert.notProperty((yield* Ref.get(log.runs))[1]?.extensions.mcpServers ?? {}, "humanity")
@@ -1224,6 +1252,102 @@ describe("SessionService", () => {
         const malformed = yield* call({ wait: true })
         assert.isTrue(malformed.isError)
       }).pipe(Effect.provide(services(home, script)))
+    }),
+  )
+
+  it.live("follows, steers and diffs a thread it opened in a worktree", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      const script: FakeScript = (prompt) =>
+        prompt === "delegate"
+          ? [{ tool: OPEN_THREAD_TOOL, input: { prompt: "Add b.ts", worktree: true } }]
+          : prompt === "Add b.ts"
+            ? [
+                { tool: "Write", input: { file_path: "b.ts", content: "export const b = 1\n" } },
+                { text: "Added b.ts." },
+              ]
+            : prompt === "Add c.ts"
+              ? [{ tool: "Write", input: { file_path: "c.ts", content: "c\n" } }]
+              : []
+
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const mcp = yield* HumanityMcp
+        const log = yield* FakeAgentLog
+        const project = yield* addProject(repo)
+        const parent = yield* sessions.create({ projectId: project.id, prompt: "delegate" })
+        yield* waitForStatus(parent.id, "idle")
+        const [opened] = (yield* contents(parent.id)).toolCalls
+        assert.include(opened?.output?.content, "in a worktree of its own on branch")
+        const childId = openedThreadIn(opened?.output?.content ?? "")?.sessionId ?? ""
+        yield* waitForStatus(childId, "idle")
+        const child = yield* sessions.get(childId)
+        assert.isTrue(child.inWorktree)
+        assert.notStrictEqual(child.worktreePath, repo)
+
+        const parentRun = (yield* Ref.get(log.runs))[0]
+        const server = parentRun?.extensions.mcpServers["humanity"]
+        const tools = mcp.toolsFor(server?.type === "http" ? server.headers["Authorization"] : "")
+        assert.isDefined(tools?.threads)
+        const call = (name: string, args: unknown) =>
+          Effect.map(
+            answerMcp(tools!, {
+              jsonrpc: "2.0",
+              id: 1,
+              method: "tools/call",
+              params: { name, arguments: args },
+            }),
+            (reply) =>
+              (reply.body as { result: { content: Array<{ text: string }>; isError?: boolean } })
+                .result,
+          )
+
+        const listed = yield* call("thread_list", {})
+        assert.include(listed.content[0]?.text, childId)
+        assert.include(listed.content[0]?.text, `worktree on ${child.branch}`)
+        assert.include(listed.content[0]?.text, "1 file +1 -0")
+
+        const diff = yield* call("thread_diff", { thread_id: childId })
+        assert.include(diff.content[0]?.text, "- b.ts (create) +1 -0")
+        assert.include(diff.content[0]?.text, "+export const b = 1")
+
+        const sent = yield* call("thread_send", { thread_id: childId, prompt: "Add c.ts" })
+        assert.isUndefined(sent.isError)
+        yield* waitForStatus(childId, "idle")
+        const after = yield* call("thread_diff", { thread_id: childId })
+        assert.include(after.content[0]?.text, "- c.ts (create)")
+
+        const idle = yield* call("thread_cancel", { thread_id: childId })
+        assert.include(idle.content[0]?.text, "nothing to stop")
+        const stranger = yield* call("thread_diff", { thread_id: parent.id })
+        assert.isTrue(stranger.isError)
+        const empty = yield* call("thread_send", { thread_id: childId, prompt: "  " })
+        assert.isTrue(empty.isError)
+      }).pipe(Effect.provide(services(home, script)))
+    }),
+  )
+
+  it.live("tells the agent its workspace, and when its permissions change", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const log = yield* FakeAgentLog
+        const project = yield* addProject(repo)
+        const session = yield* sessions.create({ projectId: project.id, prompt: "hello" })
+        yield* waitForStatus(session.id, "idle")
+        const [run] = yield* Ref.get(log.runs)
+        assert.include(run?.workspace, "<humanity-workspace>")
+        assert.include(run?.workspace, "the project's checkout")
+        yield* sessions.setAutonomy(session.id, "ask")
+        yield* sessions.setAutonomy(session.id, "accept_edits")
+        yield* sessions.sendMessage(session.id, "next")
+        yield* waitForStatus(session.id, "idle")
+        const said = (yield* Ref.get(log.sent)).at(-1)?.text ?? ""
+        assert.include(said, "Accept edits: file changes")
+        assert.notInclude(said, "Ask me:")
+        assert.isTrue(said.endsWith("next"))
+      }).pipe(Effect.provide(services(home, () => [])))
     }),
   )
 

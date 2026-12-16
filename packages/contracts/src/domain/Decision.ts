@@ -4,12 +4,20 @@ import { Autonomy } from "./Policy.ts"
 import { ProjectId } from "./Project.ts"
 import { SessionId } from "./Session.ts"
 
-export const DecisionMaker = Schema.Literals(["mode", "always", "human", "humanity", "expired"])
+export const DecisionMaker = Schema.Literals([
+  "mode",
+  "always",
+  "rule",
+  "human",
+  "humanity",
+  "expired",
+])
 export type DecisionMaker = typeof DecisionMaker.Type
 
 export const DECISION_MAKER_LABELS: Readonly<Record<DecisionMaker, string>> = {
   mode: "The thread's mode",
   always: "Always allow",
+  rule: "A rule of the project",
   human: "You",
   humanity: "Humanity's rules",
   expired: "Nobody (expired)",

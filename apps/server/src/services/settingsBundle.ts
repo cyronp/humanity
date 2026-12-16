@@ -124,6 +124,11 @@ export const importSettings = (
         .setSettings(project.id, {
           ...wanted.settings,
           trustRepositorySettings: project.settings.trustRepositorySettings,
+          trustedRepoConfig: project.settings.trustedRepoConfig,
+          permissionRules: [
+            ...wanted.settings.permissionRules.filter((rule) => rule.action !== "allow"),
+            ...project.settings.permissionRules.filter((rule) => rule.action === "allow"),
+          ],
         })
         .pipe(Effect.ignore)
       yield* projects.setDefaultAutonomy(project.id, wanted.defaultAutonomy).pipe(Effect.ignore)
