@@ -7,10 +7,8 @@ import {
   parseQuestions,
   type Project,
   QUESTION_TOOL,
-  sensitivePathNamed,
   type TerminalOwner,
   type TurnChanges,
-  effectiveSettingsOf,
 } from "@humanity/contracts"
 import { AsyncResult } from "effect/reactivity"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -27,9 +25,8 @@ import { QueuedMessages } from "@/features/chat/QueuedMessages"
 import { ChatThreadProvider } from "@/features/chat/RichLinks"
 import { WorkspaceFrame } from "@/features/layout/WorkspaceFrame"
 import { QuestionPanel } from "@/features/questions/QuestionPanel"
-import { ChangeCards } from "@/features/review/ChangeCards"
 import { BudgetBanner } from "@/features/chat/BudgetBanner"
-import { ConfirmationCard } from "@/features/review/ConfirmationCard"
+import { DockedRequests } from "@/features/review/DockedRequests"
 import { ToolPanel, ToolRail } from "./panel/SessionPanel.tsx"
 import { SessionHeader } from "./SessionHeader.tsx"
 import { StoppedNote } from "./StoppedNote.tsx"
@@ -87,6 +84,7 @@ export function Workspace({
   const questions = asked === undefined ? undefined : parseQuestions(asked.input)
   const cards =
     questions === undefined ? confirmations : confirmations.filter((each) => each !== asked)
+  const docked = cards.length > 0 || changes.length > 0
 
   const activity = Object.keys(view.toolCalls).length + view.approvals.length
   const composer = useRef<ComposerHandle>(null)
@@ -413,28 +411,6 @@ export function Workspace({
           ref={attachDock}
           className="pointer-events-none absolute inset-x-0 bottom-0 flex max-h-[calc(100%-3.5rem)] flex-col"
         >
-          {(cards.length > 0 || changes.length > 0) && (
-            <div className="min-h-0 scrollbar-thin scrollbar-gutter-stable overflow-y-auto">
-              <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-4 pt-4 *:pointer-events-auto">
-                {cards.map((confirmation, position) => (
-                  <div key={confirmation.id} className="rounded-lg bg-background">
-                    <ConfirmationCard
-                      confirmation={confirmation}
-                      shortcuts={position === 0}
-                      projectId={project.id}
-                      sensitivePath={sensitivePathNamed(
-                        effectiveSettingsOf(project).sensitivePaths,
-                        confirmation.toolName,
-                        confirmation.input,
-                        session.worktreePath,
-                      )}
-                    />
-                  </div>
-                ))}
-                <ChangeCards changes={changes} file={search.file} shortcuts={cards.length === 0} />
-              </div>
-            </div>
-          )}
           <div className="max-h-[calc(100svh-3.5rem)] shrink-0 scrollbar-thin scrollbar-gutter-stable overflow-y-auto has-[[data-slot=file-mention-menu]]:overflow-visible has-[[data-slot=slash-menu]]:overflow-visible">
             <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 p-4 *:pointer-events-auto">
               <UsageMeters
@@ -444,7 +420,7 @@ export function Workspace({
                 usage={view.usage}
                 busy={isBusy(session.status)}
                 hint={
-                  keyHint && (asked === undefined || questions === undefined) ? (
+                  keyHint && !docked && (asked === undefined || questions === undefined) ? (
                     <KeyHint typing={typing} className={HINT_CLASS} />
                   ) : undefined
                 }
@@ -467,6 +443,14 @@ export function Workspace({
               />
               {asked !== undefined && questions !== undefined ? (
                 <QuestionPanel key={asked.id} confirmation={asked} questions={questions} />
+              ) : docked ? (
+                <DockedRequests
+                  confirmations={cards}
+                  changes={changes}
+                  project={project}
+                  worktreePath={session.worktreePath}
+                  file={search.file}
+                />
               ) : (
                 <Composer
                   ref={composer}

@@ -239,7 +239,7 @@ Add 5 tools gated by `preferences.tools.preview`:
 ### 6.1 Unified Cross-Thread Approval Inbox
 - Create `apps/web/src/features/review/ApprovalInbox.tsx` (accessible via a header/sidebar badge showing total waiting items across all threads, Command Palette, and a dedicated shortcut e.g. `Mod+Shift+A`):
   - Lists every pending `ChangeCard`, `ConfirmationCard`, and `QuestionPanel` across all threads, grouped by thread/project with worktree/branch context.
-  - Supports inline diff preview, allow/deny with note, keyboard triage (`a`/`d`/`c`, `j`/`k` between items), **"Jump to thread"**, and **"Approve all pending in this thread"** (with explicit count confirmation and never auto-approving sensitive/protected paths in bulk without flagging them).
+  - Supports inline diff preview, allow/deny with note, keyboard triage (`a`/`d`/`c`, `j`/`k` between items), **"Open thread"**, and **"Approve all pending in this thread"** (with explicit count confirmation and never auto-approving sensitive/protected paths in bulk without flagging them).
 
 ### 6.2 Richer Sidebar Telemetry & Bulk Thread Operations
 - Enrich `apps/web/src/features/sidebar/ThreadLink.tsx` (respecting Default vs Minimal density):

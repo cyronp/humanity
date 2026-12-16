@@ -2,15 +2,28 @@ import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   type Approval,
   parseQuestions,
+  plural,
   QUESTION_TOOL,
   sensitivePathNamed,
   effectiveSettingsOf,
 } from "@humanity/contracts"
+import { countChanges } from "@humanity/diff"
 import { useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
 import { Exit } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
-import { ArrowUpRight, CheckCheck, GitBranch, GitFork, Inbox } from "lucide-react"
+import {
+  ArrowUpRight,
+  CheckCheck,
+  GitBranch,
+  GitFork,
+  Inbox,
+  KeyRound,
+  Lock,
+  type LucideIcon,
+  MessageCircleQuestionMark,
+  ShieldAlert,
+} from "lucide-react"
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react"
 import {
   AlertDialog,
@@ -46,6 +59,8 @@ import {
   approvalTitle,
   bulkPlan,
   FLAG_TEXT,
+  type FlagReason,
+  flagOf,
   type InboxThread,
   inboxThreads,
   nextIndex,
@@ -97,7 +112,7 @@ export function ApprovalInbox() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent
-        className="flex max-h-[88vh] flex-col gap-3 overflow-hidden sm:max-w-4xl"
+        className="flex h-[min(44rem,88vh)] flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
         }}
@@ -122,10 +137,14 @@ function InboxBody({
     AsyncResult.isSuccess(sessions) ? sessions.value : [],
     AsyncResult.isSuccess(projects) ? projects.value : [],
   )
-  const order = threads.flatMap((thread) => thread.approvals.map(approvalKey))
+  const entries = threads.flatMap((thread) =>
+    thread.approvals.map((approval) => ({ thread, approval, key: approvalKey(approval) })),
+  )
   const [focused, setFocused] = useState(0)
-  const list = useRef<HTMLDivElement>(null)
-  const current = Math.min(focused, Math.max(0, order.length - 1))
+  const list = useRef<HTMLElement>(null)
+  const detail = useRef<HTMLDivElement>(null)
+  const current = Math.min(focused, Math.max(0, entries.length - 1))
+  const selected = entries[current]
 
   useEffect(() => {
     list.current?.focus({ preventScroll: true })
@@ -133,9 +152,9 @@ function InboxBody({
 
   useEffect(() => {
     list.current
-      ?.querySelector(`[data-inbox-item="${order[current] ?? ""}"]`)
+      ?.querySelector(`[data-inbox-item="${selected?.key ?? ""}"]`)
       ?.scrollIntoView({ block: "nearest", behavior: "smooth" })
-  }, [current, order])
+  }, [selected?.key])
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.altKey || event.metaKey || event.ctrlKey) return
@@ -148,14 +167,12 @@ function InboxBody({
     }
     if (event.key === "j" || event.key === "k") {
       event.preventDefault()
-      setFocused(nextIndex(current, order.length, event.key === "j" ? 1 : -1))
+      setFocused(nextIndex(current, entries.length, event.key === "j" ? 1 : -1))
       return
     }
     const action = decisionShortcutKey(event.key)
     if (action === undefined) return
-    const target = list.current?.querySelector<HTMLElement>(
-      `[data-inbox-item="${order[current] ?? ""}"] [data-decide="${action}"]`,
-    )
+    const target = detail.current?.querySelector<HTMLElement>(`[data-decide="${action}"]`)
     if (target === null || target === undefined) return
     event.preventDefault()
     if (action === "comment") target.focus()
@@ -163,16 +180,16 @@ function InboxBody({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3" onKeyDown={onKeyDown}>
-      <DialogHeader>
-        <DialogTitle className="flex items-center gap-2">
+    <div className="flex min-h-0 flex-1 flex-col" onKeyDown={onKeyDown}>
+      <DialogHeader className="flex-row flex-wrap items-center gap-x-3 gap-y-1 border-b py-3 pr-12 pl-4">
+        <DialogTitle className="flex items-center gap-2 font-semibold">
           <Inbox className="size-4" />
-          Waiting for you
-          <span className="text-sm font-normal text-muted-foreground">
-            {approvals.length} across {threads.length} thread{threads.length === 1 ? "" : "s"}
-          </span>
+          Inbox
         </DialogTitle>
-        <DialogDescription className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="text-sm text-muted-foreground">
+          {plural(approvals.length, "request")} in {plural(threads.length, "thread")}
+        </span>
+        <DialogDescription className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
           <span>
             <Kbd>j</Kbd> <Kbd>k</Kbd> move
           </span>
@@ -183,46 +200,168 @@ function InboxBody({
             <Kbd>d</Kbd> deny
           </span>
           <span>
-            <Kbd>c</Kbd> comment
+            <Kbd>c</Kbd> note
           </span>
         </DialogDescription>
       </DialogHeader>
-      <div
-        ref={list}
-        tabIndex={-1}
-        className="-mx-6 min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6 py-1 outline-none"
-      >
-        {threads.length === 0 ? (
-          <p className="py-10 text-center text-sm text-muted-foreground">
-            Nothing waits for you. Every thread is working or idle.
-          </p>
-        ) : (
-          <div className="flex flex-col gap-5">
+      {selected === undefined ? (
+        <p className="py-16 text-center text-sm text-muted-foreground">
+          Nothing waits for you. Every thread is working or idle.
+        </p>
+      ) : (
+        <div className="flex min-h-0 flex-1">
+          <nav
+            ref={list}
+            tabIndex={-1}
+            aria-label="Requests"
+            className="flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-r p-2 outline-none"
+          >
             {threads.map((thread) => (
-              <ThreadSection
-                key={thread.session.id}
-                thread={thread}
-                focusedKey={order[current]}
-                onFocus={(key) => setFocused(order.indexOf(key))}
-                onClose={onClose}
-              />
+              <section key={thread.session.id} aria-label={thread.session.title}>
+                <h3 className="flex items-center gap-2 px-2.5 py-1 text-xs">
+                  <span className="truncate font-medium">{thread.session.title}</span>
+                  <span className="ml-auto text-muted-foreground tabular-nums">
+                    {thread.approvals.length}
+                  </span>
+                </h3>
+                <ul className="flex flex-col gap-0.5">
+                  {thread.approvals.map((approval) => {
+                    const key = approvalKey(approval)
+                    return (
+                      <li key={key}>
+                        <InboxListItem
+                          thread={thread}
+                          approval={approval}
+                          itemKey={key}
+                          selected={key === selected.key}
+                          onSelect={() =>
+                            setFocused(entries.findIndex((entry) => entry.key === key))
+                          }
+                        />
+                      </li>
+                    )
+                  })}
+                </ul>
+              </section>
             ))}
+          </nav>
+          <div ref={detail} className="flex min-w-0 flex-1 flex-col">
+            <DetailHeader thread={selected.thread} onClose={onClose} />
+            <InboxItem key={selected.key} thread={selected.thread} approval={selected.approval} />
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   )
 }
 
-function ThreadSection({
+const FLAG_ICON: Readonly<Record<FlagReason, LucideIcon>> = {
+  question: MessageCircleQuestionMark,
+  protected: Lock,
+  sensitive: ShieldAlert,
+  secrets: KeyRound,
+}
+
+const FLAG_LABEL: Readonly<Record<FlagReason, string>> = {
+  question: "Question",
+  protected: "Protected",
+  sensitive: "Sensitive",
+  secrets: "Secrets",
+}
+
+const summaryOf = (approval: Approval): { readonly headline: string; readonly detail: string } => {
+  if (approval._tag === "change") {
+    const { filePath, toolName } = approval.change
+    const slash = filePath.lastIndexOf("/") + 1
+    return {
+      headline: `${toolName} ${filePath.slice(slash)}`,
+      detail: slash === 0 ? filePath : filePath.slice(0, slash),
+    }
+  }
+  const input = approval.confirmation.input
+  if (approval.confirmation.toolName === QUESTION_TOOL) {
+    const questions = parseQuestions(input) ?? []
+    return {
+      headline: questions[0]?.question ?? "A question for you",
+      detail: plural(questions.length, "question"),
+    }
+  }
+  const description =
+    typeof input === "object" && input !== null
+      ? (input as Record<string, unknown>)["description"]
+      : undefined
+  return {
+    headline:
+      typeof description === "string" && description.trim() !== ""
+        ? description.trim()
+        : approval.confirmation.toolName,
+    detail: approvalTitle(approval),
+  }
+}
+
+function InboxListItem({
   thread,
-  focusedKey,
-  onFocus,
+  approval,
+  itemKey,
+  selected,
+  onSelect,
+}: {
+  readonly thread: InboxThread
+  readonly approval: Approval
+  readonly itemKey: string
+  readonly selected: boolean
+  readonly onSelect: () => void
+}) {
+  const reason = flagOf(
+    approval,
+    thread.project === undefined ? [] : effectiveSettingsOf(thread.project).sensitivePaths,
+    thread.session.worktreePath,
+  )
+  const { headline, detail } = summaryOf(approval)
+  const FlagIcon = reason === undefined ? undefined : FLAG_ICON[reason]
+  const counts = approval._tag === "change" ? countChanges(approval.change.hunks) : undefined
+  return (
+    <button
+      type="button"
+      data-inbox-item={itemKey}
+      aria-current={selected ? "true" : undefined}
+      onClick={onSelect}
+      className={cn(
+        "flex w-full flex-col gap-0.5 rounded-md px-2.5 py-2 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring",
+        selected && "bg-muted hover:bg-muted",
+      )}
+    >
+      <span className="flex w-full min-w-0 items-center gap-2 text-sm">
+        <span className="min-w-0 truncate">{headline}</span>
+        {counts !== undefined && (
+          <span className="ml-auto shrink-0 font-mono text-[11px]">
+            <span className="text-git-added">+{counts.added}</span>{" "}
+            <span className="text-git-deleted">−{counts.removed}</span>
+          </span>
+        )}
+        {reason !== undefined && FlagIcon !== undefined && (
+          <span
+            className={cn(
+              "flex shrink-0 items-center gap-1 text-[11px]",
+              counts === undefined && "ml-auto",
+              reason === "secrets" ? "text-destructive" : "text-muted-foreground",
+            )}
+          >
+            <FlagIcon className="size-3" />
+            {FLAG_LABEL[reason]}
+          </span>
+        )}
+      </span>
+      <span className="truncate font-mono text-[11px] text-muted-foreground">{detail}</span>
+    </button>
+  )
+}
+
+function DetailHeader({
+  thread,
   onClose,
 }: {
   readonly thread: InboxThread
-  readonly focusedKey: string | undefined
-  readonly onFocus: (key: string) => void
   readonly onClose: () => void
 }) {
   const navigate = useNavigate()
@@ -231,19 +370,16 @@ function ThreadSection({
   const plan = bulkPlan(thread)
   const [confirming, setConfirming] = useState(false)
   return (
-    <section aria-label={session.title} className="flex flex-col gap-2">
-      <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b pb-2">
-        <div className="flex min-w-0 flex-1 flex-col">
-          <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-            {project !== undefined && <ProjectIcon project={project} className="size-3.5" />}
-            {project?.name}
-            <span aria-hidden>·</span>
-            <BranchIcon className="size-3" />
-            <span className="truncate font-mono">{session.branch}</span>
-            {session.inWorktree && <span>(worktree)</span>}
-          </span>
-          <h3 className="truncate text-sm font-medium">{session.title}</h3>
-        </div>
+    <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-2">
+      <span className="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-muted-foreground">
+        {project !== undefined && <ProjectIcon project={project} className="size-3.5" />}
+        {project?.name}
+        <span aria-hidden>·</span>
+        <BranchIcon className="size-3 shrink-0" />
+        <span className="truncate font-mono">{session.branch}</span>
+        {session.inWorktree && <span>(worktree)</span>}
+      </span>
+      <div className="flex items-center gap-1">
         <Button
           variant="ghost"
           size="xs"
@@ -256,7 +392,7 @@ function ThreadSection({
           }}
         >
           <ArrowUpRight />
-          Jump to thread
+          Open thread
         </Button>
         {thread.approvals.length > 1 && (
           <Button
@@ -274,26 +410,9 @@ function ThreadSection({
             Allow all in thread ({plan.allow.length})
           </Button>
         )}
-      </header>
-      {thread.approvals.map((approval) => {
-        const key = approvalKey(approval)
-        return (
-          <div
-            key={key}
-            data-inbox-item={key}
-            onFocusCapture={() => onFocus(key)}
-            onPointerDown={() => onFocus(key)}
-            className={cn(
-              "rounded-lg ring-offset-2 ring-offset-background transition-shadow",
-              focusedKey === key && "ring-2 ring-ring",
-            )}
-          >
-            <InboxItem thread={thread} approval={approval} />
-          </div>
-        )
-      })}
+      </div>
       <AllowAllDialog thread={thread} plan={plan} open={confirming} onOpenChange={setConfirming} />
-    </section>
+    </div>
   )
 }
 
@@ -304,18 +423,24 @@ function InboxItem({
   readonly thread: InboxThread
   readonly approval: Approval
 }) {
-  if (approval._tag === "change") return <ChangeCard change={approval.change} />
+  if (approval._tag === "change") return <ChangeCard change={approval.change} layout="pane" />
   const { confirmation } = approval
   if (confirmation.toolName === QUESTION_TOOL) {
     const questions = parseQuestions(confirmation.input)
     if (questions !== undefined) {
-      return <QuestionPanel confirmation={confirmation} questions={questions} autoFocus={false} />
+      return (
+        <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          <QuestionPanel confirmation={confirmation} questions={questions} autoFocus={false} />
+        </div>
+      )
     }
   }
   return (
     <ConfirmationCard
       confirmation={confirmation}
       projectId={thread.session.projectId}
+      layout="pane"
+      shortcuts
       sensitivePath={sensitivePathNamed(
         thread.project === undefined ? [] : effectiveSettingsOf(thread.project).sensitivePaths,
         confirmation.toolName,
@@ -380,7 +505,7 @@ function AllowAllDialog({
           ))}
         </ul>
         {plan.flagged.length > 0 && (
-          <div className="rounded-md border border-warning/40 bg-warning/10 p-2 text-sm">
+          <div className="rounded-md border bg-muted/40 p-2 text-sm">
             <p className="font-medium">Left for you to decide one by one:</p>
             <ul className="mt-1 text-xs">
               {plan.flagged.map(({ approval, reason }) => (
@@ -409,21 +534,32 @@ function AllowAllDialog({
 export function InboxButton({ className }: { readonly className?: string }) {
   const setOpen = useAtomSet(inboxOpenAtom)
   const count = usePendingApprovals().length
+  const title = `Approval inbox (${modShortcut("Shift+A")})`
+  if (count === 0) {
+    return (
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        className={cn("text-muted-foreground", className)}
+        aria-label="Approval inbox"
+        title={title}
+        onClick={() => setOpen(true)}
+      >
+        <Inbox />
+      </Button>
+    )
+  }
   return (
     <Button
-      variant="ghost"
-      size="icon-sm"
-      className={cn("relative text-muted-foreground", className)}
-      aria-label={count === 0 ? "Approval inbox" : `Approval inbox: ${count} waiting`}
-      title={`Approval inbox (${modShortcut("Shift+A")})`}
+      variant="secondary"
+      size="xs"
+      className={cn("h-7 gap-1.5 px-2 font-medium tabular-nums", className)}
+      aria-label={`Approval inbox: ${count} waiting`}
+      title={title}
       onClick={() => setOpen(true)}
     >
       <Inbox />
-      {count > 0 && (
-        <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-warning px-1 text-[10px] leading-none font-semibold text-white">
-          {count > 9 ? "9+" : count}
-        </span>
-      )}
+      {count > 99 ? "99+" : count}
     </Button>
   )
 }

@@ -12,8 +12,8 @@ import {
   TERMINAL_RESTART_TOOL,
 } from "@humanity/contracts"
 import { Exit } from "effect"
-import { Globe, KeyRound, ListChecks, ShieldAlert, SquareTerminal } from "lucide-react"
-import { memo } from "react"
+import { Globe, ListChecks, ShieldAlert, SquareTerminal } from "lucide-react"
+import { memo, type ReactNode } from "react"
 import { ErrorNote } from "@/components/ErrorNote"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -26,8 +26,9 @@ import { decideConfirmationAtom } from "@/features/session/atoms"
 import { addPermissionRuleAtom } from "@/features/projects/atoms"
 import { keys } from "@/lib/rpc"
 import { JsonBlock } from "@/features/tools/renderers/common"
-import { DecisionActions, type Verdict } from "./DecisionActions.tsx"
-import { DecisionCard } from "./DecisionCard.tsx"
+import { DecisionActions, type Guard, type Verdict } from "./DecisionActions.tsx"
+import { DecisionCard, type DecisionLayout } from "./DecisionCard.tsx"
+import { AsksAlwaysFlag, SecretsFlag } from "./RequestFlag.tsx"
 import { useDecisionShortcuts } from "./decisionShortcuts.ts"
 import { useAction } from "@/lib/useAction"
 
@@ -137,30 +138,54 @@ function ToolName({ name, input }: { readonly name: string; readonly input: unkn
 
 function SecretFindings({ findings }: { readonly findings: ReadonlyArray<SecretFinding> }) {
   return (
-    <div className="flex flex-col gap-1.5 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs">
-      <p className="flex items-center gap-1.5 font-medium text-destructive">
-        <KeyRound className="size-3.5 shrink-0" />
-        {findings.length === 1
-          ? "This would carry a possible secret"
-          : `This would carry ${findings.length} possible secrets`}
-        , so it asks in every mode.
-      </p>
-      <ul className="flex flex-col gap-0.5 font-mono">
-        {findings.map((finding, index) => (
-          <li key={`${finding.file}:${finding.line ?? ""}:${index}`} className="flex gap-2">
-            <span className="truncate">
-              {finding.file}
-              {finding.line === null ? "" : `:${finding.line}`}
+    <ul aria-label="Possible secrets" className="flex flex-col divide-y rounded-lg border text-xs">
+      {findings.map((finding, index) => (
+        <li
+          key={`${finding.file}:${finding.line ?? ""}:${index}`}
+          className="flex items-center gap-3 px-3 py-1.5"
+        >
+          <span className="truncate font-mono">
+            {finding.file}
+            {finding.line === null ? "" : `:${finding.line}`}
+          </span>
+          <span className="shrink-0 text-muted-foreground">{finding.kind}</span>
+          {finding.excerpt !== "" && (
+            <span className="ml-auto shrink-0 font-mono text-muted-foreground">
+              {finding.excerpt}
             </span>
-            <span className="shrink-0 font-sans text-muted-foreground">{finding.kind}</span>
-            {finding.excerpt !== "" && (
-              <span className="ml-auto shrink-0 text-muted-foreground">{finding.excerpt}</span>
-            )}
-          </li>
-        ))}
-      </ul>
-    </div>
+          )}
+        </li>
+      ))}
+    </ul>
   )
+}
+
+const commandOf = (input: unknown): string | undefined => {
+  const command = asRecord(input)["command"]
+  return typeof command === "string" ? command : undefined
+}
+
+const gitVerb = (command: string | undefined): "push" | "commit" | undefined =>
+  command === undefined
+    ? undefined
+    : /\bgit\s+push\b/.test(command)
+      ? "push"
+      : /\bgit\s+commit\b/.test(command)
+        ? "commit"
+        : undefined
+
+const promptFor = (confirmation: PendingConfirmation, secrets: boolean): string => {
+  const command = commandOf(confirmation.input)
+  const verb = secrets ? gitVerb(command) : undefined
+  if (verb !== undefined) return `Allow this ${verb}?`
+  if (confirmation.toolName === PREVIEW_NAVIGATE_TOOL) return "Allow opening this page?"
+  if (confirmation.toolName === RUN_CHECKS_TOOL) return "Allow running the checks?"
+  return command === undefined ? "Allow this call?" : "Allow this command?"
+}
+
+const anywayLabel = (confirmation: PendingConfirmation): string => {
+  const verb = gitVerb(commandOf(confirmation.input))
+  return verb === "push" ? "Push anyway" : verb === "commit" ? "Commit anyway" : "Allow anyway"
 }
 
 export const ConfirmationCard = memo(function ConfirmationCard({
@@ -168,11 +193,15 @@ export const ConfirmationCard = memo(function ConfirmationCard({
   sensitivePath,
   shortcuts = false,
   projectId,
+  layout = "docked",
+  pager,
 }: {
   readonly confirmation: PendingConfirmation
   readonly sensitivePath?: string | undefined
   readonly shortcuts?: boolean
   readonly projectId?: ProjectId | undefined
+  readonly layout?: DecisionLayout
+  readonly pager?: ReactNode
 }) {
   const { run: decide, error, pending } = useAction(decideConfirmationAtom)
   const addRule = useAction(addPermissionRuleAtom)
@@ -199,12 +228,32 @@ export const ConfirmationCard = memo(function ConfirmationCard({
 
   const input = asRecord(confirmation.input)
   const description = typeof input["description"] === "string" ? input["description"].trim() : ""
+  const secrets = confirmation.secrets ?? []
+  const carriesSecrets = secrets.length > 0
+  const guard: Guard | undefined = carriesSecrets
+    ? "secret"
+    : sensitivePath !== undefined
+      ? "always-asks"
+      : undefined
 
   return (
     <DecisionCard
       label={`The agent wants to run ${confirmation.toolName}`}
       data-confirmation-id={confirmation.id}
+      layout={layout}
+      danger={carriesSecrets}
+      prompt={promptFor(confirmation, carriesSecrets)}
       kind={<ToolName name={confirmation.toolName} input={confirmation.input} />}
+      flag={
+        carriesSecrets ? (
+          <SecretsFlag count={secrets.length} />
+        ) : sensitivePath !== undefined ? (
+          <AsksAlwaysFlag icon={ShieldAlert}>
+            Names <span className="font-mono">{sensitivePath}</span>
+          </AsksAlwaysFlag>
+        ) : undefined
+      }
+      pager={pager}
       title={
         <p className="text-sm font-medium">
           {description !== "" ? description : `Run ${confirmation.toolName}`}
@@ -219,6 +268,8 @@ export const ConfirmationCard = memo(function ConfirmationCard({
             shortcuts={shortcuts}
             rulePattern={rule?.pattern}
             onAllowMatching={rule === undefined ? undefined : () => void allowMatching()}
+            guard={guard}
+            allowLabel={carriesSecrets ? anywayLabel(confirmation) : undefined}
           />
           {error !== undefined && <ErrorNote title="The decision was not sent" message={error} />}
           {addRule.error !== undefined && (
@@ -228,19 +279,8 @@ export const ConfirmationCard = memo(function ConfirmationCard({
       }
     >
       <div className="flex flex-col gap-2 px-4 pb-3">
-        {sensitivePath !== undefined && (
-          <p className="flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400">
-            <ShieldAlert className="size-3.5 shrink-0" />
-            <span>
-              It names <span className="font-mono">{sensitivePath}</span>, which this project marks
-              as sensitive, so it asks in every mode.
-            </span>
-          </p>
-        )}
-        {confirmation.secrets !== undefined && confirmation.secrets.length > 0 && (
-          <SecretFindings findings={confirmation.secrets} />
-        )}
         <CallPreview confirmation={confirmation} />
+        {carriesSecrets && <SecretFindings findings={secrets} />}
       </div>
     </DecisionCard>
   )
