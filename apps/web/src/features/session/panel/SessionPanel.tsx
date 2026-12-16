@@ -211,7 +211,7 @@ export function ToolPanel({
   const firstPane = useRef<HTMLDivElement>(null)
   const [browserKept, setBrowserKept] = useState(browserShown)
   if (browserShown && !browserKept) setBrowserKept(true)
-  useWidePanel(browserShown || (visible && panes.length > 1))
+  useWidePanel(visible && panes.length > 1)
   const [openFiles, setOpenFiles] = useState<ReadonlySet<string>>(new Set())
   const setFileOpen = (key: string, open: boolean) =>
     setOpenFiles((current) => {
@@ -352,7 +352,6 @@ function GitPanel({
   const [error, setError] = useState<PanelError>()
   const [view, setView] = useState<GitView>(readStoredGitView)
   useEffect(() => onGitViewRequest(setView), [])
-  useWidePanel(opening || view === "changes")
   const body = {
     session,
     error,

@@ -7,7 +7,6 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { AsyncView } from "@/components/AsyncView"
 import { ResizeHandle } from "@/components/ResizeHandle"
 import { Button } from "@/components/ui/button"
-import { useWidePanel } from "@/features/layout/panelWidth"
 import { sessionDiffAtom } from "@/features/session/atoms"
 import { RAIL_WIDTH, titlebarPaddingEnd } from "@/features/session/panel/SessionPanel"
 import { useStoredFlag } from "@/features/terminal/dock"
@@ -127,7 +126,6 @@ export default function FilesPanel({
 
   const editing = snapshot.tabs.open.length > 0
   const treeFills = treeShown && !editing
-  useWidePanel(editing)
   const [treeWidth, setTreeWidth] = useStoredWidth("humanity.files-tree-width")
   const body = useRef<HTMLDivElement>(null)
   const treeColumn = useRef<HTMLDivElement>(null)
