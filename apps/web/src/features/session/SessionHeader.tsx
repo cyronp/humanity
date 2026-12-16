@@ -58,10 +58,15 @@ export function SessionHeader({
         project={project}
         page={session.title}
         status={
-          <span className="flex min-w-0 items-center gap-2">
+          <span className="flex shrink-0 items-center gap-2">
             <TimeSpentTooltip sessionId={session.id}>
               <span className="text-xs text-muted-foreground">
-                <ThreadStatus status={session.status} />
+                <span className="max-sm:hidden">
+                  <ThreadStatus status={session.status} />
+                </span>
+                <span className="sm:hidden">
+                  <ThreadStatus status={session.status} iconOnly />
+                </span>
               </span>
             </TimeSpentTooltip>
             <OverlapBadge session={session} compact />
