@@ -542,20 +542,7 @@ export function InboxButton({ className }: { readonly className?: string }) {
   const setOpen = useAtomSet(inboxOpenAtom)
   const count = usePendingApprovals().length
   const title = `Approval inbox (${modShortcut("Shift+A")})`
-  if (count === 0) {
-    return (
-      <Button
-        variant="muted"
-        size="icon"
-        className={className}
-        aria-label="Approval inbox"
-        title={title}
-        onClick={() => setOpen(true)}
-      >
-        <Inbox />
-      </Button>
-    )
-  }
+  if (count === 0) return null
   return (
     <Button
       variant="secondary"
