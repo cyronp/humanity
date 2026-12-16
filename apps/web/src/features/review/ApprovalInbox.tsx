@@ -112,7 +112,10 @@ export function ApprovalInbox() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent
-        className="flex h-[min(44rem,88vh)] flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl"
+        className={cn(
+          "flex flex-col gap-0 overflow-hidden p-0",
+          approvals.length === 0 ? "sm:max-w-md" : "h-[min(44rem,88vh)] sm:max-w-5xl",
+        )}
         onOpenAutoFocus={(event) => {
           event.preventDefault()
         }}
@@ -186,28 +189,32 @@ function InboxBody({
           <Inbox className="size-4" />
           Inbox
         </DialogTitle>
-        <span className="text-sm text-muted-foreground">
-          {plural(approvals.length, "request")} in {plural(threads.length, "thread")}
-        </span>
-        <DialogDescription className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-          <span>
-            <Kbd>j</Kbd> <Kbd>k</Kbd> move
-          </span>
-          <span>
-            <Kbd>a</Kbd> allow
-          </span>
-          <span>
-            <Kbd>d</Kbd> deny
-          </span>
-          <span>
-            <Kbd>c</Kbd> note
-          </span>
-        </DialogDescription>
+        {approvals.length > 0 && (
+          <>
+            <span className="text-sm text-muted-foreground">
+              {plural(approvals.length, "request")} in {plural(threads.length, "thread")}
+            </span>
+            <DialogDescription className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+              <span>
+                <Kbd>j</Kbd> <Kbd>k</Kbd> move
+              </span>
+              <span>
+                <Kbd>a</Kbd> allow
+              </span>
+              <span>
+                <Kbd>d</Kbd> deny
+              </span>
+              <span>
+                <Kbd>c</Kbd> note
+              </span>
+            </DialogDescription>
+          </>
+        )}
       </DialogHeader>
       {selected === undefined ? (
-        <p className="py-16 text-center text-sm text-muted-foreground">
+        <DialogDescription className="px-4 py-8 text-center text-sm">
           Nothing waits for you. Every thread is working or idle.
-        </p>
+        </DialogDescription>
       ) : (
         <div className="flex min-h-0 flex-1">
           <nav
@@ -538,9 +545,9 @@ export function InboxButton({ className }: { readonly className?: string }) {
   if (count === 0) {
     return (
       <Button
-        variant="ghost"
-        size="icon-sm"
-        className={cn("text-muted-foreground", className)}
+        variant="muted"
+        size="icon"
+        className={className}
         aria-label="Approval inbox"
         title={title}
         onClick={() => setOpen(true)}
@@ -553,7 +560,7 @@ export function InboxButton({ className }: { readonly className?: string }) {
     <Button
       variant="secondary"
       size="xs"
-      className={cn("h-7 gap-1.5 px-2 font-medium tabular-nums", className)}
+      className={cn("h-8 gap-1.5 px-2 font-medium tabular-nums", className)}
       aria-label={`Approval inbox: ${count} waiting`}
       title={title}
       onClick={() => setOpen(true)}
