@@ -16,7 +16,10 @@ export function DecisionsDialog() {
   const scope = useDecisionsScope()
   return (
     <Dialog open={scope !== undefined} onOpenChange={(next) => !next && closeDecisions()}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-5xl">
+      <DialogContent
+        className="max-h-[90svh] overflow-y-auto sm:max-w-5xl"
+        onOpenAutoFocus={(event) => event.preventDefault()}
+      >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ScrollText className="size-4" />
