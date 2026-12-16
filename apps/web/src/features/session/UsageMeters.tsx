@@ -48,9 +48,7 @@ const LEVEL_CLASS: Record<UsageLevel, string> = {
   critical: "text-red-600 dark:text-red-400",
 }
 
-const FLOATING = "rounded-full bg-background/60 px-2 py-0.5 text-xs tabular-nums backdrop-blur-sm"
-
-const CONTEXT_SPELLED_OUT_AT_LEFT = 30
+const FLOATING = "rounded-full px-2 py-0.5 text-xs tabular-nums"
 
 export const UsageMeters = memo(function UsageMeters({
   sessionId,
@@ -126,7 +124,7 @@ function ContextMeter({
           title={`${left}% of the context left: ${detail}. Click for a fresh session.`}
         >
           <Ring percent={used} />
-          {left <= CONTEXT_SPELLED_OUT_AT_LEFT ? `${left}% context left` : `${left}%`}
+          {`${left}% context left`}
         </button>
       </PopoverTrigger>
       <PopoverContent side="top" align="end" className="w-80 gap-3 p-3">

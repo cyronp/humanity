@@ -68,7 +68,7 @@ export function BudgetBanner({
     <div
       role="status"
       aria-label="Spend cap reached"
-      className="flex flex-col gap-2 rounded-lg border border-warning/40 bg-warning/5 px-3 py-2.5 text-sm backdrop-blur-sm"
+      className="flex flex-col gap-2 rounded-lg border border-warning/40 bg-warning/5 px-3 py-2.5 text-sm"
     >
       <div className="flex flex-wrap items-center gap-3">
         <Gauge className="size-4 shrink-0 text-warning" />
