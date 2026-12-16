@@ -10,7 +10,7 @@ import {
 } from "@humanity/contracts"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
-import { FolderTree, GitBranch, GitPullRequestArrow, Globe, NotebookPen, X } from "lucide-react"
+import { FolderTree, GitBranch, GitPullRequestArrow, Globe, StickyNote, X } from "lucide-react"
 import {
   type CSSProperties,
   lazy,
@@ -77,7 +77,7 @@ const ICONS: Readonly<Record<ShelfTool, ReactNode>> = {
   files: <FolderTree />,
   git: <GitPullRequestArrow />,
   browser: <Globe />,
-  notes: <NotebookPen />,
+  notes: <StickyNote />,
 }
 
 export const titlebarPaddingEnd = (covered: number) =>
@@ -126,15 +126,18 @@ export function ToolRail({
         return (
           <IconButton
             key={tool}
-            variant={active ? "secondary" : "ghost"}
-            size="icon-sm"
+            variant="ghost"
+            size="icon"
             label={SHELF_LABELS[tool]}
             aria-pressed={active}
             onClick={(event) => {
               if (event.altKey && onSplit !== undefined) onSplit(tool)
               else onSelect(tool)
             }}
-            className={cn("relative", !active && "text-muted-foreground")}
+            className={cn(
+              "relative [&_svg]:size-[1.125rem]",
+              active ? "bg-muted text-foreground" : "text-muted-foreground",
+            )}
             tooltip={
               <>
                 {dot
