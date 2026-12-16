@@ -6,7 +6,7 @@
 
 ## 0. Hard Rules & Non-Goals
 
-### Repository Invariants (from `CLAUDE.MD` & `docs/spec.md`)
+### Repository Invariants (from `CLAUDE.MD`)
 1. **Package manager:** Use `npm` only. Never `pnpm` or `yarn`.
 2. **Exact Effect pinning:** Pin every `effect` and `@effect/*` package to the exact same installed version. Never invent `effect/unstable/*` imports without verifying exports.
 3. **Safe process execution:** Call `git` (and all CLIs) with argument arrays only — never shell-interpolated strings.

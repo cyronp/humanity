@@ -15,7 +15,7 @@ You need Node.js 22.13 or newer and git. See the [README](README.md) for the res
 
 - Use **npm** only, never pnpm or yarn.
 - Pin every `effect` and `@effect/*` package to the **same exact version**.
-- Do not swap a library from the stack in [`docs/spec.md`](docs/spec.md) without opening an issue first.
+- Do not add a library or swap one for another without opening an issue first.
 - Call the git CLI with argument arrays only, never shell-interpolated strings.
 - Never use the SDK's `bypassPermissions` mode.
 - Never write outside `~/.humanity/` or the folder a session works in.

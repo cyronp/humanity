@@ -116,7 +116,6 @@ npm start           # serve the built app on http://127.0.0.1:7420
 | `apps/web`           | Vite + React 19 + TanStack Router + shadcn/ui                           |
 | `packages/contracts` | Schemas and RPC groups shared by the daemon and the web app             |
 | `packages/diff`      | Pure diff logic on top of jsdiff                                        |
-| `docs/spec.md`       | The specification                                                       |
 
 </details>
 
