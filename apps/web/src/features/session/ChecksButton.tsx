@@ -70,21 +70,8 @@ export function ChecksButton({ session }: { readonly session: Session }) {
   const state = useChecksState(session.id)
   const runChecks = useRunChecks(session)
   const running = state?._tag === "running"
-  if (session.status === "ended") return null
+  if (session.status === "ended" || suites.length === 0) return null
   const icon = running ? <LoaderCircle className="animate-spin" /> : <ListChecks />
-  if (suites.length === 0) {
-    return (
-      <IconButton
-        variant="ghost"
-        size="icon-sm"
-        label="Set up checks for this project"
-        onClick={() => openSettings("projects", session.projectId)}
-        tooltip="Set up checks for this project in Settings, under Projects."
-      >
-        {icon}
-      </IconButton>
-    )
-  }
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
