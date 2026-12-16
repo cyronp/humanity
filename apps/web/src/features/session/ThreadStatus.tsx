@@ -49,7 +49,7 @@ export function ThreadStatus({
       className={cn("flex shrink-0 items-center gap-1", tone !== undefined && TONE_TEXT[tone])}
       title={state.label}
     >
-      <state.icon className={cn("size-3 shrink-0", state.spin && "animate-spin")} aria-hidden />
+      <state.icon className={cn("size-3.5 shrink-0", state.spin && "animate-spin")} aria-hidden />
       {!iconOnly && <span aria-hidden>{state.word}</span>}
       <span className="sr-only">{state.label}</span>
     </span>

@@ -139,7 +139,7 @@ function DraftMark({ sessionId }: { readonly sessionId: string }) {
   if (!useHasComposerDraft(sessionId)) return null
   return (
     <span className="shrink-0 text-muted-foreground" title="Unsent draft">
-      <PencilLine className="size-3" aria-hidden />
+      <PencilLine className="size-3.5" aria-hidden />
       <span className="sr-only">Unsent draft</span>
     </span>
   )
