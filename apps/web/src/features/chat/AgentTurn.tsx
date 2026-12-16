@@ -1,3 +1,4 @@
+import { cn } from "cn"
 import {
   type Approval,
   type ChatMessage,
@@ -210,7 +211,10 @@ function TurnUsagePill({ result }: { readonly result: Content<"result"> }) {
   ].join(", ")
   return (
     <span
-      className="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground tabular-nums"
+      className={cn(
+        "flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground tabular-nums",
+        REVEAL_TURN,
+      )}
       title={`This turn: ${breakdown} tokens${costUsd > 0 ? `, $${costUsd.toFixed(4)}` : ""}`}
     >
       {formatTokens(total)} tokens
