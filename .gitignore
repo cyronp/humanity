@@ -12,3 +12,4 @@ coverage/
 .tanstack/
 release/
 .playwright-mcp/
+docs/screenshots/
