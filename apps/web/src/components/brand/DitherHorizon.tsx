@@ -1,9 +1,11 @@
 import { cn } from "cn"
 import { useEffect, useRef } from "react"
+import { prefersReducedMotion } from "@/lib/motion"
 import { useColorTheme, useResolvedTheme } from "@/lib/theme"
-import { ditherMask } from "./dither.ts"
+import { ditherAlpha, horizonAt } from "./dither.ts"
 
 const CELL = 3
+const TICK_MS = 50
 
 export function DitherHorizon({ className }: { readonly className?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -13,33 +15,59 @@ export function DitherHorizon({ className }: { readonly className?: string }) {
   useEffect(() => {
     const node = canvas.current
     const context = node?.getContext("2d")
-    if (node === null || context === null || context === undefined) return
-    const frame = node.parentElement
-    if (frame === null) return
+    const box = node?.parentElement
+    if (node === null || context == null || box == null) return
+    const still = prefersReducedMotion()
+    let image: ImageData | undefined
+    let frame = 0
+    let timer: ReturnType<typeof setTimeout> | undefined
+
     const paint = () => {
-      const columns = Math.ceil(frame.clientWidth / CELL)
-      const rows = Math.ceil(frame.clientHeight / CELL)
+      if (image === undefined) return
+      const { data, width, height } = image
+      const seconds = still ? 0 : performance.now() / 1000
+      ditherAlpha(width, height, horizonAt(seconds)).forEach((alpha, index) => {
+        data[index * 4 + 3] = alpha
+      })
+      context.putImageData(image, 0, 0)
+    }
+    const resize = () => {
+      const columns = Math.ceil(box.clientWidth / CELL)
+      const rows = Math.ceil(box.clientHeight / CELL)
+      image = undefined
       if (columns === 0 || rows === 0) return
       node.width = columns
       node.height = rows
       node.style.width = `${columns * CELL}px`
       node.style.height = `${rows * CELL}px`
       context.fillStyle = getComputedStyle(node).color
-      ditherMask(columns, rows).forEach((lit, index) => {
-        if (lit === 1) context.fillRect(index % columns, Math.floor(index / columns), 1, 1)
-      })
+      context.fillRect(0, 0, columns, rows)
+      image = context.getImageData(0, 0, columns, rows)
+      paint()
     }
-    paint()
-    const observer = new ResizeObserver(paint)
-    observer.observe(frame)
-    return () => observer.disconnect()
+    const loop = () => {
+      paint()
+      timer = setTimeout(() => {
+        frame = requestAnimationFrame(loop)
+      }, TICK_MS)
+    }
+
+    resize()
+    if (!still) loop()
+    const observer = new ResizeObserver(resize)
+    observer.observe(box)
+    return () => {
+      observer.disconnect()
+      cancelAnimationFrame(frame)
+      clearTimeout(timer)
+    }
   }, [theme, colorTheme])
 
   return (
     <div
       aria-hidden="true"
       className={cn(
-        "pointer-events-none absolute inset-x-0 bottom-0 overflow-hidden opacity-60",
+        "pointer-events-none absolute inset-x-0 bottom-0 overflow-hidden opacity-90 motion-safe:animate-in motion-safe:duration-1000 motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-8",
         className,
       )}
     >

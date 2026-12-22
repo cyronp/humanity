@@ -140,7 +140,7 @@ const lastPrompted = (sessions: ReadonlyArray<Session>): ProjectId | undefined =
 
 function NoProjects() {
   return (
-    <div className="relative flex min-h-full flex-1 flex-col items-center justify-center gap-6 overflow-hidden px-4 pt-14 pb-40 text-center">
+    <div className="relative flex min-h-full flex-1 flex-col items-center justify-center gap-6 overflow-hidden px-4 pt-14 pb-48 text-center">
       <LivingMark size={HERO_MARK_SIZE} />
       <div className="flex flex-col gap-2">
         <h1 className="text-2xl font-semibold tracking-tight">Start with a repository</h1>
@@ -152,7 +152,7 @@ function NoProjects() {
         <FolderPlus />
         Add repository
       </Button>
-      <DitherHorizon className="h-36" />
+      <DitherHorizon className="h-48" />
     </div>
   )
 }

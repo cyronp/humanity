@@ -12,22 +12,37 @@ const BAYER = [
 export const ditherThreshold = (column: number, row: number): number =>
   ((BAYER[row % 8]?.[column % 8] ?? 0) + 0.5) / 64
 
-const ridge = (across: number): number =>
-  0.62 + 0.2 * Math.sin(across * 7.1 + 0.6) + 0.12 * Math.sin(across * 16.3 + 2.1)
+export type Density = (across: number) => (down: number) => number
 
-export const horizonDensity = (across: number, down: number): number => {
-  const height = ridge(across)
-  const depth = (down - (1 - height)) / height
-  return depth <= 0 ? 0 : Math.min(1, depth ** 1.8 * 0.75)
+const ridge = (across: number, seconds: number): number =>
+  0.62 +
+  0.19 * Math.sin(across * 7.1 + 0.6 + seconds * 0.42) +
+  0.12 * Math.sin(across * 16.3 + 2.1 - seconds * 0.61) +
+  0.05 * Math.sin(across * 31 + seconds * 0.97)
+
+export const horizonAt =
+  (seconds: number): Density =>
+  (across) => {
+    const height = ridge(across, seconds)
+    return (down) => {
+      const depth = (down - (1 - height)) / height
+      if (depth <= 0) return 0
+      const glow = 0.72 + 0.26 * Math.sin(across * 5.2 - seconds * 0.8 + down * 2.4)
+      return Math.min(1, depth ** 1.6 * glow)
+    }
+  }
+
+const FAINTEST = 0.35
+
+export const ditherAlpha = (columns: number, rows: number, density: Density): Uint8Array => {
+  const alpha = new Uint8Array(columns * rows)
+  for (let column = 0; column < columns; column++) {
+    const densityOf = density(column / columns)
+    for (let row = 0; row < rows; row++) {
+      const value = densityOf((row + 1) / rows)
+      if (value <= ditherThreshold(column, row)) continue
+      alpha[row * columns + column] = Math.round(255 * (FAINTEST + (1 - FAINTEST) * value))
+    }
+  }
+  return alpha
 }
-
-export const ditherMask = (
-  columns: number,
-  rows: number,
-  density: (across: number, down: number) => number = horizonDensity,
-): Uint8Array =>
-  Uint8Array.from({ length: columns * rows }, (_, index) => {
-    const column = index % columns
-    const row = Math.floor(index / columns)
-    return density(column / columns, (row + 1) / rows) > ditherThreshold(column, row) ? 1 : 0
-  })

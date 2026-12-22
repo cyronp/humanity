@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { BRAND_GRID, brandPixels } from "@/components/brand/brandPixels"
-import { ditherMask, ditherThreshold } from "@/components/brand/dither"
+import { ditherAlpha, ditherThreshold, horizonAt } from "@/components/brand/dither"
 import { ASSEMBLE_MS, assembledShare, scattered, shimmerShare } from "@/components/brand/markFrames"
 
 const pixels = brandPixels()
@@ -40,13 +40,23 @@ describe("the living mark", () => {
   })
 })
 
-describe("ditherMask", () => {
+describe("the pixel horizon", () => {
+  const litCount = (alpha: Uint8Array) => alpha.filter((value) => value > 0).length
+
   it("lights nothing at zero, everything at one and half at a half", () => {
-    const lit = (density: number) =>
-      ditherMask(8, 8, () => density).reduce((total, cell) => total + cell, 0)
+    const lit = (density: number) => litCount(ditherAlpha(8, 8, () => () => density))
     expect(lit(0)).toBe(0)
     expect(lit(1)).toBe(64)
     expect(lit(0.5)).toBe(32)
     expect(ditherThreshold(8, 8)).toBe(ditherThreshold(0, 0))
+  })
+
+  it("drifts with time, and always fades out before the top", () => {
+    const frames = [0, 2, 40].map((seconds) => ditherAlpha(120, 48, horizonAt(seconds)))
+    expect(frames[0]).not.toEqual(frames[1])
+    for (const frame of frames) {
+      expect(litCount(frame.slice(0, 120))).toBe(0)
+      expect(litCount(frame.slice(-120))).toBeGreaterThan(30)
+    }
   })
 })
