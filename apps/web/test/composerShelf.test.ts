@@ -15,7 +15,7 @@ import {
 import { queueLine } from "@/features/chat/QueuedMessages"
 import { inOrder, moveTo, sameOrder } from "@/features/chat/queueOrder"
 import { formatWhen, sendTimeAfter, usageLimit } from "@/features/session/usage"
-import { createClaims } from "@/lib/connectionNotice"
+import { createClaims } from "@/lib/claims"
 
 const block = (text: string): DraftBlock => ({ id: text, kind: "log", title: "Log", text })
 

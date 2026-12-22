@@ -28,10 +28,11 @@ import { BudgetRow } from "@/features/chat/BudgetRow"
 import { NARROW_HIDDEN, ShelfError, ShelfRow } from "@/features/chat/ComposerShelf"
 import { QueuedMessages } from "@/features/chat/QueuedMessages"
 import { showTerminal } from "@/features/terminal/showTerminal"
+import { useClaimed } from "@/lib/claims"
 import { useClaimConnectionNotice, useConnectionLost } from "@/lib/connectionNotice"
 import { useAction } from "@/lib/useAction"
 import { startFreshAtom } from "./atoms.ts"
-import { failedResults, setChecksState, useChecksState } from "./checks.ts"
+import { checksBarClaims, failedResults, setChecksState, useChecksState } from "./checks.ts"
 import { CliRow } from "./CliRow.tsx"
 import { isBusy } from "./state.ts"
 import { contextPercentUsed, formatWhen, type UsageLimit } from "./usage.ts"
@@ -213,7 +214,8 @@ function ChecksRow({
   readonly onInsert: InsertBlock
 }) {
   const state = useChecksState(sessionId)
-  if (state?._tag !== "done") return null
+  const shownInPanel = useClaimed(checksBarClaims)
+  if (shownInPanel || state?._tag !== "done") return null
   const { results } = state
   const failed = failedResults(results)
   const [first] = failed

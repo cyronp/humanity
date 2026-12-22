@@ -4,7 +4,9 @@ import { CircleAlert, CircleCheck, CircleHelp, LoaderCircle, SquareTerminal } fr
 import { Button } from "@/components/ui/button"
 import { checksLabel, type InsertBlock } from "@/features/chat/blocks"
 import { showTerminal } from "@/features/terminal/showTerminal"
+import { useClaim } from "@/lib/claims"
 import {
+  checksBarClaims,
   checksSummary,
   failedResults,
   resultsTone,
@@ -63,6 +65,7 @@ export function ChecksBar({
   readonly sessionId: string
   readonly onInsert?: InsertBlock | undefined
 }) {
+  useClaim(checksBarClaims)
   const state = useChecksState(sessionId)
   if (state === undefined) return null
   const results = state._tag === "done" ? state.results : undefined
