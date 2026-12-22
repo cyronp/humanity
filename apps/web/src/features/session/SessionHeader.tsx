@@ -4,6 +4,7 @@ import { openCompare } from "@/features/compare/compare"
 import type { ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { NextThreadChip } from "@/features/attention/NextThreadChip"
 import { AppHeader } from "@/features/layout/AppHeader"
 import { ProjectBreadcrumb } from "@/features/layout/ProjectBreadcrumb"
 import { ThreadStatus } from "@/features/session/ThreadStatus"
@@ -23,6 +24,7 @@ export function SessionHeader({
     <AppHeader
       actions={
         <>
+          <NextThreadChip />
           {session.groupId != null && (
             <Tooltip>
               <TooltipTrigger asChild>

@@ -22,7 +22,7 @@ export function AppHeaderHost({ children }: { readonly children: ReactNode }) {
           className="absolute inset-x-0 top-12 h-4 bg-linear-to-b from-background to-transparent"
         />
         <div
-          className="titlebar pointer-events-auto relative flex h-12 items-center gap-2 px-3"
+          className="titlebar @container/header pointer-events-auto relative flex h-12 items-center gap-2 px-3"
           style={{
             paddingRight: `calc(max(0px, var(--titlebar-controls) - ${insetEnd}px) + 0.75rem)`,
           }}

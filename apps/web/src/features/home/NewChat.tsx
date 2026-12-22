@@ -13,6 +13,8 @@ import { AsyncResult } from "effect/reactivity"
 import { COMPARE_RUNS } from "@humanity/contracts"
 import { FolderPlus } from "lucide-react"
 import { type FormEvent, useEffect, useMemo, useState } from "react"
+import { DitherHorizon } from "@/components/brand/DitherHorizon"
+import { LivingMark } from "@/components/brand/LivingMark"
 import { ErrorNote } from "@/components/ErrorNote"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -23,11 +25,11 @@ import { compareRuns, openCompare } from "@/features/compare/compare"
 import { branchesAtom, searchProjectFilesAtom } from "@/features/git/atoms"
 import { BranchPicker } from "@/features/git/BranchPicker"
 import { AppHeader } from "@/features/layout/AppHeader"
-import { ProjectBreadcrumb } from "@/features/layout/ProjectBreadcrumb"
 import { WorkspaceFrame } from "@/features/layout/WorkspaceFrame"
 import { AutonomyPicker } from "@/features/policy/AutonomyPicker"
 import { openAddRepository } from "@/features/projects/addRepository"
 import { projectsAtom } from "@/features/projects/atoms"
+import { ProjectSwitcher } from "@/features/projects/ProjectSwitcher"
 import { ModelPicker } from "@/features/providers/ModelPicker"
 import type { ModelChoice } from "@/features/providers/models"
 import { allSessionsAtom, createGroupAtom, createSessionAtom } from "@/features/session/atoms"
@@ -35,9 +37,13 @@ import { describeCause } from "@/lib/errors"
 import { keys } from "@/lib/rpc"
 import { PROVIDER_IDS } from "@/features/providers/ProviderIcon"
 import { useProviderStatuses } from "@/features/providers/useProviderModels"
+import { HomeBriefing } from "./HomeBriefing.tsx"
 import { usePinnedDefaults } from "./pinnedDefaults.ts"
 import { type ThreadDefaults, threadDefaults } from "./threadDefaults.ts"
 import { registerComposer } from "@/features/chat/composerBus"
+
+const MARK_SIZE = 72
+const HERO_MARK_SIZE = 120
 
 export function NewChat({
   projectId,
@@ -84,32 +90,46 @@ export function NewChat({
   return (
     <WorkspaceFrame
       terminals={terminalOwner === undefined ? undefined : { owner: terminalOwner }}
-      header={(actions) => (
-        <AppHeader actions={actions}>
-          <ProjectBreadcrumb project={project} />
-        </AppHeader>
-      )}
+      header={(actions) => <AppHeader actions={actions}>{null}</AppHeader>}
     >
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        <div className="my-auto flex flex-col items-center gap-6 px-4 pt-14 pb-10">
-          <div className="flex flex-col items-center gap-2 text-center">
-            <h1 className="text-2xl font-semibold tracking-tight">What should we work on?</h1>
-          </div>
-          {AsyncResult.match(projects, {
-            onInitial: () => <Skeleton className="h-32 w-full max-w-2xl rounded-2xl" />,
-            onFailure: ({ cause }) => (
-              <div className="w-full max-w-2xl">
-                <ErrorNote title="Could not load projects" message={describeCause(cause)} />
-              </div>
-            ),
-            onSuccess: () =>
-              project === undefined ? (
-                <NoProjects />
-              ) : (
-                <NewChatForm project={project} defaults={defaults} initialPrompt={initialPrompt} />
+      <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">
+        {loaded && project === undefined ? (
+          <NoProjects />
+        ) : (
+          <div className="my-auto flex flex-col items-center px-4 pt-14 pb-10">
+            <LivingMark
+              size={MARK_SIZE}
+              working={recent.some((session) => session.status === "running")}
+            />
+            <h1 className="mt-5 mb-6 flex max-w-full flex-wrap items-center justify-center text-center text-2xl font-semibold tracking-tight">
+              What should we work on{project === undefined ? "?" : " in"}
+              {project !== undefined && (
+                <ProjectSwitcher
+                  current={project}
+                  iconClassName="size-6"
+                  className="ml-1 h-10 max-w-80 rounded-xl text-2xl font-semibold tracking-tight"
+                />
+              )}
+            </h1>
+            {AsyncResult.match(projects, {
+              onInitial: () => <Skeleton className="h-32 w-full max-w-2xl rounded-2xl" />,
+              onFailure: ({ cause }) => (
+                <div className="w-full max-w-2xl">
+                  <ErrorNote title="Could not load projects" message={describeCause(cause)} />
+                </div>
               ),
-          })}
-        </div>
+              onSuccess: () =>
+                project === undefined ? null : (
+                  <NewChatForm
+                    project={project}
+                    defaults={defaults}
+                    initialPrompt={initialPrompt}
+                  />
+                ),
+            })}
+            <HomeBriefing />
+          </div>
+        )}
       </div>
     </WorkspaceFrame>
   )
@@ -120,12 +140,19 @@ const lastPrompted = (sessions: ReadonlyArray<Session>): ProjectId | undefined =
 
 function NoProjects() {
   return (
-    <div className="flex w-full max-w-2xl flex-col items-center gap-3 rounded-2xl border border-dashed p-8 text-center">
-      <p className="text-sm text-muted-foreground">Add a repository to get started.</p>
-      <Button onClick={openAddRepository}>
+    <div className="relative flex min-h-full flex-1 flex-col items-center justify-center gap-6 overflow-hidden px-4 pt-14 pb-40 text-center">
+      <LivingMark size={HERO_MARK_SIZE} />
+      <div className="flex flex-col gap-2">
+        <h1 className="text-2xl font-semibold tracking-tight">Start with a repository</h1>
+        <p className="max-w-sm text-sm text-balance text-muted-foreground">
+          Add one from this machine and hand your agents their first task.
+        </p>
+      </div>
+      <Button size="lg" className="px-4" onClick={openAddRepository}>
         <FolderPlus />
         Add repository
       </Button>
+      <DitherHorizon className="h-36" />
     </div>
   )
 }
