@@ -385,7 +385,7 @@ const NOTES = [
   "Auth thread also touches `src/server/app.ts`: merge that one first.",
 ].join("\n")
 
-const common = {
+export const common = {
   projects,
   sessions,
   pending,

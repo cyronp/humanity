@@ -23,6 +23,7 @@ import {
   splitDiffAndTriage,
   transcriptSearchAndMeters,
 } from "./review.ts"
+import { homeAllQuiet, homeWithoutProjects, homeWithThreads } from "./home.ts"
 import { editorSymbolAndMarkdown, shortcutsCheatsheet, workspaceFindReplace } from "./editor.ts"
 import {
   allowMatchingRule,
@@ -32,6 +33,9 @@ import {
 } from "./guardrails.ts"
 
 export const scenarios: Readonly<Record<string, Scenario>> = {
+  home: homeWithThreads,
+  "home-all-quiet": homeAllQuiet,
+  "home-without-projects": homeWithoutProjects,
   "protected-path": protectedPath,
   "terminal-permission": terminalPermission,
   "draft-persistence": draftPersistence,
