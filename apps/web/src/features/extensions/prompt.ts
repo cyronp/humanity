@@ -1,4 +1,5 @@
 import type { McpServer, McpTransport } from "@humanity/contracts"
+import type { BlockLabel } from "@/features/chat/blocks"
 
 export interface PromptEdit {
   readonly text: string
@@ -9,7 +10,7 @@ export type PromptInsertion =
   | { readonly kind: "skill"; readonly invocation: string }
   | { readonly kind: "mcp"; readonly server: string }
   | { readonly kind: "reference"; readonly reference: string }
-  | { readonly kind: "block"; readonly text: string }
+  | { readonly kind: "block"; readonly text: string; readonly label?: BlockLabel | undefined }
 
 export const mcpMention = (server: string) => `mcp__${server}`
 

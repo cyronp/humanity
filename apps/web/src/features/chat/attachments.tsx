@@ -16,6 +16,7 @@ import { FileText, ImageOff, X } from "lucide-react"
 import {
   type ClipboardEvent,
   type DragEvent,
+  type ReactNode,
   useCallback,
   useEffect,
   useRef,
@@ -37,6 +38,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { attachmentAtom, fetchAttachmentAtom } from "@/features/session/atoms"
 import type { StoredAttachment } from "@/features/session/drafts"
 import { describeCause } from "@/lib/errors"
+import { CHIP, CHIP_MEDIA, CHIP_TEXT } from "./BlockChip.tsx"
 
 interface DraftAttachment {
   readonly id: string
@@ -180,35 +182,48 @@ export function useAttachmentDraft(initial: ReadonlyArray<StoredAttachment> = []
 
   const uploads: ReadonlyArray<AttachmentUpload> = items.map(({ name, data }) => ({ name, data }))
 
-  return { items, uploads, error, reading: reading > 0, add, remove, clear, onPaste, dropProps }
+  return {
+    items,
+    uploads,
+    error,
+    dismissError: () => setError(undefined),
+    reading: reading > 0,
+    dragging,
+    add,
+    remove,
+    clear,
+    onPaste,
+    dropProps,
+  }
 }
 
 export type AttachmentDraft = ReturnType<typeof useAttachmentDraft>
 
 export const dropTargetClass =
-  "data-[dragging]:border-primary data-[dragging]:ring-2 data-[dragging]:ring-primary/30"
+  "data-[dragging]:border-info data-[dragging]:ring-3 data-[dragging]:ring-info/25"
 
-const CARD =
-  "h-12 max-w-56 min-w-0 flex-nowrap gap-2 bg-background has-data-[slot=attachment-content]:px-1"
-const CARD_MEDIA = "group-data-[size=xs]/attachment:w-10"
-const CARD_TEXT = "text-xs"
-
-export function AttachmentTray({ draft }: { readonly draft: AttachmentDraft }) {
-  if (draft.items.length === 0 && !draft.reading) return null
+export function AttachmentTray({
+  draft,
+  children,
+}: {
+  readonly draft: AttachmentDraft
+  readonly children?: ReactNode
+}) {
+  if (draft.items.length === 0 && !draft.reading && children === undefined) return null
   return (
     <InputGroupAddon align="block-start" className="flex-wrap justify-start gap-2 px-3 pt-3">
       {draft.items.map((item) => (
-        <AttachmentCard key={item.id} size="xs" className={CARD}>
+        <AttachmentCard key={item.id} size="xs" className={CHIP}>
           {item.previewUrl === undefined ? (
-            <AttachmentMedia className={CARD_MEDIA}>
+            <AttachmentMedia className={CHIP_MEDIA}>
               <FileText className="size-4 text-muted-foreground" />
             </AttachmentMedia>
           ) : (
-            <AttachmentMedia variant="image" className={CARD_MEDIA}>
+            <AttachmentMedia variant="image" className={CHIP_MEDIA}>
               <img src={item.previewUrl} alt="" />
             </AttachmentMedia>
           )}
-          <AttachmentCardContent className={CARD_TEXT}>
+          <AttachmentCardContent className={CHIP_TEXT}>
             <AttachmentTitle>{item.name}</AttachmentTitle>
             <AttachmentDescription className="mt-0">{formatBytes(item.size)}</AttachmentDescription>
           </AttachmentCardContent>
@@ -223,6 +238,7 @@ export function AttachmentTray({ draft }: { readonly draft: AttachmentDraft }) {
           </AttachmentActions>
         </AttachmentCard>
       ))}
+      {children}
       {draft.reading && <Skeleton className="h-12 w-32 rounded-lg" aria-label="Reading files" />}
     </InputGroupAddon>
   )
@@ -283,7 +299,7 @@ export function MessageAttachments({
               key={attachment.id}
               size="xs"
               className={cn(
-                CARD,
+                CHIP,
                 "has-data-[slot=attachment-content]:pr-3 has-[>a,>button]:hover:bg-muted",
               )}
             >
@@ -292,10 +308,10 @@ export function MessageAttachments({
                 aria-label={`Open ${attachment.name}`}
                 title={`Open ${attachment.name}`}
               />
-              <AttachmentMedia className={CARD_MEDIA}>
+              <AttachmentMedia className={CHIP_MEDIA}>
                 <FileText className="size-4 text-muted-foreground" />
               </AttachmentMedia>
-              <AttachmentCardContent className={CARD_TEXT}>
+              <AttachmentCardContent className={CHIP_TEXT}>
                 <AttachmentTitle>{attachment.name}</AttachmentTitle>
                 <AttachmentDescription className="mt-0">
                   {attachment.kind === "pdf" ? "PDF" : "Text"} · {formatBytes(attachment.size)}

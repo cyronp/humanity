@@ -12,15 +12,15 @@ import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Gauge } from "lucide-react"
 import { useEffect } from "react"
-import { ErrorNote } from "@/components/ErrorNote"
 import { Button } from "@/components/ui/button"
 import { setProjectSettingsAtom } from "@/features/projects/atoms"
 import { budgetAtom, sendQueuedNowAtom } from "@/features/session/atoms"
 import { openSettings } from "@/features/settings/settings"
 import { keys } from "@/lib/rpc"
 import { useAction } from "@/lib/useAction"
+import { NARROW_HIDDEN, ShelfError, ShelfRow } from "./ComposerShelf.tsx"
 
-export function BudgetBanner({
+export function BudgetRow({
   sessionId,
   project,
   queued,
@@ -44,7 +44,7 @@ export function BudgetBanner({
   const status = AsyncResult.isSuccess(result) ? result.value : null
   if (status === null) return null
   const next = raisedCap(status)
-  const first = queued[0]
+  const first = queued.find((message) => message.sendAt === undefined)
 
   const raise = async () => {
     const saved = await save.run({
@@ -61,43 +61,53 @@ export function BudgetBanner({
       await sendNow.run({ payload: { sessionId, queuedId: first.id } })
     }
   }
-  const error = save.error ?? sendNow.error
-  const percent = Math.min(100, Math.round((status.spent / status.cap) * 100))
 
   return (
-    <div
-      role="status"
-      aria-label="Spend cap reached"
-      className="flex flex-col gap-2 rounded-lg border border-warning/40 bg-warning/5 px-3 py-2.5 text-sm"
-    >
-      <div className="flex flex-wrap items-center gap-3">
-        <Gauge className="size-4 shrink-0 text-warning" />
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <p className="font-medium">
-            {first === undefined
-              ? "The next message waits for a higher cap"
-              : "Paused before the next turn"}
-          </p>
-          <p className="text-xs text-muted-foreground">{budgetMessage(status)}</p>
-          <div
-            className="h-1 w-full max-w-72 overflow-hidden rounded-full bg-warning/15"
-            aria-hidden="true"
-          >
-            <div className="h-full rounded-full bg-warning" style={{ width: `${percent}%` }} />
-          </div>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={() => openSettings("projects", project.id)}>
-            Edit caps
-          </Button>
-          <Button size="sm" disabled={save.pending || sendNow.pending} onClick={() => void raise()}>
-            {first === undefined
-              ? `Raise cap to ${formatBudget(status.unit, next)}`
-              : `Raise cap to ${formatBudget(status.unit, next)} & continue`}
-          </Button>
-        </div>
-      </div>
-      {error !== undefined && <ErrorNote title="The cap was not raised" message={error} />}
-    </div>
+    <>
+      <ShelfRow
+        icon={<Gauge />}
+        tone="warning"
+        label="Spend cap reached"
+        title={
+          first === undefined
+            ? "The next message waits for a higher cap."
+            : "Paused before the next turn."
+        }
+        detail={budgetMessage(status)}
+        wrap
+      >
+        <Button
+          type="button"
+          variant="muted"
+          size="xs"
+          className={NARROW_HIDDEN}
+          onClick={() => openSettings("projects", project.id)}
+        >
+          Edit caps
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          disabled={save.pending || sendNow.pending}
+          title={
+            first === undefined
+              ? "Raise this project's cap"
+              : "Raise this project's cap and send the message that waits"
+          }
+          onClick={() => void raise()}
+        >
+          Raise to {formatBudget(status.unit, next)}
+        </Button>
+      </ShelfRow>
+      <ShelfError
+        title={save.error === undefined ? "The message was not sent." : "The cap was not raised."}
+        message={save.error ?? sendNow.error}
+        onDismiss={() => {
+          save.setError(undefined)
+          sendNow.setError(undefined)
+        }}
+      />
+    </>
   )
 }

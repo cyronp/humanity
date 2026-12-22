@@ -2,6 +2,7 @@ import type { AttachmentKind } from "@humanity/contracts"
 import { useAtomValue } from "@effect/atom-react"
 import { Atom } from "effect/reactivity"
 import { type SetStateAction, useCallback, useState } from "react"
+import type { DraftBlock } from "@/features/chat/blocks"
 import { registry } from "@/lib/registry"
 
 export interface StoredAttachment {
@@ -16,6 +17,7 @@ export interface ComposerDraft {
   readonly text: string
   readonly chosen: ReadonlyArray<string>
   readonly attachments: ReadonlyArray<StoredAttachment>
+  readonly blocks: ReadonlyArray<DraftBlock>
 }
 
 export interface CommitDraft {
@@ -30,7 +32,12 @@ export interface PullRequestDraft {
   readonly isDraft: boolean | null
 }
 
-export const EMPTY_COMPOSER_DRAFT: ComposerDraft = { text: "", chosen: [], attachments: [] }
+export const EMPTY_COMPOSER_DRAFT: ComposerDraft = {
+  text: "",
+  chosen: [],
+  attachments: [],
+  blocks: [],
+}
 export const EMPTY_COMMIT_DRAFT: CommitDraft = { message: "", excludedPaths: [] }
 export const EMPTY_PULL_REQUEST_DRAFT: PullRequestDraft = {
   title: null,
@@ -59,7 +66,7 @@ export const writeCommitDraft = (sessionId: string, draft: CommitDraft): void =>
   registry.set(commitDraftAtom(sessionId), draft)
 
 export const isEmptyComposerDraft = (draft: ComposerDraft): boolean =>
-  draft.text === "" && draft.attachments.length === 0
+  draft.text === "" && draft.attachments.length === 0 && draft.blocks.length === 0
 
 export const clearSessionDrafts = (sessionId: string): void => {
   registry.set(composerDraftAtom(sessionId), EMPTY_COMPOSER_DRAFT)

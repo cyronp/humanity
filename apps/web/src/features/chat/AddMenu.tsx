@@ -187,7 +187,7 @@ export function AddMenu({
         projectId={projectId}
         open={pickingIssue}
         onOpenChange={setPickingIssue}
-        onPick={(text) => onInsert({ kind: "block", text })}
+        onPick={(text, label) => onInsert({ kind: "block", text, label })}
       />
     </>
   )

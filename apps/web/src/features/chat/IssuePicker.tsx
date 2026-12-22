@@ -4,6 +4,7 @@ import { Exit } from "effect"
 import { CircleDot, MessageSquare } from "lucide-react"
 import { useEffect, useState } from "react"
 import { InlineError } from "@/components/InlineError"
+import { type InsertBlock, issueLabel } from "./blocks.ts"
 import { Badge } from "@/components/ui/badge"
 import {
   Command,
@@ -46,7 +47,7 @@ export function IssuePicker({
   readonly projectId: ProjectId
   readonly open: boolean
   readonly onOpenChange: (open: boolean) => void
-  readonly onPick: (text: string) => void
+  readonly onPick: InsertBlock
 }) {
   const loadIssues = useAtomSet(issuesAtom, { mode: "promiseExit" })
   const loadIssue = useAtomSet(issueAtom, { mode: "promiseExit" })
@@ -79,7 +80,7 @@ export function IssuePicker({
       setError(describeCause(exit.cause))
       return
     }
-    onPick(issueMessage(exit.value))
+    onPick(issueMessage(exit.value), issueLabel(exit.value))
     change(false)
   }
 

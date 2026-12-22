@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button"
 import { AsyncView } from "@/components/AsyncView"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
+import { commentsLabel, type InsertBlock } from "@/features/chat/blocks"
 import { Markdown } from "@/features/chat/Markdown"
 import { useResolvedFile } from "@/features/chat/RichLinks"
 import { requestOpenFile } from "@/features/files/openRequest"
@@ -33,7 +34,7 @@ import { PullRequestFiles } from "./PullRequestFiles.tsx"
 import { PullRequestHeading } from "./PullRequestHeading.tsx"
 import { usePullRequest, usePullRequestFeed } from "./usePullRequestFeed.ts"
 
-type Insert = ((text: string) => void) | undefined
+type Insert = InsertBlock | undefined
 
 export function OverviewTab({
   session,
@@ -184,7 +185,7 @@ function CommentsSection({
     onInsert === undefined
       ? undefined
       : (picked: ReadonlyArray<PullRequestComment>) =>
-          onInsert(reviewCommentsMessage(pullRequest, picked))
+          onInsert(reviewCommentsMessage(pullRequest, picked), commentsLabel(picked))
   return (
     <section className="flex flex-col" aria-label="Comments">
       <h3 className="flex items-center gap-2 text-sm font-medium">

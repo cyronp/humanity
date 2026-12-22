@@ -1,33 +1,27 @@
-import { useEffect, useState, useSyncExternalStore } from "react"
+import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
-import { socketStore } from "@/lib/connection"
+import { useConnectionLost, useConnectionNoticeClaimed } from "@/lib/connectionNotice"
 import { checkAuth, readToken } from "@/lib/token"
 
-const GRACE_MS = 1500
 const TOKEN_CHECK_MS = 5000
 
 export function ConnectionBanner() {
-  const state = useSyncExternalStore(socketStore.subscribe, socketStore.get)
-  return state === "lost" ? <LostBanner /> : null
+  return useConnectionLost() ? <LostBanner /> : null
 }
 
 function LostBanner() {
-  const [shown, setShown] = useState(false)
+  const claimed = useConnectionNoticeClaimed()
   const [rejected, setRejected] = useState(false)
 
   useEffect(() => {
-    const show = window.setTimeout(() => setShown(true), GRACE_MS)
     const look = () =>
       void checkAuth(readToken()).then((status) => setRejected(status === "rejected"))
     const timer = window.setInterval(look, TOKEN_CHECK_MS)
-    return () => {
-      window.clearTimeout(show)
-      window.clearInterval(timer)
-    }
+    return () => window.clearInterval(timer)
   }, [])
 
-  if (!shown) return null
+  if (claimed && !rejected) return null
   return (
     <div
       role="status"

@@ -32,6 +32,7 @@ import { BrowserView } from "@/features/browser/BrowserView"
 import { usePageErrorCount } from "@/features/browser/pageErrors"
 import type { CaptureTarget } from "@/features/browser/BrowserView"
 import type { BrowserState } from "@/features/browser/useBrowser"
+import type { InsertBlock } from "@/features/chat/blocks"
 import { useWidePanel } from "@/features/layout/panelWidth"
 import { copyToClipboard } from "@/lib/clipboard"
 import { IconButton } from "@/components/IconButton"
@@ -335,7 +336,7 @@ function GitPanel({
 }: {
   readonly session: Session
   readonly activity: number
-  readonly onInsert?: ((text: string) => void) | undefined
+  readonly onInsert?: InsertBlock | undefined
   readonly onReference?: ((reference: string) => void) | undefined
   readonly openFiles: ReadonlySet<string>
   readonly onFileOpenChange: (key: string, open: boolean) => void
@@ -432,7 +433,7 @@ interface GitBodyProps {
   readonly onError: (error: PanelError | undefined) => void
   readonly stored: GitView
   readonly onStoredChange: (view: GitView) => void
-  readonly onInsert?: ((text: string) => void) | undefined
+  readonly onInsert?: InsertBlock | undefined
   readonly onReference?: ((reference: string) => void) | undefined
   readonly openFiles: ReadonlySet<string>
   readonly onFileOpenChange: (key: string, open: boolean) => void

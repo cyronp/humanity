@@ -11,15 +11,17 @@ import { useNavigate } from "@tanstack/react-router"
 import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { COMPARE_RUNS } from "@humanity/contracts"
-import { FolderPlus } from "lucide-react"
+import { Columns3, FolderPlus, RotateCcw } from "lucide-react"
 import { type FormEvent, useEffect, useMemo, useState } from "react"
 import { DitherHorizon } from "@/components/brand/DitherHorizon"
 import { LivingMark } from "@/components/brand/LivingMark"
 import { ErrorNote } from "@/components/ErrorNote"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Spinner } from "@/components/ui/spinner"
 import { AddMenu } from "@/features/chat/AddMenu"
 import { KeyHint, SendButton } from "@/features/chat/ChatBox"
+import { ShelfError, ShelfRow } from "@/features/chat/ComposerShelf"
 import { PromptBox, usePromptDraft } from "@/features/chat/PromptBox"
 import { compareRuns, openCompare } from "@/features/compare/compare"
 import { branchesAtom, searchProjectFilesAtom } from "@/features/git/atoms"
@@ -33,6 +35,7 @@ import { ProjectSwitcher } from "@/features/projects/ProjectSwitcher"
 import { ModelPicker } from "@/features/providers/ModelPicker"
 import type { ModelChoice } from "@/features/providers/models"
 import { allSessionsAtom, createGroupAtom, createSessionAtom } from "@/features/session/atoms"
+import { useConnectionLost } from "@/lib/connectionNotice"
 import { describeCause } from "@/lib/errors"
 import { keys } from "@/lib/rpc"
 import { PROVIDER_IDS } from "@/features/providers/ProviderIcon"
@@ -48,9 +51,11 @@ const HERO_MARK_SIZE = 120
 export function NewChat({
   projectId,
   initialPrompt,
+  draftOf,
 }: {
   readonly projectId: ProjectId | undefined
   readonly initialPrompt?: string | undefined
+  readonly draftOf?: string | undefined
 }) {
   const projects = useAtomValue(projectsAtom)
   const sessions = useAtomValue(allSessionsAtom)
@@ -124,6 +129,7 @@ export function NewChat({
                     project={project}
                     defaults={defaults}
                     initialPrompt={initialPrompt}
+                    draftOf={draftOf}
                   />
                 ),
             })}
@@ -161,10 +167,12 @@ function NewChatForm({
   project,
   defaults,
   initialPrompt,
+  draftOf,
 }: {
   readonly project: Project
   readonly defaults: ThreadDefaults
   readonly initialPrompt: string | undefined
+  readonly draftOf: string | undefined
 }) {
   const create = useAtomSet(createSessionAtom, { mode: "promiseExit" })
   const createGroup = useAtomSet(createGroupAtom, { mode: "promiseExit" })
@@ -182,17 +190,19 @@ function NewChatForm({
   const searchFiles = useAtomSet(searchProjectFilesAtom, { mode: "promiseExit" })
   const draft = usePromptDraft({
     initialText: initialPrompt ?? "",
+    startFrom: draftOf,
     search: (query, recent) => searchFiles({ payload: { projectId: project.id, query, recent } }),
     recentScope: project.id,
     disabled: pending,
     projectId: project.id,
   })
-  const { text, files, insert } = draft
+  const { files, insert } = draft
+  const lost = useConnectionLost()
   const fileAdd = files.add
   useEffect(
     () =>
       registerComposer(`project-${project.id}`, {
-        block: (block) => insert({ kind: "block", text: block }),
+        block: (block, label) => insert({ kind: "block", text: block, label }),
         attach: (added) => void fileAdd(added),
       }),
     [project.id, insert, fileAdd],
@@ -205,10 +215,12 @@ function NewChatForm({
     : undefined
   const shownBranch = chosen ?? current ?? project.defaultBranch
 
+  const prompt = draft.message
+  const blocked = prompt === "" || pending || lost || files.reading
+
   const submit = async (event?: FormEvent) => {
     event?.preventDefault()
-    const prompt = text.trim()
-    if (prompt === "" || pending || files.reading) return
+    if (blocked) return
     setPending(true)
     setError(undefined)
     if (extra.length > 0) {
@@ -267,12 +279,50 @@ function NewChatForm({
 
   return (
     <form onSubmit={submit} className="flex w-full max-w-2xl flex-col gap-3">
-      {files.error !== undefined && (
-        <ErrorNote title="Some files were not attached" message={files.error} />
-      )}
       <PromptBox
         draft={draft}
-        disabled={pending}
+        disabled={false}
+        sending={pending}
+        shelf={
+          <>
+            {extra.length > 0 && !pending && (
+              <ShelfRow
+                icon={<Columns3 />}
+                title={`${extra.length + 1} runs to compare,`}
+                detail="each in a worktree of its own."
+              />
+            )}
+            {pending && (
+              <ShelfRow
+                icon={<Spinner className="size-3.5" aria-hidden="true" />}
+                title={
+                  extra.length > 0
+                    ? `Starting ${extra.length + 1} runs…`
+                    : chosen === undefined || chosen === current
+                      ? "Starting the thread…"
+                      : `Switching your checkout to ${chosen}…`
+                }
+                detail={extra.length > 0 ? "Each gets a worktree of its own." : undefined}
+              />
+            )}
+            <ShelfError
+              title="The thread was not started."
+              message={error}
+              onDismiss={() => setError(undefined)}
+            >
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                disabled={blocked}
+                onClick={() => void submit()}
+              >
+                <RotateCcw />
+                Try again
+              </Button>
+            </ShelfError>
+          </>
+        }
         onSubmit={() => void submit()}
         placeholder="Ask anything. / skills, @ files."
         label="First message to the agent"
@@ -309,8 +359,9 @@ function NewChatForm({
                 compare={{ others: extra, max: COMPARE_RUNS.max, onOthersChange: setExtra }}
               />
               <SendButton
-                ready={text.trim() !== "" && !pending && !files.reading}
-                disabled={pending || files.reading || text.trim() === ""}
+                ready={!blocked}
+                disabled={blocked}
+                sending={pending}
                 label={
                   pending
                     ? "Creating the thread"
@@ -323,17 +374,7 @@ function NewChatForm({
           </>
         }
       />
-      {!pending && <KeyHint typing={text.trim() !== ""} className="flex justify-center" />}
-      {pending && (
-        <p className="text-center text-xs text-muted-foreground" aria-live="polite">
-          {extra.length > 0
-            ? `Starting ${extra.length + 1} runs, each in a worktree of its own…`
-            : chosen === undefined || chosen === current
-              ? "Starting the thread…"
-              : `Switching your checkout to ${chosen}…`}
-        </p>
-      )}
-      {error !== undefined && <ErrorNote title="Could not start the thread" message={error} />}
+      {!pending && <KeyHint typing={prompt !== ""} className="flex justify-center" />}
     </form>
   )
 }

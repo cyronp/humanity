@@ -121,3 +121,37 @@ const LIMIT_WORDS =
 export const hitUsageLimit = (error: string, plan: PlanUsage | null, now: Date): boolean =>
   LIMIT_WORDS.test(error) ||
   planRows(plan, now).some((row) => row.blocking && row.utilization >= 100)
+
+export interface UsageLimit {
+  readonly resetsAt: string | null
+}
+
+export const usageLimit = (
+  error: string | null,
+  plan: PlanUsage | null,
+  now: Date,
+): UsageLimit | undefined => {
+  if (error === null || !hitUsageLimit(error, plan, now)) return undefined
+  const full = planRows(plan, now).filter((row) => row.utilization >= 100)
+  const blocking = full.filter((row) => row.blocking)
+  const waits = (blocking.length > 0 ? blocking : full).map((row) => Date.parse(row.resetsAt ?? ""))
+  return {
+    resetsAt:
+      waits.length === 0 || waits.some(Number.isNaN)
+        ? null
+        : new Date(Math.max(...waits)).toISOString(),
+  }
+}
+
+const RESET_MARGIN_MS = 60_000
+
+export const sendTimeAfter = (resetsAt: string): string =>
+  new Date(Date.parse(resetsAt) + RESET_MARGIN_MS).toISOString()
+
+export const formatWhen = (time: string, now = new Date()): string => {
+  const date = new Date(time)
+  const clock = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+  return date.toDateString() === now.toDateString()
+    ? clock
+    : `${date.toLocaleDateString([], { weekday: "short" })} ${clock}`
+}

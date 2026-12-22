@@ -6,6 +6,7 @@ import { NewChat } from "@/features/home/NewChat"
 interface HomeSearch {
   readonly project?: ProjectId | undefined
   readonly prompt?: string | undefined
+  readonly draftOf?: string | undefined
 }
 
 export const Route = createFileRoute("/")({
@@ -16,18 +17,25 @@ export const Route = createFileRoute("/")({
     ...(typeof search["prompt"] === "string" && search["prompt"] !== ""
       ? { prompt: search["prompt"] }
       : {}),
+    ...(typeof search["draftOf"] === "string" && search["draftOf"] !== ""
+      ? { draftOf: search["draftOf"] }
+      : {}),
   }),
   component: HomePage,
 })
 
 function HomePage() {
-  const { project, prompt } = Route.useSearch()
+  const { project, prompt, draftOf } = Route.useSearch()
   const navigate = useNavigate({ from: "/" })
   const [initialPrompt] = useState(prompt)
+  const [initialDraftOf] = useState(draftOf)
   useEffect(() => {
-    if (prompt !== undefined) {
-      void navigate({ search: (previous) => ({ ...previous, prompt: undefined }), replace: true })
+    if (prompt !== undefined || draftOf !== undefined) {
+      void navigate({
+        search: (previous) => ({ ...previous, prompt: undefined, draftOf: undefined }),
+        replace: true,
+      })
     }
-  }, [prompt, navigate])
-  return <NewChat projectId={project} initialPrompt={initialPrompt} />
+  }, [prompt, draftOf, navigate])
+  return <NewChat projectId={project} initialPrompt={initialPrompt} draftOf={initialDraftOf} />
 }

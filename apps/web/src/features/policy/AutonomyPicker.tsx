@@ -15,6 +15,7 @@ import {
 import { InputGroupButton } from "@/components/ui/input-group"
 import { InlineError } from "@/components/InlineError"
 import { PinDefaultButton } from "@/components/PinDefaultButton"
+import { NARROW_HIDDEN } from "@/features/chat/ComposerShelf"
 import { usePinnedDefaults } from "@/features/home/pinnedDefaults"
 import { projectsAtom } from "@/features/projects/atoms"
 
@@ -85,10 +86,10 @@ export function AutonomyPicker({
             tone === "auto" && "text-purple-600 hover:text-purple-700 dark:text-purple-400",
           )}
           aria-label={`Autonomy: ${current.label}`}
-          title={tone === undefined ? undefined : "Not this project's usual permissions"}
+          title={tone === undefined ? current.label : `${current.label}: not this project's usual`}
         >
           <Icon />
-          <span className="text-xs">{current.label}</span>
+          <span className={cn("text-[0.8rem]", NARROW_HIDDEN)}>{current.label}</span>
         </InputGroupButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-80">

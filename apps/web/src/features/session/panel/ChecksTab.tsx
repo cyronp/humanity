@@ -6,6 +6,7 @@ import {
   type Session,
   type SessionId,
   checkLogMessage,
+  plural,
 } from "@humanity/contracts"
 import { cn } from "cn"
 import { useState } from "react"
@@ -24,6 +25,7 @@ import {
 } from "lucide-react"
 import { AsyncView } from "@/components/AsyncView"
 import { PanelEmpty } from "@/components/PanelEmpty"
+import type { InsertBlock } from "@/features/chat/blocks"
 import { ForgeLink } from "./ForgeLink.tsx"
 import { checksPhrase, summarizeChecks } from "./publication.ts"
 import { usePullRequestFeed } from "./usePullRequestFeed.ts"
@@ -54,7 +56,7 @@ export function ChecksTab({
 }: {
   readonly session: Session
   readonly publication: BranchPublication
-  readonly onInsert?: ((text: string) => void) | undefined
+  readonly onInsert?: InsertBlock | undefined
 }) {
   const feed = usePullRequestFeed(session.id, publication.branch)
   return (
@@ -80,7 +82,7 @@ function Pipeline({
   readonly checks: ReadonlyArray<PullRequestCheck>
   readonly forge: Forge | null
   readonly sessionId: SessionId
-  readonly onInsert: ((text: string) => void) | undefined
+  readonly onInsert: InsertBlock | undefined
 }) {
   const summary = summarizeChecks(checks)
   if (summary.overall === "none") {
@@ -122,7 +124,7 @@ function CheckStep({
   readonly forge: Forge | null
   readonly last: boolean
   readonly sessionId: SessionId
-  readonly onInsert: ((text: string) => void) | undefined
+  readonly onInsert: InsertBlock | undefined
 }) {
   const { Icon, className, label } = CHECK_ICON[check.status]
   const took = duration(check.startedAt, check.finishedAt)
@@ -168,14 +170,18 @@ function AddLogButton({
 }: {
   readonly sessionId: SessionId
   readonly name: string
-  readonly onInsert: (text: string) => void
+  readonly onInsert: InsertBlock
 }) {
   const { run, pending, error } = useAction(checkLogAtom)
   const [added, setAdded] = useState(false)
   const add = async () => {
     const exit = await run({ payload: { sessionId, name } })
     if (Exit.isFailure(exit)) return
-    onInsert(checkLogMessage(exit.value))
+    onInsert(checkLogMessage(exit.value), {
+      kind: "log",
+      title: "Check log",
+      detail: `${name}, ${plural(exit.value.lines.length, "line")}`,
+    })
     setAdded(true)
   }
   return (

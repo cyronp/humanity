@@ -32,6 +32,7 @@ import { AsyncView } from "@/components/AsyncView"
 import { OpenInBrowserButton } from "@/features/browser/OpenInBrowserButton"
 import { FileDiffView } from "@/features/diff/FileDiffView"
 import { PanelEmpty } from "@/components/PanelEmpty"
+import { commentsLabel, type InsertBlock } from "@/features/chat/blocks"
 import { requestOpenFile } from "@/features/files/openRequest"
 import { OverlapBadge } from "@/features/telemetry/OverlapBadge"
 import { publicationAtom, sessionDiffAtom, sessionDiffViewAtom } from "../atoms.ts"
@@ -57,7 +58,7 @@ export function DiffTab({
   onInsert,
 }: {
   readonly session: Session
-  readonly onInsert?: ((text: string) => void) | undefined
+  readonly onInsert?: InsertBlock | undefined
   readonly onReference?: ((reference: string) => void) | undefined
   readonly open: ReadonlySet<string>
   readonly onOpenChange: (key: string, open: boolean) => void
@@ -166,7 +167,7 @@ export function DiffTab({
             <Button
               size="xs"
               onClick={() => {
-                onInsert(formatReviewComments(comments))
+                onInsert(formatReviewComments(comments), commentsLabel(comments))
                 store.clear()
               }}
               title="Put the comments in your message, to edit and send"

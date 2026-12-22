@@ -20,6 +20,7 @@ import {
   useReviewComments,
 } from "@/features/diff/reviewComments"
 import { requestOpenFile } from "@/features/files/openRequest"
+import { commentsLabel, type InsertBlock } from "./blocks.ts"
 import { turnDiffAtom } from "@/features/session/atoms"
 import { describeCause } from "@/lib/errors"
 
@@ -40,7 +41,7 @@ export function TurnChangesDialog({
   readonly changes: TurnChanges | undefined
   readonly onClose: () => void
   readonly onReference?: ((reference: string) => void) | undefined
-  readonly onInsert?: ((text: string) => void) | undefined
+  readonly onInsert?: InsertBlock | undefined
 }) {
   const sessionId = session.id
   const comments = useReviewComments(sessionId)
@@ -117,7 +118,7 @@ export function TurnChangesDialog({
             <Button
               size="xs"
               onClick={() => {
-                onInsert(formatReviewComments(comments))
+                onInsert(formatReviewComments(comments), commentsLabel(comments))
                 store.clear()
                 onClose()
               }}
