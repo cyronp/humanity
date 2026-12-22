@@ -15,6 +15,7 @@ describe("per-thread drafts", () => {
       text: "half a thought",
       chosen: ["src/a.ts"],
       attachments: [],
+      blocks: [],
     })
     expect(readComposerDraft("thread-a").text).toBe("half a thought")
     expect(readComposerDraft("thread-b")).toEqual(EMPTY_COMPOSER_DRAFT)
@@ -25,6 +26,7 @@ describe("per-thread drafts", () => {
       text: "",
       chosen: [],
       attachments: [{ id: "1", name: "shot.png", size: 3, kind: "image", data: "AAAA" }],
+      blocks: [],
     })
     expect(isEmptyComposerDraft(readComposerDraft("thread-c"))).toBe(false)
     clearSessionDrafts("thread-c")

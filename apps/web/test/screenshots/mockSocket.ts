@@ -48,6 +48,15 @@ const decoderFor = (tag: string): ((value: unknown) => unknown) => {
 }
 
 export const unmockedCalls = new Set<string>()
+export const calls: Array<readonly [tag: string, payload: unknown]> = []
+
+const sockets = new Set<{ close: () => void }>()
+let refusing = false
+
+export const dropSocket = (): void => {
+  refusing = true
+  for (const socket of sockets) socket.close()
+}
 
 export const installMockSocket = (handlers: MockHandlers): void => {
   class MockWebSocket extends EventTarget {
@@ -73,7 +82,9 @@ export const installMockSocket = (handlers: MockHandlers): void => {
     constructor(url: string | URL) {
       super()
       this.url = String(url)
+      sockets.add(this)
       setTimeout(() => {
+        if (refusing) return this.close()
         this.readyState = 1
         this.emit(new Event("open"))
       }, 0)
@@ -107,6 +118,7 @@ export const installMockSocket = (handlers: MockHandlers): void => {
       if (message["_tag"] !== "Request") return
       const tag = String(message["tag"])
       const requestId = message["id"] as string | number
+      calls.push([tag, message["payload"]])
       const handler = handlers[tag]
       if (handler === undefined) {
         if (!unmockedCalls.has(tag)) console.warn(`[mock] not mocked: ${tag}`)

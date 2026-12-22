@@ -323,6 +323,7 @@ export const draftPersistence: Scenario = {
       text: "Looks right. Before I commit: does the tooltip use the same label helper? Check it for Sydney (UTC+11) too, and",
       chosen: [],
       attachments: [],
+      blocks: [],
     })
     writeCommitDraft("s-chart", {
       message: "fix(charts): read revenue days in local time",
@@ -332,6 +333,7 @@ export const draftPersistence: Scenario = {
       text: "Also keep the old cookie name working for",
       chosen: [],
       attachments: [],
+      blocks: [],
     })
   },
   after: () => setPageErrorCount("s-chart", 3),

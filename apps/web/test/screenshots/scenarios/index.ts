@@ -23,6 +23,7 @@ import {
   splitDiffAndTriage,
   transcriptSearchAndMeters,
 } from "./review.ts"
+import { composerScenarios } from "./composer.ts"
 import { homeAllQuiet, homeWithoutProjects, homeWithThreads } from "./home.ts"
 import { editorSymbolAndMarkdown, shortcutsCheatsheet, workspaceFindReplace } from "./editor.ts"
 import {
@@ -33,6 +34,7 @@ import {
 } from "./guardrails.ts"
 
 export const scenarios: Readonly<Record<string, Scenario>> = {
+  ...composerScenarios,
   home: homeWithThreads,
   "home-all-quiet": homeAllQuiet,
   "home-without-projects": homeWithoutProjects,

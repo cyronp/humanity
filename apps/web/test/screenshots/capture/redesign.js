@@ -49,7 +49,11 @@
       },
     },
     { file: "13-terminals.png", scenario: "terminal-list-urls" },
-    { file: "14-narrow.png", scenario: "file-overlap-radar", viewport: { width: 1024, height: 720 } },
+    {
+      file: "14-narrow.png",
+      scenario: "file-overlap-radar",
+      viewport: { width: 1024, height: 720 },
+    },
   ]
   const problems = []
   const unmocked = []

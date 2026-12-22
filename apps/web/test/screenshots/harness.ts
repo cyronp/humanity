@@ -1,4 +1,4 @@
-import { installMockSocket, unmockedCalls } from "./mockSocket.ts"
+import { calls, dropSocket, installMockSocket, unmockedCalls } from "./mockSocket.ts"
 import { scenarios } from "./scenarios/index.ts"
 
 const params = new URLSearchParams(window.location.search)
@@ -20,7 +20,11 @@ if (scenario === undefined) {
       ? Promise.resolve(new Response("{}", { status: 200 }))
       : realFetch(input, init)
   installMockSocket(scenario.handlers)
-  Object.assign(window, { __unmockedCalls: unmockedCalls })
+  Object.assign(window, {
+    __unmockedCalls: unmockedCalls,
+    __calls: calls,
+    __dropSocket: dropSocket,
+  })
   window.history.replaceState(null, "", scenario.path)
   scenario.before?.()
   await import("../../src/main.tsx")
