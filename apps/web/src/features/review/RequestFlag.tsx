@@ -22,7 +22,6 @@ export function SecretsFlag({ count }: { readonly count: number }) {
     <span className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-destructive">
       <KeyRound className="size-3" />
       {count === 1 ? "1 possible secret" : `${count} possible secrets`}
-      <span className="font-normal text-muted-foreground">· asks in every mode</span>
     </span>
   )
 }
