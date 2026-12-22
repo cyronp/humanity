@@ -3,7 +3,14 @@ import { cn } from "cn"
 import { DEFAULT_ACCOUNT, type ReasoningEffort } from "@humanity/contracts"
 import { AsyncResult } from "effect/reactivity"
 import { Check, ChevronLeft, ChevronRight, Star, TriangleAlert } from "lucide-react"
-import { type KeyboardEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react"
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react"
 import {
   Command,
   CommandEmpty,
@@ -153,6 +160,8 @@ function PickerBody({
   const [search, setSearch] = useState("")
   const [highlighted, setHighlighted] = useState("")
   const [favorites, toggleFavorite] = useFavoriteModels()
+  const [effortOpen, setEffortOpen] = useState(false)
+  const pickerRef = useRef<HTMLDivElement>(null)
 
   const searching = search.trim() !== ""
   const inSection = section === "favorites" ? [] : modelsOf(section)
@@ -198,6 +207,12 @@ function PickerBody({
     }
     onChange(choiceOf(model))
     if (others.length > 0) compare?.onOthersChange([])
+    if (!effortOpen) setOpen(false)
+  }
+
+  const pickEffort = (next: ReasoningEffort | null) => {
+    onEffortChange(next)
+    setEffortOpen(false)
     setOpen(false)
   }
 
@@ -222,6 +237,7 @@ function PickerBody({
     } else {
       setSearch("")
       setLegacyOpen(false)
+      setEffortOpen(false)
     }
   }
 
@@ -283,6 +299,7 @@ function PickerBody({
         </TooltipContent>
       </Tooltip>
       <PopoverContent
+        ref={pickerRef}
         side="top"
         align="end"
         avoidCollisions={false}
@@ -336,8 +353,8 @@ function PickerBody({
             className={cn(
               "max-h-none pt-2",
               compare === undefined
-                ? "h-[min(16rem,calc(var(--radix-popover-content-available-height)-10.75rem))]"
-                : "h-[min(16rem,calc(var(--radix-popover-content-available-height)-13.25rem))]",
+                ? "h-[min(16rem,calc(var(--radix-popover-content-available-height)-8.5rem))]"
+                : "h-[min(16rem,calc(var(--radix-popover-content-available-height)-11rem))]",
             )}
           >
             <CommandEmpty>No model matches.</CommandEmpty>
@@ -421,7 +438,14 @@ function PickerBody({
             </p>
           )}
         </Command>
-        <ReasoningScale model={current} effort={effort} onPick={onEffortChange} />
+        <ReasoningMenu
+          model={current}
+          effort={effort}
+          open={effortOpen}
+          onOpenChange={setEffortOpen}
+          onPick={pickEffort}
+          picker={pickerRef}
+        />
       </PopoverContent>
     </Popover>
   )
@@ -455,105 +479,143 @@ function ModelStack({ runs }: { readonly runs: ReadonlyArray<StackedModel> }) {
   )
 }
 
-function ReasoningScale({
+function ReasoningMenu({
   model,
   effort,
+  open,
+  onOpenChange,
   onPick,
+  picker,
 }: {
   readonly model: PickerModel | undefined
   readonly effort: ReasoningEffort | null
+  readonly open: boolean
+  readonly onOpenChange: (open: boolean) => void
   readonly onPick: (effort: ReasoningEffort | null) => void
+  readonly picker: RefObject<HTMLDivElement | null>
 }) {
   const pins = usePinnedDefaults()
   const options = effortOptionsFor(model?.efforts)
   const selected = effort ?? DEFAULT_EFFORT
-  const at = options.findIndex((option) => option.value === selected)
+  const offered = options.some((option) => option.value === selected)
   const none = model?.efforts?.length === 0
-  const scale = useRef<HTMLDivElement>(null)
-  const pick = (index: number) => {
-    const option = options[index]
-    if (option !== undefined) onPick(option.value === DEFAULT_EFFORT ? null : option.value)
-  }
+  const list = useRef<HTMLDivElement>(null)
+  const radios = () =>
+    Array.from(list.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]') ?? [])
 
-  const onKeyDown = (event: KeyboardEvent) => {
-    const step =
-      event.key === "ArrowRight" || event.key === "ArrowUp"
-        ? 1
-        : event.key === "ArrowLeft" || event.key === "ArrowDown"
-          ? -1
-          : 0
-    if (step === 0) return
+  const onMenuKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "ArrowLeft") {
+      event.preventDefault()
+      onOpenChange(false)
+      return
+    }
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
+    const all = radios()
+    const at = all.findIndex((radio) => radio === document.activeElement)
+    if (at === -1) return
     event.preventDefault()
-    const next = Math.max(0, Math.min(options.length - 1, Math.max(at, 0) + step))
-    pick(next)
-    scale.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[next]?.focus()
+    all[(at + (event.key === "ArrowDown" ? 1 : -1) + all.length) % all.length]?.focus()
   }
 
   return (
-    <div className="flex shrink-0 flex-col gap-2 border-t px-3 pt-2 pb-3">
-      <div className="group/effort flex h-6 items-center gap-1.5 text-xs">
-        <span className="text-muted-foreground">Reasoning</span>
-        {none ? (
-          <span className="ml-auto text-muted-foreground">Not offered by this model</span>
-        ) : (
-          <>
-            <PinDefaultButton
-              label={effortLabel(effort)}
-              pinned={pins.pinned.effort === selected}
-              disabled={!pins.ready}
-              onToggle={() => void pins.toggle("effort", selected)}
-              className="ml-auto opacity-0 group-hover/effort:opacity-100 focus-visible:opacity-100 aria-pressed:opacity-100 pointer-coarse:opacity-100"
-            />
-            <span className={cn("font-medium", effortTone(effort))}>{effortLabel(effort)}</span>
-          </>
-        )}
-      </div>
-      {!none && (
+    <Popover open={open && !none} onOpenChange={onOpenChange}>
+      <PopoverTrigger asChild disabled={none}>
+        <button
+          type="button"
+          onKeyDown={(event) => {
+            if (event.key !== "ArrowRight" || none) return
+            event.preventDefault()
+            onOpenChange(true)
+          }}
+          className="flex h-10 w-full shrink-0 items-center justify-between gap-3 border-t px-3 text-sm outline-none hover:bg-muted focus-visible:bg-muted aria-expanded:bg-muted disabled:cursor-default disabled:hover:bg-transparent"
+        >
+          <span>Reasoning</span>
+          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            {none ? (
+              "Not offered"
+            ) : (
+              <span className={effortTone(effort)}>{effortLabel(effort)}</span>
+            )}
+            <ChevronRight className="size-3.5" />
+          </span>
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        side="right"
+        align="end"
+        sideOffset={6}
+        collisionPadding={8}
+        className="max-h-(--radix-popover-content-available-height) w-56 max-w-(--radix-popover-content-available-width) gap-0 overflow-y-auto p-1.5 text-xs"
+        onKeyDown={onMenuKeyDown}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          const all = radios()
+          ;(all.find((radio) => radio.getAttribute("aria-checked") === "true") ?? all[0])?.focus()
+        }}
+        onInteractOutside={(event) => {
+          if (event.target instanceof Node && picker.current?.contains(event.target)) {
+            event.preventDefault()
+          }
+        }}
+      >
+        <p className="px-2 pt-1 pb-1.5 text-muted-foreground">
+          {model === undefined ? "Reasoning" : `Reasoning for ${shortModelName(model)}`}
+        </p>
         <div
-          ref={scale}
+          ref={list}
           role="radiogroup"
           aria-label="Reasoning effort"
-          className="flex gap-1"
-          onKeyDown={onKeyDown}
+          className="flex flex-col gap-0.5"
         >
-          {options.map((option, index) => (
-            <button
+          {options.map((option) => (
+            <div
               key={option.value}
-              type="button"
-              role="radio"
-              aria-checked={index === at}
-              aria-label={option.label}
-              title={
-                option.description === undefined
-                  ? option.label
-                  : `${option.label}: ${option.description}`
-              }
-              tabIndex={index === Math.max(at, 0) ? 0 : -1}
-              onClick={() => pick(index)}
-              className={cn(
-                "h-5.5 min-w-0 flex-1 rounded-[0.3125rem] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-                index > at && "bg-muted hover:bg-foreground/20",
-              )}
-              style={
-                index > at
-                  ? undefined
-                  : {
-                      backgroundColor: `color-mix(in oklab, var(--foreground) ${Math.round(45 + (50 * (index + 1)) / (at + 1))}%, var(--popover))`,
-                    }
-              }
-            />
+              className="group/effort flex items-center gap-1 rounded-md hover:bg-muted"
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={option.value === selected}
+                onClick={() => onPick(option.value === DEFAULT_EFFORT ? null : option.value)}
+                className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              >
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span
+                    className={cn(
+                      "text-sm",
+                      effortTone(option.value === DEFAULT_EFFORT ? null : option.value),
+                    )}
+                  >
+                    {option.label}
+                  </span>
+                  {option.description !== undefined && option.value !== "max" && (
+                    <span className="text-muted-foreground">{option.description}</span>
+                  )}
+                </span>
+                <Check
+                  className={cn("size-3.5 shrink-0", option.value !== selected && "invisible")}
+                />
+              </button>
+              <PinDefaultButton
+                label={option.label}
+                pinned={pins.pinned.effort === option.value}
+                disabled={!pins.ready}
+                onToggle={() => void pins.toggle("effort", option.value)}
+                className="opacity-0 group-hover/effort:opacity-100 focus-visible:opacity-100 aria-pressed:opacity-100 pointer-coarse:opacity-100"
+              />
+            </div>
           ))}
         </div>
-      )}
-      {!none && at === -1 && (
-        <p className="text-xs text-muted-foreground">
-          {effortLabel(effort)} is not one of this model&apos;s levels.
-        </p>
-      )}
-      {pins.error !== undefined && (
-        <InlineError>The default was not changed: {pins.error}</InlineError>
-      )}
-    </div>
+        {!offered && (
+          <p className="px-2 py-1 text-muted-foreground">
+            {effortLabel(effort)} is not one of this model&apos;s levels.
+          </p>
+        )}
+        {pins.error !== undefined && (
+          <InlineError className="px-2 py-1">The default was not changed: {pins.error}</InlineError>
+        )}
+      </PopoverContent>
+    </Popover>
   )
 }
 
