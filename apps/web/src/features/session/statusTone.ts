@@ -17,3 +17,8 @@ export const TONE_TEXT: Record<StatusTone, string> = {
   success: "text-success",
   destructive: "text-destructive",
 }
+
+export const TONE_WORD: Record<StatusTone, string> = {
+  ...TONE_TEXT,
+  info: "text-muted-foreground",
+}

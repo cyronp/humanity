@@ -27,7 +27,7 @@ import { useExternalEditor } from "@/features/files/useExternalEditor"
 import { editorUrl } from "@/lib/editor"
 import { type ReactNode, useState } from "react"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { FILE_STATUS, fileNameClass } from "./FileStatus.tsx"
+import { FILE_STATUS } from "./FileStatus.tsx"
 import {
   type DiffLayout,
   EditorIcon,
@@ -153,7 +153,10 @@ export function FileDiffView({
                 className={`size-4 shrink-0 ${FILE_STATUS[file.kind].color}`}
               />
               <code
-                className={`flex min-w-0 font-mono text-xs font-medium ${fileNameClass(file.kind)}`}
+                className={cn(
+                  "flex min-w-0 font-mono text-xs font-medium",
+                  file.kind === "delete" && "line-through",
+                )}
                 title={file.filePath}
               >
                 <span className="truncate text-muted-foreground">{folderOf(file.filePath)}</span>

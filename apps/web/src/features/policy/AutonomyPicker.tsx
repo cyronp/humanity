@@ -81,8 +81,7 @@ export function AutonomyPicker({
           variant="muted"
           size="sm"
           className={cn(
-            tone === "ask" && "text-info hover:text-info",
-            tone === "accept_edits" && "text-warning hover:text-warning",
+            (tone === "ask" || tone === "accept_edits") && "text-foreground",
             tone === "auto" && "text-purple-600 hover:text-purple-700 dark:text-purple-400",
           )}
           aria-label={`Autonomy: ${current.label}`}

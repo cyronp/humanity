@@ -9,7 +9,7 @@ import {
 } from "lucide-react"
 import type { ComponentType, SVGProps } from "react"
 import { PixelLoader } from "@/components/brand/PixelLoader"
-import { STATUS_TONE, TONE_TEXT } from "./statusTone.ts"
+import { STATUS_TONE, TONE_TEXT, TONE_WORD } from "./statusTone.ts"
 
 export const THREAD_STATE: Record<
   SessionStatus,
@@ -47,10 +47,13 @@ export function ThreadStatus({
   const tone = asArchived || (quiet && status === "idle") ? undefined : STATUS_TONE[status]
   return (
     <span
-      className={cn("flex shrink-0 items-center gap-1", tone !== undefined && TONE_TEXT[tone])}
+      className={cn("flex shrink-0 items-center gap-1", tone !== undefined && TONE_WORD[tone])}
       title={state.label}
     >
-      <state.icon className="size-3.5 shrink-0" aria-hidden />
+      <state.icon
+        className={cn("size-3.5 shrink-0", tone !== undefined && TONE_TEXT[tone])}
+        aria-hidden
+      />
       {!iconOnly && <span aria-hidden>{state.word}</span>}
       <span className="sr-only">{state.label}</span>
     </span>
