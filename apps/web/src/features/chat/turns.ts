@@ -1,14 +1,16 @@
 import {
   type AssistantBlock,
   type ChatMessage,
+  HUMANITY_MCP_SERVER,
   type MessageContent,
+  parseMcpToolName,
   PATCH_TOOL,
   SHELL_TOOL,
   TERMINAL_TOOLS,
   THREAD_HISTORY_TOOL,
   plural,
 } from "@humanity/contracts"
-import { describeInput, shortPath, stringField } from "@/features/tools/inputs"
+import { stringField } from "@/features/tools/inputs"
 import { patchFiles } from "@/features/tools/patch"
 
 type Content<Tag extends MessageContent["_tag"]> = Extract<MessageContent, { _tag: Tag }>
@@ -135,10 +137,11 @@ export const turnParts = (messages: ReadonlyArray<ChatMessage>): TurnParts => {
   }
 }
 
-export type PhaseKind = "explore" | "edit" | "run" | "other" | "notes"
+export type PhaseKind = "explore" | "edit" | "run" | "integration" | "other" | "notes"
 
 export interface Phase {
   readonly kind: PhaseKind
+  readonly server?: string
   readonly steps: ReadonlyArray<Step>
 }
 
@@ -155,33 +158,52 @@ const EXPLORE_TOOLS = new Set([
 const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit", PATCH_TOOL])
 const RUN_TOOLS = new Set([SHELL_TOOL, "PowerShell", "BashOutput", "KillShell", ...TERMINAL_TOOLS])
 
-export const toolPhase = (toolName: string): Exclude<PhaseKind, "notes"> =>
-  EXPLORE_TOOLS.has(toolName)
-    ? "explore"
-    : EDIT_TOOLS.has(toolName)
-      ? "edit"
-      : RUN_TOOLS.has(toolName)
-        ? "run"
-        : "other"
+export const toolPhase = (toolName: string): Omit<Phase, "steps"> => {
+  if (EXPLORE_TOOLS.has(toolName)) return { kind: "explore" }
+  if (EDIT_TOOLS.has(toolName)) return { kind: "edit" }
+  if (RUN_TOOLS.has(toolName)) return { kind: "run" }
+  const server = parseMcpToolName(toolName)?.server
+  return server === undefined || server === HUMANITY_MCP_SERVER
+    ? { kind: "other" }
+    : { kind: "integration", server }
+}
+
+const says = (phase: Phase) => phase.steps.some((step) => step._tag === "text")
 
 export const phasesOf = (steps: ReadonlyArray<Step>): ReadonlyArray<Phase> => {
-  const phases: Array<{ kind: PhaseKind; steps: Array<Step> }> = []
+  const phases: Array<Phase> = []
+  const join = (phase: Phase, step: Step, kind: Omit<Phase, "steps"> = phase) => {
+    phases[phases.length - 1] = { ...phase, ...kind, steps: [...phase.steps, step] }
+  }
   for (const step of steps) {
     const last = phases.at(-1)
-    if (step._tag !== "tool") {
-      if (last === undefined) phases.push({ kind: "notes", steps: [step] })
-      else last.steps.push(step)
+    if (step._tag === "text") {
+      phases.push({ kind: "notes", steps: [step] })
       continue
     }
-    const kind = toolPhase(step.toolName)
-    if (last !== undefined && (last.kind === "notes" || (kind !== "other" && last.kind === kind))) {
-      last.kind = kind
-      last.steps.push(step)
-    } else {
-      phases.push({ kind, steps: [step] })
+    if (step._tag === "thinking") {
+      if (last === undefined || says(last)) phases.push({ kind: "notes", steps: [step] })
+      else join(last, step)
+      continue
     }
+    const next = toolPhase(step.toolName)
+    const joins =
+      last !== undefined &&
+      (last.kind === "notes"
+        ? !says(last)
+        : next.kind !== "other" && last.kind === next.kind && last.server === next.server)
+    if (joins) join(last, step, next)
+    else phases.push({ ...next, steps: [step] })
   }
   return phases
+}
+
+export const thoughtPreview = (text: string): string => {
+  const line = text
+    .split("\n")
+    .map((each) => each.trim())
+    .find((each) => each !== "")
+  return (line ?? "").replace(/^(?:#+|[-*])\s+/, "").replace(/\*\*|__|`/g, "")
 }
 
 const SEARCH_TOOLS = new Set(["Glob", "Grep", "LS"])
@@ -194,16 +216,13 @@ const editedPaths = (tool: ToolStep): ReadonlyArray<string> => {
 }
 
 export interface PhaseSummary {
-  readonly title: string
-  readonly command?: string
-  readonly detail?: string
+  readonly verb: string
+  readonly object: string
 }
 
-export const phaseSummary = (
-  phase: Phase,
-  running: boolean,
-  worktreePath: string,
-): PhaseSummary => {
+const fileName = (path: string) => path.replace(/\\/g, "/").split("/").pop() ?? path
+
+export const phaseSummary = (phase: Phase): PhaseSummary => {
   const tools = phase.steps.filter(isToolStep)
   switch (phase.kind) {
     case "explore": {
@@ -211,32 +230,35 @@ export const phaseSummary = (
       const searches = tools.filter((tool) => SEARCH_TOOLS.has(tool.toolName)).length
       const web = tools.filter((tool) => WEB_TOOLS.has(tool.toolName)).length
       const others = tools.length - reads - searches - web
-      const parts = [
-        reads > 0 ? plural(reads, "file read", "files read") : null,
-        searches > 0 ? plural(searches, "search", "searches") : null,
-        web > 0 ? plural(web, "web lookup", "web lookups") : null,
-        others > 0 ? plural(others, "other read", "other reads") : null,
-      ].filter((part) => part !== null)
-      return { title: running ? "Exploring" : "Explored", detail: parts.join(", ") }
+      return {
+        verb: "Explored",
+        object: [
+          reads > 0 ? plural(reads, "file") : null,
+          searches > 0 ? plural(searches, "search", "searches") : null,
+          web > 0 ? plural(web, "web lookup") : null,
+          others > 0 ? plural(others, "other read") : null,
+        ]
+          .filter((part) => part !== null)
+          .join(", "),
+      }
     }
     case "edit": {
       const paths = [...new Set(tools.flatMap(editedPaths))]
-      const verb = running ? "Editing" : "Edited"
-      if (paths.length === 1) {
-        const path = shortPath(paths[0] ?? "", worktreePath)
-        return { title: `${verb} ${path.split("/").pop() ?? path}` }
+      return {
+        verb: "Edited",
+        object:
+          paths.length === 1 || paths.length === 2
+            ? paths.map(fileName).join(" and ")
+            : plural(paths.length || tools.length, "file"),
       }
-      return { title: `${verb} ${plural(paths.length || tools.length, "file", "files")}` }
     }
-    case "run": {
-      const verb = running ? "Running" : "Ran"
-      const only = tools.length === 1 ? tools[0] : undefined
-      if (only !== undefined) return { title: verb, command: describeInput(only.input) }
-      return { title: `${verb} ${plural(tools.length, "command", "commands")}` }
-    }
+    case "run":
+      return { verb: "Ran", object: plural(tools.length, "command") }
+    case "integration":
+      return { verb: "Used", object: `${phase.server ?? "a tool"} ${tools.length} times` }
     case "other":
     case "notes":
-      return { title: "" }
+      return { verb: "", object: "" }
   }
 }
 

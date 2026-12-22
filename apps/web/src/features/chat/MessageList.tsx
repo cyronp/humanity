@@ -21,7 +21,6 @@ import {
 } from "lucide-react"
 import { cn } from "cn"
 import { type CSSProperties, memo, type ReactNode, useEffect, useMemo, useState } from "react"
-import { PixelLoader } from "@/components/brand/PixelLoader"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -36,12 +35,12 @@ import {
   MessageScrollerViewport,
   useMessageScroller,
 } from "@/components/ui/message-scroller"
-import { Trace, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace"
 import { modelDisplayName } from "@/features/providers/models"
 import { ProviderIcon } from "@/features/providers/ProviderIcon"
 import { useProviderModels } from "@/features/providers/useProviderModels"
 import { CopyButton } from "@/components/CopyButton"
 import { IconButton } from "@/components/IconButton"
+import { StepRow } from "@/features/tools/StepRow"
 import { AgentTurn } from "./AgentTurn.tsx"
 import { CliHandoffLine } from "./CliHandoffLine.tsx"
 import { CollapsibleText } from "./CollapsibleText.tsx"
@@ -183,6 +182,7 @@ export function MessageList({
                       messages={item.messages}
                       startedAt={item.startedAt}
                       live={item.id === liveTurn}
+                      writing={item.id === liveTurn && draft !== ""}
                       focused={item.id === focusedItem}
                       end={turnEndOf(item.messages, turns)}
                       changes={changesOf(item.messages, turnChanges)}
@@ -211,14 +211,7 @@ export function MessageList({
               )}
               {draft === "" && working && liveTurn === undefined && (
                 <MessageScrollerItem messageId="working">
-                  <Trace>
-                    <TraceLine status="running" className="text-xs">
-                      <TraceIcon>
-                        <PixelLoader className="text-info" />
-                      </TraceIcon>
-                      <TraceTitle>Working…</TraceTitle>
-                    </TraceLine>
-                  </Trace>
+                  <StepRow running label="Working" />
                 </MessageScrollerItem>
               )}
               {footer !== undefined && (

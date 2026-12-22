@@ -1,14 +1,23 @@
-import { type ChatMessage, type MessageContent, SessionId } from "@humanity/contracts"
+import {
+  type Approval,
+  type ChatMessage,
+  type MessageContent,
+  SessionId,
+  type ToolCall,
+} from "@humanity/contracts"
 import { describe, expect, it } from "vitest"
 import {
   formatWorked,
   itemOfMessage,
   phasesOf,
   phaseSummary,
+  thoughtPreview,
   transcriptItems,
   turnParts,
   workedMs,
 } from "@/features/chat/turns"
+import { editTotals } from "@/features/tools/edits"
+import { said, stepStateOf } from "@/features/tools/registry"
 
 const message = (id: string, content: MessageContent, createdAt = "2026-11-23T10:00:00.000Z") =>
   ({ id, sessionId: SessionId.make("s1"), content, createdAt }) satisfies ChatMessage
@@ -118,7 +127,7 @@ describe("turnParts", () => {
 })
 
 describe("phasesOf", () => {
-  it("groups consecutive calls of one kind, with thoughts in the phase they follow", () => {
+  it("groups consecutive calls of one kind, keeping what the agent said between them", () => {
     const { steps } = turnParts([
       assistant("a1", [
         thinking("plan"),
@@ -135,12 +144,40 @@ describe("phasesOf", () => {
       ]),
     ])
     expect(phasesOf(steps).map((phase) => [phase.kind, phase.steps.length])).toEqual([
-      ["explore", 4],
+      ["explore", 3],
+      ["notes", 1],
       ["edit", 2],
       ["run", 2],
-      ["other", 1],
-      ["other", 1],
+      ["integration", 2],
       ["run", 1],
+    ])
+  })
+
+  it("splits a group where the agent said something", () => {
+    const { steps } = turnParts([
+      assistant("a1", [tool("t1", "Read"), text("Found it."), thinking("hm"), tool("t2", "Read")]),
+    ])
+    expect(phasesOf(steps).map((phase) => phase.steps.map((step) => step._tag))).toEqual([
+      ["tool"],
+      ["text"],
+      ["thinking", "tool"],
+    ])
+  })
+
+  it("groups an integration's calls by its server, and Humanity's own calls never", () => {
+    const { steps } = turnParts([
+      assistant("a1", [
+        tool("t1", "mcp__linear__get_issue"),
+        tool("t2", "mcp__figma__get_file"),
+        tool("t3", "mcp__humanity__thread_list"),
+        tool("t4", "mcp__humanity__thread_list"),
+      ]),
+    ])
+    expect(phasesOf(steps).map((phase) => [phase.kind, phase.server])).toEqual([
+      ["integration", "linear"],
+      ["integration", "figma"],
+      ["other", undefined],
+      ["other", undefined],
     ])
   })
 
@@ -159,40 +196,83 @@ describe("phaseSummary", () => {
 
   it("counts what an exploring phase read and searched", () => {
     const phase = phaseOf(tool("t1", "Read"), tool("t2", "Read"), tool("t3", "Grep"))
-    expect(phaseSummary(phase, false, "/repo")).toEqual({
-      title: "Explored",
-      detail: "2 files read, 1 search",
+    expect(phaseSummary(phase)).toEqual({ verb: "Explored", object: "2 files, 1 search" })
+  })
+
+  it("names up to two files an editing phase changed, then counts them", () => {
+    const edits = ["a.ts", "a.ts", "b.ts", "c.ts"].map((name, index) =>
+      tool(`t${index}`, "Edit", { file_path: `C:\\repo\\src\\${name}` }),
+    )
+    expect(phaseSummary(phaseOf(...edits.slice(0, 2)))).toEqual({ verb: "Edited", object: "a.ts" })
+    expect(phaseSummary(phaseOf(...edits.slice(0, 3))).object).toBe("a.ts and b.ts")
+    expect(phaseSummary(phaseOf(...edits)).object).toBe("3 files")
+  })
+
+  it("counts commands and an integration's calls", () => {
+    expect(phaseSummary(phaseOf(tool("t1", "Bash"), tool("t2", "Bash")))).toEqual({
+      verb: "Ran",
+      object: "2 commands",
+    })
+    expect(
+      phaseSummary(phaseOf(tool("t1", "mcp__linear__a"), tool("t2", "mcp__linear__b"))),
+    ).toEqual({ verb: "Used", object: "linear 2 times" })
+  })
+})
+
+describe("thoughtPreview", () => {
+  it("takes the first line that says something, without its markdown", () => {
+    expect(thoughtPreview("\n\n**Checking `rangeOf` callers**\n\nThere are three.")).toBe(
+      "Checking rangeOf callers",
+    )
+    expect(thoughtPreview("## Plan\n- one")).toBe("Plan")
+    expect(thoughtPreview("a - b # c")).toBe("a - b # c")
+    expect(thoughtPreview("  ")).toBe("")
+  })
+})
+
+describe("stepStateOf", () => {
+  const call = (status: ToolCall["status"]) => ({ status }) as ToolCall
+  const asking = {
+    _tag: "confirmation",
+    confirmation: { status: "pending" },
+  } as Approval
+
+  it("tells a running step from one that waits for the human or was cut off", () => {
+    expect(stepStateOf(call("running"), undefined, true)).toBe("running")
+    expect(stepStateOf(undefined, undefined, true)).toBe("running")
+    expect(stepStateOf(call("running"), asking, true)).toBe("waiting")
+    expect(stepStateOf(call("running"), undefined, false)).toBe("stopped")
+    expect(stepStateOf(call("failed"), asking, true)).toBe("failed")
+  })
+
+  it("only says a step happened when it did", () => {
+    const words = { doing: "Editing", done: "Edited", asked: "Edit" }
+    expect(
+      (["running", "succeeded", "waiting", "denied", "failed", "stopped"] as const).map((state) =>
+        said(state, words),
+      ),
+    ).toEqual(["Editing", "Edited", "Edit", "Edit", "Edit", "Edit"])
+  })
+})
+
+describe("editTotals", () => {
+  const edit = (before: string, after: string) => ({
+    toolName: "Edit",
+    input: { old_string: before, new_string: after },
+    approval: undefined,
+  })
+
+  it("adds up the lines of every edit", () => {
+    expect(editTotals([edit("a\n", "b\n"), edit("a\n", "a\nb\n")])).toEqual({
+      added: 2,
+      removed: 1,
     })
   })
 
-  it("names the one file an editing phase changed, relative to the folder", () => {
-    const phase = phaseOf(
-      tool("t1", "Edit", { file_path: "/repo/src/a.ts" }),
-      tool("t2", "Edit", { file_path: "/repo/src/a.ts" }),
-    )
-    expect(phaseSummary(phase, false, "/repo").title).toBe("Edited a.ts")
-    expect(
-      phaseSummary(
-        phaseOf(
-          tool("t1", "Edit", { file_path: "/repo/a.ts" }),
-          tool("t2", "Write", { file_path: "/repo/b.ts" }),
-        ),
-        true,
-        "/repo",
-      ).title,
-    ).toBe("Editing 2 files")
-  })
-
-  it("shows the command of a phase that ran one", () => {
-    const one = phasesOf(
-      turnParts([assistant("a1", [tool("t1", "Bash", { command: "npm test" }), thinking("hm")])])
-        .steps,
-    )[0]
-    if (one === undefined) throw new Error("no phase")
-    expect(phaseSummary(one, true, "/repo")).toEqual({ title: "Running", command: "npm test" })
-    expect(phaseSummary(phaseOf(tool("t1", "Bash"), tool("t2", "Bash")), false, "/").title).toBe(
-      "Ran 2 commands",
-    )
+  it("gives no total when one edit's lines aren't known", () => {
+    const write = { toolName: "Write", input: { content: "a" }, approval: undefined }
+    expect(editTotals([edit("a\n", "b\n"), write])).toBeUndefined()
+    expect(editTotals([])).toBeUndefined()
   })
 })
 

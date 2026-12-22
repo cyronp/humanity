@@ -1,66 +1,83 @@
+import { cn } from "cn"
+import { Terminal } from "lucide-react"
+import type { ReactNode } from "react"
 import { TerminalOutput } from "../CodeBlock.tsx"
 import { bashOutput, stringField } from "../inputs.ts"
-import type { ToolRenderer } from "../registry.ts"
-import { DetailSection } from "./common.tsx"
+import { said, type ToolRenderer } from "../registry.ts"
+import { Line, Mono } from "./common.tsx"
+
+const UNFRAMED = "rounded-none border-0 bg-transparent dark:bg-transparent"
+
+export function CommandPanel({
+  command,
+  failed = false,
+  children,
+}: {
+  readonly command: string
+  readonly failed?: boolean
+  readonly children?: ReactNode
+}) {
+  return (
+    <div
+      className={cn(
+        "divide-y overflow-hidden rounded-lg border bg-muted/40",
+        failed && "border-destructive/40",
+      )}
+    >
+      <pre className="max-h-48 overflow-auto px-2.5 py-2 font-mono leading-5 break-all whitespace-pre-wrap">
+        <span className="text-muted-foreground select-none">$ </span>
+        {command}
+      </pre>
+      {children}
+    </div>
+  )
+}
 
 export const shellRenderer: ToolRenderer = {
   name: "Bash",
   match: (toolName) => toolName === "Bash" || toolName === "PowerShell",
-  Summary: ({ input }) => {
+  Icon: () => <Terminal />,
+  Summary: ({ input, state }) => {
     const description = stringField(input, "description")
+    const command = stringField(input, "command") ?? ""
+    if (description === undefined) {
+      return (
+        <Line verb={said(state, { doing: "Running", done: "Ran", asked: "Run" })}>
+          <Mono>{command}</Mono>
+        </Line>
+      )
+    }
     return (
-      <span className="flex min-w-0 items-center gap-1.5">
-        <code className="truncate font-mono">
-          <span className="text-muted-foreground select-none">$ </span>
-          {stringField(input, "command") ?? ""}
-        </code>
-        {description !== undefined && (
-          <span className="hidden shrink-0 truncate text-muted-foreground sm:inline">
-            {description}
-          </span>
-        )}
+      <span className="flex min-w-0 items-baseline gap-2">
+        <span className="max-w-3/4 shrink-0 truncate text-foreground/75">{description}</span>
+        <Mono>{command}</Mono>
       </span>
     )
   },
   Detail: ({ input, call }) => {
-    const description = stringField(input, "description")
     const structured = bashOutput(call)
     const output = call?.output
     return (
-      <div className="flex flex-col gap-2">
-        {description !== undefined && <p>{description}</p>}
-        <DetailSection label="Command">
-          <pre className="rounded-md bg-muted p-2 font-mono whitespace-pre-wrap break-all">
-            {stringField(input, "command") ?? ""}
-          </pre>
-        </DetailSection>
+      <CommandPanel command={stringField(input, "command") ?? ""} failed={output?.isError === true}>
         {structured !== undefined ? (
           <>
             {structured.stdout !== "" && (
-              <DetailSection label="Output">
-                <TerminalOutput text={structured.stdout} links />
-              </DetailSection>
+              <TerminalOutput text={structured.stdout} className={UNFRAMED} links />
             )}
             {structured.stderr !== "" && (
-              <DetailSection label="Errors">
-                <TerminalOutput text={structured.stderr} className="border-destructive/40" links />
-              </DetailSection>
+              <TerminalOutput text={structured.stderr} className={UNFRAMED} links />
             )}
             {structured.stdout === "" && structured.stderr === "" && (
-              <p className="text-muted-foreground">No output.</p>
+              <p className="px-2.5 py-2 text-muted-foreground">No output.</p>
             )}
-            {structured.interrupted && <p className="text-warning">The command was interrupted.</p>}
+            {structured.interrupted && (
+              <p className="px-2.5 py-2 text-warning">The command was interrupted.</p>
+            )}
           </>
         ) : output != null ? (
-          <DetailSection label={output.isError ? "Error" : "Output"}>
-            <TerminalOutput
-              text={output.content}
-              links
-              {...(output.isError ? { className: "border-destructive/40" } : {})}
-            />
-          </DetailSection>
+          <TerminalOutput text={output.content} className={UNFRAMED} links />
         ) : null}
-      </div>
+      </CommandPanel>
     )
   },
 }

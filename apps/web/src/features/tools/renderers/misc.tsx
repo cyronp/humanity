@@ -1,10 +1,9 @@
 import { parseMcpToolName, parseQuestions, QUESTION_TOOL, SKILL_TOOL } from "@humanity/contracts"
-import { MessageCircleQuestion, Sparkles } from "lucide-react"
-import { Badge } from "@/components/ui/badge"
+import { Bot, MessageCircleQuestion, Plug, Sparkles, Wrench } from "lucide-react"
 import { Markdown } from "@/features/chat/Markdown"
 import { describeInput, stringField } from "../inputs.ts"
-import type { ToolCallProps, ToolRenderer } from "../registry.ts"
-import { DetailSection, JsonBlock, OutputText } from "./common.tsx"
+import { said, type ToolCallProps, type ToolRenderer } from "../registry.ts"
+import { DetailSection, JsonBlock, Line, Mono, OutputText } from "./common.tsx"
 
 function Output({ call }: ToolCallProps) {
   const output = call?.output
@@ -24,19 +23,24 @@ const loadedSkill = (input: unknown) => ({
 export const skillRenderer: ToolRenderer = {
   name: "Skill",
   match: (toolName) => toolName === "Skill" || toolName === SKILL_TOOL,
-  Summary: ({ input }) => {
+  Icon: () => <Sparkles />,
+  Summary: ({ input, state }) => {
     const { skill, file } = loadedSkill(input)
     return (
-      <span className="flex min-w-0 items-center gap-1.5">
-        <Sparkles className="size-3.5 shrink-0 text-violet-500" />
-        <span className="text-muted-foreground">
-          {file === undefined ? "Loaded skill" : "Read from skill"}
-        </span>
-        <Badge variant="secondary" className="font-mono">
-          {skill}
-        </Badge>
-        {file !== undefined && <span className="truncate font-mono text-xs">{file}</span>}
-      </span>
+      <Line
+        verb={
+          file === undefined
+            ? said(state, { doing: "Loading skill", done: "Loaded skill", asked: "Load skill" })
+            : said(state, {
+                doing: "Reading from skill",
+                done: "Read from skill",
+                asked: "Read from skill",
+              })
+        }
+      >
+        <span className="truncate">{skill}</span>
+        {file !== undefined && <Mono>{file}</Mono>}
+      </Line>
     )
   },
   Detail: (props) => {
@@ -68,15 +72,16 @@ export const skillRenderer: ToolRenderer = {
 export const subagentRenderer: ToolRenderer = {
   name: "Subagent",
   match: (toolName) => toolName === "Task" || toolName === "Agent",
-  Summary: ({ input }) => (
-    <span className="flex min-w-0 items-center gap-1.5">
-      <span className="text-muted-foreground">Subagent</span>
-      {stringField(input, "subagent_type") !== undefined && (
-        <Badge variant="secondary">{stringField(input, "subagent_type")}</Badge>
-      )}
-      <span className="truncate">{stringField(input, "description") ?? ""}</span>
-    </span>
-  ),
+  Icon: () => <Bot />,
+  Summary: ({ input }) => {
+    const type = stringField(input, "subagent_type")
+    return (
+      <Line verb="Subagent">
+        <span className="truncate">{stringField(input, "description") ?? ""}</span>
+        {type !== undefined && <span className="shrink-0 text-muted-foreground">· {type}</span>}
+      </Line>
+    )
+  },
   Detail: (props) => {
     const prompt = stringField(props.input, "prompt")
     return (
@@ -86,6 +91,11 @@ export const subagentRenderer: ToolRenderer = {
             <div className="rounded-md border bg-muted/40 p-2">
               <Markdown text={prompt} />
             </div>
+          </DetailSection>
+        )}
+        {props.nested !== undefined && (
+          <DetailSection label="Steps">
+            <div className="flex min-w-0 flex-col gap-1">{props.nested}</div>
           </DetailSection>
         )}
         {props.call?.output != null && (
@@ -103,17 +113,16 @@ export const subagentRenderer: ToolRenderer = {
 export const questionRenderer: ToolRenderer = {
   name: "Question",
   match: (toolName, input) => toolName === QUESTION_TOOL && parseQuestions(input) !== undefined,
-  Summary: ({ input }) => {
+  Icon: () => <MessageCircleQuestion />,
+  Summary: ({ input, state }) => {
     const questions = parseQuestions(input) ?? []
     return (
-      <span className="flex min-w-0 items-center gap-1.5">
-        <MessageCircleQuestion className="size-3.5 shrink-0 text-warning" />
-        <span className="text-muted-foreground">Asked</span>
+      <Line verb={said(state, { doing: "Asking", done: "Asked", asked: "Asks" })}>
         <span className="truncate">{questions[0]?.question}</span>
         {questions.length > 1 && (
           <span className="shrink-0 text-muted-foreground">+{questions.length - 1} more</span>
         )}
-      </span>
+      </Line>
     )
   },
   Detail: ({ input, approval }) => {
@@ -150,17 +159,18 @@ export const questionRenderer: ToolRenderer = {
 export const mcpRenderer: ToolRenderer = {
   name: "MCP",
   match: (toolName) => parseMcpToolName(toolName) !== undefined,
+  Icon: () => <Plug />,
   Summary: ({ toolName, input }) => {
     const parsed = parseMcpToolName(toolName)
     return (
-      <span className="flex min-w-0 items-center gap-1.5">
-        <Badge variant="outline">MCP</Badge>
-        <Badge variant="secondary" className="font-mono">
-          {parsed?.server}
-        </Badge>
-        <Badge className="font-mono">{parsed?.tool}</Badge>
-        <span className="truncate font-mono text-muted-foreground">{describeInput(input)}</span>
-      </span>
+      <Line verb={parsed?.server ?? toolName}>
+        <span className="shrink-0" title={toolName}>
+          {parsed?.tool.replaceAll(/[_-]+/g, " ")}
+        </span>
+        <span className="flex min-w-0 text-muted-foreground">
+          <Mono>{describeInput(input)}</Mono>
+        </span>
+      </Line>
     )
   },
   Detail: (props) => (
@@ -176,13 +186,11 @@ export const mcpRenderer: ToolRenderer = {
 export const genericRenderer: ToolRenderer = {
   name: "Generic",
   match: () => true,
+  Icon: () => <Wrench />,
   Summary: ({ toolName, input }) => (
-    <span className="flex min-w-0 items-center gap-1.5">
-      <Badge variant="outline" className="font-mono">
-        {toolName}
-      </Badge>
-      <span className="truncate font-mono text-muted-foreground">{describeInput(input)}</span>
-    </span>
+    <Line verb={toolName}>
+      <Mono>{describeInput(input)}</Mono>
+    </Line>
   ),
   Detail: (props) => (
     <div className="flex flex-col gap-2">

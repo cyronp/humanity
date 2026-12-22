@@ -1,13 +1,14 @@
 import { PATCH_TOOL } from "@humanity/contracts"
 import { countChanges } from "@humanity/diff"
+import { Pencil } from "lucide-react"
 import { useMemo } from "react"
 import { Badge } from "@/components/ui/badge"
 import { ChangeCount } from "@/features/diff/FileDiffView"
 import { HunkView } from "@/features/diff/HunkView"
 import { shortPath } from "../inputs.ts"
 import { type PatchedFile, patchFiles } from "../patch.ts"
-import type { ToolCallProps, ToolRenderer } from "../registry.ts"
-import { OutputText, Path } from "./common.tsx"
+import { said, type ToolCallProps, type ToolRenderer } from "../registry.ts"
+import { Line, OutputText, Path } from "./common.tsx"
 
 const KIND_LABEL: Record<PatchedFile["kind"], string> = {
   add: "Create",
@@ -15,26 +16,32 @@ const KIND_LABEL: Record<PatchedFile["kind"], string> = {
   update: "Edit",
 }
 
+const WORDS: Record<PatchedFile["kind"], Parameters<typeof said>[1]> = {
+  add: { doing: "Creating", done: "Created", asked: "Create" },
+  delete: { doing: "Deleting", done: "Deleted", asked: "Delete" },
+  update: { doing: "Editing", done: "Edited", asked: "Edit" },
+}
+
 const usePatch = (props: ToolCallProps) => useMemo(() => patchFiles(props.input), [props.input])
 
 export const patchRenderer: ToolRenderer = {
   name: "ApplyPatch",
   match: (toolName) => toolName === PATCH_TOOL,
+  Icon: () => <Pencil />,
   Summary: (props) => {
     const files = usePatch(props)
     const first = files[0]
     const counts = countChanges(files.flatMap((file) => file.hunks))
     return (
-      <span className="flex min-w-0 items-center gap-1.5">
-        <span className="text-muted-foreground">
-          {files.length === 1 && first !== undefined ? KIND_LABEL[first.kind] : "Patch"}
-        </span>
+      <Line
+        verb={said(props.state, WORDS[files.length === 1 ? (first?.kind ?? "update") : "update"])}
+      >
         <Path path={first === undefined ? "" : shortPath(first.path, props.worktreePath)} />
         {files.length > 1 && (
           <span className="shrink-0 text-muted-foreground">+{files.length - 1} more</span>
         )}
         <ChangeCount {...counts} />
-      </span>
+      </Line>
     )
   },
   Detail: (props) => {

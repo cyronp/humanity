@@ -10,13 +10,12 @@ import {
 import { cn } from "cn"
 import { Atom, AsyncResult } from "effect/reactivity"
 import { Camera, CircleAlert, Globe, ScanSearch, Server } from "lucide-react"
-import type { ReactNode } from "react"
 import { requestPreview } from "@/features/browser/browser"
 import { HumanityClient } from "@/lib/rpc"
 import { TerminalOutput } from "../CodeBlock.tsx"
 import { stringField } from "../inputs.ts"
 import type { ToolCallProps, ToolRenderer } from "../registry.ts"
-import { DetailSection } from "./common.tsx"
+import { DetailSection, Line, Mono } from "./common.tsx"
 
 const toolOf = (toolName: string): PreviewToolName | undefined => {
   const parsed = parseMcpToolName(toolName)
@@ -55,31 +54,11 @@ const serverLinesOf = (output: string) =>
     .filter((line) => line.startsWith("http"))
     .map((line) => line.split(" · "))
 
-function Line({
-  icon,
-  verb,
-  children,
-}: {
-  readonly icon: ReactNode
-  readonly verb: string
-  readonly children?: ReactNode
-}) {
-  return (
-    <span className="flex min-w-0 items-center gap-1.5">
-      {icon}
-      <span className="shrink-0 text-muted-foreground">{verb}</span>
-      {children}
-    </span>
-  )
-}
-
-const ICON = "size-3.5 shrink-0 text-muted-foreground"
-
 function PageLink({ url }: { readonly url: string }) {
   return (
     <a
       href={url}
-      className="truncate font-mono text-file-ref underline-offset-2 hover:underline"
+      className="truncate font-mono text-xs text-file-ref underline-offset-2 hover:underline"
       onClick={(event) => {
         if (event.ctrlKey || event.metaKey) return
         if (requestPreview(url, { explicit: true })) event.preventDefault()
@@ -107,7 +86,7 @@ function Thumbnail({
       <span
         className={cn(
           "block shrink-0 rounded border bg-muted",
-          large === true ? "h-40 w-64" : "h-5 w-8",
+          large === true ? "h-40 w-64" : "h-5 w-8 self-center",
           AsyncResult.isFailure(result) ? "" : "animate-pulse",
         )}
       />
@@ -119,7 +98,7 @@ function Thumbnail({
       alt="The page the agent captured"
       className={cn(
         "shrink-0 rounded border object-cover object-top",
-        large === true ? "max-h-80 w-full max-w-xl object-contain" : "h-5 w-8",
+        large === true ? "max-h-80 w-full max-w-xl object-contain" : "h-5 w-8 self-center",
       )}
     />
   )
@@ -158,7 +137,7 @@ function Summary({ toolName, input, call }: ToolCallProps) {
     case "preview_list_servers": {
       const count = serverLinesOf(output).length
       return (
-        <Line icon={<Server className={ICON} />} verb="Listed the local servers">
+        <Line verb="Listed the local servers">
           {call?.output != null && (
             <span className="text-muted-foreground">· {count === 0 ? "none" : count}</span>
           )}
@@ -168,7 +147,7 @@ function Summary({ toolName, input, call }: ToolCallProps) {
     case "preview_navigate": {
       const url = stringField(input, "url") ?? ""
       return (
-        <Line icon={<Globe className={ICON} />} verb="Opened">
+        <Line verb="Opened">
           <PageLink url={/^https?:/.test(url) ? url : `http://${url}`} />
         </Line>
       )
@@ -176,7 +155,7 @@ function Summary({ toolName, input, call }: ToolCallProps) {
     case "preview_console_errors": {
       const lines = issueLinesOf(output)
       return (
-        <Line icon={<CircleAlert className={ICON} />} verb="Read the page's errors">
+        <Line verb="Read the page's errors">
           {call?.output != null &&
             (lines.length === 0 ? (
               <span className="text-muted-foreground">· none</span>
@@ -190,11 +169,8 @@ function Summary({ toolName, input, call }: ToolCallProps) {
       const name = screenshotNameIn(output)
       const selector = stringField(input, "selector")
       return (
-        <Line
-          icon={<Camera className={ICON} />}
-          verb={selector === undefined ? "Took a screenshot" : "Took a screenshot of"}
-        >
-          {selector !== undefined && <code className="truncate font-mono">{selector}</code>}
+        <Line verb={selector === undefined ? "Took a screenshot" : "Took a screenshot of"}>
+          {selector !== undefined && <Mono>{selector}</Mono>}
           {name !== undefined && call !== undefined && (
             <Thumbnail sessionId={call.sessionId} name={name} />
           )}
@@ -204,13 +180,28 @@ function Summary({ toolName, input, call }: ToolCallProps) {
     case "preview_inspect": {
       const selector = stringField(input, "selector")
       return (
-        <Line icon={<ScanSearch className={ICON} />} verb="Inspected">
-          <code className="truncate font-mono">{selector ?? "the page"}</code>
+        <Line verb="Inspected">
+          <Mono>{selector ?? "the page"}</Mono>
         </Line>
       )
     }
     default:
-      return <Line icon={<Globe className={ICON} />} verb={toolName} />
+      return <Line verb={toolName} />
+  }
+}
+
+function Icon({ toolName }: ToolCallProps) {
+  switch (toolOf(toolName)) {
+    case "preview_list_servers":
+      return <Server />
+    case "preview_console_errors":
+      return <CircleAlert />
+    case "preview_screenshot":
+      return <Camera />
+    case "preview_inspect":
+      return <ScanSearch />
+    default:
+      return <Globe />
   }
 }
 
@@ -239,6 +230,7 @@ function Detail({ toolName, call }: ToolCallProps) {
 export const previewRenderer: ToolRenderer = {
   name: "Browser",
   match: (toolName) => toolOf(toolName) !== undefined,
+  Icon,
   Summary,
   Detail,
 }

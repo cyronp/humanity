@@ -1,28 +1,10 @@
 import type { Approval, ToolCall } from "@humanity/contracts"
 import { cn } from "cn"
-import { Ban, Check, X } from "lucide-react"
-import {
-  Trace,
-  TraceCollapsible,
-  TraceCollapsibleContent,
-  TraceCollapsibleTrigger,
-  TraceIcon,
-  TraceLine,
-  TraceTitle,
-} from "@/components/ui/trace"
-import { Spinner } from "@/components/ui/spinner"
+import type { ReactNode } from "react"
 import { useUiPreferences } from "@/lib/uiPreferences"
-import { findRenderer, type ToolCallProps } from "./registry.ts"
+import { findRenderer, stepStateOf, type ToolCallProps } from "./registry.ts"
 import { toolRenderers } from "./renderers/index.ts"
-
-export { describeInput } from "./inputs.ts"
-
-const STATUS_ICON = {
-  running: <Spinner className="size-3.5 shrink-0 text-muted-foreground" />,
-  succeeded: <Check className="size-3.5 shrink-0 text-success" />,
-  failed: <X className="size-3.5 shrink-0 text-destructive" />,
-  denied: <Ban className="size-3.5 shrink-0 text-warning" />,
-} as const
+import { StepRow } from "./StepRow.tsx"
 
 export function ToolCallCard({
   toolName,
@@ -30,52 +12,36 @@ export function ToolCallCard({
   call,
   approval,
   worktreePath,
+  live,
+  nested,
 }: {
   readonly toolName: string
   readonly input: unknown
   readonly call: ToolCall | undefined
   readonly approval?: Approval | undefined
   readonly worktreePath?: string | undefined
+  readonly live: boolean
+  readonly nested?: ReactNode
 }) {
   const [{ expandToolCalls }] = useUiPreferences()
-  const status = call?.status ?? "running"
-  const props: ToolCallProps = { toolName, input, call, approval, worktreePath }
-  const { Summary, Detail } = findRenderer(toolRenderers, toolName, input)
-  const waiting = approvalStatus(approval, false) === "pending"
-  const line =
-    status === "failed" ? "error" : status === "running" && !waiting ? "running" : undefined
-
+  const state = stepStateOf(call, approval, live)
+  const props: ToolCallProps = { toolName, input, call, approval, worktreePath, state, nested }
+  const { Icon, Summary, Detail } = findRenderer(toolRenderers, toolName, input)
   return (
-    <Trace>
-      <TraceCollapsible defaultOpen={expandToolCalls}>
-        <TraceCollapsibleTrigger className="w-full text-xs">
-          <TraceLine
-            {...(line === undefined ? {} : { status: line })}
-            className="min-w-0 flex-1 text-xs"
-          >
-            <TraceIcon>{STATUS_ICON[status]}</TraceIcon>
-            <TraceTitle>
-              <Summary {...props} />
-            </TraceTitle>
-          </TraceLine>
-          <ApprovalBadge approval={approval} denied={status === "denied"} />
-        </TraceCollapsibleTrigger>
-        <TraceCollapsibleContent className="text-xs text-foreground">
-          <Detail {...props} />
-        </TraceCollapsibleContent>
-      </TraceCollapsible>
-    </Trace>
+    <StepRow
+      icon={<Icon {...props} />}
+      label={<Summary {...props} />}
+      after={<Outcome approval={approval} state={state} />}
+      running={state === "running"}
+      failed={state === "failed"}
+      startOpen={expandToolCalls || (nested !== undefined && state === "running")}
+    >
+      <div className="text-xs">
+        <Detail {...props} />
+      </div>
+    </StepRow>
   )
 }
-
-const approvalStatus = (approval: Approval | undefined, denied: boolean) =>
-  approval === undefined
-    ? denied
-      ? "denied"
-      : undefined
-    : approval._tag === "change"
-      ? approval.change.status
-      : approval.confirmation.status
 
 const OUTCOME_LABEL: Record<string, string> = {
   pending: "waiting for you",
@@ -85,28 +51,40 @@ const OUTCOME_LABEL: Record<string, string> = {
   expired: "expired",
   allowed: "allowed",
   denied: "denied",
+  failed: "failed",
 }
 
-export function ApprovalBadge({
+const outcomeOf = (approval: Approval | undefined, state: ToolCallProps["state"]) =>
+  state === "failed"
+    ? "failed"
+    : approval === undefined
+      ? state === "denied"
+        ? "denied"
+        : undefined
+      : approval._tag === "change"
+        ? approval.change.status
+        : approval.confirmation.status
+
+function Outcome({
   approval,
-  denied,
+  state,
 }: {
   readonly approval: Approval | undefined
-  readonly denied: boolean
+  readonly state: ToolCallProps["state"]
 }) {
-  const status = approvalStatus(approval, denied)
-  if (status === undefined) return null
+  const outcome = outcomeOf(approval, state)
+  if (outcome === undefined) return null
   return (
     <span
       className={cn(
-        "shrink-0",
-        status === "pending" && "animate-pulse font-medium text-warning",
-        (status === "applied" || status === "allowed") && "text-success",
-        (status === "rejected" || status === "denied") && "text-destructive",
-        (status === "partially_applied" || status === "expired") && "text-warning",
+        "shrink-0 text-xs",
+        outcome === "pending" && "animate-pulse font-medium text-warning",
+        (outcome === "rejected" || outcome === "denied" || outcome === "failed") &&
+          "text-destructive",
+        (outcome === "partially_applied" || outcome === "expired") && "text-warning",
       )}
     >
-      {OUTCOME_LABEL[status] ?? status}
+      {OUTCOME_LABEL[outcome] ?? outcome}
     </span>
   )
 }
