@@ -21,12 +21,10 @@ export function ProjectSwitcher({
   current,
   className,
   iconClassName = "size-4",
-  nameClassName,
 }: {
   readonly current: Project | undefined
   readonly className?: string
   readonly iconClassName?: string
-  readonly nameClassName?: string | undefined
 }) {
   const projects = useAtomValue(projectsAtom)
   const navigate = useNavigate()
@@ -41,9 +39,7 @@ export function ProjectSwitcher({
           ) : (
             <ProjectIcon project={current} className={iconClassName} />
           )}
-          <span className={cn("truncate", nameClassName)}>
-            {current?.name ?? "Add a repository"}
-          </span>
+          <span className="truncate">{current?.name ?? "Add a repository"}</span>
           <ChevronsUpDown className="text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>

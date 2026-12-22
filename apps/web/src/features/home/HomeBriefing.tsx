@@ -52,7 +52,7 @@ export function HomeBriefing() {
     )
   }
 
-  const row = (session: Session, note: ReactNode) => (
+  const row = (session: Session, note?: ReactNode) => (
     <BriefingRow
       key={session.id}
       session={session}
@@ -92,7 +92,7 @@ export function HomeBriefing() {
       <BriefingSection
         title="Working"
         sessions={briefing.working}
-        renderRow={(session) => row(session, <ActivityNote session={session} />)}
+        renderRow={(session) => row(session)}
       />
       <BriefingSection
         title="Ready to review"
@@ -207,11 +207,6 @@ function RequestNote({
       )}
     </>
   )
-}
-
-function ActivityNote({ session }: { readonly session: Session }) {
-  const activity = useThreadTelemetry(session.id)?.activity
-  return <span className="truncate">{activity ?? "Working"}…</span>
 }
 
 function ReviewNote({ session }: { readonly session: Session }) {

@@ -25,7 +25,6 @@ export function ProjectBreadcrumb({
         <BreadcrumbItem className="min-w-0">
           <ProjectSwitcher
             current={project}
-            nameClassName={page === undefined ? undefined : "@max-3xl/header:sr-only"}
             className={cn(
               "-ml-1 max-w-56",
               page === undefined ? "text-foreground" : "font-normal text-muted-foreground",

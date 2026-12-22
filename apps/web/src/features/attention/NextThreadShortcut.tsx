@@ -1,12 +1,27 @@
-import { useEffect, useMemo, useRef } from "react"
+import { useAtomValue } from "@effect/atom-react"
+import { useNavigate, useParams } from "@tanstack/react-router"
+import { AsyncResult } from "effect/reactivity"
+import { useCallback, useEffect, useMemo, useRef } from "react"
 import { type PaletteCommand, usePaletteCommands } from "@/features/palette/registry"
+import { allSessionsAtom } from "@/features/session/atoms"
 import { insideTerminal, isMac, modShortcut } from "@/lib/shortcuts"
-import { isNextThreadShortcut } from "./nextThread.ts"
-import { useNextThread } from "./useNextThread.ts"
+import { isNextThreadShortcut, nextThreadNeedingYou, threadsNeedingYou } from "./nextThread.ts"
 
 export function NextThreadShortcut() {
-  const { waiting, jump } = useNextThread()
-  const count = waiting.length
+  const sessions = useAtomValue(allSessionsAtom)
+  const navigate = useNavigate()
+  const { sessionId } = useParams({ strict: false })
+  const all = useMemo(() => (AsyncResult.isSuccess(sessions) ? sessions.value : []), [sessions])
+  const waiting = threadsNeedingYou(all).length
+
+  const jump = useCallback(() => {
+    const next = nextThreadNeedingYou(all, sessionId)
+    if (next === undefined) return
+    void navigate({
+      to: "/projects/$projectId/sessions/$sessionId",
+      params: { projectId: next.projectId, sessionId: next.id },
+    })
+  }, [all, navigate, sessionId])
 
   const latest = useRef(jump)
   useEffect(() => {
@@ -26,20 +41,20 @@ export function NextThreadShortcut() {
 
   const commands = useMemo(
     (): ReadonlyArray<PaletteCommand> =>
-      count === 0
+      waiting === 0
         ? []
         : [
             {
               id: "thread.next-needing-you",
               title: "Go to the next thread that needs you",
               group: "General",
-              detail: count === 1 ? "1 thread" : `${count} threads`,
+              detail: waiting === 1 ? "1 thread" : `${waiting} threads`,
               shortcut: modShortcut("J"),
               keywords: ["waiting", "input", "error", "jump", "attention"],
               run: () => latest.current(),
             },
           ],
-    [count],
+    [waiting],
   )
   usePaletteCommands("attention", commands)
 
