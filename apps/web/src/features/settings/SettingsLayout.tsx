@@ -11,11 +11,13 @@ export function SettingsFrame({
   id,
   title,
   description,
+  item,
   children,
 }: {
   readonly id: string
   readonly title: string
   readonly description?: ReactNode
+  readonly item?: ReactNode
   readonly children: ReactNode
 }) {
   return (
@@ -26,9 +28,20 @@ export function SettingsFrame({
           <span className="text-muted-foreground" aria-hidden="true">
             /
           </span>
-          <h2 id={id} className="truncate font-medium">
+          <h2
+            id={id}
+            className={cn("truncate", item === undefined ? "font-medium" : "text-muted-foreground")}
+          >
             {title}
           </h2>
+          {item !== undefined && (
+            <>
+              <span className="text-muted-foreground" aria-hidden="true">
+                /
+              </span>
+              {item}
+            </>
+          )}
         </div>
         <DialogClose asChild>
           <Button variant="ghost" size="icon-sm">

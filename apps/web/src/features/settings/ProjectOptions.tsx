@@ -71,7 +71,7 @@ export function ProjectName({ project }: { readonly project: Project }) {
   return (
     <div className="flex flex-col gap-2 py-2">
       <div className="flex min-h-10 items-center justify-between gap-6">
-        <dt id={labelId} className="shrink-0">
+        <dt id={labelId} className="shrink-0 font-medium">
           Name
         </dt>
         <dd>
@@ -97,25 +97,21 @@ export function ProjectModel({ project }: { readonly project: Project }) {
   const { change, error } = useProjectSettings(project)
   const labelId = useId()
   return (
-    <section className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h3 id={labelId} className="text-sm font-medium">
-            Model for new threads
-          </h3>
-          <p className="max-w-prose text-sm text-muted-foreground">
-            Comes before your own default under Chat.
-          </p>
-        </div>
+    <>
+      <SettingsRow
+        label="Model for new threads"
+        labelId={labelId}
+        detail="Comes before your own default under Chat."
+      >
         <ModelDefaultSelect
           value={project.settings.defaultModel}
           onChange={(defaultModel) => void change({ defaultModel })}
           noneLabel="My default"
           labelledBy={labelId}
         />
-      </div>
+      </SettingsRow>
       {error !== undefined && <ErrorNote title="The model was not saved" message={error} />}
-    </section>
+    </>
   )
 }
 
