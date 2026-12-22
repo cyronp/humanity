@@ -1,7 +1,7 @@
 import { cn } from "cn"
 import type { ReactNode } from "react"
 
-export type DecisionLayout = "docked" | "pane"
+export type DecisionLayout = "docked" | "inline" | "pane"
 
 const DOT_DELAYS = [0, 150, 300]
 
@@ -56,8 +56,9 @@ export function DecisionCard({
       aria-label={label}
       className={cn(
         "flex flex-col text-card-foreground",
-        pane ? "min-h-0 flex-1" : "overflow-hidden rounded-2xl border bg-card shadow-xs",
-        !pane && danger && "border-destructive/40",
+        pane && "min-h-0 flex-1",
+        layout === "docked" && "overflow-hidden rounded-2xl border bg-card shadow-xs",
+        layout === "docked" && danger && "border-destructive/40",
         className,
       )}
       {...rest}

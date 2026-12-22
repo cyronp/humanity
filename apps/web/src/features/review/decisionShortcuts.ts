@@ -9,7 +9,14 @@ export const decisionShortcutKey = (key: string): "allow" | "deny" | "comment" |
 
 export const useDecisionShortcuts = (cardSelector: string | undefined) => {
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
-    if (cardSelector === undefined || event.altKey || event.metaKey || event.ctrlKey) return
+    if (
+      cardSelector === undefined ||
+      event.repeat ||
+      event.altKey ||
+      event.metaKey ||
+      event.ctrlKey
+    )
+      return
     if (document.querySelector('[role="dialog"]') !== null) return
     if (isTyping(event.target)) {
       if (event.key === "Escape") (event.target as HTMLElement).blur()

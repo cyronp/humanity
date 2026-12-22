@@ -1,17 +1,22 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
-import { type Approval, plural, type Project, type Session } from "@humanity/contracts"
+import { type Approval, plural, type Project, type Session, SHELL_TOOL } from "@humanity/contracts"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
+import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react"
 import { type ReactNode, useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { ProjectIcon } from "@/features/projects/ProjectIcon"
 import { projectsAtom } from "@/features/projects/atoms"
 import { inboxOpenAtom } from "@/features/review/ApprovalInbox"
+import { useDecisionShortcuts } from "@/features/review/decisionShortcuts"
 import { approvalSummary } from "@/features/review/inboxTriage"
+import { RequestView } from "@/features/review/RequestView"
 import { allSessionsAtom } from "@/features/session/atoms"
 import { ThreadStatus } from "@/features/session/ThreadStatus"
 import {
+  approvalKey,
   approvalSession,
   useAllTelemetry,
   usePendingApprovals,
@@ -29,6 +34,7 @@ export function HomeBriefing() {
   const telemetry = useAllTelemetry()
   const approvals = usePendingApprovals()
   const openInbox = useAtomSet(inboxOpenAtom)
+  const [answering, setAnswering] = useState<string>()
   const sessions = AsyncResult.isSuccess(sessionsResult) ? sessionsResult.value : undefined
   const briefing = useMemo(
     () => (sessions === undefined ? undefined : briefingOf(sessions, telemetry)),
@@ -79,15 +85,25 @@ export function HomeBriefing() {
             </Button>
           )
         }
-        renderRow={(session) =>
-          row(
-            session,
-            <RequestNote
+        renderRow={(session) => {
+          const waiting = approvals.filter((approval) => approvalSession(approval) === session.id)
+          return waiting.length === 0 ? (
+            row(
+              session,
+              <span className="truncate">
+                {session.status === "error" ? "Stopped with an error" : "Waiting for your answer"}
+              </span>,
+            )
+          ) : (
+            <RequestRow
               session={session}
-              approvals={approvals.filter((approval) => approvalSession(approval) === session.id)}
-            />,
+              project={projects.get(session.projectId)}
+              approvals={waiting}
+              open={answering === session.id}
+              onOpenChange={(open) => setAnswering(open ? session.id : undefined)}
+            />
           )
-        }
+        }}
       />
       <BriefingSection
         title="Working"
@@ -157,15 +173,34 @@ function BriefingRow({
   readonly project: Project | undefined
   readonly note: ReactNode
 }) {
-  const now = useNow(30_000)
   return (
     <Link
       to="/projects/$projectId/sessions/$sessionId"
       params={{ projectId: session.projectId, sessionId: session.id }}
       className="flex h-10 items-center gap-3 rounded-lg px-3 text-sm outline-hidden transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
     >
+      <RowText session={session} project={project} note={note} />
+    </Link>
+  )
+}
+
+function RowText({
+  session,
+  project,
+  note,
+}: {
+  readonly session: Session
+  readonly project: Project | undefined
+  readonly note: ReactNode
+}) {
+  const now = useNow(30_000)
+  const hasNote = note !== undefined && note !== false
+  return (
+    <>
       <ThreadStatus status={session.status} quiet={session.unreadAt == null} iconOnly />
-      <span className="max-w-[45%] shrink-0 truncate font-medium">{session.title}</span>
+      <span className={cn("truncate font-medium", hasNote && "max-w-[45%] shrink-0")}>
+        {session.title}
+      </span>
       <span className="flex min-w-0 flex-1 items-center gap-2 text-xs text-muted-foreground">
         {note}
       </span>
@@ -180,31 +215,107 @@ function BriefingRow({
           {formatElapsed(now - Date.parse(session.updatedAt))}
         </time>
       </span>
-    </Link>
+    </>
   )
 }
 
-function RequestNote({
+function RequestRow({
   session,
+  project,
   approvals,
+  open,
+  onOpenChange,
 }: {
   readonly session: Session
+  readonly project: Project | undefined
   readonly approvals: ReadonlyArray<Approval>
+  readonly open: boolean
+  readonly onOpenChange: (open: boolean) => void
 }) {
-  const [first] = approvals
-  if (first === undefined) {
-    return (
-      <span className="truncate">
-        {session.status === "error" ? "Stopped with an error" : "Waiting for your answer"}
-      </span>
-    )
-  }
+  const [index, setIndex] = useState(0)
+  const at = Math.min(index, approvals.length - 1)
+  const current = approvals[at]
+  useDecisionShortcuts(
+    open && current?._tag === "change" ? `[data-change-id="${current.change.id}"]` : undefined,
+  )
+  if (current === undefined) return null
+  return (
+    <Collapsible open={open} onOpenChange={onOpenChange}>
+      <CollapsibleTrigger asChild>
+        <button
+          type="button"
+          className="group/row flex h-10 w-full items-center gap-3 px-3 text-left text-sm outline-hidden transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        >
+          <RowText
+            session={session}
+            project={project}
+            note={!open && <RequestNote approval={current} more={approvals.length - 1} />}
+          />
+          <ChevronDown
+            aria-hidden
+            className="-ml-1 size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]/row:rotate-180 motion-reduce:transition-none"
+          />
+        </button>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="border-t bg-background/40">
+        <RequestView
+          key={approvalKey(current)}
+          approval={current}
+          session={session}
+          project={project}
+          layout="inline"
+        />
+        <div className="flex items-center gap-1 border-t px-2 py-1 text-xs text-muted-foreground">
+          <Button variant="muted" size="xs" asChild>
+            <Link
+              to="/projects/$projectId/sessions/$sessionId"
+              params={{ projectId: session.projectId, sessionId: session.id }}
+            >
+              <ArrowUpRight />
+              Open thread
+            </Link>
+          </Button>
+          {approvals.length > 1 && (
+            <span className="ml-auto flex items-center gap-0.5">
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label="Previous request"
+                disabled={at === 0}
+                onClick={() => setIndex(at - 1)}
+              >
+                <ChevronLeft />
+              </Button>
+              <span className="tabular-nums">
+                {at + 1} of {approvals.length}
+              </span>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label="Next request"
+                disabled={at === approvals.length - 1}
+                onClick={() => setIndex(at + 1)}
+              >
+                <ChevronRight />
+              </Button>
+            </span>
+          )}
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
+  )
+}
+
+function RequestNote({ approval, more }: { readonly approval: Approval; readonly more: number }) {
+  const { headline, detail } = approvalSummary(approval)
   return (
     <>
-      <span className="truncate">{approvalSummary(first).headline}</span>
-      {approvals.length > 1 && (
-        <span className="shrink-0 tabular-nums">+{approvals.length - 1} more</span>
+      {headline === SHELL_TOOL ? (
+        <span className="truncate font-mono">{detail}</span>
+      ) : (
+        <span className="truncate">{headline}</span>
       )}
+      {more > 0 && <span className="shrink-0 tabular-nums">+{more} more</span>}
     </>
   )
 }

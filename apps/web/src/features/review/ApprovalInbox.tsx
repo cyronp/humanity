@@ -1,12 +1,5 @@
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
-import {
-  type Approval,
-  parseQuestions,
-  plural,
-  QUESTION_TOOL,
-  sensitivePathNamed,
-  effectiveSettingsOf,
-} from "@humanity/contracts"
+import { type Approval, plural, effectiveSettingsOf } from "@humanity/contracts"
 import { countChanges } from "@humanity/diff"
 import { useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
@@ -48,13 +41,10 @@ import { Spinner } from "@/components/ui/spinner"
 import { type PaletteCommand, usePaletteCommands } from "@/features/palette/registry"
 import { ProjectIcon } from "@/features/projects/ProjectIcon"
 import { projectsAtom } from "@/features/projects/atoms"
-import { QuestionPanel } from "@/features/questions/QuestionPanel"
 import { allSessionsAtom, decideChangeAtom, decideConfirmationAtom } from "@/features/session/atoms"
 import { approvalKey, usePendingApprovals } from "@/features/telemetry/atoms"
 import { describeCause } from "@/lib/errors"
 import { insideTerminal, isMac, modPressed, modShortcut } from "@/lib/shortcuts"
-import { ChangeCard } from "./ChangeCard.tsx"
-import { ConfirmationCard } from "./ConfirmationCard.tsx"
 import { decisionShortcutKey } from "./decisionShortcuts.ts"
 import {
   approvalSummary,
@@ -67,6 +57,7 @@ import {
   inboxThreads,
   nextIndex,
 } from "./inboxTriage.ts"
+import { RequestView } from "./RequestView.tsx"
 
 export const inboxOpenAtom = Atom.make(false).pipe(Atom.keepAlive)
 
@@ -176,7 +167,7 @@ function InboxBody({
       return
     }
     const action = decisionShortcutKey(event.key)
-    if (action === undefined) return
+    if (action === undefined || event.repeat) return
     const target = detail.current?.querySelector<HTMLElement>(`[data-decide="${action}"]`)
     if (target === null || target === undefined) return
     event.preventDefault()
@@ -260,7 +251,13 @@ function InboxBody({
           </nav>
           <div ref={detail} className="flex min-w-0 flex-1 flex-col">
             <DetailHeader thread={selected.thread} onClose={onClose} />
-            <InboxItem key={selected.key} thread={selected.thread} approval={selected.approval} />
+            <RequestView
+              key={selected.key}
+              approval={selected.approval}
+              session={selected.thread.session}
+              project={selected.thread.project}
+              layout="pane"
+            />
           </div>
         </div>
       )}
@@ -396,41 +393,6 @@ function DetailHeader({
       </div>
       <AllowAllDialog thread={thread} plan={plan} open={confirming} onOpenChange={setConfirming} />
     </div>
-  )
-}
-
-function InboxItem({
-  thread,
-  approval,
-}: {
-  readonly thread: InboxThread
-  readonly approval: Approval
-}) {
-  if (approval._tag === "change") return <ChangeCard change={approval.change} layout="pane" />
-  const { confirmation } = approval
-  if (confirmation.toolName === QUESTION_TOOL) {
-    const questions = parseQuestions(confirmation.input)
-    if (questions !== undefined) {
-      return (
-        <div className="min-h-0 flex-1 overflow-y-auto p-4">
-          <QuestionPanel confirmation={confirmation} questions={questions} autoFocus={false} />
-        </div>
-      )
-    }
-  }
-  return (
-    <ConfirmationCard
-      confirmation={confirmation}
-      projectId={thread.session.projectId}
-      layout="pane"
-      shortcuts
-      sensitivePath={sensitivePathNamed(
-        thread.project === undefined ? [] : effectiveSettingsOf(thread.project).sensitivePaths,
-        confirmation.toolName,
-        confirmation.input,
-        thread.session.worktreePath,
-      )}
-    />
   )
 }
 

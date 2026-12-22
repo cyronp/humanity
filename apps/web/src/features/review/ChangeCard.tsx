@@ -138,7 +138,7 @@ export function ChangeCard({
       <div
         className={cn(
           "border-t bg-background",
-          layout === "docked" && "max-h-[min(20rem,40svh)] overflow-y-auto scrollbar-thin",
+          layout !== "pane" && "max-h-[min(20rem,40svh)] overflow-y-auto scrollbar-thin",
         )}
       >
         {change.hunks.map((hunk, position) => (
