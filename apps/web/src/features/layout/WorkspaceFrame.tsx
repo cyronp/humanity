@@ -514,7 +514,7 @@ export function WorkspaceFrame({
           </aside>
         )}
         {shelfMounted && (
-          <div ref={shelfEnd} className="flex min-h-0 shrink-0" inert={!railShown}>
+          <div ref={shelfEnd} data-tool-rail className="flex min-h-0 shrink-0" inert={!railShown}>
             {rail?.(
               shelf,
               (tool) => setShelf(toggleTool(shelf, tool)),

@@ -39,6 +39,8 @@ import {
 export interface FileReview {
   readonly layout?: DiffLayout | undefined
   readonly viewed?: boolean | undefined
+  readonly changedAgain?: boolean | undefined
+  readonly footer?: ReactNode
   readonly onViewedChange?: ((viewed: boolean) => void) | undefined
   readonly onDiscardFile?: (() => void) | undefined
   readonly onDiscardHunk?: ((hunk: DiffHunk) => void) | undefined
@@ -67,9 +69,72 @@ export function ChangeCount({
   )
 }
 
-const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/") + 1)
+export const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/") + 1)
 
-const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1)
+export const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1)
+
+export function ChangedAgain({ className }: { readonly className?: string }) {
+  return (
+    <span
+      className={cn("flex shrink-0 items-center gap-1.5 text-xs whitespace-nowrap", className)}
+      title="Changed since you viewed it"
+    >
+      <span aria-hidden className="size-1.5 rounded-full bg-info" />
+      <span className="@max-md/header:sr-only">Changed again</span>
+    </span>
+  )
+}
+
+export function FilePath({ file }: { readonly file: FileDiff }) {
+  return (
+    <>
+      <code
+        className={cn(
+          "flex min-w-0 font-mono text-xs font-medium",
+          file.kind === "delete" && "line-through",
+        )}
+        title={file.filePath}
+      >
+        <span className="truncate text-muted-foreground">{folderOf(file.filePath)}</span>
+        <span className="shrink-0">{nameOf(file.filePath)}</span>
+      </code>
+      {file.previousPath !== undefined && (
+        <span className="min-w-0 truncate text-xs text-muted-foreground">
+          from <code>{file.previousPath}</code>
+        </span>
+      )}
+      <ChangeCount {...countChanges(file.hunks)} />
+    </>
+  )
+}
+
+export interface DiffLinks {
+  readonly filePath: string
+  readonly onReference?: ((reference: string) => void) | undefined
+  readonly editorRoot?: string | undefined
+  readonly onOpenFile?: ((line: number) => void) | undefined
+}
+
+export const diffLinks = (
+  file: FileDiff,
+  {
+    onReference,
+    editorRoot,
+    onOpenFile,
+  }: {
+    readonly onReference?: ((reference: string) => void) | undefined
+    readonly editorRoot?: string | undefined
+    readonly onOpenFile?: ((path: string, line: number) => void) | undefined
+  },
+): DiffLinks => ({
+  filePath: file.filePath,
+  onReference,
+  editorRoot: file.kind === "delete" ? undefined : editorRoot,
+  onOpenFile:
+    onOpenFile === undefined || file.kind === "delete"
+      ? undefined
+      : (line: number) => onOpenFile(file.filePath, line),
+})
 
 export function FileDiffView({
   file,
@@ -101,24 +166,14 @@ export function FileDiffView({
     onOpenChange?.(next)
   }
   const Icon = ICON[file.kind]
-  const counts = countChanges(file.hunks)
-  const root = file.kind === "delete" ? undefined : editorRoot
-  const links = {
-    filePath: file.filePath,
-    onReference,
-    editorRoot: root,
-    onOpenFile:
-      onOpenFile === undefined || file.kind === "delete"
-        ? undefined
-        : (line: number) => onOpenFile(file.filePath, line),
-  }
+  const links = diffLinks(file, { onReference, editorRoot, onOpenFile })
 
   return (
     <Collapsible open={open} onOpenChange={setOpen} asChild>
       <section
         className={cn(
-          "group/file overflow-hidden",
-          flat ? "border-b" : "rounded-md border bg-card",
+          "group/file",
+          flat ? "border-b" : "overflow-hidden rounded-md border bg-card",
         )}
         aria-label={`Changes to ${file.filePath}`}
       >
@@ -126,8 +181,11 @@ export function FileDiffView({
           data-diff-anchor="file"
           tabIndex={-1}
           className={cn(
-            "group/header flex items-center gap-2 outline-none group-data-[state=open]/file:border-b focus-visible:bg-accent/60",
+            "group/header @container/header flex items-center gap-2 outline-none group-data-[state=open]/file:border-b focus-visible:bg-accent/60",
             flat ? "px-4 py-2 hover:bg-muted/40" : "bg-muted/50 px-3 py-1.5",
+            flat &&
+              review !== undefined &&
+              "group-data-[state=open]/file:sticky group-data-[state=open]/file:top-0 group-data-[state=open]/file:z-10 group-data-[state=open]/file:bg-background",
           )}
         >
           {review?.onViewedChange !== undefined && (
@@ -152,22 +210,8 @@ export function FileDiffView({
                 aria-label={FILE_STATUS[file.kind].label}
                 className={`size-4 shrink-0 ${FILE_STATUS[file.kind].color}`}
               />
-              <code
-                className={cn(
-                  "flex min-w-0 font-mono text-xs font-medium",
-                  file.kind === "delete" && "line-through",
-                )}
-                title={file.filePath}
-              >
-                <span className="truncate text-muted-foreground">{folderOf(file.filePath)}</span>
-                <span className="shrink-0">{nameOf(file.filePath)}</span>
-              </code>
-              {file.previousPath !== undefined && (
-                <span className="min-w-0 truncate text-xs text-muted-foreground">
-                  from <code>{file.previousPath}</code>
-                </span>
-              )}
-              <ChangeCount {...counts} />
+              <FilePath file={file} />
+              {review?.changedAgain === true && <ChangedAgain className="ml-auto" />}
             </button>
           </CollapsibleTrigger>
           {headerActions !== undefined && (
@@ -177,13 +221,14 @@ export function FileDiffView({
         </header>
         <CollapsibleContent>
           <FileDiffBody file={file} links={links} comments={comments} review={review} />
+          {review?.footer}
         </CollapsibleContent>
       </section>
     </Collapsible>
   )
 }
 
-function FileDiffBody({
+export function FileDiffBody({
   file,
   links,
   comments,
@@ -192,12 +237,7 @@ function FileDiffBody({
   readonly review: FileReview | undefined
   readonly comments: LineComments | undefined
   readonly file: FileDiff
-  readonly links: {
-    readonly filePath: string
-    readonly onReference?: ((reference: string) => void) | undefined
-    readonly editorRoot?: string | undefined
-    readonly onOpenFile?: ((line: number) => void) | undefined
-  }
+  readonly links: DiffLinks
 }) {
   const [first, ...rest] = file.hunks
   return (
@@ -244,12 +284,7 @@ function HunkBar({
 }: {
   readonly hunk: DiffHunk
   readonly review: FileReview | undefined
-  readonly links: {
-    readonly filePath: string
-    readonly onReference?: ((reference: string) => void) | undefined
-    readonly editorRoot?: string | undefined
-    readonly onOpenFile?: ((line: number) => void) | undefined
-  }
+  readonly links: DiffLinks
 }) {
   return (
     <div
@@ -277,7 +312,7 @@ function HunkBar({
   )
 }
 
-function ViewedToggle({
+export function ViewedToggle({
   filePath,
   viewed,
   onChange,
@@ -308,19 +343,16 @@ function ViewedToggle({
 const REVEAL =
   "opacity-0 transition-opacity group-focus-within/header:opacity-100 group-hover/header:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100 motion-reduce:transition-none"
 
-function FileActions({
+export function FileActions({
   file,
   links,
   onDiscard,
+  className,
 }: {
   readonly file: FileDiff
-  readonly links: {
-    readonly filePath: string
-    readonly onReference?: ((reference: string) => void) | undefined
-    readonly editorRoot?: string | undefined
-    readonly onOpenFile?: ((line: number) => void) | undefined
-  }
+  readonly links: DiffLinks
   readonly onDiscard?: (() => void) | undefined
+  readonly className?: string
 }) {
   const editor = useExternalEditor()
   const [first] = file.hunks
@@ -352,7 +384,7 @@ function FileActions({
           variant="ghost"
           size="icon-xs"
           aria-label={`Actions for ${file.filePath}`}
-          className={cn("shrink-0 text-muted-foreground", REVEAL)}
+          className={cn("shrink-0 text-muted-foreground", REVEAL, className)}
         >
           <Ellipsis />
         </Button>
