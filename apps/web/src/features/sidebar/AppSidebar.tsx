@@ -164,7 +164,7 @@ function NewThreadLink({ onClick }: { readonly onClick: () => void }) {
       asChild
     >
       <Link to="/" onClick={onClick} activeOptions={{ exact: true }}>
-        <SquarePen className="text-info" />
+        <SquarePen />
         New thread
         <Kbd className="ml-auto bg-transparent text-2xs group-hover/button:bg-muted">
           {shortcutLabel("thread.new")}

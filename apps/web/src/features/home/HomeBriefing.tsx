@@ -70,9 +70,9 @@ export function HomeBriefing() {
         action={
           approvals.length > 0 && (
             <Button
-              variant="brand-link"
+              variant="muted"
               size="xs"
-              className="h-auto"
+              className="h-auto p-0"
               onClick={() => openInbox(true)}
             >
               Review {approvals.length === 1 ? "1 request" : `all ${approvals.length} requests`}
