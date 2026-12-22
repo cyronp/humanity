@@ -36,10 +36,10 @@ export function DecisionCard({
 }: {
   readonly label: string
   readonly prompt: string
-  readonly kind: ReactNode
+  readonly kind?: ReactNode
   readonly flag?: ReactNode
   readonly pager?: ReactNode
-  readonly title: ReactNode
+  readonly title?: ReactNode
   readonly aside?: ReactNode
   readonly children?: ReactNode
   readonly footer: ReactNode
@@ -66,10 +66,14 @@ export function DecisionCard({
         <div className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
           <span className="font-medium text-foreground">{prompt}</span>
           <WaitingDots className={danger ? "text-destructive" : "text-muted-foreground"} />
-          <span aria-hidden className="text-muted-foreground/50">
-            ·
-          </span>
-          <span className="min-w-0 text-muted-foreground">{kind}</span>
+          {kind !== undefined && (
+            <>
+              <span aria-hidden className="text-muted-foreground/50">
+                ·
+              </span>
+              <span className="min-w-0 text-muted-foreground">{kind}</span>
+            </>
+          )}
           {(flag !== undefined || pager !== undefined) && (
             <div className="ml-auto flex items-center gap-2">
               {flag}
@@ -77,10 +81,12 @@ export function DecisionCard({
             </div>
           )}
         </div>
-        <div className="flex items-start gap-3">
-          <div className="min-w-0 flex-1">{title}</div>
-          {aside !== undefined && <div className="shrink-0">{aside}</div>}
-        </div>
+        {title !== undefined && (
+          <div className="flex items-start gap-3">
+            <div className="min-w-0 flex-1">{title}</div>
+            {aside !== undefined && <div className="shrink-0">{aside}</div>}
+          </div>
+        )}
       </header>
       {pane ? <div className="min-h-0 flex-1 overflow-y-auto">{children}</div> : children}
       <footer className="flex shrink-0 flex-col gap-2 border-t px-3 py-2.5">{footer}</footer>

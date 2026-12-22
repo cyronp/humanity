@@ -6,6 +6,7 @@ import {
   PREVIEW_NAVIGATE_TOOL,
   RUN_CHECKS_TOOL,
   type SecretFinding,
+  SHELL_TOOL,
   suggestedRule,
   TERMINAL_CLOSE_TOOL,
   TERMINAL_OPEN_TOOL,
@@ -243,7 +244,11 @@ export const ConfirmationCard = memo(function ConfirmationCard({
       layout={layout}
       danger={carriesSecrets}
       prompt={promptFor(confirmation, carriesSecrets)}
-      kind={<ToolName name={confirmation.toolName} input={confirmation.input} />}
+      kind={
+        confirmation.toolName === SHELL_TOOL ? undefined : (
+          <ToolName name={confirmation.toolName} input={confirmation.input} />
+        )
+      }
       flag={
         carriesSecrets ? (
           <SecretsFlag count={secrets.length} />
@@ -254,11 +259,7 @@ export const ConfirmationCard = memo(function ConfirmationCard({
         ) : undefined
       }
       pager={pager}
-      title={
-        <p className="text-sm font-medium">
-          {description !== "" ? description : `Run ${confirmation.toolName}`}
-        </p>
-      }
+      title={description === "" ? undefined : <p className="text-sm font-medium">{description}</p>}
       footer={
         <>
           <DecisionActions

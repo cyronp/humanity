@@ -92,7 +92,6 @@ export function ChangeCard({
       data-change-id={change.id}
       layout={layout}
       prompt={created ? "Allow this new file?" : "Allow this change?"}
-      kind={<span className="font-mono">{change.toolName}</span>}
       flag={guarded ? <AsksAlwaysFlag icon={Lock}>Protected path</AsksAlwaysFlag> : undefined}
       pager={pager}
       title={
