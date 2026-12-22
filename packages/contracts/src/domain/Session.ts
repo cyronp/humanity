@@ -210,6 +210,7 @@ export const QueuedMessage = Schema.Struct({
   text: Schema.String,
   attachments: Schema.Array(Schema.String),
   createdAt: Schema.String,
+  sendAt: Schema.optional(Schema.String),
 })
 export type QueuedMessage = typeof QueuedMessage.Type
 

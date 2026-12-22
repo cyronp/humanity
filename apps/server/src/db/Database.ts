@@ -43,6 +43,7 @@ import sidebarGroups from "./migrations/0038_sidebar_groups.ts"
 import threadMenu from "./migrations/0039_thread_menu.ts"
 import cliHandoff from "./migrations/0040_cli_handoff.ts"
 import confirmationSecrets from "./migrations/0041_confirmation_secrets.ts"
+import queueOrder from "./migrations/0042_queue_order.ts"
 
 const migrations = {
   "0001_initial": initial,
@@ -86,6 +87,7 @@ const migrations = {
   "0039_thread_menu": threadMenu,
   "0040_cli_handoff": cliHandoff,
   "0041_confirmation_secrets": confirmationSecrets,
+  "0042_queue_order": queueOrder,
 }
 
 const Migrations = SqliteMigrator.layer({ loader: SqliteMigrator.fromRecord(migrations) })

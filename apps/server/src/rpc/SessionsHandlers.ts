@@ -36,9 +36,19 @@ export const SessionsHandlers = SessionsRpcs.toLayer(
       "Sessions.notes": ({ sessionId }) => sessions.notes(sessionId),
       "Sessions.setNotes": ({ sessionId, text }) => sessions.setNotes(sessionId, text),
       "Sessions.timeSpent": ({ sessionId }) => sessions.timeSpent(sessionId),
-      "Sessions.sendMessage": ({ sessionId, text, attachments, mentions, steer }) =>
+      "Sessions.sendMessage": ({
+        sessionId,
+        text,
+        attachments,
+        mentions,
+        steer,
+        stopFirst,
+        sendAt,
+      }) =>
         sessions.sendMessage(sessionId, text, attachments ?? [], mentions ?? [], {
           steer: steer === true,
+          stopFirst: stopFirst === true,
+          ...(sendAt === undefined ? {} : { sendAt }),
         }),
       "Sessions.attachment": ({ sessionId, attachmentId }) =>
         sessions.attachment(sessionId, attachmentId),
@@ -66,6 +76,8 @@ export const SessionsHandlers = SessionsRpcs.toLayer(
         sessions.earlierMessages(sessionId, before),
       "Sessions.turnDiff": ({ sessionId, messageId }) => sessions.turnDiff(sessionId, messageId),
       "Sessions.unqueue": ({ sessionId, queuedId }) => sessions.unqueue(sessionId, queuedId),
+      "Sessions.reorderQueue": ({ sessionId, queuedIds }) =>
+        sessions.reorderQueue(sessionId, queuedIds),
       "Sessions.startFresh": ({ sessionId }) => sessions.startFresh(sessionId),
       "Sessions.writeCommitMessage": ({ sessionId, paths }) =>
         sessions.writeCommitMessage(sessionId, paths),

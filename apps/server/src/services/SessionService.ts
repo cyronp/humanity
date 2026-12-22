@@ -114,6 +114,7 @@ import { changeKind } from "@humanity/diff"
 import {
   Context,
   DateTime,
+  Deferred,
   Effect,
   Exit,
   FileSystem,
@@ -252,10 +253,21 @@ interface DecisionTrace {
 
 const MAX_DECISION_SUMMARY = 1_000
 
+const SCHEDULE_CHECK_MS = 30_000
+
+const STOP_WAIT = "5 seconds"
+
+export interface SendOptions {
+  readonly steer?: boolean
+  readonly stopFirst?: boolean
+  readonly sendAt?: string
+}
+
 interface ActiveRun {
   readonly run: AgentRun
   readonly scope: Scope.Closeable
   interrupted: boolean
+  settled?: Deferred.Deferred<void>
   initSeen: boolean
   readonly denied: Set<string>
   readonly usageLock: Semaphore.Semaphore
@@ -409,7 +421,7 @@ export class SessionService extends Context.Service<
       text: string,
       attachments?: ReadonlyArray<AttachmentUpload>,
       mentions?: ReadonlyArray<string>,
-      options?: { readonly steer?: boolean },
+      options?: SendOptions,
     ) => Effect.Effect<void, SessionNotFound | SessionEnded | AttachmentRejected>
     readonly unqueue: (
       sessionId: string,
@@ -418,6 +430,10 @@ export class SessionService extends Context.Service<
       { readonly text: string; readonly attachments: ReadonlyArray<AttachmentUpload> },
       SessionNotFound | QueueUnavailable
     >
+    readonly reorderQueue: (
+      sessionId: string,
+      queuedIds: ReadonlyArray<string>,
+    ) => Effect.Effect<void, SessionNotFound>
     readonly sendQueuedNow: (
       sessionId: string,
       queuedId: string,
@@ -1092,6 +1108,7 @@ export class SessionService extends Context.Service<
               yield* deliverNextQueued(session.id)
             }
             state.interrupted = false
+            if (state.settled !== undefined) yield* Deferred.succeed(state.settled, undefined)
           }
         })
 
@@ -1658,9 +1675,11 @@ export class SessionService extends Context.Service<
           yield* deliver(session, record.text, files, record.mentions)
         })
 
-      const deliverNextQueued = (sessionId: string): Effect.Effect<void> =>
+      const deliverNextQueued = (sessionId: string, queuedId?: string): Effect.Effect<void> =>
         Effect.gen(function* () {
-          const [next] = yield* queue.list(sessionId)
+          const next = (yield* queue.list(sessionId)).find((record) =>
+            queuedId === undefined ? record.sendAt == null : record.id === queuedId,
+          )
           if (next === undefined) return
           const taken = yield* queue.take(sessionId, next.id)
           if (Option.isNone(taken)) return
@@ -1694,6 +1713,38 @@ export class SessionService extends Context.Service<
             }),
           ),
         )
+
+      const untilDue = (sendAt: string): Effect.Effect<void> =>
+        Effect.gen(function* () {
+          const left = Date.parse(sendAt) - Date.parse(yield* now)
+          if (left <= 0) return
+          yield* Effect.sleep(Math.min(left, SCHEDULE_CHECK_MS))
+          yield* untilDue(sendAt)
+        })
+
+      const sendWhenDue = (sessionId: string, queuedId: string, sendAt: string) =>
+        Effect.gen(function* () {
+          yield* untilDue(sendAt)
+          const waiting = yield* queue.list(sessionId)
+          if (!waiting.some((record) => record.id === queuedId)) return
+          yield* queue.release(queuedId)
+          yield* publishQueue(sessionId)
+          const session = yield* get(sessionId)
+          if (isBusy(session) || session.cliSince != null || !acceptsMessages(session)) return
+          yield* deliverNextQueued(sessionId, queuedId)
+        }).pipe(
+          Effect.catchTag("SessionNotFound", () => Effect.void),
+          Effect.forkIn(serviceScope),
+        )
+
+      const reorderQueue = Effect.fn("SessionService.reorderQueue")(function* (
+        sessionId: string,
+        queuedIds: ReadonlyArray<string>,
+      ) {
+        yield* get(sessionId)
+        yield* queue.reorder(sessionId, queuedIds)
+        yield* publishQueue(sessionId)
+      })
 
       const takeQueued = (sessionId: string, queuedId: string) =>
         Effect.gen(function* () {
@@ -1770,12 +1821,28 @@ export class SessionService extends Context.Service<
         text: string,
         uploads: ReadonlyArray<AttachmentUpload> = [],
         mentions: ReadonlyArray<string> = [],
-        options: { readonly steer?: boolean } = {},
+        options: SendOptions = {},
       ) {
         const session = yield* get(sessionId)
         if (!acceptsMessages(session)) return yield* new SessionEnded({ sessionId })
         const files = yield* prepareAttachments(uploads)
         yield* checkReadable(session.provider, files)
+        const { sendAt } = options
+        if (sendAt !== undefined && Date.parse(sendAt) > Date.parse(yield* now)) {
+          const queuedId = randomUUID()
+          yield* queue.add({
+            id: queuedId,
+            sessionId,
+            text,
+            uploads,
+            mentions,
+            createdAt: yield* now,
+            sendAt,
+          })
+          yield* publishQueue(sessionId)
+          yield* sendWhenDue(sessionId, queuedId, sendAt)
+          return
+        }
         if (session.cliSince != null) yield* cliHandover.takeBack(sessionId)
         if (isBusy(session)) {
           const queuedId = randomUUID()
@@ -3000,6 +3067,26 @@ export class SessionService extends Context.Service<
         yield* approvals.expireSession(sessionId)
       })
 
+      const stopThenSend = Effect.fn("SessionService.stopThenSend")(function* (
+        sessionId: string,
+        text: string,
+        uploads: ReadonlyArray<AttachmentUpload> = [],
+        mentions: ReadonlyArray<string> = [],
+        options: SendOptions = {},
+      ) {
+        const session = yield* get(sessionId)
+        yield* checkReadable(session.provider, yield* prepareAttachments(uploads))
+        const state = active.get(sessionId)
+        if (state !== undefined && isBusy(session)) {
+          const settled = yield* Deferred.make<void>()
+          state.settled = settled
+          yield* interrupt(sessionId)
+          yield* Deferred.await(settled).pipe(Effect.timeoutOption(STOP_WAIT))
+          delete state.settled
+        }
+        return yield* sendMessage(sessionId, text, uploads, mentions, options)
+      })
+
       const tearDown = (session: Session, project: Project) =>
         Effect.gen(function* () {
           const script = setupCommand(effectiveSettingsOf(project).teardownScript)
@@ -3913,6 +4000,14 @@ export class SessionService extends Context.Service<
       )
 
       yield* cliHandover.resumeWatchers(yield* repo.listAll)
+      yield* Effect.forEach(
+        yield* queue.scheduled,
+        (record) =>
+          record.sendAt == null
+            ? Effect.void
+            : sendWhenDue(record.sessionId, record.id, record.sendAt),
+        { discard: true },
+      )
 
       return SessionService.of({
         list,
@@ -3927,8 +4022,12 @@ export class SessionService extends Context.Service<
         handoffPreview,
         trimHandoff,
         runChecks,
-        sendMessage,
+        sendMessage: (sessionId, text, attachments, mentions, options) =>
+          options?.stopFirst === true
+            ? stopThenSend(sessionId, text, attachments, mentions, options)
+            : sendMessage(sessionId, text, attachments, mentions, options),
         unqueue,
+        reorderQueue,
         sendQueuedNow,
         attachment,
         interrupt,

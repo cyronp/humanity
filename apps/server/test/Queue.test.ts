@@ -160,6 +160,117 @@ describe("queued messages", () => {
       }).pipe(Effect.provide(services(home, script)))
     }),
   )
+
+  it.live("goes in the order the human put it in", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const project = yield* addProject(repo)
+        const session = yield* sessions.create({ projectId: project.id, prompt: "slow" })
+        yield* waitForStatus(session.id, "running")
+        yield* sessions.sendMessage(session.id, "one")
+        yield* sessions.sendMessage(session.id, "two")
+        yield* sessions.sendMessage(session.id, "three")
+        const [one, two, three] = (yield* contents(session.id)).queued
+
+        yield* sessions.reorderQueue(session.id, [three!.id, one!.id, "gone"])
+        const texts = Effect.map(contents(session.id), (snapshot) =>
+          snapshot.queued.map((each) => each.text),
+        )
+        assert.deepStrictEqual(yield* texts, ["three", "one", "two"])
+
+        yield* sessions.sendMessage(session.id, "four")
+        assert.deepStrictEqual(yield* texts, ["three", "one", "two", "four"])
+        yield* sessions.unqueue(session.id, two!.id)
+        assert.deepStrictEqual(yield* texts, ["three", "one", "four"])
+      }).pipe(Effect.provide(services(home, script)))
+    }),
+  )
+
+  it.live("stops the agent first when the human asks, and leaves the queue alone", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const log = yield* FakeAgentLog
+        const project = yield* addProject(repo)
+        const session = yield* sessions.create({ projectId: project.id, prompt: "slow" })
+        yield* turnStarted(session.id)
+        yield* sessions.sendMessage(session.id, "later")
+
+        yield* sessions.sendMessage(session.id, "instead", [], [], { stopFirst: true })
+        yield* eventually(
+          "the new message and then the queued one",
+          Effect.map(Ref.get(log.prompts), (prompts) =>
+            prompts.length === 3 ? prompts : undefined,
+          ),
+        )
+        yield* waitForStatus(session.id, "idle")
+        assert.deepStrictEqual(yield* Ref.get(log.prompts), ["slow", "instead", "later"])
+        assert.lengthOf((yield* contents(session.id)).queued, 0)
+      }).pipe(Effect.provide(services(home, script)))
+    }),
+  )
+
+  it.live("holds a timed message until its time, while others go", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const log = yield* FakeAgentLog
+        const project = yield* addProject(repo)
+        const session = yield* sessions.create({ projectId: project.id, prompt: "first" })
+        yield* waitForStatus(session.id, "idle")
+
+        const sendAt = new Date(Date.now() + 1_500).toISOString()
+        yield* sessions.sendMessage(session.id, "timed", [], [], { sendAt })
+        const [waiting] = (yield* contents(session.id)).queued
+        assert.strictEqual(waiting?.sendAt, sendAt)
+
+        yield* sessions.sendMessage(session.id, "second")
+        yield* waitForStatus(session.id, "idle")
+        assert.deepStrictEqual(yield* Ref.get(log.prompts), ["first", "second"])
+
+        yield* eventually(
+          "the timed message",
+          Effect.map(Ref.get(log.prompts), (prompts) =>
+            prompts.length === 3 ? prompts : undefined,
+          ),
+        )
+        assert.strictEqual((yield* Ref.get(log.prompts)).at(-1), "timed")
+        assert.lengthOf((yield* contents(session.id)).queued, 0)
+      }).pipe(Effect.provide(services(home, script)))
+    }),
+  )
+
+  it.live("sends a timed message that came due while Humanity was closed", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      const sessionId = yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const project = yield* addProject(repo)
+        const session = yield* sessions.create({ projectId: project.id, prompt: "first" })
+        yield* waitForStatus(session.id, "idle")
+        yield* sessions.sendMessage(session.id, "timed", [], [], {
+          sendAt: new Date(Date.now() + 400).toISOString(),
+        })
+        return session.id
+      }).pipe(Effect.provide(services(home, script)))
+
+      yield* Effect.sleep("500 millis")
+      yield* Effect.gen(function* () {
+        const log = yield* FakeAgentLog
+        yield* eventually(
+          "the timed message after the restart",
+          Effect.map(Ref.get(log.prompts), (prompts) =>
+            prompts.includes("timed") ? prompts : undefined,
+          ),
+        )
+        assert.lengthOf((yield* contents(sessionId)).queued, 0)
+      }).pipe(Effect.provide(services(home, script)))
+    }),
+  )
 })
 
 describe("a fresh session", () => {

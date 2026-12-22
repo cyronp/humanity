@@ -213,6 +213,8 @@ export const SessionsRpcs = RpcGroup.make(
       attachments: Schema.optional(Schema.Array(AttachmentUpload)),
       mentions: Schema.optional(FileMentions),
       steer: Schema.optional(Schema.Boolean),
+      stopFirst: Schema.optional(Schema.Boolean),
+      sendAt: Schema.optional(Schema.String),
     },
     error: Schema.Union([SessionNotFound, SessionEnded, AttachmentRejected]),
   }),
@@ -223,6 +225,10 @@ export const SessionsRpcs = RpcGroup.make(
       attachments: Schema.Array(AttachmentUpload),
     }),
     error: Schema.Union([SessionNotFound, QueueUnavailable]),
+  }),
+  Rpc.make("Sessions.reorderQueue", {
+    payload: { sessionId: SessionId, queuedIds: Schema.Array(Schema.String) },
+    error: SessionNotFound,
   }),
   Rpc.make("Sessions.sendQueuedNow", {
     payload: { sessionId: SessionId, queuedId: Schema.String },
