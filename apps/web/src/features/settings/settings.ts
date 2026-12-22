@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react"
 import { Atom } from "effect/reactivity"
 import { registry } from "@/lib/registry"
+import { SETTINGS_INDEX } from "./settingsIndex.ts"
 
 export const SETTINGS_SECTIONS = [
   "general",
@@ -252,7 +253,10 @@ export const matchSections = (query: string): ReadonlyArray<SettingsSection> => 
   if (needle === "") return SETTINGS_SECTIONS
   return SETTINGS_SECTIONS.filter((section) => {
     const { label, keywords } = SECTION_INFO[section]
-    return [label, ...keywords].some((word) => word.toLowerCase().includes(needle))
+    const settings = SETTINGS_INDEX.filter((entry) => entry.section === section)
+    return [label, ...keywords, ...settings.map((entry) => entry.label)].some((word) =>
+      word.toLowerCase().includes(needle),
+    )
   })
 }
 

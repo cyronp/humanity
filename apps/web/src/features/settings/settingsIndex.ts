@@ -87,6 +87,12 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
   },
   { section: "commits", label: "Model", keywords: ["writing", "commit", "pull request"] },
   { section: "commits", label: "Reasoning effort", keywords: ["writing", "thinking"] },
+  {
+    section: "projects",
+    label: "Permissions for new threads",
+    keywords: ["auto mode", "ask me", "accept edits", "default"],
+  },
+  { section: "projects", label: "Model for new threads", keywords: ["default"] },
   { section: "projects", label: "Start new threads in a worktree" },
   { section: "projects", label: "Branch prefix", keywords: ["worktree"] },
   { section: "projects", label: "Setup script", keywords: ["worktree", "install"] },
