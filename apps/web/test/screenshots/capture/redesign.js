@@ -5,6 +5,16 @@
     await page.getByRole(role, { name }).first().click()
     await page.waitForTimeout(700)
   }
+  const settle = () =>
+    page.evaluate(async () => {
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+      await frame()
+      await frame()
+      for (const animation of document.getAnimations()) {
+        if (Number.isFinite(animation.effect?.getComputedTiming().endTime)) animation.finish()
+      }
+      await frame()
+    })
   const shots = [
     { file: "01-home-dark.png", scenario: "home" },
     { file: "02-home-light.png", scenario: "home", theme: "light" },
@@ -63,6 +73,7 @@
       }
       await page.waitForTimeout(400)
     }
+    await settle()
     await page.screenshot({ path: out + shot.file })
     unmocked.push(...(await page.evaluate(() => [...window.__unmockedCalls])))
   }
