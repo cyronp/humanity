@@ -22,12 +22,12 @@ export function ChatBox({
       {dock}
       <InputGroup
         className={cn(
-          "z-10 rounded-2xl border-border/60 shadow-xs",
+          "z-10 rounded-2xl border-border shadow-sm",
           dock !== undefined && "rounded-t-none border-t-border/40",
           "[--chat-box:var(--card)]",
           "bg-(--chat-box) has-disabled:bg-(--chat-box) dark:bg-(--chat-box) dark:has-disabled:bg-(--chat-box)",
           "has-disabled:opacity-100 has-[[data-slot=input-group-control]:disabled]:opacity-50",
-          "has-[[data-slot=input-group-control]:focus-visible]:border-ring/50 has-[[data-slot=input-group-control]:focus-visible]:ring-0",
+          "has-[[data-slot=input-group-control]:focus-visible]:border-ring/60 has-[[data-slot=input-group-control]:focus-visible]:ring-3 has-[[data-slot=input-group-control]:focus-visible]:ring-ring/15",
           className,
         )}
         {...props}
@@ -40,11 +40,7 @@ export function ChatBoxFooter({ className, ...props }: ComponentProps<typeof Inp
   return (
     <InputGroupAddon
       align="block-end"
-      className={cn(
-        "min-w-0 gap-1 px-2 pb-2 opacity-70 transition-opacity",
-        "group-focus-within/input-group:opacity-100 group-has-[[data-state=open]]/input-group:opacity-100 group-has-[textarea:not(:placeholder-shown)]/input-group:opacity-100",
-        className,
-      )}
+      className={cn("min-w-0 gap-1 px-2 pb-2", className)}
       {...props}
     />
   )

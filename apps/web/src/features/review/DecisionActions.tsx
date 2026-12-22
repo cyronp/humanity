@@ -69,7 +69,7 @@ export function DecisionActions({
   const secret = guard === "secret"
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <Input
         value={comment}
         onChange={(event) => setComment(event.target.value)}
@@ -81,109 +81,102 @@ export function DecisionActions({
         }
         aria-label="Note for the agent, sent if you deny"
         data-decide="comment"
-        className="h-8 border-0 bg-transparent px-1 text-sm shadow-none focus-visible:ring-0 dark:bg-transparent"
+        className="h-8 min-w-56 flex-1 border-0 bg-transparent px-1 text-sm shadow-none focus-visible:ring-0 dark:bg-transparent"
       />
-      <div className="flex flex-wrap items-center gap-2">
-        {guard !== undefined && (
-          <span className="px-1 text-xs text-muted-foreground">
-            {secret ? "Asks in every mode, Auto included" : "Can't be always-allowed"}
-          </span>
-        )}
-        <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex items-center gap-2">
+        <Button
+          variant={secret ? "default" : "outline"}
+          size="sm"
+          onClick={() => decide("deny")}
+          disabled={pending}
+          data-decide="deny"
+        >
+          <X />
+          {denyText}
+          {shortcuts && <Kbd className={secret ? ON_PRIMARY : ON_OUTLINE}>D</Kbd>}
+        </Button>
+        {secret ? (
           <Button
-            variant={secret ? "default" : "outline"}
+            variant="outline"
             size="sm"
-            onClick={() => decide("deny")}
+            onClick={() => decide("allow")}
             disabled={pending}
-            data-decide="deny"
+            data-decide="allow"
+            className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
           >
-            <X />
-            {denyText}
-            {shortcuts && <Kbd className={secret ? ON_PRIMARY : ON_OUTLINE}>D</Kbd>}
+            {allowLabel ?? "Allow anyway"}
+            {shortcuts && <Kbd className={ON_OUTLINE}>A</Kbd>}
           </Button>
-          {secret ? (
+        ) : guard === "always-asks" ? (
+          <Button
+            size="sm"
+            onClick={() => decide("allow")}
+            disabled={pending}
+            data-decide="allow"
+            title="Asks in every mode, so it can't be always allowed"
+          >
+            <Check />
+            Allow once
+            {shortcuts && <Kbd className={ON_PRIMARY}>A</Kbd>}
+          </Button>
+        ) : (
+          <div className="flex items-center">
             <Button
-              variant="outline"
               size="sm"
               onClick={() => decide("allow")}
               disabled={pending}
               data-decide="allow"
-              className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
-            >
-              {allowLabel ?? "Allow anyway"}
-              {shortcuts && <Kbd className={ON_OUTLINE}>A</Kbd>}
-            </Button>
-          ) : guard === "always-asks" ? (
-            <Button
-              size="sm"
-              onClick={() => decide("allow")}
-              disabled={pending}
-              data-decide="allow"
+              className="rounded-r-none"
             >
               <Check />
-              Allow once
+              Allow
               {shortcuts && <Kbd className={ON_PRIMARY}>A</Kbd>}
             </Button>
-          ) : (
-            <div className="flex items-center">
-              <Button
-                size="sm"
-                onClick={() => decide("allow")}
-                disabled={pending}
-                data-decide="allow"
-                className="rounded-r-none"
-              >
-                <Check />
-                Allow
-                {shortcuts && <Kbd className={ON_PRIMARY}>A</Kbd>}
-              </Button>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    size="sm"
-                    disabled={pending}
-                    aria-label="More ways to allow"
-                    className="rounded-l-none border-l border-primary-foreground/20 px-1.5"
-                  >
-                    <ChevronDown />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-auto min-w-64">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  size="sm"
+                  disabled={pending}
+                  aria-label="More ways to allow"
+                  className="rounded-l-none border-l border-primary-foreground/20 px-1.5"
+                >
+                  <ChevronDown />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-auto min-w-64">
+                <DropdownMenuItem
+                  onSelect={() => decide("allow", true)}
+                  className="items-start gap-2.5 px-2.5 py-2"
+                >
+                  <CheckCheck className="mt-0.5" />
+                  <span className="flex flex-col gap-0.5">
+                    <span className="font-medium">Always allow in this thread</span>
+                    <span className="text-xs whitespace-nowrap text-muted-foreground">
+                      Stop asking about <span className="font-mono">{toolName}</span> until it ends
+                    </span>
+                  </span>
+                </DropdownMenuItem>
+                {rulePattern !== undefined && onAllowMatching !== undefined && (
                   <DropdownMenuItem
-                    onSelect={() => decide("allow", true)}
+                    onSelect={onAllowMatching}
                     className="items-start gap-2.5 px-2.5 py-2"
                   >
-                    <CheckCheck className="mt-0.5" />
+                    <ListPlus className="mt-0.5" />
                     <span className="flex flex-col gap-0.5">
-                      <span className="font-medium">Always allow in this thread</span>
+                      <span className="font-medium">
+                        Allow matching <span className="font-mono">{rulePattern}</span> in this
+                        project
+                      </span>
                       <span className="text-xs whitespace-nowrap text-muted-foreground">
-                        Stop asking about <span className="font-mono">{toolName}</span> until it
-                        ends
+                        Adds a rule every thread of the project follows
                       </span>
                     </span>
                   </DropdownMenuItem>
-                  {rulePattern !== undefined && onAllowMatching !== undefined && (
-                    <DropdownMenuItem
-                      onSelect={onAllowMatching}
-                      className="items-start gap-2.5 px-2.5 py-2"
-                    >
-                      <ListPlus className="mt-0.5" />
-                      <span className="flex flex-col gap-0.5">
-                        <span className="font-medium">
-                          Allow matching <span className="font-mono">{rulePattern}</span> in this
-                          project
-                        </span>
-                        <span className="text-xs whitespace-nowrap text-muted-foreground">
-                          Adds a rule every thread of the project follows
-                        </span>
-                      </span>
-                    </DropdownMenuItem>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          )}
-        </div>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        )}
       </div>
     </div>
   )

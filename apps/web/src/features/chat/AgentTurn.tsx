@@ -10,6 +10,7 @@ import {
 } from "@humanity/contracts"
 import { Ban, Brain, Check, FileDiff, GitFork, Info, TriangleAlert, X } from "lucide-react"
 import { memo, useMemo, useState } from "react"
+import { PixelLoader } from "@/components/brand/PixelLoader"
 import { Spinner } from "@/components/ui/spinner"
 import {
   Trace,
@@ -131,6 +132,11 @@ export const AgentTurn = memo(function AgentTurn({
             <div className="flex min-w-0 items-center gap-2">
               <TraceCollapsibleTrigger className="text-xs">
                 <TraceLine {...(live ? { status: "running" } : {})} className="text-xs">
+                  {live && (
+                    <TraceIcon>
+                      <PixelLoader className="text-info" />
+                    </TraceIcon>
+                  )}
                   <TraceTitle>
                     {live ? (
                       <LiveElapsed startedAt={startedAt} />

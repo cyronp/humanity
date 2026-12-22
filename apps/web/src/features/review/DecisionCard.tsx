@@ -11,7 +11,7 @@ export function WaitingDots({ className }: { readonly className?: string }) {
       {DOT_DELAYS.map((delay) => (
         <span
           key={delay}
-          className="size-1 rounded-full bg-current opacity-40 motion-safe:animate-hop"
+          className="size-1 bg-current opacity-60 motion-safe:animate-hop"
           style={{ animationDelay: `${delay}ms` }}
         />
       ))}
@@ -56,16 +56,18 @@ export function DecisionCard({
       aria-label={label}
       className={cn(
         "flex flex-col text-card-foreground",
-        pane ? "min-h-0 flex-1" : "overflow-hidden rounded-2xl border bg-card shadow-xs",
-        !pane && danger && "border-destructive/40",
+        pane ? "min-h-0 flex-1" : "overflow-hidden rounded-2xl border bg-card shadow-md",
+        !pane && (danger ? "border-destructive/50" : "border-warning/35"),
         className,
       )}
       {...rest}
     >
       <header className="flex shrink-0 flex-col gap-1.5 px-4 pt-3 pb-3">
         <div className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-          <span className="font-medium text-foreground">{prompt}</span>
-          <WaitingDots className={danger ? "text-destructive" : "text-muted-foreground"} />
+          <span className={cn("font-medium", danger ? "text-destructive" : "text-warning")}>
+            {prompt}
+          </span>
+          <WaitingDots className={danger ? "text-destructive" : "text-warning"} />
           <span aria-hidden className="text-muted-foreground/50">
             ·
           </span>

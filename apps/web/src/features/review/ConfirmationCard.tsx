@@ -255,7 +255,7 @@ export const ConfirmationCard = memo(function ConfirmationCard({
       }
       pager={pager}
       title={
-        <p className="text-sm font-medium">
+        <p className="text-base font-semibold tracking-tight text-balance">
           {description !== "" ? description : `Run ${confirmation.toolName}`}
         </p>
       }

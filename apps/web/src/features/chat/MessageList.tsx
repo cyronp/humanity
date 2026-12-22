@@ -21,6 +21,7 @@ import {
 } from "lucide-react"
 import { cn } from "cn"
 import { type CSSProperties, memo, type ReactNode, useEffect, useMemo, useState } from "react"
+import { PixelLoader } from "@/components/brand/PixelLoader"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -35,7 +36,7 @@ import {
   MessageScrollerViewport,
   useMessageScroller,
 } from "@/components/ui/message-scroller"
-import { Trace, TraceLine, TraceTitle } from "@/components/ui/trace"
+import { Trace, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace"
 import { modelDisplayName } from "@/features/providers/models"
 import { ProviderIcon } from "@/features/providers/ProviderIcon"
 import { useProviderModels } from "@/features/providers/useProviderModels"
@@ -209,6 +210,9 @@ export function MessageList({
                 <MessageScrollerItem messageId="working">
                   <Trace>
                     <TraceLine status="running" className="text-xs">
+                      <TraceIcon>
+                        <PixelLoader className="text-info" />
+                      </TraceIcon>
                       <TraceTitle>Working…</TraceTitle>
                     </TraceLine>
                   </Trace>
@@ -334,7 +338,7 @@ function UserMessage({
               <History />
             </IconButton>
           )}
-          <Bubble variant="muted" align="end" className="max-w-[85%]">
+          <Bubble variant="tinted" align="end" className="max-w-[85%]">
             <BubbleContent className="whitespace-pre-wrap">
               <CollapsibleText reveal={focused}>
                 <FileReferenceText text={text} mentions={mentions} />
