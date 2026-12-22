@@ -35,7 +35,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { LivingMark } from "@/components/brand/LivingMark"
-import { IconButton } from "@/components/IconButton"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -515,25 +514,22 @@ function AllowAllDialog({
   )
 }
 
-export function InboxButton() {
+export function InboxButton({ className }: { readonly className?: string }) {
   const setOpen = useAtomSet(inboxOpenAtom)
   const count = usePendingApprovals().length
+  const title = `Approval inbox (${modShortcut("Shift+A")})`
+  if (count === 0) return null
   return (
-    <IconButton
-      variant="outline"
-      size="lg"
-      label={count === 0 ? "Approval inbox" : `Approval inbox: ${count} waiting`}
-      tooltip={`Approval inbox (${modShortcut("Shift+A")})`}
+    <Button
+      variant="secondary"
+      size="xs"
+      className={cn("h-8 gap-1.5 px-2 font-medium tabular-nums", className)}
+      aria-label={`Approval inbox: ${count} waiting`}
+      title={title}
       onClick={() => setOpen(true)}
-      className={cn(
-        "min-w-9 border-sidebar-border bg-card px-2 tabular-nums shadow-xs hover:bg-card hover:shadow-sm dark:border-sidebar-border dark:bg-card dark:hover:bg-muted",
-        count === 0
-          ? "text-muted-foreground"
-          : "border-warning/30 text-warning hover:text-warning dark:border-warning/30",
-      )}
     >
       <Inbox />
-      {count > 0 && (count > 99 ? "99+" : count)}
-    </IconButton>
+      {count > 99 ? "99+" : count}
+    </Button>
   )
 }

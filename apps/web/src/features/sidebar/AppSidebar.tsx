@@ -21,7 +21,6 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar"
-import { Kbd } from "@/components/ui/kbd"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { AccountSwitcher } from "@/features/providers/AccountSwitcher"
 import { projectsAtom } from "@/features/projects/atoms"
@@ -72,37 +71,43 @@ export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode
   }
   return (
     <Sidebar variant="inset">
-      <SidebarHeader className="gap-2 px-3 pt-0">
-        <div className="titlebar flex h-14 items-center gap-2 pl-1">
+      <SidebarHeader className="px-3">
+        <div className="titlebar mt-1 mb-4 flex items-center gap-2 pl-2">
           <Link to="/" onClick={close} className="flex min-w-0 flex-1 items-center gap-2">
             <BrandMark className="h-6 w-auto shrink-0" />
             <span className="font-semibold tracking-tight">Humanity</span>
           </Link>
-          <SidebarTrigger className="text-muted-foreground hover:bg-sidebar-accent" />
+          <SidebarTrigger className="text-muted-foreground" />
         </div>
-        <div className="flex items-center gap-1.5">
-          <NewThreadLink onClick={close} />
+        <div className="flex items-center gap-0.5">
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+            <SidebarInput
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && query !== "") {
+                  event.preventDefault()
+                  setQuery("")
+                }
+              }}
+              placeholder="Search"
+              aria-label="Search"
+              className="border-0 bg-transparent pl-8 shadow-none focus-visible:ring-0 dark:bg-transparent"
+            />
+          </div>
           <InboxButton />
-        </div>
-        <div className="relative flex items-center">
-          <Search className="pointer-events-none absolute left-2 size-4 text-muted-foreground" />
-          <SidebarInput
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Escape" && query !== "") {
-                event.preventDefault()
-                setQuery("")
-              }
-            }}
-            placeholder="Search threads"
-            aria-label="Search threads"
-            className="border-0 bg-transparent pr-9 pl-8 shadow-none hover:bg-sidebar-accent/60 focus-visible:bg-sidebar-accent/60 focus-visible:ring-0 dark:bg-transparent"
-          />
-          <span className="absolute right-0.5">
-            <ThreadFilterMenu filter={filter} onChange={setFilter} projects={projects} />
-          </span>
+          <ThreadFilterMenu filter={filter} onChange={setFilter} projects={projects} />
+          <HeaderLink
+            label="New thread"
+            shortcut={shortcutLabel("thread.new")}
+            onClick={close}
+            exact
+            to="/"
+          >
+            <SquarePen />
+          </HeaderLink>
         </div>
       </SidebarHeader>
       <SidebarContent viewportClassName="scroll-fade-y">
@@ -155,22 +160,39 @@ export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode
   )
 }
 
-function NewThreadLink({ onClick }: { readonly onClick: () => void }) {
+function HeaderLink({
+  to,
+  label,
+  shortcut,
+  exact = false,
+  onClick,
+  children,
+}: {
+  readonly to: "/"
+  readonly label: string
+  readonly shortcut: string
+  readonly exact?: boolean
+  readonly onClick: () => void
+  readonly children: ReactNode
+}) {
   return (
-    <Button
-      variant="outline"
-      size="lg"
-      className="min-w-0 flex-1 justify-start border-sidebar-border bg-card pr-2 shadow-xs hover:bg-card hover:shadow-sm dark:border-sidebar-border dark:bg-card dark:hover:bg-muted"
-      asChild
-    >
-      <Link to="/" onClick={onClick} activeOptions={{ exact: true }}>
-        <SquarePen />
-        New thread
-        <Kbd className="ml-auto bg-transparent text-2xs group-hover/button:bg-muted">
-          {shortcutLabel("thread.new")}
-        </Kbd>
-      </Link>
-    </Button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="muted"
+          size="icon"
+          className="shrink-0 data-[status=active]:bg-sidebar-accent data-[status=active]:text-sidebar-accent-foreground"
+          asChild
+        >
+          <Link to={to} onClick={onClick} activeOptions={{ exact }} aria-label={label}>
+            {children}
+          </Link>
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>
+        {label} ({shortcut})
+      </TooltipContent>
+    </Tooltip>
   )
 }
 
