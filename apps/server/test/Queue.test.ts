@@ -1,9 +1,11 @@
 import { assert, describe, it } from "@effect/vitest"
 import type { Approval } from "@humanity/contracts"
 import { Effect, Ref } from "effect"
+import { SqlClient } from "effect/sql"
 import { FakeAgentLog, type FakeScript } from "../src/agent/AgentRunnerFake.ts"
 import { ApprovalService } from "../src/services/ApprovalService.ts"
 import { SessionService } from "../src/services/SessionService.ts"
+import { baseLayer } from "./helpers.ts"
 import {
   addProject,
   contents,
@@ -223,7 +225,7 @@ describe("queued messages", () => {
         const session = yield* sessions.create({ projectId: project.id, prompt: "first" })
         yield* waitForStatus(session.id, "idle")
 
-        const sendAt = new Date(Date.now() + 1_500).toISOString()
+        const sendAt = new Date(Date.now() + 3_600_000).toISOString()
         yield* sessions.sendMessage(session.id, "timed", [], [], { sendAt })
         const [waiting] = (yield* contents(session.id)).queued
         assert.strictEqual(waiting?.sendAt, sendAt)
@@ -232,13 +234,57 @@ describe("queued messages", () => {
         yield* waitForStatus(session.id, "idle")
         assert.deepStrictEqual(yield* Ref.get(log.prompts), ["first", "second"])
 
+        yield* sessions.sendMessage(session.id, "soon", [], [], {
+          sendAt: new Date(Date.now() + 300).toISOString(),
+        })
         yield* eventually(
-          "the timed message",
+          "the message that is due",
           Effect.map(Ref.get(log.prompts), (prompts) =>
             prompts.length === 3 ? prompts : undefined,
           ),
         )
-        assert.strictEqual((yield* Ref.get(log.prompts)).at(-1), "timed")
+        assert.strictEqual((yield* Ref.get(log.prompts)).at(-1), "soon")
+        assert.deepStrictEqual(
+          (yield* contents(session.id)).queued.map((message) => message.text),
+          ["timed"],
+        )
+      }).pipe(Effect.provide(services(home, script)))
+    }),
+  )
+
+  it.live("keeps a timed message that came due mid-turn for the end of the turn", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const approvals = yield* ApprovalService
+        const log = yield* FakeAgentLog
+        const project = yield* addProject(repo)
+        const session = yield* sessions.create({
+          projectId: project.id,
+          prompt: "ask",
+          autonomy: "ask",
+        })
+        const confirmation = yield* pendingConfirmation(session.id)
+
+        yield* sessions.sendMessage(session.id, "timed", [], [], {
+          sendAt: new Date(Date.now() + 300).toISOString(),
+        })
+        yield* eventually(
+          "the message to be due",
+          Effect.map(contents(session.id), ({ queued }) =>
+            queued.length === 1 && queued[0]?.sendAt === undefined ? true : undefined,
+          ),
+        )
+        assert.deepStrictEqual(yield* Ref.get(log.prompts), ["ask"])
+
+        yield* approvals.decideConfirmation(confirmation.id, { decision: "allow" })
+        yield* eventually(
+          "the timed message after the turn",
+          Effect.map(Ref.get(log.prompts), (prompts) =>
+            prompts.includes("timed") ? prompts : undefined,
+          ),
+        )
         assert.lengthOf((yield* contents(session.id)).queued, 0)
       }).pipe(Effect.provide(services(home, script)))
     }),
@@ -253,12 +299,15 @@ describe("queued messages", () => {
         const session = yield* sessions.create({ projectId: project.id, prompt: "first" })
         yield* waitForStatus(session.id, "idle")
         yield* sessions.sendMessage(session.id, "timed", [], [], {
-          sendAt: new Date(Date.now() + 400).toISOString(),
+          sendAt: new Date(Date.now() + 3_600_000).toISOString(),
         })
         return session.id
       }).pipe(Effect.provide(services(home, script)))
 
-      yield* Effect.sleep("500 millis")
+      yield* Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        yield* sql`UPDATE queued_messages SET send_at = ${new Date(Date.now() - 1_000).toISOString()}`
+      }).pipe(Effect.provide(baseLayer(home)))
       yield* Effect.gen(function* () {
         const log = yield* FakeAgentLog
         yield* eventually(

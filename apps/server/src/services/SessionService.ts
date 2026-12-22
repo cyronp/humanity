@@ -1688,7 +1688,7 @@ export class SessionService extends Context.Service<
           yield* deliverQueued(session, taken.value).pipe(
             Effect.catchTag("BudgetReached", (error) =>
               Effect.gen(function* () {
-                yield* queue.add(taken.value)
+                yield* queue.add({ ...taken.value, sendAt: null })
                 yield* publishQueue(sessionId)
                 yield* addMessage(sessionId, {
                   _tag: "notice",
@@ -1727,10 +1727,11 @@ export class SessionService extends Context.Service<
           yield* untilDue(sendAt)
           const waiting = yield* queue.list(sessionId)
           if (!waiting.some((record) => record.id === queuedId)) return
-          yield* queue.release(queuedId)
-          yield* publishQueue(sessionId)
           const session = yield* get(sessionId)
-          if (isBusy(session) || session.cliSince != null || !acceptsMessages(session)) return
+          if (isBusy(session) || session.cliSince != null || !acceptsMessages(session)) {
+            yield* queue.release(queuedId)
+            return yield* publishQueue(sessionId)
+          }
           yield* deliverNextQueued(sessionId, queuedId)
         }).pipe(
           Effect.catchTag("SessionNotFound", () => Effect.void),
