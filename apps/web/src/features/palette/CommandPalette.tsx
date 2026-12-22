@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
-import type { Project, Session, SessionStatus } from "@humanity/contracts"
+import type { Project, Session } from "@humanity/contracts"
 import { useNavigate } from "@tanstack/react-router"
 import { defaultFilter } from "cmdk"
 import { cn } from "cn"
@@ -45,7 +45,7 @@ import {
 } from "@/features/settings/settings"
 import { SETTINGS_INDEX } from "@/features/settings/settingsIndex"
 import { ThreadStatus } from "@/features/session/ThreadStatus"
-import { insideTerminal, isMac } from "@/lib/shortcuts"
+import { insideTerminal, isMac, shortcutLabel } from "@/lib/shortcuts"
 import { openUsage } from "@/features/usage/usage"
 import { openDecisions } from "@/features/decisions/decisions"
 import { COLOR_THEMES } from "@/lib/colorThemes"
@@ -66,6 +66,7 @@ import {
   flattenPages,
   frequentCommands,
   groupCommands,
+  orderGroups,
   isPaletteShortcut,
   type PaletteCommand,
   type PaletteOutcome,
@@ -80,12 +81,12 @@ import {
   useRegisteredCommands,
   withUseNow,
 } from "./registry.ts"
+import { CommandIcon } from "./commandIcon.tsx"
+import { needsYou, threadsNeedingYou } from "@/features/attention/nextThread"
 import { CommandPreview, EmptyPreview, FilterPreview } from "./CommandPreview.tsx"
 import { ThreadPreview } from "./ThreadPreview.tsx"
 
 const THREAD_LIMIT = 40
-const ATTENTION: ReadonlyArray<SessionStatus> = ["waiting_for_human", "error"]
-
 export interface MessageSearch {
   readonly Results: (props: {
     readonly query: string
@@ -189,6 +190,7 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
         id: "thread.new",
         title: "New thread",
         group: "General",
+        shortcut: shortcutLabel("thread.new"),
         keywords: ["chat", "start"],
         run: () => void navigate({ to: "/" }),
       },
@@ -272,7 +274,7 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
     [],
   )
 
-  const commands = useMemo(() => [...registered, ...builtIn], [registered, builtIn])
+  const commands = useMemo(() => [...builtIn, ...registered], [registered, builtIn])
   const threads = useMemo(
     () =>
       AsyncResult.isSuccess(sessions) && AsyncResult.isSuccess(projects)
@@ -507,11 +509,15 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
       ]
     }
     const live = matching.filter(({ session }) => session.status !== "ended")
-    const rest = live.filter(
-      ({ session }) => !ATTENTION.includes(session.status) && session.status !== "running",
-    )
+    const rest = live.filter(({ session }) => !needsYou(session) && session.status !== "running")
+    const queue = threadsNeedingYou(live.map(({ session }) => session)).map(({ id }) => id)
     return [
-      ["Needs you", live.filter(({ session }) => ATTENTION.includes(session.status))],
+      [
+        "Needs you",
+        live
+          .filter(({ session }) => needsYou(session))
+          .toSorted((a, b) => queue.indexOf(a.session.id) - queue.indexOf(b.session.id)),
+      ],
       ["Working", live.filter(({ session }) => session.status === "running")],
       [
         "Threads",
@@ -608,10 +614,12 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
         )}
         {showThreads && !textual && renderThreadGroups("attention")}
         {showActions &&
-          groupCommands([
-            ...commands.filter((command) => !recentIds.has(command.id)),
-            ...(textual ? [...flattenPages(commands), ...settingCommands] : []),
-          ]).map(([group, items]) => (
+          orderGroups(
+            groupCommands([
+              ...commands.filter((command) => !recentIds.has(command.id)),
+              ...(textual ? [...flattenPages(commands), ...settingCommands] : []),
+            ]),
+          ).map(([group, items]) => (
             <CommandGroup key={group} heading={group}>
               {items.map((command) => (
                 <PaletteItem
@@ -794,7 +802,7 @@ function PaletteItem({
       data-checked={command.checked === true}
       aria-current={command.checked === true ? "true" : undefined}
     >
-      {command.icon ?? <span aria-hidden className="size-4 shrink-0" />}
+      <CommandIcon command={command} />
       <span className="min-w-0 flex-1 truncate">{command.title}</span>
       {command.detail !== undefined && (
         <span className="min-w-0 max-w-[55%] truncate text-right text-xs text-muted-foreground">

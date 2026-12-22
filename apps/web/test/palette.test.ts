@@ -12,6 +12,7 @@ import {
   frecency,
   frequentCommands,
   groupCommands,
+  orderGroups,
   isPaletteShortcut,
   type PaletteCommand,
   parsePaletteQuery,
@@ -222,6 +223,21 @@ describe("groupCommands", () => {
     expect(grouped.map(([group, items]) => [group, items.map((each) => each.id)])).toEqual([
       ["This thread", ["fork", "stop"]],
       ["General", ["new"]],
+    ])
+  })
+})
+
+describe("orderGroups", () => {
+  it("puts what is closest to the thread first and keeps unknown groups last, in order", () => {
+    const groups = ["Settings", "Terminal", "General", "End", "This thread"].map(
+      (group) => [group, group] as const,
+    )
+    expect(orderGroups(groups).map(([group]) => group)).toEqual([
+      "This thread",
+      "General",
+      "Terminal",
+      "Settings",
+      "End",
     ])
   })
 })

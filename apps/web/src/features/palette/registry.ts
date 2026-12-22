@@ -208,6 +208,25 @@ export const groupCommands = (
   return [...groups.entries()]
 }
 
+const GROUP_ORDER = [
+  "This thread",
+  "Thread",
+  "General",
+  "Source control",
+  "Run checks",
+  "View",
+  "Terminal",
+]
+
+const rankOf = (group: string): number => {
+  const at = GROUP_ORDER.indexOf(group)
+  return at === -1 ? GROUP_ORDER.length : at
+}
+
+export const orderGroups = <A>(
+  groups: ReadonlyArray<readonly [string, A]>,
+): ReadonlyArray<readonly [string, A]> => groups.toSorted(([a], [b]) => rankOf(a) - rankOf(b))
+
 const sources = new Map<string, ReadonlyArray<PaletteCommand>>()
 const listeners = new Set<() => void>()
 let snapshot: ReadonlyArray<PaletteCommand> = []
