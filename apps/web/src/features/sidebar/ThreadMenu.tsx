@@ -49,8 +49,8 @@ import {
 } from "./atoms.ts"
 import { isShelved } from "./ArchiveThreadButton.tsx"
 import { DeleteThreadDialog } from "./DeleteThreadDialog.tsx"
-import { groupChoices } from "./sidebarGroups.ts"
-import { storeFilter } from "./threadFilter.ts"
+import { groupChoices, showsOwnGroups } from "./sidebarGroups.ts"
+import { DEFAULT_THREAD_FILTER, storeFilter } from "./threadFilter.ts"
 import { keepUnread } from "./unread.ts"
 
 interface MenuState {
@@ -238,8 +238,8 @@ export const useThreadMenu = (): {
                   <DropdownMenuSubContent className="max-h-80 overflow-y-auto">
                     <DropdownMenuItem
                       onSelect={() => {
-                        if (filter.groupBy !== "none") {
-                          const next = { ...filter, groupBy: "none" as const }
+                        if (!showsOwnGroups(filter.groupBy)) {
+                          const next = { ...filter, groupBy: DEFAULT_THREAD_FILTER.groupBy }
                           setFilter(next)
                           storeFilter(next)
                         }

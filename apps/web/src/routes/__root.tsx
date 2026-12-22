@@ -3,6 +3,7 @@ import type { CSSProperties } from "react"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { AppHeaderHost } from "@/features/layout/AppHeader"
 import { NextThreadShortcut } from "@/features/attention/NextThreadShortcut"
+import { NewThreadShortcut } from "@/features/home/NewThreadShortcut"
 import { ShortcutsCheatsheet } from "@/features/shortcuts/ShortcutsCheatsheet"
 import { ApprovalInbox } from "@/features/review/ApprovalInbox"
 import { NotificationWatcher } from "@/features/notifications/NotificationWatcher"
@@ -80,6 +81,7 @@ function RootLayout() {
       <NotificationWatcher />
       <UnreadWatcher />
       <NextThreadShortcut />
+      <NewThreadShortcut />
       <ShortcutsCheatsheet />
       <ApprovalInbox />
       <ThreadNumberShortcuts />

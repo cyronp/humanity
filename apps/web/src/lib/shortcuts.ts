@@ -52,6 +52,7 @@ export const SHORTCUTS = [
     title: "Open the command palette",
     keys: ["Mod+K", "Mod+Shift+P"],
   },
+  { id: "thread.new", category: "Navigation", title: "New thread", keys: ["Mod+Shift+O"] },
   { id: "shortcuts.open", category: "Navigation", title: "Show keyboard shortcuts", keys: ["?"] },
   {
     id: "sidebar.toggle",

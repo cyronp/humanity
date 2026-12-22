@@ -60,12 +60,16 @@ export function ThreadHistory({
     const project = projects.find((candidate) => candidate.id === session.projectId)
     return project === undefined ? [] : [{ session, project }]
   })
+  const anyArchived = threads.some(
+    ({ session }) => session.status === "ended" || session.archivedAt != null,
+  )
+  if (!anyArchived && !drop.accepts) return null
   const ended = selectHistory(threads, query, filter, messages)
   const shown = ended.slice(0, limit)
   const remaining = ended.length - shown.length
 
   return (
-    <SidebarGroup className="mt-auto" {...drop.props}>
+    <SidebarGroup className="mt-auto px-3" {...drop.props}>
       <Button
         variant="ghost"
         size="sm"
@@ -88,9 +92,7 @@ export function ThreadHistory({
         <SidebarGroupContent id={listId} className="pt-1">
           {ended.length === 0 ? (
             <p className="px-2 py-1 text-xs text-muted-foreground">
-              {threads.some(
-                (thread) => thread.session.status === "ended" || thread.session.archivedAt != null,
-              )
+              {anyArchived
                 ? "No ended or archived threads match."
                 : "No ended or archived threads yet."}
             </p>

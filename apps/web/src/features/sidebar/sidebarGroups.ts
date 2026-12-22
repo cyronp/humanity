@@ -1,7 +1,9 @@
 import type { SidebarGroup } from "@humanity/contracts"
 import { readStoredJson, writeStoredJson } from "@/lib/storage"
 import {
+  attentionSections,
   isPinned,
+  RECENT_KEY,
   type Thread,
   type ThreadGrouping,
   type ThreadSection,
@@ -85,13 +87,16 @@ export const groupThreads = (
   return { groups: (children.get(null) ?? []).flatMap((group) => build(group, 0)), ungrouped }
 }
 
+export const showsOwnGroups = (groupBy: ThreadGrouping): boolean =>
+  groupBy === "none" || groupBy === "attention"
+
 export const sidebarLayout = (
   shown: ReadonlyArray<Thread>,
   groupBy: ThreadGrouping,
   groups: ReadonlyArray<SidebarGroup> | undefined,
   keepEmpty: boolean,
 ): SidebarLayout => {
-  if (groupBy !== "none" || groups === undefined) {
+  if (!showsOwnGroups(groupBy) || groups === undefined) {
     return { head: threadSections(shown, groupBy), groups: undefined, tail: [] }
   }
   const pinned = shown.filter((thread) => isPinned(thread.session))
@@ -100,8 +105,17 @@ export const sidebarLayout = (
     groups,
     keepEmpty,
   )
+  const pinnedSections = threadSections(pinned, "none")
+  if (groupBy === "attention") {
+    const levels = attentionSections(grouped.ungrouped)
+    return {
+      head: [...pinnedSections, ...levels.filter(({ key }) => key !== RECENT_KEY)],
+      groups: grouped.groups,
+      tail: levels.filter(({ key }) => key === RECENT_KEY),
+    }
+  }
   return {
-    head: threadSections(pinned, "none"),
+    head: pinnedSections,
     groups: grouped.groups,
     tail:
       grouped.ungrouped.length === 0

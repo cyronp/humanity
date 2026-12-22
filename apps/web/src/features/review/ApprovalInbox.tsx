@@ -34,6 +34,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { LivingMark } from "@/components/brand/LivingMark"
+import { IconButton } from "@/components/IconButton"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -56,6 +58,7 @@ import { ChangeCard } from "./ChangeCard.tsx"
 import { ConfirmationCard } from "./ConfirmationCard.tsx"
 import { decisionShortcutKey } from "./decisionShortcuts.ts"
 import {
+  approvalSummary,
   approvalTitle,
   bulkPlan,
   FLAG_TEXT,
@@ -212,9 +215,13 @@ function InboxBody({
         )}
       </DialogHeader>
       {selected === undefined ? (
-        <DialogDescription className="px-4 py-8 text-center text-sm">
-          Nothing waits for you. Every thread is working or idle.
-        </DialogDescription>
+        <div className="flex flex-col items-center gap-4 px-6 py-12 text-center">
+          <LivingMark size={64} />
+          <div className="flex flex-col gap-1">
+            <p className="font-medium">Nothing waits for you</p>
+            <DialogDescription>Every thread is working or idle.</DialogDescription>
+          </div>
+        </div>
       ) : (
         <div className="flex min-h-0 flex-1">
           <nav
@@ -276,36 +283,6 @@ const FLAG_LABEL: Readonly<Record<FlagReason, string>> = {
   secrets: "Secrets",
 }
 
-const summaryOf = (approval: Approval): { readonly headline: string; readonly detail: string } => {
-  if (approval._tag === "change") {
-    const { filePath, toolName } = approval.change
-    const slash = filePath.lastIndexOf("/") + 1
-    return {
-      headline: `${toolName} ${filePath.slice(slash)}`,
-      detail: slash === 0 ? filePath : filePath.slice(0, slash),
-    }
-  }
-  const input = approval.confirmation.input
-  if (approval.confirmation.toolName === QUESTION_TOOL) {
-    const questions = parseQuestions(input) ?? []
-    return {
-      headline: questions[0]?.question ?? "A question for you",
-      detail: plural(questions.length, "question"),
-    }
-  }
-  const description =
-    typeof input === "object" && input !== null
-      ? (input as Record<string, unknown>)["description"]
-      : undefined
-  return {
-    headline:
-      typeof description === "string" && description.trim() !== ""
-        ? description.trim()
-        : approval.confirmation.toolName,
-    detail: approvalTitle(approval),
-  }
-}
-
 function InboxListItem({
   thread,
   approval,
@@ -324,7 +301,7 @@ function InboxListItem({
     thread.project === undefined ? [] : effectiveSettingsOf(thread.project).sensitivePaths,
     thread.session.worktreePath,
   )
-  const { headline, detail } = summaryOf(approval)
+  const { headline, detail } = approvalSummary(approval)
   const FlagIcon = reason === undefined ? undefined : FLAG_ICON[reason]
   const counts = approval._tag === "change" ? countChanges(approval.change.hunks) : undefined
   return (
@@ -538,22 +515,25 @@ function AllowAllDialog({
   )
 }
 
-export function InboxButton({ className }: { readonly className?: string }) {
+export function InboxButton() {
   const setOpen = useAtomSet(inboxOpenAtom)
   const count = usePendingApprovals().length
-  const title = `Approval inbox (${modShortcut("Shift+A")})`
-  if (count === 0) return null
   return (
-    <Button
-      variant="secondary"
-      size="xs"
-      className={cn("h-8 gap-1.5 px-2 font-medium tabular-nums", className)}
-      aria-label={`Approval inbox: ${count} waiting`}
-      title={title}
+    <IconButton
+      variant="outline"
+      size="lg"
+      label={count === 0 ? "Approval inbox" : `Approval inbox: ${count} waiting`}
+      tooltip={`Approval inbox (${modShortcut("Shift+A")})`}
       onClick={() => setOpen(true)}
+      className={cn(
+        "min-w-9 border-sidebar-border bg-card px-2 tabular-nums shadow-xs hover:bg-card hover:shadow-sm dark:border-sidebar-border dark:bg-card dark:hover:bg-muted",
+        count === 0
+          ? "text-muted-foreground"
+          : "border-warning/30 text-warning hover:text-warning dark:border-warning/30",
+      )}
     >
       <Inbox />
-      {count > 99 ? "99+" : count}
-    </Button>
+      {count > 0 && (count > 99 ? "99+" : count)}
+    </IconButton>
   )
 }

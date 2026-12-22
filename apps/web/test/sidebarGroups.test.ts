@@ -117,6 +117,17 @@ describe("sidebarLayout", () => {
     ])
   })
 
+  it("lifts ungrouped threads that need the human above their groups", () => {
+    const asking = thread("g", "2026-12-10T04:00:00.000Z", { status: "waiting_for_human" })
+    const layout = sidebarLayout([...threads, asking], "attention", groups, true)
+    expect(layout.head.map((section) => section.label)).toEqual(["Pinned", "Needs you"])
+    expect(layout.head[1]?.threads).toEqual([asking])
+    expect(layout.groups?.map((node) => node.group.id)).toEqual(["work", "personal", "empty"])
+    expect(layout.tail.map((section) => [section.label, section.threads])).toEqual([
+      ["Recent", [threads[3], threads[4]]],
+    ])
+  })
+
   it("leaves the human's groups out when grouped by project", () => {
     expect(sidebarLayout(threads, "project", groups, true).groups).toBeUndefined()
   })

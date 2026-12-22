@@ -160,7 +160,12 @@ function MinimalRow({
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
       <TitleLine session={session}>
-        <ThreadStatus status={session.status} archived={archived} iconOnly />
+        <ThreadStatus
+          status={session.status}
+          archived={archived}
+          quiet={session.unreadAt == null}
+          iconOnly
+        />
         {attention !== undefined && <ChildAttention status={attention} />}
         <PendingPill telemetry={telemetry} />
       </TitleLine>
@@ -201,7 +206,11 @@ function FullRow({
       )}
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
         <span className="flex min-w-0 items-center gap-1.5">
-          <ThreadStatus status={session.status} archived={archived} />
+          <ThreadStatus
+            status={session.status}
+            archived={archived}
+            quiet={session.unreadAt == null}
+          />
           {attention !== undefined && <ChildAttention status={attention} />}
           <PendingPill telemetry={telemetry} />
           <span aria-hidden className="text-muted-foreground/60">
@@ -232,18 +241,12 @@ function FullRow({
 }
 
 function ThreadBranch({ session }: { readonly session: Session }) {
-  const cut = session.branch.lastIndexOf("/") + 1
   const Icon = session.inWorktree ? GitFork : GitBranch
   return (
     <span className="flex min-w-0 items-start gap-1 text-muted-foreground">
       <Icon className="mt-0.5 size-3 shrink-0" aria-hidden />
       <span className="sr-only">{session.inWorktree ? "Worktree branch " : "Branch "}</span>
-      <span className="min-w-0 font-mono text-xs leading-snug wrap-anywhere">
-        <span className="text-muted-foreground/70">{session.branch.slice(0, cut)}</span>
-        <span className={cn(session.status !== "ended" && "text-sidebar-foreground")}>
-          {session.branch.slice(cut)}
-        </span>
-      </span>
+      <span className="min-w-0 font-mono text-xs leading-snug wrap-anywhere">{session.branch}</span>
     </span>
   )
 }
@@ -267,10 +270,7 @@ function ChildAttention({ status }: { readonly status: SessionStatus }) {
       title={label}
     >
       <Network className="size-3 shrink-0" aria-hidden />
-      <Icon
-        className={cn("size-3 shrink-0", THREAD_STATE[status].spin && "animate-spin")}
-        aria-hidden
-      />
+      <Icon className="size-3 shrink-0" aria-hidden />
       <span className="sr-only">{label}</span>
     </span>
   )

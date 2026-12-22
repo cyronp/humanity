@@ -1,6 +1,8 @@
 import {
   type Approval,
   isProtectedPath,
+  parseQuestions,
+  plural,
   type Project,
   QUESTION_TOOL,
   type Session,
@@ -106,4 +108,39 @@ export const approvalTitle = (approval: Approval): string => {
       ? (input as Record<string, unknown>)["command"]
       : undefined
   return typeof command === "string" ? command : approval.confirmation.toolName
+}
+
+export interface ApprovalSummary {
+  readonly headline: string
+  readonly detail: string
+}
+
+export const approvalSummary = (approval: Approval): ApprovalSummary => {
+  if (approval._tag === "change") {
+    const { filePath, toolName } = approval.change
+    const slash = filePath.lastIndexOf("/") + 1
+    return {
+      headline: `${toolName} ${filePath.slice(slash)}`,
+      detail: slash === 0 ? filePath : filePath.slice(0, slash),
+    }
+  }
+  const input = approval.confirmation.input
+  if (approval.confirmation.toolName === QUESTION_TOOL) {
+    const questions = parseQuestions(input) ?? []
+    return {
+      headline: questions[0]?.question ?? "A question for you",
+      detail: plural(questions.length, "question"),
+    }
+  }
+  const description =
+    typeof input === "object" && input !== null
+      ? (input as Record<string, unknown>)["description"]
+      : undefined
+  return {
+    headline:
+      typeof description === "string" && description.trim() !== ""
+        ? description.trim()
+        : approval.confirmation.toolName,
+    detail: approvalTitle(approval),
+  }
 }
