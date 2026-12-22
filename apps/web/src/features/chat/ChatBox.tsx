@@ -78,7 +78,7 @@ export function SendButton({
     <InputGroupButton
       type="submit"
       size="icon-sm"
-      variant={ready || sending ? "default" : "secondary"}
+      variant={ready || sending ? "send" : "secondary"}
       className={cn("rounded-full", className)}
       disabled={disabled}
       aria-label={label}
@@ -118,7 +118,7 @@ export function SendMenu({
           <InputGroupButton
             type="button"
             size="icon-sm"
-            variant="default"
+            variant="send"
             className="-ml-px w-6 rounded-l-none rounded-r-full"
             aria-label="Ways to send"
             title="Ways to send"
