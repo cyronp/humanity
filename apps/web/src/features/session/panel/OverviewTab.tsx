@@ -3,6 +3,7 @@ import { Exit } from "effect"
 import { useState } from "react"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
+import { formatElapsed, useNow } from "@/lib/elapsed"
 import { describeCause } from "@/lib/errors"
 import {
   acceptsMessages,
@@ -236,6 +237,7 @@ function CommentEntry({
   readonly site: string
 }) {
   const when = comment.createdAt === "" ? null : new Date(comment.createdAt)
+  const now = useNow(60_000)
   const [replying, setReplying] = useState(false)
   return (
     <article className="group/comment flex flex-col gap-2 py-3">
@@ -253,8 +255,12 @@ function CommentEntry({
         )}
         <span className="ml-auto flex shrink-0 items-center gap-2">
           {when !== null && (
-            <time dateTime={comment.createdAt} className="text-muted-foreground">
-              {when.toLocaleString()}
+            <time
+              dateTime={comment.createdAt}
+              title={when.toLocaleString()}
+              className="text-muted-foreground tabular-nums"
+            >
+              {formatElapsed(now - when.getTime())}
             </time>
           )}
           {onAdd !== undefined && (
