@@ -81,13 +81,13 @@ const providerConfig: ChartConfig = Object.fromEntries(
 )
 
 const LIMIT_FILL: Record<UsageLevel, string> = {
-  ok: "bg-foreground/45",
-  notice: "bg-yellow-500",
-  warning: "bg-orange-500",
-  critical: "bg-red-500",
+  ok: "bg-foreground/40",
+  notice: "bg-foreground/70",
+  warning: "bg-warning",
+  critical: "bg-destructive",
 }
 
-const AHEAD = "text-orange-600 dark:text-orange-400"
+const AHEAD = "text-warning"
 
 const BREAKDOWN_PAGE = 6
 

@@ -1,6 +1,6 @@
 import { APP_NAME } from "./config.ts"
 
-export const backdropColor = (dark: boolean): string => (dark ? "#030303" : "#ffffff")
+export const backdropColor = (dark: boolean): string => (dark ? "#060709" : "#f2f4f6")
 
 export const splashUrl = (mark: string, dark: boolean): string =>
   `data:text/html;charset=utf-8,${encodeURIComponent(

@@ -43,9 +43,9 @@ import {
 
 const LEVEL_CLASS: Record<UsageLevel, string> = {
   ok: "text-muted-foreground",
-  notice: "text-yellow-600 dark:text-yellow-400",
-  warning: "text-orange-600 dark:text-orange-400",
-  critical: "text-red-600 dark:text-red-400",
+  notice: "text-foreground",
+  warning: "text-warning",
+  critical: "font-medium text-destructive",
 }
 
 const FLOATING = "rounded-full px-2 py-0.5 text-xs tabular-nums"
@@ -160,9 +160,9 @@ function ContextMeter({
 
 const BAR_CLASS: Record<UsageLevel, string> = {
   ok: "bg-foreground/40",
-  notice: "bg-yellow-500",
-  warning: "bg-orange-500",
-  critical: "bg-red-500",
+  notice: "bg-foreground/70",
+  warning: "bg-warning",
+  critical: "bg-destructive",
 }
 
 const formatReset = (resetsAt: string): string => {

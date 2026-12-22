@@ -65,6 +65,17 @@
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
   --animate-hop: hop 1.2s ease-in-out infinite;
+  --animate-pixel: pixel 880ms linear infinite;
+
+  @keyframes pixel {
+    0% {
+      opacity: 1;
+    }
+    70%,
+    100% {
+      opacity: 0.18;
+    }
+  }
 
   @keyframes hop {
     0%,
@@ -82,23 +93,23 @@
 
 :root {
   --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  --foreground: oklch(0.19 0.012 262);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card-foreground: oklch(0.19 0.012 262);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --popover-foreground: oklch(0.19 0.012 262);
+  --primary: #2563eb;
+  --primary-foreground: #ffffff;
+  --secondary: oklch(0.96 0.004 262);
+  --secondary-foreground: oklch(0.24 0.012 262);
+  --muted: oklch(0.96 0.004 262);
+  --muted-foreground: oklch(0.5 0.014 262);
+  --accent: oklch(0.96 0.004 262);
+  --accent-foreground: oklch(0.24 0.012 262);
+  --destructive: oklch(0.557 0.245 27.325);
+  --border: oklch(0.912 0.005 262);
+  --input: oklch(0.89 0.006 262);
+  --ring: oklch(0.62 0.14 262);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -106,57 +117,57 @@
   --chart-5: oklch(0.269 0 0);
   --radius: 0.625rem;
   --claude: oklch(0.65 0.14 40);
-  --chat: oklch(0.985 0 0);
-  --git-modified: #d97706;
-  --git-added: #16a34a;
+  --chat: oklch(0.99 0.002 262);
+  --git-modified: #b45309;
+  --git-added: #15803d;
   --git-deleted: #dc2626;
-  --git-renamed: #0d9488;
+  --git-renamed: #0f766e;
   --git-merged: #7c3aed;
-  --git-draft: #0284c7;
+  --git-draft: #0369a1;
   --brand: #2563eb;
   --brand-foreground: #ffffff;
   --brand-mark: #3b82f6;
   --file-ref: #2563eb;
-  --success: #059669;
-  --warning: #d97706;
-  --warning-foreground: oklch(0.145 0 0);
+  --success: #047857;
+  --warning: #b45309;
+  --warning-foreground: #ffffff;
   --info: #2563eb;
-  --sidebar: oklch(1 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar: oklch(0.966 0.004 262);
+  --sidebar-foreground: oklch(0.19 0.012 262);
+  --sidebar-primary: #2563eb;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: oklch(0.925 0.007 262);
+  --sidebar-accent-foreground: oklch(0.19 0.012 262);
+  --sidebar-border: oklch(0.895 0.006 262);
+  --sidebar-ring: oklch(0.62 0.14 262);
 }
 
 .dark {
-  --background: oklch(0.1 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.145 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.145 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.145 0 0);
-  --secondary: oklch(0.205 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.205 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.205 0 0);
-  --accent-foreground: oklch(0.985 0 0);
+  --background: oklch(0.145 0.005 262);
+  --foreground: oklch(0.965 0.003 262);
+  --card: oklch(0.205 0.008 262);
+  --card-foreground: oklch(0.965 0.003 262);
+  --popover: oklch(0.2 0.008 262);
+  --popover-foreground: oklch(0.965 0.003 262);
+  --primary: oklch(0.57 0.2 262);
+  --primary-foreground: #ffffff;
+  --secondary: oklch(0.245 0.01 262);
+  --secondary-foreground: oklch(0.965 0.003 262);
+  --muted: oklch(0.245 0.01 262);
+  --muted-foreground: oklch(0.7 0.014 262);
+  --accent: oklch(0.245 0.01 262);
+  --accent-foreground: oklch(0.965 0.003 262);
   --destructive: oklch(0.704 0.191 22.216);
   --claude: oklch(0.72 0.13 40);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+  --border: oklch(0.85 0.03 262 / 10%);
+  --input: oklch(0.85 0.03 262 / 15%);
+  --ring: oklch(0.6 0.15 262);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --chat: oklch(0.145 0 0);
+  --chat: oklch(0.168 0.006 262);
   --git-modified: #fbbf24;
   --git-added: #4ade80;
   --git-deleted: #f87171;
@@ -164,21 +175,21 @@
   --git-merged: #a78bfa;
   --git-draft: #38bdf8;
   --brand: #60a5fa;
-  --brand-foreground: oklch(0.145 0 0);
+  --brand-foreground: oklch(0.145 0.005 262);
   --brand-mark: #3b82f6;
   --file-ref: #60a5fa;
   --success: #34d399;
   --warning: #fbbf24;
-  --warning-foreground: oklch(0.1 0 0);
+  --warning-foreground: oklch(0.145 0.005 262);
   --info: #60a5fa;
-  --sidebar: oklch(0.1 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.205 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --sidebar: oklch(0.13 0.005 262);
+  --sidebar-foreground: oklch(0.965 0.003 262);
+  --sidebar-primary: oklch(0.57 0.2 262);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: oklch(0.215 0.009 262);
+  --sidebar-accent-foreground: oklch(0.965 0.003 262);
+  --sidebar-border: oklch(0.85 0.03 262 / 10%);
+  --sidebar-ring: oklch(0.6 0.15 262);
 }
 
 @layer base {
@@ -204,6 +215,8 @@
     calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))
   );
   --titlebar-height: env(titlebar-area-height, 0px);
+  --frame-inset: max(0px, calc(0.5rem - var(--titlebar-height)));
+  --frame-radius: min(0.875rem, calc(var(--frame-inset) * 2));
   --dialog-center: calc(50% + var(--titlebar-height) / 2);
   --dialog-max-height: calc(100svh - var(--titlebar-height) - 2rem);
 }

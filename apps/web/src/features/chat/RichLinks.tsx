@@ -260,7 +260,7 @@ function LocalAddress({
         if (requestPreview(url, { explicit: true })) event.preventDefault()
       }}
       className={cn(
-        "wrap-anywhere font-medium text-primary underline underline-offset-2",
+        "wrap-anywhere font-medium text-file-ref underline underline-offset-2",
         code !== undefined && "font-mono text-[0.9em]",
       )}
     >

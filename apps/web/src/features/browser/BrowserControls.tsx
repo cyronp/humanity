@@ -70,7 +70,7 @@ export function DeviceMenu({
                 : "Page size: free"
               : `Page size: ${device.label}`
           }
-          className={cn(viewport._tag !== "fill" && "text-primary")}
+          className={cn(viewport._tag !== "fill" && "text-brand")}
         >
           <Icon />
         </IconButton>

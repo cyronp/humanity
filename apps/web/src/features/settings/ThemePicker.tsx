@@ -179,37 +179,39 @@ function MiniApp({
         className,
       )}
     >
-      <span className="flex w-[17cqw] shrink-0 flex-col gap-[2cqw] border-r border-(--pv-border) p-[2.5cqw]">
+      <span className="flex w-[17cqw] shrink-0 flex-col gap-[2cqw] p-[2.5cqw]">
         <span className="mb-[1cqw] h-[4.5cqw] rounded-full border border-(--pv-border) bg-(--pv-card)" />
         <span className="h-[3.5cqw] rounded-[1.2cqw] bg-(--pv-muted)" />
         <span className="h-[3.5cqw] rounded-[1.2cqw] bg-(--pv-muted)" />
         <span className="h-[3.5cqw] w-[80%] rounded-[1.2cqw] bg-(--pv-muted)" />
       </span>
-      <span className="relative flex min-w-0 flex-1 flex-col bg-(--pv-chat) p-[3.5cqw]">
-        <span className="h-[5cqw] w-[15cqw] self-end rounded-full bg-(--pv-muted)" />
-        <span className="mt-[4cqw] h-[2cqw] w-[85%] rounded-full bg-(--pv-line)" />
-        <span className="mt-[2cqw] h-[2cqw] w-[60%] rounded-full bg-(--pv-line)" />
-        <span className="mt-[3cqw] h-[4cqw] w-[70%] rounded-[1.2cqw] border border-(--pv-border) bg-(--pv-card)" />
-        <span className="absolute right-[3cqw] bottom-[3.5cqw] left-[3cqw] flex h-[8cqw] items-center justify-between rounded-[2cqw] border border-(--pv-border) bg-(--pv-card) px-[2cqw]">
-          <span className="h-[1.6cqw] w-[45%] rounded-full bg-(--pv-line)" />
-          <span className="size-[4cqw] rounded-full bg-(--pv-brand)" />
-        </span>
-      </span>
-      <span className="flex w-[43cqw] shrink-0 flex-col border-l border-(--pv-border)">
-        <span className="flex h-[7cqw] shrink-0 items-stretch gap-[2.5cqw] border-b border-(--pv-border) px-[2.5cqw]">
-          <span className="flex items-center border-b border-(--pv-strong)">
-            <span className="h-[1.6cqw] w-[6cqw] rounded-full bg-(--pv-strong)" />
-          </span>
-          <span className="flex items-center">
-            <span className="h-[1.6cqw] w-[6cqw] rounded-full bg-(--pv-line)" />
-          </span>
-          <span className="flex items-center">
-            <span className="h-[1.6cqw] w-[5cqw] rounded-full bg-(--pv-line)" />
+      <span className="my-[1.5cqw] mr-[1.5cqw] flex min-w-0 flex-1 overflow-hidden rounded-[2cqw] border border-(--pv-border) bg-(--pv-chat)">
+        <span className="relative flex min-w-0 flex-1 flex-col p-[3.5cqw]">
+          <span className="h-[5cqw] w-[15cqw] self-end rounded-full bg-(--pv-muted)" />
+          <span className="mt-[4cqw] h-[2cqw] w-[85%] rounded-full bg-(--pv-line)" />
+          <span className="mt-[2cqw] h-[2cqw] w-[60%] rounded-full bg-(--pv-line)" />
+          <span className="mt-[3cqw] h-[4cqw] w-[70%] rounded-[1.2cqw] border border-(--pv-border) bg-(--pv-card)" />
+          <span className="absolute right-[3cqw] bottom-[3.5cqw] left-[3cqw] flex h-[8cqw] items-center justify-between rounded-[2cqw] border border-(--pv-border) bg-(--pv-card) px-[2cqw]">
+            <span className="h-[1.6cqw] w-[45%] rounded-full bg-(--pv-line)" />
+            <span className="size-[4cqw] rounded-full bg-(--pv-brand)" />
           </span>
         </span>
-        <span className="flex flex-col gap-[2cqw] p-[2.5cqw]">
-          <DiffFile open />
-          <DiffFile />
+        <span className="flex w-[41cqw] shrink-0 flex-col border-l border-(--pv-border)">
+          <span className="flex h-[7cqw] shrink-0 items-stretch gap-[2.5cqw] border-b border-(--pv-border) px-[2.5cqw]">
+            <span className="flex items-center border-b border-(--pv-strong)">
+              <span className="h-[1.6cqw] w-[6cqw] rounded-full bg-(--pv-strong)" />
+            </span>
+            <span className="flex items-center">
+              <span className="h-[1.6cqw] w-[6cqw] rounded-full bg-(--pv-line)" />
+            </span>
+            <span className="flex items-center">
+              <span className="h-[1.6cqw] w-[5cqw] rounded-full bg-(--pv-line)" />
+            </span>
+          </span>
+          <span className="flex flex-col gap-[2cqw] p-[2.5cqw]">
+            <DiffFile open />
+            <DiffFile />
+          </span>
         </span>
       </span>
     </span>

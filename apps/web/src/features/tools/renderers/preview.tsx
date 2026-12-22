@@ -79,7 +79,7 @@ function PageLink({ url }: { readonly url: string }) {
   return (
     <a
       href={url}
-      className="truncate font-mono text-primary underline-offset-2 hover:underline"
+      className="truncate font-mono text-file-ref underline-offset-2 hover:underline"
       onClick={(event) => {
         if (event.ctrlKey || event.metaKey) return
         if (requestPreview(url, { explicit: true })) event.preventDefault()

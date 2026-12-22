@@ -538,7 +538,7 @@ function TerminalTab({
             />
           )}
           {terminal.location === "checkout" && (
-            <span className="shrink-0 rounded-sm bg-warning/15 px-1 text-xs text-warning-foreground">
+            <span className="shrink-0 rounded-sm bg-warning/15 px-1 text-xs text-warning">
               checkout
             </span>
           )}
