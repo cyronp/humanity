@@ -20,7 +20,7 @@ const previewStyle = (mode: ColorThemeMode): CSSProperties =>
     "--pv-muted": mode.tokens.muted,
     "--pv-line": `color-mix(in oklab, ${mode.tokens["muted-foreground"]} 35%, transparent)`,
     "--pv-strong": mode.tokens["muted-foreground"],
-    "--pv-brand": mode.tokens.primary,
+    "--pv-brand": mode.tokens.send,
     "--pv-modified": mode.tokens["git-modified"],
     "--pv-added": mode.tokens["git-added"],
     "--pv-removed": mode.tokens["git-deleted"],
@@ -125,7 +125,7 @@ function SendSwatch({
 }) {
   return (
     <span
-      style={{ background: mode.tokens.primary, color: mode.tokens["primary-foreground"] }}
+      style={{ background: mode.tokens.send, color: mode.tokens["send-foreground"] }}
       className={cn(
         "relative grid size-11 place-items-center rounded-full shadow-sm ring-offset-3 ring-offset-card transition-shadow sm:size-12",
         "group-hover:shadow-md group-data-[state=on]:ring-2 group-data-[state=on]:ring-brand",
