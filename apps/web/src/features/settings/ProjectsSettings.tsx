@@ -114,7 +114,7 @@ function ProjectDetail({ project }: { readonly project: Project }) {
               href={`https://github.com/${project.githubFullName}`}
               target="_blank"
               rel="noreferrer"
-              className="underline-offset-4 hover:underline"
+              className="text-file-ref underline-offset-4 hover:underline"
             >
               {project.githubFullName}
             </a>
@@ -126,7 +126,7 @@ function ProjectDetail({ project }: { readonly project: Project }) {
               href={`https://${project.gitlab.host}/${project.gitlab.fullPath}`}
               target="_blank"
               rel="noreferrer"
-              className="underline-offset-4 hover:underline"
+              className="text-file-ref underline-offset-4 hover:underline"
             >
               {project.gitlab.fullPath}
             </a>

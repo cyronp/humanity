@@ -64,7 +64,7 @@ export function PullRequestHeading({ pullRequest }: { readonly pullRequest: Pull
           href={pullRequest.url}
           target="_blank"
           rel="noreferrer"
-          className="min-w-0 flex-1 text-sm font-medium hover:underline"
+          className="min-w-0 flex-1 text-sm font-medium text-file-ref underline-offset-2 hover:underline"
           title={`Open this ${terms.noun} on ${terms.site}`}
         >
           {pullRequest.title}{" "}

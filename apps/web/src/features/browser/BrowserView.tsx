@@ -842,7 +842,7 @@ function FrameFooter({
   const open = (
     <button
       type="button"
-      className="underline underline-offset-2 hover:text-foreground"
+      className="text-file-ref underline underline-offset-2"
       onClick={() => openOutside(url)}
     >
       Open in my browser

@@ -64,7 +64,7 @@ export function OverlapBadge({
               <Link
                 to="/projects/$projectId/sessions/$sessionId"
                 params={{ projectId: other.projectId, sessionId: other.id }}
-                className="flex min-w-0 items-center gap-1.5 text-sm font-medium hover:underline"
+                className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-file-ref hover:underline"
               >
                 <span className="truncate">{other.title}</span>
               </Link>

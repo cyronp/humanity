@@ -136,7 +136,12 @@ function TokenOption({
               </Button>
             </div>
             <FieldDescription>
-              <a href={NEW_TOKEN_URL} target="_blank" rel="noreferrer" className="underline">
+              <a
+                href={NEW_TOKEN_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="text-file-ref underline"
+              >
                 Create a fine-grained token
               </a>{" "}
               with read access to the contents and metadata of the repositories you want. Humanity

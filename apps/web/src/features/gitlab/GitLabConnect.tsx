@@ -180,7 +180,7 @@ function TokenOption({
                   href={newGitLabTokenUrl(instance)}
                   target="_blank"
                   rel="noreferrer"
-                  className="underline"
+                  className="text-file-ref underline"
                 >
                   Create a token
                 </a>

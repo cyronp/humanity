@@ -35,7 +35,7 @@ export const Route = createRootRoute({
   notFoundComponent: () => (
     <main className="p-8 text-sm text-muted-foreground">
       This page does not exist.{" "}
-      <Link to="/" className="underline">
+      <Link to="/" className="text-file-ref underline">
         Back to the start
       </Link>
     </main>

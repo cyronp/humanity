@@ -147,7 +147,7 @@ function ThreadTitle({ sessionId }: { readonly sessionId: SessionId }) {
       to="/projects/$projectId/sessions/$sessionId"
       params={{ projectId: session.projectId, sessionId: session.id }}
       onClick={(event) => event.stopPropagation()}
-      className="truncate underline-offset-2 hover:underline"
+      className="truncate text-file-ref underline-offset-2 hover:underline"
     >
       {session.title}
     </Link>
