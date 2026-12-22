@@ -67,12 +67,14 @@ import {
   providerSwitchSummary,
 } from "./providerSwitch.ts"
 import { itemOfMessage, transcriptItems } from "./turns.ts"
+import { useKeepEndVisible } from "./useKeepEndVisible.ts"
 import { usePinToEndWhileSettling } from "./usePinToEndWhileSettling.ts"
 
 type Content<Tag extends MessageContent["_tag"]> = Extract<MessageContent, { _tag: Tag }>
 
 const FOCUS_HIGHLIGHT_MS = 2500
 const FOCUS_SCROLL_MARGIN = 16
+const END_GAP = 16
 const EAGER_ITEMS = 4
 const EAGER_STYLE: CSSProperties = { contentVisibility: "visible" }
 
@@ -134,6 +136,7 @@ export function MessageList({
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
   const [content, setContent] = useState<HTMLDivElement | null>(null)
   usePinToEndWhileSettling(viewport, content, focus === undefined)
+  useKeepEndVisible(viewport, content, bottomInset + END_GAP)
   return (
     <TranscriptActionsContext value={provided}>
       <MessageScrollerProvider autoScroll defaultScrollPosition="end">
@@ -145,7 +148,7 @@ export function MessageList({
               aria-busy={draft !== "" || working}
               className="mx-auto w-full max-w-3xl gap-4 px-4 pt-16"
               style={{
-                paddingBottom: bottomInset + 16,
+                paddingBottom: bottomInset + END_GAP,
                 ...(topInset === undefined ? {} : { paddingTop: topInset }),
               }}
             >
@@ -223,7 +226,7 @@ export function MessageList({
               )}
             </MessageScrollerContent>
           </MessageScrollerViewport>
-          <MessageScrollerButton style={{ bottom: bottomInset + 16 }} />
+          <MessageScrollerButton style={{ bottom: bottomInset + END_GAP }} />
         </MessageScroller>
       </MessageScrollerProvider>
     </TranscriptActionsContext>
