@@ -9,7 +9,7 @@ import {
 } from "lucide-react"
 import type { ComponentType, SVGProps } from "react"
 import { PixelLoader } from "@/components/brand/PixelLoader"
-import { STATUS_TONE, TONE_TEXT, TONE_WORD } from "./statusTone.ts"
+import { STATUS_TONE, TONE_TEXT } from "./statusTone.ts"
 
 export const THREAD_STATE: Record<
   SessionStatus,
@@ -35,25 +35,20 @@ export function ThreadStatus({
   status,
   iconOnly = false,
   archived = false,
-  quiet = false,
 }: {
   readonly status: SessionStatus
   readonly iconOnly?: boolean
   readonly archived?: boolean
-  readonly quiet?: boolean
 }) {
   const asArchived = archived && SHOWN_AS_ARCHIVED.has(status)
   const state: (typeof THREAD_STATE)[SessionStatus] = asArchived ? ARCHIVED : THREAD_STATE[status]
-  const tone = asArchived || (quiet && status === "idle") ? undefined : STATUS_TONE[status]
+  const tone = asArchived ? undefined : STATUS_TONE[status]
   return (
     <span
-      className={cn("flex shrink-0 items-center gap-1", tone !== undefined && TONE_WORD[tone])}
+      className={cn("flex shrink-0 items-center gap-1", tone !== undefined && TONE_TEXT[tone])}
       title={state.label}
     >
-      <state.icon
-        className={cn("size-3.5 shrink-0", tone !== undefined && TONE_TEXT[tone])}
-        aria-hidden
-      />
+      <state.icon className="size-3.5 shrink-0" aria-hidden />
       {!iconOnly && <span aria-hidden>{state.word}</span>}
       <span className="sr-only">{state.label}</span>
     </span>

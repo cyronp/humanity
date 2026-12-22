@@ -160,12 +160,7 @@ function MinimalRow({
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
       <TitleLine session={session}>
-        <ThreadStatus
-          status={session.status}
-          archived={archived}
-          quiet={session.unreadAt == null}
-          iconOnly
-        />
+        <ThreadStatus status={session.status} archived={archived} iconOnly />
         {attention !== undefined && <ChildAttention status={attention} />}
         <PendingPill telemetry={telemetry} />
       </TitleLine>
@@ -205,11 +200,7 @@ function FullRow({
       )}
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
         <span className="flex min-w-0 items-center gap-1.5">
-          <ThreadStatus
-            status={session.status}
-            archived={archived}
-            quiet={session.unreadAt == null}
-          />
+          <ThreadStatus status={session.status} archived={archived} />
           {attention !== undefined && <ChildAttention status={attention} />}
           <PendingPill telemetry={telemetry} />
           <span aria-hidden className="text-muted-foreground/60">

@@ -25,7 +25,7 @@ import {
 } from "./review.ts"
 import { agentTrace, agentTraceThinking } from "./trace.ts"
 import { composerScenarios } from "./composer.ts"
-import { homeAllQuiet, homeWithoutProjects, homeWithThreads } from "./home.ts"
+import { homeAllQuiet, homeWithoutProjects, homeWithThreads, threadStatuses } from "./home.ts"
 import { editorSymbolAndMarkdown, shortcutsCheatsheet, workspaceFindReplace } from "./editor.ts"
 import {
   allowMatchingRule,
@@ -41,6 +41,7 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   "home-without-projects": homeWithoutProjects,
   "agent-trace": agentTrace,
   "agent-trace-thinking": agentTraceThinking,
+  "thread-statuses": threadStatuses,
   "protected-path": protectedPath,
   "terminal-permission": terminalPermission,
   "draft-persistence": draftPersistence,

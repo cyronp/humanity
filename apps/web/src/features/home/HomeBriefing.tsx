@@ -197,10 +197,15 @@ function RowText({
   const hasNote = note !== undefined && note !== false
   return (
     <>
-      <ThreadStatus status={session.status} quiet={session.unreadAt == null} iconOnly />
+      <ThreadStatus status={session.status} iconOnly />
       <span className={cn("truncate font-medium", hasNote && "max-w-[45%] shrink-0")}>
         {session.title}
       </span>
+      {session.unreadAt != null && (
+        <span className="size-2 shrink-0 rounded-full bg-brand-mark" title="Unread">
+          <span className="sr-only">Unread</span>
+        </span>
+      )}
       <span className="flex min-w-0 flex-1 items-center gap-2 text-xs text-muted-foreground">
         {note}
       </span>
