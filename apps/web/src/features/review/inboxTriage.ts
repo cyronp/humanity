@@ -4,6 +4,7 @@ import {
   parseQuestions,
   plural,
   type Project,
+  type ProposedChange,
   QUESTION_TOOL,
   type Session,
   sensitivePathNamed,
@@ -115,12 +116,17 @@ export interface ApprovalSummary {
   readonly detail: string
 }
 
+const CHANGE_VERB: Readonly<Record<ProposedChange["kind"], string>> = {
+  create: "Create",
+  modify: "Edit",
+}
+
 export const approvalSummary = (approval: Approval): ApprovalSummary => {
   if (approval._tag === "change") {
-    const { filePath, toolName } = approval.change
+    const { filePath, kind } = approval.change
     const slash = filePath.lastIndexOf("/") + 1
     return {
-      headline: `${toolName} ${filePath.slice(slash)}`,
+      headline: `${CHANGE_VERB[kind]} ${filePath.slice(slash)}`,
       detail: slash === 0 ? filePath : filePath.slice(0, slash),
     }
   }

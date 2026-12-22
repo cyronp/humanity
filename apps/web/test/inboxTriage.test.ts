@@ -24,7 +24,12 @@ const session = (id: string) =>
   }) as unknown as Session
 const project = { id: "p", settings: DEFAULT_PROJECT_SETTINGS } as unknown as Project
 
-const change = (id: string, sessionId: string, filePath: string): Approval => ({
+const change = (
+  id: string,
+  sessionId: string,
+  filePath: string,
+  kind: "create" | "modify" = "modify",
+): Approval => ({
   _tag: "change",
   change: {
     id: ChangeId.make(id),
@@ -32,7 +37,7 @@ const change = (id: string, sessionId: string, filePath: string): Approval => ({
     toolUseId: id,
     toolName: "Edit",
     filePath,
-    kind: "modify",
+    kind,
     originalContent: "",
     proposedContent: "",
     hunks: [],
@@ -96,12 +101,15 @@ describe("approval inbox triage", () => {
 })
 
 describe("approvalSummary", () => {
-  it("names the tool and the file of a change, with its folder as the detail", () => {
+  it("says what happens to which file of a change, with its folder as the detail", () => {
     expect(approvalSummary(change("c1", "a", "src/auth/user.ts"))).toEqual({
       headline: "Edit user.ts",
       detail: "src/auth/",
     })
     expect(approvalSummary(change("c2", "a", "README.md")).detail).toBe("README.md")
+    expect(approvalSummary(change("c3", "a", "src/csv.ts", "create")).headline).toBe(
+      "Create csv.ts",
+    )
   })
 
   it("uses what the agent says a command does, and shows the command itself", () => {
