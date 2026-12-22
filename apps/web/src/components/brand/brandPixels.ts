@@ -1,7 +1,4 @@
-import type { SVGProps } from "react"
-import { cn } from "cn"
-
-const LAYERS: ReadonlyArray<readonly [opacity: number, d: string]> = [
+export const BRAND_LAYERS: ReadonlyArray<readonly [opacity: number, d: string]> = [
   [
     0.25,
     "M11 0h3v1h-3zM17 0h1v1h-1zM6 1h1v1h-1zM20 1h1v1h-1zM9 2h1v1h-1zM22 2h1v1h-1zM10 3h2v1h-2zM14 3h1v1h-1zM17 3h1v1h-1zM19 3h1v1h-1zM10 4h1v1h-1zM15 4h1v1h-1zM19 4h1v1h-1zM16 5h3v1h-3zM22 5h1v1h-1zM9 6h1v1h-1zM11 6h1v1h-1zM13 6h2v1h-2zM21 6h1v1h-1zM4 7h3v1h-3zM8 7h1v1h-1zM12 7h1v1h-1zM23 7h1v1h-1zM4 8h1v1h-1zM13 8h2v1h-2zM17 8h1v1h-1zM8 9h1v1h-1zM10 9h1v1h-1zM15 9h3v1h-3zM21 9h1v1h-1zM23 9h1v1h-1zM2 10h3v1h-3zM8 10h2v1h-2zM18 10h1v1h-1zM21 10h2v1h-2zM5 11h1v1h-1zM7 11h3v1h-3zM17 11h1v1h-1zM21 11h1v1h-1zM3 12h1v1h-1zM5 12h1v1h-1zM21 12h1v1h-1zM0 13h2v1h-2zM3 14h1v1h-1zM2 15h3v1h-3zM18 15h2v1h-2zM1 16h1v1h-1zM5 16h2v1h-2zM1 17h1v1h-1zM3 17h1v1h-1zM5 17h1v1h-1zM20 17h1v1h-1zM8 18h2v1h-2zM2 19h2v1h-2zM5 19h1v1h-1zM8 19h1v1h-1zM9 20h3v1h-3zM19 20h1v1h-1zM1 21h4v1h-4zM12 21h1v1h-1zM1 22h3v1h-3zM1 23h4v1h-4z",
@@ -20,19 +17,25 @@ const LAYERS: ReadonlyArray<readonly [opacity: number, d: string]> = [
   ],
 ]
 
-export function BrandMark({ className, ...props }: SVGProps<SVGSVGElement>) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      shapeRendering="crispEdges"
-      aria-hidden="true"
-      className={cn("text-brand-mark", className)}
-      {...props}
-    >
-      {LAYERS.map(([opacity, d]) => (
-        <path key={opacity} fillOpacity={opacity} d={d} />
-      ))}
-    </svg>
-  )
+export const BRAND_GRID = 24
+
+export interface BrandPixel {
+  readonly x: number
+  readonly y: number
+  readonly opacity: number
 }
+
+const RUN = /M(\d+) (\d+)h(\d+)v1h-\d+z/g
+
+export const brandPixels = (
+  layers: typeof BRAND_LAYERS = BRAND_LAYERS,
+): ReadonlyArray<BrandPixel> =>
+  layers.flatMap(([opacity, path]) =>
+    [...path.matchAll(RUN)].flatMap(([, left, top, width]) =>
+      Array.from({ length: Number(width) }, (_, offset) => ({
+        x: Number(left) + offset,
+        y: Number(top),
+        opacity,
+      })),
+    ),
+  )

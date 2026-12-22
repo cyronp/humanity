@@ -34,9 +34,6 @@ const makePiece = (index: number, width: number, height: number): Piece => {
   }
 }
 
-export const prefersReducedMotion = (): boolean =>
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches
-
 export function Confetti({ onDone }: { readonly onDone: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null)
 

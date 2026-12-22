@@ -1,5 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useState } from "react"
-import { BrandMark } from "@/components/BrandMark"
+import { LivingMark } from "@/components/brand/LivingMark"
 import { ConnectionBanner } from "@/components/ConnectionBanner"
 import { TokenScreen, UnreachableScreen } from "@/components/connect/ConnectScreens"
 import { type AuthStatus, checkAuth, readToken } from "@/lib/token"
@@ -61,7 +61,7 @@ function Loading() {
       aria-label="Connecting to the Humanity daemon"
       className="titlebar fixed inset-0 grid place-items-center bg-sidebar"
     >
-      <BrandMark className="size-24" />
+      <LivingMark size={96} assemble={false} working />
     </main>
   )
 }

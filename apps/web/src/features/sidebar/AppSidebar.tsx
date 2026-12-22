@@ -5,7 +5,7 @@ import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
 import { Search, Settings, SquarePen } from "lucide-react"
 import { type MouseEvent, type ReactNode, useMemo, useState } from "react"
-import { BrandMark } from "@/components/BrandMark"
+import { BrandMark } from "@/components/brand/BrandMark"
 import { Button } from "@/components/ui/button"
 import {
   Sidebar,

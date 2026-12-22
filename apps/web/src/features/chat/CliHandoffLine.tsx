@@ -1,5 +1,5 @@
 import { type MessageContent, PROVIDER_NAMES, plural } from "@humanity/contracts"
-import { BrandMark } from "@/components/BrandMark"
+import { BrandMark } from "@/components/brand/BrandMark"
 import { ProviderIcon } from "@/features/providers/ProviderIcon"
 
 const clock = (iso: string) =>
