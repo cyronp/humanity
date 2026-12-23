@@ -26,7 +26,7 @@ export function CliHandoffLine({
         {content.back ? "Back in " : "Continued in the "}
         <span className="font-medium text-foreground">{content.back ? "Humanity" : name}</span>
       </span>
-      <span className="whitespace-nowrap text-muted-foreground/70">
+      <span className="whitespace-nowrap text-muted-foreground">
         {content.back && turns > 0 ? `${plural(turns, "turn")} from the CLI · ` : ""}
         <time dateTime={createdAt}>{clock(createdAt)}</time>
       </span>

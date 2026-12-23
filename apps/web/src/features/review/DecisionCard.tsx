@@ -69,7 +69,7 @@ export function DecisionCard({
           <WaitingDots className={danger ? "text-destructive" : "text-muted-foreground"} />
           {kind !== undefined && (
             <>
-              <span aria-hidden className="text-muted-foreground/50">
+              <span aria-hidden className="text-muted-foreground">
                 ·
               </span>
               <span className="min-w-0 text-muted-foreground">{kind}</span>

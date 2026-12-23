@@ -130,7 +130,7 @@ function ToolName({ name, input }: { readonly name: string; readonly input: unkn
       </Badge>
       <span className="truncate font-mono">
         {mcp.server}
-        <span className="text-muted-foreground/60"> / </span>
+        <span className="text-muted-foreground"> / </span>
         {mcp.tool}
       </span>
     </span>

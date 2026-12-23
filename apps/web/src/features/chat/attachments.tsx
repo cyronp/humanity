@@ -38,6 +38,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { attachmentAtom, fetchAttachmentAtom } from "@/features/session/atoms"
 import type { StoredAttachment } from "@/features/session/drafts"
 import { describeCause } from "@/lib/errors"
+import { AttachmentStrip } from "./AttachmentStrip.tsx"
 import { CHIP, CHIP_MEDIA, CHIP_TEXT } from "./BlockChip.tsx"
 
 interface DraftAttachment {
@@ -204,42 +205,48 @@ export const dropTargetClass =
 
 export function AttachmentTray({
   draft,
-  children,
+  blocks,
 }: {
   readonly draft: AttachmentDraft
-  readonly children?: ReactNode
+  readonly blocks: ReadonlyArray<ReactNode>
 }) {
-  if (draft.items.length === 0 && !draft.reading && children === undefined) return null
+  if (draft.items.length === 0 && blocks.length === 0 && !draft.reading) return null
   return (
-    <InputGroupAddon align="block-start" className="flex-wrap justify-start gap-2 px-3 pt-3">
-      {draft.items.map((item) => (
-        <AttachmentCard key={item.id} size="xs" className={CHIP}>
-          {item.previewUrl === undefined ? (
-            <AttachmentMedia className={CHIP_MEDIA}>
-              <FileText className="size-4 text-muted-foreground" />
-            </AttachmentMedia>
-          ) : (
-            <AttachmentMedia variant="image" className={CHIP_MEDIA}>
-              <img src={item.previewUrl} alt="" />
-            </AttachmentMedia>
-          )}
-          <AttachmentCardContent className={CHIP_TEXT}>
-            <AttachmentTitle>{item.name}</AttachmentTitle>
-            <AttachmentDescription className="mt-0">{formatBytes(item.size)}</AttachmentDescription>
-          </AttachmentCardContent>
-          <AttachmentActions>
-            <AttachmentAction
-              variant="muted"
-              aria-label={`Remove ${item.name}`}
-              onClick={() => draft.remove(item.id)}
-            >
-              <X className="size-4" />
-            </AttachmentAction>
-          </AttachmentActions>
-        </AttachmentCard>
-      ))}
-      {children}
-      {draft.reading && <Skeleton className="h-12 w-32 rounded-lg" aria-label="Reading files" />}
+    <InputGroupAddon align="block-start" className="px-0 pt-2 pb-0.5">
+      <AttachmentStrip>
+        {draft.items.map((item) => (
+          <AttachmentCard key={item.id} size="xs" className={CHIP}>
+            {item.previewUrl === undefined ? (
+              <AttachmentMedia className={CHIP_MEDIA}>
+                <FileText className="size-4 text-muted-foreground" />
+              </AttachmentMedia>
+            ) : (
+              <AttachmentMedia variant="image" className={CHIP_MEDIA}>
+                <img src={item.previewUrl} alt="" />
+              </AttachmentMedia>
+            )}
+            <AttachmentCardContent className={CHIP_TEXT}>
+              <AttachmentTitle>{item.name}</AttachmentTitle>
+              <AttachmentDescription className="mt-0">
+                {formatBytes(item.size)}
+              </AttachmentDescription>
+            </AttachmentCardContent>
+            <AttachmentActions>
+              <AttachmentAction
+                variant="muted"
+                aria-label={`Remove ${item.name}`}
+                onClick={() => draft.remove(item.id)}
+              >
+                <X className="size-4" />
+              </AttachmentAction>
+            </AttachmentActions>
+          </AttachmentCard>
+        ))}
+        {blocks}
+        {draft.reading && (
+          <Skeleton className="h-12 w-32 shrink-0 rounded-lg" aria-label="Reading files" />
+        )}
+      </AttachmentStrip>
     </InputGroupAddon>
   )
 }

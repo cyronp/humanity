@@ -25,9 +25,9 @@ describe("parseAnsi", () => {
   it("turns colour and weight codes into styles and resets them", () => {
     const segments = parseAnsi(`${ESC}[1;31mFAIL${ESC}[0m src/a.test.ts ${ESC}[32m✓${ESC}[39m done`)
     expect(segments).toEqual([
-      { text: "FAIL", bold: true, color: "text-red-600 dark:text-red-400" },
+      { text: "FAIL", bold: true, color: "text-ansi-red" },
       { text: " src/a.test.ts " },
-      { text: "✓", color: "text-emerald-600 dark:text-emerald-400" },
+      { text: "✓", color: "text-ansi-green" },
       { text: " done" },
     ])
   })
@@ -39,9 +39,7 @@ describe("parseAnsi", () => {
   })
 
   it("merges adjacent runs with the same style", () => {
-    expect(parseAnsi(`${ESC}[33ma${ESC}[33mb`)).toEqual([
-      { text: "ab", color: "text-amber-600 dark:text-amber-400" },
-    ])
+    expect(parseAnsi(`${ESC}[33ma${ESC}[33mb`)).toEqual([{ text: "ab", color: "text-ansi-yellow" }])
   })
 
   it("strips every escape sequence", () => {

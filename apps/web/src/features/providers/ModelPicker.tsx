@@ -277,11 +277,11 @@ function PickerBody({
               ) : (
                 <ModelStack runs={runs} />
               )}
-              <span className="truncate text-[0.8rem] text-foreground">
+              <span className="truncate text-2sm text-foreground">
                 {others.length === 0 ? currentName : `${others.length + 1} models`}
               </span>
               {effort !== null && (
-                <span className={cn("shrink-0 text-[0.8rem] text-muted-foreground", NARROW_HIDDEN)}>
+                <span className={cn("shrink-0 text-2sm text-muted-foreground", NARROW_HIDDEN)}>
                   {effortLabel(effort)}
                 </span>
               )}
@@ -373,7 +373,7 @@ function PickerBody({
               section !== "favorites" &&
               !searching &&
               (section !== provider || accountFor(section) !== accountId) && (
-                <p className="px-3 py-2 text-xs text-muted-foreground">
+                <p className="px-3 py-2 text-2sm text-muted-foreground">
                   Picking a model here moves this thread to{" "}
                   {section === provider ? "this account" : PROVIDERS[section].name}. It gets this
                   conversation as context with your next message.
@@ -402,12 +402,12 @@ function PickerBody({
             ))}
             {section !== "favorites" && !searching && <CliPickerNote provider={section} />}
             {movesThread && locked && section === provider && !searching && (
-              <p className="px-3 py-2 text-xs text-muted-foreground">
+              <p className="px-3 py-2 text-2sm text-muted-foreground">
                 Other providers show here once the agent is idle.
               </p>
             )}
             {section !== "favorites" && !searching && answered[section] && !connected[section] && (
-              <p className="px-3 py-3 text-xs text-muted-foreground">
+              <p className="px-3 py-3 text-2sm text-muted-foreground">
                 {PROVIDERS[section].name} is not signed in. Settings, under Providers, shows how.
               </p>
             )}
@@ -431,7 +431,7 @@ function PickerBody({
             )}
           </CommandList>
           {compare !== undefined && (
-            <p className="border-t px-3 py-2 text-xs text-muted-foreground" aria-live="polite">
+            <p className="border-t px-3 py-2 text-2sm text-muted-foreground" aria-live="polite">
               {others.length === 0
                 ? "Shift+click to run this prompt on several models and compare them."
                 : `${others.length + 1} models, each in a worktree of its own. Shift+click adds or removes one, up to ${compare.max}.`}
@@ -797,7 +797,7 @@ function ModelRow({
             "opacity-0 group-hover/model:opacity-100 group-data-[selected=true]/model:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100",
         )}
       >
-        <Star className={cn("size-3.5", favorite && "fill-warning text-warning")} />
+        <Star className={cn("size-3.5", favorite && "fill-foreground text-foreground")} />
       </RowToggle>
     </CommandItem>
   )
@@ -808,7 +808,7 @@ function CliPickerNote({ provider }: { readonly provider: ProviderId }) {
   const problem = AsyncResult.isSuccess(result) ? cliProblem(result.value) : undefined
   if (problem === undefined) return null
   return (
-    <p className="flex gap-2 px-3 py-2 text-xs text-warning">
+    <p className="flex gap-2 px-3 py-2 text-2sm text-warning">
       <TriangleAlert className="mt-px size-3.5 shrink-0" />
       <span>
         {problem} Settings, under Providers, has the{" "}

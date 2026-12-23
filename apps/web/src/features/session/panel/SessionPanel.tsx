@@ -140,7 +140,9 @@ export function ToolRail({
             }}
             className={cn(
               "relative [&_svg]:size-[1.125rem]",
-              active ? "bg-muted text-foreground" : "text-muted-foreground",
+              active
+                ? "bg-selected text-foreground hover:bg-selected dark:hover:bg-selected"
+                : "text-muted-foreground",
             )}
             tooltip={
               <>
@@ -378,6 +380,28 @@ function GitPanel({
     openFiles,
     onFileOpenChange,
     onOpenPullRequest: () => setOpening(true),
+    heading:
+      branch === undefined ? (
+        <BranchName name={session.branch} />
+      ) : (
+        <PanelHeading session={session} publication={branch} />
+      ),
+    actions: (
+      <>
+        <ChecksButton session={session} />
+        <SyncButton session={session} />
+        {branch === undefined ? (
+          <MoreMenu session={session} pullRequest={null} onError={setError} onRefresh={refresh} />
+        ) : (
+          <FollowedMoreMenu
+            session={session}
+            publication={branch}
+            onError={setError}
+            onRefresh={refresh}
+          />
+        )}
+      </>
+    ),
   }
 
   if (opening && branch?.forge != null && branch.branch !== null) {
@@ -395,31 +419,6 @@ function GitPanel({
 
   return (
     <>
-      <div
-        className="titlebar flex h-12 shrink-0 items-center justify-between gap-2 border-b px-3"
-        style={{ paddingRight: titlebarPaddingEnd(RAIL_WIDTH) }}
-      >
-        {branch === undefined ? (
-          <BranchName name={session.branch} />
-        ) : (
-          <PanelHeading session={session} publication={branch} />
-        )}
-        <div className="flex shrink-0 items-center gap-1">
-          <ChecksButton session={session} />
-          <SyncButton session={session} />
-          {branch === undefined ? (
-            <MoreMenu session={session} pullRequest={null} onError={setError} onRefresh={refresh} />
-          ) : (
-            <FollowedMoreMenu
-              session={session}
-              publication={branch}
-              onError={setError}
-              onRefresh={refresh}
-            />
-          )}
-        </div>
-      </div>
-      <ChecksBar sessionId={session.id} onInsert={onInsert} />
       {branch === undefined ? (
         <GitBody {...body} publication={undefined} feed={undefined} />
       ) : (
@@ -440,6 +439,8 @@ interface GitBodyProps {
   readonly openFiles: ReadonlySet<string>
   readonly onFileOpenChange: (key: string, open: boolean) => void
   readonly onOpenPullRequest: () => void
+  readonly heading: ReactNode
+  readonly actions: ReactNode
 }
 
 function FollowedGitBody(props: GitBodyProps & { readonly publication: BranchPublication }) {
@@ -475,6 +476,8 @@ function GitBody({
   openFiles,
   onFileOpenChange,
   onOpenPullRequest,
+  heading,
+  actions,
   publication,
   feed,
 }: GitBodyProps & {
@@ -589,34 +592,44 @@ function GitBody({
     <>
       <div
         ref={attachTabs}
-        role="tablist"
-        aria-label="Source control"
-        className="flex shrink-0 gap-4 overflow-x-auto border-b px-4 scrollbar-none"
+        className="titlebar @container/git flex h-12 shrink-0 gap-3 border-b pl-4"
+        style={{ paddingRight: titlebarPaddingEnd(RAIL_WIDTH) }}
       >
-        {views.map((each) => {
-          const selected = each === view
-          return (
-            <button
-              key={each}
-              type="button"
-              role="tab"
-              id={`${tabsId}-${each}`}
-              aria-selected={selected}
-              aria-controls={`${tabsId}-panel`}
-              onClick={() => setView(each)}
-              className={cn(
-                "-mb-px flex items-center gap-1.5 border-b-2 py-2.5 text-sm whitespace-nowrap outline-none focus-visible:text-foreground focus-visible:underline",
-                selected
-                  ? "border-foreground font-medium text-foreground"
-                  : "border-transparent text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {GIT_VIEW_LABELS[each]}
-              {counts[each]}
-            </button>
-          )
-        })}
+        <div className="hidden max-w-72 min-w-0 shrink-0 items-center border-r pr-4 @4xl/git:flex">
+          {heading}
+        </div>
+        <div
+          role="tablist"
+          aria-label="Source control"
+          className="-mb-px flex min-w-0 flex-1 gap-4 overflow-x-auto scroll-fade-e scrollbar-none"
+        >
+          {views.map((each) => {
+            const selected = each === view
+            return (
+              <button
+                key={each}
+                type="button"
+                role="tab"
+                id={`${tabsId}-${each}`}
+                aria-selected={selected}
+                aria-controls={`${tabsId}-panel`}
+                onClick={() => setView(each)}
+                className={cn(
+                  "flex shrink-0 items-center gap-1.5 border-y-2 border-t-transparent text-2sm whitespace-nowrap outline-none focus-visible:text-foreground focus-visible:underline",
+                  selected
+                    ? "border-b-foreground font-medium text-foreground"
+                    : "border-b-transparent text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {GIT_VIEW_LABELS[each]}
+                {counts[each]}
+              </button>
+            )
+          })}
+        </div>
+        <div className="flex shrink-0 items-center gap-0.5">{actions}</div>
       </div>
+      <ChecksBar sessionId={session.id} onInsert={onInsert} />
       {error !== undefined && (
         <div className="relative shrink-0 border-b p-3">
           <ErrorNote title={error.title} message={error.message} />
@@ -659,11 +672,7 @@ function GitBody({
 }
 
 function TabCount({ children }: { readonly children: ReactNode }) {
-  return (
-    <span className="rounded-full bg-muted px-1.5 text-xs leading-4 font-medium text-foreground tabular-nums">
-      {children}
-    </span>
-  )
+  return <span className="text-xs font-normal text-muted-foreground tabular-nums">{children}</span>
 }
 
 function ChecksMark({ checks }: { readonly checks: ReadonlyArray<PullRequestCheck> }) {

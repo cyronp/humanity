@@ -70,9 +70,9 @@ export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode
     storeFilter(next)
   }
   return (
-    <Sidebar variant="inset">
+    <Sidebar>
       <SidebarHeader className="px-3">
-        <div className="titlebar mt-1 mb-4 flex items-center gap-2 pl-2">
+        <div className="titlebar mt-0.5 mb-4 flex items-center gap-2 pl-2">
           <Link to="/" onClick={close} className="flex min-w-0 flex-1 items-center gap-2">
             <BrandMark className="h-6 w-auto shrink-0" />
             <span className="font-semibold tracking-tight">Humanity</span>
@@ -181,7 +181,7 @@ function HeaderLink({
         <Button
           variant="muted"
           size="icon"
-          className="shrink-0 data-[status=active]:bg-sidebar-accent data-[status=active]:text-sidebar-accent-foreground"
+          className="shrink-0 data-[status=active]:bg-sidebar-selected data-[status=active]:text-sidebar-accent-foreground"
           asChild
         >
           <Link to={to} onClick={onClick} activeOptions={{ exact }} aria-label={label}>
@@ -339,7 +339,7 @@ function Section({
         >
           <span className="truncate">{section.label}</span>
           {COUNTED.has(section.key) && (
-            <span className="tabular-nums opacity-80">{section.threads.length}</span>
+            <span className="tabular-nums">{section.threads.length}</span>
           )}
         </h2>
       )}

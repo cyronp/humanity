@@ -387,7 +387,7 @@ export const makeTerminalTools = (deps: TerminalToolsDeps) => {
       const shown = typedCommand(text, keys)
       const decision = yield* ask(TERMINAL_SEND_TOOL, toolUseId, {
         command: shown,
-        description: `Typed into terminal #${terminal.ordinal} "${terminalLabel(terminal)}"${enter ? ", then Enter" : ""}`,
+        description: `Type into terminal #${terminal.ordinal} "${terminalLabel(terminal)}"${enter ? ", then Enter" : ""}`,
         terminal: `#${terminal.ordinal}`,
       })
       if (decision.behavior === "deny") return fail(`Nothing was typed. ${decision.message}`)

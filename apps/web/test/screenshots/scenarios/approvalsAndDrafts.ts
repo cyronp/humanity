@@ -193,7 +193,7 @@ export const terminalPermission: Scenario = {
               toolName: "TerminalSend",
               input: {
                 command: "curl -s localhost:5173/api/reports?range=7d | jq .error",
-                description: 'Typed into terminal #2 "dev server", then Enter',
+                description: 'Type into terminal #2 "dev server", then Enter',
                 terminal: "#2",
               },
             }),

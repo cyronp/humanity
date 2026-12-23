@@ -190,7 +190,7 @@ function SkillRow({
           <span className="line-clamp-2 text-xs text-muted-foreground">
             {skill.description === "" ? "No description." : skill.description}
           </span>
-          <span className="text-xs text-muted-foreground/80">{sharing(skill)}</span>
+          <span className="text-xs text-muted-foreground">{sharing(skill)}</span>
         </ItemContent>
         {onEdit !== undefined && (
           <ItemActions className="gap-1">

@@ -103,14 +103,14 @@ describe("turnParts", () => {
       assistant("a2", [thinking("ok"), text("All good."), text("  ")]),
       result("x1"),
     ])
-    expect(parts.reply).toEqual(["All good."])
+    expect(parts.reply).toEqual([text("All good.")])
     expect(parts.steps.map((step) => step._tag)).toEqual(["thinking", "text", "tool", "thinking"])
     expect(parts.result?.durationMs).toBe(134_000)
   })
 
   it("makes every text the reply when the agent called no tool", () => {
     const parts = turnParts([assistant("a1", [thinking("hm"), text("Hi."), text("Bye.")])])
-    expect(parts.reply).toEqual(["Hi.", "Bye."])
+    expect(parts.reply).toEqual([text("Hi."), text("Bye.")])
     expect(parts.steps.map((step) => step._tag)).toEqual(["thinking"])
   })
 
@@ -122,7 +122,7 @@ describe("turnParts", () => {
     ])
     expect(parts.steps).toHaveLength(1)
     expect(parts.subagents.get("t1")?.map((step) => step._tag)).toEqual(["tool", "text"])
-    expect(parts.reply).toEqual(["Done."])
+    expect(parts.reply).toEqual([text("Done.")])
   })
 })
 

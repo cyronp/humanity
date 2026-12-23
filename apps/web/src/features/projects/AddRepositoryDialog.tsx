@@ -169,7 +169,7 @@ function AddRepository() {
               {lines.slice(-12).join("\n") || "Starting git…"}
             </pre>
           </ScrollArea>
-          <p className="text-xs text-muted-foreground">Closing this cancels the clone.</p>
+          <p className="text-2sm text-muted-foreground">Closing this cancels the clone.</p>
         </>
       )}
       {error !== undefined && (

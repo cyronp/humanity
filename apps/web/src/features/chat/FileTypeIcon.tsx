@@ -21,7 +21,7 @@ const plain = (icon: LucideIcon, className = "text-muted-foreground"): FileType 
   className,
 })
 
-const image = plain(FileImage, "text-emerald-600 dark:text-emerald-400")
+const image = plain(FileImage, "text-ansi-green")
 
 const byName: Readonly<Record<string, FileType>> = {
   "package.json": brand("npm"),
@@ -107,8 +107,8 @@ const byExtension: Readonly<Record<string, FileType>> = {
   db: brand("sqlite"),
   sqlite: brand("sqlite"),
   sqlite3: brand("sqlite"),
-  sql: plain(Database, "text-amber-600 dark:text-amber-400"),
-  ps1: plain(SquareTerminal, "text-sky-600 dark:text-sky-400"),
+  sql: plain(Database, "text-ansi-yellow"),
+  ps1: plain(SquareTerminal, "text-ansi-cyan"),
   txt: plain(FileText),
   lock: plain(Lock),
   png: image,

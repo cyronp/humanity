@@ -41,6 +41,7 @@ export const ToolsPreferences = Schema.Struct({
   preview: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
   checks: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
   forge: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
+  visuals: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
 })
 export type ToolsPreferences = typeof ToolsPreferences.Type
 
@@ -51,6 +52,7 @@ export const DEFAULT_TOOLS_PREFERENCES: ToolsPreferences = {
   preview: true,
   checks: true,
   forge: true,
+  visuals: true,
 }
 
 export const WritingPreferences = Schema.Struct({
@@ -129,6 +131,7 @@ export const HUMANITY_TOOL_TOKENS: Readonly<Record<keyof ToolsPreferences, numbe
   preview: 1_100,
   checks: 450,
   forge: 650,
+  visuals: 1_100,
 }
 
 export const HUMANITY_TOKENS_PER_SKILL = 60

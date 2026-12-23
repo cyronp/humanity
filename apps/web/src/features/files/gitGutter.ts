@@ -185,8 +185,10 @@ const blameMarkersField = StateField.define<RangeSet<GutterMarker>>({
 const gitTheme = EditorView.theme({
   ".cm-git-gutter": { width: "3px", marginRight: "2px" },
   ".cm-git-change": { width: "3px", height: "100%" },
-  ".cm-git-added": { backgroundColor: "var(--diff-added, #2ea04366)" },
-  ".cm-git-modified": { backgroundColor: "var(--diff-modified, #1f6feb88)" },
+  ".cm-git-added": { backgroundColor: "color-mix(in oklab, var(--git-added) 55%, transparent)" },
+  ".cm-git-modified": {
+    backgroundColor: "color-mix(in oklab, var(--git-modified) 70%, transparent)",
+  },
   ".cm-git-deleted": {
     height: "0",
     borderTop: "4px solid transparent",

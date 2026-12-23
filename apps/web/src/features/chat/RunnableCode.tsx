@@ -1,7 +1,7 @@
 import type { Session } from "@humanity/contracts"
 import { SquareTerminal } from "lucide-react"
 import type { ExtraProps } from "streamdown"
-import { cloneElement, type ComponentProps, isValidElement, useState } from "react"
+import { cloneElement, type ComponentProps, isValidElement, type ReactNode, useState } from "react"
 import { SHELL_LANGUAGES, useRunInTerminal } from "@/features/terminal/runInTerminal"
 import { useChatThread } from "./RichLinks.tsx"
 
@@ -43,23 +43,28 @@ export function MarkdownPre({
     return <div {...(rest as ComponentProps<"div">)}>{body}</div>
   }
   return (
-    <div {...(rest as ComponentProps<"div">)} className="relative">
-      {body}
-      <RunButton session={session} code={block.code} />
+    <div {...(rest as ComponentProps<"div">)}>
+      <RunnableBlock session={session} code={block.code}>
+        {body}
+      </RunnableBlock>
     </div>
   )
 }
 
-function RunButton({ session, code }: { readonly session: Session; readonly code: string }) {
+function RunnableBlock({
+  session,
+  code,
+  children,
+}: {
+  readonly session: Session
+  readonly code: string
+  readonly children: ReactNode
+}) {
   const run = useRunInTerminal(session)
   const [error, setError] = useState<string>()
   return (
-    <div className="pointer-events-none absolute right-2 bottom-2 z-10 flex flex-col items-end gap-1">
-      {error !== undefined && (
-        <p className="pointer-events-auto max-w-72 rounded-md border bg-popover px-2 py-1 text-xs text-destructive shadow-sm">
-          {error}
-        </p>
-      )}
+    <div className="relative my-4 *:data-[streamdown=code-block]:my-0">
+      {children}
       <button
         type="button"
         onClick={() => {
@@ -67,11 +72,16 @@ function RunButton({ session, code }: { readonly session: Session; readonly code
           void run(code).then(setError)
         }}
         title="Type this command in the thread's terminal and run it"
-        className="pointer-events-auto flex items-center gap-1.5 rounded-md border bg-background/90 px-2 py-1 text-xs text-muted-foreground shadow-sm backdrop-blur hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        className="absolute top-[9px] right-20 z-10 flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
         <SquareTerminal className="size-3.5" />
         Run in terminal
       </button>
+      {error !== undefined && (
+        <p role="alert" className="mt-2 text-2sm text-destructive">
+          {error}
+        </p>
+      )}
     </div>
   )
 }

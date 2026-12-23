@@ -79,7 +79,7 @@ export function SidebarGroupTree({
         <Button
           variant="ghost"
           size="icon"
-          className="ml-auto size-5 text-muted-foreground"
+          className="ml-auto size-6 text-muted-foreground"
           aria-label="New group"
           onClick={() => setNaming({ mode: "new", parentId: null })}
         >
@@ -160,7 +160,7 @@ function GroupBlock({
       ) : (
         <div
           className={cn(
-            "group/sidebar-group relative flex h-8 items-center rounded-md text-sm hover:bg-sidebar-accent",
+            "group/sidebar-group relative flex h-8 items-center rounded-md text-2sm hover:bg-sidebar-accent",
             drop.over && "bg-sidebar-accent outline-1 outline-sidebar-ring outline-dashed",
           )}
           onContextMenu={(event) => {

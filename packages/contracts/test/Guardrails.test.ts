@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest"
 import {
+  budgetPause,
   budgetReached,
   DEFAULT_PROJECT_SETTINGS,
+  isBudgetPause,
   isCopiedFilePattern,
   mergeRepoConfig,
   NO_SPEND_CAPS,
@@ -67,6 +69,12 @@ describe("permission rules", () => {
 })
 
 describe("spend caps", () => {
+  it("tells the notice of a pause from any other notice", () => {
+    const notice = (text: string) => ({ _tag: "notice", level: "warning", text }) as const
+    expect(isBudgetPause(notice(budgetPause("This thread has used $5 of its $5 cap.")))).toBe(true)
+    expect(isBudgetPause(notice("A queued message was not sent."))).toBe(false)
+  })
+
   const spend = (threadUsd: number, dayUsd: number) => ({
     thread: { usd: threadUsd, tokens: 0 },
     day: { usd: dayUsd, tokens: 0 },

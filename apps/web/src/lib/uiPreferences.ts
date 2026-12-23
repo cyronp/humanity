@@ -16,16 +16,6 @@ export type ThreadRows = (typeof THREAD_ROWS)[number]
 export const DIFF_LAYOUTS = ["unified", "split"] as const
 export type DiffLayoutPreference = (typeof DIFF_LAYOUTS)[number]
 
-export const CODE_THEMES = {
-  github: { label: "GitHub", light: "github-light", dark: "github-dark" },
-  one: { label: "One", light: "one-light", dark: "one-dark-pro" },
-  vitesse: { label: "Vitesse", light: "vitesse-light", dark: "vitesse-dark" },
-  catppuccin: { label: "Catppuccin", light: "catppuccin-latte", dark: "catppuccin-mocha" },
-  solarized: { label: "Solarized", light: "solarized-light", dark: "solarized-dark" },
-  min: { label: "Min", light: "min-light", dark: "min-dark" },
-} as const
-export type CodeThemeId = keyof typeof CODE_THEMES
-
 export interface UiPreferences {
   readonly notifyWaiting: boolean
   readonly notifyFinished: boolean
@@ -35,7 +25,6 @@ export interface UiPreferences {
   readonly expandThinking: boolean
   readonly expandToolCalls: boolean
   readonly interfaceScale: InterfaceScale
-  readonly codeTheme: CodeThemeId
   readonly fetchMinutes: FetchInterval
   readonly threadRows: ThreadRows
   readonly diffLayout: DiffLayoutPreference
@@ -51,7 +40,6 @@ export const DEFAULT_UI_PREFERENCES: UiPreferences = {
   expandThinking: false,
   expandToolCalls: false,
   interfaceScale: 100,
-  codeTheme: "github",
   fetchMinutes: 5,
   threadRows: "full",
   diffLayout: "unified",
@@ -85,11 +73,6 @@ export const parseUiPreferences = (raw: string | null): UiPreferences => {
     expandThinking: flag(record["expandThinking"], fallback.expandThinking),
     expandToolCalls: flag(record["expandToolCalls"], fallback.expandToolCalls),
     interfaceScale: pick(record["interfaceScale"], INTERFACE_SCALES, fallback.interfaceScale),
-    codeTheme: pick(
-      record["codeTheme"],
-      Object.keys(CODE_THEMES) as Array<CodeThemeId>,
-      fallback.codeTheme,
-    ),
     fetchMinutes: pick(record["fetchMinutes"], FETCH_INTERVALS, fallback.fetchMinutes),
     threadRows: pick(record["threadRows"], THREAD_ROWS, fallback.threadRows),
     diffLayout: pick(record["diffLayout"], DIFF_LAYOUTS, fallback.diffLayout),

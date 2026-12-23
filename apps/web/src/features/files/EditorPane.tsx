@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react"
 import {
+  type CSSProperties,
   type KeyboardEvent,
   lazy,
   type ReactNode,
@@ -55,6 +56,7 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { copyToClipboard } from "@/lib/clipboard"
+import { type SyntaxColors, useSyntaxColors } from "@/lib/highlighter"
 import { FileDiffView } from "@/features/diff/FileDiffView"
 import { isMac, matchesShortcut, modShortcut, shortcutLabel } from "@/lib/shortcuts"
 import { EditorJump, type JumpMode } from "./EditorJump.tsx"
@@ -65,6 +67,13 @@ import type { DocSnapshot, FileWorkspace, WorkspaceSnapshot } from "./workspace.
 import "./editor.css"
 
 const FilePreview = lazy(() => import("./FilePreview.tsx"))
+
+const syntaxStyle = (colors: SyntaxColors | undefined): CSSProperties | undefined =>
+  colors === undefined
+    ? undefined
+    : (Object.fromEntries(
+        Object.entries(colors).map(([role, color]) => [`--syntax-${role}`, color]),
+      ) as CSSProperties)
 
 export type PreviewMode = "edit" | "split" | "preview"
 
@@ -103,6 +112,7 @@ export function EditorPane({
   readonly onReference?: ((reference: string) => void) | undefined
 }) {
   const host = useRef<HTMLDivElement>(null)
+  const syntax = useSyntaxColors()
   const [closing, setClosing] = useState<string>()
   const [comparing, setComparing] = useState<{ path: string; diff: FileDiff }>()
   const [previewModes, setPreviewModes] = useState<ReadonlyMap<string, PreviewMode>>(new Map())
@@ -268,7 +278,7 @@ export function EditorPane({
       {doc?.saveError !== undefined && (
         <p
           role="alert"
-          className="shrink-0 border-b bg-destructive/10 px-3 py-1.5 text-xs text-destructive"
+          className="shrink-0 border-b bg-destructive/10 px-3 py-1.5 text-2sm text-destructive"
         >
           {doc.saveError}
         </p>
@@ -276,6 +286,7 @@ export function EditorPane({
       <div className="relative min-h-0 flex-1">
         <div
           ref={host}
+          style={syntaxStyle(syntax)}
           className={cn(
             "files-editor absolute inset-y-0 left-0",
             split ? "right-1/2 border-r" : "right-0",
@@ -477,7 +488,7 @@ function EditorTab({
   return (
     <div
       className={cn(
-        "group/tab flex shrink-0 items-center gap-1.5 border-r pr-1 pl-3 text-[0.8125rem]",
+        "group/tab flex shrink-0 items-center gap-1.5 border-r pr-1 pl-3 text-2sm",
         active
           ? "bg-background text-foreground"
           : "bg-muted/40 text-muted-foreground hover:text-foreground",
@@ -509,7 +520,7 @@ function EditorTab({
         onClick={onClose}
         aria-label={dirty ? `Close ${path} (unsaved)` : `Close ${path}`}
         title={dirty ? "Unsaved changes" : "Close"}
-        className="group/close flex size-5 items-center justify-center rounded-sm hover:bg-accent"
+        className="group/close flex size-6 items-center justify-center rounded-sm hover:bg-accent"
       >
         {dirty ? (
           <>
@@ -660,8 +671,8 @@ function TabSwitcher({
             role="option"
             aria-selected={at === index}
             className={cn(
-              "flex items-center gap-2 rounded-md px-2 py-1 text-[0.8125rem]",
-              at === index && "bg-accent text-accent-foreground",
+              "flex items-center gap-2 rounded-md px-2 py-1 text-2sm",
+              at === index && "bg-selected text-foreground",
             )}
           >
             {icons && <FileIcon path={path} />}

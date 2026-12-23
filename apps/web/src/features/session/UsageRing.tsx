@@ -107,7 +107,7 @@ export const UsageRing = memo(function UsageRing({
         >
           <Ring percent={used} />
           {shown !== undefined && (
-            <span className={cn("text-[0.8rem]", !low && NARROW_HIDDEN)}>{shown}</span>
+            <span className={cn("text-2sm", !low && NARROW_HIDDEN)}>{shown}</span>
           )}
         </InputGroupButton>
       </PopoverTrigger>

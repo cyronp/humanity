@@ -78,7 +78,7 @@ function Outcome({
     <span
       className={cn(
         "shrink-0 text-xs",
-        outcome === "pending" && "animate-pulse font-medium text-warning",
+        outcome === "pending" && "font-medium text-warning",
         (outcome === "rejected" || outcome === "denied" || outcome === "failed") &&
           "text-destructive",
         (outcome === "partially_applied" || outcome === "expired") && "text-warning",

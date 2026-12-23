@@ -194,9 +194,11 @@ function NotesPreview({
               onCheckedChange={() => onToggle(segment.line)}
               className="mt-0.5"
             />
-            <span className={cn(segment.done && "text-muted-foreground line-through")}>
-              {segment.text}
-            </span>
+            <div
+              className={cn("min-w-0 flex-1", segment.done && "text-muted-foreground line-through")}
+            >
+              <Markdown text={segment.text} />
+            </div>
           </label>
         ),
       )}

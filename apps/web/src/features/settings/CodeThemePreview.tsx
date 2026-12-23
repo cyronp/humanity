@@ -25,7 +25,7 @@ export const CODE_THEME_SAMPLE: ReadonlyArray<string> = [
 export function CodeThemePreview() {
   const tokens = useHighlightedLines(CODE_THEME_SAMPLE, "typescript")
   return (
-    <CodeBlock size="sm" className="bg-muted/40" aria-label="Code theme preview">
+    <CodeBlock size="sm" className="bg-background dark:bg-background" aria-label="Code example">
       <CodeBlockHeader>
         <CodeBlockTitle>lines.ts</CodeBlockTitle>
       </CodeBlockHeader>

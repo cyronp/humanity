@@ -66,6 +66,7 @@ import { type DockCommands, TerminalDock } from "@/features/terminal/TerminalDoc
 import { prefersReducedMotion } from "@/lib/motion"
 import { useStoredWidth } from "@/lib/resize"
 import { IconButton } from "@/components/IconButton"
+import { useSidebarYields } from "@/components/ui/sidebar"
 
 const SHELF_KEYWORDS: Readonly<Record<ShelfTool, ReadonlyArray<string>>> = {
   files: ["editor", "tree", "explorer"],
@@ -137,6 +138,7 @@ export function WorkspaceFrame({
   const shelfMounted = railShown || shelfClosing
   const panelOpen = shelf.open && shelfMounted && panel !== undefined
   const maximized = panelOpen && shelf.maximized === true
+  useSidebarYields(panelOpen)
   const [terminalsOpen, setTerminalsOpen] = useStoredFlag(DOCK_OPEN_KEY, false)
   const [terminalHeight, setTerminalHeight] = useStoredWidth(DOCK_HEIGHT_KEY)
   const terminalArea = useRef<HTMLDivElement>(null)
@@ -472,14 +474,14 @@ export function WorkspaceFrame({
                       !chatShown && "pt-12",
                     )
                   : cn(
-                      "relative flex min-h-0 min-w-0 flex-1 flex-col border-l xl:min-w-80 xl:flex-none",
-                      "max-xl:absolute max-xl:top-12 max-xl:right-12 max-xl:bottom-0 max-xl:z-30 max-xl:w-[min(calc(100%-3rem),26rem)] max-xl:rounded-tl-lg max-xl:border-t max-xl:bg-background max-xl:shadow-lg",
-                      widePanel ? "xl:max-w-[calc(100%-30.5rem)]" : "xl:max-w-[calc(100%-38rem)]",
+                      "relative flex min-h-0 min-w-0 flex-1 flex-col border-l md:min-w-80 md:flex-none",
+                      "max-md:absolute max-md:top-12 max-md:right-12 max-md:bottom-0 max-md:z-30 max-md:w-[min(calc(100%-3rem),26rem)] max-md:rounded-tl-lg max-md:border-t max-md:bg-background max-md:shadow-lg",
+                      widePanel ? "md:max-w-[calc(100%-30.5rem)]" : "md:max-w-[calc(100%-38rem)]",
                       panelWidth === null
                         ? widePanel
-                          ? "xl:w-[55%]"
-                          : "xl:w-[clamp(22rem,42%,40rem)]"
-                        : "xl:w-(--panel-width)",
+                          ? "md:w-[55%]"
+                          : "md:w-[clamp(22rem,42%,40rem)]"
+                        : "md:w-(--panel-width)",
                       !chatShown && "pt-12",
                     )
                 : RETAINED_PANEL
@@ -491,7 +493,7 @@ export function WorkspaceFrame({
             }
           >
             {panelOpen && chatShown && !maximized && (
-              <div className="max-xl:hidden">
+              <div className="max-md:hidden">
                 <ResizeHandle
                   edge="start"
                   label="Resize the panel"
@@ -577,7 +579,7 @@ function BusyBadge({ owner }: { readonly owner: TerminalOwner }) {
   return (
     <span
       aria-label={busy === 1 ? "A command runs" : `${busy} commands run`}
-      className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-info px-0.5 text-2xs leading-none font-medium text-white tabular-nums"
+      className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-foreground px-0.5 text-2xs leading-none font-medium text-background tabular-nums"
     >
       {busy}
     </span>

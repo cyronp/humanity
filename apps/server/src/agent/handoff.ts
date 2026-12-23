@@ -14,6 +14,9 @@ import {
   TERMINAL_SEND_TOOL,
   THREAD_HISTORY_TOOL_NAME,
   type ToolCall,
+  VISUAL_NAMES,
+  visualIn,
+  visualText,
 } from "@humanity/contracts"
 import { isRecord } from "../unknown.ts"
 
@@ -29,6 +32,7 @@ const PLAN_LIMIT = 3_000
 const OUTPUT_EXCERPT = 300
 const INPUT_EXCERPT = 200
 const REPORT_EXCERPT = 1_500
+const VISUAL_EXCERPT = 1_000
 const SUB_AGENT_TOOLS: ReadonlyArray<string> = ["Task", "Agent"]
 
 const TAG = "humanity-handoff"
@@ -83,6 +87,10 @@ const jsonOf = (value: unknown): string => {
 
 export const describeCall = (name: string, input: unknown): string => {
   const fields = isRecord(input) ? input : {}
+  const visual = visualIn(name, input)
+  if (visual !== undefined) {
+    return `Showed the human ${VISUAL_NAMES[visual.tool]}: ${head(oneLine(visualText(visual)), VISUAL_EXCERPT)}`
+  }
   switch (name) {
     case SHELL_TOOL: {
       const command = stringField(fields, "command") ?? ""

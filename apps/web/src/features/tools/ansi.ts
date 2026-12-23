@@ -7,22 +7,22 @@ export interface AnsiSegment {
 }
 
 const COLORS: Record<number, string> = {
-  30: "text-zinc-500",
-  31: "text-red-600 dark:text-red-400",
-  32: "text-emerald-600 dark:text-emerald-400",
-  33: "text-amber-600 dark:text-amber-400",
-  34: "text-blue-600 dark:text-blue-400",
-  35: "text-fuchsia-600 dark:text-fuchsia-400",
-  36: "text-cyan-600 dark:text-cyan-400",
-  37: "text-zinc-700 dark:text-zinc-300",
-  90: "text-zinc-500",
-  91: "text-red-500 dark:text-red-300",
-  92: "text-emerald-500 dark:text-emerald-300",
-  93: "text-amber-500 dark:text-amber-300",
-  94: "text-blue-500 dark:text-blue-300",
-  95: "text-fuchsia-500 dark:text-fuchsia-300",
-  96: "text-cyan-500 dark:text-cyan-300",
-  97: "text-zinc-900 dark:text-zinc-100",
+  30: "text-ansi-bright-black",
+  31: "text-ansi-red",
+  32: "text-ansi-green",
+  33: "text-ansi-yellow",
+  34: "text-ansi-blue",
+  35: "text-ansi-magenta",
+  36: "text-ansi-cyan",
+  37: "text-ansi-white",
+  90: "text-ansi-bright-black",
+  91: "text-ansi-bright-red",
+  92: "text-ansi-bright-green",
+  93: "text-ansi-bright-yellow",
+  94: "text-ansi-bright-blue",
+  95: "text-ansi-bright-magenta",
+  96: "text-ansi-bright-cyan",
+  97: "text-ansi-bright-white",
 }
 
 interface Style {

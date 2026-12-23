@@ -20,7 +20,6 @@ describe("the app's own preferences", () => {
         JSON.stringify({
           sendKey: "mod-enter",
           interfaceScale: 125,
-          codeTheme: "one",
           fetchMinutes: 0,
           notifyWaiting: true,
           threadRows: "minimal",
@@ -30,7 +29,6 @@ describe("the app's own preferences", () => {
       ...DEFAULT_UI_PREFERENCES,
       sendKey: "mod-enter",
       interfaceScale: 125,
-      codeTheme: "one",
       fetchMinutes: 0,
       notifyWaiting: true,
       threadRows: "minimal",
@@ -40,7 +38,6 @@ describe("the app's own preferences", () => {
         JSON.stringify({
           sendKey: "space",
           interfaceScale: 300,
-          codeTheme: "neon",
           fetchMinutes: 2,
           threadRows: "tiny",
         }),

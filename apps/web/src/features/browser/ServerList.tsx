@@ -127,7 +127,7 @@ export function ServerList({
           <ul className="mt-1 flex flex-col gap-1">{others.map(row)}</ul>
         </details>
       )}
-      {error !== undefined && <p className="text-xs text-destructive">{error}</p>}
+      {error !== undefined && <p className="text-2sm text-destructive">{error}</p>}
       <AlertDialog
         open={asking !== undefined}
         onOpenChange={(open) => !open && setAsking(undefined)}

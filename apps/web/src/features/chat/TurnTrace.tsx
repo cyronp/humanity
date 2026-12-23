@@ -75,7 +75,7 @@ function Steps({
       case "text":
         return (
           <div key={index} className="py-1.5">
-            <Markdown text={step.text} />
+            <Markdown text={step.text} size="reading" />
           </div>
         )
       case "thinking":
@@ -161,7 +161,7 @@ function Thought({ text }: { readonly text: string }) {
   const [{ expandThinking }] = useUiPreferences()
   return (
     <StepRow icon={<Brain />} label={thoughtPreview(text)} startOpen={expandThinking}>
-      <p className="text-sm whitespace-pre-wrap text-muted-foreground">{text}</p>
+      <p className="text-2sm whitespace-pre-wrap text-muted-foreground">{text}</p>
     </StepRow>
   )
 }

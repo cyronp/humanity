@@ -10,6 +10,7 @@ import {
   isForgeToolName,
   isPreviewToolName,
   isTerminalToolName,
+  isVisualToolName,
   OPEN_THREAD_TOOL_NAME,
   type OpenedThread,
   PROVIDER_NAMES,
@@ -19,6 +20,7 @@ import {
   type TerminalToolName,
   THREAD_HISTORY_TOOL_NAME,
   THREAD_RESULT_TOOL_NAME,
+  type VisualToolName,
 } from "@humanity/contracts"
 import { Context, Data, Effect, Layer, Option, Schema, type Scope } from "effect"
 import { randomBytes } from "node:crypto"
@@ -29,6 +31,7 @@ import type { ServedSkill } from "../extensions/skillCatalog.ts"
 import { PREVIEW_TOOL_DEFINITIONS, type PreviewReply } from "../preview/agentTools.ts"
 import { CHECK_TOOL_DEFINITIONS } from "../checks/agentTools.ts"
 import { THREAD_CONTROL_TOOL_DEFINITIONS } from "../agent/threadTools.ts"
+import { VISUAL_TOOL_DEFINITIONS } from "../agent/visualTools.ts"
 import { FORGE_TOOL_DEFINITIONS } from "../forge/agentTools.ts"
 import { skillToolDefinition } from "../extensions/skillTool.ts"
 import { ServerConfig } from "../ServerConfig.ts"
@@ -93,6 +96,7 @@ export interface HumanityTools {
     toolUseId?: string | undefined,
   ) => Effect.Effect<ToolText>
   readonly forge?: (tool: ForgeToolName, args: unknown) => Effect.Effect<ToolText>
+  readonly visuals?: (tool: VisualToolName, args: unknown) => Effect.Effect<ToolText>
 }
 
 const providers = AgentProvider.literals
@@ -157,6 +161,7 @@ const listTools = (
   ...(tools.preview === undefined ? [] : PREVIEW_TOOL_DEFINITIONS),
   ...(tools.checks === undefined ? [] : CHECK_TOOL_DEFINITIONS),
   ...(tools.forge === undefined ? [] : FORGE_TOOL_DEFINITIONS),
+  ...(tools.visuals === undefined ? [] : VISUAL_TOOL_DEFINITIONS),
   ...(tools.skills === undefined || catalog.length === 0 ? [] : [skillToolDefinition(catalog)]),
   ...(tools.history === undefined ? [] : [THREAD_HISTORY_TOOL_DEFINITION]),
 ]
@@ -215,6 +220,14 @@ const callTool = (
   const name = params["name"]
   const { terminal, openThread, skills, history, threadResult, preview, checks, forge, threads } =
     tools
+  if (typeof name === "string" && isVisualToolName(name)) {
+    if (tools.visuals === undefined) return Option.none()
+    return Option.some(
+      Effect.map(tools.visuals(name, params["arguments"] ?? {}), (said) =>
+        toolText(said.text, said.isError),
+      ),
+    )
+  }
   if (typeof name === "string" && isThreadControlToolName(name)) {
     if (threads === undefined) return Option.none()
     return Option.some(

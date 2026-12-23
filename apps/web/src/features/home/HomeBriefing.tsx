@@ -75,12 +75,7 @@ export function HomeBriefing() {
         urgent
         action={
           approvals.length > 0 && (
-            <Button
-              variant="muted"
-              size="xs"
-              className="h-auto p-0"
-              onClick={() => openInbox(true)}
-            >
+            <Button variant="muted" size="xs" className="-mr-2" onClick={() => openInbox(true)}>
               Review {approvals.length === 1 ? "1 request" : `all ${approvals.length} requests`}
             </Button>
           )
@@ -140,9 +135,7 @@ function BriefingSection({
     <section aria-label={title} className="flex flex-col gap-1.5">
       <div className="flex items-center gap-1.5 px-3 text-xs font-medium text-muted-foreground">
         <h2 className={cn(urgent && "text-warning")}>{title}</h2>
-        <span className={cn("tabular-nums opacity-80", urgent && "text-warning")}>
-          {sessions.length}
-        </span>
+        <span className={cn("tabular-nums", urgent && "text-warning")}>{sessions.length}</span>
         <span className="ml-auto">{action}</span>
       </div>
       <ul
@@ -202,7 +195,7 @@ function RowText({
         {session.title}
       </span>
       {session.unreadAt != null && (
-        <span className="size-2 shrink-0 rounded-full bg-brand-mark" title="Unread">
+        <span className="size-1.5 shrink-0 rounded-full bg-foreground" title="Unread">
           <span className="sr-only">Unread</span>
         </span>
       )}

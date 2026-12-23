@@ -57,7 +57,7 @@ export function SlashMenu({
               onClick={() => menu.pick(skill)}
               className={cn(
                 "flex cursor-default items-start gap-2.5 rounded-lg px-2.5 py-1.5 select-none",
-                index === menu.highlighted && "bg-file-ref/10 text-foreground",
+                index === menu.highlighted && "bg-accent text-accent-foreground",
               )}
             >
               <Sparkles className="mt-0.5 size-4 shrink-0 text-muted-foreground" />

@@ -7,6 +7,7 @@ import {
   Copy,
   Ellipsis,
   FolderOpen,
+  GitBranch,
   GitBranchPlus,
   GitPullRequest,
   GitPullRequestDraft,
@@ -45,7 +46,7 @@ function Labelled({ label, detail }: { readonly label: string; readonly detail?:
     <span className="flex min-w-0 flex-col">
       <span>{label}</span>
       {detail !== undefined && (
-        <span className="truncate text-xs text-muted-foreground">{detail}</span>
+        <span className="truncate text-2sm text-muted-foreground">{detail}</span>
       )}
     </span>
   )
@@ -231,6 +232,10 @@ export function MoreMenu({
     )
   }
   items.push(
+    <DropdownMenuItem key="branch" onSelect={() => void copyToClipboard(session.branch)}>
+      <GitBranch />
+      <Labelled label="Copy branch name" detail={session.branch} />
+    </DropdownMenuItem>,
     <DropdownMenuItem key="refresh" onSelect={onRefresh}>
       <RefreshCw />
       Refresh

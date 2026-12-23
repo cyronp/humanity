@@ -21,7 +21,7 @@ import { formatElapsed, useNow } from "@/lib/elapsed"
 import { useUiPreferences } from "@/lib/uiPreferences"
 import { THREAD_STATE, ThreadStatus } from "@/features/session/ThreadStatus"
 import { useThreadTelemetry } from "@/features/telemetry/atoms"
-import { PendingPill, PullRequestDot } from "@/features/telemetry/ThreadBadges"
+import { PullRequestDot } from "@/features/telemetry/ThreadBadges"
 import { useAtom } from "@effect/atom-react"
 import { Checkbox } from "@/components/ui/checkbox"
 import { isShelved } from "./ArchiveThreadButton.tsx"
@@ -68,7 +68,7 @@ export function ThreadLink({
       aria-current={active ? "page" : undefined}
       title={minimal ? `${project.name} · ${session.branch}` : undefined}
       className={cn(
-        "flex w-full gap-2 rounded-md text-left ring-sidebar-ring outline-hidden transition-colors data-[selected=true]:bg-sidebar-primary/10 data-[selected=true]:ring-1 data-[selected=true]:ring-sidebar-primary/50 group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground",
+        "flex w-full gap-2 rounded-md text-left ring-sidebar-ring outline-hidden transition-colors data-[selected=true]:bg-sidebar-primary/10 data-[selected=true]:ring-1 data-[selected=true]:ring-sidebar-primary/50 group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 data-[active=true]:bg-sidebar-selected data-[active=true]:text-sidebar-accent-foreground",
         minimal ? "px-2 py-1.5" : "p-2",
       )}
     >
@@ -110,10 +110,10 @@ function TitleLine({
   return (
     <div className="flex items-center gap-2">
       {children}
-      <span className="min-w-0 flex-1 truncate text-sm font-medium">{session.title}</span>
+      <span className="min-w-0 flex-1 truncate text-2sm font-medium">{session.title}</span>
       <DraftMark sessionId={session.id} />
       {session.unreadAt != null && (
-        <span className="size-2 shrink-0 rounded-full bg-brand-mark" title="Unread">
+        <span className="size-1.5 shrink-0 rounded-full bg-foreground" title="Unread">
           <span className="sr-only">Unread</span>
         </span>
       )}
@@ -156,13 +156,11 @@ function MinimalRow({
   readonly hit: MessageHit | undefined
   readonly archived: boolean
 }) {
-  const telemetry = useThreadTelemetry(session.id)
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
       <TitleLine session={session}>
         <ThreadStatus status={session.status} archived={archived} iconOnly />
         {attention !== undefined && <ChildAttention status={attention} />}
-        <PendingPill telemetry={telemetry} />
       </TitleLine>
       {hit !== undefined && (
         <SearchSnippet
@@ -202,10 +200,7 @@ function FullRow({
         <span className="flex min-w-0 items-center gap-1.5">
           <ThreadStatus status={session.status} archived={archived} />
           {attention !== undefined && <ChildAttention status={attention} />}
-          <PendingPill telemetry={telemetry} />
-          <span aria-hidden className="text-muted-foreground/60">
-            ·
-          </span>
+          <span aria-hidden>·</span>
           <span className="truncate">{project.name}</span>
         </span>
         <span className="flex shrink-0 items-center gap-1.5">
@@ -233,10 +228,10 @@ function FullRow({
 function ThreadBranch({ session }: { readonly session: Session }) {
   const Icon = session.inWorktree ? GitFork : GitBranch
   return (
-    <span className="flex min-w-0 items-start gap-1 text-muted-foreground">
-      <Icon className="mt-0.5 size-3 shrink-0" aria-hidden />
+    <span className="flex min-w-0 items-center gap-1 text-muted-foreground" title={session.branch}>
+      <Icon className="size-3 shrink-0" aria-hidden />
       <span className="sr-only">{session.inWorktree ? "Worktree branch " : "Branch "}</span>
-      <span className="min-w-0 font-mono text-xs leading-snug wrap-anywhere">{session.branch}</span>
+      <span className="min-w-0 truncate font-mono text-xs">{session.branch}</span>
     </span>
   )
 }

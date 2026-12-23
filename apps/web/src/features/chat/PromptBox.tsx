@@ -298,22 +298,21 @@ export function PromptBox({
       }
       {...(disabled || sending ? {} : files.dropProps)}
     >
-      <AttachmentTray draft={files}>
-        {blocks.length === 0
-          ? undefined
-          : blocks.map((block) => (
-              <BlockChip
-                key={block.id}
-                block={block}
-                disabled={disabled || sending}
-                onUnfold={() => draft.unfold(block)}
-                onRemove={() => {
-                  draft.removeBlock(block.id)
-                  textarea.current?.focus()
-                }}
-              />
-            ))}
-      </AttachmentTray>
+      <AttachmentTray
+        draft={files}
+        blocks={blocks.map((block) => (
+          <BlockChip
+            key={block.id}
+            block={block}
+            disabled={disabled || sending}
+            onUnfold={() => draft.unfold(block)}
+            onRemove={() => {
+              draft.removeBlock(block.id)
+              textarea.current?.focus()
+            }}
+          />
+        ))}
+      />
       <MentionTextarea
         ref={textarea}
         value={text}

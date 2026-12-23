@@ -1,21 +1,12 @@
 import { Volume2 } from "lucide-react"
 import { useId, useState } from "react"
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import {
   notificationPermission,
   playChime,
   requestNotifications,
 } from "@/features/notifications/notify"
 import { useColorTheme, useThemeChoice } from "@/lib/theme"
 import {
-  CODE_THEMES,
-  type CodeThemeId,
   INTERFACE_SCALES,
   type InterfaceScale,
   type ThreadRows,
@@ -69,7 +60,6 @@ function AppearanceSettings() {
   const themeLabel = useId()
   const colorThemeLabel = useId()
   const scaleLabel = useId()
-  const codeLabel = useId()
   const rowsLabel = useId()
 
   return (
@@ -82,7 +72,13 @@ function AppearanceSettings() {
           onChange={choose}
         />
       </SettingsRow>
-      <SettingsRow label="Theme" labelId={colorThemeLabel} stacked>
+      <SettingsRow
+        label="Theme"
+        labelId={colorThemeLabel}
+        detail="Colors the app, its code and the terminal."
+        stacked
+      >
+        <CodeThemePreview />
         <ColorThemePicker
           labelledBy={colorThemeLabel}
           value={colorThemeId}
@@ -100,30 +96,6 @@ function AppearanceSettings() {
           value={String(preferences.interfaceScale) as `${InterfaceScale}`}
           onChange={(value) => change({ interfaceScale: Number(value) as InterfaceScale })}
         />
-      </SettingsRow>
-      <SettingsRow
-        label="Code theme"
-        labelId={codeLabel}
-        detail="Colors code in the chat, diffs and tool output, in light and dark."
-      >
-        <Select
-          value={preferences.codeTheme}
-          onValueChange={(codeTheme) => change({ codeTheme: codeTheme as CodeThemeId })}
-        >
-          <SelectTrigger className="w-56" aria-labelledby={codeLabel}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {(Object.keys(CODE_THEMES) as Array<CodeThemeId>).map((id) => (
-              <SelectItem key={id} value={id}>
-                {CODE_THEMES[id].label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <div className="basis-full">
-          <CodeThemePreview />
-        </div>
       </SettingsRow>
       <SettingsRow
         label="Threads in the sidebar"
@@ -200,7 +172,7 @@ function NotificationSettings() {
           }
         />
       </SettingsRows>
-      {note !== undefined && <p className="text-xs text-warning">{note}</p>}
+      {note !== undefined && <p className="text-2sm text-warning">{note}</p>}
     </div>
   )
 }

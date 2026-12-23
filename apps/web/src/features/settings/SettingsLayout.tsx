@@ -124,7 +124,7 @@ export function SettingsSplit({
                   title={item.label}
                   className={cn(
                     "relative size-24 flex-col gap-2 p-2 text-xs font-normal whitespace-normal",
-                    active && "bg-muted font-medium dark:bg-muted",
+                    active && "bg-selected font-medium hover:bg-selected dark:hover:bg-selected",
                   )}
                 >
                   <span className="flex size-7 shrink-0 items-center justify-center">
@@ -184,7 +184,7 @@ export function SettingsRow({
         <span id={labelId} className="text-sm font-medium">
           {label}
         </span>
-        {detail !== undefined && <span className="text-xs text-muted-foreground">{detail}</span>}
+        {detail !== undefined && <span className="text-2sm text-muted-foreground">{detail}</span>}
       </div>
       {children}
     </div>

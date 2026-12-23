@@ -27,7 +27,7 @@ const CHANGE_LABEL: Record<
   CheckpointChange["since"],
   { readonly word: string; readonly tone: string }
 > = {
-  modified: { word: "restored", tone: "text-warning" },
+  modified: { word: "restored", tone: "text-git-modified" },
   deleted: { word: "brought back", tone: "text-success" },
   added: { word: "deleted", tone: "text-destructive" },
 }

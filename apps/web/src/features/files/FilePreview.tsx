@@ -7,7 +7,7 @@ import { shikiCodePlugin } from "@/features/chat/codePlugin"
 import { lazyMermaidPlugin, mermaidTheme } from "@/features/chat/mermaidPlugin"
 import { ChatThreadProvider, MarkdownInlineCode, MarkdownLink } from "@/features/chat/RichLinks"
 import { useResolvedTheme } from "@/features/terminal/theme"
-import { useUiPreferences } from "@/lib/uiPreferences"
+import { useColorTheme } from "@/lib/theme"
 
 const svgSource = (text: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(text)}`
 
@@ -26,7 +26,7 @@ export default function FilePreview({
   readonly text: string
   readonly session: Session
 }) {
-  const [{ codeTheme }] = useUiPreferences()
+  const [colorTheme] = useColorTheme()
   const theme = useResolvedTheme()
   const mermaid = useMemo(() => mermaidTheme(theme), [theme])
   if (kind === "svg") {
@@ -40,7 +40,7 @@ export default function FilePreview({
     <ChatThreadProvider session={session}>
       <article className="mx-auto max-w-3xl px-6 py-5">
         <Streamdown
-          key={`${codeTheme}-${theme}`}
+          key={`${colorTheme}-${theme}`}
           className="text-sm leading-relaxed [&_pre]:text-xs"
           mode="static"
           plugins={plugins}

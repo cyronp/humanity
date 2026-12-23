@@ -30,7 +30,7 @@ export function SyncConflicts({
         <FileWarning className="mt-0.5 size-4 shrink-0 text-warning" />
         <div className="flex min-w-0 flex-col gap-1">
           <p className="font-medium">Sync stopped on conflicts</p>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-2sm text-muted-foreground">
             Replaying {conflicts.branch} onto {conflicts.target} conflicts in{" "}
             {conflicts.files.length === 1 ? "one file" : `${conflicts.files.length} files`}. Nothing
             was changed.

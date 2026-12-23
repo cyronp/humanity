@@ -7,6 +7,7 @@ import {
   type ComponentProps,
   createContext,
   isValidElement,
+  type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
   useContext,
@@ -75,6 +76,39 @@ const textOf = (node: ReactNode): string => {
 
 const modified = (event: MouseEvent) => event.ctrlKey || event.metaKey || event.shiftKey
 const modifierKey = () => (isMac() ? "⌘-click" : "Ctrl+click")
+
+function InlineAction({
+  title,
+  onPress,
+  className,
+  children,
+}: {
+  readonly title: string
+  readonly onPress: () => void
+  readonly className?: string
+  readonly children: ReactNode
+}) {
+  return (
+    <span
+      role="button"
+      tabIndex={0}
+      title={title}
+      onClick={() => {
+        if (getSelection()?.isCollapsed !== false) onPress()
+      }}
+      onKeyDown={(event: KeyboardEvent) => {
+        if (event.key === "Enter") onPress()
+        if (event.key === " ") event.preventDefault()
+      }}
+      onKeyUp={(event: KeyboardEvent) => {
+        if (event.key === " ") onPress()
+      }}
+      className={cn(CHIP, "cursor-pointer", className)}
+    >
+      {children}
+    </span>
+  )
+}
 
 export function MarkdownLink(props: LinkProps) {
   const href = typeof props.href === "string" ? props.href : undefined
@@ -173,23 +207,21 @@ function FileReference({
   if (resolved === undefined) return children
   const where = line === null ? resolved : `${resolved}:${line}`
   return (
-    <button
-      type="button"
+    <InlineAction
       title={`Open ${where} in Files`}
-      onClick={() => requestOpenFile(session.id, resolved, line)}
+      onPress={() => requestOpenFile(session.id, resolved, line)}
       className={cn(
-        CHIP,
-        "text-left wrap-anywhere",
+        "relative ps-[1.3em] wrap-anywhere",
         linkText === undefined && "font-mono text-[0.9em]",
       )}
     >
       <FileTypeIcon
         path={resolved}
         tight
-        className="mr-[0.3em] ml-[0.05em] inline-block size-[0.95em] align-[-0.12em]"
+        className="absolute start-[0.05em] top-[0.2em] size-[0.95em]"
       />
       {linkText ?? textOf(children)}
-    </button>
+    </InlineAction>
   )
 }
 
@@ -217,25 +249,24 @@ function CommitReference({
       <span className="font-mono text-[0.9em]">{text}</span>
     </>
   )
-  const inApp = (event: MouseEvent) => {
-    if (pushed && modified(event)) return
-    if (requestGitView("commits")) event.preventDefault()
-  }
   return pushed ? (
     <a
       href={commit.url ?? undefined}
       target="_blank"
       rel="noreferrer"
       title={title}
-      onClick={inApp}
+      onClick={(event) => {
+        if (modified(event)) return
+        if (requestGitView("commits")) event.preventDefault()
+      }}
       className={CHIP}
     >
       {label}
     </a>
   ) : (
-    <button type="button" title={title} onClick={inApp} className={CHIP}>
+    <InlineAction title={title} onPress={() => requestGitView("commits")}>
       {label}
-    </button>
+    </InlineAction>
   )
 }
 

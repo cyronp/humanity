@@ -288,7 +288,7 @@ export function FileSearch({
           onDismiss={() => setReplaced(undefined)}
         />
       )}
-      <div className="min-h-0 flex-1 overflow-auto py-1 text-[0.8125rem] scrollbar-thin">
+      <div className="min-h-0 flex-1 overflow-auto py-1 text-2sm scrollbar-thin">
         {query === "" ? null : shown === undefined ? (
           <div className="flex items-center gap-2 px-3 py-2 text-muted-foreground">
             <Spinner /> Searching…
@@ -299,7 +299,7 @@ export function FileSearch({
           <p className="px-3 py-2 text-muted-foreground">No results.</p>
         ) : (
           <>
-            <p className="px-3 pb-1 text-xs text-muted-foreground">
+            <p className="px-3 pb-1 text-2sm text-muted-foreground">
               {plural(result.matches, "result")} in {result.files.length} file
               {result.files.length === 1 ? "" : "s"}
               {result.truncated && ", more left out: narrow the search"}

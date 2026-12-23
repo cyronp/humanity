@@ -225,7 +225,7 @@ describe("the agent's terminal tools", () => {
           assert.strictEqual(first.toolName, "TerminalSend")
           assert.deepStrictEqual(first.input, {
             command: "echo hi",
-            description: 'Typed into terminal #1 "' + repo.split(/[\\/]/).at(-1) + '", then Enter',
+            description: 'Type into terminal #1 "' + repo.split(/[\\/]/).at(-1) + '", then Enter',
             terminal: "#1",
           })
           assert.deepStrictEqual(pty.written, [], "nothing typed before the human decides")

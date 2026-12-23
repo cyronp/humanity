@@ -256,7 +256,7 @@ function ProviderFilter({
       : [...listed, { provider: selected, amount: { ...NO_AMOUNT } }]
   const total = rows.reduce((sum, row) => sum + totalTokens(row.amount), 0)
   const rowClass =
-    "flex w-full flex-col gap-1.5 rounded-md px-2.5 py-2 text-left text-sm hover:bg-muted/60 aria-pressed:bg-muted aria-pressed:font-medium"
+    "flex w-full flex-col gap-1.5 rounded-md px-2.5 py-2 text-left text-sm hover:bg-muted aria-pressed:bg-selected aria-pressed:font-medium"
   return (
     <nav aria-label="Providers" className="flex flex-col gap-0.5">
       <button

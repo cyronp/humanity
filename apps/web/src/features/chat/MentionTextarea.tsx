@@ -23,7 +23,7 @@ export function MentionTextarea({
         ref={mirror}
         aria-hidden
         className={cn(
-          "pointer-events-none absolute inset-0 overflow-hidden px-4 pt-3.5 pb-2 text-base wrap-break-word whitespace-pre-wrap text-foreground [scrollbar-gutter:stable] md:text-sm",
+          "pointer-events-none absolute inset-0 overflow-hidden px-4 pt-3.5 pb-2 text-base wrap-break-word whitespace-pre-wrap text-foreground [scrollbar-gutter:stable] md:text-md",
           props.disabled === true && "opacity-50",
         )}
       >
@@ -54,7 +54,7 @@ export function MentionTextarea({
           onScroll?.(event)
         }}
         className={cn(
-          "relative px-4 pt-3.5 text-transparent caret-foreground [scrollbar-gutter:stable] selection:bg-file-ref/25 selection:text-transparent",
+          "relative px-4 pt-3.5 md:text-md text-transparent caret-foreground [scrollbar-gutter:stable] selection:bg-file-ref/25 selection:text-transparent",
           className,
         )}
         {...props}

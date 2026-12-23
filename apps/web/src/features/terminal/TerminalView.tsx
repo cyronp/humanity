@@ -45,6 +45,7 @@ import {
 } from "./theme.ts"
 
 const ACK_DELAY_MS = 40
+const READABLE_CONTRAST = 4.5
 
 export interface TerminalViewHandle {
   readonly focus: () => void
@@ -166,6 +167,7 @@ export function TerminalView({
       ...lookOf(preferences),
       scrollback: preferences.scrollback,
       macOptionIsMeta: false,
+      minimumContrastRatio: READABLE_CONTRAST,
       theme: terminalTheme(element, theme),
     })
     const fit = new FitAddon()

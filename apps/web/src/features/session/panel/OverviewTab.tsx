@@ -81,7 +81,7 @@ function MovedOverview({
           <Markdown text={pullRequest.body} />
         </div>
       )}
-      <p className="text-xs text-muted-foreground">
+      <p className="text-2sm text-muted-foreground">
         Merged into <code>{pullRequest.base}</code>. The checkout is on{" "}
         <code>{publication.checkedOut ?? "a detached HEAD"}</code> now.
       </p>
@@ -355,7 +355,7 @@ function ReplyBox({
         aria-label={`Reply to ${comment.author}`}
         className="min-h-16 text-sm"
       />
-      {error !== undefined && <p className="text-xs text-destructive">{error}</p>}
+      {error !== undefined && <p className="text-2sm text-destructive">{error}</p>}
       <div className="flex items-center justify-end gap-2">
         <span className="mr-auto text-xs text-muted-foreground">
           {comment.kind === "inline" ? "Posted in its thread" : "Posted quoting it"}, under your{" "}

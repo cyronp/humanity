@@ -93,6 +93,10 @@ export function SettingsDialog() {
       <DialogContent
         showCloseButton={false}
         className="flex h-[min(50rem,var(--dialog-max-height))] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(80rem,calc(100%-2rem))]"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus()
+        }}
         onEscapeKeyDown={(event) => {
           if (query === "") return
           event.preventDefault()
@@ -155,7 +159,7 @@ function SectionList({
     sections: sections.filter((id) => matched.includes(id)),
   })).filter((group) => group.sections.length > 0)
   if (groups.length === 0) {
-    return <p className="min-w-0 flex-1 px-2 text-xs text-muted-foreground">No settings match.</p>
+    return <p className="min-w-0 flex-1 px-2 text-2sm text-muted-foreground">No settings match.</p>
   }
   return (
     <ul className="flex min-w-0 flex-1 gap-1 overflow-x-auto md:flex-none md:flex-col md:overflow-visible">
@@ -186,7 +190,7 @@ function SectionList({
                   aria-current={active ? "page" : undefined}
                   className={cn(
                     "flex h-8 w-full items-center gap-2.5 rounded-lg px-2 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-                    active && "bg-muted font-medium text-foreground",
+                    active && "bg-selected font-medium text-foreground hover:bg-selected",
                   )}
                 >
                   <Icon className="size-4 shrink-0" aria-hidden="true" />

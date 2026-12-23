@@ -316,7 +316,7 @@ function ServerEditor({
         </>
       )}
 
-      <p className="text-xs text-muted-foreground">
+      <p className="text-2sm text-muted-foreground">
         Values like <code className="font-mono">{"${GITHUB_TOKEN}"}</code> are read from the
         daemon's environment.
       </p>

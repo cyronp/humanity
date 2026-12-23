@@ -26,14 +26,14 @@ export function ProjectBreadcrumb({
           <ProjectSwitcher
             current={project}
             className={cn(
-              "-ml-1 max-w-56",
+              "-ml-1 max-w-56 pr-1",
               page === undefined ? "text-foreground" : "font-normal text-muted-foreground",
             )}
           />
         </BreadcrumbItem>
         {page !== undefined && (
           <>
-            <BreadcrumbSeparator className="shrink-0" />
+            <BreadcrumbSeparator className="mr-1 shrink-0" />
             <BreadcrumbItem className="min-w-0 flex-1 gap-2">
               <BreadcrumbPage className="truncate font-semibold" title={page}>
                 {page}

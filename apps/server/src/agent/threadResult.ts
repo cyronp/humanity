@@ -1,6 +1,8 @@
 import {
   type ChatMessage,
+  replyText,
   type SessionStatus,
+  splitReply,
   THREAD_RESULT_TOOL_NAME,
   type ToolCall,
 } from "@humanity/contracts"
@@ -53,12 +55,8 @@ export const lastReply = (messages: ReadonlyArray<ChatMessage>): string => {
       ? message.content.blocks
       : [],
   )
-  const afterLastCall = blocks.slice(blocks.findLastIndex((block) => block._tag === "tool_use") + 1)
-  return afterLastCall
-    .flatMap((block) =>
-      block._tag === "text" && block.text.trim() !== "" ? [block.text.trim()] : [],
-    )
-    .join("\n\n")
+  const { reply } = splitReply(blocks)
+  return reply.some((part) => part._tag === "text") ? replyText(reply) : ""
 }
 
 const lastText = (messages: ReadonlyArray<ChatMessage>): string => {

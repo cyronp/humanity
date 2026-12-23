@@ -161,9 +161,9 @@ function RunColumn({
           )}
         </h4>
         {run.diff === null ? (
-          <p className="text-xs text-muted-foreground">Not available for this run.</p>
+          <p className="text-2sm text-muted-foreground">Not available for this run.</p>
         ) : run.diff.files.length === 0 ? (
-          <p className="text-xs text-muted-foreground">No files changed yet.</p>
+          <p className="text-2sm text-muted-foreground">No files changed yet.</p>
         ) : (
           <div className="flex flex-col gap-1">
             {run.diff.files.map((file) => (
@@ -190,7 +190,7 @@ function RunColumn({
       <div className="flex min-h-0 flex-col gap-1">
         <h4 className="text-xs font-medium text-muted-foreground">Last message</h4>
         {run.lastMessage === null ? (
-          <p className="text-xs text-muted-foreground">Nothing yet.</p>
+          <p className="text-2sm text-muted-foreground">Nothing yet.</p>
         ) : (
           <div className="max-h-64 overflow-y-auto rounded-md border bg-muted/30 p-2 text-sm">
             <Markdown text={run.lastMessage} />

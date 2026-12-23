@@ -5,7 +5,9 @@ import {
   type MessageContent,
   parseMcpToolName,
   PATCH_TOOL,
+  type ReplyPart,
   SHELL_TOOL,
+  splitReply,
   TERMINAL_TOOLS,
   THREAD_HISTORY_TOOL,
   plural,
@@ -82,7 +84,7 @@ export const isToolStep = (step: Step): step is ToolStep => step._tag === "tool"
 export interface TurnParts {
   readonly init: Content<"system_init"> | undefined
   readonly steps: ReadonlyArray<Step>
-  readonly reply: ReadonlyArray<string>
+  readonly reply: ReadonlyArray<ReplyPart>
   readonly subagents: ReadonlyMap<string, ReadonlyArray<Step>>
   readonly result: Content<"result"> | undefined
 }
@@ -103,38 +105,30 @@ const stepOf = (block: AssistantBlock): Step | undefined => {
   }
 }
 
+const stepsOf = (blocks: ReadonlyArray<AssistantBlock>): ReadonlyArray<Step> =>
+  blocks.map(stepOf).filter((step) => step !== undefined)
+
 export const turnParts = (messages: ReadonlyArray<ChatMessage>): TurnParts => {
   let init: Content<"system_init"> | undefined
   let result: Content<"result"> | undefined
-  const all: Array<Step> = []
+  const all: Array<AssistantBlock> = []
   const subagents = new Map<string, Array<Step>>()
   for (const message of messages) {
     const content = message.content
     if (content._tag === "system_init") init = content
     else if (content._tag === "result") result = content
     else if (content._tag === "assistant") {
-      let target = all
-      if (content.parentToolUseId !== null) {
-        target = subagents.get(content.parentToolUseId) ?? []
-        subagents.set(content.parentToolUseId, target)
+      if (content.parentToolUseId === null) {
+        all.push(...content.blocks)
+        continue
       }
-      for (const block of content.blocks) {
-        const step = stepOf(block)
-        if (step !== undefined) target.push(step)
-      }
+      const steps = subagents.get(content.parentToolUseId) ?? []
+      steps.push(...stepsOf(content.blocks))
+      subagents.set(content.parentToolUseId, steps)
     }
   }
-  const lastTool = all.findLastIndex(isToolStep)
-  const inReply = (step: Step, index: number) => step._tag === "text" && index > lastTool
-  return {
-    init,
-    steps: all.filter((step, index) => !inReply(step, index)),
-    reply: all.flatMap((step, index) =>
-      step._tag === "text" && inReply(step, index) ? [step.text] : [],
-    ),
-    subagents,
-    result,
-  }
+  const { work, reply } = splitReply(all)
+  return { init, steps: stepsOf(work), reply, subagents, result }
 }
 
 export type PhaseKind = "explore" | "edit" | "run" | "integration" | "other" | "notes"

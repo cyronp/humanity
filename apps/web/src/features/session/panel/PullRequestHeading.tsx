@@ -75,7 +75,7 @@ export function PullRequestHeading({ pullRequest }: { readonly pullRequest: Pull
           <ExternalLink className="ml-1 inline size-3 text-muted-foreground" />
         </a>
       </div>
-      <p className="text-xs text-muted-foreground">
+      <p className="text-2sm text-muted-foreground">
         <code>{pullRequest.head}</code> into <code>{pullRequest.base}</code> · by{" "}
         {pullRequest.author}
       </p>

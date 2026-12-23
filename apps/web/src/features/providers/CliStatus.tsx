@@ -110,7 +110,7 @@ export function CliNotice({ update }: { readonly update: CliUpdate }) {
         </div>
       )}
       {update.outcome !== undefined && (
-        <p className="text-xs text-muted-foreground" aria-live="polite">
+        <p className="text-2sm text-muted-foreground" aria-live="polite">
           {update.outcome}
         </p>
       )}

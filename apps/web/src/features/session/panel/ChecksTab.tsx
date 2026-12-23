@@ -36,8 +36,8 @@ export const CHECK_ICON: Record<
 > = {
   success: { Icon: CircleCheck, className: "text-success", label: "Passed" },
   failure: { Icon: CircleX, className: "text-destructive", label: "Failed" },
-  running: { Icon: LoaderCircle, className: "animate-spin text-warning", label: "Running" },
-  queued: { Icon: CircleDashed, className: "text-warning", label: "Queued" },
+  running: { Icon: LoaderCircle, className: "animate-spin text-foreground", label: "Running" },
+  queued: { Icon: CircleDashed, className: "text-muted-foreground", label: "Queued" },
   cancelled: { Icon: CircleSlash, className: "text-muted-foreground", label: "Cancelled" },
   skipped: { Icon: CircleMinus, className: "text-muted-foreground", label: "Skipped" },
   neutral: { Icon: CircleMinus, className: "text-muted-foreground", label: "Neutral" },
