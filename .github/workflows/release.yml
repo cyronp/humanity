@@ -17,6 +17,7 @@ jobs:
   release:
     name: Publish ${{ github.ref_name }}
     runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -36,6 +37,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run test
       - run: npm run package:desktop
+        timeout-minutes: 15
       - name: Publish the release
         shell: bash
         env:

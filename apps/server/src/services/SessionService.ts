@@ -10,7 +10,8 @@ import {
   type CheckSuite,
   checkSuitesOf,
   checksReportForAgent,
-  gitCommandIn,
+  gitVerbsIn,
+  MAX_SECRET_FINDINGS,
   isCommandTool,
   type SecretFinding,
   DEFAULT_DAEMON_PORT,
@@ -854,14 +855,16 @@ export class SessionService extends Context.Service<
             typeof input === "object" && input !== null && "command" in input
               ? String((input as { readonly command: unknown }).command)
               : ""
-          const git_ = gitCommandIn(command)
-          if (git_ === undefined) return []
+          const verbs = gitVerbsIn(command)
+          if (verbs.length === 0) return []
           const patterns = yield* sensitivePatterns(session)
-          return git_ === "commit"
+          const uncommitted = verbs.includes("commit")
             ? yield* scanUncommitted(git, session.worktreePath, undefined, patterns)
-            : session.branch === null
-              ? []
-              : yield* scanUnpushed(git, session.worktreePath, session.branch, patterns)
+            : []
+          const unpushed = verbs.includes("push")
+            ? yield* scanUnpushed(git, session.worktreePath, session.branch, patterns)
+            : []
+          return [...uncommitted, ...unpushed].slice(0, MAX_SECRET_FINDINGS)
         })
 
       const decide =

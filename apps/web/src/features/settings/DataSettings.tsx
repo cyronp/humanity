@@ -194,7 +194,7 @@ function Backups() {
       <SettingsRows>
         <SettingsRow
           label="Back up now"
-          detail="Copies the database (projects, threads, messages, settings, the decision log), MCP servers and project environments under backups/ in the data folder. Worktrees, clones, checkpoints, accounts and tokens are not included. The last 10 are kept."
+          detail="Copies the database (projects, threads, messages, settings, the decision log), MCP servers and project environments under backups/ in the data folder. Worktrees, clones, checkpoints, accounts and tokens are not included. Humanity also backs up on its own before an update changes the database. The last 10 are kept."
         >
           <Button
             variant="outline"

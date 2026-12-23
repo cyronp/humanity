@@ -13,6 +13,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -25,6 +26,7 @@ const DATABASE = "humanity.db"
 const KEPT_FILES = ["mcp.json", "gitlab-host"] as const
 const KEPT_FOLDERS = ["env"] as const
 const PENDING = "restore-pending"
+const MIGRATIONS_TABLE = "effect_sql_migrations"
 
 const stamp = (date: Date) => {
   const pad = (value: number) => String(value).padStart(2, "0")
@@ -111,6 +113,47 @@ export const backUp = (
     })
   })
 
+const copyDatabase = (from: string, to: string) => {
+  const source = new DatabaseSync(from)
+  try {
+    source.prepare("VACUUM INTO ?").run(to)
+  } finally {
+    source.close()
+  }
+}
+
+const appliedMigration = (path: string): number => {
+  const database = new DatabaseSync(path)
+  try {
+    const row = database.prepare(`SELECT MAX(migration_id) AS id FROM ${MIGRATIONS_TABLE}`).get()
+    return Number(row?.["id"] ?? 0)
+  } catch {
+    return 0
+  } finally {
+    database.close()
+  }
+}
+
+export const backUpBeforeMigrating = (
+  config: ServerConfigShape,
+  latestMigration: number,
+): string | undefined => {
+  if (!existsSync(config.databasePath)) return undefined
+  if (appliedMigration(config.databasePath) >= latestMigration) return undefined
+  const name = freshName(config, new Date())
+  const folder = join(config.backupsDir, name)
+  mkdirSync(folder, { recursive: true })
+  try {
+    copyDatabase(config.databasePath, join(folder, DATABASE))
+    copyKept(config.home, folder)
+  } catch (cause) {
+    rmSync(folder, { recursive: true, force: true })
+    throw cause
+  }
+  prune(config)
+  return name
+}
+
 export const setPendingRestore = (
   config: ServerConfigShape,
   name: string | null,
@@ -150,20 +193,15 @@ export const applyPendingRestore = (config: ServerConfigShape): string | undefin
   if (name === null) return undefined
   const source = join(config.backupsDir, name)
   if (!existsSync(join(source, DATABASE))) return undefined
+  const incoming = `${config.databasePath}.restoring`
+  rmSync(incoming, { force: true })
+  cpSync(join(source, DATABASE), incoming)
   const before = join(config.backupsDir, freshName(config, new Date()))
   mkdirSync(before, { recursive: true })
-  if (existsSync(config.databasePath)) {
-    const current = new DatabaseSync(config.databasePath)
-    try {
-      current.prepare("VACUUM INTO ?").run(join(before, DATABASE))
-    } finally {
-      current.close()
-    }
-  }
+  if (existsSync(config.databasePath)) copyDatabase(config.databasePath, join(before, DATABASE))
   copyKept(config.home, before)
-  for (const suffix of ["", "-wal", "-shm"])
-    rmSync(`${config.databasePath}${suffix}`, { force: true })
-  cpSync(join(source, DATABASE), config.databasePath)
+  for (const suffix of ["-wal", "-shm"]) rmSync(`${config.databasePath}${suffix}`, { force: true })
+  renameSync(incoming, config.databasePath)
   for (const file of KEPT_FILES) {
     rmSync(join(config.home, file), { force: true })
     if (existsSync(join(source, file))) cpSync(join(source, file), join(config.home, file))

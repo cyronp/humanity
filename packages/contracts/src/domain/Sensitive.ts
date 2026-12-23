@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { trimTrailing } from "../text.ts"
+import { trimTrailing, windowsPath } from "../text.ts"
 import { isCommandTool, PATCH_TOOL } from "./Policy.ts"
 
 export const MAX_SENSITIVE_PATTERNS = 100
@@ -96,13 +96,16 @@ export const sensitiveMatcher = (patterns: ReadonlyArray<string>): ((path: strin
     const each = compile(pattern)
     return each === undefined ? [] : [each]
   })
-  return (path) => {
-    const normalized = path.replace(/\\/g, "/")
+  const matches = (path: string) => {
     let matched = false
     for (const pattern of compiled) {
-      if (pattern.test(normalized)) matched = !pattern.negated
+      if (pattern.test(path)) matched = !pattern.negated
     }
     return matched
+  }
+  return (path) => {
+    const normalized = path.replace(/\\/g, "/")
+    return matches(normalized) || matches(windowsPath(normalized))
   }
 }
 

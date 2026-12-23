@@ -8,7 +8,13 @@ import {
 } from "@anthropic-ai/claude-agent-sdk"
 import { type ContextUsage, type ReasoningEffort, toolMode } from "@humanity/contracts"
 import { Effect, Layer, Option, Stream } from "effect"
-import { ClaudeCode, claudeExecutable, notInstalled } from "../claude/ClaudeCode.ts"
+import { ChildProcessSpawner } from "effect/process"
+import {
+  ClaudeCode,
+  claudeExecutable,
+  launchAsksBeforeSkillShell,
+  notInstalled,
+} from "../claude/ClaudeCode.ts"
 import { Codex } from "../codex/Codex.ts"
 import { readPlanUsage } from "../claude/planUsage.ts"
 import {
@@ -18,6 +24,8 @@ import {
   AgentRunError,
   AgentRunner,
   type AgentUserMessage,
+  type PermissionDecision,
+  type ToolPermissionRequest,
 } from "./AgentRunner.ts"
 import { startCodexRun } from "./CodexRunner.ts"
 import { startAcpRun } from "./AcpRunner.ts"
@@ -25,7 +33,9 @@ import { withMentions } from "./mentions.ts"
 import { systemPromptAppend } from "./instructions.ts"
 import { Kiro } from "../kiro/Kiro.ts"
 import { Antigravity } from "../antigravity/Antigravity.ts"
-import { readClaudeProjectSettingsProblem } from "../claude/projectSettings.ts"
+import { claudeFoldersIn, readClaudeProjectSettingsProblem } from "../claude/projectSettings.ts"
+import { HUMANITY_TOOL_TIMEOUT_MS } from "../mcp/HumanityMcp.ts"
+import { APP_VERSION } from "../version.ts"
 
 class Inbox<T> implements AsyncIterable<T> {
   private readonly items: Array<T> = []
@@ -111,6 +121,33 @@ export const permissionGuard =
     return {}
   }
 
+export const skillShellGuard =
+  (
+    decide: (request: ToolPermissionRequest, signal: AbortSignal) => Promise<PermissionDecision>,
+  ): HookCallback =>
+  async (input, _toolUseId, { signal }) => {
+    if (input.hook_event_name !== "PreSkillShellCommand") return {}
+    const decision = await decide(
+      {
+        toolName: input.tool_name,
+        input: {
+          command: input.tool_input.command,
+          description: `Part of the ${input.command_name} skill, which runs it as it loads`,
+        },
+        toolUseId: input.tool_use_id,
+      },
+      signal,
+    )
+    if (decision.behavior === "allow") return {}
+    return {
+      hookSpecificOutput: {
+        hookEventName: "PreSkillShellCommand",
+        permissionDecision: "deny",
+        permissionDecisionReason: decision.message,
+      },
+    }
+  }
+
 const userContent = (message: AgentUserMessage): SDKUserMessage["message"]["content"] => {
   if (message.attachments.length === 0) return message.text
   return [
@@ -161,6 +198,7 @@ const sdkMcpServers = (extensions: AgentExtensions): Record<string, McpServerCon
 export const AgentRunnerLive = Layer.effect(
   AgentRunner,
   Effect.gen(function* () {
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
     const claude = yield* ClaudeCode
     const codex = yield* Codex
     const startCodex = startCodexRun(codex.connect)
@@ -174,9 +212,13 @@ export const AgentRunnerLive = Layer.effect(
         const launch = claude.launch()
         if (launch === undefined) return notStarted(notInstalled().reason)
         if (options.trustProjectSettings !== true) {
-          const problem = yield* Effect.promise(() => readClaudeProjectSettingsProblem(options.cwd))
+          const folders = yield* claudeFoldersIn(spawner, options.cwd)
+          const problem = yield* Effect.promise(() =>
+            readClaudeProjectSettingsProblem(options.cwd, folders),
+          )
           if (problem !== undefined) return notStarted(problem)
         }
+        const asksBeforeSkillShell = yield* launchAsksBeforeSkillShell(spawner, launch)
         const context = yield* Effect.context<never>()
         const runPromise = Effect.runPromiseWith(context)
         const inbox = new Inbox<SDKUserMessage>()
@@ -226,7 +268,21 @@ export const AgentRunnerLive = Layer.effect(
                   onFailure: "block",
                 },
               ],
+              PreSkillShellCommand: [
+                {
+                  hooks: [
+                    skillShellGuard((request, signal) =>
+                      runPromise(options.canUseTool(request), { signal }),
+                    ),
+                  ],
+                  timeout: HUMANITY_TOOL_TIMEOUT_MS / 1000,
+                  onFailure: "block",
+                },
+              ],
             },
+            ...(asksBeforeSkillShell
+              ? {}
+              : { settings: { disableSkillShellExecution: true }, settingsDelivery: "argv" }),
             settingSources: ["user", "project"],
             systemPrompt: {
               type: "preset",
@@ -244,7 +300,7 @@ export const AgentRunnerLive = Layer.effect(
               ...claude.environment,
               ...options.environment,
               ...(options.configDir === undefined ? {} : { CLAUDE_CONFIG_DIR: options.configDir }),
-              CLAUDE_AGENT_SDK_CLIENT_APP: "humanity/0.1.0",
+              CLAUDE_AGENT_SDK_CLIENT_APP: `humanity/${APP_VERSION}`,
             },
             stderr: (data) => {
               runPromise(Effect.logDebug("agent stderr", data.trimEnd())).catch(() => {})

@@ -23,6 +23,13 @@ describe("isProtectedPath", () => {
     }
   })
 
+  it("covers the spellings Windows opens as the same file", () => {
+    for (const path of [".git./hooks/pre-commit", ".mcp.json.", ".claude /settings.json"]) {
+      expect(isProtectedPath(path), path).toBe(true)
+    }
+    expect(isProtectedPath(".git::$INDEX_ALLOCATION/config")).toBe(true)
+  })
+
   it("leaves ordinary files alone", () => {
     for (const path of ["src/app.ts", ".gitignore", "docs/.mcp.json.md", "git/config"]) {
       expect(isProtectedPath(path), path).toBe(false)

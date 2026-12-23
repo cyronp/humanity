@@ -162,7 +162,7 @@ export const failedCommandMessage = (failed: FailedCommand): string => {
 }
 
 export const terminalSelectionMessage = (selection: string, title: string): string => {
-  const text = selection.replace(/\s+$/, "")
+  const text = selection.trimEnd()
   const longest = Math.max(2, ...[...text.matchAll(/`+/g)].map((run) => run[0].length))
   const fence = "`".repeat(longest + 1)
   return [`From terminal ${title}:`, "", `${fence}console`, text, fence].join("\n")

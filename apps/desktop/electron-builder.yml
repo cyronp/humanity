@@ -20,7 +20,9 @@ extraResources:
   # so the daemon's own is named as a resource itself.
   - from: dist/daemon/node_modules
     to: daemon/node_modules
-npmRebuild: false
+# Answers that node_modules are handled outside electron-builder. Nothing of them goes into the
+# app, and looking for them runs `npm list`, which has hung a release build for hours.
+beforeBuild: scripts/beforeBuild.mjs
 win:
   target: nsis
 nsis:

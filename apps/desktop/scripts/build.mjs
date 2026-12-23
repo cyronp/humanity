@@ -1,5 +1,5 @@
 import { build } from "esbuild"
-import { cpSync, existsSync, mkdirSync, rmSync } from "node:fs"
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs"
 import { createRequire } from "node:module"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -9,6 +9,7 @@ const desktop = here("..")
 const server = here("../../server")
 const webDist = here("../../web/dist")
 const daemonDir = join(desktop, "dist", "daemon")
+const { version } = JSON.parse(readFileSync(join(desktop, "package.json"), "utf8"))
 
 const packageDir = (require, name) => {
   let dir = dirname(require.resolve(name))
@@ -22,6 +23,7 @@ const shared = {
   target: "node22",
   conditions: ["source"],
   sourcemap: true,
+  define: { __HUMANITY_VERSION__: JSON.stringify(version) },
   logLevel: "info",
 }
 

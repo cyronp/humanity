@@ -36,7 +36,7 @@ export const sessionBranchName = (
 ): string => `${prefix}${sessionId.slice(0, 8)}-${slugify(title)}`
 
 export const withoutPromptLine = (text: string): string => {
-  const lines = text.replace(/\s+$/, "").split("\n")
+  const lines = text.trimEnd().split("\n")
   return lines.length <= 1 ? text : lines.slice(0, -1).join("\n")
 }
 export const setupCommand = (script: string | null): string | undefined => {

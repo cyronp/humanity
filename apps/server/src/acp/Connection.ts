@@ -2,6 +2,7 @@ import { Data, Deferred, Effect, Option, Queue, type Scope, Stream } from "effec
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { InitializeResponse, PROTOCOL_VERSION } from "./protocol.ts"
 import { decode, isRecord } from "../unknown.ts"
+import { APP_VERSION } from "../version.ts"
 
 export class AcpFailed extends Data.TaggedError("AcpFailed")<{
   readonly reason: string
@@ -30,7 +31,6 @@ export interface AcpConnectionOptions {
   readonly onNotification: (notification: AgentMessage) => Effect.Effect<void>
 }
 
-const CLIENT_VERSION = "0.1.0"
 const HANDSHAKE_TIMEOUT = "30 seconds"
 
 const METHOD_NOT_FOUND = -32601
@@ -187,7 +187,7 @@ export const connectAcp = (
 
     const initialized = yield* request("initialize", {
       protocolVersion: PROTOCOL_VERSION,
-      clientInfo: { name: "humanity", title: "Humanity", version: CLIENT_VERSION },
+      clientInfo: { name: "humanity", title: "Humanity", version: APP_VERSION },
       clientCapabilities: {
         fs: { readTextFile: false, writeTextFile: false },
         terminal: false,

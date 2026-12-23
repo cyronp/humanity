@@ -1,5 +1,5 @@
-import { HumanityRpcs, RPC_PATH, TOKEN_PARAM } from "@humanity/contracts"
-import { Effect, Layer } from "effect"
+import { GITLAB_DEFAULT_HOST, HumanityRpcs, RPC_PATH, TOKEN_PARAM } from "@humanity/contracts"
+import { Effect, Fiber, Layer, Ref } from "effect"
 import {
   HttpRouter,
   type HttpServerRequest,
@@ -11,6 +11,7 @@ import { join } from "node:path"
 import { AuthToken } from "../AuthToken.ts"
 import { answerMcp, HumanityMcp, MCP_PARSE_ERROR, MCP_PATH } from "../mcp/HumanityMcp.ts"
 import { ServerConfig } from "../ServerConfig.ts"
+import { GitLabService } from "../services/GitLabService.ts"
 
 const unauthorized = HttpServerResponse.text("Unauthorized: missing or invalid Humanity token.", {
   status: 401,
@@ -76,23 +77,79 @@ const McpRoute = HttpRouter.use(
 
 const ASSETS_CACHE = "public, max-age=31536000, immutable"
 const PAGE_CACHE = "no-cache"
+const HOST_LOOKUP_TIMEOUT = "250 millis"
 
-export const staticRoutes = (webDist: string) =>
+const IMAGE_ORIGINS = [
+  "https://avatars.githubusercontent.com",
+  "https://secure.gravatar.com",
+  "http://localhost:*",
+  "http://127.0.0.1:*",
+]
+
+export const contentSecurityPolicy = (gitlabHost: string): string =>
+  [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "font-src 'self' data:",
+    `img-src 'self' data: blob: ${[...IMAGE_ORIGINS, `https://${gitlabHost}`].join(" ")}`,
+    "media-src 'self' blob:",
+    "connect-src 'self'",
+    "worker-src 'self' blob:",
+    "frame-src http: https: blob:",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join("; ")
+
+const NO_SNIFF = { "x-content-type-options": "nosniff" }
+
+const assetHeaders = HttpRouter.middleware((response) =>
+  Effect.map(response, HttpServerResponse.setHeaders(NO_SNIFF)),
+).layer
+
+const pageHeaders = (gitlabHost: Effect.Effect<string>) =>
+  HttpRouter.middleware((response) =>
+    Effect.gen(function* () {
+      const policy = contentSecurityPolicy(yield* gitlabHost)
+      return HttpServerResponse.setHeaders(yield* response, {
+        ...NO_SNIFF,
+        "content-security-policy": policy,
+      })
+    }),
+  ).layer
+
+export const staticRoutes = (
+  webDist: string,
+  gitlabHost: Effect.Effect<string> = Effect.succeed(GITLAB_DEFAULT_HOST),
+) =>
   Layer.mergeAll(
     HttpStaticServer.layer({
       root: join(webDist, "assets"),
       prefix: "/assets",
       cacheControl: ASSETS_CACHE,
-    }),
-    HttpStaticServer.layer({ root: webDist, spa: true, cacheControl: PAGE_CACHE }),
+    }).pipe(Layer.provide(assetHeaders)),
+    HttpStaticServer.layer({ root: webDist, spa: true, cacheControl: PAGE_CACHE }).pipe(
+      Layer.provide(pageHeaders(gitlabHost)),
+    ),
   )
 
 const StaticRoute = Layer.unwrap(
   Effect.gen(function* () {
     const config = yield* ServerConfig
-    return config.webDist === undefined
-      ? Layer.empty
-      : staticRoutes(config.webDist).pipe(Layer.orDie)
+    if (config.webDist === undefined) return Layer.empty
+    const gitlab = yield* GitLabService
+    const known = yield* Ref.make(GITLAB_DEFAULT_HOST)
+    const learn = gitlab.credentials.pipe(Effect.flatMap(({ host }) => Ref.set(known, host)))
+    const scope = yield* Effect.scope
+    yield* Effect.forkIn(learn, scope)
+    const gitlabHost = Effect.forkIn(learn, scope).pipe(
+      Effect.flatMap(Fiber.await),
+      Effect.timeoutOption(HOST_LOOKUP_TIMEOUT),
+      Effect.andThen(Ref.get(known)),
+    )
+    return staticRoutes(config.webDist, gitlabHost).pipe(Layer.orDie)
   }),
 )
 

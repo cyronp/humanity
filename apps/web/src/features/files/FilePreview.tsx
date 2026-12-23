@@ -5,7 +5,12 @@ import "streamdown/styles.css"
 import { remarkFileLinks } from "@/features/chat/chatLinks"
 import { shikiCodePlugin } from "@/features/chat/codePlugin"
 import { lazyMermaidPlugin, mermaidTheme } from "@/features/chat/mermaidPlugin"
-import { ChatThreadProvider, MarkdownInlineCode, MarkdownLink } from "@/features/chat/RichLinks"
+import {
+  ChatThreadProvider,
+  MarkdownImage,
+  MarkdownInlineCode,
+  MarkdownLink,
+} from "@/features/chat/RichLinks"
 import { useResolvedTheme } from "@/features/terminal/theme"
 import { useColorTheme } from "@/lib/theme"
 
@@ -15,7 +20,7 @@ const plugins = { code: shikiCodePlugin, mermaid: lazyMermaidPlugin }
 
 const remarkPlugins = [...Object.values(defaultRemarkPlugins), remarkFileLinks]
 
-const components = { a: MarkdownLink, inlineCode: MarkdownInlineCode }
+const components = { a: MarkdownLink, img: MarkdownImage, inlineCode: MarkdownInlineCode }
 
 export default function FilePreview({
   kind,

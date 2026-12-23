@@ -20,15 +20,30 @@ const pathspecs = (paths: ReadonlyArray<string> | undefined): ReadonlyArray<stri
     ? []
     : ["--", ...paths.map((path) => `:(literal)${path}`)]
 
-const quietly = (effect: Effect.Effect<string, unknown>) =>
-  effect.pipe(
+const UNSCANNED: SecretFinding = {
+  file: "All changes",
+  line: null,
+  kind: "Not scanned",
+  excerpt: "git could not read them",
+}
+
+const orUnscanned = (
+  findings: Effect.Effect<ReadonlyArray<SecretFinding>, unknown>,
+): Effect.Effect<ReadonlyArray<SecretFinding>> =>
+  findings.pipe(
     Effect.catch((error) =>
       Effect.as(
-        Effect.logWarning("secret scan could not read a diff", { error: String(error) }),
-        "",
+        Effect.logWarning("secret scan could not read the changes", { error: String(error) }),
+        [UNSCANNED],
       ),
     ),
   )
+
+const EMPTY_TREE_SHA1 = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+const EMPTY_TREE_SHA256 = "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321"
+
+const emptyTreeFor = (head: string) =>
+  head.length === EMPTY_TREE_SHA256.length ? EMPTY_TREE_SHA256 : EMPTY_TREE_SHA1
 
 const readText = (path: string) =>
   Effect.tryPromise(async () => {
@@ -48,17 +63,21 @@ export const scanUncommitted = (
 ): Effect.Effect<ReadonlyArray<SecretFinding>> =>
   Effect.gen(function* () {
     const spec = pathspecs(paths)
-    const hasHead = yield* git.hasCommit(cwd, "HEAD").pipe(Effect.orElseSucceed(() => false))
+    const hasHead = yield* git.hasCommit(cwd, "HEAD")
     const tracked = hasHead
-      ? yield* quietly(git.exec(cwd, [...DIFF, "HEAD", ...spec]))
+      ? yield* git.exec(cwd, [...DIFF, "HEAD", ...spec])
       : [
-          yield* quietly(git.exec(cwd, [...DIFF, "--cached", ...spec])),
-          yield* quietly(git.exec(cwd, [...DIFF, ...spec])),
+          yield* git.exec(cwd, [...DIFF, "--cached", ...spec]),
+          yield* git.exec(cwd, [...DIFF, ...spec]),
         ].join("\n")
     const findings = [...scanDiffForSecrets(tracked, sensitivePaths)]
-    const untracked = yield* quietly(
-      git.exec(cwd, ["ls-files", "--others", "--exclude-standard", "-z", ...spec]),
-    )
+    const untracked = yield* git.exec(cwd, [
+      "ls-files",
+      "--others",
+      "--exclude-standard",
+      "-z",
+      ...spec,
+    ])
     for (const file of untracked.split("\0").filter((name) => name !== "")) {
       if (findings.length >= MAX_SECRET_FINDINGS) break
       const content = yield* readText(join(cwd, file))
@@ -69,6 +88,15 @@ export const scanUncommitted = (
       )
     }
     return capped(findings)
+  }).pipe(orUnscanned)
+
+const pushedBase = (git: Git, cwd: string) =>
+  Effect.gen(function* () {
+    for (const branch of [yield* git.defaultBranch(cwd), "main", "master"]) {
+      const found = yield* git.revParse(cwd, `refs/remotes/origin/${branch}`)
+      if (found !== undefined) return found
+    }
+    return undefined
   })
 
 export const scanUnpushed = (
@@ -78,21 +106,16 @@ export const scanUnpushed = (
   sensitivePaths: ReadonlyArray<string>,
 ): Effect.Effect<ReadonlyArray<SecretFinding>> =>
   Effect.gen(function* () {
-    const upstream = yield* git
-      .revParse(cwd, `refs/remotes/origin/${branch}`)
-      .pipe(Effect.orElseSucceed(() => undefined))
+    const head = yield* git.revParse(cwd, "HEAD")
+    if (head === undefined) return []
+    const upstream = yield* git.revParse(cwd, `refs/remotes/origin/${branch}`)
+    const main = upstream === undefined ? yield* pushedBase(git, cwd) : undefined
     const range =
-      upstream === undefined
-        ? yield* Effect.gen(function* () {
-            const main = yield* git.defaultBranch(cwd).pipe(Effect.orElseSucceed(() => undefined))
-            if (main === undefined) return undefined
-            const base = yield* git
-              .revParse(cwd, `refs/remotes/origin/${main}`)
-              .pipe(Effect.orElseSucceed(() => undefined))
-            return base === undefined ? undefined : `${base}...HEAD`
-          })
-        : `${upstream}..HEAD`
-    if (range === undefined) return []
-    const diff = yield* quietly(git.exec(cwd, [...DIFF, range]))
+      upstream !== undefined
+        ? [`${upstream}..${head}`]
+        : main !== undefined
+          ? [`${main}...${head}`]
+          : [emptyTreeFor(head), head]
+    const diff = yield* git.exec(cwd, [...DIFF, ...range])
     return capped(scanDiffForSecrets(diff, sensitivePaths))
-  })
+  }).pipe(orUnscanned)

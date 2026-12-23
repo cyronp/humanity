@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { HUMANITY_MCP_SERVER, parseMcpToolName, SHELL_TOOL } from "./Policy.ts"
+import { HUMANITY_MCP_SERVER, isShellTool, parseMcpToolName, POWERSHELL_TOOL } from "./Policy.ts"
 import type { MessageContent } from "./Session.ts"
 
 export const RuleAction = Schema.Literals(["allow", "ask", "deny"])
@@ -37,16 +37,17 @@ export const RULE_ACTION_LABELS: Readonly<Record<RuleAction, string>> = {
 
 const collapse = (text: string) => text.trim().replace(/\s+/g, " ")
 
-const globRegex = (pattern: string) =>
+const globRegex = (pattern: string, ignoreCase: boolean) =>
   new RegExp(
     `^${collapse(pattern)
       .split("*")
       .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))
       .join(".*")}$`,
+    ignoreCase ? "i" : "",
   )
 
-export const matchesRulePattern = (pattern: string, text: string): boolean =>
-  globRegex(pattern).test(collapse(text))
+export const matchesRulePattern = (pattern: string, text: string, ignoreCase = false): boolean =>
+  globRegex(pattern, ignoreCase).test(collapse(text))
 
 const SHELL_SYNTAX = /[;&|`$<>\n\r(){}]/
 
@@ -76,8 +77,13 @@ const firstMatch = (
   rules: ReadonlyArray<PermissionRule>,
   kind: RuleKind,
   text: string,
+  ignoreCase = false,
 ): PermissionRule | undefined =>
-  rules.find((rule) => rule.kind === kind && matchesRulePattern(rule.pattern, text))
+  rules.find(
+    (rule) =>
+      rule.kind === kind &&
+      matchesRulePattern(rule.pattern, text, ignoreCase && rule.action !== "allow"),
+  )
 
 const STRENGTH: Readonly<Record<RuleAction, number>> = { allow: 0, ask: 1, deny: 2 }
 
@@ -87,12 +93,12 @@ export const ruleFor = (
   input: unknown,
 ): RuleMatch | undefined => {
   if (rules.length === 0) return undefined
-  if (toolName === SHELL_TOOL) {
+  if (isShellTool(toolName)) {
     const command = commandOf(input)
     if (command === undefined || collapse(command) === "") return undefined
     const simple = isSimpleCommand(command)
     const matched = [command, ...(simple ? [] : commandSegments(command))]
-      .map((text) => firstMatch(rules, "command", text))
+      .map((text) => firstMatch(rules, "command", text, toolName === POWERSHELL_TOOL))
       .filter((rule): rule is PermissionRule => rule !== undefined)
       .filter((rule) => simple || rule.action !== "allow")
     const strongest = matched.reduce<PermissionRule | undefined>(
@@ -109,7 +115,7 @@ export const ruleFor = (
 }
 
 export const suggestedRule = (toolName: string, input: unknown): PermissionRule | undefined => {
-  if (toolName === SHELL_TOOL) {
+  if (isShellTool(toolName)) {
     const command = commandOf(input)
     if (command === undefined || !isSimpleCommand(command)) return undefined
     const words = collapse(command).split(" ")

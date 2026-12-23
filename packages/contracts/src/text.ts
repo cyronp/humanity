@@ -15,3 +15,12 @@ export const plural = (count: number, one: string, many = `${one}s`): string =>
 
 export const codeFence = (text: string): string =>
   "`".repeat(Math.max(3, ...[...text.matchAll(/`{3,}/g)].map((match) => match[0].length + 1)))
+
+const windowsName = (segment: string): string => {
+  const stream = segment.indexOf(":")
+  let end = stream <= 0 || /^[A-Za-z]:$/.test(segment) ? segment.length : stream
+  while (end > 0 && (segment[end - 1] === "." || segment[end - 1] === " ")) end--
+  return end === 0 ? segment : segment.slice(0, end)
+}
+
+export const windowsPath = (path: string): string => path.split(/[\\/]/).map(windowsName).join("/")

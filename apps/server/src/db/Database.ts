@@ -2,6 +2,7 @@ import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-node"
 import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
 import { ServerConfig } from "../ServerConfig.ts"
+import { backUpBeforeMigrating } from "../services/backups.ts"
 import initial from "./migrations/0001_initial.ts"
 import sessionModel from "./migrations/0002_session_model.ts"
 import sessionAutonomy from "./migrations/0003_session_autonomy.ts"
@@ -90,6 +91,10 @@ const migrations = {
   "0042_queue_order": queueOrder,
 }
 
+const LATEST_MIGRATION = Math.max(
+  ...Object.keys(migrations).map((name) => Number.parseInt(name, 10)),
+)
+
 const Migrations = SqliteMigrator.layer({ loader: SqliteMigrator.fromRecord(migrations) })
 
 const Pragmas = Layer.effectDiscard(
@@ -109,6 +114,19 @@ const layerFor = (filename: string) =>
 export const DatabaseLive = Layer.unwrap(
   Effect.gen(function* () {
     const config = yield* ServerConfig
+    yield* Effect.try(() => backUpBeforeMigrating(config, LATEST_MIGRATION)).pipe(
+      Effect.tap((name) =>
+        name === undefined
+          ? Effect.void
+          : Effect.logInfo(`Backed up the database as ${name} before updating it`),
+      ),
+      Effect.catch((error) =>
+        Effect.logError(
+          "Could not back up the database before updating it",
+          String(error.cause ?? error),
+        ),
+      ),
+    )
     return layerFor(config.databasePath)
   }),
 )

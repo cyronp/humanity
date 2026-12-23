@@ -41,6 +41,7 @@ import {
   type ToolText,
 } from "../terminal/agentTools.ts"
 import { isRecord } from "../unknown.ts"
+import { APP_VERSION } from "../version.ts"
 
 export const MCP_PATH = "/mcp"
 
@@ -335,7 +336,7 @@ const answer = (tools: HumanityTools, message: unknown): Effect.Effect<unknown> 
         result(id, {
           protocolVersion,
           capabilities: { tools: { listChanged: false } },
-          serverInfo: { name: HUMANITY_MCP_SERVER, title: "Humanity", version: "0.1.0" },
+          serverInfo: { name: HUMANITY_MCP_SERVER, title: "Humanity", version: APP_VERSION },
           ...(tools.terminal === undefined ? {} : { instructions: HUMANITY_INSTRUCTIONS }),
         }),
       )
