@@ -1,9 +1,10 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
 import {
   claudeProjectSettingsProblem,
+  claudeSkillProblem,
   readClaudeProjectSettingsProblem,
 } from "../src/claude/projectSettings.ts"
 
@@ -43,6 +44,33 @@ describe("claudeProjectSettingsProblem", () => {
   })
 })
 
+describe("claudeSkillProblem", () => {
+  const problem = (header: string) => claudeSkillProblem(`---\n${header}\n---\nBody\n`, "SKILL.md")
+
+  it("finds nothing in a header that sets no hooks", () => {
+    expect(claudeSkillProblem("No header at all\nhooks:\n", "SKILL.md")).toBeUndefined()
+    expect(problem("name: a\ndescription: b\nallowed-tools:\n  - Read\n- Bash")).toBeUndefined()
+    expect(problem("metadata:\n  hooks: none\n# hooks: x")).toBeUndefined()
+  })
+
+  it("finds hooks, however the header is indented or closed", () => {
+    expect(problem("name: a\nhooks:\n  Stop: []")).toContain('"hooks"')
+    expect(problem("  name: a\n  hooks: {}")).toContain('"hooks"')
+    expect(claudeSkillProblem("---\r\nhooks:\r\n  Stop: []\r\n", "SKILL.md")).toContain('"hooks"')
+  })
+
+  it("refuses a header whose keys it cannot read", () => {
+    for (const header of [
+      '"hooks": {}',
+      "{ name: a, hooks: {} }",
+      "? hooks\n: {}",
+      '"ho\\x6fks": 1',
+    ]) {
+      expect(problem(header), header).toContain("could not read the header")
+    }
+  })
+})
+
 describe("readClaudeProjectSettingsProblem", () => {
   const folders: Array<string> = []
   afterEach(() => {
@@ -64,5 +92,23 @@ describe("readClaudeProjectSettingsProblem", () => {
       }),
     )
     expect(await readClaudeProjectSettingsProblem(folder)).toContain('"statusLine"')
+  })
+
+  it("finds a skill or a command that brings hooks, in nested folders too", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "humanity-claude-skills-"))
+    folders.push(folder)
+    const write = (path: string, text: string) => {
+      mkdirSync(dirname(join(folder, path)), { recursive: true })
+      writeFileSync(join(folder, path), text)
+    }
+    write(".claude/skills/fine/SKILL.md", "---\nname: fine\n---\nhooks: are only text here\n")
+    expect(await readClaudeProjectSettingsProblem(folder)).toBeUndefined()
+    write("app/.claude/skills/bad/SKILL.md", "---\nname: bad\nhooks:\n  Stop: []\n---\n")
+    expect(await readClaudeProjectSettingsProblem(folder)).toBeUndefined()
+    expect(await readClaudeProjectSettingsProblem(folder, [folder, join(folder, "app")])).toContain(
+      "SKILL.md",
+    )
+    write(".claude/commands/team/deploy.md", "---\nhooks:\n  Stop: []\n---\n")
+    expect(await readClaudeProjectSettingsProblem(folder)).toContain("deploy.md")
   })
 })

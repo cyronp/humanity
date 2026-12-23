@@ -1,11 +1,13 @@
 import { query, type Query } from "@anthropic-ai/claude-agent-sdk"
 import type { PlanUsage, ProviderModel } from "@humanity/contracts"
 import { Context, Data, Effect, Layer } from "effect"
+import { ChildProcess, type ChildProcessSpawner } from "effect/process"
 import { homedir } from "node:os"
 import { ServerConfig } from "../ServerConfig.ts"
 import type { ReportedAccount } from "./account.ts"
 import { CLI_COMMANDS, CLI_INSTALL_URLS } from "@humanity/contracts"
-import { type CliLaunch, locateCli } from "../agent/installedCli.ts"
+import { type CliLaunch, isOutdated, locateCli, parseCliVersion } from "../agent/installedCli.ts"
+import { runProcess } from "../process.ts"
 import { claudeConfigDir, claudeEnvironment } from "./environment.ts"
 import { readPlanUsage } from "./planUsage.ts"
 
@@ -126,6 +128,31 @@ const planUsage = (cwd: string, env: Record<string, string>, launch: CliLaunch |
         skipBehaviors: true,
       }),
     ),
+  )
+
+const SKILL_SHELL_HOOK_VERSION = "2.1.332"
+
+const VERSION_TIMEOUT = "10 seconds"
+
+export const asksBeforeSkillShell = (versionOutput: string): boolean => {
+  const version = parseCliVersion(versionOutput)
+  return version !== undefined && !isOutdated(version, SKILL_SHELL_HOOK_VERSION)
+}
+
+export const launchAsksBeforeSkillShell = (
+  spawner: ChildProcessSpawner.ChildProcessSpawner["Service"],
+  launch: CliLaunch,
+): Effect.Effect<boolean> =>
+  runProcess(
+    spawner,
+    ChildProcess.make(launch.command, [...launch.args, "--version"], {
+      extendEnv: true,
+      stdin: "ignore",
+    }),
+  ).pipe(
+    Effect.map(({ stdout, exitCode }) => exitCode === 0 && asksBeforeSkillShell(stdout)),
+    Effect.timeoutOrElse({ duration: VERSION_TIMEOUT, orElse: () => Effect.succeed(false) }),
+    Effect.orElseSucceed(() => false),
   )
 
 export class ClaudeCode extends Context.Service<

@@ -75,6 +75,16 @@ describe("sensitivePathNamed", () => {
     expect(named("Bash", { command: "ls -la" })).toBeUndefined()
   })
 
+  it("finds it in a command of any shell tool", () => {
+    expect(named("PowerShell", { command: "Get-Content .env" })).toBe(".env")
+    expect(named("Monitor", { command: "tail -f .env.local" })).toBe(".env.local")
+  })
+
+  it("finds a Windows spelling of the same file", () => {
+    expect(named("Read", { file_path: "/repo/.env." })).toBe(".env.")
+    expect(named("Read", { file_path: "/repo/.env::$DATA" })).toBe(".env::$DATA")
+  })
+
   it("finds every path of a patch", () => {
     expect(
       named("ApplyPatch", { changes: [{ path: "a.ts" }, { path: "b.ts", movePath: ".env" }] }),

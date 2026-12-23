@@ -6,7 +6,7 @@ import {
   parseMcpToolName,
   PATCH_TOOL,
   type ReplyPart,
-  SHELL_TOOL,
+  isShellTool,
   splitReply,
   TERMINAL_TOOLS,
   THREAD_HISTORY_TOOL,
@@ -150,12 +150,12 @@ const EXPLORE_TOOLS = new Set([
   THREAD_HISTORY_TOOL,
 ])
 const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit", PATCH_TOOL])
-const RUN_TOOLS = new Set([SHELL_TOOL, "PowerShell", "BashOutput", "KillShell", ...TERMINAL_TOOLS])
+const RUN_TOOLS = new Set(["BashOutput", "KillShell", ...TERMINAL_TOOLS])
 
 export const toolPhase = (toolName: string): Omit<Phase, "steps"> => {
   if (EXPLORE_TOOLS.has(toolName)) return { kind: "explore" }
   if (EDIT_TOOLS.has(toolName)) return { kind: "edit" }
-  if (RUN_TOOLS.has(toolName)) return { kind: "run" }
+  if (isShellTool(toolName) || RUN_TOOLS.has(toolName)) return { kind: "run" }
   const server = parseMcpToolName(toolName)?.server
   return server === undefined || server === HUMANITY_MCP_SERVER
     ? { kind: "other" }

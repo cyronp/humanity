@@ -2,6 +2,7 @@ import { type Cause, Data, Deferred, Effect, Option, Queue, type Scope, Stream }
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { InitializeResponse } from "./protocol.ts"
 import { decode, isRecord } from "../unknown.ts"
+import { APP_VERSION } from "../version.ts"
 
 export class CodexFailed extends Data.TaggedError("CodexFailed")<{
   readonly reason: string
@@ -32,7 +33,6 @@ export interface AppServerOptions {
   readonly onRequest: (request: ServerMessage) => Effect.Effect<ServerReply, CodexFailed>
 }
 
-const CLIENT_VERSION = "0.1.0"
 const HANDSHAKE_TIMEOUT = "30 seconds"
 
 const UNUSED_NOTIFICATIONS: ReadonlyArray<string> = [
@@ -180,7 +180,7 @@ export const connectAppServer = (
       })
 
     const initialized = yield* request("initialize", {
-      clientInfo: { name: "humanity", title: "Humanity", version: CLIENT_VERSION },
+      clientInfo: { name: "humanity", title: "Humanity", version: APP_VERSION },
       capabilities: {
         experimentalApi: false,
         requestAttestation: false,

@@ -80,7 +80,8 @@ export const activityOf = (toolName: string, input: unknown): string => {
     case "WebFetch":
     case "WebSearch":
       return "Reading the web"
-    case "Bash": {
+    case "Bash":
+    case "PowerShell": {
       const command = field(input, "command")
       return command === undefined ? "Running a command" : `Running ${firstLine(command)}`
     }

@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { windowsPath } from "../text.ts"
 import { QUESTION_TOOL } from "./Question.ts"
 
 export const ToolMode = Schema.Literals(["auto", "review", "confirm"])
@@ -101,14 +102,6 @@ export const VISUAL_TOOLS: ReadonlyArray<string> = VISUAL_TOOL_NAMES.map(humanit
 export const isVisualToolName = (name: string): name is VisualToolName =>
   VISUAL_TOOL_NAMES.some((each) => each === name)
 
-const GIT_COMMIT_OR_PUSH =
-  /(?:^|[;&|(\s])git(?:\s+(?:-[cC]\s+\S+|--[\w-]+(?:=\S+)?|-[a-zA-Z]+))*\s+(commit|push)\b/
-
-export const gitCommandIn = (command: string): "commit" | "push" | undefined => {
-  const found = GIT_COMMIT_OR_PUSH.exec(command)
-  return found?.[1] === "commit" ? "commit" : found?.[1] === "push" ? "push" : undefined
-}
-
 export const AUTO_TOOLS: ReadonlyArray<string> = [
   "Read",
   "Glob",
@@ -129,6 +122,14 @@ export const AUTO_TOOLS: ReadonlyArray<string> = [
 
 export const SHELL_TOOL = "Bash"
 
+export const POWERSHELL_TOOL = "PowerShell"
+
+export const MONITOR_TOOL = "Monitor"
+
+const SHELL_TOOLS: ReadonlyArray<string> = [SHELL_TOOL, POWERSHELL_TOOL, MONITOR_TOOL]
+
+export const isShellTool = (toolName: string): boolean => SHELL_TOOLS.includes(toolName)
+
 export const TERMINAL_SEND_TOOL = "TerminalSend"
 
 export const TERMINAL_OPEN_TOOL = "TerminalOpen"
@@ -148,7 +149,7 @@ export const isTerminalCommandTool = (toolName: string): boolean =>
   TERMINAL_COMMAND_TOOLS.includes(toolName)
 
 export const isCommandTool = (toolName: string): boolean =>
-  toolName === SHELL_TOOL || isTerminalCommandTool(toolName)
+  isShellTool(toolName) || isTerminalCommandTool(toolName)
 
 export const PATCH_TOOL = "ApplyPatch"
 
@@ -225,7 +226,7 @@ export const PROTECTED_PATHS: ReadonlyArray<string> = [
   ...PROTECTED_FILES,
 ]
 
-export const isProtectedPath = (relativePath: string): boolean => {
+const namesProtected = (relativePath: string): boolean => {
   const segments = relativePath
     .split(/[\\/]/)
     .filter((segment) => segment !== "")
@@ -236,3 +237,6 @@ export const isProtectedPath = (relativePath: string): boolean => {
     (last !== undefined && PROTECTED_FILES.has(last))
   )
 }
+
+export const isProtectedPath = (relativePath: string): boolean =>
+  namesProtected(relativePath) || namesProtected(windowsPath(relativePath))

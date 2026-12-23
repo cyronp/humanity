@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { trimCharacters, trimTrailing } from "../src/text.ts"
+import { trimCharacters, trimTrailing, windowsPath } from "../src/text.ts"
 
 describe("trimTrailing", () => {
   it("drops any of the characters from the end only", () => {
@@ -28,5 +28,19 @@ describe("trimCharacters", () => {
     const run = "-".repeat(200_000)
     expect(trimCharacters(`${run}x${run}`, "-")).toBe("x")
     expect(performance.now() - started).toBeLessThan(500)
+  })
+})
+
+describe("windowsPath", () => {
+  it("names the file Windows would open", () => {
+    expect(windowsPath(".git./hooks/pre-commit")).toBe(".git/hooks/pre-commit")
+    expect(windowsPath(".mcp.json. .")).toBe(".mcp.json")
+    expect(windowsPath("a\\.git \\config::$DATA")).toBe("a/.git/config")
+  })
+
+  it("leaves drives, parents and ordinary names alone", () => {
+    for (const path of ["C:/repo/a.ts", "../a/./b.ts", "/repo/.gitignore", ""]) {
+      expect(windowsPath(path), path).toBe(path)
+    }
   })
 })

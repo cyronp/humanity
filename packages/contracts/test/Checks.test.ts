@@ -6,7 +6,6 @@ import {
   checksMessage,
   checksOverview,
   checksReportForAgent,
-  gitCommandIn,
 } from "../src/index.ts"
 
 const result = (output: string, overrides: Partial<ChecksResult> = {}): ChecksResult => ({
@@ -83,15 +82,5 @@ describe("check suites", () => {
         "  expected 2, got 3",
       ].join("\n"),
     )
-  })
-})
-
-describe("git commands in a shell command", () => {
-  it("finds a commit or a push anywhere in the line", () => {
-    expect(gitCommandIn('git commit -m "x"')).toBe("commit")
-    expect(gitCommandIn("npm test && git -C app push origin HEAD")).toBe("push")
-    expect(gitCommandIn("git --no-pager commit --amend")).toBe("commit")
-    expect(gitCommandIn("git status")).toBeUndefined()
-    expect(gitCommandIn("echo legit commit")).toBeUndefined()
   })
 })

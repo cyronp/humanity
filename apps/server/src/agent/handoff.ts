@@ -5,6 +5,7 @@ import {
   PATCH_TOOL,
   PROVIDER_NAMES,
   QUESTION_TOOL,
+  POWERSHELL_TOOL,
   SHELL_TOOL,
   checksOverview,
   TERMINAL_RESTART_TOOL,
@@ -92,7 +93,8 @@ export const describeCall = (name: string, input: unknown): string => {
     return `Showed the human ${VISUAL_NAMES[visual.tool]}: ${head(oneLine(visualText(visual)), VISUAL_EXCERPT)}`
   }
   switch (name) {
-    case SHELL_TOOL: {
+    case SHELL_TOOL:
+    case POWERSHELL_TOOL: {
       const command = stringField(fields, "command") ?? ""
       return `Ran \`${head(oneLine(command), 600)}\``
     }
@@ -184,7 +186,7 @@ const describeOutcome = (call: ToolCall | undefined): string => {
       return output === "" ? " (failed)" : ` (failed: ${tail(oneLine(output), OUTPUT_EXCERPT)})`
     case "succeeded":
       if (output === "") return ""
-      if (call.toolName === SHELL_TOOL)
+      if (call.toolName === SHELL_TOOL || call.toolName === POWERSHELL_TOOL)
         return `\n    output: ${tail(oneLine(output), OUTPUT_EXCERPT)}`
       if (SUB_AGENT_TOOLS.includes(call.toolName)) {
         return `\n    its report: ${cutMiddle(output, REPORT_EXCERPT).replaceAll("\n", "\n    ")}`

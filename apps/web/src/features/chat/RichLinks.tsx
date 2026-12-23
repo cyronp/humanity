@@ -39,6 +39,7 @@ import {
   looksLikeCommit,
   parseFileReference,
   parseForgeLink,
+  remoteImageAddress,
   resolveFile,
   sameForgeItem,
   showsItsAddress,
@@ -59,9 +60,13 @@ export function ChatThreadProvider({
 
 const DefaultLink = defaultComponents.a
 const DefaultCode = defaultComponents.code
+const DefaultImage = defaultComponents.img
+
+const InsideLink = createContext(false)
 
 type LinkProps = ComponentProps<typeof DefaultLink>
 type CodeProps = ComponentProps<typeof DefaultCode>
+type ImageProps = ComponentProps<typeof DefaultImage>
 
 const INLINE_ICON = "mr-1 inline size-[1.1em] align-[-0.15em]"
 const CHIP =
@@ -110,7 +115,23 @@ function InlineAction({
   )
 }
 
+export function MarkdownImage(props: ImageProps) {
+  const linked = useContext(InsideLink)
+  const address = typeof props.src === "string" ? remoteImageAddress(props.src) : undefined
+  if (address === undefined) return <DefaultImage {...props} />
+  const name = props.alt === undefined || props.alt === "" ? address : props.alt
+  return linked ? name : <DefaultLink href={address}>{name}</DefaultLink>
+}
+
 export function MarkdownLink(props: LinkProps) {
+  return (
+    <InsideLink.Provider value={true}>
+      <RichLink {...props} />
+    </InsideLink.Provider>
+  )
+}
+
+function RichLink(props: LinkProps) {
   const href = typeof props.href === "string" ? props.href : undefined
   if (href === undefined) return <DefaultLink {...props} />
   const thread = parseThreadHref(href)

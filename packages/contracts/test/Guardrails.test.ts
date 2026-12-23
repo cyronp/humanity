@@ -57,6 +57,22 @@ describe("permission rules", () => {
     expect(ruleFor([rule("allow", "*")], "TerminalSend", bash("npm test"))).toBeUndefined()
   })
 
+  it("covers every tool that runs a shell command", () => {
+    for (const tool of ["PowerShell", "Monitor"]) {
+      expect(ruleFor(rules, tool, bash("rm -rf dist"))?.action, tool).toBe("deny")
+      expect(ruleFor(rules, tool, bash("npm test; git push"))?.action, tool).toBe("ask")
+      expect(ruleFor(rules, tool, bash("npm test"))?.action, tool).toBe("allow")
+    }
+    expect(ruleFor(rules, "Monitor", { ws: { url: "wss://example.com" } })).toBeUndefined()
+  })
+
+  it("denies and asks whatever the case in PowerShell, but allows only the exact text", () => {
+    expect(ruleFor(rules, "PowerShell", bash("RM -RF dist"))?.action).toBe("deny")
+    expect(ruleFor(rules, "PowerShell", bash("Git Push"))?.action).toBe("ask")
+    expect(ruleFor(rules, "PowerShell", bash("NPM test"))).toBeUndefined()
+    expect(ruleFor(rules, "Bash", bash("RM -RF dist"))).toBeUndefined()
+  })
+
   it("suggests a narrow rule from a call", () => {
     expect(suggestedRule("Bash", bash("npm test -- reports"))).toEqual(rule("allow", "npm test*"))
     expect(suggestedRule("Bash", bash("ls -la"))).toEqual(rule("allow", "ls*"))

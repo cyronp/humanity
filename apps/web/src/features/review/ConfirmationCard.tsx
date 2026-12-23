@@ -6,6 +6,8 @@ import {
   PREVIEW_NAVIGATE_TOOL,
   RUN_CHECKS_TOOL,
   type SecretFinding,
+  type GitVerb,
+  gitVerbsIn,
   SHELL_TOOL,
   suggestedRule,
   TERMINAL_CLOSE_TOOL,
@@ -166,14 +168,10 @@ const commandOf = (input: unknown): string | undefined => {
   return typeof command === "string" ? command : undefined
 }
 
-const gitVerb = (command: string | undefined): "push" | "commit" | undefined =>
-  command === undefined
-    ? undefined
-    : /\bgit\s+push\b/.test(command)
-      ? "push"
-      : /\bgit\s+commit\b/.test(command)
-        ? "commit"
-        : undefined
+const gitVerb = (command: string | undefined): GitVerb | undefined => {
+  const verbs = command === undefined ? [] : gitVerbsIn(command)
+  return verbs.includes("push") ? "push" : verbs[0]
+}
 
 const promptFor = (confirmation: PendingConfirmation, secrets: boolean): string => {
   const command = commandOf(confirmation.input)

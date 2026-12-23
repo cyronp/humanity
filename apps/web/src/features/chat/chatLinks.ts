@@ -239,3 +239,10 @@ export const fileLinkTarget = (href: string): string | undefined => {
     return undefined
   }
 }
+
+export const remoteImageAddress = (src: string, page = location.origin): string | undefined => {
+  if (!URL.canParse(src, page)) return undefined
+  const url = new URL(src, page)
+  if (url.origin === page) return undefined
+  return url.protocol === "http:" || url.protocol === "https:" ? url.href : undefined
+}

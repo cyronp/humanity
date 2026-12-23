@@ -4,7 +4,7 @@ import { Effect, Layer } from "effect"
 import { HttpRouter } from "effect/http"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { staticRoutes } from "../src/http/HttpApp.ts"
+import { contentSecurityPolicy, staticRoutes } from "../src/http/HttpApp.ts"
 import { tempDir } from "./helpers.ts"
 
 const fakeBuild = Effect.gen(function* () {
@@ -52,6 +52,24 @@ describe("staticRoutes", () => {
       }
 
       assert.strictEqual((yield* get("/assets/index-old999.js")).status, 404)
+    }).pipe(Effect.scoped),
+  )
+
+  it.live("lets a page run only its own scripts and load images only from known hosts", () =>
+    Effect.gen(function* () {
+      const get = yield* serve(yield* fakeBuild)
+      for (const path of ["/", "/projects/p1/sessions/s1"]) {
+        const page = yield* get(path)
+        const policy = page.headers.get("content-security-policy") ?? ""
+        assert.include(policy, "script-src 'self';", path)
+        assert.include(policy, "frame-ancestors 'none'", path)
+        assert.match(policy, /img-src [^;]* https:\/\/gitlab\.com;/, path)
+        assert.notMatch(policy, /img-src [^;]*(\*;| \* | https: )/, path)
+        assert.strictEqual(page.headers.get("x-content-type-options"), "nosniff", path)
+      }
+      const asset = yield* get("/assets/index-abc123.js")
+      assert.strictEqual(asset.headers.get("x-content-type-options"), "nosniff")
+      assert.include(contentSecurityPolicy("git.acme.dev"), " https://git.acme.dev;")
     }).pipe(Effect.scoped),
   )
 })
