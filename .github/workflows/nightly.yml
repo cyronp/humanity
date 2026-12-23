@@ -20,6 +20,7 @@ jobs:
   nightly:
     name: Publish nightly
     runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
@@ -69,6 +70,7 @@ jobs:
           echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
       - if: steps.changed.outputs.build == 'true'
         run: npm run package:desktop
+        timeout-minutes: 15
       - name: Replace the nightly release
         if: steps.changed.outputs.build == 'true'
         shell: bash
@@ -88,7 +90,8 @@ jobs:
 
           Nightlies are untested previews. Installing one replaces the stable app, and it may
           upgrade \`~/.humanity/humanity.db\` in a way an older stable release cannot read:
-          back up that file before you try a nightly if you plan to go back.
+          Humanity saves a backup under \`~/.humanity/backups/\` first. To go back, choose
+          Restore on it in Settings, under Data, quit, then install the older release.
           EOF
           # latest.yml tells installed nightlies which version to update to; the
           # blockmap lets them download only what changed.
