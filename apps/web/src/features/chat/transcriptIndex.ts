@@ -67,10 +67,10 @@ export const transcriptEntries = (
             entries.push({
               messageId: message.id,
               turn,
-              kind: failed ? "error" : toolPhase(block.toolName) === "edit" ? "edit" : "tool",
+              kind: failed ? "error" : toolPhase(block.toolName).kind === "edit" ? "edit" : "tool",
               text: failed ? `${text} ${call.status}` : text,
             })
-            if (failed && toolPhase(block.toolName) === "edit") {
+            if (failed && toolPhase(block.toolName).kind === "edit") {
               entries.push({ messageId: message.id, turn, kind: "edit", text })
             }
           }

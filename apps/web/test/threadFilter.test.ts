@@ -8,13 +8,15 @@ import {
   SessionId,
   type SessionStatus,
 } from "@humanity/contracts"
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   DEFAULT_THREAD_FILTER,
   firstHitPerThread,
   isDefaultFilter,
+  readStoredFilter,
   selectHistory,
   selectThreads,
+  storeFilter,
   type Thread,
   threadSections,
 } from "@/features/sidebar/threadFilter"
@@ -229,5 +231,64 @@ describe("pinned, archived and grouped threads", () => {
       ["Waiting for you", ["b"]],
       ["Idle", ["a"]],
     ])
+  })
+})
+
+describe("attention sections", () => {
+  const child = (id: string, parentId: string, status: SessionStatus): Thread => {
+    const made = thread(id, web, id, status, "2026-11-10T07:00:00.000Z")
+    return { ...made, session: { ...made.session, parentId: SessionId.make(parentId) } }
+  }
+  const sections = (shown: ReadonlyArray<Thread>) =>
+    threadSections(shown, "attention").map((section) => [section.label, ids(section.threads)])
+
+  it("puts what needs you first, the longest waiting on top, then what runs", () => {
+    const waitsLonger = thread(
+      "e",
+      web,
+      "Pick a color",
+      "waiting_for_human",
+      "2026-11-10T09:00:00.000Z",
+    )
+    const shown = selectThreads([...threads, waitsLonger], "", DEFAULT_THREAD_FILTER)
+    expect(sections(shown)).toEqual([
+      ["Needs you", ["e", "b"]],
+      ["Working", ["d"]],
+      ["Recent", ["a"]],
+    ])
+  })
+
+  it("keeps a thread beside the threads started from it", () => {
+    const [a] = threads as [Thread]
+    expect(sections([a, child("kid", "a", "waiting_for_human")])).toEqual([
+      ["Needs you", ["kid", "a"]],
+    ])
+  })
+
+  it("needs no heading when nothing is urgent", () => {
+    expect(sections(threads.slice(0, 1))).toEqual([[undefined, ["a"]]])
+  })
+})
+
+describe("readStoredFilter", () => {
+  const store = (value: unknown) => {
+    const entries = new Map([["humanity.threadFilter", JSON.stringify(value)]])
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => entries.get(key) ?? null,
+      setItem: (key: string, next: string) => void entries.set(key, next),
+    })
+  }
+  afterEach(() => vi.unstubAllGlobals())
+
+  it("moves a filter saved before the attention view onto it, once", () => {
+    store({ ...DEFAULT_THREAD_FILTER, groupBy: "none", order: "oldest" })
+    expect(readStoredFilter()).toMatchObject({ groupBy: "attention", order: "oldest" })
+    storeFilter({ ...DEFAULT_THREAD_FILTER, groupBy: "none" })
+    expect(readStoredFilter().groupBy).toBe("none")
+  })
+
+  it("keeps a grouping the human chose", () => {
+    store({ ...DEFAULT_THREAD_FILTER, groupBy: "project" })
+    expect(readStoredFilter().groupBy).toBe("project")
   })
 })

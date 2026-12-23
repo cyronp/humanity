@@ -15,7 +15,7 @@ const badgeVariants = cva(
         warning: "bg-warning text-warning-foreground [a]:hover:bg-warning/80",
         outline: "border-border text-foreground [a]:hover:bg-muted [a]:hover:text-muted-foreground",
         ghost: "hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50",
-        link: "text-primary underline-offset-4 hover:underline",
+        link: "text-file-ref underline-offset-4 hover:underline",
       },
     },
     defaultVariants: {

@@ -2,8 +2,11 @@ import { type ChecksResult, checksMessage, formatDuration } from "@humanity/cont
 import { cn } from "cn"
 import { CircleAlert, CircleCheck, CircleHelp, LoaderCircle, SquareTerminal } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { checksLabel, type InsertBlock } from "@/features/chat/blocks"
 import { showTerminal } from "@/features/terminal/showTerminal"
+import { useClaim } from "@/lib/claims"
 import {
+  checksBarClaims,
   checksSummary,
   failedResults,
   resultsTone,
@@ -60,8 +63,9 @@ export function ChecksBar({
   onInsert,
 }: {
   readonly sessionId: string
-  readonly onInsert?: ((text: string) => void) | undefined
+  readonly onInsert?: InsertBlock | undefined
 }) {
+  useClaim(checksBarClaims)
   const state = useChecksState(sessionId)
   if (state === undefined) return null
   const results = state._tag === "done" ? state.results : undefined
@@ -95,7 +99,7 @@ export function ChecksBar({
             size="xs"
             title="Put the failing output in your message, to edit and send"
             onClick={() => {
-              onInsert(checksMessage(results))
+              onInsert(checksMessage(results), checksLabel(results))
               setChecksState(sessionId, undefined)
             }}
           >

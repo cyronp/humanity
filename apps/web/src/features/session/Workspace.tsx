@@ -3,7 +3,6 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   acceptsMessages,
   type ChatMessage,
-  DEFAULT_ACCOUNT,
   parseQuestions,
   type Project,
   QUESTION_TOOL,
@@ -16,28 +15,24 @@ import { browserPreferencesAtom } from "@/features/browser/atoms"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { useBrowser } from "@/features/browser/useBrowser"
-import { KeyHint, useKeyHintShown } from "@/features/chat/ChatBox"
 import { Composer, type ComposerHandle } from "@/features/chat/Composer"
+import { ComposerShelf } from "@/features/chat/ComposerShelf"
 import { MessageList } from "@/features/chat/MessageList"
 import { TurnChangesDialog } from "@/features/chat/TurnChangesDialog"
-import { CliHandoffBanner } from "./CliHandoffBanner.tsx"
-import { QueuedMessages } from "@/features/chat/QueuedMessages"
 import { ChatThreadProvider } from "@/features/chat/RichLinks"
 import { WorkspaceFrame } from "@/features/layout/WorkspaceFrame"
 import { QuestionPanel } from "@/features/questions/QuestionPanel"
-import { BudgetBanner } from "@/features/chat/BudgetBanner"
 import { DockedRequests } from "@/features/review/DockedRequests"
 import { ToolPanel, ToolRail } from "./panel/SessionPanel.tsx"
 import { SessionHeader } from "./SessionHeader.tsx"
 import { StoppedNote } from "./StoppedNote.tsx"
 import {
   approvalsByToolUse,
-  isBusy,
   pendingChanges,
   pendingConfirmations,
   type SessionView,
 } from "./state.ts"
-import { HINT_CLASS, UsageMeters } from "./UsageMeters.tsx"
+import { ThreadRows } from "./ThreadRows.tsx"
 import { ForkDialog, type ForkTarget } from "./ForkDialog.tsx"
 import { RewindDialog } from "./RewindDialog.tsx"
 import { interruptAtom, startFreshAtom, undoRewindAtom } from "./atoms.ts"
@@ -97,7 +92,7 @@ export function Workspace({
   useEffect(() => {
     if (!canReference) return
     return registerComposer(session.id, {
-      block: (text) => composer.current?.insert({ kind: "block", text }),
+      block: (text, label) => composer.current?.insert({ kind: "block", text, label }),
       attach: (files) => composer.current?.attach(files),
     })
   }, [canReference, session.id])
@@ -241,8 +236,6 @@ export function Workspace({
   usePaletteCommands("thread", paletteCommands)
   useThreadPalette(session, composer)
   const [dock, setDock] = useState<HTMLDivElement | null>(null)
-  const [typing, setTyping] = useState(false)
-  const keyHint = useKeyHintShown()
   const [dockHeight, setDockHeight] = useState(0)
   const attachDock = useCallback((node: HTMLDivElement | null) => {
     setDock(node)
@@ -296,7 +289,7 @@ export function Workspace({
           onCapture={
             canReference
               ? {
-                  block: (text) => composer.current?.insert({ kind: "block", text }),
+                  block: (text, label) => composer.current?.insert({ kind: "block", text, label }),
                   attach: (files) => composer.current?.attach(files),
                 }
               : undefined
@@ -322,7 +315,9 @@ export function Workspace({
                 : undefined
             }
             onInsert={
-              canReference ? (text) => composer.current?.insert({ kind: "block", text }) : undefined
+              canReference
+                ? (text, label) => composer.current?.insert({ kind: "block", text, label })
+                : undefined
             }
           />
           <RewindDialog
@@ -407,61 +402,37 @@ export function Workspace({
         >
           <div className="max-h-[calc(100svh-3.5rem)] shrink-0 bg-[linear-gradient(to_bottom,transparent,var(--background)_1.5rem)] scrollbar-thin scrollbar-gutter-stable overflow-y-auto has-[[data-slot=file-mention-menu]]:overflow-visible has-[[data-slot=slash-menu]]:overflow-visible">
             <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 p-4 *:pointer-events-auto">
-              <UsageMeters
-                sessionId={session.id}
-                provider={session.provider}
-                accountId={session.accountId ?? DEFAULT_ACCOUNT}
-                usage={view.usage}
-                busy={isBusy(session.status)}
-                hint={
-                  keyHint && !docked && (asked === undefined || questions === undefined) ? (
-                    <KeyHint typing={typing} className={HINT_CLASS} />
-                  ) : undefined
-                }
-              />
-              <BudgetBanner
-                sessionId={session.id}
-                project={project}
-                queued={view.queued}
-                usage={view.usage}
-              />
-              <QueuedMessages
-                sessionId={session.id}
-                provider={session.provider}
-                busy={isBusy(session.status)}
-                queued={view.queued}
-                onEdit={(text, files) => {
-                  composer.current?.replace(text)
-                  if (files.length > 0) composer.current?.attach(files)
-                }}
-              />
-              {asked !== undefined && questions !== undefined ? (
-                <QuestionPanel key={asked.id} confirmation={asked} questions={questions} />
-              ) : docked ? (
-                <DockedRequests
-                  confirmations={cards}
-                  changes={changes}
-                  project={project}
-                  worktreePath={session.worktreePath}
-                  file={search.file}
-                />
+              {(asked !== undefined && questions !== undefined) || docked ? (
+                <div className="@container/composer flex flex-col">
+                  <ComposerShelf>
+                    <ThreadRows
+                      session={session}
+                      project={project}
+                      queued={view.queued}
+                      usage={view.usage}
+                    />
+                  </ComposerShelf>
+                  {asked !== undefined && questions !== undefined ? (
+                    <QuestionPanel key={asked.id} confirmation={asked} questions={questions} />
+                  ) : (
+                    <DockedRequests
+                      confirmations={cards}
+                      changes={changes}
+                      project={project}
+                      worktreePath={session.worktreePath}
+                      file={search.file}
+                    />
+                  )}
+                </div>
               ) : (
                 <Composer
                   ref={composer}
+                  session={session}
+                  project={project}
+                  usage={view.usage}
+                  queued={view.queued}
+                  stopped={view.error}
                   history={history}
-                  sessionId={session.id}
-                  projectId={session.projectId}
-                  autonomy={session.autonomy}
-                  provider={session.provider}
-                  model={session.model}
-                  effort={session.effort}
-                  accountId={session.accountId ?? null}
-                  disabled={!acceptsMessages(session)}
-                  busy={isBusy(session.status)}
-                  onTypingChange={setTyping}
-                  dock={
-                    session.cliSince != null ? <CliHandoffBanner session={session} /> : undefined
-                  }
                 />
               )}
             </div>

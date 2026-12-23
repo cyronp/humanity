@@ -5,7 +5,7 @@ import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
 import { Search, Settings, SquarePen } from "lucide-react"
 import { type MouseEvent, type ReactNode, useMemo, useState } from "react"
-import { BrandMark } from "@/components/BrandMark"
+import { BrandMark } from "@/components/brand/BrandMark"
 import { Button } from "@/components/ui/button"
 import {
   Sidebar,
@@ -41,15 +41,21 @@ import { ThreadLink } from "./ThreadLink.tsx"
 import { RenamableThread } from "./ThreadRename.tsx"
 import { useThreadMenu } from "./ThreadMenu.tsx"
 import { childAttention, type ThreadNode, threadTree } from "./threadTree.ts"
+import { shortcutLabel } from "@/lib/shortcuts"
 import {
   DEFAULT_THREAD_FILTER,
   isDefaultFilter,
   matchesQuery,
   type MessageMatches,
+  NEEDS_YOU_KEY,
   selectThreads,
   storeFilter,
   type ThreadFilter,
+  type ThreadSection,
+  WORKING_KEY,
 } from "./threadFilter.ts"
+
+const COUNTED: ReadonlySet<string> = new Set([NEEDS_YOU_KEY, WORKING_KEY])
 
 export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode }) {
   const { setOpenFloating, isFloating, state } = useSidebar()
@@ -64,8 +70,8 @@ export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode
     storeFilter(next)
   }
   return (
-    <Sidebar>
-      <SidebarHeader>
+    <Sidebar variant="inset">
+      <SidebarHeader className="px-3">
         <div className="titlebar mt-1 mb-4 flex items-center gap-2 pl-2">
           <Link to="/" onClick={close} className="flex min-w-0 flex-1 items-center gap-2">
             <BrandMark className="h-6 w-auto shrink-0" />
@@ -93,13 +99,19 @@ export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode
           </div>
           <InboxButton />
           <ThreadFilterMenu filter={filter} onChange={setFilter} projects={projects} />
-          <HeaderLink label="New thread" onClick={close} exact to="/">
+          <HeaderLink
+            label="New thread"
+            shortcut={shortcutLabel("thread.new")}
+            onClick={close}
+            exact
+            to="/"
+          >
             <SquarePen />
           </HeaderLink>
         </div>
       </SidebarHeader>
       <SidebarContent viewportClassName="scroll-fade-y">
-        <SidebarGroup>
+        <SidebarGroup className="px-3">
           <SidebarGroupContent>
             <Conversations
               onNavigate={close}
@@ -123,7 +135,7 @@ export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode
         />
       </SidebarContent>
       <BulkBar />
-      <SidebarFooter className="flex-row items-center gap-1">
+      <SidebarFooter className="flex-row items-center gap-1 px-3">
         <AccountSwitcher onNavigate={close} />
         <Tooltip>
           <TooltipTrigger asChild>
@@ -151,12 +163,14 @@ export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode
 function HeaderLink({
   to,
   label,
+  shortcut,
   exact = false,
   onClick,
   children,
 }: {
   readonly to: "/"
   readonly label: string
+  readonly shortcut: string
   readonly exact?: boolean
   readonly onClick: () => void
   readonly children: ReactNode
@@ -175,7 +189,9 @@ function HeaderLink({
           </Link>
         </Button>
       </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
+      <TooltipContent>
+        {label} ({shortcut})
+      </TooltipContent>
     </Tooltip>
   )
 }
@@ -271,50 +287,29 @@ function Conversations({
   return (
     <>
       {!hasPinned && <DropZone target={{ kind: "pinned" }} label="Drop here to pin it" />}
-      {layout.head.map((section) => {
-        const content = (
-          <>
-            {section.label !== undefined && (
-              <p className="truncate px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground first:pt-0">
-                {section.label}
-              </p>
-            )}
-            <SidebarMenu className="gap-0.5">
-              {threadTree(section.threads).map(renderThread)}
-            </SidebarMenu>
-          </>
-        )
-        return section.key === "pinned" ? (
-          <DropArea key={section.key} target={{ kind: "pinned" }} className="flex flex-col">
-            {content}
+      {layout.head.map((section) =>
+        section.key === "pinned" ? (
+          <DropArea key={section.key} target={{ kind: "pinned" }}>
+            <Section section={section} renderThread={renderThread} />
           </DropArea>
         ) : (
-          <div key={section.key} className="flex flex-col">
-            {content}
-          </div>
-        )
-      })}
+          <Section key={section.key} section={section} renderThread={renderThread} />
+        ),
+      )}
       {showsGroups && layout.groups !== undefined && (
         <SidebarGroupTree nodes={layout.groups} renderThread={renderThread} />
       )}
-      {showsGroups ? (
-        layout.tail.length === 0 ? (
-          <DropZone target={{ kind: "ungrouped" }} label="Drop here to take it out of its group" />
-        ) : (
-          <DropArea target={{ kind: "ungrouped" }} className="mt-2">
-            {layout.tail.map((section) => (
-              <SidebarMenu key={section.key} className="gap-0.5">
-                {threadTree(section.threads).map(renderThread)}
-              </SidebarMenu>
-            ))}
+      {showsGroups && layout.tail.length === 0 && (
+        <DropZone target={{ kind: "ungrouped" }} label="Drop here to take it out of its group" />
+      )}
+      {layout.tail.map((section) =>
+        showsGroups ? (
+          <DropArea key={section.key} target={{ kind: "ungrouped" }}>
+            <Section section={section} renderThread={renderThread} />
           </DropArea>
-        )
-      ) : (
-        layout.tail.map((section) => (
-          <SidebarMenu key={section.key} className="gap-0.5 pt-2">
-            {threadTree(section.threads).map(renderThread)}
-          </SidebarMenu>
-        ))
+        ) : (
+          <Section key={section.key} section={section} renderThread={renderThread} />
+        ),
       )}
       {dropError !== undefined && (
         <p role="alert" className="px-2 pt-1 text-xs text-destructive">
@@ -323,6 +318,33 @@ function Conversations({
       )}
       {menu.element}
     </>
+  )
+}
+
+function Section({
+  section,
+  renderThread,
+}: {
+  readonly section: ThreadSection
+  readonly renderThread: (node: ThreadNode) => ReactNode
+}) {
+  return (
+    <section aria-label={section.label} className="flex flex-col pb-3">
+      {section.label !== undefined && (
+        <h2
+          className={cn(
+            "flex items-center gap-1.5 px-2 pb-1 text-xs font-medium text-muted-foreground",
+            section.key === NEEDS_YOU_KEY && "text-warning",
+          )}
+        >
+          <span className="truncate">{section.label}</span>
+          {COUNTED.has(section.key) && (
+            <span className="tabular-nums opacity-80">{section.threads.length}</span>
+          )}
+        </h2>
+      )}
+      <SidebarMenu className="gap-0.5">{threadTree(section.threads).map(renderThread)}</SidebarMenu>
+    </section>
   )
 }
 

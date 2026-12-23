@@ -25,6 +25,7 @@ import { InputGroupButton } from "@/components/ui/input-group"
 import { Kbd } from "@/components/ui/kbd"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { NARROW_HIDDEN } from "@/features/chat/ComposerShelf"
 import { usePinnedDefaults } from "@/features/home/pinnedDefaults"
 import { isMac } from "@/lib/shortcuts"
 import { readStoredJson, writeStoredJson } from "@/lib/storage"
@@ -276,9 +277,11 @@ function PickerBody({
               ) : (
                 <ModelStack runs={runs} />
               )}
-              <span className="truncate">{others.length === 0 ? currentName : "Multiple"}</span>
+              <span className="truncate text-[0.8rem] text-foreground">
+                {others.length === 0 ? currentName : `${others.length + 1} models`}
+              </span>
               {effort !== null && (
-                <span className="shrink-0 text-xs text-muted-foreground">
+                <span className={cn("shrink-0 text-[0.8rem] text-muted-foreground", NARROW_HIDDEN)}>
                   {effortLabel(effort)}
                 </span>
               )}

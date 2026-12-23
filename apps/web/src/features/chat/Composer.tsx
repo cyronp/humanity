@@ -1,24 +1,20 @@
 import { useAtomSet } from "@effect/atom-react"
 import {
-  type AgentProvider,
+  acceptsMessages,
   type Autonomy,
   DEFAULT_ACCOUNT,
-  type ProjectId,
+  type Project,
+  PROVIDER_NAMES,
+  PROVIDER_STEERS,
+  type QueuedMessage,
   type ReasoningEffort,
-  type SessionId,
+  type Session,
+  type SessionUsage,
 } from "@humanity/contracts"
 import { Exit } from "effect"
-import {
-  type FormEvent,
-  memo,
-  type ReactNode,
-  type Ref,
-  useEffect,
-  useImperativeHandle,
-  useRef,
-  useState,
-} from "react"
-import { ErrorNote } from "@/components/ErrorNote"
+import { ArrowUp, Clock, CornerDownLeft, RotateCcw, Square } from "lucide-react"
+import { type FormEvent, memo, type Ref, useImperativeHandle, useRef, useState } from "react"
+import { Button } from "@/components/ui/button"
 import type { PromptInsertion } from "@/features/extensions/prompt"
 import { AutonomyPicker } from "@/features/policy/AutonomyPicker"
 import { ModelPicker } from "@/features/providers/ModelPicker"
@@ -33,11 +29,20 @@ import {
   setModelAtom,
   switchProviderAtom,
 } from "@/features/session/atoms"
+import { isBusy } from "@/features/session/state"
+import { ThreadRows } from "@/features/session/ThreadRows"
+import { formatWhen, sendTimeAfter } from "@/features/session/usage"
+import { UsageRing } from "@/features/session/UsageRing"
+import { useUsageLimit } from "@/features/session/useUsageLimit"
+import { useConnectionLost } from "@/lib/connectionNotice"
 import { describeCause } from "@/lib/errors"
-import { AddMenu } from "./AddMenu.tsx"
-import { SendButton, StopButton } from "./ChatBox.tsx"
-import { PromptBox, usePromptDraft } from "./PromptBox.tsx"
+import { isMac, modKey } from "@/lib/shortcuts"
+import { useUiPreferences } from "@/lib/uiPreferences"
 import { useAction } from "@/lib/useAction"
+import { AddMenu } from "./AddMenu.tsx"
+import { KeyHint, SendButton, SendMenu, type SendWay, StopButton } from "./ChatBox.tsx"
+import { ShelfError } from "./ComposerShelf.tsx"
+import { PromptBox, usePromptDraft } from "./PromptBox.tsx"
 
 export interface ComposerHandle {
   readonly insert: (insertion: PromptInsertion) => void
@@ -49,42 +54,47 @@ export interface ComposerHandle {
   readonly changeEffort: (effort: ReasoningEffort | null) => void
 }
 
+type Way = "usual" | "steer" | "stop" | "now"
+
+const ALT_ENTER = [isMac() ? "⌥" : "Alt", "Enter"]
+
 export const Composer = memo(function Composer({
-  sessionId,
-  projectId,
-  autonomy,
-  provider,
-  model,
-  effort,
-  accountId,
-  disabled,
-  busy,
-  onTypingChange,
-  dock,
+  session,
+  project,
+  usage,
+  queued,
+  stopped,
   history,
   ref,
 }: {
+  readonly session: Session
+  readonly project: Project
+  readonly usage: SessionUsage
+  readonly queued: ReadonlyArray<QueuedMessage>
+  readonly stopped: string | null
   readonly history?: ReadonlyArray<string> | undefined
   readonly ref?: Ref<ComposerHandle>
-  readonly sessionId: SessionId
-  readonly projectId: ProjectId
-  readonly autonomy: Autonomy
-  readonly provider: AgentProvider
-  readonly model: string | null
-  readonly effort: ReasoningEffort | null
-  readonly accountId: string | null
-  readonly disabled: boolean
-  readonly busy: boolean
-  readonly onTypingChange?: ((typing: boolean) => void) | undefined
-  readonly dock?: ReactNode
 }) {
-  const { run: send, error, pending } = useAction(sendMessageAtom)
-  const { run: updateAutonomy, error: autonomyError } = useAction(setAutonomyAtom)
+  const { id: sessionId, projectId, autonomy, provider, model, effort } = session
+  const accountId = session.accountId ?? DEFAULT_ACCOUNT
+  const disabled = !acceptsMessages(session)
+  const busy = isBusy(session.status)
+  const lost = useConnectionLost()
+  const limit = useUsageLimit(stopped, usage.plan)
+  const sendAt =
+    busy || limit === undefined || limit.resetsAt === null
+      ? undefined
+      : sendTimeAfter(limit.resetsAt)
+  const [{ sendKey }] = useUiPreferences()
+
+  const { run: send, error, pending, setError } = useAction(sendMessageAtom)
+  const autonomyChange = useAction(setAutonomyAtom)
   const updateModel = useAtomSet(setModelAtom, { mode: "promiseExit" })
   const moveThread = useAtomSet(switchProviderAtom, { mode: "promiseExit" })
-  const { run: updateEffort, error: effortError } = useAction(setEffortAtom)
-  const { run: interrupt, error: stopError, pending: stopping } = useAction(interruptAtom)
+  const effortChange = useAction(setEffortAtom)
+  const stopping = useAction(interruptAtom)
   const [modelError, setModelError] = useState<string>()
+  const [lastWay, setLastWay] = useState<Way>("usual")
   const searchFiles = useAtomSet(searchSessionFilesAtom, { mode: "promiseExit" })
   const searchSymbols = useAtomSet(searchSymbolsAtom, { mode: "promiseExit" })
   const draft = usePromptDraft({
@@ -95,11 +105,17 @@ export const Composer = memo(function Composer({
     persistKey: sessionId,
     projectId,
   })
-  const { text, setText, files, textarea, insert } = draft
+  const { text, setText, message, files, textarea, insert } = draft
   const [pickerOpen, setPickerOpen] = useState(false)
   const pickerQueue = useRef<Promise<void>>(Promise.resolve())
   const inOrder = (task: () => Promise<void>) => {
     pickerQueue.current = pickerQueue.current.then(task)
+  }
+  const focus = () => {
+    const box = textarea.current
+    const active = document.activeElement
+    const mine = active === null || active === document.body || box?.form?.contains(active) === true
+    if (mine && !window.matchMedia("(pointer: coarse)").matches) box?.focus()
   }
   useImperativeHandle(ref, () => ({
     insert,
@@ -113,38 +129,41 @@ export const Composer = memo(function Composer({
     changeModel: (choice) => void changeModel(choice),
     changeEffort: (next) => void changeEffort(next),
   }))
-  const typing = !disabled && text.trim() !== ""
-  useEffect(() => onTypingChange?.(typing), [typing, onTypingChange])
 
-  const submit = async (event?: FormEvent, steer = false) => {
-    event?.preventDefault()
-    const trimmed = text.trim()
-    if (trimmed === "" || pending || disabled || files.reading) return
+  const empty = message === ""
+  const blocked = disabled || pending || lost || files.reading || empty
+
+  const submit = async (way: Way = "usual") => {
+    if (blocked) return
+    setLastWay(way)
     const exit = await send({
       payload: {
         sessionId,
-        text: trimmed,
+        text: message,
         ...draft.extras,
-        ...(steer ? { steer: true } : {}),
+        ...(way === "steer" ? { steer: true } : {}),
+        ...(way === "stop" ? { stopFirst: true } : {}),
+        ...(way === "usual" && sendAt !== undefined ? { sendAt } : {}),
       },
     })
     if (Exit.isSuccess(exit)) draft.sent()
+    focus()
   }
 
   const stop = async () => {
-    await interrupt({ payload: { sessionId } })
+    await stopping.run({ payload: { sessionId } })
+    focus()
   }
-  const canStop = busy && !disabled && text.trim() === ""
 
   const changeAutonomy = async (next: Autonomy) => {
-    await updateAutonomy({ payload: { sessionId, autonomy: next } })
+    await autonomyChange.run({ payload: { sessionId, autonomy: next } })
   }
 
   const changeModel = async (choice: ModelChoice) => {
     setModelError(undefined)
     const sameAgent =
       choice.provider === provider &&
-      (choice.accountId === undefined || choice.accountId === (accountId ?? DEFAULT_ACCOUNT))
+      (choice.accountId === undefined || choice.accountId === accountId)
     const exit = sameAgent
       ? await updateModel({ payload: { sessionId, model: choice.model } })
       : await moveThread({
@@ -159,43 +178,174 @@ export const Composer = memo(function Composer({
   }
 
   const changeEffort = async (next: ReasoningEffort | null) => {
-    await updateEffort({ payload: { sessionId, effort: next } })
+    await effortChange.run({ payload: { sessionId, effort: next } })
   }
 
+  const usualKeys = sendKey === "enter" ? ["Enter"] : [modKey(), "Enter"]
+  const steers = PROVIDER_STEERS[provider] && files.items.length === 0
+  const ways: ReadonlyArray<SendWay> = busy
+    ? [
+        {
+          id: "queue",
+          icon: Clock,
+          label: "Queue",
+          detail: "Goes when this turn ends.",
+          keys: usualKeys,
+          onSelect: () => void submit(),
+        },
+        {
+          id: "steer",
+          icon: CornerDownLeft,
+          label: "Steer now",
+          detail: steers
+            ? "Joins the running turn."
+            : PROVIDER_STEERS[provider]
+              ? "A message with attachments waits for the turn to end."
+              : `${PROVIDER_NAMES[provider]} cannot take a message while it works.`,
+          keys: ALT_ENTER,
+          disabled: !steers,
+          onSelect: () => void submit("steer"),
+        },
+        {
+          id: "stop",
+          icon: Square,
+          label: "Stop, then send",
+          detail: "Drops what is left of this turn.",
+          onSelect: () => void submit("stop"),
+        },
+      ]
+    : sendAt === undefined
+      ? []
+      : [
+          {
+            id: "timed",
+            icon: Clock,
+            label: `Send at ${formatWhen(sendAt)}`,
+            detail: "Waits for the limit to reset.",
+            keys: usualKeys,
+            onSelect: () => void submit(),
+          },
+          {
+            id: "now",
+            icon: ArrowUp,
+            label: "Send now",
+            detail: "Tries again at once.",
+            keys: ALT_ENTER,
+            onSelect: () => void submit("now"),
+          },
+        ]
+
+  const sendButton = (
+    <SendButton
+      ready={!blocked}
+      disabled={blocked}
+      sending={pending}
+      timed={sendAt !== undefined}
+      label={
+        busy
+          ? "Queue, to send when the agent finishes"
+          : sendAt === undefined
+            ? "Send"
+            : `Send at ${formatWhen(sendAt)}, when the limit resets`
+      }
+      {...(ways.length > 0 && !empty ? { className: "rounded-r-none" } : {})}
+    />
+  )
+
   return (
-    <form onSubmit={submit} className="flex flex-col gap-2">
-      {error !== undefined && <ErrorNote title="The message was not sent" message={error} />}
-      {stopError !== undefined && (
-        <ErrorNote title="The agent was not stopped" message={stopError} />
-      )}
-      {autonomyError !== undefined && (
-        <ErrorNote title="The autonomy was not changed" message={autonomyError} />
-      )}
-      {modelError !== undefined && (
-        <ErrorNote title="The model was not changed" message={modelError} />
-      )}
-      {effortError !== undefined && (
-        <ErrorNote title="The reasoning effort was not changed" message={effortError} />
-      )}
-      {files.error !== undefined && (
-        <ErrorNote title="Some files were not attached" message={files.error} />
-      )}
+    <form
+      onSubmit={(event: FormEvent) => {
+        event.preventDefault()
+        void submit()
+      }}
+    >
       <PromptBox
         draft={draft}
         disabled={disabled}
+        sending={pending}
         onSubmit={() => void submit()}
         history={history}
-        onSteer={busy ? () => void submit(undefined, true) : undefined}
+        onAltSend={
+          busy
+            ? () => void submit("steer")
+            : sendAt === undefined
+              ? undefined
+              : () => void submit("now")
+        }
+        onEscape={busy && !stopping.pending ? () => void stop() : undefined}
         placeholder={
           disabled
             ? "This thread has ended."
-            : dock !== undefined
-              ? "Sending a message closes the CLI and brings the thread back."
-              : busy
-                ? "Queued until the turn ends. Alt+Enter steers it now. / skills, @ files."
-                : "Ask anything. / skills, @ files."
+            : stopping.pending
+              ? "Stopping the agent…"
+              : session.cliSince != null
+                ? "Sending brings the thread back from the CLI."
+                : busy
+                  ? queued.length > 0
+                    ? "Queue another message"
+                    : "Queue a message for when it finishes"
+                  : "Ask anything. / skills, @ files."
         }
-        dock={dock}
+        shelf={
+          <>
+            <ThreadRows
+              session={session}
+              project={project}
+              queued={queued}
+              usage={usage}
+              limit={limit}
+              actions={{
+                insert: (block, label) => insert({ kind: "block", text: block, label }),
+                edit: (queuedText, attached) => {
+                  setText(text.trim() === "" ? queuedText : `${queuedText}\n\n${text}`)
+                  if (attached.length > 0) void files.add(attached)
+                  focus()
+                },
+                focus,
+                openModelPicker: () => setPickerOpen(true),
+              }}
+            />
+            <ShelfError
+              title="Not sent."
+              message={error}
+              onDismiss={() => {
+                setError(undefined)
+                focus()
+              }}
+            >
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                disabled={blocked}
+                onClick={() => void submit(lastWay)}
+              >
+                <RotateCcw />
+                Try again
+              </Button>
+            </ShelfError>
+            <ShelfError
+              title="The agent was not stopped."
+              message={stopping.error}
+              onDismiss={() => stopping.setError(undefined)}
+            />
+            <ShelfError
+              title="The permissions were not changed."
+              message={autonomyChange.error}
+              onDismiss={() => autonomyChange.setError(undefined)}
+            />
+            <ShelfError
+              title="The model was not changed."
+              message={modelError}
+              onDismiss={() => setModelError(undefined)}
+            />
+            <ShelfError
+              title="The reasoning effort was not changed."
+              message={effortChange.error}
+              onDismiss={() => effortChange.setError(undefined)}
+            />
+          </>
+        }
         label="Message to the agent"
         className="max-h-60 min-h-16"
         footer={
@@ -204,15 +354,26 @@ export const Composer = memo(function Composer({
               projectId={projectId}
               onFiles={(picked) => void files.add(picked)}
               onInsert={insert}
-              disabled={disabled}
+              disabled={disabled || pending}
             />
             <AutonomyPicker
               value={autonomy}
               projectId={projectId}
               onChange={changeAutonomy}
-              disabled={disabled}
+              disabled={disabled || pending}
             />
+            <KeyHint typing={!disabled && !empty} className="mx-auto hidden @2xl/composer:flex" />
             <div className="ml-auto flex min-w-0 items-center gap-1">
+              {!disabled && (
+                <UsageRing
+                  sessionId={sessionId}
+                  provider={provider}
+                  accountId={accountId}
+                  usage={usage}
+                  busy={busy}
+                  stopped={limit !== undefined}
+                />
+              )}
               <ModelPicker
                 provider={provider}
                 value={model}
@@ -221,19 +382,30 @@ export const Composer = memo(function Composer({
                 onEffortChange={(next) => inOrder(() => changeEffort(next))}
                 locked={busy}
                 movesThread
-                accountId={accountId ?? DEFAULT_ACCOUNT}
+                accountId={accountId}
                 open={pickerOpen}
                 onOpenChange={setPickerOpen}
-                disabled={disabled}
+                disabled={disabled || pending}
               />
-              {canStop ? (
-                <StopButton onStop={() => void stop()} stopping={stopping} />
+              {busy && !disabled && empty ? (
+                <StopButton onStop={() => void stop()} stopping={stopping.pending} />
               ) : (
-                <SendButton
-                  ready={!disabled && !pending && !files.reading && text.trim() !== ""}
-                  disabled={disabled || pending || files.reading || text.trim() === ""}
-                  label={busy ? "Queue, to send when the agent finishes" : "Send"}
-                />
+                <>
+                  {busy && !disabled && (
+                    <StopButton quiet onStop={() => void stop()} stopping={stopping.pending} />
+                  )}
+                  {ways.length > 0 && !disabled && !empty ? (
+                    <SendMenu
+                      ways={ways}
+                      disabled={blocked}
+                      onClosed={() => textarea.current?.focus()}
+                    >
+                      {sendButton}
+                    </SendMenu>
+                  ) : (
+                    sendButton
+                  )}
+                </>
               )}
             </div>
           </>

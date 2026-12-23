@@ -3,16 +3,16 @@ import {
   type AccountUsage,
   type AgentProvider,
   type ContextUsage,
-  PROVIDER_NAMES,
   type SessionId,
   type SessionUsage,
 } from "@humanity/contracts"
 import { cn } from "cn"
 import { Exit } from "effect"
 import { ChevronDown, RefreshCw, RotateCcw } from "lucide-react"
-import { memo, type ReactNode, useCallback, useEffect, useRef, useState } from "react"
+import { memo, useCallback, useEffect, useRef, useState } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { InputGroupButton } from "@/components/ui/input-group"
 import {
   Popover,
   PopoverContent,
@@ -21,6 +21,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { Progress } from "@/components/ui/progress"
+import { NARROW_HIDDEN } from "@/features/chat/ComposerShelf"
 import { ProviderIcon } from "@/features/providers/ProviderIcon"
 import { useProviderAccounts } from "@/features/providers/useProviderModels"
 import { describeCause } from "@/lib/errors"
@@ -32,6 +33,7 @@ import {
   compactWindows,
   contextPercentUsed,
   formatTokens,
+  formatWhen,
   OTHER_ACCOUNTS_SHOWN,
   otherAccountRows,
   planHeadline,
@@ -43,134 +45,163 @@ import {
 
 const LEVEL_CLASS: Record<UsageLevel, string> = {
   ok: "text-muted-foreground",
-  notice: "text-yellow-600 dark:text-yellow-400",
-  warning: "text-orange-600 dark:text-orange-400",
-  critical: "text-red-600 dark:text-red-400",
+  notice: "text-foreground",
+  warning: "text-warning",
+  critical: "font-medium text-destructive",
 }
 
-const FLOATING = "rounded-full px-2 py-0.5 text-xs tabular-nums"
+const PLAN_SHOWN_FROM = 90
 
-export const UsageMeters = memo(function UsageMeters({
+export const UsageRing = memo(function UsageRing({
   sessionId,
   provider,
   accountId,
   usage,
-  hint,
-  busy = false,
+  busy,
+  stopped,
 }: {
   readonly sessionId: SessionId
   readonly provider: AgentProvider
   readonly accountId: string
   readonly usage: SessionUsage
-  readonly hint?: ReactNode
-  readonly busy?: boolean
+  readonly busy: boolean
+  readonly stopped: boolean
 }) {
-  const rows = planRows(usage.plan, new Date())
-  const context = usage.context
-  if (context === null && usage.plan === null && hint === undefined) return null
+  const [open, setOpen] = useState(false)
+  const { context, plan } = usage
+  if (context === null && plan === null) return null
+
+  const rows = planRows(plan, new Date())
+  const used = context === null ? 0 : contextPercentUsed(context)
+  const left = Math.round(100 - used)
+  const level = usageLevel(used)
+  const low = level === "warning" || level === "critical"
+  const headline = planHeadline(rows)
+  const tight =
+    !stopped && headline !== undefined && headline.utilization >= PLAN_SHOWN_FROM
+      ? headline
+      : undefined
+  const shown = low
+    ? `${left}% left`
+    : tight === undefined
+      ? undefined
+      : `${tight.label} ${Math.round(tight.utilization)}%`
+  const tone = low ? LEVEL_CLASS[level] : LEVEL_CLASS[tight === undefined ? "ok" : "warning"]
+  const planText =
+    headline === undefined
+      ? undefined
+      : `${headline.label} ${Math.round(headline.utilization)}% used`
+  const summary = [context === null ? undefined : `${left}% of the context left`, planText]
+    .filter((part) => part !== undefined)
+    .join(", ")
+
   return (
-    <div className="-mb-1 flex items-center gap-3 px-1">
-      <div className="flex min-w-0 items-center gap-2">
-        {usage.plan !== null && (
-          <PlanUsageButton
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <InputGroupButton
+          variant="muted"
+          size="sm"
+          className={cn("shrink-0 px-2 tabular-nums", tone)}
+          aria-label={`Context and plan: ${summary === "" ? "usage" : summary}`}
+          title={summary === "" ? "Context and plan" : summary}
+        >
+          <Ring percent={used} />
+          {shown !== undefined && (
+            <span className={cn("text-[0.8rem]", !low && NARROW_HIDDEN)}>{shown}</span>
+          )}
+        </InputGroupButton>
+      </PopoverTrigger>
+      <PopoverContent
+        side="top"
+        align="end"
+        collisionPadding={8}
+        className="max-h-(--radix-popover-content-available-height) w-84 max-w-[calc(100vw-1rem)] scrollbar-thin gap-3 overflow-y-auto p-3"
+      >
+        {context !== null && (
+          <ContextSection
             sessionId={sessionId}
-            provider={provider}
-            accountId={accountId}
-            rows={rows}
+            context={context}
+            busy={busy}
+            onStarted={() => setOpen(false)}
           />
         )}
-        {hint}
-      </div>
-      {context !== null && (
-        <span className="ml-auto shrink-0">
-          <ContextMeter sessionId={sessionId} context={context} busy={busy} />
-        </span>
-      )}
-    </div>
+        {plan !== null && (
+          <div className={cn("flex flex-col gap-3", context !== null && "border-t pt-3")}>
+            <PlanUsagePanel
+              sessionId={sessionId}
+              provider={provider}
+              accountId={accountId}
+              rows={rows}
+            />
+          </div>
+        )}
+      </PopoverContent>
+    </Popover>
   )
 })
 
-export const HINT_CLASS = cn(FLOATING, "hidden min-w-0 sm:flex")
-
-function ContextMeter({
+function ContextSection({
   sessionId,
   context,
   busy,
+  onStarted,
 }: {
   readonly sessionId: SessionId
   readonly context: ContextUsage
   readonly busy: boolean
+  readonly onStarted: () => void
 }) {
   const used = contextPercentUsed(context)
-  const left = Math.round(100 - used)
-  const detail = `${formatTokens(context.usedTokens)} of ${formatTokens(context.maxTokens)} tokens used`
-  const [open, setOpen] = useState(false)
+  const level = usageLevel(used)
   const fresh = useAction(startFreshAtom)
   const start = async () => {
     const exit = await fresh.run({ payload: { sessionId } })
-    if (Exit.isSuccess(exit)) setOpen(false)
+    if (Exit.isSuccess(exit)) onStarted()
   }
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          className={cn(
-            FLOATING,
-            "flex cursor-pointer items-center gap-1.5 transition-colors outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:bg-muted",
-            LEVEL_CLASS[usageLevel(used)],
-          )}
-          aria-label={`Context: ${left}% left, ${detail}`}
-          title={`${left}% of the context left: ${detail}. Click for a fresh session.`}
-        >
-          <Ring percent={used} />
-          {`${left}% context left`}
-        </button>
-      </PopoverTrigger>
-      <PopoverContent side="top" align="end" className="w-80 gap-3 p-3">
+    <section className="flex flex-col gap-2.5" aria-label="Context">
+      <div className="flex items-baseline justify-between gap-2">
         <PopoverHeader>
           <PopoverTitle>Context</PopoverTitle>
         </PopoverHeader>
-        <div className="flex flex-col gap-1.5">
-          <Progress value={used} className="h-1.5" />
-          <p className="text-xs text-muted-foreground tabular-nums">{detail}</p>
-        </div>
-        <p className="text-xs text-muted-foreground">
-          When it is full, the agent compacts or forgets the oldest part of the conversation. A
-          fresh session starts it over with Humanity&apos;s record of this thread instead, sent with
-          your next message.
-        </p>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={busy || fresh.pending}
-          onClick={() => void start()}
-        >
-          <RotateCcw />
-          Start a fresh session
-        </Button>
-        {busy && (
-          <p className="text-xs text-muted-foreground">Wait until the agent is idle, or stop it.</p>
-        )}
-        {fresh.error !== undefined && <p className="text-xs text-destructive">{fresh.error}</p>}
-      </PopoverContent>
-    </Popover>
+        <span className={cn("text-xs tabular-nums", LEVEL_CLASS[level])}>
+          {Math.round(100 - used)}% left
+        </span>
+      </div>
+      <Progress
+        value={used}
+        aria-label="Context used"
+        className="h-1.5"
+        indicatorClassName={cn("rounded-full", BAR_CLASS[level])}
+      />
+      <p className="text-xs text-muted-foreground tabular-nums">
+        {formatTokens(context.usedTokens)} of {formatTokens(context.maxTokens)} tokens used. When it
+        is full, the agent compacts or forgets the oldest part. A fresh session starts over with
+        Humanity&apos;s record of this thread, sent with your next message.
+      </p>
+      <Button
+        size="sm"
+        variant="outline"
+        className="self-start"
+        disabled={busy || fresh.pending}
+        onClick={() => void start()}
+      >
+        <RotateCcw />
+        Start a fresh session
+      </Button>
+      {busy && (
+        <p className="text-xs text-muted-foreground">Wait until the agent is idle, or stop it.</p>
+      )}
+      {fresh.error !== undefined && <p className="text-xs text-destructive">{fresh.error}</p>}
+    </section>
   )
 }
 
 const BAR_CLASS: Record<UsageLevel, string> = {
   ok: "bg-foreground/40",
-  notice: "bg-yellow-500",
-  warning: "bg-orange-500",
-  critical: "bg-red-500",
-}
-
-const formatReset = (resetsAt: string): string => {
-  const date = new Date(resetsAt)
-  const time = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-  return date.toDateString() === new Date().toDateString()
-    ? time
-    : `${date.toLocaleDateString([], { weekday: "short" })} ${time}`
+  notice: "bg-foreground/70",
+  warning: "bg-warning",
+  critical: "bg-destructive",
 }
 
 type Refresh =
@@ -246,48 +277,6 @@ function RefreshNote({ state }: { readonly state: Refresh }) {
   )
 }
 
-function PlanUsageButton({
-  sessionId,
-  provider,
-  accountId,
-  rows,
-}: {
-  readonly sessionId: SessionId
-  readonly provider: AgentProvider
-  readonly accountId: string
-  readonly rows: ReadonlyArray<PlanRow>
-}) {
-  const headline = planHeadline(rows)
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          className={cn(
-            FLOATING,
-            "flex cursor-pointer items-center gap-1.5 transition-colors outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:bg-muted",
-            LEVEL_CLASS[headline === undefined ? "ok" : usageLevel(headline.utilization)],
-          )}
-          aria-label={`Plan usage of ${PROVIDER_NAMES[provider]}`}
-        >
-          <ProviderIcon provider={provider} className="size-3.5" />
-          {headline === undefined
-            ? "Usage"
-            : `${headline.label}: ${Math.round(headline.utilization)}% used`}
-        </button>
-      </PopoverTrigger>
-      <PopoverContent side="top" align="start" className="w-84 gap-3 p-3">
-        <PlanUsagePanel
-          sessionId={sessionId}
-          provider={provider}
-          accountId={accountId}
-          rows={rows}
-        />
-      </PopoverContent>
-    </Popover>
-  )
-}
-
 function PlanUsagePanel({
   sessionId,
   provider,
@@ -318,7 +307,7 @@ function PlanUsagePanel({
     <>
       <div className="flex items-center gap-2">
         <PopoverHeader className="grow">
-          <PopoverTitle>Plan usage</PopoverTitle>
+          <PopoverTitle>Plan</PopoverTitle>
         </PopoverHeader>
         <RefreshNote state={refresh} />
         <Button
@@ -365,7 +354,7 @@ function PlanRowMeter({ row }: { readonly row: PlanRow }) {
         <span className="tabular-nums">
           <span className={LEVEL_CLASS[level]}>{used}% used</span>
           {row.resetsAt !== null && (
-            <span className="text-muted-foreground"> · resets {formatReset(row.resetsAt)}</span>
+            <span className="text-muted-foreground"> · resets {formatWhen(row.resetsAt)}</span>
           )}
         </span>
       </div>
@@ -451,7 +440,7 @@ function MiniMeter({ window }: { readonly window: CompactWindow }) {
   const level = usageLevel(window.used)
   const percent = Math.round(window.used)
   const resets =
-    window.resetsAt !== null && window.used > 0 ? `, resets ${formatReset(window.resetsAt)}` : ""
+    window.resetsAt !== null && window.used > 0 ? `, resets ${formatWhen(window.resetsAt)}` : ""
   const description = `${window.label}: ${percent}% used${resets}`
   return (
     <span
@@ -481,7 +470,7 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS
 
 function Ring({ percent }: { readonly percent: number }) {
   return (
-    <svg viewBox="0 0 16 16" className="size-3.5 -rotate-90" aria-hidden>
+    <svg viewBox="0 0 16 16" className="size-4 -rotate-90" aria-hidden>
       <circle
         cx="8"
         cy="8"

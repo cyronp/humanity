@@ -1,10 +1,10 @@
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
-import { type DiffHunk, type FileDiff, type Session, plural } from "@humanity/contracts"
+import type { DiffHunk, FileDiff, Session } from "@humanity/contracts"
 import { hunkHeader } from "@humanity/diff"
 import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { MessageSquareText } from "lucide-react"
-import { type KeyboardEvent, useMemo, useRef, useState } from "react"
+import { CircleCheck } from "lucide-react"
+import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -14,12 +14,14 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { Kbd } from "@/components/ui/kbd"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { Spinner } from "@/components/ui/spinner"
 import { discardChangesAtom } from "@/features/files/atoms"
-import { isViewed, useViewedFiles } from "@/features/diff/viewedFiles"
+import { nextUnviewed, useViewedFiles, viewStateOf } from "@/features/diff/viewedFiles"
 import { describeCause } from "@/lib/errors"
 import { useUiPreferences } from "@/lib/uiPreferences"
-import { DiffToolbar } from "./DiffToolbar.tsx"
+import { DiffOptions } from "./DiffToolbar.tsx"
 import { Button } from "@/components/ui/button"
 import {
   formatReviewComments,
@@ -30,19 +32,41 @@ import {
 import type { LineComments } from "@/features/diff/HunkView"
 import { AsyncView } from "@/components/AsyncView"
 import { OpenInBrowserButton } from "@/features/browser/OpenInBrowserButton"
-import { FileDiffView } from "@/features/diff/FileDiffView"
+import {
+  ChangedAgain,
+  diffLinks,
+  FileActions,
+  FileDiffBody,
+  FileDiffView,
+  FilePath,
+  nameOf,
+} from "@/features/diff/FileDiffView"
 import { PanelEmpty } from "@/components/PanelEmpty"
+import { commentsLabel, type InsertBlock } from "@/features/chat/blocks"
 import { requestOpenFile } from "@/features/files/openRequest"
 import { OverlapBadge } from "@/features/telemetry/OverlapBadge"
 import { publicationAtom, sessionDiffAtom, sessionDiffViewAtom } from "../atoms.ts"
 import { CheckoutMovedNote } from "./CheckoutMovedNote.tsx"
 import { checkoutMoved } from "./publication.ts"
+import { ReviewList } from "./ReviewList.tsx"
+import { ReviewNote } from "./ReviewNote.tsx"
+import { ReviewProgress } from "./ReviewProgress.tsx"
 
 export const fileKey = (file: FileDiff) => `${file.kind}:${file.filePath}`
 
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
+
+const NO_FILES: ReadonlyArray<FileDiff> = []
+
+const sectionLabel = (file: FileDiff) => `Changes to ${file.filePath}`
+
+const commentButtonIn = (root: HTMLElement, scope: Element | null | undefined) =>
+  [...root.querySelectorAll<HTMLElement>("tr:hover [data-comment-line]")].at(-1) ??
+  scope?.querySelector<HTMLElement>('[data-comment-line="add"]') ??
+  scope?.querySelector<HTMLElement>('[data-comment-line="remove"]') ??
+  scope?.querySelector<HTMLElement>("[data-comment-line]")
 
 interface Discarding {
   readonly file: FileDiff
@@ -55,12 +79,16 @@ export function DiffTab({
   open,
   onOpenChange,
   onInsert,
+  split = false,
+  footer,
 }: {
   readonly session: Session
-  readonly onInsert?: ((text: string) => void) | undefined
+  readonly onInsert?: InsertBlock | undefined
   readonly onReference?: ((reference: string) => void) | undefined
   readonly open: ReadonlySet<string>
   readonly onOpenChange: (key: string, open: boolean) => void
+  readonly split?: boolean
+  readonly footer?: ReactNode
 }) {
   const [{ diffLayout, ignoreWhitespace }, setPreferences] = useUiPreferences()
   const [context, setContext] = useState<number | null>(null)
@@ -69,6 +97,7 @@ export function DiffTab({
     ? sessionDiffAtom(session.id)
     : sessionDiffViewAtom(JSON.stringify({ sessionId: session.id, ignoreWhitespace, context }))
   const diff = useAtomValue(viewAtom)
+  const plainDiff = useAtomValue(sessionDiffAtom(session.id))
   const refreshView = useAtomRefresh(viewAtom)
   const refreshPlain = useAtomRefresh(sessionDiffAtom(session.id))
   const discard = useAtomSet(discardChangesAtom, { mode: "promiseExit" })
@@ -89,9 +118,30 @@ export function DiffTab({
         : undefined,
     [comments, store, writable],
   )
-  const files = AsyncResult.isSuccess(diff) ? diff.value.files : []
-  const stale = staleComments(files, comments)
-  const viewedCount = files.filter((file) => isViewed(viewed, fileKey(file), file)).length
+  const files = AsyncResult.isSuccess(diff) ? diff.value.files : NO_FILES
+  const originals = useMemo(
+    () =>
+      new Map(
+        (AsyncResult.isSuccess(plainDiff) ? plainDiff.value.files : NO_FILES).map((file) => [
+          fileKey(file),
+          file,
+        ]),
+      ),
+    [plainDiff],
+  )
+  const originalOf = (file: FileDiff) => originals.get(fileKey(file)) ?? file
+  const stale = staleComments([...originals.values()], comments)
+  const states = files.map((file) => viewStateOf(viewed, fileKey(file), originalOf(file)))
+  const viewedCount = states.filter((state) => state === "viewed").length
+  const finished = files.length > 0 && viewedCount === files.length
+  const firstLeft = states.findIndex((state) => state !== "viewed")
+  const openAt = files.findIndex((file, at) => open.has(fileKey(file)) && states[at] !== "viewed")
+
+  const [selected, setSelected] = useState<string>()
+  const selectedAt = files.findIndex((file) => fileKey(file) === selected)
+  const currentAt = [selectedAt, openAt, firstLeft, 0].find((at) => at >= 0) ?? 0
+  const current = split ? files[currentAt] : undefined
+  if (current !== undefined && fileKey(current) !== selected) setSelected(fileKey(current))
 
   const confirmDiscard = async () => {
     if (discarding === undefined) return
@@ -120,165 +170,409 @@ export function DiffTab({
     onOpenChange(fileKey(file), true)
     requestAnimationFrame(() => {
       const section = container.current?.querySelector<HTMLElement>(
-        `[aria-label="Changes to ${CSS.escape(file.filePath)}"] [data-diff-anchor]`,
+        `[aria-label="${CSS.escape(sectionLabel(file))}"]`,
       )
-      section?.focus()
+      section?.querySelector<HTMLElement>("[data-diff-anchor]")?.focus({ preventScroll: true })
       section?.scrollIntoView({ block: "start", behavior: "smooth" })
     })
   }
 
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key !== "j" && event.key !== "k") return
-    if (event.altKey || event.ctrlKey || event.metaKey || isTyping(event.target)) return
+  const select = (at: number) => {
+    const file = files[at]
+    if (file === undefined) return
+    setSelected(fileKey(file))
+    requestAnimationFrame(() =>
+      container.current
+        ?.querySelector('[aria-current="true"]')
+        ?.scrollIntoView({ block: "nearest" }),
+    )
+  }
+
+  const mark = (at: number, next: boolean, advance: boolean) => {
+    const file = files[at]
+    if (file === undefined) return
+    const key = fileKey(file)
+    setViewed(key, originalOf(file), next)
+    if (!next) return
+    if (!split) onOpenChange(key, false)
+    const following = advance ? nextUnviewed(states, at) : undefined
+    const target = following === undefined ? undefined : files[following]
+    if (following === undefined || target === undefined) return
+    if (split) select(following)
+    else jump(target)
+  }
+
+  const openFirst = useEffectEvent(() => {
+    const first = files[firstLeft]
+    if (first === undefined || files.some((file) => open.has(fileKey(file)))) return
+    onOpenChange(fileKey(first), true)
+  })
+  const listed = !split && files.length > 0
+  useEffect(() => {
+    if (listed) openFirst()
+  }, [listed])
+
+  const moveBy = (step: 1 | -1) => {
+    if (split) {
+      select(Math.min(files.length - 1, Math.max(0, currentAt + step)))
+      return
+    }
     const anchors = [
       ...(container.current?.querySelectorAll<HTMLElement>("[data-diff-anchor]") ?? []),
     ]
-    if (anchors.length === 0) return
-    event.preventDefault()
     const at = anchors.findIndex((anchor) => anchor === document.activeElement)
     const next =
       at === -1
-        ? event.key === "j"
+        ? step === 1
           ? 0
           : anchors.length - 1
-        : Math.min(anchors.length - 1, Math.max(0, at + (event.key === "j" ? 1 : -1)))
+        : Math.min(anchors.length - 1, Math.max(0, at + step))
     anchors[next]?.focus()
     anchors[next]?.scrollIntoView({ block: "nearest", behavior: "smooth" })
   }
 
+  const focusedSection = () =>
+    document.activeElement?.closest<HTMLElement>('section[aria-label^="Changes to "]') ?? undefined
+
+  const viewCurrent = () => {
+    if (split) {
+      mark(currentAt, states[currentAt] !== "viewed", true)
+      return
+    }
+    const label = focusedSection()?.getAttribute("aria-label")
+    const focusedAt = files.findIndex((file) => sectionLabel(file) === label)
+    const at = focusedAt >= 0 ? focusedAt : openAt
+    if (at >= 0) {
+      mark(at, states[at] !== "viewed", true)
+      return
+    }
+    const first = files[firstLeft]
+    if (first !== undefined) jump(first)
+  }
+
+  const comment = (root: HTMLElement) => {
+    const hunk = document.activeElement?.closest('[data-diff-anchor="hunk"]')?.parentElement
+    const file = openAt < 0 ? undefined : files[openAt]
+    const scope = split
+      ? root
+      : (hunk ??
+        focusedSection() ??
+        (file === undefined
+          ? undefined
+          : root.querySelector(`[aria-label="${CSS.escape(sectionLabel(file))}"]`)))
+    commentButtonIn(root, scope)?.click()
+  }
+
+  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    const root = container.current
+    const { key, target } = event
+    if (root === null || files.length === 0 || !["j", "k", "v", "c"].includes(key)) return
+    if (event.altKey || event.ctrlKey || event.metaKey || isTyping(target)) return
+    const pane = root.closest("[data-shelf-pane]") ?? root
+    const loose = target === document.body
+    const near =
+      target instanceof Element &&
+      (pane.contains(target) || target.closest("[data-tool-rail]") !== null)
+    if (!loose && !near) return
+    if (loose && document.querySelector('[role="dialog"], [role="menu"]') !== null) return
+    if (loose && key === "c" && document.querySelector("[data-decide]") !== null) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (key === "j" || key === "k") moveBy(key === "j" ? 1 : -1)
+    else if (event.repeat) return
+    else if (key === "v") viewCurrent()
+    else comment(root)
+  })
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => onKeyDown(event)
+    window.addEventListener("keydown", listener, true)
+    return () => window.removeEventListener("keydown", listener, true)
+  }, [])
+
   if (moved) return <CheckoutMovedNote session={session} publication={publication.value} />
-  return (
-    <div ref={container} onKeyDown={onKeyDown} className="flex flex-col">
-      <OverlapBadge session={session} className="mx-4 my-2 w-fit max-w-[calc(100%-2rem)]" />
-      {comments.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 border-b bg-muted/40 px-4 py-2 text-sm">
-          <MessageSquareText className="size-4 shrink-0 text-muted-foreground" />
-          <span className="min-w-0 flex-1">
-            {plural(comments.length, "comment")} for the agent
-            {stale.size > 0 && (
-              <span className="text-muted-foreground">
-                {" "}
-                · {stale.size} on line{stale.size === 1 ? "" : "s"} no longer in the diff
-              </span>
-            )}
-          </span>
-          {onInsert !== undefined && (
-            <Button
-              size="xs"
-              onClick={() => {
-                onInsert(formatReviewComments(comments))
-                store.clear()
-              }}
-              title="Put the comments in your message, to edit and send"
-            >
-              Add to my message
-            </Button>
-          )}
-          <Button variant="ghost" size="xs" onClick={store.clear}>
+
+  const reviewOf = (file: FileDiff, at: number) => ({
+    layout: diffLayout,
+    viewed: states[at] === "viewed",
+    changedAgain: states[at] === "changed",
+    onViewedChange: (next: boolean) => mark(at, next, open.has(fileKey(file))),
+    ...(writable
+      ? {
+          onDiscardFile: () => setDiscarding({ file }),
+          ...(file.kind === "modify" && !file.binary
+            ? { onDiscardHunk: (hunk: DiffHunk) => setDiscarding({ file, hunk }) }
+            : {}),
+        }
+      : {}),
+    onExpandContext: () => setContext((lines) => (lines ?? 3) + 20),
+  })
+  const openInFiles = (path: string, line: number) => requestOpenFile(session.id, path, line)
+  const followingOf = (at: number) => {
+    const following = nextUnviewed(states, at)
+    return following === undefined ? undefined : files[following]
+  }
+
+  const overlap = (
+    <OverlapBadge session={session} className="mx-4 my-2 w-fit max-w-[calc(100%-2rem)]" />
+  )
+  const note = (
+    <ReviewNote
+      comments={comments.length}
+      stale={stale.size}
+      finished={finished}
+      onAdd={
+        onInsert === undefined
+          ? undefined
+          : () => {
+              onInsert(formatReviewComments(comments), commentsLabel(comments))
+              store.clear()
+            }
+      }
+      onDiscard={store.clear}
+    />
+  )
+  const options = (
+    <DiffOptions
+      layout={diffLayout}
+      ignoreWhitespace={ignoreWhitespace}
+      onLayoutChange={(next) => setPreferences({ diffLayout: next })}
+      onIgnoreWhitespaceChange={(next) => setPreferences({ ignoreWhitespace: next })}
+      list={
+        split
+          ? undefined
+          : {
+              files,
+              onExpandAll: () => files.forEach((file) => onOpenChange(fileKey(file), true)),
+              onCollapseAll: () => files.forEach((file) => onOpenChange(fileKey(file), false)),
+              onJump: jump,
+            }
+      }
+    />
+  )
+  const nothing =
+    originals.size > 0 ? (
+      <PanelEmpty className="px-4">Only whitespace changed, and it is hidden.</PanelEmpty>
+    ) : (
+      <PanelEmpty className="px-4">
+        No uncommitted changes on <code>{session.branch}</code>.
+      </PanelEmpty>
+    )
+  const discardDialog = (
+    <AlertDialog
+      open={discarding !== undefined}
+      onOpenChange={(next) => {
+        if (!next) {
+          setDiscarding(undefined)
+          setDiscardError(undefined)
+        }
+      }}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle className="break-words">
+            {discarding?.hunk === undefined
+              ? `Discard the changes to ${discarding?.file.filePath ?? "this file"}?`
+              : `Discard hunk ${hunkHeader(discarding.hunk)}?`}
+          </AlertDialogTitle>
+          <AlertDialogDescription>
+            {discarding?.hunk !== undefined
+              ? `Those lines of ${discarding.file.filePath} go back to how they were in the last commit.`
+              : discarding?.file.kind === "create"
+                ? "The file is new, so it is deleted."
+                : "The file goes back to how it was in the last commit."}{" "}
+            Git cannot bring them back; Rewind restores only what a checkpoint held.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        {discardError !== undefined && <p className="text-sm text-destructive">{discardError}</p>}
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <Button
+            variant="destructive"
+            disabled={discardPending}
+            onClick={() => void confirmDiscard()}
+          >
+            {discardPending && <Spinner />}
             Discard
           </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+
+  if (split) {
+    return (
+      <div ref={container} className="flex min-h-0 flex-1">
+        <div className="flex w-80 shrink-0 flex-col border-r">
+          <div className="flex h-12 shrink-0 items-center border-b px-4">
+            <ReviewProgress viewed={viewedCount} total={files.length} />
+          </div>
+          {overlap}
+          <ScrollArea className="min-h-0 flex-1">
+            <ReviewList
+              items={files.map((file, at) => ({
+                key: fileKey(file),
+                file,
+                state: states[at] ?? "unviewed",
+                comments: comments.filter((each) => each.path === file.filePath).length,
+              }))}
+              current={current === undefined ? undefined : fileKey(current)}
+              onSelect={select}
+              onViewedChange={(at, next) => mark(at, next, at === currentAt)}
+            />
+          </ScrollArea>
+          <p className="flex shrink-0 flex-wrap gap-x-3 gap-y-1 px-4 py-2 text-xs text-muted-foreground">
+            <span>
+              <Kbd>J</Kbd> <Kbd>K</Kbd> move
+            </span>
+            <span>
+              <Kbd>V</Kbd> viewed
+            </span>
+            {writable && (
+              <span>
+                <Kbd>C</Kbd> comment
+              </span>
+            )}
+          </p>
+          {footer}
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className="flex h-12 shrink-0 items-center gap-2 border-b pr-3 pl-4">
+            {current !== undefined && <FilePath file={current} />}
+            {states[currentAt] === "changed" && <ChangedAgain className="ml-1" />}
+            <div className="ml-auto flex shrink-0 items-center gap-1.5">
+              {options}
+              {current !== undefined && (
+                <>
+                  {current.kind !== "delete" && (
+                    <OpenInBrowserButton sessionId={session.id} path={current.filePath} />
+                  )}
+                  <FileActions
+                    file={current}
+                    links={diffLinks(current, {
+                      onReference,
+                      editorRoot: session.worktreePath,
+                      onOpenFile: openInFiles,
+                    })}
+                    onDiscard={reviewOf(current, currentAt).onDiscardFile}
+                    className="opacity-100"
+                  />
+                  <ViewedButton
+                    viewed={states[currentAt] === "viewed"}
+                    last={followingOf(currentAt) === undefined}
+                    onClick={() => mark(currentAt, states[currentAt] !== "viewed", true)}
+                  />
+                </>
+              )}
+            </div>
+          </header>
+          {note}
+          {current === undefined ? (
+            nothing
+          ) : (
+            <ScrollArea key={fileKey(current)} className="min-h-0 flex-1">
+              <section aria-label={sectionLabel(current)}>
+                <FileDiffBody
+                  file={current}
+                  links={diffLinks(current, {
+                    onReference,
+                    editorRoot: session.worktreePath,
+                    onOpenFile: openInFiles,
+                  })}
+                  comments={lineComments}
+                  review={reviewOf(current, currentAt)}
+                />
+              </section>
+            </ScrollArea>
+          )}
+        </div>
+        {discardDialog}
+      </div>
+    )
+  }
+
+  return (
+    <div ref={container} className="flex flex-col">
+      {overlap}
+      {(files.length > 0 || originals.size > 0) && (
+        <div className="flex flex-wrap items-center justify-between gap-1.5 border-b px-4 py-1.5">
+          <ReviewProgress viewed={viewedCount} total={files.length} />
+          {options}
         </div>
       )}
-      {files.length > 0 && (
-        <DiffToolbar
-          files={files}
-          viewedCount={viewedCount}
-          layout={diffLayout}
-          ignoreWhitespace={ignoreWhitespace}
-          onLayoutChange={(next) => setPreferences({ diffLayout: next })}
-          onIgnoreWhitespaceChange={(next) => setPreferences({ ignoreWhitespace: next })}
-          onExpandAll={() => files.forEach((file) => onOpenChange(fileKey(file), true))}
-          onCollapseAll={() => files.forEach((file) => onOpenChange(fileKey(file), false))}
-          onJump={jump}
-        />
-      )}
+      {note}
       <AsyncView result={diff} errorTitle="Could not read the worktree">
         {(value) =>
-          value.files.length === 0 ? (
-            <PanelEmpty className="px-4">
-              No uncommitted changes on <code>{session.branch}</code>.
-            </PanelEmpty>
-          ) : (
-            value.files.map((file) => {
-              const key = fileKey(file)
-              return (
-                <FileDiffView
-                  key={key}
-                  file={file}
-                  flat
-                  onReference={onReference}
-                  comments={lineComments}
-                  editorRoot={session.worktreePath}
-                  onOpenFile={(path, line) => requestOpenFile(session.id, path, line)}
-                  open={open.has(key)}
-                  onOpenChange={(next) => onOpenChange(key, next)}
-                  review={{
-                    layout: diffLayout,
-                    viewed: isViewed(viewed, key, file),
-                    onViewedChange: (next) => {
-                      setViewed(key, file, next)
-                      if (next) onOpenChange(key, false)
-                    },
-                    ...(writable
-                      ? {
-                          onDiscardFile: () => setDiscarding({ file }),
-                          ...(file.kind === "modify" && !file.binary
-                            ? { onDiscardHunk: (hunk: DiffHunk) => setDiscarding({ file, hunk }) }
-                            : {}),
-                        }
-                      : {}),
-                    onExpandContext: () => setContext((current) => (current ?? 3) + 20),
-                  }}
-                  headerActions={
-                    file.kind === "delete" ? undefined : (
-                      <OpenInBrowserButton sessionId={session.id} path={file.filePath} />
-                    )
-                  }
-                />
-              )
-            })
-          )
+          value.files.length === 0
+            ? nothing
+            : value.files.map((file, at) => {
+                const key = fileKey(file)
+                const following = followingOf(at)
+                return (
+                  <FileDiffView
+                    key={key}
+                    file={file}
+                    flat
+                    onReference={onReference}
+                    comments={lineComments}
+                    editorRoot={session.worktreePath}
+                    onOpenFile={openInFiles}
+                    open={open.has(key)}
+                    onOpenChange={(next) => onOpenChange(key, next)}
+                    review={{
+                      ...reviewOf(file, at),
+                      footer: states[at] !== "viewed" && (
+                        <div className="flex items-center justify-end gap-2.5 border-t px-3 py-2">
+                          {following !== undefined && (
+                            <code
+                              className="truncate font-mono text-xs text-muted-foreground"
+                              title={following.filePath}
+                            >
+                              {nameOf(following.filePath)}
+                            </code>
+                          )}
+                          <ViewedButton
+                            viewed={false}
+                            last={following === undefined}
+                            onClick={() => mark(at, true, true)}
+                          />
+                        </div>
+                      ),
+                    }}
+                    headerActions={
+                      file.kind === "delete" ? undefined : (
+                        <OpenInBrowserButton sessionId={session.id} path={file.filePath} />
+                      )
+                    }
+                  />
+                )
+              })
         }
       </AsyncView>
-      <AlertDialog
-        open={discarding !== undefined}
-        onOpenChange={(next) => {
-          if (!next) {
-            setDiscarding(undefined)
-            setDiscardError(undefined)
-          }
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle className="break-words">
-              {discarding?.hunk === undefined
-                ? `Discard the changes to ${discarding?.file.filePath ?? "this file"}?`
-                : `Discard hunk ${hunkHeader(discarding.hunk)}?`}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {discarding?.hunk !== undefined
-                ? `Those lines of ${discarding.file.filePath} go back to how they were in the last commit.`
-                : discarding?.file.kind === "create"
-                  ? "The file is new, so it is deleted."
-                  : "The file goes back to how it was in the last commit."}{" "}
-              Git cannot bring them back; Rewind restores only what a checkpoint held.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          {discardError !== undefined && <p className="text-sm text-destructive">{discardError}</p>}
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <Button
-              variant="destructive"
-              disabled={discardPending}
-              onClick={() => void confirmDiscard()}
-            >
-              {discardPending && <Spinner />}
-              Discard
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {discardDialog}
     </div>
+  )
+}
+
+function ViewedButton({
+  viewed,
+  last,
+  onClick,
+}: {
+  readonly viewed: boolean
+  readonly last: boolean
+  readonly onClick: () => void
+}) {
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      aria-pressed={viewed}
+      onClick={onClick}
+      title={viewed ? "Mark as not viewed" : undefined}
+    >
+      {viewed && <CircleCheck />}
+      {viewed ? "Viewed" : last ? "Viewed, finish" : "Viewed, next file"}
+      <Kbd>V</Kbd>
+    </Button>
   )
 }

@@ -23,6 +23,7 @@ import { useUiPreferences } from "@/lib/uiPreferences"
 import {
   DEFAULT_THREAD_FILTER,
   isDefaultFilter,
+  isGrouping,
   STATUS_OPTIONS,
   type ThreadFilter,
 } from "./threadFilter.ts"
@@ -55,13 +56,13 @@ export function ThreadFilterMenu({
           <DropdownMenuTrigger asChild>
             <Button
               variant="muted"
-              size="icon"
-              className="relative shrink-0"
+              size="icon-sm"
+              className="relative shrink-0 hover:bg-sidebar-accent"
               aria-label={narrowed ? "Filter threads (filters on)" : "Filter threads"}
             >
               <ListFilter />
               {narrowed && (
-                <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-primary" />
+                <span className="absolute top-1 right-1 size-1.5 rounded-full bg-brand" />
               )}
             </Button>
           </DropdownMenuTrigger>
@@ -173,16 +174,12 @@ export function ThreadFilterMenu({
           <DropdownMenuLabel>Group by</DropdownMenuLabel>
           <DropdownMenuRadioGroup
             value={filter.groupBy}
-            onValueChange={(groupBy) =>
-              onChange({
-                ...filter,
-                groupBy: groupBy === "project" || groupBy === "status" ? groupBy : "none",
-              })
-            }
+            onValueChange={(groupBy) => isGrouping(groupBy) && onChange({ ...filter, groupBy })}
           >
-            <DropdownMenuRadioItem value="none">Nothing</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="attention">What needs you</DropdownMenuRadioItem>
             <DropdownMenuRadioItem value="project">Project</DropdownMenuRadioItem>
             <DropdownMenuRadioItem value="status">State</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="none">Nothing</DropdownMenuRadioItem>
           </DropdownMenuRadioGroup>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />

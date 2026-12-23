@@ -210,7 +210,7 @@ export default function DecisionsPage({ scope }: { readonly scope: DecisionsScop
                     <td className="truncate py-2 pr-2">
                       <button
                         type="button"
-                        className="max-w-full truncate text-left hover:underline"
+                        className="max-w-full truncate text-left text-file-ref hover:underline"
                         title={record.projectName ?? undefined}
                         onClick={() => openThread(record)}
                       >

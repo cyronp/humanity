@@ -25,8 +25,28 @@ export const parseViewed = (raw: string | null): Readonly<Record<string, string>
   }
 }
 
-export const isViewed = (viewed: Readonly<Record<string, string>>, key: string, file: FileDiff) =>
-  viewed[key] === diffSignature(file)
+export type ViewState = "unviewed" | "viewed" | "changed"
+
+export const viewStateOf = (
+  viewed: Readonly<Record<string, string>>,
+  key: string,
+  file: FileDiff,
+): ViewState => {
+  const seen = viewed[key]
+  if (seen === undefined) return "unviewed"
+  return seen === diffSignature(file) ? "viewed" : "changed"
+}
+
+export const nextUnviewed = (
+  states: ReadonlyArray<ViewState>,
+  from: number,
+): number | undefined => {
+  for (let step = 1; step < states.length; step += 1) {
+    const at = (from + step) % states.length
+    if (states[at] !== "viewed") return at
+  }
+  return undefined
+}
 
 const storageKey = (sessionId: string) => `humanity.viewed.${sessionId}`
 

@@ -43,6 +43,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { terminalLabelOf } from "@/features/chat/blocks"
 import { sendToComposer, useHasComposer } from "@/features/chat/composerBus"
 import { copyToClipboard } from "@/lib/clipboard"
 import { controlShortcut } from "@/lib/shortcuts"
@@ -221,7 +222,8 @@ export function TerminalDock({
   const sendSelection = (terminal: TerminalInfo) => {
     const text = views.current.get(terminal.id)?.selection() ?? ""
     if (text.trim() === "" || composerKey === undefined) return
-    sendToComposer(composerKey, terminalSelectionMessage(text, terminalLabel(terminal)))
+    const title = terminalLabel(terminal)
+    sendToComposer(composerKey, terminalSelectionMessage(text, title), terminalLabelOf(title, text))
   }
 
   const sendLastFailed = async (terminal: TerminalInfo) => {
@@ -233,7 +235,12 @@ export function TerminalDock({
       setError(`No command has failed in ${terminalLabel(terminal)} since it started.`)
       return
     }
-    sendToComposer(composerKey, failedCommandMessage(exit.value))
+    const { command, output } = exit.value
+    sendToComposer(
+      composerKey,
+      failedCommandMessage(exit.value),
+      terminalLabelOf(command ?? "Failed command", output),
+    )
   }
 
   const setSelectedOf = useCallback((terminalId: string, has: boolean) => {
@@ -538,7 +545,7 @@ function TerminalTab({
             />
           )}
           {terminal.location === "checkout" && (
-            <span className="shrink-0 rounded-sm bg-warning/15 px-1 text-xs text-warning-foreground">
+            <span className="shrink-0 rounded-sm bg-warning/15 px-1 text-xs text-warning">
               checkout
             </span>
           )}

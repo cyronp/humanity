@@ -6,13 +6,13 @@ import {
 } from "@humanity/contracts"
 import { Globe, RotateCcw, SquareTerminal } from "lucide-react"
 import { requestPreview } from "@/features/browser/browser"
-import type { ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { showTerminal } from "@/features/terminal/showTerminal"
 import { TerminalOutput } from "../CodeBlock.tsx"
 import { stringField } from "../inputs.ts"
 import type { ToolCallProps, ToolRenderer } from "../registry.ts"
-import { DetailSection } from "./common.tsx"
+import { DetailSection, Line, Mono } from "./common.tsx"
+import { CommandPanel } from "./shell.tsx"
 
 const toolOf = (toolName: string) => {
   const parsed = parseMcpToolName(toolName)
@@ -43,24 +43,6 @@ const typed = (input: unknown) =>
 
 const headline = (props: ToolCallProps) => props.call?.output?.content.split("\n")[0]
 
-function Line({
-  verb,
-  children,
-  icon,
-}: {
-  readonly verb: string
-  readonly children?: ReactNode
-  readonly icon?: ReactNode
-}) {
-  return (
-    <span className="flex min-w-0 items-center gap-1.5">
-      {icon ?? <SquareTerminal className="size-3.5 shrink-0 text-muted-foreground" />}
-      <span className="shrink-0 text-muted-foreground">{verb}</span>
-      {children}
-    </span>
-  )
-}
-
 function Summary(props: ToolCallProps) {
   const { toolName, input } = props
   const terminal = label(terminalOf(props))
@@ -78,12 +60,7 @@ function Summary(props: ToolCallProps) {
       )
     }
     case "terminal_restart":
-      return (
-        <Line
-          verb={`Restarted terminal ${terminal}`}
-          icon={<RotateCcw className="size-3.5 shrink-0 text-muted-foreground" />}
-        />
-      )
+      return <Line verb={`Restarted terminal ${terminal}`} />
     case "terminal_read":
       return (
         <Line verb={`Read terminal ${terminal}`}>
@@ -95,7 +72,7 @@ function Summary(props: ToolCallProps) {
     case "terminal_send":
       return (
         <Line verb={`Typed into ${terminal}`}>
-          <code className="truncate font-mono">{typed(input)}</code>
+          <Mono>{typed(input)}</Mono>
         </Line>
       )
     case "terminal_wait": {
@@ -113,12 +90,7 @@ function Summary(props: ToolCallProps) {
           {stringField(input, "title") !== undefined && (
             <span className="shrink-0">{stringField(input, "title")}</span>
           )}
-          {command !== undefined && (
-            <code className="truncate font-mono">
-              <span className="text-muted-foreground select-none">$ </span>
-              {command}
-            </code>
-          )}
+          {command !== undefined && <Mono>{command}</Mono>}
         </Line>
       )
     }
@@ -155,13 +127,7 @@ function Detail(props: ToolCallProps) {
           </pre>
         </DetailSection>
       )}
-      {command !== undefined && (
-        <DetailSection label="Command">
-          <pre className="rounded-md bg-muted p-2 font-mono whitespace-pre-wrap break-all">
-            {command}
-          </pre>
-        </DetailSection>
-      )}
+      {command !== undefined && <CommandPanel command={command} />}
       {tool === "terminal_wait" && stringField(input, "pattern") !== undefined && (
         <DetailSection label="Pattern">
           <code className="font-mono">{stringField(input, "pattern")}</code>
@@ -202,6 +168,8 @@ function Detail(props: ToolCallProps) {
 export const terminalRenderer: ToolRenderer = {
   name: "Terminal",
   match: (toolName) => toolOf(toolName) !== undefined,
+  Icon: ({ toolName }) =>
+    toolOf(toolName) === "terminal_restart" ? <RotateCcw /> : <SquareTerminal />,
   Summary,
   Detail,
 }

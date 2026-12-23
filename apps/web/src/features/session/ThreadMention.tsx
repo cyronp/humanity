@@ -27,7 +27,7 @@ export function ThreadMention({
       to="/projects/$projectId/sessions/$sessionId"
       params={{ projectId, sessionId }}
       {...(name === "" ? {} : { title: `Thread in ${name}` })}
-      className="wrap-anywhere rounded-sm font-medium text-primary underline decoration-primary/30 underline-offset-4 outline-hidden transition-colors hover:decoration-primary focus-visible:ring-2 focus-visible:ring-ring"
+      className="wrap-anywhere rounded-sm font-medium text-file-ref underline decoration-file-ref/30 underline-offset-4 outline-hidden transition-colors hover:decoration-file-ref focus-visible:ring-2 focus-visible:ring-ring"
     >
       <ProjectIcon
         project={{ id: projectId, name }}

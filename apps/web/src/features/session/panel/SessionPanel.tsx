@@ -32,6 +32,7 @@ import { BrowserView } from "@/features/browser/BrowserView"
 import { usePageErrorCount } from "@/features/browser/pageErrors"
 import type { CaptureTarget } from "@/features/browser/BrowserView"
 import type { BrowserState } from "@/features/browser/useBrowser"
+import type { InsertBlock } from "@/features/chat/blocks"
 import { useWidePanel } from "@/features/layout/panelWidth"
 import { copyToClipboard } from "@/lib/clipboard"
 import { IconButton } from "@/components/IconButton"
@@ -46,6 +47,7 @@ import { ChecksButton } from "../ChecksButton.tsx"
 import { SyncButton } from "../SyncButton.tsx"
 import { CHECK_ICON, ChecksTab } from "./ChecksTab.tsx"
 import { CommitsTab } from "./CommitsTab.tsx"
+import { useIsWide } from "@/lib/useIsWide"
 import { DiffTab } from "./DiffTab.tsx"
 import { MoreMenu } from "./MoreMenu.tsx"
 import { OpenPullRequestPage } from "./OpenPullRequestPage.tsx"
@@ -324,6 +326,7 @@ export function ToolPanel({
 }
 
 const SPLIT_MIN_WIDTH = 280
+const REVIEW_SPLIT_MIN_WIDTH = 880
 
 function GitPanel({
   session,
@@ -335,7 +338,7 @@ function GitPanel({
 }: {
   readonly session: Session
   readonly activity: number
-  readonly onInsert?: ((text: string) => void) | undefined
+  readonly onInsert?: InsertBlock | undefined
   readonly onReference?: ((reference: string) => void) | undefined
   readonly openFiles: ReadonlySet<string>
   readonly onFileOpenChange: (key: string, open: boolean) => void
@@ -432,7 +435,7 @@ interface GitBodyProps {
   readonly onError: (error: PanelError | undefined) => void
   readonly stored: GitView
   readonly onStoredChange: (view: GitView) => void
-  readonly onInsert?: ((text: string) => void) | undefined
+  readonly onInsert?: InsertBlock | undefined
   readonly onReference?: ((reference: string) => void) | undefined
   readonly openFiles: ReadonlySet<string>
   readonly onFileOpenChange: (key: string, open: boolean) => void
@@ -481,6 +484,7 @@ function GitBody({
   const diff = useAtomValue(sessionDiffAtom(session.id))
   const commits = useAtomValue(sessionCommitsAtom(session.id))
   const tabsId = useId()
+  const [attachTabs, wide] = useIsWide(REVIEW_SPLIT_MIN_WIDTH)
 
   const files = AsyncResult.isSuccess(diff) ? diff.value.files : []
   const pullRequest = feed?.pullRequest ?? null
@@ -528,9 +532,63 @@ function GitBody({
       ? null
       : footerNote({ action, publication, changed: files.length, feed })
 
+  const footer = publication !== undefined && (action !== null || (note?.text ?? "") !== "") && (
+    <div className="flex shrink-0 flex-col gap-2 border-t p-3">
+      {action?.kind === "commit" ? (
+        <CommitBar
+          session={session}
+          publication={publication}
+          files={files}
+          note={note?.text ?? ""}
+        />
+      ) : (
+        <div className="flex items-center gap-2">
+          <span
+            className={cn(
+              "min-w-0 flex-1 truncate text-xs",
+              note?.tone === "destructive" ? "text-destructive" : "text-muted-foreground",
+            )}
+            title={note?.text}
+          >
+            {note?.text}
+          </span>
+          {action !== null && (
+            <PrimaryAction
+              action={action}
+              session={session}
+              publication={publication}
+              feed={feed}
+              onError={setError}
+              onOpenPullRequest={onOpenPullRequest}
+            />
+          )}
+        </div>
+      )}
+    </div>
+  )
+  const split = wide && view === "changes" && files.length > 0
+  const panelProps = {
+    role: "tabpanel",
+    id: `${tabsId}-panel`,
+    "aria-labelledby": `${tabsId}-${view}`,
+  } as const
+  const changes = (
+    <DiffTab
+      key={session.id}
+      session={session}
+      onReference={onReference}
+      onInsert={onInsert}
+      open={openFiles}
+      onOpenChange={onFileOpenChange}
+      split={split}
+      footer={split ? footer : undefined}
+    />
+  )
+
   return (
     <>
       <div
+        ref={attachTabs}
         role="tablist"
         aria-label="Source control"
         className="flex shrink-0 gap-4 overflow-x-auto border-b px-4 scrollbar-none"
@@ -574,65 +632,28 @@ function GitBody({
           </Button>
         </div>
       )}
-      <ScrollArea className="min-h-0 flex-1">
-        <div
-          role="tabpanel"
-          id={`${tabsId}-panel`}
-          aria-labelledby={`${tabsId}-${view}`}
-          className={cn("flex flex-col", (view === "overview" || view === "checks") && "p-4")}
-        >
-          {view === "overview" && <OverviewTab session={session} onInsert={onInsert} />}
-          {view === "changes" && (
-            <DiffTab
-              session={session}
-              onReference={onReference}
-              onInsert={onInsert}
-              open={openFiles}
-              onOpenChange={onFileOpenChange}
-            />
-          )}
-          {view === "commits" && (
-            <CommitsTab session={session} forge={publication?.forge ?? null} />
-          )}
-          {view === "checks" && publication !== undefined && (
-            <ChecksTab session={session} publication={publication} onInsert={onInsert} />
-          )}
+      {split ? (
+        <div {...panelProps} className="flex min-h-0 flex-1">
+          {changes}
         </div>
-      </ScrollArea>
-      {publication !== undefined && (action !== null || (note?.text ?? "") !== "") && (
-        <div className="flex shrink-0 flex-col gap-2 border-t p-3">
-          {action?.kind === "commit" ? (
-            <CommitBar
-              session={session}
-              publication={publication}
-              files={files}
-              note={note?.text ?? ""}
-            />
-          ) : (
-            <div className="flex items-center gap-2">
-              <span
-                className={cn(
-                  "min-w-0 flex-1 truncate text-xs",
-                  note?.tone === "destructive" ? "text-destructive" : "text-muted-foreground",
-                )}
-                title={note?.text}
-              >
-                {note?.text}
-              </span>
-              {action !== null && (
-                <PrimaryAction
-                  action={action}
-                  session={session}
-                  publication={publication}
-                  feed={feed}
-                  onError={setError}
-                  onOpenPullRequest={onOpenPullRequest}
-                />
-              )}
-            </div>
-          )}
-        </div>
+      ) : (
+        <ScrollArea className="min-h-0 flex-1">
+          <div
+            {...panelProps}
+            className={cn("flex flex-col", (view === "overview" || view === "checks") && "p-4")}
+          >
+            {view === "overview" && <OverviewTab session={session} onInsert={onInsert} />}
+            {view === "changes" && changes}
+            {view === "commits" && (
+              <CommitsTab session={session} forge={publication?.forge ?? null} />
+            )}
+            {view === "checks" && publication !== undefined && (
+              <ChecksTab session={session} publication={publication} onInsert={onInsert} />
+            )}
+          </div>
+        </ScrollArea>
       )}
+      {!split && footer}
     </>
   )
 }

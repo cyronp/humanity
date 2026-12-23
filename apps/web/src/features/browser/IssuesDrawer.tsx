@@ -12,6 +12,7 @@ import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import type { InsertBlock } from "@/features/chat/blocks"
 import { cn } from "cn"
 
 const FILTER_LABELS: Readonly<Record<PageIssueFilter, string>> = {
@@ -101,7 +102,7 @@ export function IssuesDrawer({
 }: {
   readonly url: string
   readonly issues: ReadonlyArray<PageIssue>
-  readonly onAdd: ((text: string) => void) | undefined
+  readonly onAdd: InsertBlock | undefined
   readonly onClear: () => void
 }) {
   const [open, setOpen] = useState(false)
@@ -118,7 +119,11 @@ export function IssuesDrawer({
     return next
   }
   const add = (picked: ReadonlyArray<PageIssue>) => {
-    onAdd?.(pageIssuesMessage(url, picked))
+    onAdd?.(pageIssuesMessage(url, picked), {
+      kind: "page",
+      title: "Page errors",
+      detail: plural(picked.length, "error"),
+    })
     setSelected(new Set())
   }
   const clear = () => {

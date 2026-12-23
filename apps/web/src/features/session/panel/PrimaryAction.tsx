@@ -31,7 +31,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { ChangeCount } from "@/features/diff/FileDiffView"
-import { fileNameClass, FileStatusLetter } from "@/features/diff/FileStatus"
+import { FileStatusLetter } from "@/features/diff/FileStatus"
 import { useProject } from "@/features/projects/atoms"
 import { describeCause } from "@/lib/errors"
 import { keys } from "@/lib/rpc"
@@ -439,7 +439,7 @@ export function CommitBar({
                           <code
                             className={cn(
                               "min-w-0 flex-1 truncate font-mono",
-                              fileNameClass(file.kind),
+                              file.kind === "delete" && "line-through",
                             )}
                             title={file.filePath}
                           >

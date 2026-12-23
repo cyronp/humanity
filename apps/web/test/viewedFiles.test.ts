@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest"
 import type { FileDiff } from "@humanity/contracts"
 import { computeHunks } from "@humanity/diff"
-import { diffSignature, isViewed, parseViewed } from "../src/features/diff/viewedFiles.ts"
+import {
+  diffSignature,
+  nextUnviewed,
+  parseViewed,
+  viewStateOf,
+} from "../src/features/diff/viewedFiles.ts"
+import { filledPixels } from "../src/features/session/panel/ReviewProgress.tsx"
 import { wordMarks } from "../src/features/diff/wordMarks.ts"
 import { toDiffLines } from "@humanity/diff"
 import { markPieces } from "../src/components/CodeLine.tsx"
@@ -17,8 +23,22 @@ describe("viewed files", () => {
   it("stays viewed until the file's changes change", () => {
     const first = file("const a = 2\n")
     const viewed = { "modify:src/a.ts": diffSignature(first) }
-    expect(isViewed(viewed, "modify:src/a.ts", first)).toBe(true)
-    expect(isViewed(viewed, "modify:src/a.ts", file("const a = 3\nconst b = 1\n"))).toBe(false)
+    const again = file("const a = 3\nconst b = 1\n")
+    expect(viewStateOf({}, "modify:src/a.ts", first)).toBe("unviewed")
+    expect(viewStateOf(viewed, "modify:src/a.ts", first)).toBe("viewed")
+    expect(viewStateOf(viewed, "modify:src/a.ts", again)).toBe("changed")
+  })
+
+  it("moves on to the next file left, starting over at the top", () => {
+    expect(nextUnviewed(["unviewed", "viewed", "changed"], 0)).toBe(2)
+    expect(nextUnviewed(["unviewed", "viewed", "unviewed"], 2)).toBe(0)
+    expect(nextUnviewed(["viewed", "unviewed", "viewed"], 1)).toBeUndefined()
+    expect(nextUnviewed(["unviewed"], 0)).toBeUndefined()
+  })
+
+  it("fills one pixel per file, and the last one only at the end", () => {
+    expect([0, 3, 7].map((viewed) => filledPixels(viewed, 7, 7))).toEqual([0, 3, 7])
+    expect([1, 20, 39, 40].map((viewed) => filledPixels(viewed, 40, 12))).toEqual([1, 6, 11, 12])
   })
 
   it("reads only what it wrote", () => {

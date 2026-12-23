@@ -29,8 +29,8 @@ import { Markdown } from "@/features/chat/Markdown"
 import { allSessionsAtom } from "@/features/session/atoms"
 import { ThreadStatus } from "@/features/session/ThreadStatus"
 import { stringField } from "../inputs.ts"
-import type { ToolRenderer } from "../registry.ts"
-import { DetailSection, OutputText } from "./common.tsx"
+import { said, type ToolRenderer } from "../registry.ts"
+import { DetailSection, Line, OutputText } from "./common.tsx"
 
 const providerName = (provider: string | undefined): string | undefined =>
   provider !== undefined && Object.hasOwn(PROVIDER_NAMES, provider)
@@ -40,17 +40,16 @@ const providerName = (provider: string | undefined): string | undefined =>
 export const threadRenderer: ToolRenderer = {
   name: "Thread",
   match: (toolName) => toolName === OPEN_THREAD_TOOL,
-  Summary: ({ input, call }) => (
-    <span className="flex min-w-0 items-center gap-1.5">
-      <MessageSquarePlus className="size-3.5 shrink-0 text-muted-foreground" />
-      <span className="shrink-0 text-muted-foreground">
-        {call?.status === "succeeded" ? "Opened thread" : "Open thread"}
-      </span>
+  Icon: () => <MessageSquarePlus />,
+  Summary: ({ input, call, state }) => (
+    <Line
+      verb={said(state, { doing: "Opening thread", done: "Opened thread", asked: "Open thread" })}
+    >
       <span className="truncate">
         {stringField(input, "title") ?? stringField(input, "prompt")}
       </span>
       {worktreeAsked(input) && (
-        <Badge variant="outline" className="shrink-0 gap-1 font-normal">
+        <Badge variant="outline" className="shrink-0 gap-1 self-center font-normal">
           <GitBranch className="size-3" />
           worktree
         </Badge>
@@ -58,7 +57,7 @@ export const threadRenderer: ToolRenderer = {
       {call?.status === "succeeded" && call.output !== null && (
         <OpenedThreadStatus text={call.output.content} />
       )}
-    </span>
+    </Line>
   ),
   Detail: ({ input, call }) => {
     const prompt = stringField(input, "prompt")
@@ -103,20 +102,17 @@ export const threadRenderer: ToolRenderer = {
 export const threadResultRenderer: ToolRenderer = {
   name: "Thread result",
   match: (toolName) => toolName === THREAD_RESULT_TOOL,
+  Icon: () => <Hourglass />,
   Summary: ({ input, call }) => {
     const threadId = stringField(input, "thread_id")
     const waits =
       input !== null && typeof input === "object" && Reflect.get(input, "wait") !== false
     const done = call !== undefined && call.status !== "running"
     return (
-      <span className="flex min-w-0 items-center gap-1.5">
-        <Hourglass className="size-3.5 shrink-0 text-muted-foreground" />
-        <span className="shrink-0 text-muted-foreground">
-          {!waits ? "Read thread" : done ? "Waited for thread" : "Waiting for thread"}
-        </span>
+      <Line verb={!waits ? "Read thread" : done ? "Waited for thread" : "Waiting for thread"}>
         {threadId !== undefined && <ThreadTitle sessionId={SessionId.make(threadId)} />}
         {threadId !== undefined && <ChildStatus sessionId={SessionId.make(threadId)} />}
-      </span>
+      </Line>
     )
   },
   Detail: ({ call }) =>
@@ -147,7 +143,7 @@ function ThreadTitle({ sessionId }: { readonly sessionId: SessionId }) {
       to="/projects/$projectId/sessions/$sessionId"
       params={{ projectId: session.projectId, sessionId: session.id }}
       onClick={(event) => event.stopPropagation()}
-      className="truncate underline-offset-2 hover:underline"
+      className="truncate text-file-ref underline-offset-2 hover:underline"
     >
       {session.title}
     </Link>
@@ -168,22 +164,22 @@ const CONTROL: Readonly<
   >
 > = {
   thread_list: {
-    icon: <ListTree className="size-3.5 shrink-0 text-muted-foreground" />,
+    icon: <ListTree />,
     done: "Listed the threads it opened",
     doing: "Listing the threads it opened",
   },
   thread_send: {
-    icon: <Send className="size-3.5 shrink-0 text-muted-foreground" />,
+    icon: <Send />,
     done: "Sent a message to",
     doing: "Sending a message to",
   },
   thread_diff: {
-    icon: <FileDiff className="size-3.5 shrink-0 text-muted-foreground" />,
+    icon: <FileDiff />,
     done: "Read the changes of",
     doing: "Reading the changes of",
   },
   thread_cancel: {
-    icon: <SquareX className="size-3.5 shrink-0 text-muted-foreground" />,
+    icon: <SquareX />,
     done: "Stopped",
     doing: "Stopping",
   },
@@ -203,6 +199,7 @@ const unifiedDiffIn = (text: string) => {
 export const threadControlRenderer: ToolRenderer = {
   name: "Thread control",
   match: (toolName) => controlToolOf(toolName) !== undefined,
+  Icon: ({ toolName }) => CONTROL[controlToolOf(toolName) ?? "thread_list"].icon,
   Summary: ({ toolName, input, call }) => {
     const tool = controlToolOf(toolName) ?? "thread_list"
     const shown = CONTROL[tool]
@@ -212,17 +209,13 @@ export const threadControlRenderer: ToolRenderer = {
         ? diffTotalsIn(call.output.content)
         : undefined
     return (
-      <span className="flex min-w-0 items-center gap-1.5">
-        {shown.icon}
-        <span className="shrink-0 text-muted-foreground">
-          {call === undefined || call.status === "running" ? shown.doing : shown.done}
-        </span>
+      <Line verb={call === undefined || call.status === "running" ? shown.doing : shown.done}>
         {threadId !== undefined && <ThreadTitle sessionId={SessionId.make(threadId)} />}
         {totals !== undefined && (
           <span className="shrink-0 font-mono text-xs text-muted-foreground">{totals}</span>
         )}
         {threadId !== undefined && <ChildStatus sessionId={SessionId.make(threadId)} />}
-      </span>
+      </Line>
     )
   },
   Detail: ({ toolName, input, call }) => {
@@ -279,7 +272,9 @@ function ChildList({ text }: { readonly text: string }) {
                   .filter((part, index) => index !== 1)
                   .join(" · ")}
               </span>
-              <ChildStatus sessionId={SessionId.make(row[1] ?? "")} />
+              <span className="ml-auto flex shrink-0">
+                <ChildStatus sessionId={SessionId.make(row[1] ?? "")} />
+              </span>
             </li>
           ),
         )}
@@ -317,7 +312,7 @@ function ChildStatus({ sessionId }: { readonly sessionId: SessionId }) {
     : undefined
   if (child === undefined) return null
   return (
-    <span className="ml-auto shrink-0 pl-2 text-xs text-muted-foreground">
+    <span className="shrink-0 self-center text-xs text-muted-foreground">
       <ThreadStatus status={child.status} />
     </span>
   )

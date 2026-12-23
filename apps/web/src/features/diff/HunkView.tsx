@@ -238,6 +238,7 @@ export function HunkLines({
                         <button
                           type="button"
                           onClick={() => setWriting(anchor)}
+                          data-comment-line={row.kind}
                           className={GUTTER_BUTTON}
                           aria-label={`Comment on line ${anchor.line} for the agent`}
                           title="Comment on this line for the agent"
@@ -365,6 +366,7 @@ function SplitLines({
             <button
               type="button"
               onClick={() => setWriting(anchor)}
+              data-comment-line={row.kind}
               className={GUTTER_BUTTON}
               aria-label={`Comment on line ${anchor.line} for the agent`}
               title="Comment on this line for the agent"

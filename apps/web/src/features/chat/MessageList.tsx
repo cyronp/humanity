@@ -35,12 +35,12 @@ import {
   MessageScrollerViewport,
   useMessageScroller,
 } from "@/components/ui/message-scroller"
-import { Trace, TraceLine, TraceTitle } from "@/components/ui/trace"
 import { modelDisplayName } from "@/features/providers/models"
 import { ProviderIcon } from "@/features/providers/ProviderIcon"
 import { useProviderModels } from "@/features/providers/useProviderModels"
 import { CopyButton } from "@/components/CopyButton"
 import { IconButton } from "@/components/IconButton"
+import { StepRow } from "@/features/tools/StepRow"
 import { AgentTurn } from "./AgentTurn.tsx"
 import { CliHandoffLine } from "./CliHandoffLine.tsx"
 import { CollapsibleText } from "./CollapsibleText.tsx"
@@ -66,12 +66,14 @@ import {
   providerSwitchSummary,
 } from "./providerSwitch.ts"
 import { itemOfMessage, transcriptItems } from "./turns.ts"
+import { useKeepEndVisible } from "./useKeepEndVisible.ts"
 import { usePinToEndWhileSettling } from "./usePinToEndWhileSettling.ts"
 
 type Content<Tag extends MessageContent["_tag"]> = Extract<MessageContent, { _tag: Tag }>
 
 const FOCUS_HIGHLIGHT_MS = 2500
 const FOCUS_SCROLL_MARGIN = 16
+const END_GAP = 16
 const EAGER_ITEMS = 4
 const EAGER_STYLE: CSSProperties = { contentVisibility: "visible" }
 
@@ -133,6 +135,7 @@ export function MessageList({
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
   const [content, setContent] = useState<HTMLDivElement | null>(null)
   usePinToEndWhileSettling(viewport, content, focus === undefined)
+  useKeepEndVisible(viewport, content, bottomInset + END_GAP)
   return (
     <TranscriptActionsContext value={provided}>
       <MessageScrollerProvider autoScroll defaultScrollPosition="end">
@@ -144,7 +147,7 @@ export function MessageList({
               aria-busy={draft !== "" || working}
               className="mx-auto w-full max-w-3xl gap-4 px-4 pt-16"
               style={{
-                paddingBottom: bottomInset + 16,
+                paddingBottom: bottomInset + END_GAP,
                 ...(topInset === undefined ? {} : { paddingTop: topInset }),
               }}
             >
@@ -179,6 +182,7 @@ export function MessageList({
                       messages={item.messages}
                       startedAt={item.startedAt}
                       live={item.id === liveTurn}
+                      writing={item.id === liveTurn && draft !== ""}
                       focused={item.id === focusedItem}
                       end={turnEndOf(item.messages, turns)}
                       changes={changesOf(item.messages, turnChanges)}
@@ -207,11 +211,7 @@ export function MessageList({
               )}
               {draft === "" && working && liveTurn === undefined && (
                 <MessageScrollerItem messageId="working">
-                  <Trace>
-                    <TraceLine status="running" className="text-xs">
-                      <TraceTitle>Working…</TraceTitle>
-                    </TraceLine>
-                  </Trace>
+                  <StepRow running label="Working" />
                 </MessageScrollerItem>
               )}
               {footer !== undefined && (
@@ -219,7 +219,7 @@ export function MessageList({
               )}
             </MessageScrollerContent>
           </MessageScrollerViewport>
-          <MessageScrollerButton style={{ bottom: bottomInset + 16 }} />
+          <MessageScrollerButton style={{ bottom: bottomInset + END_GAP }} />
         </MessageScroller>
       </MessageScrollerProvider>
     </TranscriptActionsContext>
@@ -334,7 +334,7 @@ function UserMessage({
               <History />
             </IconButton>
           )}
-          <Bubble variant="muted" align="end" className="max-w-[85%]">
+          <Bubble variant="tinted" align="end" className="max-w-[85%]">
             <BubbleContent className="whitespace-pre-wrap">
               <CollapsibleText reveal={focused}>
                 <FileReferenceText text={text} mentions={mentions} />

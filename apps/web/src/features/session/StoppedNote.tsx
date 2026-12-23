@@ -20,8 +20,8 @@ export function StoppedNote({
       <AlertTitle>{limit ? "The agent hit a usage limit" : "The agent stopped"}</AlertTitle>
       <AlertDescription className="flex flex-col items-start gap-2">
         <span className="whitespace-pre-wrap">{error}</span>
-        {onSwitch !== undefined && (
-          <Button size="sm" variant={limit ? "default" : "outline"} onClick={onSwitch}>
+        {onSwitch !== undefined && !limit && (
+          <Button size="sm" variant="outline" onClick={onSwitch}>
             <ArrowLeftRight />
             Continue on another model
           </Button>

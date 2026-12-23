@@ -63,6 +63,7 @@ import {
   showTerminal,
 } from "@/features/terminal/showTerminal"
 import { type DockCommands, TerminalDock } from "@/features/terminal/TerminalDock"
+import { prefersReducedMotion } from "@/lib/motion"
 import { useStoredWidth } from "@/lib/resize"
 import { IconButton } from "@/components/IconButton"
 
@@ -77,8 +78,6 @@ const PANEL_MIN_WIDTH = 320
 const CHAT_MIN_WIDTH = 560
 const CHAT_MIN_WIDTH_BESIDE_WIDE = 440
 const SHELF_SLIDE_MS = 120
-
-const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches
 
 export interface PanelProps {
   readonly tool: ShelfTool
@@ -515,7 +514,7 @@ export function WorkspaceFrame({
           </aside>
         )}
         {shelfMounted && (
-          <div ref={shelfEnd} className="flex min-h-0 shrink-0" inert={!railShown}>
+          <div ref={shelfEnd} data-tool-rail className="flex min-h-0 shrink-0" inert={!railShown}>
             {rail?.(
               shelf,
               (tool) => setShelf(toggleTool(shelf, tool)),

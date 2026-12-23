@@ -8,7 +8,12 @@ import {
   type Session,
   SessionId,
 } from "@humanity/contracts"
-import { bulkPlan, inboxThreads, nextIndex } from "../src/features/review/inboxTriage.ts"
+import {
+  approvalSummary,
+  bulkPlan,
+  inboxThreads,
+  nextIndex,
+} from "../src/features/review/inboxTriage.ts"
 
 const session = (id: string) =>
   ({
@@ -19,7 +24,12 @@ const session = (id: string) =>
   }) as unknown as Session
 const project = { id: "p", settings: DEFAULT_PROJECT_SETTINGS } as unknown as Project
 
-const change = (id: string, sessionId: string, filePath: string): Approval => ({
+const change = (
+  id: string,
+  sessionId: string,
+  filePath: string,
+  kind: "create" | "modify" = "modify",
+): Approval => ({
   _tag: "change",
   change: {
     id: ChangeId.make(id),
@@ -27,7 +37,7 @@ const change = (id: string, sessionId: string, filePath: string): Approval => ({
     toolUseId: id,
     toolName: "Edit",
     filePath,
-    kind: "modify",
+    kind,
     originalContent: "",
     proposedContent: "",
     hunks: [],
@@ -87,5 +97,30 @@ describe("approval inbox triage", () => {
     expect(nextIndex(1, 3, 1)).toBe(2)
     expect(nextIndex(2, 3, 1)).toBe(2)
     expect(nextIndex(0, 0, 1)).toBe(0)
+  })
+})
+
+describe("approvalSummary", () => {
+  it("says what happens to which file of a change, with its folder as the detail", () => {
+    expect(approvalSummary(change("c1", "a", "src/auth/user.ts"))).toEqual({
+      headline: "Edit user.ts",
+      detail: "src/auth/",
+    })
+    expect(approvalSummary(change("c2", "a", "README.md")).detail).toBe("README.md")
+    expect(approvalSummary(change("c3", "a", "src/csv.ts", "create")).headline).toBe(
+      "Create csv.ts",
+    )
+  })
+
+  it("uses what the agent says a command does, and shows the command itself", () => {
+    const described = { command: "npm test", description: " Run the tests " }
+    expect(approvalSummary(confirmation("r1", "a", "Bash", described))).toEqual({
+      headline: "Run the tests",
+      detail: "npm test",
+    })
+    expect(approvalSummary(confirmation("r2", "a", "Bash", { command: "npm test" }))).toEqual({
+      headline: "Bash",
+      detail: "npm test",
+    })
   })
 })

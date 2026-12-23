@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from "react"
+import type { BlockLabel, InsertBlock } from "./blocks.ts"
 
 export interface ComposerTarget {
-  readonly block: (text: string) => void
+  readonly block: InsertBlock
   readonly attach: (files: ReadonlyArray<File>) => void
 }
 
@@ -22,10 +23,10 @@ export const registerComposer = (key: string, target: ComposerTarget): (() => vo
   }
 }
 
-export const sendToComposer = (key: string, text: string): boolean => {
+export const sendToComposer = (key: string, text: string, label?: BlockLabel): boolean => {
   const target = targets.get(key)
   if (target === undefined) return false
-  target.block(text)
+  target.block(text, label)
   return true
 }
 

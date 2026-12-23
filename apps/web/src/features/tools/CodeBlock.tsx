@@ -116,7 +116,7 @@ function LocalLink({ url, children }: { readonly url: string; readonly children:
       target="_blank"
       rel="noreferrer noopener"
       title={`Preview ${url} (${isMac() ? "⌘-click" : "Ctrl+click"}: open in my browser)`}
-      className="underline decoration-dotted underline-offset-2 hover:decoration-solid"
+      className="text-file-ref underline decoration-dotted underline-offset-2 hover:decoration-solid"
       onClick={(event) => {
         if (event.ctrlKey || event.metaKey || event.shiftKey) return
         if (requestPreview(url)) event.preventDefault()

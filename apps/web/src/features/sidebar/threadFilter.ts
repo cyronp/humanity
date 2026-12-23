@@ -5,11 +5,17 @@ import {
   type Session,
   type SessionStatus,
 } from "@humanity/contracts"
+import { needsYou, threadsNeedingYou } from "@/features/attention/nextThread"
 import { readStoredJson, writeStoredJson } from "@/lib/storage"
 
 export type ThreadOrder = "newest" | "oldest"
 
-export type ThreadGrouping = "none" | "project" | "status"
+const GROUPINGS = ["attention", "project", "status", "none"] as const
+
+export type ThreadGrouping = (typeof GROUPINGS)[number]
+
+export const isGrouping = (value: unknown): value is ThreadGrouping =>
+  GROUPINGS.some((grouping) => grouping === value)
 
 export interface ThreadFilter {
   readonly projectIds: ReadonlyArray<string>
@@ -36,7 +42,7 @@ export const DEFAULT_THREAD_FILTER: ThreadFilter = {
   providers: [],
   statuses: ["waiting_for_human", "running", "idle", "interrupted", "error"],
   order: "newest",
-  groupBy: "none",
+  groupBy: "attention",
 }
 
 export interface Thread {
@@ -138,6 +144,63 @@ export interface ThreadSection {
   readonly threads: ReadonlyArray<Thread>
 }
 
+type AttentionLevel = "needs-you" | "working" | "recent"
+
+const ATTENTION_LEVELS: ReadonlyArray<{
+  readonly level: AttentionLevel
+  readonly label: string
+}> = [
+  { level: "needs-you", label: "Needs you" },
+  { level: "working", label: "Working" },
+  { level: "recent", label: "Recent" },
+]
+
+const attentionKey = (level: AttentionLevel): string => `attention:${level}`
+
+export const NEEDS_YOU_KEY = attentionKey("needs-you")
+export const WORKING_KEY = attentionKey("working")
+export const RECENT_KEY = attentionKey("recent")
+
+const levelOf = (session: Session): AttentionLevel =>
+  needsYou(session) ? "needs-you" : session.status === "running" ? "working" : "recent"
+
+const familyHead = (thread: Thread, byId: ReadonlyMap<string, Thread>): string => {
+  const seen = new Set<string>()
+  let head = thread.session
+  while (!seen.has(head.id)) {
+    seen.add(head.id)
+    const parent = head.parentId == null ? undefined : byId.get(head.parentId)
+    if (parent === undefined) break
+    head = parent.session
+  }
+  return head.id
+}
+
+export const attentionSections = (threads: ReadonlyArray<Thread>): ReadonlyArray<ThreadSection> => {
+  const byId = new Map(threads.map((thread) => [thread.session.id as string, thread]))
+  const families = new Map<string, Set<AttentionLevel>>()
+  const headOf = new Map<string, string>()
+  for (const thread of threads) {
+    const head = familyHead(thread, byId)
+    headOf.set(thread.session.id, head)
+    families.set(head, (families.get(head) ?? new Set()).add(levelOf(thread.session)))
+  }
+  const familyLevel = (thread: Thread): AttentionLevel => {
+    const levels = families.get(headOf.get(thread.session.id) ?? "")
+    return ATTENTION_LEVELS.find(({ level }) => levels?.has(level))?.level ?? "recent"
+  }
+  const queue = threadsNeedingYou(threads.map((thread) => thread.session)).map(({ id }) => id)
+  const turn = (thread: Thread) => {
+    const at = queue.indexOf(thread.session.id)
+    return at === -1 ? queue.length : at
+  }
+  return ATTENTION_LEVELS.flatMap(({ level, label }) => {
+    const found = threads.filter((thread) => familyLevel(thread) === level)
+    const members = level === "needs-you" ? found.toSorted((a, b) => turn(a) - turn(b)) : found
+    return members.length === 0 ? [] : [{ key: attentionKey(level), label, threads: members }]
+  })
+}
+
 export const threadSections = (
   shown: ReadonlyArray<Thread>,
   groupBy: ThreadGrouping,
@@ -156,6 +219,14 @@ export const threadSections = (
         threads: rest,
       })
     return sections
+  }
+  if (groupBy === "attention") {
+    const levels = attentionSections(rest)
+    const onlyRecent = sections.length === 0 && levels.every(({ key }) => key === RECENT_KEY)
+    return [
+      ...sections,
+      ...(onlyRecent ? levels.map((level) => ({ ...level, label: undefined })) : levels),
+    ]
   }
   const groups = new Map<string, { label: string; threads: Array<Thread> }>()
   const keyOf = (thread: Thread) =>
@@ -184,6 +255,7 @@ export const threadSections = (
 }
 
 const STORAGE_KEY = "humanity.threadFilter"
+const STORED_VERSION = 2
 
 const isProvider = (value: unknown): value is AgentProvider =>
   AgentProvider.literals.some((provider) => provider === value)
@@ -194,7 +266,11 @@ const isStatus = (value: unknown): value is SessionStatus =>
 export const readStoredFilter = (): ThreadFilter => {
   const parsed = readStoredJson(STORAGE_KEY)
   if (typeof parsed !== "object" || parsed === null) return DEFAULT_THREAD_FILTER
-  const { projectIds, providers, statuses, order, groupBy } = parsed as Record<string, unknown>
+  const { projectIds, providers, statuses, order, groupBy, version } = parsed as Record<
+    string,
+    unknown
+  >
+  const chosen = isGrouping(groupBy) && (groupBy !== "none" || version === STORED_VERSION)
   return {
     projectIds: Array.isArray(projectIds)
       ? projectIds.filter((id): id is string => typeof id === "string")
@@ -204,8 +280,9 @@ export const readStoredFilter = (): ThreadFilter => {
       : DEFAULT_THREAD_FILTER.providers,
     statuses: Array.isArray(statuses) ? statuses.filter(isStatus) : DEFAULT_THREAD_FILTER.statuses,
     order: order === "oldest" ? "oldest" : "newest",
-    groupBy: groupBy === "project" || groupBy === "status" ? groupBy : "none",
+    groupBy: chosen ? groupBy : DEFAULT_THREAD_FILTER.groupBy,
   }
 }
 
-export const storeFilter = (filter: ThreadFilter) => writeStoredJson(STORAGE_KEY, filter)
+export const storeFilter = (filter: ThreadFilter) =>
+  writeStoredJson(STORAGE_KEY, { ...filter, version: STORED_VERSION })

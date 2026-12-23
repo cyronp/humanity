@@ -5,10 +5,10 @@ import {
   CircleAlert,
   CircleCheck,
   CirclePause,
-  LoaderCircle,
-  type LucideIcon,
   MessageCircleQuestionMark,
 } from "lucide-react"
+import type { ComponentType, SVGProps } from "react"
+import { PixelLoader } from "@/components/brand/PixelLoader"
 import { STATUS_TONE, TONE_TEXT } from "./statusTone.ts"
 
 export const THREAD_STATE: Record<
@@ -16,11 +16,10 @@ export const THREAD_STATE: Record<
   {
     readonly label: string
     readonly word: string
-    readonly icon: LucideIcon
-    readonly spin?: true
+    readonly icon: ComponentType<SVGProps<SVGSVGElement>>
   }
 > = {
-  running: { label: "Working", word: "Working", icon: LoaderCircle, spin: true },
+  running: { label: "Working", word: "Working", icon: PixelLoader },
   waiting_for_human: { label: "Needs input", word: "Input", icon: MessageCircleQuestionMark },
   idle: { label: "Done", word: "Done", icon: CircleCheck },
   interrupted: { label: "Interrupted", word: "Interrupted", icon: CirclePause },
@@ -49,7 +48,7 @@ export function ThreadStatus({
       className={cn("flex shrink-0 items-center gap-1", tone !== undefined && TONE_TEXT[tone])}
       title={state.label}
     >
-      <state.icon className={cn("size-3.5 shrink-0", state.spin && "animate-spin")} aria-hidden />
+      <state.icon className="size-3.5 shrink-0" aria-hidden />
       {!iconOnly && <span aria-hidden>{state.word}</span>}
       <span className="sr-only">{state.label}</span>
     </span>

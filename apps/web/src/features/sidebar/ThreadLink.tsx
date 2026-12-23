@@ -21,7 +21,7 @@ import { formatElapsed, useNow } from "@/lib/elapsed"
 import { useUiPreferences } from "@/lib/uiPreferences"
 import { THREAD_STATE, ThreadStatus } from "@/features/session/ThreadStatus"
 import { useThreadTelemetry } from "@/features/telemetry/atoms"
-import { ActivityLine, PendingPill, PullRequestDot } from "@/features/telemetry/ThreadBadges"
+import { PendingPill, PullRequestDot } from "@/features/telemetry/ThreadBadges"
 import { useAtom } from "@effect/atom-react"
 import { Checkbox } from "@/components/ui/checkbox"
 import { isShelved } from "./ArchiveThreadButton.tsx"
@@ -192,7 +192,6 @@ function FullRow({
     <div className="flex min-w-0 flex-1 flex-col gap-1">
       <TitleLine session={session} />
       <ThreadBranch session={session} />
-      <ActivityLine telemetry={telemetry} />
       {hit !== undefined && (
         <SearchSnippet
           snippet={hit.snippet}
@@ -232,18 +231,12 @@ function FullRow({
 }
 
 function ThreadBranch({ session }: { readonly session: Session }) {
-  const cut = session.branch.lastIndexOf("/") + 1
   const Icon = session.inWorktree ? GitFork : GitBranch
   return (
     <span className="flex min-w-0 items-start gap-1 text-muted-foreground">
       <Icon className="mt-0.5 size-3 shrink-0" aria-hidden />
       <span className="sr-only">{session.inWorktree ? "Worktree branch " : "Branch "}</span>
-      <span className="min-w-0 font-mono text-xs leading-snug wrap-anywhere">
-        <span className="text-muted-foreground/70">{session.branch.slice(0, cut)}</span>
-        <span className={cn(session.status !== "ended" && "text-sidebar-foreground")}>
-          {session.branch.slice(cut)}
-        </span>
-      </span>
+      <span className="min-w-0 font-mono text-xs leading-snug wrap-anywhere">{session.branch}</span>
     </span>
   )
 }
@@ -267,10 +260,7 @@ function ChildAttention({ status }: { readonly status: SessionStatus }) {
       title={label}
     >
       <Network className="size-3 shrink-0" aria-hidden />
-      <Icon
-        className={cn("size-3 shrink-0", THREAD_STATE[status].spin && "animate-spin")}
-        aria-hidden
-      />
+      <Icon className="size-3 shrink-0" aria-hidden />
       <span className="sr-only">{label}</span>
     </span>
   )

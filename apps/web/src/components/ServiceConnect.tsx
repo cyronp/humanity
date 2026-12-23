@@ -153,7 +153,12 @@ export function CliSteps({
           {install !== null && <CopyCommand command={install} className="mt-1" />}
           <span className="mt-1 block">
             {install === null ? "Follow the instructions at " : installFallback}
-            <a href={installUrl} target="_blank" rel="noreferrer" className="underline">
+            <a
+              href={installUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="text-file-ref underline"
+            >
               {installUrlLabel}
             </a>
             .

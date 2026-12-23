@@ -9,6 +9,7 @@ import {
   previewTarget,
 } from "@humanity/contracts"
 import { cn } from "cn"
+import type { InsertBlock } from "@/features/chat/blocks"
 import { copyToClipboard } from "@/lib/clipboard"
 import { Exit } from "effect"
 import { Download, ExternalLink, Globe, RotateCw, TriangleAlert, Video, X } from "lucide-react"
@@ -89,7 +90,7 @@ const NAVIGATE_WAIT_MS = 15_000
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 export interface CaptureTarget {
-  readonly block: (text: string) => void
+  readonly block: InsertBlock
   readonly attach: (files: ReadonlyArray<File>) => void
 }
 
@@ -407,7 +408,13 @@ export function BrowserView({
     page.focus()
     try {
       const picked = (await page.execute(PICKER_SCRIPT)) as PickedElement | null
-      if (picked !== null) onCapture.block(formatPickedElement(picked))
+      if (picked !== null) {
+        onCapture.block(formatPickedElement(picked), {
+          kind: "element",
+          title: "Picked element",
+          detail: picked.react?.name ?? picked.label,
+        })
+      }
     } catch (cause) {
       fail(cause)
     } finally {
@@ -575,7 +582,7 @@ export function BrowserView({
           key={tab?.id}
           url={tabUrl}
           issues={live.issues}
-          onAdd={onCapture === undefined ? undefined : (text) => onCapture.block(text)}
+          onAdd={onCapture === undefined ? undefined : onCapture.block}
           onClear={() => control()?.clearErrors()}
         />
       )}
@@ -835,7 +842,7 @@ function FrameFooter({
   const open = (
     <button
       type="button"
-      className="underline underline-offset-2 hover:text-foreground"
+      className="text-file-ref underline underline-offset-2"
       onClick={() => openOutside(url)}
     >
       Open in my browser

@@ -4,11 +4,18 @@ import type { Project } from "@humanity/contracts"
 import { useNavigate, useParams } from "@tanstack/react-router"
 import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { FolderOpen, Plus } from "lucide-react"
+import { Check, ChevronsUpDown, FolderOpen, Plus } from "lucide-react"
 import type { ReactNode } from "react"
 import { AsyncView } from "@/components/AsyncView"
 import { ConfirmRemove } from "@/components/ConfirmRemove"
 import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { ProjectPermissions } from "@/features/policy/ProjectPermissions"
 import { openAddRepository } from "@/features/projects/addRepository"
 import { projectsAtom, removeProjectAtom } from "@/features/projects/atoms"
@@ -28,22 +35,38 @@ import { ProjectEnvironment } from "./ProjectEnvironment.tsx"
 import { ProjectRules, ProjectSpendCaps } from "./ProjectGuardrails.tsx"
 import { ProjectRepoConfig } from "./ProjectRepoConfig.tsx"
 import { closeSettings, selectSettingsItem, useSettings } from "./settings.ts"
-import { SettingsFrame, SettingsPane, SettingsSplit } from "./SettingsLayout.tsx"
+import { SettingsFrame, SettingsPane, SettingsRow, SettingsRows } from "./SettingsLayout.tsx"
 
 export function ProjectsSettings() {
   const projects = useAtomValue(projectsAtom)
+  const { projectId: openProjectId } = useParams({ strict: false })
+  const { items } = useSettings()
 
   const addRepository = () => {
     closeSettings()
     openAddRepository()
   }
 
+  const list = AsyncResult.isSuccess(projects) ? projects.value : []
+  const project =
+    list.find((candidate) => candidate.id === items.projects) ??
+    list.find((candidate) => candidate.id === openProjectId) ??
+    list[0]
+
   return (
-    <SettingsFrame id="settings-projects" title="Projects">
-      {AsyncResult.isSuccess(projects) && projects.value.length > 0 ? (
-        <ProjectList projects={projects.value} onAdd={addRepository} />
-      ) : (
-        <SettingsPane>
+    <SettingsFrame
+      id="settings-projects"
+      title="Projects"
+      item={
+        project === undefined ? undefined : (
+          <ProjectMenu projects={list} project={project} onAdd={addRepository} />
+        )
+      }
+    >
+      <SettingsPane>
+        {project !== undefined ? (
+          <ProjectDetail key={project.id} project={project} />
+        ) : (
           <AsyncView result={projects} errorTitle="Could not load projects">
             {() => (
               <div className="flex items-center justify-between gap-3 border-y py-4 text-sm text-muted-foreground">
@@ -55,128 +78,115 @@ export function ProjectsSettings() {
               </div>
             )}
           </AsyncView>
-        </SettingsPane>
-      )}
+        )}
+      </SettingsPane>
     </SettingsFrame>
   )
 }
 
-function ProjectList({
+function ProjectMenu({
   projects,
+  project,
   onAdd,
 }: {
   readonly projects: ReadonlyArray<Project>
+  readonly project: Project
   readonly onAdd: () => void
 }) {
-  const { projectId: openProjectId } = useParams({ strict: false })
-  const { items } = useSettings()
-  const project =
-    projects.find((candidate) => candidate.id === items.projects) ??
-    projects.find((candidate) => candidate.id === openProjectId) ??
-    projects[0]
-  if (project === undefined) return null
-
   return (
-    <SettingsSplit
-      label="Projects"
-      items={projects.map((candidate) => ({
-        id: candidate.id,
-        label: candidate.name,
-        icon: <ProjectIcon project={candidate} className="size-7" />,
-      }))}
-      selected={project.id}
-      onSelect={(id) => selectSettingsItem("projects", id)}
-      add={{ label: "Add repository", onClick: onAdd }}
-    >
-      <ProjectDetail key={project.id} project={project} />
-    </SettingsSplit>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="min-w-0 gap-2 px-2"
+          aria-label={`Project: ${project.name}`}
+        >
+          <ProjectIcon project={project} className="size-4" />
+          <span className="truncate">{project.name}</span>
+          <ChevronsUpDown className="text-muted-foreground" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-64">
+        {projects.map((candidate) => (
+          <DropdownMenuItem
+            key={candidate.id}
+            onSelect={() => selectSettingsItem("projects", candidate.id)}
+          >
+            <ProjectIcon project={candidate} className="size-4" />
+            <span className="truncate">{candidate.name}</span>
+            {candidate.id === project.id && <Check className="ml-auto" />}
+          </DropdownMenuItem>
+        ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={onAdd}>
+          <Plus />
+          Add repository
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
 function ProjectDetail({ project }: { readonly project: Project }) {
   return (
     <div className="flex flex-col">
-      <div className="flex items-center gap-2 border-b pb-3">
-        <ProjectIcon project={project} className="size-4" />
-        <h3 className="truncate text-sm font-medium">{project.name}</h3>
-      </div>
-      <dl className="divide-y border-b text-sm">
-        <ProjectName project={project} />
-        <Row label="Folder">
-          <span className="flex items-center gap-2">
-            <code className="min-w-0 font-mono text-xs break-all">{project.localPath}</code>
-            <OpenProjectFolder project={project} />
-          </span>
-        </Row>
-        {project.githubFullName !== null && (
-          <Row label="GitHub">
-            <a
-              href={`https://github.com/${project.githubFullName}`}
-              target="_blank"
-              rel="noreferrer"
-              className="underline-offset-4 hover:underline"
-            >
-              {project.githubFullName}
-            </a>
+      <SettingsRows>
+        <dl className="divide-y text-sm">
+          <ProjectName project={project} />
+          <Row label="Folder">
+            <span className="flex items-center gap-2">
+              <code className="min-w-0 font-mono text-xs break-all">{project.localPath}</code>
+              <OpenProjectFolder project={project} />
+            </span>
           </Row>
-        )}
-        {project.gitlab !== null && (
-          <Row label="GitLab">
-            <a
-              href={`https://${project.gitlab.host}/${project.gitlab.fullPath}`}
-              target="_blank"
-              rel="noreferrer"
-              className="underline-offset-4 hover:underline"
-            >
-              {project.gitlab.fullPath}
-            </a>
+          {project.githubFullName !== null && (
+            <Row label="GitHub">
+              <a
+                href={`https://github.com/${project.githubFullName}`}
+                target="_blank"
+                rel="noreferrer"
+                className="text-file-ref underline-offset-4 hover:underline"
+              >
+                {project.githubFullName}
+              </a>
+            </Row>
+          )}
+          {project.gitlab !== null && (
+            <Row label="GitLab">
+              <a
+                href={`https://${project.gitlab.host}/${project.gitlab.fullPath}`}
+                target="_blank"
+                rel="noreferrer"
+                className="text-file-ref underline-offset-4 hover:underline"
+              >
+                {project.gitlab.fullPath}
+              </a>
+            </Row>
+          )}
+          <Row label="Default branch">
+            <code className="font-mono text-xs">{project.defaultBranch}</code>
           </Row>
-        )}
-        <Row label="Default branch">
-          <code className="font-mono text-xs">{project.defaultBranch}</code>
-        </Row>
-      </dl>
-
-      <div className="flex flex-col gap-5 border-b py-5">
+        </dl>
         <ProjectPermissions project={project} />
         <ProjectModel project={project} />
-        <ProjectTrust project={project} />
-      </div>
-
-      <div className="flex flex-col border-b py-5">
-        <ProjectRepoConfig project={project} />
-      </div>
-
-      <div className="flex flex-col border-b py-5">
-        <ProjectRules project={project} />
-        <ProjectSpendCaps project={project} />
-      </div>
-
-      <div className="flex flex-col border-b py-5">
-        <ProjectChecks project={project} />
-      </div>
-
-      <div className="flex flex-col border-b py-5">
-        <ProjectSensitiveFiles project={project} />
-      </div>
-
-      <div className="flex flex-col border-b py-5">
-        <ProjectEnvironment project={project} />
-      </div>
-
-      <div className="flex flex-col border-b py-5">
-        <ProjectWorktrees project={project} />
-        <ProjectPullRequests project={project} />
-      </div>
-
-      <div className="flex flex-wrap items-center gap-3 py-4">
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-sm font-medium">Remove this project</span>
-          <span className="text-sm text-muted-foreground">
-            Deletes its threads. The repository is not touched.
-          </span>
-        </div>
-        <RemoveProject project={project} />
+      </SettingsRows>
+      <ProjectTrust project={project} />
+      <ProjectRepoConfig project={project} />
+      <ProjectRules project={project} />
+      <ProjectSpendCaps project={project} />
+      <ProjectChecks project={project} />
+      <ProjectSensitiveFiles project={project} />
+      <ProjectEnvironment project={project} />
+      <ProjectWorktrees project={project} />
+      <ProjectPullRequests project={project} />
+      <div className="mt-6">
+        <SettingsRow
+          label="Remove this project"
+          detail="Deletes its threads. The repository is not touched."
+        >
+          <RemoveProject project={project} />
+        </SettingsRow>
       </div>
     </div>
   )
@@ -185,7 +195,7 @@ function ProjectDetail({ project }: { readonly project: Project }) {
 function Row({ label, children }: { readonly label: string; readonly children: ReactNode }) {
   return (
     <div className="flex min-h-12 items-center justify-between gap-6 py-2">
-      <dt className="shrink-0">{label}</dt>
+      <dt className="shrink-0 font-medium">{label}</dt>
       <dd className="flex min-w-0 justify-end text-right">{children}</dd>
     </div>
   )

@@ -16,45 +16,28 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { FILE_STATUS } from "@/features/diff/FileStatus"
 import type { DiffLayout } from "@/features/diff/HunkView"
 
-export function DiffToolbar({
-  files,
-  viewedCount,
+export interface DiffListActions {
+  readonly files: ReadonlyArray<FileDiff>
+  readonly onExpandAll: () => void
+  readonly onCollapseAll: () => void
+  readonly onJump: (file: FileDiff) => void
+}
+
+export function DiffOptions({
   layout,
   ignoreWhitespace,
   onLayoutChange,
   onIgnoreWhitespaceChange,
-  onExpandAll,
-  onCollapseAll,
-  onJump,
+  list,
 }: {
-  readonly files: ReadonlyArray<FileDiff>
-  readonly viewedCount: number
   readonly layout: DiffLayout
   readonly ignoreWhitespace: boolean
   readonly onLayoutChange: (layout: DiffLayout) => void
   readonly onIgnoreWhitespaceChange: (ignore: boolean) => void
-  readonly onExpandAll: () => void
-  readonly onCollapseAll: () => void
-  readonly onJump: (file: FileDiff) => void
+  readonly list?: DiffListActions | undefined
 }) {
-  const share = files.length === 0 ? 0 : viewedCount / files.length
   return (
-    <div className="flex flex-wrap items-center gap-1.5 border-b px-4 py-1.5">
-      <div className="mr-auto flex items-center gap-2 text-xs text-muted-foreground">
-        <span
-          aria-hidden
-          className="relative h-1.5 w-16 overflow-hidden rounded-full bg-muted"
-          title={`${viewedCount} of ${files.length} files viewed`}
-        >
-          <span
-            className="absolute inset-y-0 left-0 rounded-full bg-success"
-            style={{ width: `${Math.round(share * 100)}%` }}
-          />
-        </span>
-        <span className="tabular-nums">
-          {viewedCount} of {files.length} viewed
-        </span>
-      </div>
+    <div className="flex shrink-0 items-center gap-1.5">
       <ToggleGroup
         type="single"
         value={layout}
@@ -89,36 +72,40 @@ export function DiffToolbar({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-56">
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger>
-              <ListTree />
-              Go to a file
-            </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="max-h-80 w-80 overflow-y-auto">
-              {files.map((file) => (
-                <DropdownMenuItem
-                  key={`${file.kind}:${file.filePath}`}
-                  onSelect={() => onJump(file)}
-                >
-                  <span className={`font-mono text-xs ${FILE_STATUS[file.kind].color}`}>
-                    {FILE_STATUS[file.kind].letter}
-                  </span>
-                  <span className="min-w-0 truncate font-mono text-xs" dir="rtl">
-                    <bdi>{file.filePath}</bdi>
-                  </span>
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
-          <DropdownMenuItem onSelect={onExpandAll}>
-            <ChevronsUpDown />
-            Expand all
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={onCollapseAll}>
-            <ChevronsDownUp />
-            Collapse all
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
+          {list !== undefined && (
+            <>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>
+                  <ListTree />
+                  Go to a file
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="max-h-80 w-80 overflow-y-auto">
+                  {list.files.map((file) => (
+                    <DropdownMenuItem
+                      key={`${file.kind}:${file.filePath}`}
+                      onSelect={() => list.onJump(file)}
+                    >
+                      <span className={`font-mono text-xs ${FILE_STATUS[file.kind].color}`}>
+                        {FILE_STATUS[file.kind].letter}
+                      </span>
+                      <span className="min-w-0 truncate font-mono text-xs" dir="rtl">
+                        <bdi>{file.filePath}</bdi>
+                      </span>
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+              <DropdownMenuItem onSelect={list.onExpandAll}>
+                <ChevronsUpDown />
+                Expand all
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={list.onCollapseAll}>
+                <ChevronsDownUp />
+                Collapse all
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          )}
           <DropdownMenuCheckboxItem
             checked={ignoreWhitespace}
             onCheckedChange={(checked) => onIgnoreWhitespaceChange(checked === true)}

@@ -41,7 +41,7 @@ export const effortOptionsFor = (
 
 export const effortTone = (effort: ReasoningEffort | null): string | undefined =>
   effort === "high"
-    ? "text-blue-600 dark:text-blue-400"
+    ? "text-info"
     : effort === "xhigh"
       ? "text-fuchsia-500 dark:text-fuchsia-400"
       : effort === "max"

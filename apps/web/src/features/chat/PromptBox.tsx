@@ -1,6 +1,16 @@
 import type { ProjectId } from "@humanity/contracts"
-import type { ReactNode } from "react"
-import { type KeyboardEvent, useEffect, useId, useState } from "react"
+import { ClipboardList, History, X } from "lucide-react"
+import {
+  type ClipboardEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useState,
+} from "react"
+import { IconButton } from "@/components/IconButton"
+import { Button } from "@/components/ui/button"
+import { appendBlock, type PromptInsertion } from "@/features/extensions/prompt"
 import {
   type ComposerDraft,
   EMPTY_COMPOSER_DRAFT,
@@ -14,7 +24,17 @@ import {
   storedAttachments,
   useAttachmentDraft,
 } from "./attachments.tsx"
+import { BlockChip } from "./BlockChip.tsx"
+import {
+  type BlockLabel,
+  composeMessage,
+  type DraftBlock,
+  isLongPaste,
+  pasteLabel,
+  spliceText,
+} from "./blocks.ts"
 import { ChatBox, ChatBoxFooter, noteMessageSent, sendKeyPressed } from "./ChatBox.tsx"
+import { ShelfError, ShelfRow } from "./ComposerShelf.tsx"
 import { FileMentionMenu, fileMentionIds } from "./FileMentionMenu.tsx"
 import { MentionTextarea } from "./MentionTextarea.tsx"
 import { type HistoryCursor, stepHistory } from "./composerKeys.ts"
@@ -29,9 +49,11 @@ export const usePromptDraft = ({
   recentScope,
   disabled,
   persistKey,
+  startFrom = persistKey,
   projectId,
 }: {
   readonly persistKey?: string | undefined
+  readonly startFrom?: string | undefined
   readonly projectId?: ProjectId | undefined
   readonly initialText?: string
   readonly search: FileSearch
@@ -40,11 +62,44 @@ export const usePromptDraft = ({
   readonly disabled: boolean
 }) => {
   const [restored] = useState<ComposerDraft>(() =>
-    persistKey === undefined ? EMPTY_COMPOSER_DRAFT : readComposerDraft(persistKey),
+    startFrom === undefined ? EMPTY_COMPOSER_DRAFT : readComposerDraft(startFrom),
   )
   const [text, setText] = useState(restored.text === "" ? initialText : restored.text)
   const files = useAttachmentDraft(restored.attachments)
-  const { textarea, insert } = usePromptInsert(text, setText)
+  const [blocks, setBlocks] = useState<ReadonlyArray<DraftBlock>>(restored.blocks)
+  const { textarea, insert: insertText } = usePromptInsert(text, setText)
+  const focusAt = (caret: number) =>
+    requestAnimationFrame(() => {
+      textarea.current?.focus()
+      textarea.current?.setSelectionRange(caret, caret)
+    })
+  const fold = (blockText: string, label: BlockLabel): string => {
+    const id = crypto.randomUUID()
+    setBlocks((current) => [...current, { id, text: blockText, ...label }])
+    return id
+  }
+  const insert = (insertion: PromptInsertion) => {
+    if (insertion.kind !== "block" || insertion.label === undefined) return insertText(insertion)
+    fold(insertion.text, insertion.label)
+    requestAnimationFrame(() => textarea.current?.focus())
+  }
+  const removeBlock = (id: string) =>
+    setBlocks((current) => current.filter((block) => block.id !== id))
+  const unfold = (block: DraftBlock) => {
+    removeBlock(block.id)
+    const element = textarea.current
+    const edit =
+      block.kind === "paste"
+        ? spliceText(
+            text,
+            block.text,
+            element?.selectionStart ?? text.length,
+            element?.selectionEnd ?? text.length,
+          )
+        : appendBlock(text, block.text)
+    setText(edit.text)
+    focusAt(edit.caret)
+  }
   const mentions = useFileMention({
     text,
     setText,
@@ -60,8 +115,13 @@ export const usePromptDraft = ({
   const items = files.items
   useEffect(() => {
     if (persistKey === undefined) return
-    writeComposerDraft(persistKey, { text, chosen, attachments: storedAttachments(items) })
-  }, [persistKey, text, chosen, items])
+    writeComposerDraft(persistKey, {
+      text,
+      chosen,
+      attachments: storedAttachments(items),
+      blocks,
+    })
+  }, [persistKey, text, chosen, items, blocks])
   const extras = {
     ...(files.uploads.length === 0 ? {} : { attachments: files.uploads }),
     ...(mentions.picked.length === 0 ? {} : { mentions: mentions.picked }),
@@ -69,10 +129,26 @@ export const usePromptDraft = ({
   const sent = () => {
     noteMessageSent()
     setText("")
+    setBlocks([])
     mentions.sent()
     files.clear()
   }
-  return { text, setText, files, textarea, insert, mentions, slash, extras, sent }
+  return {
+    text,
+    setText,
+    message: composeMessage(text, blocks),
+    blocks,
+    fold,
+    unfold,
+    removeBlock,
+    files,
+    textarea,
+    insert,
+    mentions,
+    slash,
+    extras,
+    sent,
+  }
 }
 
 export type PromptDraft = ReturnType<typeof usePromptDraft>
@@ -86,13 +162,16 @@ export function PromptBox({
   autoFocus,
   className,
   footer,
-  dock,
+  shelf,
+  sending = false,
   history,
-  onSteer,
+  onAltSend,
+  onEscape,
 }: {
   readonly draft: PromptDraft
   readonly history?: ReadonlyArray<string> | undefined
-  readonly onSteer?: (() => void) | undefined
+  readonly onAltSend?: (() => void) | undefined
+  readonly onEscape?: (() => void) | undefined
   readonly disabled: boolean
   readonly onSubmit: () => void
   readonly placeholder: string
@@ -100,14 +179,18 @@ export function PromptBox({
   readonly autoFocus?: boolean
   readonly className?: string
   readonly footer: ReactNode
-  readonly dock?: ReactNode
+  readonly shelf?: ReactNode
+  readonly sending?: boolean
 }) {
-  const { text, setText, textarea, mentions, files, slash } = draft
+  const { text, setText, textarea, mentions, files, slash, blocks } = draft
   const idBase = useId()
   const mentionIds = fileMentionIds(idBase)
   const skillIds = slashMenuIds(idBase)
   const [cursor, setCursor] = useState<HistoryCursor>()
   const recalled = cursor === undefined ? undefined : history?.[cursor]
+  const recalling = recalled !== undefined && text === recalled
+  const [pasted, setPasted] = useState<string>()
+  const folded = blocks.find((block) => block.id === pasted)
 
   const recall = (event: KeyboardEvent<HTMLTextAreaElement>, direction: "older" | "newer") => {
     if (history === undefined || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) {
@@ -132,9 +215,14 @@ export function PromptBox({
     if (mentions.onKeyDown(event)) return
     if (event.key === "ArrowUp" && recall(event, "older")) return
     if (event.key === "ArrowDown" && recall(event, "newer")) return
-    if (event.key === "Enter" && event.altKey && onSteer !== undefined) {
+    if (event.key === "Enter" && event.altKey && onAltSend !== undefined) {
       event.preventDefault()
-      onSteer()
+      onAltSend()
+      return
+    }
+    if (event.key === "Escape" && onEscape !== undefined && !event.nativeEvent.isComposing) {
+      event.preventDefault()
+      onEscape()
       return
     }
     if (sendKeyPressed(event)) {
@@ -143,10 +231,64 @@ export function PromptBox({
     }
   }
 
+  const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    files.onPaste(event)
+    if (event.defaultPrevented) return
+    const paste = event.clipboardData.getData("text/plain")
+    if (!isLongPaste(paste)) return
+    event.preventDefault()
+    setPasted(draft.fold(paste, pasteLabel(paste)))
+  }
+
   return (
     <ChatBox
       className={dropTargetClass}
-      dock={dock}
+      sending={sending}
+      shelf={
+        <>
+          {shelf}
+          <ShelfError
+            title="Some files were not attached."
+            message={files.error}
+            onDismiss={files.dismissError}
+          />
+          {folded !== undefined && (
+            <ShelfRow
+              icon={<ClipboardList />}
+              title="Long paste folded."
+              detail="It goes with your message, word for word."
+            >
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={() => draft.unfold(folded)}
+              >
+                Paste as text
+              </Button>
+              <IconButton
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                label="Dismiss"
+                onClick={() => {
+                  setPasted(undefined)
+                  textarea.current?.focus()
+                }}
+              >
+                <X />
+              </IconButton>
+            </ShelfRow>
+          )}
+          {recalling && history !== undefined && cursor !== undefined && (
+            <ShelfRow
+              icon={<History />}
+              title={`Prompt ${cursor + 1} of ${history.length}.`}
+              detail="Up for older, Down to come back."
+            />
+          )}
+        </>
+      }
       behind={
         slash.menu !== undefined ? (
           <SlashMenu menu={slash.menu} idBase={idBase} />
@@ -154,9 +296,24 @@ export function PromptBox({
           mentions.menu !== undefined && <FileMentionMenu menu={mentions.menu} idBase={idBase} />
         )
       }
-      {...(disabled ? {} : files.dropProps)}
+      {...(disabled || sending ? {} : files.dropProps)}
     >
-      <AttachmentTray draft={files} />
+      <AttachmentTray draft={files}>
+        {blocks.length === 0
+          ? undefined
+          : blocks.map((block) => (
+              <BlockChip
+                key={block.id}
+                block={block}
+                disabled={disabled || sending}
+                onUnfold={() => draft.unfold(block)}
+                onRemove={() => {
+                  draft.removeBlock(block.id)
+                  textarea.current?.focus()
+                }}
+              />
+            ))}
+      </AttachmentTray>
       <MentionTextarea
         ref={textarea}
         value={text}
@@ -179,8 +336,11 @@ export function PromptBox({
               : mentionIds.option(mentions.menu.highlighted)
         }
         onKeyDown={onKeyDown}
-        onPaste={disabled ? undefined : files.onPaste}
-        placeholder={placeholder}
+        onPaste={disabled || sending ? undefined : onPaste}
+        placeholder={
+          files.dragging ? "Drop to attach: images, PDFs or text, up to 10 files." : placeholder
+        }
+        readOnly={sending}
         disabled={disabled}
         rows={3}
         autoFocus={autoFocus}

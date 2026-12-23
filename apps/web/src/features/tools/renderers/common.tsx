@@ -1,10 +1,40 @@
 import type { Session } from "@humanity/contracts"
 import { cn } from "cn"
 import { useChatThread, useResolvedFile } from "@/features/chat/RichLinks"
+import { folderOf, nameOf } from "@/features/diff/FileDiffView"
 import { requestOpenFile } from "@/features/files/openRequest"
 import { type ReactNode, useMemo } from "react"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { CodeBlock } from "../CodeBlock.tsx"
+
+export function Line({ verb, children }: { readonly verb: string; readonly children?: ReactNode }) {
+  return (
+    <span className="flex min-w-0 items-baseline gap-1.5">
+      <span className="shrink-0">{verb}</span>
+      {children !== undefined && <span className="contents text-foreground/75">{children}</span>}
+    </span>
+  )
+}
+
+export function Mono({ children }: { readonly children: string }) {
+  return (
+    <code className="truncate font-mono text-xs" title={children}>
+      {children}
+    </code>
+  )
+}
+
+const PATH = "flex min-w-0 font-mono text-xs"
+
+function PathParts({ path }: { readonly path: string }) {
+  const folder = folderOf(path)
+  return (
+    <>
+      {folder !== "" && <span className="shrink-999 truncate text-muted-foreground">{folder}</span>}
+      <span className="truncate">{nameOf(path)}</span>
+    </>
+  )
+}
 
 export function Path({
   path,
@@ -20,8 +50,8 @@ export function Path({
 
 function PlainPath({ path }: { readonly path: string }) {
   return (
-    <code className="truncate font-mono" title={path}>
-      {path === "" ? "(no path)" : path}
+    <code className={PATH} title={path}>
+      {path === "" ? "(no path)" : <PathParts path={path} />}
     </code>
   )
 }
@@ -51,9 +81,12 @@ function PathLink({
       onKeyDown={(event) => {
         if (event.key === "Enter") open(event)
       }}
-      className="cursor-pointer truncate font-mono underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none"
+      className={cn(
+        PATH,
+        "cursor-pointer underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none",
+      )}
     >
-      {path}
+      <PathParts path={path} />
     </code>
   )
 }

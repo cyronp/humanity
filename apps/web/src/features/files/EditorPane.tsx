@@ -499,7 +499,7 @@ function EditorTab({
         onClick={onSelect}
         className={cn(
           "max-w-48 truncate py-2 outline-none focus-visible:underline",
-          doc?.conflict !== undefined && "text-warning-foreground",
+          doc?.conflict !== undefined && "text-warning",
         )}
       >
         {nameOf(path)}
@@ -698,7 +698,7 @@ function ConflictBar({
       className="flex shrink-0 flex-col gap-2 border-b bg-warning/15 px-3 py-2 text-xs"
     >
       <p className="flex items-start gap-2">
-        <AlertTriangle className="size-4 shrink-0 text-warning-foreground" />
+        <AlertTriangle className="size-4 shrink-0 text-warning" />
         <span className="min-w-0 flex-1">
           {deleted
             ? "Deleted on disk, by the agent or another program."

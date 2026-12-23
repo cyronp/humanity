@@ -52,13 +52,3 @@ export function PendingPill({ telemetry }: { readonly telemetry: ThreadTelemetry
     </span>
   )
 }
-
-export function ActivityLine({ telemetry }: { readonly telemetry: ThreadTelemetry | undefined }) {
-  const activity = telemetry?.activity
-  if (activity == null) return null
-  return (
-    <span className="truncate text-xs text-muted-foreground italic" title={activity}>
-      {activity}…
-    </span>
-  )
-}

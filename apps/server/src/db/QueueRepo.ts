@@ -9,6 +9,8 @@ export interface QueuedRecord {
   readonly uploads: ReadonlyArray<AttachmentUpload>
   readonly mentions: ReadonlyArray<string>
   readonly createdAt: string
+  readonly sendAt?: string | null
+  readonly position?: number
 }
 
 const QueuedRow = Schema.Struct({
@@ -18,6 +20,8 @@ const QueuedRow = Schema.Struct({
   uploads_json: Schema.String,
   mentions_json: Schema.String,
   created_at: Schema.String,
+  send_at: Schema.NullOr(Schema.String),
+  position: Schema.Number,
 })
 
 const Uploads = Schema.fromJsonString(Schema.Array(AttachmentUpload))
@@ -32,6 +36,8 @@ const toRecord = (row: typeof QueuedRow.Type): QueuedRecord => ({
   uploads: Option.getOrElse(decodeUploads(row.uploads_json), () => []),
   mentions: Option.getOrElse(decodeMentions(row.mentions_json), () => []),
   createdAt: row.created_at,
+  sendAt: row.send_at,
+  position: row.position,
 })
 
 export const queuedView = (record: QueuedRecord): QueuedMessage => ({
@@ -39,6 +45,7 @@ export const queuedView = (record: QueuedRecord): QueuedMessage => ({
   text: record.text,
   attachments: record.uploads.map((upload) => upload.name),
   createdAt: record.createdAt,
+  ...(record.sendAt == null ? {} : { sendAt: record.sendAt }),
 })
 
 export class QueueRepo extends Context.Service<
@@ -47,6 +54,9 @@ export class QueueRepo extends Context.Service<
     readonly add: (record: QueuedRecord) => Effect.Effect<void>
     readonly list: (sessionId: string) => Effect.Effect<ReadonlyArray<QueuedRecord>>
     readonly take: (sessionId: string, id: string) => Effect.Effect<Option.Option<QueuedRecord>>
+    readonly reorder: (sessionId: string, ids: ReadonlyArray<string>) => Effect.Effect<void>
+    readonly scheduled: Effect.Effect<ReadonlyArray<QueuedRecord>>
+    readonly release: (id: string) => Effect.Effect<void>
   }
 >()("humanity/QueueRepo") {
   static readonly layer = Layer.effect(
@@ -58,7 +68,7 @@ export class QueueRepo extends Context.Service<
         Request: Schema.String,
         Result: QueuedRow,
         execute: (sessionId) =>
-          sql`SELECT * FROM queued_messages WHERE session_id = ${sessionId} ORDER BY rowid`,
+          sql`SELECT * FROM queued_messages WHERE session_id = ${sessionId} ORDER BY position, rowid`,
       })
       const findOne = SqlSchema.findOneOption({
         Request: Schema.Struct({ sessionId: Schema.String, id: Schema.String }),
@@ -67,17 +77,35 @@ export class QueueRepo extends Context.Service<
           sql`SELECT * FROM queued_messages WHERE session_id = ${sessionId} AND id = ${id}`,
       })
 
+      const lastPosition = SqlSchema.findOne({
+        Request: Schema.String,
+        Result: Schema.Struct({ last: Schema.Number }),
+        execute: (sessionId) =>
+          sql`SELECT COALESCE(MAX(position), 0) AS last FROM queued_messages WHERE session_id = ${sessionId}`,
+      })
+      const findScheduled = SqlSchema.findAll({
+        Request: Schema.Void,
+        Result: QueuedRow,
+        execute: () =>
+          sql`SELECT * FROM queued_messages WHERE send_at IS NOT NULL ORDER BY send_at, position`,
+      })
+
       const add = (record: QueuedRecord) =>
-        sql`
-          INSERT INTO queued_messages ${sql.insert({
-            id: record.id,
-            session_id: record.sessionId,
-            text: record.text,
-            uploads_json: JSON.stringify(record.uploads),
-            mentions_json: JSON.stringify(record.mentions),
-            created_at: record.createdAt,
-          })}
-        `.pipe(Effect.asVoid, Effect.orDie)
+        Effect.gen(function* () {
+          const position = record.position ?? (yield* lastPosition(record.sessionId)).last + 1
+          yield* sql`
+            INSERT INTO queued_messages ${sql.insert({
+              id: record.id,
+              session_id: record.sessionId,
+              text: record.text,
+              uploads_json: JSON.stringify(record.uploads),
+              mentions_json: JSON.stringify(record.mentions),
+              created_at: record.createdAt,
+              send_at: record.sendAt ?? null,
+              position,
+            })}
+          `
+        }).pipe(sql.withTransaction, Effect.orDie)
 
       const list = (sessionId: string) =>
         findAll(sessionId).pipe(
@@ -93,7 +121,31 @@ export class QueueRepo extends Context.Service<
           return Option.some(toRecord(found.value))
         }).pipe(sql.withTransaction, Effect.orDie)
 
-      return QueueRepo.of({ add, list, take })
+      const reorder = (sessionId: string, ids: ReadonlyArray<string>) =>
+        Effect.gen(function* () {
+          const waiting = (yield* findAll(sessionId)).map((row) => row.id)
+          const wanted = [...new Set(ids)].filter((id) => waiting.includes(id))
+          const order = [...wanted, ...waiting.filter((id) => !wanted.includes(id))]
+          yield* Effect.forEach(
+            order,
+            (id, index) =>
+              sql`UPDATE queued_messages SET position = ${index + 1} WHERE session_id = ${sessionId} AND id = ${id}`,
+            { discard: true },
+          )
+        }).pipe(sql.withTransaction, Effect.orDie)
+
+      const scheduled = findScheduled(undefined).pipe(
+        Effect.map((rows) => rows.map(toRecord)),
+        Effect.orDie,
+      )
+
+      const release = (id: string) =>
+        sql`UPDATE queued_messages SET send_at = NULL WHERE id = ${id}`.pipe(
+          Effect.asVoid,
+          Effect.orDie,
+        )
+
+      return QueueRepo.of({ add, list, take, reorder, scheduled, release })
     }),
   )
 }

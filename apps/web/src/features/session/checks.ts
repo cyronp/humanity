@@ -1,7 +1,10 @@
 import { type ChecksResult, describeChecksResult } from "@humanity/contracts"
 import { useAtomValue } from "@effect/atom-react"
 import { Atom } from "effect/reactivity"
+import { createClaims } from "@/lib/claims"
 import { registry } from "@/lib/registry"
+
+export const checksBarClaims = createClaims()
 
 export type ChecksState =
   | { readonly _tag: "running"; readonly suites: ReadonlyArray<string> }

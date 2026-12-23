@@ -7,6 +7,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { SettingsRow } from "@/features/settings/SettingsLayout"
 import { usePinnedDefaults } from "@/features/home/pinnedDefaults"
 import { setDefaultAutonomyAtom } from "@/features/projects/atoms"
 import { keys } from "@/lib/rpc"
@@ -31,22 +32,18 @@ export function ProjectPermissions({ project }: { readonly project: Project }) {
   }
 
   return (
-    <section aria-labelledby="project-permissions" className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h3 id="project-permissions" className="text-sm font-medium">
-            Permissions for new threads
-          </h3>
-          <p className="max-w-prose text-sm text-muted-foreground">
-            Existing threads keep their own.
-          </p>
-        </div>
+    <>
+      <SettingsRow
+        label="Permissions for new threads"
+        labelId="project-permissions"
+        detail="Existing threads keep their own."
+      >
         <Select
           value={project.defaultAutonomy ?? INHERIT}
           onValueChange={(value) => void change(value)}
           disabled={pending}
         >
-          <SelectTrigger className="w-56" aria-labelledby="project-permissions">
+          <SelectTrigger className="w-64" aria-labelledby="project-permissions">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -61,10 +58,10 @@ export function ProjectPermissions({ project }: { readonly project: Project }) {
             ))}
           </SelectContent>
         </Select>
-      </div>
+      </SettingsRow>
       {error !== undefined && (
         <ErrorNote title="The permissions were not changed" message={error} />
       )}
-    </section>
+    </>
   )
 }

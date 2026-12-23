@@ -21,6 +21,8 @@ describe("matchSections", () => {
     expect(matchSections("permissions")).toEqual(["chat", "projects"])
     expect(matchSections("notifications")).toEqual(["general"])
     expect(matchSections("setup script")).toEqual(["projects"])
+    expect(matchSections("permissions for new")).toEqual(["projects"])
+    expect(matchSections("merge method")).toEqual(["projects"])
     expect(matchSections("sign in")).toEqual(["providers", "repositories"])
     expect(matchSections("model context")).toEqual(["mcp"])
     expect(matchSections("slash commands")).toEqual(["skills"])

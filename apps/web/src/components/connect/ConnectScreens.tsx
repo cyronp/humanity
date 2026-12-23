@@ -1,7 +1,8 @@
 import { cn } from "cn"
 import { KeyRound, Monitor, Server, X } from "lucide-react"
 import { type FormEvent, type ReactNode, useEffect, useState } from "react"
-import { BrandMark } from "@/components/BrandMark"
+import { DitherHorizon } from "@/components/brand/DitherHorizon"
+import { LivingMark } from "@/components/brand/LivingMark"
 import { CopyCommand } from "@/components/CopyCommand"
 import { NumberedStep } from "@/components/NumberedStep"
 import { Button } from "@/components/ui/button"
@@ -13,12 +14,15 @@ import { APP_VERSION } from "@/lib/version"
 
 function ConnectFrame({ children }: { readonly children: ReactNode }) {
   return (
-    <main className="titlebar flex min-h-svh flex-col items-center bg-sidebar px-4 pt-[calc(var(--titlebar-height)+--spacing(6))] pb-6">
-      <div className="flex w-full max-w-md flex-1 flex-col items-center justify-center gap-6 text-center duration-300 animate-in fade-in-0 slide-in-from-bottom-2">
+    <main className="titlebar relative flex min-h-svh flex-col items-center bg-sidebar px-4 pt-[calc(var(--titlebar-height)+--spacing(6))] pb-6">
+      <DitherHorizon className="h-32" />
+      <div className="relative flex w-full max-w-md flex-1 flex-col items-center justify-center gap-6 text-center duration-300 animate-in fade-in-0 slide-in-from-bottom-2">
         {children}
       </div>
       {APP_VERSION !== undefined && (
-        <p className="text-xs text-muted-foreground/70">Humanity {APP_VERSION}</p>
+        <p className="relative rounded-full bg-sidebar px-2.5 py-0.5 text-xs text-muted-foreground">
+          Humanity {APP_VERSION}
+        </p>
       )}
     </main>
   )
@@ -242,7 +246,7 @@ export function TokenScreen({
       {rejected ? (
         <LinkDiagram state="refused" from="This window" to="Daemon" address={daemonAddress()} />
       ) : (
-        <BrandMark className="size-16" />
+        <LivingMark size={96} />
       )}
       <Heading title={rejected ? "That token didn't work" : "Connect to Humanity"}>
         {rejected ? (
@@ -290,12 +294,7 @@ function TokenForm({
           autoFocus
           className="h-10 bg-background font-mono text-sm"
         />
-        <Button
-          type="submit"
-          variant="brand"
-          className="h-10 px-4"
-          disabled={checking || value.trim() === ""}
-        >
+        <Button type="submit" className="h-10 px-4" disabled={checking || value.trim() === ""}>
           {checking && <Spinner aria-hidden="true" />}
           Connect
         </Button>
