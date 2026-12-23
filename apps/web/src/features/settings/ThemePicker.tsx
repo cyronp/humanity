@@ -92,7 +92,7 @@ export function ColorThemePicker({
         const theme = COLOR_THEMES.find((candidate) => candidate.id === next)
         if (theme !== undefined) onChange(theme.id)
       }}
-      className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3"
+      className="grid grid-cols-2 gap-2 sm:grid-cols-4"
     >
       {COLOR_THEMES.map((theme) => (
         <ToggleGroupPrimitive.Item
@@ -100,12 +100,12 @@ export function ColorThemePicker({
           value={theme.id}
           title={theme.description}
           className={cn(
-            "group flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-3 pt-5 text-left text-sm text-muted-foreground transition-colors outline-none",
+            "group flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-2.5 pt-4 text-left text-sm text-muted-foreground transition-colors outline-none",
             "hover:border-foreground/20 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
             "data-[state=on]:border-foreground/20 data-[state=on]:text-foreground",
           )}
         >
-          <span aria-hidden="true" className="flex items-center justify-center gap-5">
+          <span aria-hidden="true" className="flex items-center justify-center gap-4">
             <SendSwatch mode={theme.light} icon={Sun} />
             <SendSwatch mode={theme.dark} icon={Moon} />
           </span>
@@ -127,7 +127,7 @@ function SendSwatch({
     <span
       style={{ background: mode.tokens.send, color: mode.tokens["send-foreground"] }}
       className={cn(
-        "relative grid size-11 place-items-center rounded-full shadow-sm ring-offset-3 ring-offset-card transition-shadow sm:size-12",
+        "relative grid size-10 place-items-center rounded-full shadow-sm ring-offset-3 ring-offset-card transition-shadow",
         "group-hover:shadow-md group-data-[state=on]:ring-2 group-data-[state=on]:ring-brand",
       )}
     >
@@ -185,7 +185,7 @@ function MiniApp({
         <span className="h-[3.5cqw] rounded-[1.2cqw] bg-(--pv-muted)" />
         <span className="h-[3.5cqw] w-[80%] rounded-[1.2cqw] bg-(--pv-muted)" />
       </span>
-      <span className="my-[1.5cqw] mr-[1.5cqw] flex min-w-0 flex-1 overflow-hidden rounded-[2cqw] border border-(--pv-border) bg-(--pv-chat)">
+      <span className="flex min-w-0 flex-1 overflow-hidden border-l border-(--pv-border) bg-(--pv-chat)">
         <span className="relative flex min-w-0 flex-1 flex-col p-[3.5cqw]">
           <span className="h-[5cqw] w-[15cqw] self-end rounded-full bg-(--pv-muted)" />
           <span className="mt-[4cqw] h-[2cqw] w-[85%] rounded-full bg-(--pv-line)" />

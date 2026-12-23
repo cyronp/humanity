@@ -54,7 +54,7 @@ export function ShelfRow({
       </span>
       <p
         className={cn(
-          "min-w-0 flex-1 text-xs/4.5 text-muted-foreground",
+          "min-w-0 flex-1 text-2sm text-muted-foreground",
           wrap
             ? "max-h-36 scrollbar-thin overflow-y-auto wrap-anywhere whitespace-pre-wrap"
             : "truncate @max-lg/composer:line-clamp-2 @max-lg/composer:whitespace-normal",

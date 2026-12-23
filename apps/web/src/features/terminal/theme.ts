@@ -22,64 +22,27 @@ const appliedColorTheme = (): string => document.documentElement.dataset.colorTh
 
 export const useAppliedColorTheme = (): string => useSyncExternalStore(subscribe, appliedColorTheme)
 
-type Palette = Pick<
-  ITheme,
-  | "black"
-  | "red"
-  | "green"
-  | "yellow"
-  | "blue"
-  | "magenta"
-  | "cyan"
-  | "white"
-  | "brightBlack"
-  | "brightRed"
-  | "brightGreen"
-  | "brightYellow"
-  | "brightBlue"
-  | "brightMagenta"
-  | "brightCyan"
-  | "brightWhite"
->
+const ANSI_NAMES = [
+  "black",
+  "red",
+  "green",
+  "yellow",
+  "blue",
+  "magenta",
+  "cyan",
+  "white",
+  "brightBlack",
+  "brightRed",
+  "brightGreen",
+  "brightYellow",
+  "brightBlue",
+  "brightMagenta",
+  "brightCyan",
+  "brightWhite",
+] as const satisfies ReadonlyArray<keyof ITheme>
 
-export const PALETTES: Readonly<Record<ResolvedTheme, Palette>> = {
-  light: {
-    black: "#000000",
-    red: "#cd3131",
-    green: "#107c10",
-    yellow: "#949800",
-    blue: "#0451a5",
-    magenta: "#bc05bc",
-    cyan: "#0598bc",
-    white: "#555555",
-    brightBlack: "#666666",
-    brightRed: "#cd3131",
-    brightGreen: "#14ce14",
-    brightYellow: "#b5ba00",
-    brightBlue: "#0451a5",
-    brightMagenta: "#bc05bc",
-    brightCyan: "#0598bc",
-    brightWhite: "#a5a5a5",
-  },
-  dark: {
-    black: "#000000",
-    red: "#f14c4c",
-    green: "#23d18b",
-    yellow: "#f5f543",
-    blue: "#3b8eea",
-    magenta: "#d670d6",
-    cyan: "#29b8db",
-    white: "#e5e5e5",
-    brightBlack: "#666666",
-    brightRed: "#f14c4c",
-    brightGreen: "#23d18b",
-    brightYellow: "#f5f543",
-    brightBlue: "#3b8eea",
-    brightMagenta: "#d670d6",
-    brightCyan: "#29b8db",
-    brightWhite: "#ffffff",
-  },
-}
+const ansiToken = (name: (typeof ANSI_NAMES)[number]) =>
+  `--ansi-${name.replace(/[A-Z]/, (letter) => `-${letter.toLowerCase()}`)}`
 
 const hex = (value: number) => value.toString(16).padStart(2, "0")
 
@@ -106,7 +69,7 @@ export const terminalTheme = (element: Element, theme: ResolvedTheme): ITheme =>
   const background = variable("--background", theme === "dark" ? "#030303" : "#ffffff")
   const foreground = variable("--foreground", theme === "dark" ? "#fafafa" : "#0a0a0a")
   return {
-    ...PALETTES[theme],
+    ...Object.fromEntries(ANSI_NAMES.map((name) => [name, variable(ansiToken(name), foreground)])),
     background,
     foreground,
     cursor: foreground,
@@ -117,25 +80,6 @@ export const terminalTheme = (element: Element, theme: ResolvedTheme): ITheme =>
     scrollbarSliderActiveBackground: theme === "dark" ? "#ffffff59" : "#00000047",
   }
 }
-
-const ANSI_NAMES = [
-  "black",
-  "red",
-  "green",
-  "yellow",
-  "blue",
-  "magenta",
-  "cyan",
-  "white",
-  "brightBlack",
-  "brightRed",
-  "brightGreen",
-  "brightYellow",
-  "brightBlue",
-  "brightMagenta",
-  "brightCyan",
-  "brightWhite",
-] as const satisfies ReadonlyArray<keyof Palette>
 
 export const terminalColors = (theme: ITheme): TerminalColors => {
   const opaque = (color: string | undefined, fallback: string) =>

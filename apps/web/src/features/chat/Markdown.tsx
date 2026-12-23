@@ -1,8 +1,9 @@
+import { cn } from "cn"
 import { memo, useMemo } from "react"
 import { defaultRemarkPlugins, Streamdown } from "streamdown"
 import "streamdown/styles.css"
 import { useResolvedTheme } from "@/features/terminal/theme"
-import { useUiPreferences } from "@/lib/uiPreferences"
+import { useColorTheme } from "@/lib/theme"
 import { shikiCodePlugin } from "./codePlugin.ts"
 import { remarkFileLinks } from "./chatLinks.ts"
 import { lazyMermaidPlugin, mermaidTheme } from "./mermaidPlugin.ts"
@@ -15,20 +16,29 @@ const remarkPlugins = [...Object.values(defaultRemarkPlugins), remarkFileLinks]
 
 const components = { a: MarkdownLink, inlineCode: MarkdownInlineCode, pre: MarkdownPre }
 
+const SIZE = {
+  reading:
+    "text-md leading-[1.6] [&_h1]:text-xl [&_h2]:text-lg [&_h3]:text-base [&_h4]:text-md [&_pre]:text-2sm",
+  compact:
+    "text-sm leading-relaxed [&_h1]:text-lg [&_h2]:text-base [&_h3]:text-sm [&_h4]:text-sm [&_pre]:text-xs",
+}
+
 export const Markdown = memo(function Markdown({
   text,
+  size = "compact",
   streaming = false,
 }: {
   readonly text: string
+  readonly size?: keyof typeof SIZE
   readonly streaming?: boolean
 }) {
-  const [{ codeTheme }] = useUiPreferences()
+  const [colorTheme] = useColorTheme()
   const theme = useResolvedTheme()
   const mermaid = useMemo(() => mermaidTheme(theme), [theme])
   return (
     <Streamdown
-      key={`${codeTheme}-${theme}`}
-      className="text-sm leading-relaxed [&_h1]:text-lg [&_h2]:text-base [&_h3]:text-sm [&_h4]:text-sm [&_pre]:text-xs"
+      key={`${colorTheme}-${theme}`}
+      className={cn(SIZE[size], !streaming && "[&_p]:text-pretty")}
       mode={streaming ? "streaming" : "static"}
       isAnimating={streaming}
       plugins={plugins}

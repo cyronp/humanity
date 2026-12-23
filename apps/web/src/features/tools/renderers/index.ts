@@ -14,6 +14,7 @@ import { shellRenderer } from "./shell.tsx"
 import { terminalRenderer } from "./terminal.tsx"
 import { threadControlRenderer, threadRenderer, threadResultRenderer } from "./thread.tsx"
 import { verifyRenderer } from "./verify.tsx"
+import { visualRenderer } from "./visual.tsx"
 
 export const toolRenderers: ReadonlyArray<ToolRenderer> = [
   readRenderer,
@@ -30,6 +31,7 @@ export const toolRenderers: ReadonlyArray<ToolRenderer> = [
   terminalRenderer,
   previewRenderer,
   verifyRenderer,
+  visualRenderer,
   mcpRenderer,
   genericRenderer,
 ]

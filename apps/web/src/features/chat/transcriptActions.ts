@@ -1,8 +1,11 @@
 import {
+  type AssistantBlock,
   type ChatMessage,
   type MessageContent,
   type TurnChanges,
   plural,
+  replyText,
+  splitReply,
 } from "@humanity/contracts"
 import { createContext, useContext } from "react"
 
@@ -20,7 +23,7 @@ export interface TurnEnd {
 
 export const turnEnds = (messages: ReadonlyArray<ChatMessage>): ReadonlyMap<string, TurnEnd> => {
   const ends = new Map<string, TurnEnd>()
-  let reply: Array<string> = []
+  let blocks: Array<AssistantBlock> = []
   let waiting: Array<{ readonly id: string; readonly reply: string }> = []
   const settle = (nextMessage: ChatMessage | undefined) => {
     for (const end of waiting) ends.set(end.id, { reply: end.reply, nextMessage })
@@ -30,15 +33,12 @@ export const turnEnds = (messages: ReadonlyArray<ChatMessage>): ReadonlyMap<stri
     const content = message.content
     if (content._tag === "user") {
       settle(message)
-      reply = []
+      blocks = []
     } else if (content._tag === "assistant" && content.parentToolUseId === null) {
-      for (const block of content.blocks) {
-        if (block._tag === "tool_use") reply = []
-        if (block._tag === "text" && block.text.trim() !== "") reply.push(block.text)
-      }
+      blocks.push(...content.blocks)
     } else if (content._tag === "result") {
-      waiting.push({ id: message.id, reply: reply.join("\n\n") })
-      reply = []
+      waiting.push({ id: message.id, reply: replyText(splitReply(blocks).reply) })
+      blocks = []
     }
   }
   settle(undefined)

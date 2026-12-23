@@ -341,7 +341,7 @@ export function TerminalDock({
       {error !== undefined && (
         <p
           role="alert"
-          className="shrink-0 border-b bg-destructive/10 px-3 py-1.5 text-xs text-destructive"
+          className="shrink-0 border-b bg-destructive/10 px-3 py-1.5 text-2sm text-destructive"
         >
           {error}
         </p>
@@ -507,7 +507,7 @@ function TerminalTab({
     <div
       className={cn(
         "group flex h-7 max-w-52 shrink-0 items-center gap-1.5 rounded-md pr-0.5 pl-2 text-xs",
-        selected ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60",
+        selected ? "bg-selected text-foreground" : "text-muted-foreground hover:bg-muted",
       )}
     >
       {renaming ? (
@@ -540,7 +540,7 @@ function TerminalTab({
           )}
           {terminal.busy === true && (
             <span
-              className="size-1.5 shrink-0 rounded-full bg-info"
+              className="size-1.5 shrink-0 rounded-full bg-foreground"
               aria-label="Running a command"
             />
           )}
@@ -560,7 +560,7 @@ function TerminalTab({
         aria-label={`Close ${label}`}
         onClick={onClose}
         className={cn(
-          "size-5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+          "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
           selected && "opacity-100",
         )}
       >
@@ -599,7 +599,7 @@ function NewTerminalButtons({
             size="icon-xs"
             aria-label="New terminal with another shell"
             disabled={disabled}
-            className="w-4 text-muted-foreground"
+            className="text-muted-foreground"
           >
             <ChevronDown className="size-3" />
           </Button>

@@ -25,7 +25,7 @@ export function ServiceRow({
         <ItemContent className="min-w-0 gap-0">
           <span className="text-sm font-medium">{name}</span>
           {state === "connected" && detail !== undefined && (
-            <span className="truncate text-xs text-muted-foreground">{detail}</span>
+            <span className="truncate text-2sm text-muted-foreground">{detail}</span>
           )}
         </ItemContent>
         <ItemActions>

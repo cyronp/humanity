@@ -57,7 +57,7 @@ export function SessionHeader({
                 </span>
               </span>
             </TimeSpentTooltip>
-            <OverlapBadge session={session} compact />
+            <OverlapBadge session={session} />
           </span>
         }
       />

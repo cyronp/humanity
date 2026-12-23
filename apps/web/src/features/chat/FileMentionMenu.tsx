@@ -69,7 +69,7 @@ export function FileMentionMenu({
               onClick={() => menu.pick(option)}
               className={cn(
                 "flex cursor-default items-center gap-2 rounded-lg px-2.5 py-1.5 select-none",
-                index === menu.highlighted && "bg-file-ref/10 text-foreground",
+                index === menu.highlighted && "bg-accent text-accent-foreground",
                 option.type === "symbol" &&
                   index > 0 &&
                   menu.entries[index - 1]?.type === "file" &&

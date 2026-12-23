@@ -97,7 +97,7 @@ export function ProjectEnvironment({ project }: { readonly project: Project }) {
   return (
     <SettingsGroup title="Environment">
       <SettingsRows>
-        <p className="py-2 text-xs text-muted-foreground">
+        <p className="py-2 text-2sm text-muted-foreground">
           Variables this project's agents, terminals, setup script and checks get, on every
           provider, from the next thread or terminal on. They are kept in a file of their own under
           Humanity's data folder, readable only by you, never in its database.

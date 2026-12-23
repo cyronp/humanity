@@ -3,10 +3,12 @@ import { describe, expect, it } from "vitest"
 import {
   COLOR_THEME_TOKENS,
   COLOR_THEMES,
+  type ColorThemeToken,
   colorTheme,
   DEFAULT_COLOR_THEME,
   parseColorTheme,
 } from "@/lib/colorThemes"
+import { contrast, luminance, parseColor } from "./contrast.ts"
 
 const cssBlock = (css: string, selector: string): Record<string, string> => {
   const start = css.indexOf(`\n${selector} {`)
@@ -41,22 +43,135 @@ describe("COLOR_THEMES", () => {
     expect(defaults.dark.tokens).toEqual(pick(cssBlock(css, ".dark")))
   })
 
+  it("keeps the canvas an editor theme is known for", () => {
+    expect(colorTheme("vscode").dark.themeColor).toBe("#1f1f1f")
+    expect(colorTheme("dracula").dark.themeColor).toBe("#282a36")
+    expect(colorTheme("monokai").dark.themeColor).toBe("#272822")
+    expect(colorTheme("one").dark.themeColor).toBe("#282c34")
+    expect(colorTheme("nord").dark.themeColor).toBe("#2e3440")
+    expect(colorTheme("solarized").light.themeColor).toBe("#fdf6e3")
+  })
+
   it("starts dark themes dark and light themes light, for the desktop title bar", () => {
-    const luminance = (hex: string) => {
-      const [red, green, blue] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255)
-      return 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!
-    }
     for (const theme of COLOR_THEMES) {
-      expect(luminance(theme.light.themeColor)).toBeGreaterThan(0.5)
-      expect(luminance(theme.dark.themeColor)).toBeLessThan(0.5)
+      expect(luminance(parseColor(theme.light.themeColor))).toBeGreaterThan(0.5)
+      expect(luminance(parseColor(theme.dark.themeColor))).toBeLessThan(0.5)
+    }
+  })
+})
+
+const MODES = COLOR_THEMES.flatMap((theme) =>
+  (["light", "dark"] as const).map((mode) => ({
+    name: `${theme.id} ${mode}`,
+    mode,
+    color: (token: ColorThemeToken) => parseColor(theme[mode].tokens[token]),
+  })),
+)
+
+describe.each(MODES)("the $name theme", ({ mode, color }) => {
+  const contrasts = (
+    texts: ReadonlyArray<ColorThemeToken>,
+    surfaces: ReadonlyArray<ColorThemeToken>,
+  ) =>
+    texts.flatMap((text) =>
+      surfaces.map((surface) => ({
+        pair: `${text} on ${surface}`,
+        ratio: contrast(color(text), color(surface)),
+      })),
+    )
+
+  it("keeps text readable on every surface it sits on", () => {
+    const pairs = [
+      ...contrasts(
+        ["foreground", "muted-foreground"],
+        ["background", "card", "popover", "muted", "accent", "secondary", "selected"],
+      ),
+      ...contrasts(
+        ["sidebar-foreground", "muted-foreground"],
+        ["sidebar", "sidebar-accent", "sidebar-selected"],
+      ),
+      ...contrasts(
+        [
+          "file-ref",
+          "success",
+          "warning",
+          "destructive",
+          "paused",
+          "git-modified",
+          "git-added",
+          "git-deleted",
+          "git-renamed",
+          "git-merged",
+          "git-draft",
+        ],
+        ["background", "card", "sidebar", "muted"],
+      ),
+      ...contrasts(
+        [
+          "success",
+          "warning",
+          "destructive",
+          "paused",
+          "git-modified",
+          "git-added",
+          "git-deleted",
+          "git-renamed",
+          "git-merged",
+          "git-draft",
+        ],
+        ["selected", "sidebar-selected"],
+      ),
+      ...contrasts(
+        [
+          "ansi-red",
+          "ansi-green",
+          "ansi-yellow",
+          "ansi-blue",
+          "ansi-magenta",
+          "ansi-cyan",
+          "ansi-white",
+          "ansi-bright-black",
+          "ansi-bright-red",
+          "ansi-bright-green",
+          "ansi-bright-yellow",
+          "ansi-bright-blue",
+          "ansi-bright-magenta",
+          "ansi-bright-cyan",
+          "ansi-bright-white",
+        ],
+        ["background"],
+      ),
+      ...contrasts(["foreground", "muted-foreground", "file-ref"], ["bubble"]),
+      ...contrasts(["primary-foreground"], ["primary"]),
+      ...contrasts(["send-foreground"], ["send"]),
+      ...contrasts(["brand-foreground"], ["brand"]),
+    ]
+    expect(pairs.filter(({ ratio }) => ratio < 4.5)).toEqual([])
+  })
+
+  it("steps from rest to hover to selected, away from the canvas", () => {
+    const direction = mode === "light" ? -1 : 1
+    for (const steps of [
+      ["background", "muted", "accent", "selected"],
+      ["sidebar", "sidebar-accent", "sidebar-selected"],
+    ] as const) {
+      const levels = steps.map((token) => direction * luminance(color(token)))
+      expect(levels).toEqual([...levels].sort((a, b) => a - b))
+      expect(new Set(levels).size).toBe(levels.length)
     }
   })
 })
 
 describe("parseColorTheme", () => {
   it("reads a stored theme and falls back to the default for anything else", () => {
-    expect(parseColorTheme("plum")).toBe("plum")
+    expect(parseColorTheme("dracula")).toBe("dracula")
+    expect(DEFAULT_COLOR_THEME).toBe("default")
     expect(parseColorTheme(null)).toBe(DEFAULT_COLOR_THEME)
-    expect(parseColorTheme("solarized")).toBe(DEFAULT_COLOR_THEME)
+    expect(parseColorTheme("neon")).toBe(DEFAULT_COLOR_THEME)
+  })
+
+  it("moves a theme Humanity used to have to the editor theme its code came from", () => {
+    expect(parseColorTheme("midnight")).toBe("night-owl")
+    expect(parseColorTheme("plum")).toBe("rose-pine")
   })
 })

@@ -62,7 +62,7 @@ export function ThreadFilterMenu({
             >
               <ListFilter />
               {narrowed && (
-                <span className="absolute top-1 right-1 size-1.5 rounded-full bg-brand" />
+                <span className="absolute top-1 right-1 size-1.5 rounded-full bg-foreground" />
               )}
             </Button>
           </DropdownMenuTrigger>

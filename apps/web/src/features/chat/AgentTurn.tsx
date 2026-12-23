@@ -10,6 +10,7 @@ import { memo, useMemo, useState } from "react"
 import { PixelLoader } from "@/components/brand/PixelLoader"
 import { Collapsible, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { isCurrent } from "@/features/tools/registry"
+import { VisualCard } from "@/features/visuals/VisualCard"
 import { StepContent } from "@/features/tools/StepRow"
 import { useNow } from "@/lib/elapsed"
 import { useUiPreferences } from "@/lib/uiPreferences"
@@ -101,8 +102,8 @@ export const AgentTurn = memo(function AgentTurn({
       {folded && (
         <Collapsible open={open} onOpenChange={setChosen} className="min-w-0">
           <div className="flex min-w-0 items-center gap-3">
-            <CollapsibleTrigger className="group/fold flex min-h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-md text-left text-sm text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
-              {live && !open && <PixelLoader className="mr-0.5 text-info" />}
+            <CollapsibleTrigger className="group/fold flex min-h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-md text-left text-2sm text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+              {live && !open && <PixelLoader className="mr-0.5 text-foreground" />}
               <TurnTitle
                 live={live}
                 startedAt={startedAt}
@@ -110,9 +111,7 @@ export const AgentTurn = memo(function AgentTurn({
                 tools={tools.length}
               />
               {pending && !open && (
-                <span className="shrink-0 animate-pulse text-xs font-medium text-warning">
-                  waiting for you
-                </span>
+                <span className="shrink-0 text-xs font-medium text-warning">waiting for you</span>
               )}
               <ChevronRight
                 aria-hidden="true"
@@ -131,9 +130,13 @@ export const AgentTurn = memo(function AgentTurn({
           </StepContent>
         </Collapsible>
       )}
-      {parts.reply.map((text, index) => (
-        <Markdown key={index} text={text} />
-      ))}
+      {parts.reply.map((part, index) =>
+        part._tag === "text" ? (
+          <Markdown key={index} text={part.text} size="reading" />
+        ) : (
+          <VisualCard key={part.toolUseId} visual={part.visual} />
+        ),
+      )}
       {thinking && open && parts.reply.length > 0 && <LiveStep thought={thought} />}
       {error !== undefined && (
         <p className="flex min-w-0 items-start gap-2 text-sm text-destructive">
@@ -174,7 +177,7 @@ function TurnTitle({
           `Worked for ${formatWorked(ms)}`
         )}
       </span>
-      {tools > 0 && <span className="truncate text-muted-foreground/70">· {calls}</span>}
+      {tools > 0 && <span className="truncate text-muted-foreground">· {calls}</span>}
     </>
   )
 }

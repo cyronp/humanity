@@ -155,7 +155,7 @@ function SignInSteps({
         </NumberedStep>
       </ol>
       {(account.isDefault || account.linkedFolder) && status.home !== null && (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-2sm text-muted-foreground">
           The login is read from <code className="break-all">{status.home}</code>.
           {account.isDefault && (
             <>

@@ -145,7 +145,7 @@ export function MessageList({
               ref={setContent}
               aria-label="Conversation"
               aria-busy={draft !== "" || working}
-              className="mx-auto w-full max-w-3xl gap-4 px-4 pt-16"
+              className="mx-auto w-full max-w-2xl gap-4 px-4 pt-16"
               style={{
                 paddingBottom: bottomInset + END_GAP,
                 ...(topInset === undefined ? {} : { paddingTop: topInset }),
@@ -204,7 +204,7 @@ export function MessageList({
                 <MessageScrollerItem messageId="draft">
                   <Message>
                     <MessageBody>
-                      <Markdown text={draft} streaming />
+                      <Markdown text={draft} size="reading" streaming />
                     </MessageBody>
                   </Message>
                 </MessageScrollerItem>
@@ -489,7 +489,7 @@ function RewindLine({
         )}
         <span className="h-px min-w-4 flex-1 bg-border" />
       </div>
-      {error !== undefined && <p className="text-center text-xs text-destructive">{error}</p>}
+      {error !== undefined && <p className="text-center text-2sm text-destructive">{error}</p>}
     </div>
   )
 }

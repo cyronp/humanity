@@ -256,7 +256,7 @@ export function TokenScreen({
         )}
       </Heading>
       <TokenForm checking={checking} onSubmit={onSubmit} />
-      <p className="text-xs text-balance text-muted-foreground">
+      <p className="text-2sm text-balance text-muted-foreground">
         The link is in the terminal that runs the daemon. The token alone is also in{" "}
         <code className="text-foreground">~/.humanity/auth-token</code>.
       </p>

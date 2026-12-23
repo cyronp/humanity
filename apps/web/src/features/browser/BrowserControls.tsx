@@ -70,7 +70,7 @@ export function DeviceMenu({
                 : "Page size: free"
               : `Page size: ${device.label}`
           }
-          className={cn(viewport._tag !== "fill" && "text-brand")}
+          className={cn(viewport._tag !== "fill" && "bg-selected")}
         >
           <Icon />
         </IconButton>
@@ -179,7 +179,7 @@ export function TabStrip({
             key={tab.id}
             className={cn(
               "group/tab flex h-7 max-w-44 min-w-24 shrink items-center rounded-md text-xs",
-              selected ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60",
+              selected ? "bg-selected text-foreground" : "text-muted-foreground hover:bg-muted",
             )}
           >
             <button
@@ -204,7 +204,7 @@ export function TabStrip({
               aria-label={`Close ${tabLabel(tab)}`}
               onClick={() => onClose(tab.id)}
               className={cn(
-                "mr-1 rounded-sm p-0.5 hover:bg-foreground/10",
+                "mr-0.5 flex size-6 shrink-0 items-center justify-center rounded-sm hover:bg-foreground/10",
                 !selected && "opacity-0 group-hover/tab:opacity-100 focus-visible:opacity-100",
               )}
             >

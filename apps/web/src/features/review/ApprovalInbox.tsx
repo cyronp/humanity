@@ -189,16 +189,16 @@ function InboxBody({
             </span>
             <DialogDescription className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
               <span>
-                <Kbd>j</Kbd> <Kbd>k</Kbd> move
+                <Kbd>J</Kbd> <Kbd>K</Kbd> move
               </span>
               <span>
-                <Kbd>a</Kbd> allow
+                <Kbd>A</Kbd> allow
               </span>
               <span>
-                <Kbd>d</Kbd> deny
+                <Kbd>D</Kbd> deny
               </span>
               <span>
-                <Kbd>c</Kbd> note
+                <Kbd>C</Kbd> note
               </span>
             </DialogDescription>
           </>
@@ -307,8 +307,8 @@ function InboxListItem({
       aria-current={selected ? "true" : undefined}
       onClick={onSelect}
       className={cn(
-        "flex w-full flex-col gap-0.5 rounded-md px-2.5 py-2 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring",
-        selected && "bg-muted hover:bg-muted",
+        "flex w-full flex-col gap-0.5 rounded-md px-2.5 py-2 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
+        selected && "bg-selected hover:bg-selected",
       )}
     >
       <span className="flex w-full min-w-0 items-center gap-2 text-sm">
@@ -353,11 +353,16 @@ function DetailHeader({
     <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-2">
       <span className="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-muted-foreground">
         {project !== undefined && <ProjectIcon project={project} className="size-3.5" />}
-        {project?.name}
+        <span className="shrink-0">{project?.name}</span>
         <span aria-hidden>·</span>
         <BranchIcon className="size-3 shrink-0" />
-        <span className="truncate font-mono">{session.branch}</span>
-        {session.inWorktree && <span>(worktree)</span>}
+        <span
+          className="truncate font-mono"
+          title={session.inWorktree ? `${session.branch} (worktree)` : session.branch}
+        >
+          {session.branch}
+        </span>
+        {session.inWorktree && <span className="sr-only">(worktree)</span>}
       </span>
       <div className="flex items-center gap-1">
         <Button

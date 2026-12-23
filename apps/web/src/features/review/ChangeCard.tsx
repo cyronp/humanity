@@ -120,7 +120,7 @@ export function ChangeCard({
             guard={guarded ? "always-asks" : undefined}
           />
           {comments.length > 0 && (
-            <p className="px-0.5 text-xs text-muted-foreground">
+            <p className="px-0.5 text-2sm text-muted-foreground">
               Line comments go to the agent if you deny. If you allow, they wait in Source control,
               under Changes.
             </p>
@@ -130,7 +130,7 @@ export function ChangeCard({
       }
     >
       {guarded && (
-        <p className="px-4 pb-3 text-xs text-muted-foreground">
+        <p className="px-4 pb-3 text-2sm text-muted-foreground">
           Files like this one make things run (git hooks, agent and editor settings, MCP servers),
           so Auto mode doesn&apos;t cover them.
         </p>

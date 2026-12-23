@@ -26,12 +26,17 @@ export const threadOverlaps = (
   })
 }
 
+const whereOf = (overlaps: ReadonlyArray<ThreadOverlap>): string => {
+  const [only] = overlaps
+  return overlaps.length === 1 && only !== undefined
+    ? `thread “${only.session.title}”`
+    : `${overlaps.length} other threads`
+}
+
 export const overlapSummary = (overlaps: ReadonlyArray<ThreadOverlap>): string => {
   const files = new Set(overlaps.flatMap((overlap) => overlap.files)).size
-  const [only] = overlaps
-  const where =
-    overlaps.length === 1 && only !== undefined
-      ? `thread “${only.session.title}”`
-      : `${overlaps.length} other threads`
-  return `${files} file${files === 1 ? "" : "s"} also changed in ${where}`
+  return `${files} file${files === 1 ? "" : "s"} also changed in ${whereOf(overlaps)}`
 }
+
+export const fileOverlapSummary = (overlaps: ReadonlyArray<ThreadOverlap>): string =>
+  `Also changed in ${whereOf(overlaps)}`

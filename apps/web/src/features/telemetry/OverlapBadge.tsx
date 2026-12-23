@@ -1,15 +1,19 @@
 import { useAtomValue } from "@effect/atom-react"
 import type { Session } from "@humanity/contracts"
 import { Link } from "@tanstack/react-router"
-import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
 import { GitFork, TriangleAlert } from "lucide-react"
-import { useMemo } from "react"
+import { type ReactNode, useMemo } from "react"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { allSessionsAtom } from "@/features/session/atoms"
 import { requestOpenFile } from "@/features/files/openRequest"
 import { useAllTelemetry } from "./atoms.ts"
-import { overlapSummary, threadOverlaps } from "./overlaps.ts"
+import {
+  fileOverlapSummary,
+  overlapSummary,
+  type ThreadOverlap,
+  threadOverlaps,
+} from "./overlaps.ts"
 
 export const useThreadOverlaps = (session: Session) => {
   const sessions = useAtomValue(allSessionsAtom)
@@ -20,41 +24,69 @@ export const useThreadOverlaps = (session: Session) => {
   )
 }
 
-export function OverlapBadge({
-  session,
-  compact = false,
-  className,
-}: {
-  readonly session: Session
-  readonly compact?: boolean
-  readonly className?: string
-}) {
+export function OverlapBadge({ session }: { readonly session: Session }) {
   const overlaps = useThreadOverlaps(session)
   if (overlaps.length === 0) return null
   const summary = overlapSummary(overlaps)
   return (
+    <OverlapPopover session={session} overlaps={overlaps}>
+      <button
+        type="button"
+        className="flex h-6 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-xs font-medium text-warning hover:bg-warning/10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        aria-label={summary}
+        title={summary}
+      >
+        <TriangleAlert className="size-3.5 shrink-0" />
+        {new Set(overlaps.flatMap((overlap) => overlap.files)).size}
+      </button>
+    </OverlapPopover>
+  )
+}
+
+export function FileOverlap({
+  session,
+  path,
+  overlaps,
+}: {
+  readonly session: Session
+  readonly path: string
+  readonly overlaps: ReadonlyArray<ThreadOverlap>
+}) {
+  const here = overlaps.flatMap((overlap) =>
+    overlap.files.includes(path) ? [{ session: overlap.session, files: [path] }] : [],
+  )
+  if (here.length === 0) return null
+  const summary = fileOverlapSummary(here)
+  return (
+    <OverlapPopover session={session} overlaps={here}>
+      <button
+        type="button"
+        className="flex size-6 shrink-0 items-center justify-center rounded-md text-warning hover:bg-warning/10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        aria-label={summary}
+        title={summary}
+      >
+        <TriangleAlert className="size-3.5" />
+      </button>
+    </OverlapPopover>
+  )
+}
+
+function OverlapPopover({
+  session,
+  overlaps,
+  children,
+}: {
+  readonly session: Session
+  readonly overlaps: ReadonlyArray<ThreadOverlap>
+  readonly children: ReactNode
+}) {
+  return (
     <Popover>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          className={cn(
-            compact ? "shrink-0" : "min-w-0",
-            "flex items-center gap-1.5 rounded-md border border-warning/40 bg-warning/10 px-2 py-0.5 text-xs text-warning hover:bg-warning/20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-            className,
-          )}
-          aria-label={summary}
-          title={summary}
-        >
-          <TriangleAlert className="size-3.5 shrink-0" />
-          <span className="truncate">
-            {compact ? new Set(overlaps.flatMap((overlap) => overlap.files)).size : summary}
-          </span>
-        </button>
-      </PopoverTrigger>
+      <PopoverTrigger asChild>{children}</PopoverTrigger>
       <PopoverContent align="start" className="w-96 p-0">
         <div className="border-b px-3 py-2">
           <p className="text-sm font-medium">Files other threads also changed</p>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-2sm text-muted-foreground">
             Their uncommitted changes touch the same files; merging both may conflict.
           </p>
         </div>

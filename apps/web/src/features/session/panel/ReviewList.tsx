@@ -2,6 +2,7 @@ import type { FileDiff } from "@humanity/contracts"
 import { countChanges } from "@humanity/diff"
 import { cn } from "cn"
 import { MessageSquareText } from "lucide-react"
+import type { ReactNode } from "react"
 import {
   ChangeCount,
   ChangedAgain,
@@ -16,6 +17,7 @@ export interface ReviewListItem {
   readonly file: FileDiff
   readonly state: ViewState
   readonly comments: number
+  readonly notice?: ReactNode
 }
 
 export function ReviewList({
@@ -31,12 +33,12 @@ export function ReviewList({
 }) {
   return (
     <ul aria-label="Changed files" className="flex flex-col gap-px p-1.5">
-      {items.map(({ key, file, state, comments }, index) => (
+      {items.map(({ key, file, state, comments, notice }, index) => (
         <li
           key={key}
           className={cn(
             "flex items-center gap-1.5 rounded-lg px-2.5 transition-colors",
-            key === current ? "bg-muted" : "hover:bg-muted/50",
+            key === current ? "bg-selected" : "hover:bg-muted",
           )}
         >
           <ViewedToggle
@@ -51,7 +53,7 @@ export function ReviewList({
             title={file.filePath}
             className={cn(
               "flex min-w-0 flex-1 cursor-pointer flex-col py-1.5 text-left outline-none focus-visible:underline",
-              state === "viewed" && "opacity-60",
+              state === "viewed" && "text-muted-foreground",
             )}
           >
             <span className="flex w-full items-center gap-2 text-sm">
@@ -78,6 +80,7 @@ export function ReviewList({
               {state === "changed" && <ChangedAgain className="ml-auto" />}
             </span>
           </button>
+          {notice}
         </li>
       ))}
     </ul>

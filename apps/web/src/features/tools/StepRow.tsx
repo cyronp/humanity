@@ -4,7 +4,8 @@ import { type ReactNode, useState } from "react"
 import { PixelLoader } from "@/components/brand/PixelLoader"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 
-const ROW = "flex min-h-6 w-full min-w-0 items-center gap-2 text-left text-sm text-muted-foreground"
+const ROW =
+  "flex min-h-6 w-full min-w-0 items-center gap-2 text-left text-2sm text-muted-foreground"
 
 export function StepRow({
   icon,
@@ -33,7 +34,7 @@ export function StepRow({
           failed && "text-destructive",
         )}
       >
-        {running ? <PixelLoader className="text-info" /> : icon}
+        {running ? <PixelLoader className="text-foreground" /> : icon}
       </span>
       <span className={cn("min-w-0 truncate", running && "shimmer motion-reduce:shimmer-none")}>
         {label}

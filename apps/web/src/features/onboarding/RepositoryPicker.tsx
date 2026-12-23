@@ -244,7 +244,6 @@ function GuideCheckbox({
       checked={indeterminate ? "indeterminate" : checked}
       disabled={disabled}
       onCheckedChange={(next) => onChange(next === true)}
-      className="data-checked:border-brand data-checked:bg-brand data-checked:text-brand-foreground data-[state=indeterminate]:border-brand data-[state=indeterminate]:bg-brand data-[state=indeterminate]:text-brand-foreground dark:data-checked:bg-brand dark:data-[state=indeterminate]:bg-brand"
       {...props}
     />
   )

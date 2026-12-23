@@ -38,7 +38,7 @@ export function ChatBox({
             "[--chat-box:var(--card)]",
             "bg-(--chat-box) has-disabled:bg-(--chat-box) dark:bg-(--chat-box) dark:has-disabled:bg-(--chat-box)",
             "has-disabled:opacity-100 has-[[data-slot=input-group-control]:disabled]:opacity-50",
-            "has-[[data-slot=input-group-control]:focus-visible]:border-ring/60 has-[[data-slot=input-group-control]:focus-visible]:ring-3 has-[[data-slot=input-group-control]:focus-visible]:ring-ring/15",
+            "has-[[data-slot=input-group-control]:focus-visible]:border-ring/70 has-[[data-slot=input-group-control]:focus-visible]:ring-0",
             "*:transition-opacity aria-busy:*:opacity-60 aria-busy:*:delay-200",
             className,
           )}
@@ -145,7 +145,7 @@ export function SendMenu({
               <way.icon className="mt-0.5" />
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span>{way.label}</span>
-                <span className="text-xs text-muted-foreground">{way.detail}</span>
+                <span className="text-2sm text-muted-foreground">{way.detail}</span>
               </span>
               {way.keys !== undefined && (
                 <KbdGroup>
@@ -177,10 +177,8 @@ export function StopButton({
       size="icon-sm"
       variant={quiet ? "outline" : "ghost"}
       className={cn(
-        "rounded-full focus-visible:ring-destructive/40",
-        quiet
-          ? "text-destructive hover:text-destructive"
-          : "bg-destructive text-white hover:bg-destructive/90 hover:text-white dark:bg-destructive/80 dark:hover:bg-destructive",
+        "rounded-full",
+        !quiet && "bg-secondary text-secondary-foreground hover:bg-selected dark:hover:bg-selected",
       )}
       disabled={stopping}
       onClick={onStop}
@@ -251,15 +249,13 @@ export function KeyHint({
     >
       {sendKey === "enter" ? (
         <>
-          <Kbd className={KEY}>Enter</Kbd> to send{" "}
-          <span className="text-muted-foreground/60">·</span> <Kbd className={KEY}>Shift</Kbd>+
+          <Kbd className={KEY}>Enter</Kbd> to send <span>·</span> <Kbd className={KEY}>Shift</Kbd>+
           <Kbd className={KEY}>Enter</Kbd> new line
         </>
       ) : (
         <>
           <Kbd className={KEY}>{modKey()}</Kbd>+<Kbd className={KEY}>Enter</Kbd> to send{" "}
-          <span className="text-muted-foreground/60">·</span> <Kbd className={KEY}>Enter</Kbd> new
-          line
+          <span>·</span> <Kbd className={KEY}>Enter</Kbd> new line
         </>
       )}
     </span>

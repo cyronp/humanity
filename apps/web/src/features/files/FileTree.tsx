@@ -181,8 +181,8 @@ function TreeRow({
       {...props}
       title={node.id}
       className={cn(
-        "group/row absolute inset-x-0 flex cursor-pointer items-center gap-1 pr-2 text-[0.8125rem] outline-none select-none",
-        active ? "bg-accent text-accent-foreground" : "hover:bg-muted/60",
+        "group/row absolute inset-x-0 flex cursor-pointer items-center gap-1 pr-2 text-2sm outline-none select-none",
+        active ? "bg-selected text-foreground" : "hover:bg-muted",
         "focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset",
       )}
       style={{ top, height: ROW_HEIGHT, paddingLeft: 8 + level * INDENT }}
@@ -243,7 +243,7 @@ function RowMenu({
         <button
           type="button"
           aria-label={`Actions for ${node.name}`}
-          className="flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-100"
+          className="flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 hover:bg-foreground/10 hover:text-foreground focus-visible:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-100"
           onClick={(event) => event.stopPropagation()}
           onKeyDown={(event) => event.stopPropagation()}
         >

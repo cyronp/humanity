@@ -1,26 +1,47 @@
-export const COLOR_THEME_TOKENS = [
+import type { BundledTheme } from "shiki/themes"
+import {
+  blend,
+  contrastRatio,
+  fitGamut,
+  type Oklch,
+  oklchCss,
+  oklchToHex,
+  oklchToRgb,
+  readableOn,
+  type Rgb,
+  rgbToOklch,
+} from "./oklch.ts"
+import { type Hues, type ModeRecipe, THEME_RECIPES, type ThemeRecipe } from "./themeRecipes.ts"
+
+const SURFACES = [
   "background",
-  "foreground",
   "card",
-  "card-foreground",
   "popover",
+  "secondary",
+  "muted",
+  "accent",
+  "selected",
+  "sidebar",
+  "sidebar-accent",
+  "sidebar-selected",
+] as const
+
+const COLORS = [
+  "chat",
+  "bubble",
+  "foreground",
+  "card-foreground",
   "popover-foreground",
   "primary",
   "primary-foreground",
   "send",
   "send-foreground",
-  "secondary",
   "secondary-foreground",
-  "muted",
   "muted-foreground",
-  "accent",
   "accent-foreground",
   "destructive",
-  "border",
-  "input",
   "ring",
   "claude",
-  "chat",
   "git-modified",
   "git-added",
   "git-deleted",
@@ -35,761 +56,406 @@ export const COLOR_THEME_TOKENS = [
   "warning",
   "warning-foreground",
   "info",
-  "sidebar",
+  "paused",
   "sidebar-foreground",
   "sidebar-primary",
   "sidebar-primary-foreground",
-  "sidebar-accent",
   "sidebar-accent-foreground",
-  "sidebar-border",
   "sidebar-ring",
+  "ansi-black",
+  "ansi-red",
+  "ansi-green",
+  "ansi-yellow",
+  "ansi-blue",
+  "ansi-magenta",
+  "ansi-cyan",
+  "ansi-white",
+  "ansi-bright-black",
+  "ansi-bright-red",
+  "ansi-bright-green",
+  "ansi-bright-yellow",
+  "ansi-bright-blue",
+  "ansi-bright-magenta",
+  "ansi-bright-cyan",
+  "ansi-bright-white",
 ] as const
+
+const LAYERS = [
+  "border",
+  "input",
+  "sidebar-border",
+  "diff-added",
+  "diff-added-word",
+  "diff-deleted",
+  "diff-deleted-word",
+] as const
+
+export const COLOR_THEME_TOKENS = [...SURFACES, ...COLORS, ...LAYERS] as const
 
 export type ColorThemeToken = (typeof COLOR_THEME_TOKENS)[number]
 
-export interface ColorThemeMode {
-  readonly themeColor: string
-  readonly tokens: Readonly<Record<ColorThemeToken, string>>
+type ColorThemeTokens = Readonly<Record<ColorThemeToken, string>>
+
+type Mode = "light" | "dark"
+
+export interface CodeSurface {
+  readonly mode: Mode
+  readonly theme: BundledTheme
+  readonly ink: Oklch
+  readonly backgrounds: ReadonlyArray<Rgb>
 }
 
+export interface ColorThemeMode {
+  readonly themeColor: string
+  readonly tokens: ColorThemeTokens
+  readonly code: CodeSurface
+}
+
+interface Layer {
+  readonly color: Oklch
+  readonly alpha: number
+}
+
+interface Palette {
+  readonly surfaces: Readonly<Record<(typeof SURFACES)[number], Oklch>>
+  readonly colors: Readonly<Record<(typeof COLORS)[number], Oklch>>
+  readonly layers: Readonly<Record<(typeof LAYERS)[number], Layer>>
+}
+
+const TEXT_CONTRAST = 4.5
+const CONTROL_CONTRAST = 3
+const DARK_REFERENCE = 0.182
+const BUBBLE_TINT = 0.08
+const GREY_CHROMA = 0.05
+const PAPER_CHROMA = 0.02
+const GREENEST = { from: 135, to: 165 }
+
+const lch = (l: number, c: number, h: number): Oklch => ({ l, c: l >= 1 ? 0 : c, h })
+const layer = (color: Oklch, alpha: number): Layer => ({ color, alpha })
+
+const WHITE = lch(1, 0, 0)
+
+const HUES: Readonly<Record<Mode, Hues>> = {
+  light: {
+    red: lch(0.507, 0.2, 27),
+    orange: lch(0.5, 0.133, 52),
+    yellow: lch(0.51, 0.11, 80),
+    green: lch(0.47, 0.14, 150),
+    cyan: lch(0.475, 0.085, 185),
+    blue: lch(0.483, 0.12, 240),
+    purple: lch(0.515, 0.22, 297),
+  },
+  dark: {
+    red: lch(0.737, 0.17, 22),
+    orange: lch(0.78, 0.14, 60),
+    yellow: lch(0.837, 0.16, 84),
+    green: lch(0.8, 0.17, 152),
+    cyan: lch(0.785, 0.13, 182),
+    blue: lch(0.754, 0.14, 240),
+    purple: lch(0.722, 0.17, 299),
+  },
+}
+
+const mapHues = (hues: Hues, map: (color: Oklch) => Oklch): Hues => ({
+  red: map(hues.red),
+  orange: map(hues.orange),
+  yellow: map(hues.yellow),
+  green: map(hues.green),
+  cyan: map(hues.cyan),
+  blue: map(hues.blue),
+  purple: map(hues.purple),
+})
+
+const luminanceStep = (canvas: number, reference: number, step: number): number => {
+  const change = ((reference + step) ** 3 + 0.05) / (reference ** 3 + 0.05)
+  return Math.cbrt(Math.max(0, change * (canvas ** 3 + 0.05) - 0.05))
+}
+
+const filled = (fill: Oklch, mode: Mode): readonly [fill: Oklch, text: Oklch] => {
+  const white = contrastRatio(oklchToRgb(WHITE), oklchToRgb(fill))
+  if (white > TEXT_CONTRAST) return [fill, WHITE]
+  if (mode === "light" && white >= CONTROL_CONTRAST)
+    return [readableOn(fill, [oklchToRgb(WHITE)], TEXT_CONTRAST), WHITE]
+  return [fill, lch(0.17, Math.min(0.03, fill.c), fill.h)]
+}
+
+const bubbleOf = (recipe: ModeRecipe, mode: Mode, primary: Oklch): Oklch => {
+  const { canvas, tint, contrast = 1, hue = canvas.h } = recipe
+  const l =
+    mode === "light"
+      ? luminanceStep(canvas.l, 1, -0.045 * contrast)
+      : luminanceStep(canvas.l, DARK_REFERENCE, 0.083 * contrast)
+  const base = lch(l, tint * 0.65, hue)
+  const paper = mode === "light" && canvas.c > PAPER_CHROMA
+  if (primary.c < GREY_CHROMA || paper) return base
+  const tinted = rgbToOklch(blend(oklchToRgb(primary), BUBBLE_TINT, oklchToRgb(base)))
+  return { ...tinted, l }
+}
+
+const surfacesOf = (recipe: ModeRecipe, mode: Mode): Palette["surfaces"] => {
+  const { canvas, tint, contrast = 1, hue = canvas.h } = recipe
+  const tone = (l: number, chroma: number) => lch(l, tint * chroma, hue)
+  if (mode === "light") {
+    const below = (step: number, chroma: number) =>
+      tone(luminanceStep(canvas.l, 1, -step * contrast), chroma)
+    const sheet = lch((1 + canvas.l) / 2, canvas.c / 2, canvas.h)
+    return {
+      background: canvas,
+      card: sheet,
+      popover: sheet,
+      secondary: below(0.065, 0.65),
+      muted: below(0.035, 0.65),
+      accent: below(0.052, 0.65),
+      selected: below(0.082, 0.7),
+      sidebar: below(0.03, 0.5),
+      "sidebar-accent": below(0.056, 0.75),
+      "sidebar-selected": below(0.088, 0.85),
+    }
+  }
+  const above = (step: number, chroma: number) =>
+    tone(luminanceStep(canvas.l, DARK_REFERENCE, step * contrast), chroma)
+  return {
+    background: canvas,
+    card: above(0.036, 0.7),
+    popover: above(0.052, 0.7),
+    secondary: above(0.106, 0.8),
+    muted: above(0.08, 0.8),
+    accent: above(0.106, 0.8),
+    selected: above(0.142, 0.85),
+    sidebar: tone(Math.max(0, canvas.l - 0.035), 0.6),
+    "sidebar-accent": above(0.022, 0.8),
+    "sidebar-selected": above(0.076, 0.85),
+  }
+}
+
+const layersOf = (recipe: ModeRecipe, mode: Mode, hues: Hues): Palette["layers"] => {
+  const { canvas, tint, hue = canvas.h } = recipe
+  const { green, red } = hues
+  const added = { ...green, h: Math.min(GREENEST.to, Math.max(GREENEST.from, green.h)) }
+  const change = (l: number, color: Oklch, chroma: number, alpha: number) =>
+    layer(fitGamut(lch(l, chroma, color.h)), alpha)
+  if (mode === "light") {
+    const line = (step: number, chroma: number) =>
+      layer(lch(luminanceStep(canvas.l, 1, -step), tint * chroma, hue), 1)
+    return {
+      border: line(0.075, 0.8),
+      input: line(0.1, 0.85),
+      "sidebar-border": line(0.075, 0.8),
+      "diff-added": change(0.86, added, 0.17, 0.17),
+      "diff-added-word": change(0.86, added, 0.18, 0.16),
+      "diff-deleted": change(0.8, red, 0.13, 0.12),
+      "diff-deleted-word": change(0.8, red, 0.14, 0.09),
+    }
+  }
+  const line = (alpha: number) => layer(lch(0.99, tint * 0.5, hue), alpha)
+  return {
+    border: line(0.12),
+    input: line(0.16),
+    "sidebar-border": line(0.1),
+    "diff-added": change(0.55, added, 0.15, 0.2),
+    "diff-added-word": change(0.5, added, 0.15, 0.2),
+    "diff-deleted": change(0.55, red, 0.18, 0.2),
+    "diff-deleted-word": change(0.5, red, 0.18, 0.3),
+  }
+}
+
+const paletteOf = (theme: ThemeRecipe, mode: Mode): Palette => {
+  const recipe = theme[mode]
+  const { canvas, tint, accent, hue = canvas.h } = recipe
+  const dark = mode === "dark"
+  const tone = (l: number, chroma: number) => lch(l, tint * chroma, hue)
+  const surfaces = surfacesOf(recipe, mode)
+  const rows = SURFACES.map((name) => oklchToRgb(surfaces[name]))
+  const pages = (["background", "card", "sidebar", "muted"] as const).map((name) =>
+    oklchToRgb(surfaces[name]),
+  )
+  const page = [oklchToRgb(surfaces.background)]
+  const onRows = (color: Oklch) => readableOn(color, rows, TEXT_CONTRAST)
+  const onPage = (color: Oklch) => readableOn(color, page, TEXT_CONTRAST)
+
+  const raw = recipe.hues ?? HUES[mode]
+  const hues = mapHues(raw, onRows)
+  const ink = onRows(recipe.ink ?? (dark ? tone(0.946, 0.25) : tone(0.205, 0.95)))
+  const quiet = onRows(recipe.quiet ?? (dark ? tone(0.715, 1.1) : tone(0.49, 1.3)))
+  const mark = readableOn(recipe.mark ?? accent, page, CONTROL_CONTRAST)
+  const quietRing = tone(0.65, 1.2)
+  const [brand, onBrand] = filled(accent, mode)
+  const [send, onSend] = filled(recipe.send ?? accent, mode)
+  const inked = theme.primary === "ink"
+  const primary = inked ? ink : brand
+  const onPrimary = inked ? (dark ? lch(0.145, 0, 0) : WHITE) : onBrand
+  const bubble = bubbleOf(recipe, mode, primary)
+  const link = readableOn(recipe.link ?? accent, [...pages, oklchToRgb(bubble)], TEXT_CONTRAST)
+  const ring = inked ? quietRing : readableOn({ ...mark, c: mark.c * 0.6 }, page, CONTROL_CONTRAST)
+
+  const bright = (color: Oklch) =>
+    onPage(fitGamut({ ...color, l: color.l + (dark ? 0.05 : -0.05) }))
+  const normal = {
+    red: onPage(raw.red),
+    green: onPage(raw.green),
+    yellow: onPage(raw.yellow),
+    blue: onPage(recipe.ansiBlue ?? raw.blue),
+    magenta: onPage(recipe.ansiMagenta ?? raw.purple),
+    cyan: onPage(raw.cyan),
+  }
+
+  return {
+    surfaces,
+    layers: layersOf(recipe, mode, raw),
+    colors: {
+      chat: surfaces.background,
+      bubble,
+      foreground: ink,
+      "card-foreground": ink,
+      "popover-foreground": ink,
+      primary,
+      "primary-foreground": onPrimary,
+      send,
+      "send-foreground": onSend,
+      "secondary-foreground": ink,
+      "muted-foreground": quiet,
+      "accent-foreground": ink,
+      destructive: hues.red,
+      ring,
+      claude: dark ? lch(0.72, 0.13, 40) : lch(0.65, 0.14, 40),
+      "git-modified": onRows({ ...raw.yellow, c: raw.yellow.c * 0.6 }),
+      "git-added": hues.green,
+      "git-deleted": hues.red,
+      "git-renamed": hues.cyan,
+      "git-merged": hues.purple,
+      "git-draft": hues.blue,
+      brand,
+      "brand-foreground": onBrand,
+      "brand-mark": mark,
+      "file-ref": link,
+      success: hues.green,
+      warning: dark ? hues.yellow : hues.orange,
+      "warning-foreground": dark ? lch(0.16, 0.02, 70) : WHITE,
+      info: link,
+      paused: hues.purple,
+      "sidebar-foreground": ink,
+      "sidebar-primary": primary,
+      "sidebar-primary-foreground": onPrimary,
+      "sidebar-accent-foreground": ink,
+      "sidebar-ring": quietRing,
+      "ansi-black": dark ? surfaces.selected : ink,
+      "ansi-red": normal.red,
+      "ansi-green": normal.green,
+      "ansi-yellow": normal.yellow,
+      "ansi-blue": normal.blue,
+      "ansi-magenta": normal.magenta,
+      "ansi-cyan": normal.cyan,
+      "ansi-white": dark ? tone(0.86, 0.5) : quiet,
+      "ansi-bright-black": onPage(dark ? tone(0.6, 1.1) : tone(0.56, 1.3)),
+      "ansi-bright-red": bright(normal.red),
+      "ansi-bright-green": bright(normal.green),
+      "ansi-bright-yellow": bright(normal.yellow),
+      "ansi-bright-blue": bright(normal.blue),
+      "ansi-bright-magenta": bright(normal.magenta),
+      "ansi-bright-cyan": bright(normal.cyan),
+      "ansi-bright-white": dark ? tone(0.97, 0.2) : ink,
+    },
+  }
+}
+
+const codeSurface = (
+  { surfaces, colors, layers }: Palette,
+  mode: Mode,
+  theme: BundledTheme,
+): CodeSurface => {
+  const page = oklchToRgb(surfaces.background)
+  const changed = (kind: "added" | "deleted"): Rgb => {
+    const row = layers[`diff-${kind}`]
+    const word = layers[`diff-${kind}-word`]
+    return blend(oklchToRgb(word.color), word.alpha, blend(oklchToRgb(row.color), row.alpha, page))
+  }
+  return {
+    mode,
+    theme,
+    ink: colors.foreground,
+    backgrounds: [
+      page,
+      oklchToRgb(surfaces.card),
+      oklchToRgb(surfaces.sidebar),
+      changed("added"),
+      changed("deleted"),
+    ],
+  }
+}
+
+const modeOf = (theme: ThemeRecipe, mode: Mode): ColorThemeMode => {
+  const palette = paletteOf(theme, mode)
+  const css = (token: ColorThemeToken): string => {
+    const { surfaces, colors, layers } = palette
+    if (token in surfaces) return oklchCss(surfaces[token as keyof typeof surfaces])
+    if (token in colors) return oklchCss(colors[token as keyof typeof colors])
+    const { color, alpha } = layers[token as keyof typeof layers]
+    return oklchCss(color, alpha === 1 ? undefined : alpha)
+  }
+  return {
+    themeColor: oklchToHex(palette.surfaces.background),
+    tokens: Object.fromEntries(
+      COLOR_THEME_TOKENS.map((token) => [token, css(token)]),
+    ) as ColorThemeTokens,
+    code: codeSurface(palette, mode, theme[mode].code),
+  }
+}
+
+export type ColorThemeId = (typeof THEME_RECIPES)[number]["id"]
+
 export interface ColorTheme {
-  readonly id: string
+  readonly id: ColorThemeId
   readonly label: string
   readonly description: string
   readonly light: ColorThemeMode
   readonly dark: ColorThemeMode
 }
 
-export const COLOR_THEMES = [
-  {
-    id: "default",
-    label: "Default",
-    description: "Neutral blacks and white, with David's blue.",
-    light: {
-      themeColor: "#ffffff",
-      tokens: {
-        background: "#ffffff",
-        foreground: "#171717",
-        card: "#ffffff",
-        "card-foreground": "#171717",
-        popover: "#ffffff",
-        "popover-foreground": "#171717",
-        primary: "#171717",
-        "primary-foreground": "#ffffff",
-        send: "#2563eb",
-        "send-foreground": "#ffffff",
-        secondary: "#e9e9e9",
-        "secondary-foreground": "#171717",
-        muted: "#f2f2f2",
-        "muted-foreground": "#666666",
-        accent: "#f2f2f2",
-        "accent-foreground": "#171717",
-        destructive: "oklch(0.557 0.245 27.325)",
-        border: "#e6e6e6",
-        input: "#dedede",
-        ring: "#8f8f8f",
-        claude: "oklch(0.65 0.14 40)",
-        chat: "#ffffff",
-        "git-modified": "#b45309",
-        "git-added": "#15803d",
-        "git-deleted": "#dc2626",
-        "git-renamed": "#0f766e",
-        "git-merged": "#7c3aed",
-        "git-draft": "#0369a1",
-        brand: "#2563eb",
-        "brand-foreground": "#ffffff",
-        "brand-mark": "#3b82f6",
-        "file-ref": "#2563eb",
-        success: "#047857",
-        warning: "#b45309",
-        "warning-foreground": "#ffffff",
-        info: "#2563eb",
-        sidebar: "#f5f5f5",
-        "sidebar-foreground": "#171717",
-        "sidebar-primary": "#171717",
-        "sidebar-primary-foreground": "#ffffff",
-        "sidebar-accent": "#e8e8e8",
-        "sidebar-accent-foreground": "#171717",
-        "sidebar-border": "#e6e6e6",
-        "sidebar-ring": "#8f8f8f",
-      },
-    },
-    dark: {
-      themeColor: "#121212",
-      tokens: {
-        background: "#121212",
-        foreground: "#ededed",
-        card: "#1a1a1a",
-        "card-foreground": "#ededed",
-        popover: "#1a1a1a",
-        "popover-foreground": "#ededed",
-        primary: "#ededed",
-        "primary-foreground": "#0a0a0a",
-        send: "oklch(0.57 0.2 262)",
-        "send-foreground": "#ffffff",
-        secondary: "#262626",
-        "secondary-foreground": "#ededed",
-        muted: "#262626",
-        "muted-foreground": "#a1a1a1",
-        accent: "#262626",
-        "accent-foreground": "#ededed",
-        destructive: "oklch(0.704 0.191 22.216)",
-        border: "oklch(1 0 0 / 12%)",
-        input: "oklch(1 0 0 / 16%)",
-        ring: "#8f8f8f",
-        claude: "oklch(0.72 0.13 40)",
-        chat: "#121212",
-        "git-modified": "#fbbf24",
-        "git-added": "#4ade80",
-        "git-deleted": "#f87171",
-        "git-renamed": "#2dd4bf",
-        "git-merged": "#a78bfa",
-        "git-draft": "#38bdf8",
-        brand: "#60a5fa",
-        "brand-foreground": "#0a0a0a",
-        "brand-mark": "#3b82f6",
-        "file-ref": "#60a5fa",
-        success: "#34d399",
-        warning: "#fbbf24",
-        "warning-foreground": "#0a0a0a",
-        info: "#60a5fa",
-        sidebar: "#0a0a0a",
-        "sidebar-foreground": "#ededed",
-        "sidebar-primary": "#ededed",
-        "sidebar-primary-foreground": "#0a0a0a",
-        "sidebar-accent": "#1f1f1f",
-        "sidebar-accent-foreground": "#ededed",
-        "sidebar-border": "oklch(1 0 0 / 12%)",
-        "sidebar-ring": "#8f8f8f",
-      },
-    },
-  },
-  {
-    id: "graphite",
-    label: "Graphite Indigo",
-    description: "Cool zinc greys with an indigo accent.",
-    light: {
-      themeColor: "#f5f6fe",
-      tokens: {
-        background: "oklch(0.975 0.01 275)",
-        foreground: "oklch(0.18 0.019 275)",
-        card: "oklch(1 0 0)",
-        "card-foreground": "oklch(0.18 0.019 275)",
-        popover: "oklch(1 0 0)",
-        "popover-foreground": "oklch(0.18 0.019 275)",
-        primary: "oklch(0.52 0.21 277)",
-        "primary-foreground": "oklch(0.99 0 0)",
-        send: "oklch(0.52 0.21 277)",
-        "send-foreground": "oklch(0.99 0 0)",
-        secondary: "oklch(0.955 0.013 275)",
-        "secondary-foreground": "oklch(0.18 0.019 275)",
-        muted: "oklch(0.955 0.013 275)",
-        "muted-foreground": "oklch(0.52 0.026 275)",
-        accent: "oklch(0.955 0.013 275)",
-        "accent-foreground": "oklch(0.18 0.019 275)",
-        destructive: "oklch(0.57 0.22 27)",
-        border: "oklch(0.91 0.016 275)",
-        input: "oklch(0.88 0.017 275)",
-        ring: "oklch(0.52 0.126 277)",
-        claude: "oklch(0.65 0.14 40)",
-        chat: "oklch(0.995 0.004 275)",
-        "git-modified": "oklch(0.66 0.16 62)",
-        "git-added": "oklch(0.58 0.16 145)",
-        "git-deleted": "oklch(0.58 0.21 27)",
-        "git-renamed": "oklch(0.56 0.1 185)",
-        "git-merged": "oklch(0.53 0.22 295)",
-        "git-draft": "oklch(0.56 0.14 235)",
-        brand: "oklch(0.52 0.21 277)",
-        "brand-foreground": "oklch(0.99 0 0)",
-        "brand-mark": "oklch(0.52 0.21 277)",
-        "file-ref": "oklch(0.5 0.2 277)",
-        success: "oklch(0.525 0.13 162)",
-        warning: "oklch(0.555 0.16 62)",
-        "warning-foreground": "#ffffff",
-        info: "oklch(0.5 0.2 277)",
-        sidebar: "oklch(0.975 0.01 275)",
-        "sidebar-foreground": "oklch(0.18 0.019 275)",
-        "sidebar-primary": "oklch(0.52 0.21 277)",
-        "sidebar-primary-foreground": "oklch(0.99 0 0)",
-        "sidebar-accent": "oklch(0.935 0.017 275)",
-        "sidebar-accent-foreground": "oklch(0.18 0.019 275)",
-        "sidebar-border": "oklch(0.91 0.016 275)",
-        "sidebar-ring": "oklch(0.7 0.024 275)",
-      },
-    },
-    dark: {
-      themeColor: "#08090e",
-      tokens: {
-        background: "oklch(0.14 0.012 275)",
-        foreground: "oklch(0.965 0.005 275)",
-        card: "oklch(0.185 0.014 275)",
-        "card-foreground": "oklch(0.965 0.005 275)",
-        popover: "oklch(0.19 0.014 275)",
-        "popover-foreground": "oklch(0.965 0.005 275)",
-        primary: "oklch(0.6 0.19 277)",
-        "primary-foreground": "oklch(0.99 0 0)",
-        send: "oklch(0.6 0.19 277)",
-        "send-foreground": "oklch(0.99 0 0)",
-        secondary: "oklch(0.225 0.016 275)",
-        "secondary-foreground": "oklch(0.965 0.005 275)",
-        muted: "oklch(0.225 0.016 275)",
-        "muted-foreground": "oklch(0.71 0.022 275)",
-        accent: "oklch(0.225 0.016 275)",
-        "accent-foreground": "oklch(0.965 0.005 275)",
-        destructive: "oklch(0.7 0.19 22)",
-        border: "oklch(0.85 0.036 275 / 10%)",
-        input: "oklch(0.85 0.036 275 / 15%)",
-        ring: "oklch(0.6 0.114 277)",
-        claude: "oklch(0.72 0.13 40)",
-        chat: "oklch(0.17 0.013 275)",
-        "git-modified": "oklch(0.83 0.15 80)",
-        "git-added": "oklch(0.8 0.17 145)",
-        "git-deleted": "oklch(0.72 0.17 22)",
-        "git-renamed": "oklch(0.8 0.12 185)",
-        "git-merged": "oklch(0.74 0.15 295)",
-        "git-draft": "oklch(0.78 0.12 230)",
-        brand: "oklch(0.6 0.19 277)",
-        "brand-foreground": "oklch(0.99 0 0)",
-        "brand-mark": "oklch(0.6 0.19 277)",
-        "file-ref": "oklch(0.76 0.12 277)",
-        success: "oklch(0.79 0.15 162)",
-        warning: "oklch(0.83 0.15 80)",
-        "warning-foreground": "oklch(0.16 0.02 70)",
-        info: "oklch(0.76 0.12 277)",
-        sidebar: "oklch(0.14 0.012 275)",
-        "sidebar-foreground": "oklch(0.965 0.005 275)",
-        "sidebar-primary": "oklch(0.6 0.19 277)",
-        "sidebar-primary-foreground": "oklch(0.99 0 0)",
-        "sidebar-accent": "oklch(0.21 0.016 275)",
-        "sidebar-accent-foreground": "oklch(0.965 0.005 275)",
-        "sidebar-border": "oklch(0.85 0.036 275 / 8%)",
-        "sidebar-ring": "oklch(0.55 0.024 275)",
-      },
-    },
-  },
-  {
-    id: "midnight",
-    label: "Midnight",
-    description: "Deep navy with a sky-blue accent.",
-    light: {
-      themeColor: "#ecf8ff",
-      tokens: {
-        background: "oklch(0.975 0.026 258)",
-        foreground: "oklch(0.18 0.051 258)",
-        card: "oklch(1 0 0)",
-        "card-foreground": "oklch(0.18 0.051 258)",
-        popover: "oklch(1 0 0)",
-        "popover-foreground": "oklch(0.18 0.051 258)",
-        primary: "oklch(0.55 0.17 248)",
-        "primary-foreground": "oklch(0.99 0 0)",
-        send: "oklch(0.55 0.17 248)",
-        "send-foreground": "oklch(0.99 0 0)",
-        secondary: "oklch(0.955 0.035 258)",
-        "secondary-foreground": "oklch(0.18 0.051 258)",
-        muted: "oklch(0.955 0.035 258)",
-        "muted-foreground": "oklch(0.52 0.07 258)",
-        accent: "oklch(0.955 0.035 258)",
-        "accent-foreground": "oklch(0.18 0.051 258)",
-        destructive: "oklch(0.57 0.22 27)",
-        border: "oklch(0.91 0.042 258)",
-        input: "oklch(0.88 0.045 258)",
-        ring: "oklch(0.55 0.102 248)",
-        claude: "oklch(0.65 0.14 40)",
-        chat: "oklch(0.995 0.01 258)",
-        "git-modified": "oklch(0.66 0.16 62)",
-        "git-added": "oklch(0.58 0.16 145)",
-        "git-deleted": "oklch(0.58 0.21 27)",
-        "git-renamed": "oklch(0.56 0.1 185)",
-        "git-merged": "oklch(0.53 0.22 295)",
-        "git-draft": "oklch(0.56 0.14 235)",
-        brand: "oklch(0.55 0.17 248)",
-        "brand-foreground": "oklch(0.99 0 0)",
-        "brand-mark": "oklch(0.55 0.17 248)",
-        "file-ref": "oklch(0.52 0.17 248)",
-        success: "oklch(0.525 0.13 162)",
-        warning: "oklch(0.555 0.16 62)",
-        "warning-foreground": "#ffffff",
-        info: "oklch(0.52 0.17 248)",
-        sidebar: "oklch(0.975 0.026 258)",
-        "sidebar-foreground": "oklch(0.18 0.051 258)",
-        "sidebar-primary": "oklch(0.55 0.17 248)",
-        "sidebar-primary-foreground": "oklch(0.99 0 0)",
-        "sidebar-accent": "oklch(0.935 0.045 258)",
-        "sidebar-accent-foreground": "oklch(0.18 0.051 258)",
-        "sidebar-border": "oklch(0.91 0.042 258)",
-        "sidebar-ring": "oklch(0.7 0.064 258)",
-      },
-    },
-    dark: {
-      themeColor: "#040c1a",
-      tokens: {
-        background: "oklch(0.155 0.032 258)",
-        foreground: "oklch(0.965 0.013 258)",
-        card: "oklch(0.2 0.038 258)",
-        "card-foreground": "oklch(0.965 0.013 258)",
-        popover: "oklch(0.205 0.038 258)",
-        "popover-foreground": "oklch(0.965 0.013 258)",
-        primary: "oklch(0.74 0.14 232)",
-        "primary-foreground": "oklch(0.18 0.04 250)",
-        send: "oklch(0.74 0.14 232)",
-        "send-foreground": "oklch(0.18 0.04 250)",
-        secondary: "oklch(0.24 0.042 258)",
-        "secondary-foreground": "oklch(0.965 0.013 258)",
-        muted: "oklch(0.24 0.042 258)",
-        "muted-foreground": "oklch(0.71 0.058 258)",
-        accent: "oklch(0.24 0.042 258)",
-        "accent-foreground": "oklch(0.965 0.013 258)",
-        destructive: "oklch(0.7 0.19 22)",
-        border: "oklch(0.85 0.096 258 / 10%)",
-        input: "oklch(0.85 0.096 258 / 15%)",
-        ring: "oklch(0.74 0.084 232)",
-        claude: "oklch(0.72 0.13 40)",
-        chat: "oklch(0.185 0.035 258)",
-        "git-modified": "oklch(0.83 0.15 80)",
-        "git-added": "oklch(0.8 0.17 145)",
-        "git-deleted": "oklch(0.72 0.17 22)",
-        "git-renamed": "oklch(0.8 0.12 185)",
-        "git-merged": "oklch(0.74 0.15 295)",
-        "git-draft": "oklch(0.78 0.12 230)",
-        brand: "oklch(0.74 0.14 232)",
-        "brand-foreground": "oklch(0.18 0.04 250)",
-        "brand-mark": "oklch(0.74 0.14 232)",
-        "file-ref": "oklch(0.8 0.11 232)",
-        success: "oklch(0.79 0.15 162)",
-        warning: "oklch(0.83 0.15 80)",
-        "warning-foreground": "oklch(0.16 0.02 70)",
-        info: "oklch(0.8 0.11 232)",
-        sidebar: "oklch(0.155 0.032 258)",
-        "sidebar-foreground": "oklch(0.965 0.013 258)",
-        "sidebar-primary": "oklch(0.74 0.14 232)",
-        "sidebar-primary-foreground": "oklch(0.18 0.04 250)",
-        "sidebar-accent": "oklch(0.225 0.042 258)",
-        "sidebar-accent-foreground": "oklch(0.965 0.013 258)",
-        "sidebar-border": "oklch(0.85 0.096 258 / 8%)",
-        "sidebar-ring": "oklch(0.55 0.064 258)",
-      },
-    },
-  },
-  {
-    id: "evergreen",
-    label: "Evergreen",
-    description: "Green-black with a mint accent.",
-    light: {
-      themeColor: "#effaf5",
-      tokens: {
-        background: "oklch(0.975 0.013 168)",
-        foreground: "oklch(0.18 0.026 168)",
-        card: "oklch(1 0 0)",
-        "card-foreground": "oklch(0.18 0.026 168)",
-        popover: "oklch(1 0 0)",
-        "popover-foreground": "oklch(0.18 0.026 168)",
-        primary: "oklch(0.52 0.12 165)",
-        "primary-foreground": "oklch(0.99 0 0)",
-        send: "oklch(0.52 0.12 165)",
-        "send-foreground": "oklch(0.99 0 0)",
-        secondary: "oklch(0.955 0.018 168)",
-        "secondary-foreground": "oklch(0.18 0.026 168)",
-        muted: "oklch(0.955 0.018 168)",
-        "muted-foreground": "oklch(0.52 0.035 168)",
-        accent: "oklch(0.955 0.018 168)",
-        "accent-foreground": "oklch(0.18 0.026 168)",
-        destructive: "oklch(0.575 0.22 27)",
-        border: "oklch(0.91 0.021 168)",
-        input: "oklch(0.88 0.022 168)",
-        ring: "oklch(0.52 0.072 165)",
-        claude: "oklch(0.65 0.14 40)",
-        chat: "oklch(0.995 0.005 168)",
-        "git-modified": "oklch(0.66 0.16 62)",
-        "git-added": "oklch(0.58 0.16 145)",
-        "git-deleted": "oklch(0.58 0.21 27)",
-        "git-renamed": "oklch(0.56 0.1 185)",
-        "git-merged": "oklch(0.53 0.22 295)",
-        "git-draft": "oklch(0.56 0.14 235)",
-        brand: "oklch(0.52 0.12 165)",
-        "brand-foreground": "oklch(0.99 0 0)",
-        "brand-mark": "oklch(0.52 0.12 165)",
-        "file-ref": "oklch(0.5 0.1 190)",
-        success: "oklch(0.53 0.15 145)",
-        warning: "oklch(0.555 0.16 62)",
-        "warning-foreground": "#ffffff",
-        info: "oklch(0.5 0.1 190)",
-        sidebar: "oklch(0.975 0.013 168)",
-        "sidebar-foreground": "oklch(0.18 0.026 168)",
-        "sidebar-primary": "oklch(0.52 0.12 165)",
-        "sidebar-primary-foreground": "oklch(0.99 0 0)",
-        "sidebar-accent": "oklch(0.935 0.022 168)",
-        "sidebar-accent-foreground": "oklch(0.18 0.026 168)",
-        "sidebar-border": "oklch(0.91 0.021 168)",
-        "sidebar-ring": "oklch(0.7 0.032 168)",
-      },
-    },
-    dark: {
-      themeColor: "#040c09",
-      tokens: {
-        background: "oklch(0.145 0.016 168)",
-        foreground: "oklch(0.965 0.006 168)",
-        card: "oklch(0.19 0.019 168)",
-        "card-foreground": "oklch(0.965 0.006 168)",
-        popover: "oklch(0.195 0.019 168)",
-        "popover-foreground": "oklch(0.965 0.006 168)",
-        primary: "oklch(0.8 0.14 165)",
-        "primary-foreground": "oklch(0.2 0.04 168)",
-        send: "oklch(0.8 0.14 165)",
-        "send-foreground": "oklch(0.2 0.04 168)",
-        secondary: "oklch(0.23 0.021 168)",
-        "secondary-foreground": "oklch(0.965 0.006 168)",
-        muted: "oklch(0.23 0.021 168)",
-        "muted-foreground": "oklch(0.71 0.029 168)",
-        accent: "oklch(0.23 0.021 168)",
-        "accent-foreground": "oklch(0.965 0.006 168)",
-        destructive: "oklch(0.7 0.19 22)",
-        border: "oklch(0.85 0.048 168 / 10%)",
-        input: "oklch(0.85 0.048 168 / 15%)",
-        ring: "oklch(0.8 0.084 165)",
-        claude: "oklch(0.72 0.13 40)",
-        chat: "oklch(0.175 0.018 168)",
-        "git-modified": "oklch(0.83 0.15 80)",
-        "git-added": "oklch(0.8 0.17 145)",
-        "git-deleted": "oklch(0.72 0.17 22)",
-        "git-renamed": "oklch(0.8 0.12 185)",
-        "git-merged": "oklch(0.74 0.15 295)",
-        "git-draft": "oklch(0.78 0.12 230)",
-        brand: "oklch(0.8 0.14 165)",
-        "brand-foreground": "oklch(0.2 0.04 168)",
-        "brand-mark": "oklch(0.8 0.14 165)",
-        "file-ref": "oklch(0.82 0.1 185)",
-        success: "oklch(0.8 0.16 145)",
-        warning: "oklch(0.83 0.15 80)",
-        "warning-foreground": "oklch(0.16 0.02 70)",
-        info: "oklch(0.82 0.1 185)",
-        sidebar: "oklch(0.145 0.016 168)",
-        "sidebar-foreground": "oklch(0.965 0.006 168)",
-        "sidebar-primary": "oklch(0.8 0.14 165)",
-        "sidebar-primary-foreground": "oklch(0.2 0.04 168)",
-        "sidebar-accent": "oklch(0.215 0.021 168)",
-        "sidebar-accent-foreground": "oklch(0.965 0.006 168)",
-        "sidebar-border": "oklch(0.85 0.048 168 / 8%)",
-        "sidebar-ring": "oklch(0.55 0.032 168)",
-      },
-    },
-  },
-  {
-    id: "ember",
-    label: "Ember",
-    description: "Warm stone with an amber accent.",
-    light: {
-      themeColor: "#fbf5f2",
-      tokens: {
-        background: "oklch(0.975 0.008 55)",
-        foreground: "oklch(0.18 0.016 55)",
-        card: "oklch(1 0 0)",
-        "card-foreground": "oklch(0.18 0.016 55)",
-        popover: "oklch(1 0 0)",
-        "popover-foreground": "oklch(0.18 0.016 55)",
-        primary: "oklch(0.62 0.18 48)",
-        "primary-foreground": "oklch(0.99 0 0)",
-        send: "oklch(0.62 0.18 48)",
-        "send-foreground": "oklch(0.99 0 0)",
-        secondary: "oklch(0.955 0.011 55)",
-        "secondary-foreground": "oklch(0.18 0.016 55)",
-        muted: "oklch(0.955 0.011 55)",
-        "muted-foreground": "oklch(0.52 0.022 55)",
-        accent: "oklch(0.955 0.011 55)",
-        "accent-foreground": "oklch(0.18 0.016 55)",
-        destructive: "oklch(0.57 0.22 27)",
-        border: "oklch(0.91 0.013 55)",
-        input: "oklch(0.88 0.014 55)",
-        ring: "oklch(0.62 0.108 48)",
-        claude: "oklch(0.65 0.14 40)",
-        chat: "oklch(0.995 0.003 55)",
-        "git-modified": "oklch(0.68 0.15 85)",
-        "git-added": "oklch(0.58 0.16 145)",
-        "git-deleted": "oklch(0.58 0.21 27)",
-        "git-renamed": "oklch(0.56 0.1 185)",
-        "git-merged": "oklch(0.53 0.22 295)",
-        "git-draft": "oklch(0.56 0.14 235)",
-        brand: "oklch(0.62 0.18 48)",
-        "brand-foreground": "oklch(0.99 0 0)",
-        "brand-mark": "oklch(0.62 0.18 48)",
-        "file-ref": "oklch(0.52 0.14 45)",
-        success: "oklch(0.525 0.13 162)",
-        warning: "oklch(0.545 0.15 85)",
-        "warning-foreground": "#ffffff",
-        info: "oklch(0.52 0.14 45)",
-        sidebar: "oklch(0.975 0.008 55)",
-        "sidebar-foreground": "oklch(0.18 0.016 55)",
-        "sidebar-primary": "oklch(0.62 0.18 48)",
-        "sidebar-primary-foreground": "oklch(0.99 0 0)",
-        "sidebar-accent": "oklch(0.935 0.014 55)",
-        "sidebar-accent-foreground": "oklch(0.18 0.016 55)",
-        "sidebar-border": "oklch(0.91 0.013 55)",
-        "sidebar-ring": "oklch(0.7 0.02 55)",
-      },
-    },
-    dark: {
-      themeColor: "#0f0a07",
-      tokens: {
-        background: "oklch(0.15 0.01 55)",
-        foreground: "oklch(0.965 0.004 55)",
-        card: "oklch(0.195 0.012 55)",
-        "card-foreground": "oklch(0.965 0.004 55)",
-        popover: "oklch(0.2 0.012 55)",
-        "popover-foreground": "oklch(0.965 0.004 55)",
-        primary: "oklch(0.75 0.15 58)",
-        "primary-foreground": "oklch(0.2 0.03 55)",
-        send: "oklch(0.75 0.15 58)",
-        "send-foreground": "oklch(0.2 0.03 55)",
-        secondary: "oklch(0.235 0.013 55)",
-        "secondary-foreground": "oklch(0.965 0.004 55)",
-        muted: "oklch(0.235 0.013 55)",
-        "muted-foreground": "oklch(0.71 0.018 55)",
-        accent: "oklch(0.235 0.013 55)",
-        "accent-foreground": "oklch(0.965 0.004 55)",
-        destructive: "oklch(0.7 0.19 22)",
-        border: "oklch(0.85 0.03 55 / 10%)",
-        input: "oklch(0.85 0.03 55 / 15%)",
-        ring: "oklch(0.75 0.09 58)",
-        claude: "oklch(0.72 0.13 40)",
-        chat: "oklch(0.18 0.011 55)",
-        "git-modified": "oklch(0.87 0.15 95)",
-        "git-added": "oklch(0.8 0.17 145)",
-        "git-deleted": "oklch(0.72 0.17 22)",
-        "git-renamed": "oklch(0.8 0.12 185)",
-        "git-merged": "oklch(0.74 0.15 295)",
-        "git-draft": "oklch(0.78 0.12 230)",
-        brand: "oklch(0.75 0.15 58)",
-        "brand-foreground": "oklch(0.2 0.03 55)",
-        "brand-mark": "oklch(0.75 0.15 58)",
-        "file-ref": "oklch(0.82 0.11 70)",
-        success: "oklch(0.79 0.15 162)",
-        warning: "oklch(0.87 0.15 95)",
-        "warning-foreground": "oklch(0.16 0.02 70)",
-        info: "oklch(0.82 0.11 70)",
-        sidebar: "oklch(0.15 0.01 55)",
-        "sidebar-foreground": "oklch(0.965 0.004 55)",
-        "sidebar-primary": "oklch(0.75 0.15 58)",
-        "sidebar-primary-foreground": "oklch(0.2 0.03 55)",
-        "sidebar-accent": "oklch(0.22 0.013 55)",
-        "sidebar-accent-foreground": "oklch(0.965 0.004 55)",
-        "sidebar-border": "oklch(0.85 0.03 55 / 8%)",
-        "sidebar-ring": "oklch(0.55 0.02 55)",
-      },
-    },
-  },
-  {
-    id: "plum",
-    label: "Plum",
-    description: "Aubergine with a rose accent.",
-    light: {
-      themeColor: "#fcf3ff",
-      tokens: {
-        background: "oklch(0.975 0.018 318)",
-        foreground: "oklch(0.18 0.035 318)",
-        card: "oklch(1 0 0)",
-        "card-foreground": "oklch(0.18 0.035 318)",
-        popover: "oklch(1 0 0)",
-        "popover-foreground": "oklch(0.18 0.035 318)",
-        primary: "oklch(0.56 0.21 350)",
-        "primary-foreground": "oklch(0.99 0 0)",
-        send: "oklch(0.56 0.21 350)",
-        "send-foreground": "oklch(0.99 0 0)",
-        secondary: "oklch(0.955 0.024 318)",
-        "secondary-foreground": "oklch(0.18 0.035 318)",
-        muted: "oklch(0.955 0.024 318)",
-        "muted-foreground": "oklch(0.52 0.048 318)",
-        accent: "oklch(0.955 0.024 318)",
-        "accent-foreground": "oklch(0.18 0.035 318)",
-        destructive: "oklch(0.57 0.22 27)",
-        border: "oklch(0.91 0.029 318)",
-        input: "oklch(0.88 0.031 318)",
-        ring: "oklch(0.56 0.126 350)",
-        claude: "oklch(0.65 0.14 40)",
-        chat: "oklch(0.995 0.007 318)",
-        "git-modified": "oklch(0.66 0.16 62)",
-        "git-added": "oklch(0.58 0.16 145)",
-        "git-deleted": "oklch(0.58 0.21 27)",
-        "git-renamed": "oklch(0.56 0.1 185)",
-        "git-merged": "oklch(0.53 0.22 295)",
-        "git-draft": "oklch(0.56 0.14 235)",
-        brand: "oklch(0.56 0.21 350)",
-        "brand-foreground": "oklch(0.99 0 0)",
-        "brand-mark": "oklch(0.56 0.21 350)",
-        "file-ref": "oklch(0.52 0.19 320)",
-        success: "oklch(0.525 0.13 162)",
-        warning: "oklch(0.555 0.16 62)",
-        "warning-foreground": "#ffffff",
-        info: "oklch(0.52 0.19 320)",
-        sidebar: "oklch(0.975 0.018 318)",
-        "sidebar-foreground": "oklch(0.18 0.035 318)",
-        "sidebar-primary": "oklch(0.56 0.21 350)",
-        "sidebar-primary-foreground": "oklch(0.99 0 0)",
-        "sidebar-accent": "oklch(0.935 0.031 318)",
-        "sidebar-accent-foreground": "oklch(0.18 0.035 318)",
-        "sidebar-border": "oklch(0.91 0.029 318)",
-        "sidebar-ring": "oklch(0.7 0.044 318)",
-      },
-    },
-    dark: {
-      themeColor: "#0f0811",
-      tokens: {
-        background: "oklch(0.15 0.022 318)",
-        foreground: "oklch(0.965 0.009 318)",
-        card: "oklch(0.195 0.026 318)",
-        "card-foreground": "oklch(0.965 0.009 318)",
-        popover: "oklch(0.2 0.026 318)",
-        "popover-foreground": "oklch(0.965 0.009 318)",
-        primary: "oklch(0.72 0.17 345)",
-        "primary-foreground": "oklch(0.18 0.03 330)",
-        send: "oklch(0.72 0.17 345)",
-        "send-foreground": "oklch(0.18 0.03 330)",
-        secondary: "oklch(0.235 0.029 318)",
-        "secondary-foreground": "oklch(0.965 0.009 318)",
-        muted: "oklch(0.235 0.029 318)",
-        "muted-foreground": "oklch(0.71 0.04 318)",
-        accent: "oklch(0.235 0.029 318)",
-        "accent-foreground": "oklch(0.965 0.009 318)",
-        destructive: "oklch(0.7 0.19 22)",
-        border: "oklch(0.85 0.066 318 / 10%)",
-        input: "oklch(0.85 0.066 318 / 15%)",
-        ring: "oklch(0.72 0.102 345)",
-        claude: "oklch(0.72 0.13 40)",
-        chat: "oklch(0.18 0.024 318)",
-        "git-modified": "oklch(0.83 0.15 80)",
-        "git-added": "oklch(0.8 0.17 145)",
-        "git-deleted": "oklch(0.72 0.17 22)",
-        "git-renamed": "oklch(0.8 0.12 185)",
-        "git-merged": "oklch(0.74 0.15 295)",
-        "git-draft": "oklch(0.78 0.12 230)",
-        brand: "oklch(0.72 0.17 345)",
-        "brand-foreground": "oklch(0.18 0.03 330)",
-        "brand-mark": "oklch(0.72 0.17 345)",
-        "file-ref": "oklch(0.8 0.12 320)",
-        success: "oklch(0.79 0.15 162)",
-        warning: "oklch(0.83 0.15 80)",
-        "warning-foreground": "oklch(0.16 0.02 70)",
-        info: "oklch(0.8 0.12 320)",
-        sidebar: "oklch(0.15 0.022 318)",
-        "sidebar-foreground": "oklch(0.965 0.009 318)",
-        "sidebar-primary": "oklch(0.72 0.17 345)",
-        "sidebar-primary-foreground": "oklch(0.18 0.03 330)",
-        "sidebar-accent": "oklch(0.22 0.029 318)",
-        "sidebar-accent-foreground": "oklch(0.965 0.009 318)",
-        "sidebar-border": "oklch(0.85 0.066 318 / 8%)",
-        "sidebar-ring": "oklch(0.55 0.044 318)",
-      },
-    },
-  },
-  {
-    id: "obsidian",
-    label: "Obsidian Lime",
-    description: "True black with an acid-lime accent.",
-    light: {
-      themeColor: "#f6f7f6",
-      tokens: {
-        background: "oklch(0.975 0.002 130)",
-        foreground: "oklch(0.18 0.005 130)",
-        card: "oklch(1 0 0)",
-        "card-foreground": "oklch(0.18 0.005 130)",
-        popover: "oklch(1 0 0)",
-        "popover-foreground": "oklch(0.18 0.005 130)",
-        primary: "oklch(0.87 0.2 125)",
-        "primary-foreground": "oklch(0.17 0.03 125)",
-        send: "oklch(0.87 0.2 125)",
-        "send-foreground": "oklch(0.17 0.03 125)",
-        secondary: "oklch(0.955 0.003 130)",
-        "secondary-foreground": "oklch(0.18 0.005 130)",
-        muted: "oklch(0.955 0.003 130)",
-        "muted-foreground": "oklch(0.52 0.007 130)",
-        accent: "oklch(0.955 0.003 130)",
-        "accent-foreground": "oklch(0.18 0.005 130)",
-        destructive: "oklch(0.575 0.22 27)",
-        border: "oklch(0.91 0.004 130)",
-        input: "oklch(0.88 0.004 130)",
-        ring: "oklch(0.87 0.12 125)",
-        claude: "oklch(0.65 0.14 40)",
-        chat: "oklch(0.995 0.001 130)",
-        "git-modified": "oklch(0.66 0.16 62)",
-        "git-added": "oklch(0.58 0.16 145)",
-        "git-deleted": "oklch(0.58 0.21 27)",
-        "git-renamed": "oklch(0.56 0.1 185)",
-        "git-merged": "oklch(0.53 0.22 295)",
-        "git-draft": "oklch(0.56 0.14 235)",
-        brand: "oklch(0.87 0.2 125)",
-        "brand-foreground": "oklch(0.17 0.03 125)",
-        "brand-mark": "oklch(0.48 0.13 135)",
-        "file-ref": "oklch(0.48 0.13 135)",
-        success: "oklch(0.53 0.14 155)",
-        warning: "oklch(0.555 0.16 62)",
-        "warning-foreground": "#ffffff",
-        info: "oklch(0.48 0.13 135)",
-        sidebar: "oklch(0.975 0.002 130)",
-        "sidebar-foreground": "oklch(0.18 0.005 130)",
-        "sidebar-primary": "oklch(0.87 0.2 125)",
-        "sidebar-primary-foreground": "oklch(0.17 0.03 125)",
-        "sidebar-accent": "oklch(0.935 0.004 130)",
-        "sidebar-accent-foreground": "oklch(0.18 0.005 130)",
-        "sidebar-border": "oklch(0.91 0.004 130)",
-        "sidebar-ring": "oklch(0.7 0.006 130)",
-      },
-    },
-    dark: {
-      themeColor: "#020202",
-      tokens: {
-        background: "oklch(0.085 0.003 130)",
-        foreground: "oklch(0.965 0.001 130)",
-        card: "oklch(0.13 0.004 130)",
-        "card-foreground": "oklch(0.965 0.001 130)",
-        popover: "oklch(0.135 0.004 130)",
-        "popover-foreground": "oklch(0.965 0.001 130)",
-        primary: "oklch(0.91 0.2 125)",
-        "primary-foreground": "oklch(0.17 0.03 125)",
-        send: "oklch(0.91 0.2 125)",
-        "send-foreground": "oklch(0.17 0.03 125)",
-        secondary: "oklch(0.17 0.004 130)",
-        "secondary-foreground": "oklch(0.965 0.001 130)",
-        muted: "oklch(0.17 0.004 130)",
-        "muted-foreground": "oklch(0.71 0.005 130)",
-        accent: "oklch(0.17 0.004 130)",
-        "accent-foreground": "oklch(0.965 0.001 130)",
-        destructive: "oklch(0.7 0.19 22)",
-        border: "oklch(0.85 0.009 130 / 10%)",
-        input: "oklch(0.85 0.009 130 / 15%)",
-        ring: "oklch(0.91 0.12 125)",
-        claude: "oklch(0.72 0.13 40)",
-        chat: "oklch(0.115 0.003 130)",
-        "git-modified": "oklch(0.83 0.15 80)",
-        "git-added": "oklch(0.8 0.17 145)",
-        "git-deleted": "oklch(0.72 0.17 22)",
-        "git-renamed": "oklch(0.8 0.12 185)",
-        "git-merged": "oklch(0.74 0.15 295)",
-        "git-draft": "oklch(0.78 0.12 230)",
-        brand: "oklch(0.91 0.2 125)",
-        "brand-foreground": "oklch(0.17 0.03 125)",
-        "brand-mark": "oklch(0.91 0.2 125)",
-        "file-ref": "oklch(0.89 0.17 125)",
-        success: "oklch(0.8 0.15 155)",
-        warning: "oklch(0.83 0.15 80)",
-        "warning-foreground": "oklch(0.16 0.02 70)",
-        info: "oklch(0.89 0.17 125)",
-        sidebar: "oklch(0.085 0.003 130)",
-        "sidebar-foreground": "oklch(0.965 0.001 130)",
-        "sidebar-primary": "oklch(0.91 0.2 125)",
-        "sidebar-primary-foreground": "oklch(0.17 0.03 125)",
-        "sidebar-accent": "oklch(0.155 0.004 130)",
-        "sidebar-accent-foreground": "oklch(0.965 0.001 130)",
-        "sidebar-border": "oklch(0.85 0.009 130 / 8%)",
-        "sidebar-ring": "oklch(0.55 0.006 130)",
-      },
-    },
-  },
-] as const satisfies ReadonlyArray<ColorTheme>
+const once = <Value>(make: () => Value): (() => Value) => {
+  let made: { readonly value: Value } | undefined
+  return () => (made ??= { value: make() }).value
+}
 
-export type ColorThemeId = (typeof COLOR_THEMES)[number]["id"]
+const themeOf = (recipe: ThemeRecipe & { readonly id: ColorThemeId }): ColorTheme => {
+  const light = once(() => modeOf(recipe, "light"))
+  const dark = once(() => modeOf(recipe, "dark"))
+  return {
+    id: recipe.id,
+    label: recipe.label,
+    description: recipe.description,
+    get light() {
+      return light()
+    },
+    get dark() {
+      return dark()
+    },
+  }
+}
 
-export const DEFAULT_COLOR_THEME: ColorThemeId = "default"
+const [DEFAULT_RECIPE, ...OTHER_RECIPES] = THEME_RECIPES
 
-export const parseColorTheme = (value: string | null | undefined): ColorThemeId =>
-  COLOR_THEMES.find((theme) => theme.id === value)?.id ?? DEFAULT_COLOR_THEME
+const DEFAULT_THEME = themeOf(DEFAULT_RECIPE)
+
+export const COLOR_THEMES: ReadonlyArray<ColorTheme> = [
+  DEFAULT_THEME,
+  ...OTHER_RECIPES.map(themeOf),
+]
+
+export const DEFAULT_COLOR_THEME: ColorThemeId = DEFAULT_RECIPE.id
+
+const FORMER_THEMES: Readonly<Record<string, ColorThemeId>> = {
+  graphite: "one",
+  midnight: "night-owl",
+  evergreen: "everforest",
+  ember: "ayu",
+  plum: "rose-pine",
+  obsidian: "vitesse",
+}
+
+export const parseColorTheme = (value: string | null | undefined): ColorThemeId => {
+  const id = FORMER_THEMES[value ?? ""] ?? value
+  return COLOR_THEMES.find((theme) => theme.id === id)?.id ?? DEFAULT_COLOR_THEME
+}
 
 export const colorTheme = (id: ColorThemeId): ColorTheme =>
-  COLOR_THEMES.find((theme) => theme.id === id) ?? COLOR_THEMES[0]
+  COLOR_THEMES.find((theme) => theme.id === id) ?? DEFAULT_THEME

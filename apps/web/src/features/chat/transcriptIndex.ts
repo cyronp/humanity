@@ -1,4 +1,4 @@
-import type { ChatMessage, ToolCall } from "@humanity/contracts"
+import { type ChatMessage, type ToolCall, visualIn, visualText } from "@humanity/contracts"
 import { toolPhase } from "./turns.ts"
 
 export const TRANSCRIPT_FILTERS = ["all", "prompts", "edits", "errors"] as const
@@ -61,6 +61,16 @@ export const transcriptEntries = (
           if (block._tag === "text") {
             entries.push({ messageId: message.id, turn, kind: "reply", text: block.text })
           } else if (block._tag === "tool_use") {
+            const visual = visualIn(block.toolName, block.input)
+            if (visual !== undefined) {
+              entries.push({
+                messageId: message.id,
+                turn,
+                kind: "reply",
+                text: visualText(visual),
+              })
+              continue
+            }
             const call = toolCalls[block.toolUseId]
             const text = `${block.toolName} ${pathOf(block.input)}`.trim()
             const failed = call?.status === "failed" || call?.status === "denied"

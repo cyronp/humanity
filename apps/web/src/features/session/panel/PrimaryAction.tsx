@@ -207,7 +207,7 @@ function MethodList<M extends string>({
 }) {
   return (
     <div className="flex flex-col gap-0.5" role="group" aria-label="Select method">
-      <p className="px-1.5 pb-0.5 text-xs text-muted-foreground">Select method</p>
+      <p className="px-1.5 pb-0.5 text-2sm text-muted-foreground">Select method</p>
       {options.map((option) => (
         <button
           key={option.method}
@@ -218,7 +218,7 @@ function MethodList<M extends string>({
         >
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="text-sm">{option.label}</span>
-            <span className="text-xs text-muted-foreground">{option.description}</span>
+            <span className="text-2sm text-muted-foreground">{option.description}</span>
           </span>
           {pending === option.method && <Spinner className="size-3.5" />}
         </button>
@@ -452,7 +452,7 @@ export function CommitBar({
                   </ul>
                 </div>
                 {message.trim() === "" && (
-                  <p className="text-xs text-muted-foreground">Write a commit message first.</p>
+                  <p className="text-2sm text-muted-foreground">Write a commit message first.</p>
                 )}
                 <MethodList
                   options={options}
@@ -601,7 +601,7 @@ function MergeAction({
         <p
           className={cn(
             "px-1.5 text-xs",
-            checks.overall === "failure" ? "text-destructive" : "text-warning",
+            checks.overall === "failure" ? "text-destructive" : "text-muted-foreground",
           )}
         >
           {checks.overall === "failure"

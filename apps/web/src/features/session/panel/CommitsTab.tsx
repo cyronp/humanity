@@ -86,7 +86,7 @@ function CommitList({
         ))}
       </ul>
       {value.more && (
-        <p className="px-4 py-2 text-xs text-muted-foreground">
+        <p className="px-4 py-2 text-2sm text-muted-foreground">
           Only the latest {value.commits.length} are listed.
         </p>
       )}
@@ -145,12 +145,12 @@ export function CommitRow({
       {expanded && (
         <li className="bg-muted/20">
           {loaded?.state === "loading" && (
-            <p className="flex items-center gap-2 px-4 py-3 text-xs text-muted-foreground">
+            <p className="flex items-center gap-2 px-4 py-3 text-2sm text-muted-foreground">
               <Spinner /> Reading the commit…
             </p>
           )}
           {loaded?.state === "failed" && (
-            <p className="px-4 py-3 text-xs text-destructive">{loaded.error}</p>
+            <p className="px-4 py-3 text-2sm text-destructive">{loaded.error}</p>
           )}
           {loaded?.state === "done" &&
             loaded.files.map((file) => (
@@ -292,7 +292,7 @@ function CommitLine({
 
 function Dot() {
   return (
-    <span aria-hidden className="text-muted-foreground/60">
+    <span aria-hidden className="text-muted-foreground">
       ·
     </span>
   )

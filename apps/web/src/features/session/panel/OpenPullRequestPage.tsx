@@ -158,11 +158,11 @@ export function OpenPullRequestPage({
                 ))}
               </SelectContent>
             </Select>
-            <span aria-hidden className="text-muted-foreground/60">
+            <span aria-hidden className="text-muted-foreground">
               ←
             </span>
             <code className="min-w-0 font-mono wrap-anywhere">
-              <span className="text-muted-foreground/70">{branch.slice(0, cut)}</span>
+              <span className="text-muted-foreground">{branch.slice(0, cut)}</span>
               <span className="text-foreground">{branch.slice(cut)}</span>
             </code>
           </div>
@@ -173,7 +173,7 @@ export function OpenPullRequestPage({
                 onChange={(event) => setTitle(event.target.value)}
                 placeholder="Title"
                 aria-label="Title"
-                className={cn("h-9 text-[0.9375rem] font-medium", writes && "pr-10")}
+                className={cn("h-9 text-md font-medium", writes && "pr-10")}
                 autoFocus
               />
               {writes && (
@@ -188,7 +188,7 @@ export function OpenPullRequestPage({
               )}
             </div>
             {writeDescription.error !== undefined && (
-              <p className="text-xs text-destructive">{writeDescription.error}</p>
+              <p className="text-2sm text-destructive">{writeDescription.error}</p>
             )}
           </div>
           <Textarea

@@ -24,7 +24,7 @@ const storedTheme = (): Theme | undefined => {
 
 const currentTheme = (): Theme => storedTheme() ?? systemTheme()
 
-const currentColorTheme = (): ColorThemeId => parseColorTheme(readStored(COLOR_THEME_KEY))
+export const currentColorTheme = (): ColorThemeId => parseColorTheme(readStored(COLOR_THEME_KEY))
 
 export const applyTheme = (): void => {
   const theme = currentTheme()

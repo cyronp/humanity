@@ -32,16 +32,16 @@ import { wordMarks } from "./wordMarks.ts"
 export type DiffLayout = "unified" | "split"
 
 const MARK_CLASS: Partial<Record<DiffLine["kind"], string>> = {
-  add: "rounded-[2px] bg-git-added/35",
-  remove: "rounded-[2px] bg-git-deleted/35",
+  add: "bg-diff-added-word shadow-[inset_0_-2px_0_var(--git-added)]",
+  remove: "bg-diff-deleted-word shadow-[inset_0_-2px_0_var(--git-deleted)]",
 }
 
 const GUTTER_BUTTON =
-  "flex size-5 items-center justify-center rounded-sm text-muted-foreground opacity-0 group-hover/row:opacity-100 hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+  "flex h-5 w-6 items-center justify-center rounded-sm text-muted-foreground opacity-0 group-hover/row:opacity-100 hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 
 const ROW_STYLES: Record<DiffLine["kind"], string> = {
-  add: "bg-git-added/12",
-  remove: "bg-git-deleted/12",
+  add: "bg-diff-added",
+  remove: "bg-diff-deleted",
   context: "",
   meta: "text-muted-foreground italic",
 }
@@ -233,7 +233,7 @@ export function HunkLines({
               <Fragment key={position}>
                 <tr className={cn("group/row", ROW_STYLES[row.kind])}>
                   {comments !== undefined && (
-                    <td className="w-5 min-w-5 p-0 align-middle select-none">
+                    <td className="w-6 min-w-6 p-0 align-middle select-none">
                       {anchor !== undefined && (
                         <button
                           type="button"
@@ -347,7 +347,7 @@ function SplitLines({
     if (row === undefined || position === undefined) {
       return (
         <>
-          <td className="w-5 min-w-5 bg-muted/30 p-0" />
+          <td className="w-6 min-w-6 bg-muted/30 p-0" />
           <td className="w-10 min-w-10 border-r bg-muted/30" />
           <td className={cn("bg-muted/30", which === "left" && "border-r")} />
         </>
@@ -361,7 +361,7 @@ function SplitLines({
         : anchorOf(filePath, row)
     return (
       <>
-        <td className={cn("w-5 min-w-5 p-0 align-top select-none", tone)}>
+        <td className={cn("w-6 min-w-6 p-0 align-top select-none", tone)}>
           {anchor !== undefined && (
             <button
               type="button"
@@ -377,7 +377,7 @@ function SplitLines({
         </td>
         <td
           className={cn(
-            "w-10 min-w-10 border-r px-2 text-right align-top text-muted-foreground/70 select-none",
+            "w-10 min-w-10 border-r px-2 text-right align-top text-muted-foreground select-none",
             tone,
           )}
         >
@@ -417,10 +417,10 @@ function SplitLines({
   return (
     <table className="w-full table-fixed border-collapse font-mono text-xs leading-5">
       <colgroup>
-        <col className="w-5" />
+        <col className="w-6" />
         <col className="w-10" />
         <col />
-        <col className="w-5" />
+        <col className="w-6" />
         <col className="w-10" />
         <col />
       </colgroup>
@@ -574,7 +574,7 @@ function ReferenceCell({
   readonly onReference: (reference: string) => void
 }) {
   return (
-    <td className="w-5 min-w-5 p-0 align-middle select-none">
+    <td className="w-6 min-w-6 p-0 align-middle select-none">
       {reference !== undefined && (
         <button
           type="button"
@@ -616,9 +616,9 @@ function OpenLineCell({
   readonly onOpenFile: ((line: number) => void) | undefined
 }) {
   const editor = useExternalEditor()
-  if (line === undefined) return <td className="w-5 min-w-5 p-0" />
+  if (line === undefined) return <td className="w-6 min-w-6 p-0" />
   return (
-    <td className="w-5 min-w-5 p-0 align-middle select-none">
+    <td className="w-6 min-w-6 p-0 align-middle select-none">
       {onOpenFile !== undefined ? (
         <button
           type="button"
@@ -645,7 +645,7 @@ function OpenLineCell({
 
 function LineNumber({ value }: { readonly value: number | undefined }) {
   return (
-    <td className="w-10 min-w-10 border-r px-2 text-right text-muted-foreground/70 select-none">
+    <td className="w-10 min-w-10 border-r px-2 text-right text-muted-foreground select-none">
       {value ?? ""}
     </td>
   )

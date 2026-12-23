@@ -53,7 +53,11 @@ const highlight = HighlightStyle.define([
     fontStyle: "italic",
   },
   {
-    tag: [tags.function(tags.variableName), tags.function(tags.propertyName)],
+    tag: [
+      tags.function(tags.variableName),
+      tags.function(tags.definition(tags.variableName)),
+      tags.function(tags.propertyName),
+    ],
     color: color("function"),
   },
   { tag: [tags.typeName, tags.className, tags.namespace], color: color("type") },

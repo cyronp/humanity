@@ -88,7 +88,7 @@ export function AutonomyPicker({
           title={tone === undefined ? current.label : `${current.label}: not this project's usual`}
         >
           <Icon />
-          <span className={cn("text-[0.8rem]", NARROW_HIDDEN)}>{current.label}</span>
+          <span className={cn("text-2sm", NARROW_HIDDEN)}>{current.label}</span>
         </InputGroupButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-80">
@@ -110,7 +110,7 @@ export function AutonomyPicker({
                 <option.icon className="mt-0.5" />
                 <span className="flex flex-1 flex-col gap-0.5">
                   <span>{option.label}</span>
-                  <span className="text-xs text-muted-foreground">{option.description}</span>
+                  <span className="text-2sm text-muted-foreground">{option.description}</span>
                 </span>
                 <PinDefaultButton
                   label={option.label}

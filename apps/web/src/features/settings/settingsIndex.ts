@@ -1,3 +1,4 @@
+import { COLOR_THEMES } from "@/lib/colorThemes"
 import type { SettingsSection } from "./settings.ts"
 
 export interface SettingEntry {
@@ -8,9 +9,20 @@ export interface SettingEntry {
 
 export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
   { section: "general", label: "Color scheme", keywords: ["dark", "light", "mode"] },
-  { section: "general", label: "Theme", keywords: ["colors", "palette", "accent"] },
+  {
+    section: "general",
+    label: "Theme",
+    keywords: [
+      "colors",
+      "palette",
+      "accent",
+      "code theme",
+      "syntax",
+      "highlighting",
+      ...COLOR_THEMES.map((theme) => theme.label.toLowerCase()),
+    ],
+  },
   { section: "general", label: "Interface size", keywords: ["zoom", "scale", "font"] },
-  { section: "general", label: "Code theme", keywords: ["syntax", "shiki", "highlighting"] },
   {
     section: "general",
     label: "Threads in the sidebar",
@@ -75,6 +87,11 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
     section: "tools",
     label: "Pull request and CI tools",
     keywords: ["pr_status", "pr_comments", "ci_logs", "github", "gitlab"],
+  },
+  {
+    section: "tools",
+    label: "Visuals in the chat",
+    keywords: ["chart", "graph", "comparison", "timeline", "show_chart"],
   },
   { section: "tools", label: "Open new threads", keywords: ["open_thread"] },
   { section: "tools", label: "Skills from your other agents", keywords: ["load_skill"] },

@@ -140,7 +140,7 @@ export function IssuesDrawer({
       <div className="flex items-center gap-2 px-3 py-1.5 text-xs">
         <button
           type="button"
-          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+          className="flex min-h-6 min-w-0 flex-1 items-center gap-2 text-left"
           aria-expanded={open}
           onClick={() => setOpen((current) => !current)}
         >

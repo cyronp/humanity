@@ -193,6 +193,32 @@ const BLOCKS: ReadonlyArray<DraftBlock> = [
   },
 ]
 
+const MANY_BLOCKS: ReadonlyArray<DraftBlock> = [
+  ...BLOCKS,
+  {
+    id: "b4",
+    kind: "terminal",
+    title: "Terminal #2",
+    detail: "npm run dev",
+    text: "Error: EADDRINUSE",
+  },
+  {
+    id: "b5",
+    kind: "page",
+    title: "Page errors",
+    detail: "3 errors",
+    text: "GET /api/reports 500",
+  },
+  {
+    id: "b6",
+    kind: "element",
+    title: "button.export",
+    detail: "/reports",
+    text: "<button>Export</button>",
+  },
+  { id: "b7", kind: "paste", title: "Pasted text", detail: "84 lines", text: "id,total\n1,20" },
+]
+
 export const composerScenarios: Readonly<Record<string, Scenario>> = {
   "composer-quiet": scenario({}),
   "composer-low-context": scenario({ contextUsed: 164_000 }),
@@ -209,6 +235,7 @@ export const composerScenarios: Readonly<Record<string, Scenario>> = {
     queued: QUEUE.slice(0, 1),
   }),
   "composer-blocks": scenario({ draft: { text: "Fix these together", blocks: BLOCKS } }),
+  "composer-many-blocks": scenario({ draft: { text: "Fix these together", blocks: MANY_BLOCKS } }),
   "composer-limit": scenario({
     plan: { ...PLAN, fiveHour: { utilization: 100, resetsAt: at(130) } },
     error: "Claude usage limit reached.",

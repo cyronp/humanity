@@ -44,7 +44,7 @@ import {
 import { PanelEmpty } from "@/components/PanelEmpty"
 import { commentsLabel, type InsertBlock } from "@/features/chat/blocks"
 import { requestOpenFile } from "@/features/files/openRequest"
-import { OverlapBadge } from "@/features/telemetry/OverlapBadge"
+import { FileOverlap, useThreadOverlaps } from "@/features/telemetry/OverlapBadge"
 import { publicationAtom, sessionDiffAtom, sessionDiffViewAtom } from "../atoms.ts"
 import { CheckoutMovedNote } from "./CheckoutMovedNote.tsx"
 import { checkoutMoved } from "./publication.ts"
@@ -107,6 +107,7 @@ export function DiffTab({
   const { viewed, setViewed } = useViewedFiles(session.id)
   const container = useRef<HTMLDivElement>(null)
   const publication = useAtomValue(publicationAtom(session.id))
+  const overlaps = useThreadOverlaps(session)
   const moved = AsyncResult.isSuccess(publication) && checkoutMoved(publication.value)
   const comments = useReviewComments(session.id)
   const store = useMemo(() => reviewComments(session.id), [session.id])
@@ -312,8 +313,8 @@ export function DiffTab({
     return following === undefined ? undefined : files[following]
   }
 
-  const overlap = (
-    <OverlapBadge session={session} className="mx-4 my-2 w-fit max-w-[calc(100%-2rem)]" />
+  const overlapOf = (file: FileDiff) => (
+    <FileOverlap session={session} path={file.filePath} overlaps={overlaps} />
   )
   const note = (
     <ReviewNote
@@ -406,7 +407,6 @@ export function DiffTab({
           <div className="flex h-12 shrink-0 items-center border-b px-4">
             <ReviewProgress viewed={viewedCount} total={files.length} />
           </div>
-          {overlap}
           <ScrollArea className="min-h-0 flex-1">
             <ReviewList
               items={files.map((file, at) => ({
@@ -414,13 +414,14 @@ export function DiffTab({
                 file,
                 state: states[at] ?? "unviewed",
                 comments: comments.filter((each) => each.path === file.filePath).length,
+                notice: overlapOf(file),
               }))}
               current={current === undefined ? undefined : fileKey(current)}
               onSelect={select}
               onViewedChange={(at, next) => mark(at, next, at === currentAt)}
             />
           </ScrollArea>
-          <p className="flex shrink-0 flex-wrap gap-x-3 gap-y-1 px-4 py-2 text-xs text-muted-foreground">
+          <p className="flex shrink-0 flex-wrap gap-x-3 gap-y-1 px-4 py-2 text-2sm text-muted-foreground">
             <span>
               <Kbd>J</Kbd> <Kbd>K</Kbd> move
             </span>
@@ -437,7 +438,12 @@ export function DiffTab({
         </div>
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="flex h-12 shrink-0 items-center gap-2 border-b pr-3 pl-4">
-            {current !== undefined && <FilePath file={current} />}
+            {current !== undefined && (
+              <>
+                <FilePath file={current} />
+                {overlapOf(current)}
+              </>
+            )}
             {states[currentAt] === "changed" && <ChangedAgain className="ml-1" />}
             <div className="ml-auto flex shrink-0 items-center gap-1.5">
               {options}
@@ -492,7 +498,6 @@ export function DiffTab({
 
   return (
     <div ref={container} className="flex flex-col">
-      {overlap}
       {(files.length > 0 || originals.size > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-1.5 border-b px-4 py-1.5">
           <ReviewProgress viewed={viewedCount} total={files.length} />
@@ -512,6 +517,7 @@ export function DiffTab({
                     key={key}
                     file={file}
                     flat
+                    notice={overlapOf(file)}
                     onReference={onReference}
                     comments={lineComments}
                     editorRoot={session.worktreePath}

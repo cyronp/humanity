@@ -1,7 +1,8 @@
 import type { BundledLanguage } from "shiki"
 import type { CodeHighlighterPlugin, HighlightResult } from "streamdown"
-import { highlight, shikiThemes } from "@/lib/highlighter"
-import { uiPreferences } from "@/lib/uiPreferences"
+import { colorTheme } from "@/lib/colorThemes"
+import { highlight } from "@/lib/highlighter"
+import { currentColorTheme } from "@/lib/theme"
 
 const MAX_CACHED = 200
 const cache = new Map<string, HighlightResult>()
@@ -19,12 +20,12 @@ export const shikiCodePlugin: CodeHighlighterPlugin = {
   type: "code-highlighter",
   getSupportedLanguages: () => [],
   getThemes: () => {
-    const { light, dark } = shikiThemes()
-    return [light, dark]
+    const { light, dark } = colorTheme(currentColorTheme())
+    return [light.code.theme, dark.code.theme]
   },
   supportsLanguage: () => true,
   highlight: ({ code, language, isIncomplete }, callback) => {
-    const key = `${uiPreferences().codeTheme}\u0000${language}\u0000${code}`
+    const key = `${currentColorTheme()}\u0000${language}\u0000${code}`
     const cached = cache.get(key)
     if (cached !== undefined) return cached
 

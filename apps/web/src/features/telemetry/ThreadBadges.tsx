@@ -1,11 +1,10 @@
 import type { CiState, ThreadTelemetry } from "@humanity/contracts"
 import { cn } from "cn"
-import { Hand } from "lucide-react"
 
 const CI_TONE: Readonly<Record<CiState, string>> = {
   passing: "bg-success",
   failing: "bg-destructive",
-  pending: "bg-warning",
+  pending: "border border-muted-foreground",
 }
 
 const CI_LABEL: Readonly<Record<CiState, string>> = {
@@ -34,21 +33,6 @@ export function PullRequestDot({ telemetry }: { readonly telemetry: ThreadTeleme
       <span className={cn("size-1.5 rounded-full", tone)} aria-hidden />
       <span className="font-mono">#{pullRequest.number}</span>
       <span className="sr-only">{label}</span>
-    </span>
-  )
-}
-
-export function PendingPill({ telemetry }: { readonly telemetry: ThreadTelemetry | undefined }) {
-  const pending = telemetry?.pending ?? 0
-  if (pending === 0) return null
-  return (
-    <span
-      className="flex shrink-0 items-center gap-0.5 rounded-full bg-warning/15 px-1.5 text-xs font-medium text-warning"
-      title={`${pending} request${pending === 1 ? "" : "s"} waiting for you`}
-    >
-      <Hand className="size-3" aria-hidden />
-      {pending}
-      <span className="sr-only"> waiting for you</span>
     </span>
   )
 }

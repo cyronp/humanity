@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button"
 import { showTerminal } from "@/features/terminal/showTerminal"
 import { TerminalOutput } from "../CodeBlock.tsx"
 import { stringField } from "../inputs.ts"
-import type { ToolCallProps, ToolRenderer } from "../registry.ts"
+import { said, type ToolCallProps, type ToolRenderer } from "../registry.ts"
 import { DetailSection, Line, Mono } from "./common.tsx"
 import { CommandPanel } from "./shell.tsx"
 
@@ -43,8 +43,13 @@ const typed = (input: unknown) =>
 
 const headline = (props: ToolCallProps) => props.call?.output?.content.split("\n")[0]
 
+const RESTART = { doing: "Restarting", done: "Restarted", asked: "Restart" }
+const TYPE = { doing: "Typing into", done: "Typed into", asked: "Type into" }
+const OPEN = { doing: "Opening", done: "Opened", asked: "Open" }
+const CLOSE = { doing: "Closing", done: "Closed", asked: "Close" }
+
 function Summary(props: ToolCallProps) {
-  const { toolName, input } = props
+  const { toolName, input, state } = props
   const terminal = label(terminalOf(props))
   switch (toolOf(toolName)) {
     case "terminal_list": {
@@ -60,7 +65,7 @@ function Summary(props: ToolCallProps) {
       )
     }
     case "terminal_restart":
-      return <Line verb={`Restarted terminal ${terminal}`} />
+      return <Line verb={`${said(state, RESTART)} terminal ${terminal}`} />
     case "terminal_read":
       return (
         <Line verb={`Read terminal ${terminal}`}>
@@ -71,7 +76,7 @@ function Summary(props: ToolCallProps) {
       )
     case "terminal_send":
       return (
-        <Line verb={`Typed into ${terminal}`}>
+        <Line verb={`${said(state, TYPE)} ${terminal}`}>
           <Mono>{typed(input)}</Mono>
         </Line>
       )
@@ -86,7 +91,7 @@ function Summary(props: ToolCallProps) {
     case "terminal_open": {
       const command = stringField(input, "command")
       return (
-        <Line verb="Opened a terminal">
+        <Line verb={`${said(state, OPEN)} a terminal`}>
           {stringField(input, "title") !== undefined && (
             <span className="shrink-0">{stringField(input, "title")}</span>
           )}
@@ -95,7 +100,7 @@ function Summary(props: ToolCallProps) {
       )
     }
     case "terminal_close":
-      return <Line verb={`Closed terminal ${terminal}`} />
+      return <Line verb={`${said(state, CLOSE)} terminal ${terminal}`} />
     default:
       return <Line verb={toolName} />
   }

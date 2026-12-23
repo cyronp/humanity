@@ -101,7 +101,7 @@ export function NewChat({
         {loaded && project === undefined ? (
           <NoProjects />
         ) : (
-          <div className="my-auto flex flex-col items-center px-4 pt-14 pb-10">
+          <div className="flex flex-col items-center px-4 pt-[clamp(3.5rem,16svh,11rem)] pb-10">
             <LivingMark
               size={MARK_SIZE}
               working={recent.some((session) => session.status === "running")}

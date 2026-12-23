@@ -26,6 +26,7 @@ const SIDEBAR_WIDTH = "20rem"
 const SIDEBAR_WIDTH_ICON = "3rem"
 const SIDEBAR_KEYBOARD_SHORTCUT = "b"
 const SIDEBAR_FLOAT_BELOW = 1024
+const SIDEBAR_YIELD_BELOW = 1280
 
 type SidebarContextProps = {
   state: "expanded" | "collapsed"
@@ -34,6 +35,7 @@ type SidebarContextProps = {
   openFloating: boolean
   setOpenFloating: (open: boolean) => void
   isFloating: boolean
+  setYielding: (yielding: boolean) => void
   toggleSidebar: () => void
 }
 
@@ -46,6 +48,14 @@ function useSidebar() {
   }
 
   return context
+}
+
+function useSidebarYields(active: boolean) {
+  const { setYielding } = useSidebar()
+  React.useLayoutEffect(() => {
+    setYielding(active)
+    return () => setYielding(false)
+  }, [active, setYielding])
 }
 
 function SidebarProvider({
@@ -61,7 +71,8 @@ function SidebarProvider({
   open?: boolean
   onOpenChange?: (open: boolean) => void
 }) {
-  const isFloating = useIsBelowWidth(SIDEBAR_FLOAT_BELOW)
+  const [yielding, setYielding] = React.useState(false)
+  const isFloating = useIsBelowWidth(yielding ? SIDEBAR_YIELD_BELOW : SIDEBAR_FLOAT_BELOW)
   const [openFloating, setOpenFloating] = React.useState(false)
   const [wasFloating, setWasFloating] = React.useState(isFloating)
   if (wasFloating !== isFloating) {
@@ -115,9 +126,10 @@ function SidebarProvider({
       isFloating,
       openFloating,
       setOpenFloating,
+      setYielding,
       toggleSidebar,
     }),
-    [state, open, setOpen, isFloating, openFloating, setOpenFloating, toggleSidebar],
+    [state, open, setOpen, isFloating, openFloating, setOpenFloating, setYielding, toggleSidebar],
   )
 
   return (
@@ -131,10 +143,7 @@ function SidebarProvider({
             ...style,
           } as React.CSSProperties
         }
-        className={cn(
-          "group/sidebar-wrapper flex min-h-svh w-full has-data-[variant=inset]:bg-sidebar",
-          className,
-        )}
+        className={cn("group/sidebar-wrapper flex min-h-svh w-full", className)}
         {...props}
       >
         {children}
@@ -153,7 +162,7 @@ function Sidebar({
   ...props
 }: React.ComponentProps<"div"> & {
   side?: "left" | "right"
-  variant?: "sidebar" | "floating" | "inset"
+  variant?: "sidebar" | "floating"
   collapsible?: "offcanvas" | "icon" | "none"
 }) {
   const { isFloating, state, openFloating, setOpenFloating } = useSidebar()
@@ -299,10 +308,7 @@ function SidebarInset({ className, ...props }: React.ComponentProps<"main">) {
   return (
     <main
       data-slot="sidebar-inset"
-      className={cn(
-        "relative flex w-full flex-1 flex-col bg-background md:peer-data-[variant=inset]:my-(--frame-inset) md:peer-data-[variant=inset]:mr-(--frame-inset) md:peer-data-[variant=inset]:rounded-l-xl md:peer-data-[variant=inset]:rounded-r-(--frame-radius) md:peer-data-[variant=inset]:shadow-sm md:peer-data-[variant=inset]:ring-1 md:peer-data-[variant=inset]:ring-sidebar-border md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-(--frame-inset) md:peer-data-[variant=inset]:peer-data-[state=collapsed]:rounded-l-(--frame-radius)",
-        className,
-      )}
+      className={cn("relative flex w-full flex-1 flex-col bg-background", className)}
       {...props}
     />
   )
@@ -456,7 +462,7 @@ function SidebarMenuItem({ className, ...props }: React.ComponentProps<"li">) {
 }
 
 const sidebarMenuButtonVariants = cva(
-  "peer/menu-button group/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left text-sm ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:font-medium data-active:text-sidebar-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&>span:last-child]:truncate",
+  "peer/menu-button group/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left text-sm ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground data-active:bg-sidebar-selected data-active:font-medium data-active:text-sidebar-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&>span:last-child]:truncate",
   {
     variants: {
       variant: {
@@ -644,7 +650,7 @@ function SidebarMenuSubButton({
       data-size={size}
       data-active={isActive}
       className={cn(
-        "flex h-7 min-w-0 -translate-x-px items-center gap-2 overflow-hidden rounded-md px-2 text-sidebar-foreground ring-sidebar-ring outline-hidden group-data-[collapsible=icon]:hidden hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[size=md]:text-sm data-[size=sm]:text-xs data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-sidebar-accent-foreground",
+        "flex h-7 min-w-0 -translate-x-px items-center gap-2 overflow-hidden rounded-md px-2 text-sidebar-foreground ring-sidebar-ring outline-hidden group-data-[collapsible=icon]:hidden hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[size=md]:text-sm data-[size=sm]:text-xs data-active:bg-sidebar-selected data-active:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-sidebar-accent-foreground",
         className,
       )}
       {...props}
@@ -677,4 +683,5 @@ export {
   SidebarSeparator,
   SidebarTrigger,
   useSidebar,
+  useSidebarYields,
 }

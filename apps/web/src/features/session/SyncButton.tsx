@@ -125,12 +125,12 @@ export function SyncButton({ session }: { readonly session: Session }) {
           <TooltipTrigger asChild>
             <span className="inline-flex">
               <Button
-                variant="outline"
+                variant="ghost"
                 size="sm"
                 onClick={onSync}
                 disabled={busy || pending || unavailable}
                 aria-label={pending ? "Syncing with origin" : "Sync with origin"}
-                className="gap-1.5 px-2 tabular-nums"
+                className="min-w-7 gap-1.5 px-1.5 tabular-nums"
               >
                 {pending ? (
                   <LoaderCircle className="animate-spin" />
@@ -139,7 +139,7 @@ export function SyncButton({ session }: { readonly session: Session }) {
                 ) : (
                   <ArrowDownUp />
                 )}
-                Sync
+                <span className="hidden @4xl/git:inline">Sync</span>
                 {counted && (
                   <span className="flex items-center gap-1 text-xs text-muted-foreground">
                     <span className="flex items-center">

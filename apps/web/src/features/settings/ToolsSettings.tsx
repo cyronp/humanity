@@ -116,6 +116,18 @@ function ToolsView({ preferences }: { readonly preferences: ToolsPreferences }) 
           onCheckedChange={(forge) => void change({ forge })}
         />
         <SwitchSetting
+          label="Visuals in the chat"
+          detail={
+            <>
+              The agent shows a chart, key numbers, a comparison or a timeline in its reply when
+              that says it better than text. It sends the data and Humanity draws it.
+              <TokenCost tool="visuals" />
+            </>
+          }
+          checked={preferences.visuals}
+          onCheckedChange={(visuals) => void change({ visuals })}
+        />
+        <SwitchSetting
           label="Open new threads"
           detail={
             <>

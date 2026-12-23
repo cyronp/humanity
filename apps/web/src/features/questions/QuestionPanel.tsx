@@ -155,7 +155,7 @@ export function QuestionPanel({
               </QuestionnairePrimitive.Title>
               <div className="rounded-2xl border border-border/60 bg-card p-2">
                 {multi && (
-                  <p className="px-2 pb-1 text-xs text-muted-foreground">Pick all that apply.</p>
+                  <p className="px-2 pb-1 text-2sm text-muted-foreground">Pick all that apply.</p>
                 )}
                 <QuestionnaireChoices className="flex flex-col gap-0">
                   {question.options.map((option, at) => {

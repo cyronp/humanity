@@ -134,7 +134,7 @@ export function PullRequestFiles({
           </IconButton>
         )}
       </div>
-      {posted !== undefined && <p className="text-xs text-success">{posted}</p>}
+      {posted !== undefined && <p className="text-2sm text-success">{posted}</p>}
       {error !== undefined && <p className="text-sm text-destructive">{error}</p>}
       {live && (comments.length > 0 || (open && loaded !== undefined && !moved)) && (
         <div className="flex flex-col gap-2 rounded-md border bg-muted/40 p-2 text-sm">
@@ -198,12 +198,12 @@ export function PullRequestFiles({
       )}
       {open &&
         (moved ? (
-          <p className="text-xs text-warning">
+          <p className="text-2sm text-warning">
             The {terms.noun} has new commits since these files were read. Reload them before
             posting.
           </p>
         ) : loaded === undefined ? null : files.length === 0 ? (
-          <p className="text-xs text-muted-foreground">The {terms.noun} changes no files.</p>
+          <p className="text-2sm text-muted-foreground">The {terms.noun} changes no files.</p>
         ) : (
           <div className="flex flex-col">
             {files.map((file) => {

@@ -3,9 +3,11 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   acceptsMessages,
   type ChatMessage,
+  isBudgetPause,
   parseQuestions,
   type Project,
   QUESTION_TOOL,
+  type SessionId,
   type TerminalOwner,
   type TurnChanges,
 } from "@humanity/contracts"
@@ -35,7 +37,7 @@ import {
 import { ThreadRows } from "./ThreadRows.tsx"
 import { ForkDialog, type ForkTarget } from "./ForkDialog.tsx"
 import { RewindDialog } from "./RewindDialog.tsx"
-import { interruptAtom, startFreshAtom, undoRewindAtom } from "./atoms.ts"
+import { budgetAtom, interruptAtom, startFreshAtom, undoRewindAtom } from "./atoms.ts"
 import { useSetupWorktree } from "./panel/useSetupWorktree.ts"
 import { openCompare } from "@/features/compare/compare"
 import { type PaletteCommand, usePaletteCommands } from "@/features/palette/registry"
@@ -57,6 +59,22 @@ export interface WorkspaceSearch {
 }
 
 const SEARCH_TOP_INSET = 144
+
+const useWithoutBudgetPause = (
+  sessionId: SessionId,
+  messages: ReadonlyArray<ChatMessage>,
+  focus: string | undefined,
+): ReadonlyArray<ChatMessage> => {
+  const budget = useAtomValue(budgetAtom(sessionId))
+  const shownInDock = AsyncResult.isSuccess(budget) && budget.value !== null
+  return useMemo(
+    () =>
+      shownInDock
+        ? messages.filter((message) => message.id === focus || !isBudgetPause(message.content))
+        : messages,
+    [focus, messages, shownInDock],
+  )
+}
 
 export function Workspace({
   project,
@@ -113,6 +131,8 @@ export function Workspace({
   const [turnChangesShown, setTurnChangesShown] = useState<TurnChanges>()
   const [searching, setSearching] = useState(false)
   const [searchFocus, setSearchFocus] = useState<string>()
+  const focus = searchFocus ?? search.message
+  const messages = useWithoutBudgetPause(session.id, transcript.messages, focus)
 
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
@@ -342,7 +362,7 @@ export function Workspace({
           )}
           <ChatThreadProvider session={session}>
             <MessageList
-              focus={searchFocus ?? search.message}
+              focus={focus}
               onFocusMissing={
                 transcript.hasEarlier && !transcript.loading
                   ? () => void transcript.loadEarlier()
@@ -353,7 +373,7 @@ export function Workspace({
               onShowTurnChanges={setTurnChangesShown}
               bottomInset={dockHeight}
               topInset={searching ? SEARCH_TOP_INSET : undefined}
-              messages={transcript.messages}
+              messages={messages}
               toolCalls={transcript.toolCalls}
               draft={view.draft}
               working={session.status === "running"}
@@ -375,7 +395,7 @@ export function Workspace({
                       Show earlier messages
                     </Button>
                     {transcript.error !== undefined && (
-                      <p className="text-xs text-destructive">{transcript.error}</p>
+                      <p className="text-2sm text-destructive">{transcript.error}</p>
                     )}
                   </div>
                 ) : undefined
@@ -401,7 +421,7 @@ export function Workspace({
           className="pointer-events-none absolute inset-x-0 bottom-0 flex max-h-[calc(100%-3.5rem)] flex-col"
         >
           <div className="max-h-[calc(100svh-3.5rem)] shrink-0 bg-[linear-gradient(to_bottom,transparent,var(--background)_1.5rem)] scrollbar-thin scrollbar-gutter-stable overflow-y-auto has-[[data-slot=file-mention-menu]]:overflow-visible has-[[data-slot=slash-menu]]:overflow-visible">
-            <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 p-4 *:pointer-events-auto">
+            <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 p-4 *:pointer-events-auto">
               {(asked !== undefined && questions !== undefined) || docked ? (
                 <div className="@container/composer flex flex-col">
                   <ComposerShelf>

@@ -1,13 +1,10 @@
 import { useEffect, useState } from "react"
-import type { BundledLanguage, HighlighterCore } from "shiki"
+import type { BundledLanguage, HighlighterCore, ThemeRegistration } from "shiki"
 import type { bundledLanguages } from "shiki/langs"
 import type { bundledThemes } from "shiki/themes"
-import { CODE_THEMES, type CodeThemeId, uiPreferences, useUiPreferences } from "@/lib/uiPreferences"
-
-export const shikiThemes = (id: CodeThemeId = uiPreferences().codeTheme) => {
-  const { light, dark } = CODE_THEMES[id]
-  return { light, dark }
-}
+import { syntaxColors, type SyntaxRole, tuneTheme } from "@/lib/codeThemes"
+import { type CodeSurface, colorTheme } from "@/lib/colorThemes"
+import { currentColorTheme, useColorTheme, useResolvedTheme } from "@/lib/theme"
 
 export interface CodeToken {
   readonly content: string
@@ -104,16 +101,31 @@ const getShiki = (): Promise<Shiki> =>
     }),
   ))
 
+const tunedThemes = new Map<string, Promise<ThemeRegistration>>()
+
+const loadTuned = async ({ highlighter, themes }: Shiki, key: string, surface: CodeSurface) => {
+  const name = `${key}-${surface.mode}`
+  let tuned = tunedThemes.get(name)
+  if (tuned === undefined) {
+    tuned = themes[surface.theme]().then((module) => tuneTheme(module.default, name, surface))
+    tunedThemes.set(name, tuned)
+    tuned.catch(() => tunedThemes.delete(name))
+  }
+  const theme = await tuned
+  if (!highlighter.getLoadedThemes().includes(name)) await highlighter.loadTheme(theme)
+  return theme
+}
+
 export const highlight = async (
   code: string,
   language: BundledLanguage,
 ): Promise<Array<Array<CodeToken>>> => {
   if (code.length > MAX_HIGHLIGHT_LENGTH) throw new CodeTooLongToHighlight()
-  const { highlighter, languages, themes } = await getShiki()
-  const pair = shikiThemes()
-  for (const name of [pair.light, pair.dark]) {
-    if (!highlighter.getLoadedThemes().includes(name)) await highlighter.loadTheme(themes[name])
-  }
+  const key = currentColorTheme()
+  const { light, dark } = colorTheme(key)
+  const shiki = await getShiki()
+  const { highlighter, languages } = shiki
+  await Promise.all([loadTuned(shiki, key, light.code), loadTuned(shiki, key, dark.code)])
   if (!PLAIN_LANGUAGES.has(language) && !highlighter.getLoadedLanguages().includes(language)) {
     const grammar = languages[language]
     if (grammar === undefined) throw new Error(`Shiki has no grammar for ${language}`)
@@ -121,7 +133,7 @@ export const highlight = async (
   }
   const { tokens } = highlighter.codeToTokens(code, {
     lang: language,
-    themes: pair,
+    themes: { light: `${key}-light`, dark: `${key}-dark` },
     defaultColor: false,
   })
   return tokens.map((line) =>
@@ -129,17 +141,43 @@ export const highlight = async (
   )
 }
 
+export type SyntaxColors = Readonly<Record<SyntaxRole, string>>
+
+export const useSyntaxColors = (): SyntaxColors | undefined => {
+  const mode = useResolvedTheme()
+  const [key] = useColorTheme()
+  const [colors, setColors] = useState<SyntaxColors>()
+
+  useEffect(() => {
+    let cancelled = false
+    const surface = colorTheme(key)[mode].code
+    getShiki()
+      .then((shiki) => loadTuned(shiki, key, surface))
+      .then(
+        (theme) => {
+          if (!cancelled) setColors(syntaxColors(theme))
+        },
+        () => {},
+      )
+    return () => {
+      cancelled = true
+    }
+  }, [key, mode])
+
+  return colors
+}
+
 export const useHighlightedLines = (
   lines: ReadonlyArray<string>,
   language: BundledLanguage | undefined,
 ): ReadonlyArray<ReadonlyArray<CodeToken>> | undefined => {
   const code = lines.join("\n")
-  const [{ codeTheme }] = useUiPreferences()
+  const [theme] = useColorTheme()
   const [result, setResult] = useState<{
     readonly key: string
     readonly tokens: ReadonlyArray<ReadonlyArray<CodeToken>>
   }>()
-  const key = `${codeTheme}\u0000${language ?? ""}\u0000${code}`
+  const key = `${theme}\u0000${language ?? ""}\u0000${code}`
 
   useEffect(() => {
     if (language === undefined) return

@@ -79,7 +79,7 @@ export function ChangedAgain({ className }: { readonly className?: string }) {
       className={cn("flex shrink-0 items-center gap-1.5 text-xs whitespace-nowrap", className)}
       title="Changed since you viewed it"
     >
-      <span aria-hidden className="size-1.5 rounded-full bg-info" />
+      <span aria-hidden className="size-1.5 rounded-full bg-foreground" />
       <span className="@max-md/header:sr-only">Changed again</span>
     </span>
   )
@@ -143,6 +143,7 @@ export function FileDiffView({
   open: openProp,
   onOpenChange,
   headerActions,
+  notice,
   flat = false,
   comments,
   onOpenFile,
@@ -154,6 +155,7 @@ export function FileDiffView({
   readonly file: FileDiff
   readonly flat?: boolean
   readonly headerActions?: ReactNode
+  readonly notice?: ReactNode
   readonly onReference?: ((reference: string) => void) | undefined
   readonly editorRoot?: string | undefined
   readonly open?: boolean | undefined
@@ -202,7 +204,7 @@ export function FileDiffView({
                 "flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 flat ? "-my-2 py-2" : "-my-1.5 py-1.5",
                 review?.onViewedChange === undefined && (flat ? "-ml-4 pl-4" : "-ml-3 pl-3"),
-                review?.viewed === true && "opacity-60",
+                review?.viewed === true && "text-muted-foreground",
               )}
               aria-label={`${open ? "Hide" : "Show"} the changes to ${file.filePath}`}
             >
@@ -218,6 +220,7 @@ export function FileDiffView({
             <div className="flex shrink-0 items-center gap-1">{headerActions}</div>
           )}
           <FileActions file={file} links={links} onDiscard={review?.onDiscardFile} />
+          {notice}
         </header>
         <CollapsibleContent>
           <FileDiffBody file={file} links={links} comments={comments} review={review} />
@@ -243,9 +246,9 @@ export function FileDiffBody({
   return (
     <>
       {file.binary ? (
-        <p className="p-3 text-xs text-muted-foreground">Binary or too large to show.</p>
+        <p className="p-3 text-2sm text-muted-foreground">Binary or too large to show.</p>
       ) : first === undefined ? (
-        <p className="p-3 text-xs text-muted-foreground">
+        <p className="p-3 text-2sm text-muted-foreground">
           No line changes (mode change or empty file).
         </p>
       ) : (

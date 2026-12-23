@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import { cycleTerminal, parseFlag, pickActive } from "@/features/terminal/dock"
 import { type KeyPress, terminalCommand } from "@/features/terminal/keys"
 import { findTerminal } from "@/features/terminal/showTerminal"
-import { PALETTES, rgbaToHex } from "@/features/terminal/theme"
+import { rgbaToHex, terminalColors } from "@/features/terminal/theme"
 import { findRenderer } from "@/features/tools/registry"
 import { toolRenderers } from "@/features/tools/renderers"
 
@@ -110,9 +110,16 @@ describe("terminal colors", () => {
     expect(rgbaToHex(0, 0, 0, 64)).toBe("#00000040")
   })
 
-  it("has every ANSI color for both themes", () => {
-    expect(Object.keys(PALETTES.light)).toHaveLength(16)
-    expect(Object.keys(PALETTES.dark)).toEqual(Object.keys(PALETTES.light))
+  it("tells programs the 16 ANSI colors in their order, without alpha", () => {
+    const { ansi, background } = terminalColors({
+      background: "#101010",
+      black: "#111111",
+      red: "#ff000080",
+      brightWhite: "#fefefe",
+    })
+    expect(background).toBe("#101010")
+    expect(ansi).toHaveLength(16)
+    expect([ansi[0], ansi[1], ansi[15]]).toEqual(["#111111", "#ff0000", "#fefefe"])
   })
 })
 
