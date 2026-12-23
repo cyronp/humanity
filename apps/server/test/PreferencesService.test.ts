@@ -87,6 +87,7 @@ describe("PreferencesService", () => {
         preview: true,
         checks: true,
         forge: true,
+        visuals: true,
       })
 
       yield* PreferencesService.use((preferences) =>
@@ -97,6 +98,7 @@ describe("PreferencesService", () => {
           preview: false,
           checks: false,
           forge: false,
+          visuals: false,
         }),
       ).pipe(Effect.provide(services(home)))
       const restored = yield* PreferencesService.use((preferences) => preferences.tools).pipe(
@@ -109,6 +111,7 @@ describe("PreferencesService", () => {
         preview: false,
         checks: false,
         forge: false,
+        visuals: false,
       })
     }),
   )
@@ -132,6 +135,7 @@ describe("PreferencesService", () => {
         preview: true,
         checks: true,
         forge: true,
+        visuals: true,
       })
     }),
   )

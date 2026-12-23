@@ -521,6 +521,7 @@ describe("SessionService", () => {
           preview: false,
           checks: false,
           forge: false,
+          visuals: false,
         })
         const terminalsOnly = yield* sessions.create({ projectId: project.id, prompt: "hi" })
         yield* waitForStatus(terminalsOnly.id, "idle")
@@ -543,6 +544,7 @@ describe("SessionService", () => {
           preview: false,
           checks: false,
           forge: false,
+          visuals: false,
         })
         const neither = yield* sessions.create({ projectId: project.id, prompt: "hi" })
         yield* waitForStatus(neither.id, "idle")
@@ -584,6 +586,7 @@ describe("SessionService", () => {
           preview: false,
           checks: false,
           forge: false,
+          visuals: false,
         })
         const thread = yield* sessions.create({ projectId: project.id, prompt: "hi" })
         yield* waitForStatus(thread.id, "idle")
@@ -618,6 +621,7 @@ describe("SessionService", () => {
           preview: false,
           checks: false,
           forge: false,
+          visuals: false,
         })
         const off = yield* sessions.create({ projectId: project.id, prompt: "hi" })
         yield* waitForStatus(off.id, "idle")

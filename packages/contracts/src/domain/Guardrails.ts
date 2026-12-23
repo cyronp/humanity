@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { HUMANITY_MCP_SERVER, parseMcpToolName, SHELL_TOOL } from "./Policy.ts"
+import type { MessageContent } from "./Session.ts"
 
 export const RuleAction = Schema.Literals(["allow", "ask", "deny"])
 export type RuleAction = typeof RuleAction.Type
@@ -204,6 +205,13 @@ export const formatBudget = (unit: BudgetUnit, amount: number): string =>
       : amount >= 1000
         ? `${Math.round(amount / 1000)}k tokens`
         : `${amount} tokens`
+
+const BUDGET_PAUSE = "Paused before the next turn: "
+
+export const budgetPause = (reason: string): string => `${BUDGET_PAUSE}${reason}`
+
+export const isBudgetPause = (content: MessageContent): boolean =>
+  content._tag === "notice" && content.text.startsWith(BUDGET_PAUSE)
 
 export const budgetMessage = (status: BudgetStatus): string =>
   `${status.scope === "thread" ? "This thread" : "This project today"} has used ${formatBudget(status.unit, status.spent)} of its ${formatBudget(status.unit, status.cap)} cap.`

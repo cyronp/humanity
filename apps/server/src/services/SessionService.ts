@@ -18,6 +18,7 @@ import {
   applyAutonomy,
   BudgetReached,
   type BudgetStatus,
+  budgetPause,
   budgetReached,
   effectiveSettingsOf,
   ruleFor,
@@ -209,6 +210,7 @@ import {
   type ThreadControlToolName,
   unifiedDiff,
 } from "../agent/threadTools.ts"
+import { showVisual } from "../agent/visualTools.ts"
 import { ForgeTools, makeForgeTools } from "../forge/agentTools.ts"
 import { scanUncommitted, scanUnpushed } from "./secretScan.ts"
 import { ChildProcessSpawner } from "effect/process"
@@ -1251,6 +1253,7 @@ export class SessionService extends Context.Service<
               offered.preview ||
               offered.checks ||
               offered.forge ||
+              offered.visuals ||
               skillCatalog.length > 0 ||
               history !== undefined
                 ? yield* mcp
@@ -1311,6 +1314,7 @@ export class SessionService extends Context.Service<
                       ...(offered.forge
                         ? { forge: makeForgeTools(session.id, forgeTools.source) }
                         : {}),
+                      ...(offered.visuals ? { visuals: showVisual } : {}),
                       ...(offered.preview
                         ? {
                             preview: makePreviewTools({
@@ -1621,7 +1625,7 @@ export class SessionService extends Context.Service<
           yield* addMessage(sessionId, {
             _tag: "notice",
             level: "warning",
-            text: `Paused before the next turn: ${error.message}`,
+            text: budgetPause(error.message),
           })
         })
 
@@ -1693,7 +1697,7 @@ export class SessionService extends Context.Service<
                 yield* addMessage(sessionId, {
                   _tag: "notice",
                   level: "warning",
-                  text: `Paused before the next turn: ${error.message}`,
+                  text: budgetPause(error.message),
                 })
               }),
             ),

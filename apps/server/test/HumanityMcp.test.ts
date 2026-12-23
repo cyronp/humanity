@@ -14,6 +14,7 @@ import { ServerConfig } from "../src/ServerConfig.ts"
 import { THREAD_RESULT_TOOL_DEFINITION } from "../src/agent/threadResult.ts"
 import { THREAD_CONTROL_TOOL_DEFINITIONS } from "../src/agent/threadTools.ts"
 import { systemPromptAppend } from "../src/agent/AgentRunnerLive.ts"
+import { VISUAL_TOOL_DEFINITIONS } from "../src/agent/visualTools.ts"
 import { HUMANITY_INSTRUCTIONS, TERMINAL_TOOL_DEFINITIONS } from "../src/terminal/agentTools.ts"
 
 const recordingTools = () => {
@@ -200,6 +201,7 @@ describe("Humanity's MCP server", () => {
     for (const [tool, text] of [
       ["terminals", terminals],
       ["openThread", openThread],
+      ["visuals", VISUAL_TOOL_DEFINITIONS.map(sent).join("")],
     ] as const) {
       const ratio = estimate(text) / HUMANITY_TOOL_TOKENS[tool]
       assert.isTrue(

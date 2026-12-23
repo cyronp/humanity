@@ -88,6 +88,19 @@ export const FORGE_TOOLS: ReadonlyArray<string> = FORGE_TOOL_NAMES.map(humanityT
 export const isForgeToolName = (name: string): name is ForgeToolName =>
   FORGE_TOOL_NAMES.some((each) => each === name)
 
+export const VISUAL_TOOL_NAMES = [
+  "show_chart",
+  "show_numbers",
+  "show_comparison",
+  "show_timeline",
+] as const
+export type VisualToolName = (typeof VISUAL_TOOL_NAMES)[number]
+
+export const VISUAL_TOOLS: ReadonlyArray<string> = VISUAL_TOOL_NAMES.map(humanityTool)
+
+export const isVisualToolName = (name: string): name is VisualToolName =>
+  VISUAL_TOOL_NAMES.some((each) => each === name)
+
 const GIT_COMMIT_OR_PUSH =
   /(?:^|[;&|(\s])git(?:\s+(?:-[cC]\s+\S+|--[\w-]+(?:=\S+)?|-[a-zA-Z]+))*\s+(commit|push)\b/
 
@@ -111,6 +124,7 @@ export const AUTO_TOOLS: ReadonlyArray<string> = [
   ...PREVIEW_TOOLS,
   ...CHECK_TOOLS,
   ...FORGE_TOOLS,
+  ...VISUAL_TOOLS,
 ]
 
 export const SHELL_TOOL = "Bash"
