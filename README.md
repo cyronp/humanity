@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <a href="https://github.com/cyronp/humanity/releases/tag/nightly"><img src="docs/assets/badge-download.svg" alt="Download the nightly build" /></a>
+  <a href="https://github.com/cyronp/humanity/releases/latest"><img src="docs/assets/badge-download.svg" alt="Download the latest release" /></a>
   <img src="docs/assets/badge-platform.svg" alt="Platform: Windows" />
   <a href="LICENSE"><img src="docs/assets/badge-license.svg" alt="License: MIT" /></a>
 </p>
@@ -15,7 +15,7 @@
   Each thread runs on its own, or asks you before every file change and command.
 </p>
 
-<h3 align="center"><a href="https://github.com/cyronp/humanity/releases/tag/nightly"><ins>Download for Windows</ins></a></h3>
+<h3 align="center"><a href="https://github.com/cyronp/humanity/releases/latest"><ins>Download for Windows</ins></a></h3>
 
 <p align="center">
   <img src="docs/assets/readme-hero.jpg" alt="Humanity with a thread that added rate limiting to an API: the agent's work folded into phases, the diff in Source control and the tests passing in the terminal" width="960" />
@@ -47,14 +47,14 @@ Settings, under Providers, shows each CLI's version, links to its install guide 
 
 ## Install
 
-1. Download the installer from the [releases page](https://github.com/cyronp/humanity/releases/tag/nightly) and run it. It isn't code-signed yet, so Windows SmartScreen asks first: choose **More info**, then **Run anyway**.
+1. Download the installer from the [latest release](https://github.com/cyronp/humanity/releases/latest) and run it. It isn't code-signed yet, so Windows SmartScreen asks first: choose **More info**, then **Run anyway**.
 2. Install and sign in to at least one agent CLI, for example [Claude Code](https://code.claude.com/docs/en/setup) (`claude auth login`) or [Codex](https://github.com/openai/codex#installing-and-running-codex-cli) (`codex login`). Make sure **git** is on your `PATH`.
 3. Open Humanity. A short setup guide connects your accounts and adds your first repository.
 
 To list and clone your GitHub or GitLab repositories, sign in with `gh auth login` or `glab auth login`, or save a token in Settings, under Repositories. Public repositories need no token.
 
 > [!NOTE]
-> The nightly build is rebuilt from `main` every night it changes, and may upgrade the database. Back up `~/.humanity/humanity.db` before installing an older build over it.
+> To try what comes next, the [nightly build](https://github.com/cyronp/humanity/releases/tag/nightly) is rebuilt from `main` every night it changes. Before a new version updates the database, Humanity saves a backup under `~/.humanity/backups/`. To go back to an older build, choose **Restore** on that backup in Settings, under Data, quit Humanity without opening it again, then install the older build.
 
 ## Permissions
 
