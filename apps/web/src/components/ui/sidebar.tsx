@@ -191,7 +191,7 @@ function Sidebar({
           data-slot="sidebar"
           data-floating="true"
           className={cn(
-            "tray border-sidebar-border p-1 text-sidebar-foreground shadow-xl [&>button]:hidden",
+            "tray border-sidebar-border p-1 smooth-20 data-[side=left]:rounded-l-none! data-[side=right]:rounded-r-none! text-sidebar-foreground shadow-xl [&>button]:hidden",
             "data-[side=left]:w-(--sidebar-width) data-[side=left]:max-w-[85vw] data-[side=right]:w-(--sidebar-width) data-[side=right]:max-w-[85vw]",
           )}
           style={
@@ -239,8 +239,6 @@ function Sidebar({
           variant === "floating"
             ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
             : "group-data-[collapsible=icon]:w-(--sidebar-width-icon)",
-          variant === "sidebar" &&
-            "group-data-[side=left]:border-r group-data-[side=right]:border-l",
           className,
         )}
         {...props}
@@ -248,7 +246,7 @@ function Sidebar({
         <div
           data-sidebar="sidebar"
           data-slot="sidebar-inner"
-          className="tray flex size-full flex-col p-1 group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-sidebar-border"
+          className="tray flex size-full flex-col p-1 smooth-20 group-data-[side=left]:rounded-l-none! group-data-[side=left]:border-r group-data-[side=right]:rounded-r-none! group-data-[side=right]:border-l group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-sidebar-border"
         >
           {children}
         </div>
