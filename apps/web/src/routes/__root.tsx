@@ -23,9 +23,9 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { ResizeHandle } from "@/components/ResizeHandle"
 import { useStoredWidth } from "@/lib/resize"
 
-const SIDEBAR_DEFAULT_WIDTH = 348
-const SIDEBAR_MIN_WIDTH = 290
-const SIDEBAR_MAX_WIDTH = 570
+const SIDEBAR_DEFAULT_WIDTH = 340
+const SIDEBAR_MIN_WIDTH = 282
+const SIDEBAR_MAX_WIDTH = 562
 const SIDEBAR_MAX_SHARE = 0.4
 
 const MESSAGE_SEARCH: MessageSearch = { Results: MessageResults }
@@ -66,7 +66,6 @@ function RootLayout() {
             measure={() => width}
             onResize={setSidebarWidth}
             onReset={() => setSidebarWidth(null)}
-            className="inset-y-5"
           />
         }
       />

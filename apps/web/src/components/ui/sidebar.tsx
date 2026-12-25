@@ -22,8 +22,8 @@ import { insideTerminal } from "@/lib/shortcuts"
 
 const SIDEBAR_COOKIE_NAME = "sidebar_state"
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
-const SIDEBAR_WIDTH = "21.75rem"
-const SIDEBAR_WIDTH_ICON = "3.625rem"
+const SIDEBAR_WIDTH = "21.25rem"
+const SIDEBAR_WIDTH_ICON = "3.0625rem"
 const SIDEBAR_KEYBOARD_SHORTCUT = "b"
 const SIDEBAR_FLOAT_BELOW = 1024
 const SIDEBAR_YIELD_BELOW = 1280
@@ -226,7 +226,9 @@ function Sidebar({
           "relative w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear",
           "group-data-[collapsible=offcanvas]:w-0",
           "group-data-[side=right]:rotate-180",
-          "group-data-[collapsible=icon]:w-(--sidebar-width-icon)",
+          variant === "floating"
+            ? "group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4)))]"
+            : "group-data-[collapsible=icon]:w-(--sidebar-width-icon)",
         )}
       />
       <div
@@ -235,7 +237,7 @@ function Sidebar({
         className={cn(
           "fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex",
           variant === "floating"
-            ? "py-2 pl-2 group-data-[collapsible=icon]:w-(--sidebar-width-icon)"
+            ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
             : "group-data-[collapsible=icon]:w-(--sidebar-width-icon)",
           variant === "sidebar" &&
             "group-data-[side=left]:border-r group-data-[side=right]:border-l",
@@ -246,10 +248,7 @@ function Sidebar({
         <div
           data-sidebar="sidebar"
           data-slot="sidebar-inner"
-          className={cn(
-            "flex size-full flex-col",
-            variant === "floating" ? "tray border p-1 smooth-20" : "bg-sidebar",
-          )}
+          className="tray flex size-full flex-col p-1 group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-sidebar-border"
         >
           {children}
         </div>

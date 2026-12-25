@@ -97,7 +97,7 @@ export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode
         ? "Needs you"
         : "All threads"
   return (
-    <Sidebar variant="floating" collapsible="icon">
+    <Sidebar collapsible="icon">
       <div className="flex min-h-0 flex-1 gap-1">
         <SidebarRail
           place={place}
