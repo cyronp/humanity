@@ -19,10 +19,7 @@ export function CommandPanel({
 }) {
   return (
     <div
-      className={cn(
-        "divide-y overflow-hidden rounded-lg border bg-muted/40",
-        failed && "border-destructive/40",
-      )}
+      className={cn("well divide-y overflow-hidden smooth-12", failed && "border-destructive/40")}
     >
       <pre className="max-h-48 overflow-auto px-2.5 py-2 font-mono leading-5 break-all whitespace-pre-wrap">
         <span className="text-muted-foreground select-none">$ </span>

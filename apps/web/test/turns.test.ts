@@ -7,12 +7,14 @@ import {
 } from "@humanity/contracts"
 import { describe, expect, it } from "vitest"
 import {
+  checksWork,
   formatWorked,
   itemOfMessage,
   phasesOf,
   phaseSummary,
   thoughtPreview,
   transcriptItems,
+  turnOutcome,
   turnParts,
   workedMs,
 } from "@/features/chat/turns"
@@ -273,6 +275,61 @@ describe("editTotals", () => {
     const write = { toolName: "Write", input: { content: "a" }, approval: undefined }
     expect(editTotals([edit("a\n", "b\n"), write])).toBeUndefined()
     expect(editTotals([])).toBeUndefined()
+  })
+})
+
+describe("turnOutcome", () => {
+  const step = (toolUseId: string, toolName: string, input: unknown) =>
+    ({ _tag: "tool", toolUseId, toolName, input }) as const
+  const edit = (id: string, path: string) =>
+    step(id, "Edit", { file_path: path, old_string: "a\n", new_string: "b\n" })
+  const run = (id: string, command: string) => step(id, "Bash", { command })
+  const outcome = (
+    steps: Parameters<typeof turnOutcome>[0],
+    failed: ReadonlyArray<string> = [],
+    changes?: Parameters<typeof turnOutcome>[2],
+  ) =>
+    turnOutcome(
+      steps,
+      (tool) => (failed.includes(tool.toolUseId) ? "failed" : "succeeded"),
+      changes,
+      () => undefined,
+    )
+
+  it("counts each edited file once and leaves out edits that did not happen", () => {
+    const steps = [edit("e1", "a.ts"), edit("e2", "a.ts"), edit("e3", "b.ts")]
+    expect(outcome(steps, ["e3"])).toMatchObject({ files: 1, lines: { added: 2, removed: 2 } })
+  })
+
+  it("trusts the changes recorded for the turn over its edits", () => {
+    const changes = { messageId: "m", files: 3, additions: 11, deletions: 1 }
+    expect(outcome([edit("e1", "a.ts")], [], changes)).toMatchObject({
+      files: 3,
+      lines: { added: 11, removed: 1 },
+      otherwise: undefined,
+    })
+  })
+
+  it("reports the last check, not the last command", () => {
+    const steps = [run("r1", "npm test"), run("r2", "npm run lint"), run("r3", "git status")]
+    expect(outcome(steps).check).toMatchObject({ tool: { toolUseId: "r2" }, passed: true })
+    expect(outcome(steps, ["r2"]).check?.passed).toBe(false)
+  })
+
+  it("says what else the agent did when it changed and checked nothing", () => {
+    expect(outcome([run("r1", "git status"), run("r2", "ls")]).otherwise).toBe("Ran 2 commands")
+    expect(outcome([step("s1", "Read", {}), step("s2", "Grep", {})]).otherwise).toBe(
+      "Explored 1 file, 1 search",
+    )
+    expect(outcome([step("s1", "mcp__linear__get_issue", {})]).otherwise).toBe("1 step")
+    expect(outcome([]).otherwise).toBeUndefined()
+  })
+
+  it("tells a check from other commands", () => {
+    const checks = ["npm test -- src", "npx vitest run", "pnpm run test:e2e", "cd app && tsc"]
+    expect(checks.filter(checksWork)).toEqual(checks)
+    const others = ["git commit -m 'fix the test'", "cat test.ts", "ls src/tests", "mkdir build"]
+    expect(others.filter(checksWork)).toEqual([])
   })
 })
 

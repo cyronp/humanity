@@ -11,9 +11,12 @@ import {
   TERMINAL_TOOLS,
   THREAD_HISTORY_TOOL,
   plural,
+  type TurnChanges,
 } from "@humanity/contracts"
+import { type Edit, editTotals } from "@/features/tools/edits"
 import { stringField } from "@/features/tools/inputs"
 import { patchFiles } from "@/features/tools/patch"
+import type { StepState } from "@/features/tools/registry"
 
 type Content<Tag extends MessageContent["_tag"]> = Extract<MessageContent, { _tag: Tag }>
 
@@ -253,6 +256,66 @@ export const phaseSummary = (phase: Phase): PhaseSummary => {
     case "other":
     case "notes":
       return { verb: "", object: "" }
+  }
+}
+
+export interface TurnOutcome {
+  readonly files: number
+  readonly lines: { readonly added: number; readonly removed: number } | undefined
+  /** The last command that checks the work, such as a test run. */
+  readonly check: { readonly tool: ToolStep; readonly passed: boolean } | undefined
+  /** What to say when the turn changed no file and checked nothing. */
+  readonly otherwise: string | undefined
+}
+
+const CHECK_WORDS =
+  /(?:^|[\s:]|\.bin\/)(?:tests?|vitest|jest|pytest|playwright|cypress|lint|eslint|biome|clippy|mypy|tsc|type-?check|checks?|build|verify)(?=$|[\s:])/i
+const FILE_COMMANDS = /^\s*(?:cat|cd|cp|echo|find|git|grep|head|ls|mkdir|mv|rg|rm|sed|tail|touch)\b/
+
+export const checksWork = (command: string): boolean =>
+  command
+    .replace(/(["']).*?\1/g, " ")
+    .split(/&&|\|\|?|;|\n/)
+    .some((part) => !FILE_COMMANDS.test(part) && CHECK_WORDS.test(part))
+
+export const turnOutcome = (
+  steps: ReadonlyArray<Step>,
+  stateOf: (tool: ToolStep) => StepState,
+  changes: TurnChanges | undefined,
+  approvalOf: (tool: ToolStep) => Edit["approval"],
+): TurnOutcome => {
+  const tools = steps.filter(isToolStep)
+  const edits = tools.filter(
+    (tool) => EDIT_TOOLS.has(tool.toolName) && stateOf(tool) === "succeeded",
+  )
+  const files = changes?.files ?? new Set(edits.flatMap(editedPaths)).size
+  const commands = tools.filter((tool) => isShellTool(tool.toolName))
+  const checked = commands.findLast(
+    (tool) =>
+      (stateOf(tool) === "succeeded" || stateOf(tool) === "failed") &&
+      checksWork(stringField(tool.input, "command") ?? ""),
+  )
+  const explored = tools.filter((tool) => EXPLORE_TOOLS.has(tool.toolName))
+  return {
+    files,
+    lines:
+      changes === undefined
+        ? editTotals(edits.map((tool) => ({ ...tool, approval: approvalOf(tool) })))
+        : { added: changes.additions, removed: changes.deletions },
+    check:
+      checked === undefined
+        ? undefined
+        : { tool: checked, passed: stateOf(checked) === "succeeded" },
+    otherwise:
+      files > 0 || checked !== undefined
+        ? undefined
+        : commands.length > 0
+          ? `Ran ${plural(commands.length, "command")}`
+          : tools.length === 0
+            ? undefined
+            : explored.length === tools.length
+              ? `Explored ${phaseSummary({ kind: "explore", steps: explored }).object}`
+              : plural(tools.length, "step"),
   }
 }
 

@@ -32,7 +32,7 @@ export function CodeBlock({
   const lines = useMemo(() => all.slice(0, maxLines), [all, maxLines])
   const tokens = useHighlightedLines(lines, language)
   return (
-    <CodeBlockFrame size="sm" className={cn("bg-muted/40", className)}>
+    <CodeBlockFrame size="sm" className={cn("well smooth-12", className)}>
       <CodeBlockActions>
         <CodeBlockCopyButton value={code} />
       </CodeBlockActions>

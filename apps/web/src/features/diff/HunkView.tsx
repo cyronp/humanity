@@ -70,7 +70,7 @@ export function HunkView({
   readonly comments?: LineComments | undefined
 }) {
   return (
-    <div className={cn("overflow-hidden rounded-md border bg-card", className)}>
+    <div className={cn("well overflow-hidden smooth-12", className)}>
       <div className="flex items-center justify-between gap-2 border-b bg-muted/50 px-3 py-1.5">
         <code className="font-mono text-xs text-muted-foreground">
           <span className="font-medium text-foreground">Hunk {hunk.index}</span> {hunkHeader(hunk)}

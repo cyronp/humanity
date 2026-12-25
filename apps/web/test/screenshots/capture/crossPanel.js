@@ -23,7 +23,7 @@
       viewport: { width: 1920, height: 1080 },
       act: async () => {
         await page
-          .getByText(/^Worked for/)
+          .getByRole("button", { name: /^Show the steps/ })
           .first()
           .click()
         await page.waitForTimeout(300)

@@ -1,0 +1,181 @@
+import { plural, type TurnChanges } from "@humanity/contracts"
+import { cn } from "cn"
+import { ChevronRight, CircleAlert, CircleCheck } from "lucide-react"
+import { type ReactNode, useMemo, useState } from "react"
+import { PixelLoader } from "@/components/brand/PixelLoader"
+import { CollapsibleTrigger } from "@/components/ui/collapsible"
+import { ChangeCount } from "@/features/diff/FileDiffView"
+import { requestGitView } from "@/features/session/panel/gitViewRequest"
+import { stringField } from "@/features/tools/inputs"
+import { findRenderer, isCurrent, type ToolCallProps } from "@/features/tools/registry"
+import { toolRenderers } from "@/features/tools/renderers/index"
+import { useNow } from "@/lib/elapsed"
+import { stateOf, type StepContext } from "./TurnTrace.tsx"
+import {
+  formatWorked,
+  isToolStep,
+  type Step,
+  thoughtPreview,
+  type ToolStep,
+  turnOutcome,
+} from "./turns.ts"
+
+const PART =
+  "flex min-h-6 min-w-0 items-center gap-1.5 rounded-md transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+
+const propsOf = (tool: ToolStep, context: StepContext): ToolCallProps => ({
+  toolName: tool.toolName,
+  input: tool.input,
+  call: context.toolCalls[tool.toolUseId],
+  approval: context.approvals.get(tool.toolUseId),
+  worktreePath: context.worktreePath,
+  state: stateOf(tool, context),
+})
+
+/** A turn in one line: the current step while it runs, then what came of it. */
+export function TurnLine({
+  open,
+  live,
+  pending,
+  writing,
+  thought,
+  startedAt,
+  ms,
+  steps,
+  changes,
+  context,
+}: {
+  readonly open: boolean
+  readonly live: boolean
+  readonly pending: boolean
+  readonly writing: boolean
+  readonly thought: string | undefined
+  readonly startedAt: string
+  readonly ms: number | undefined
+  readonly steps: ReadonlyArray<Step>
+  readonly changes: TurnChanges | undefined
+  readonly context: StepContext
+}) {
+  const [checkShown, setCheckShown] = useState(false)
+  const outcome = useMemo(
+    () =>
+      live
+        ? undefined
+        : turnOutcome(
+            steps,
+            (tool) => stateOf(tool, context),
+            changes,
+            (tool) => context.approvals.get(tool.toolUseId),
+          ),
+    [live, steps, changes, context],
+  )
+  const check = outcome?.check
+  return (
+    <>
+      <div className="flex min-w-0 items-center gap-1.5 text-2sm text-muted-foreground">
+        {outcome === undefined ? (
+          <span className={PART}>
+            <PixelLoader className="mr-0.5 shrink-0 text-foreground" />
+            <span className="min-w-0 truncate">
+              {open || pending ? (
+                "Working"
+              ) : (
+                <CurrentStep steps={steps} writing={writing} thought={thought} context={context} />
+              )}
+            </span>
+          </span>
+        ) : (
+          <>
+            {outcome.files > 0 && (
+              <button
+                type="button"
+                className={cn(PART, "shrink-0 cursor-pointer hover:text-foreground")}
+                title="Open the changes"
+                onClick={() => requestGitView("changes")}
+              >
+                Edited
+                <span className="font-medium text-foreground">{plural(outcome.files, "file")}</span>
+                {outcome.lines !== undefined && <ChangeCount {...outcome.lines} />}
+              </button>
+            )}
+            {outcome.files > 0 && check !== undefined && <span aria-hidden="true">·</span>}
+            {check !== undefined && (
+              <button
+                type="button"
+                className={cn(PART, "cursor-pointer hover:text-foreground")}
+                title="Show its output"
+                aria-expanded={checkShown}
+                onClick={() => setCheckShown(!checkShown)}
+              >
+                {check.passed ? (
+                  <CircleCheck aria-hidden="true" className="size-3.5 shrink-0 text-success" />
+                ) : (
+                  <CircleAlert aria-hidden="true" className="size-3.5 shrink-0 text-destructive" />
+                )}
+                <code className="truncate font-mono text-xs text-foreground">
+                  {stringField(check.tool.input, "command")}
+                </code>
+                <span className="shrink-0">{check.passed ? "passed" : "failed"}</span>
+              </button>
+            )}
+            {outcome.otherwise !== undefined && (
+              <span className="truncate">{outcome.otherwise}</span>
+            )}
+          </>
+        )}
+        {pending && (
+          <span className="shrink-0 text-xs font-medium text-warning">waiting for you</span>
+        )}
+        <CollapsibleTrigger
+          className={cn(PART, "group/fold ml-auto shrink-0 cursor-pointer hover:text-foreground")}
+          aria-label={open ? "Hide the steps" : "Show the steps"}
+          title={open ? "Hide the steps" : "Show the steps"}
+        >
+          <span className="tabular-nums">
+            {live ? <LiveElapsed startedAt={startedAt} /> : ms !== undefined && formatWorked(ms)}
+          </span>
+          <ChevronRight
+            aria-hidden="true"
+            className="size-3.5 shrink-0 transition-transform group-aria-expanded/fold:rotate-90"
+          />
+        </CollapsibleTrigger>
+      </div>
+      {check !== undefined && checkShown && (
+        <div className="pt-1.5 text-xs">
+          <StepDetail {...propsOf(check.tool, context)} />
+        </div>
+      )}
+    </>
+  )
+}
+
+function StepDetail(props: ToolCallProps) {
+  const { Detail } = findRenderer(toolRenderers, props.toolName, props.input)
+  return <Detail {...props} />
+}
+
+function CurrentStep({
+  steps,
+  writing,
+  thought,
+  context,
+}: {
+  readonly steps: ReadonlyArray<Step>
+  readonly writing: boolean
+  readonly thought: string | undefined
+  readonly context: StepContext
+}): ReactNode {
+  const tool = steps.filter(isToolStep).findLast((each) => isCurrent(stateOf(each, context)))
+  if (tool === undefined) {
+    const label = writing ? "Writing" : thought === undefined ? "Thinking" : thoughtPreview(thought)
+    return <span className="shimmer motion-reduce:shimmer-none">{label}</span>
+  }
+  const props = propsOf(tool, context)
+  const { Summary } = findRenderer(toolRenderers, props.toolName, props.input)
+  return <Summary {...props} />
+}
+
+function LiveElapsed({ startedAt }: { readonly startedAt: string }) {
+  const ms = useNow(1000) - Date.parse(startedAt)
+  return Number.isFinite(ms) ? formatWorked(ms) : null
+}
