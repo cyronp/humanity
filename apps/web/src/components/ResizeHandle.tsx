@@ -17,6 +17,7 @@ export function ResizeHandle({
   measure,
   onResize,
   onReset,
+  onSettle,
   className,
 }: {
   readonly edge: ResizeEdge
@@ -27,10 +28,12 @@ export function ResizeHandle({
   readonly measure: () => number
   readonly onResize: (size: number) => void
   readonly onReset: () => void
+  readonly onSettle?: ((size: number) => void) | undefined
   readonly className?: string
 }) {
   const vertical = isVerticalEdge(edge)
   const drag = useRef<{ readonly at: number; readonly size: number; readonly max: number }>(null)
+  const dragged = useRef<number>(null)
   const pointerAt = (event: PointerEvent<HTMLDivElement>) =>
     vertical ? event.clientY : event.clientX
 
@@ -45,7 +48,9 @@ export function ResizeHandle({
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     const start = drag.current
     if (start === null) return
-    onResize(dragWidth(start.size, pointerAt(event) - start.at, edge, min, start.max))
+    const size = dragWidth(start.size, pointerAt(event) - start.at, edge, min, start.max)
+    dragged.current = size
+    onResize(size)
   }
 
   const stop = (event: PointerEvent<HTMLDivElement>) => {
@@ -55,6 +60,8 @@ export function ResizeHandle({
       event.currentTarget.releasePointerCapture(event.pointerId)
     }
     delete document.documentElement.dataset.resizing
+    if (dragged.current !== null) onSettle?.(dragged.current)
+    dragged.current = null
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -75,7 +82,9 @@ export function ResizeHandle({
       return
     }
     event.preventDefault()
-    onResize(clampWidth(next, min, max()))
+    const resized = clampWidth(next, min, max())
+    onResize(resized)
+    onSettle?.(resized)
   }
 
   return (

@@ -311,6 +311,35 @@
   --dialog-center: calc(50% + var(--titlebar-height) / 2);
   --dialog-max-height: calc(100svh - var(--titlebar-height) - 2rem);
 }
+/* A radius drawn as a continuous corner, 2 to the power of 1.704, where the browser can; a plain arc elsewhere. */
+@utility smooth-* {
+  border-radius: calc(--value(integer) * 1px);
+  @supports (corner-shape: superellipse(1.704)) {
+    border-radius: calc(--value(integer) * 1.5287px);
+    corner-shape: superellipse(1.704);
+  }
+}
+/* The outer of two layers: controls sit on the tray, content in the wells inside it. */
+@layer components {
+  .tray {
+    --tray: var(--muted);
+    background-color: var(--tray);
+  }
+  .dark .tray {
+    --tray: var(--popover);
+  }
+  .well {
+    border-width: 1px;
+    background-color: var(--background);
+  }
+}
+.tray
+  :is([data-variant="ghost"], [data-variant="muted"]):is(:hover, [aria-expanded="true"]):not(
+    [aria-pressed="true"],
+    .well *
+  ) {
+  background-color: color-mix(in oklab, var(--foreground) 8%, transparent);
+}
 .titlebar {
   app-region: drag;
 }

@@ -46,7 +46,7 @@ export function FileMentionMenu({
     <div
       data-slot="file-mention-menu"
       onMouseDown={(event) => event.preventDefault()}
-      className="absolute inset-x-0 bottom-[calc(100%-1rem)] overflow-hidden rounded-t-2xl border border-b-0 border-border/60 bg-card pb-4 text-sm text-card-foreground shadow-md"
+      className="absolute inset-x-0 bottom-[calc(100%-1.75rem)] overflow-hidden rounded-t-[25px] border border-b-0 border-border/60 bg-card pb-7 text-sm text-card-foreground shadow-md"
     >
       <div
         id={ids.list}

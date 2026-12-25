@@ -4,7 +4,7 @@ import { hunkHeader } from "@humanity/diff"
 import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { CircleCheck } from "lucide-react"
-import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -80,7 +80,6 @@ export function DiffTab({
   onOpenChange,
   onInsert,
   split = false,
-  footer,
 }: {
   readonly session: Session
   readonly onInsert?: InsertBlock | undefined
@@ -88,7 +87,6 @@ export function DiffTab({
   readonly open: ReadonlySet<string>
   readonly onOpenChange: (key: string, open: boolean) => void
   readonly split?: boolean
-  readonly footer?: ReactNode
 }) {
   const [{ diffLayout, ignoreWhitespace }, setPreferences] = useUiPreferences()
   const [context, setContext] = useState<number | null>(null)
@@ -434,7 +432,6 @@ export function DiffTab({
               </span>
             )}
           </p>
-          {footer}
         </div>
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="flex h-12 shrink-0 items-center gap-2 border-b pr-3 pl-4">

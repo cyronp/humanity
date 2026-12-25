@@ -12,6 +12,7 @@ import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
 import { FolderTree, GitBranch, GitPullRequestArrow, Globe, StickyNote, X } from "lucide-react"
 import {
+  type ComponentProps,
   type CSSProperties,
   lazy,
   type ReactNode,
@@ -52,6 +53,7 @@ import { DiffTab } from "./DiffTab.tsx"
 import { MoreMenu } from "./MoreMenu.tsx"
 import { OpenPullRequestPage } from "./OpenPullRequestPage.tsx"
 import { OverviewTab } from "./OverviewTab.tsx"
+import { PaneFooter, PaneHeader, PaneWell } from "./Pane.tsx"
 import { CommitBar, type PanelError, PrimaryAction } from "./PrimaryAction.tsx"
 import { footerNote, primaryAction, summarizeChecks } from "./publication.ts"
 import { PULL_REQUEST_STATE } from "./PullRequestHeading.tsx"
@@ -70,8 +72,6 @@ import {
 import { usePullRequest, usePullRequestFeed } from "./usePullRequestFeed.ts"
 import { onGitViewRequest } from "./gitViewRequest.ts"
 
-export const RAIL_WIDTH = 48
-
 const FilesPanel = lazy(() => import("@/features/files/FilesPanel"))
 const NotesPanel = lazy(() => import("@/features/notes/NotesPanel"))
 
@@ -82,23 +82,18 @@ const ICONS: Readonly<Record<ShelfTool, ReactNode>> = {
   notes: <StickyNote />,
 }
 
-export const titlebarPaddingEnd = (covered: number) =>
-  `calc(max(0px, var(--titlebar-controls) - ${covered}px) + 0.75rem)`
-
 export function ToolRail({
   session,
   shelf,
   browserUnseen,
   onSelect,
   onSplit,
-  footer,
 }: {
   readonly session: Session
   readonly shelf: ShelfState
   readonly browserUnseen: boolean
   readonly onSelect: (tool: ShelfTool) => void
   readonly onSplit?: ((tool: ShelfTool) => void) | undefined
-  readonly footer?: ReactNode
 }) {
   const diff = useAtomValue(sessionDiffAtom(session.id))
   const publication = useAtomValue(publicationAtom(session.id))
@@ -122,28 +117,20 @@ export function ToolRail({
   }
 
   return (
-    <RailFrame footer={footer}>
+    <>
       {SHELF_TOOLS.map((tool) => {
         const active = shelf.open && (shelf.tool === tool || shelf.split === tool)
         const badge = badges[tool]
         const dot = tool === "browser" && browserUnseen
         return (
-          <IconButton
+          <RailButton
             key={tool}
-            variant="ghost"
-            size="icon"
             label={SHELF_LABELS[tool]}
-            aria-pressed={active}
+            active={active}
             onClick={(event) => {
               if (event.altKey && onSplit !== undefined) onSplit(tool)
               else onSelect(tool)
             }}
-            className={cn(
-              "relative [&_svg]:size-[1.125rem]",
-              active
-                ? "bg-selected text-foreground hover:bg-selected dark:hover:bg-selected"
-                : "text-muted-foreground",
-            )}
             tooltip={
               <>
                 {dot
@@ -156,7 +143,6 @@ export function ToolRail({
                 )}
               </>
             }
-            side="left"
           >
             {ICONS[tool]}
             {badge !== undefined && (
@@ -167,33 +153,38 @@ export function ToolRail({
             {dot && (
               <span
                 aria-hidden="true"
-                className="absolute top-0.5 right-0.5 size-2 rounded-full bg-primary ring-2 ring-background"
+                className="absolute top-0.5 right-0.5 size-2 rounded-full bg-primary ring-2 ring-(--tray)"
               />
             )}
-          </IconButton>
+          </RailButton>
         )
       })}
-    </RailFrame>
+    </>
   )
 }
 
-function RailFrame({
-  children,
-  footer,
-}: {
-  readonly children: ReactNode
-  readonly footer?: ReactNode
+export function RailButton({
+  active,
+  className,
+  ...props
+}: Omit<ComponentProps<typeof IconButton>, "variant" | "size" | "side"> & {
+  readonly active: boolean
 }) {
   return (
-    <nav
-      aria-label="Tools"
-      className="flex min-h-0 shrink-0 flex-col items-center border-l"
-      style={{ width: RAIL_WIDTH }}
-    >
-      <div aria-hidden="true" className="titlebar h-(--titlebar-height) w-full shrink-0" />
-      <div className="flex flex-col items-center gap-1 py-2">{children}</div>
-      {footer != null && <div className="mt-auto flex flex-col items-center py-2">{footer}</div>}
-    </nav>
+    <IconButton
+      variant="ghost"
+      size="icon"
+      side="left"
+      aria-pressed={active}
+      className={cn(
+        "relative smooth-11! [&_svg]:size-[1.125rem]",
+        active
+          ? "bg-selected text-foreground hover:bg-selected dark:hover:bg-selected"
+          : "text-muted-foreground",
+        className,
+      )}
+      {...props}
+    />
   )
 }
 
@@ -245,12 +236,7 @@ export function ToolPanel({
             flex: splitWidth === null ? "1 1 0%" : `0 0 ${splitWidth}px`,
           }
         : { order: 2, flex: "1 1 0%" }
-  const paneClass = (index: number) =>
-    cn(
-      "relative flex min-h-0 min-w-0 flex-col",
-      panes.length === 1 && "flex-1",
-      index === 1 && "border-l",
-    )
+  const paneClass = cn("relative flex min-h-0 min-w-0 flex-col", panes.length === 1 && "flex-1")
   const content = (pane: ShelfTool) => (
     <>
       {pane === "files" && (
@@ -286,17 +272,18 @@ export function ToolPanel({
         measure={() => firstPane.current?.offsetWidth ?? SPLIT_MIN_WIDTH}
         onResize={setSplitWidth}
         onReset={() => setSplitWidth(null)}
+        className="inset-y-4 -right-1.5"
       />
     ) : null
   return (
-    <div ref={row} className="flex min-h-0 flex-1">
+    <div ref={row} className="flex min-h-0 flex-1 gap-1">
       {visible &&
         panes.map((pane, index) =>
           pane === "browser" ? null : (
             <div
               key={pane}
               ref={index === 0 ? firstPane : undefined}
-              className={paneClass(index)}
+              className={paneClass}
               style={paneStyle(index)}
               data-shelf-pane={pane}
             >
@@ -308,18 +295,13 @@ export function ToolPanel({
       {browserKept && (
         <div
           ref={browserShown && browserPane === 0 ? firstPane : undefined}
-          className={browserShown ? paneClass(browserPane) : RETAINED_BROWSER}
+          className={browserShown ? paneClass : RETAINED_BROWSER}
           style={browserShown ? paneStyle(browserPane) : undefined}
           inert={!browserShown}
           aria-hidden={browserShown ? undefined : true}
           data-shelf-pane="browser"
         >
-          <BrowserView
-            browser={browser}
-            visible={browserShown}
-            titlebarPadding={titlebarPaddingEnd(browserPane === panes.length - 1 ? RAIL_WIDTH : 0)}
-            onCapture={onCapture}
-          />
+          <BrowserView browser={browser} visible={browserShown} onCapture={onCapture} />
           {browserShown && browserPane === 0 && divider}
         </div>
       )}
@@ -411,7 +393,6 @@ function GitPanel({
         publication={branch}
         forge={branch.forge}
         branch={branch.branch}
-        titlebarPadding={titlebarPaddingEnd(RAIL_WIDTH)}
         onBack={() => setOpening(false)}
       />
     )
@@ -536,16 +517,16 @@ function GitBody({
       : footerNote({ action, publication, changed: files.length, feed })
 
   const footer = publication !== undefined && (action !== null || (note?.text ?? "") !== "") && (
-    <div className="flex shrink-0 flex-col gap-2 border-t p-3">
+    <div className="shrink-0 pt-1">
       {action?.kind === "commit" ? (
         <CommitBar
           session={session}
           publication={publication}
           files={files}
-          note={note?.text ?? ""}
+          note={publication.upstream !== null && publication.ahead > 0 ? (note?.text ?? "") : ""}
         />
       ) : (
-        <div className="flex items-center gap-2">
+        <PaneFooter>
           <span
             className={cn(
               "min-w-0 flex-1 truncate text-xs",
@@ -565,7 +546,7 @@ function GitBody({
               onOpenPullRequest={onOpenPullRequest}
             />
           )}
-        </div>
+        </PaneFooter>
       )}
     </div>
   )
@@ -584,24 +565,19 @@ function GitBody({
       open={openFiles}
       onOpenChange={onFileOpenChange}
       split={split}
-      footer={split ? footer : undefined}
     />
   )
 
   return (
     <>
-      <div
-        ref={attachTabs}
-        className="titlebar @container/git flex h-12 shrink-0 gap-3 border-b pl-4"
-        style={{ paddingRight: titlebarPaddingEnd(RAIL_WIDTH) }}
-      >
-        <div className="hidden max-w-72 min-w-0 shrink-0 items-center border-r pr-4 @4xl/git:flex">
+      <PaneHeader ref={attachTabs} className="@container/git pl-1">
+        <div className="hidden max-w-72 min-w-0 shrink-0 items-center px-3 @4xl/git:flex">
           {heading}
         </div>
         <div
           role="tablist"
           aria-label="Source control"
-          className="-mb-px flex min-w-0 flex-1 gap-4 overflow-x-auto scroll-fade-e scrollbar-none"
+          className="flex min-w-0 flex-1 gap-0.5 overflow-x-auto scroll-fade-e scrollbar-none"
         >
           {views.map((each) => {
             const selected = each === view
@@ -615,10 +591,10 @@ function GitBody({
                 aria-controls={`${tabsId}-panel`}
                 onClick={() => setView(each)}
                 className={cn(
-                  "flex shrink-0 items-center gap-1.5 border-y-2 border-t-transparent text-2sm whitespace-nowrap outline-none focus-visible:text-foreground focus-visible:underline",
+                  "flex h-7 shrink-0 items-center gap-1.5 rounded-[10px] px-2 whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
                   selected
-                    ? "border-b-foreground font-medium text-foreground"
-                    : "border-b-transparent text-muted-foreground hover:text-foreground",
+                    ? "bg-selected font-medium text-foreground"
+                    : "text-muted-foreground hover:bg-foreground/8 hover:text-foreground",
                 )}
               >
                 {GIT_VIEW_LABELS[each]}
@@ -628,45 +604,47 @@ function GitBody({
           })}
         </div>
         <div className="flex shrink-0 items-center gap-0.5">{actions}</div>
-      </div>
-      <ChecksBar sessionId={session.id} onInsert={onInsert} />
-      {error !== undefined && (
-        <div className="relative shrink-0 border-b p-3">
-          <ErrorNote title={error.title} message={error.message} />
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            className="absolute top-4 right-4"
-            onClick={() => setError(undefined)}
-            aria-label="Dismiss"
-            title="Dismiss"
-          >
-            <X />
-          </Button>
-        </div>
-      )}
-      {split ? (
-        <div {...panelProps} className="flex min-h-0 flex-1">
-          {changes}
-        </div>
-      ) : (
-        <ScrollArea className="min-h-0 flex-1">
-          <div
-            {...panelProps}
-            className={cn("flex flex-col", (view === "overview" || view === "checks") && "p-4")}
-          >
-            {view === "overview" && <OverviewTab session={session} onInsert={onInsert} />}
-            {view === "changes" && changes}
-            {view === "commits" && (
-              <CommitsTab session={session} forge={publication?.forge ?? null} />
-            )}
-            {view === "checks" && publication !== undefined && (
-              <ChecksTab session={session} publication={publication} onInsert={onInsert} />
-            )}
+      </PaneHeader>
+      <PaneWell>
+        <ChecksBar sessionId={session.id} onInsert={onInsert} />
+        {error !== undefined && (
+          <div className="relative shrink-0 border-b p-3">
+            <ErrorNote title={error.title} message={error.message} />
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className="absolute top-4 right-4"
+              onClick={() => setError(undefined)}
+              aria-label="Dismiss"
+              title="Dismiss"
+            >
+              <X />
+            </Button>
           </div>
-        </ScrollArea>
-      )}
-      {!split && footer}
+        )}
+        {split ? (
+          <div {...panelProps} className="flex min-h-0 flex-1">
+            {changes}
+          </div>
+        ) : (
+          <ScrollArea className="min-h-0 flex-1">
+            <div
+              {...panelProps}
+              className={cn("flex flex-col", (view === "overview" || view === "checks") && "p-4")}
+            >
+              {view === "overview" && <OverviewTab session={session} onInsert={onInsert} />}
+              {view === "changes" && changes}
+              {view === "commits" && (
+                <CommitsTab session={session} forge={publication?.forge ?? null} />
+              )}
+              {view === "checks" && publication !== undefined && (
+                <ChecksTab session={session} publication={publication} onInsert={onInsert} />
+              )}
+            </div>
+          </ScrollArea>
+        )}
+      </PaneWell>
+      {footer}
     </>
   )
 }

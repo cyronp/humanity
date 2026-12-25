@@ -14,11 +14,14 @@ import { AsyncResult } from "effect/reactivity"
 import {
   Bot,
   ChevronDown,
+  Ellipsis,
   Eraser,
   History,
   MessageSquareQuote,
   MessageSquareWarning,
   Minus,
+  PanelBottom,
+  PanelRight,
   Plus,
   RotateCcw,
   Search,
@@ -41,8 +44,10 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { PaneHeader, PaneWell } from "@/features/session/panel/Pane"
 import { terminalLabelOf } from "@/features/chat/blocks"
 import { sendToComposer, useHasComposer } from "@/features/chat/composerBus"
 import { copyToClipboard } from "@/lib/clipboard"
@@ -59,7 +64,13 @@ import {
   terminalsAtom,
 } from "./atoms.ts"
 import { CommandHistoryDialog } from "./CommandHistoryDialog.tsx"
-import { cycleTerminal, lastActiveTerminal, pickActive, rememberActiveTerminal } from "./dock.ts"
+import {
+  cycleTerminal,
+  lastActiveTerminal,
+  pickActive,
+  rememberActiveTerminal,
+  type TerminalPlace,
+} from "./dock.ts"
 import { findTerminal, type ShowTerminalRequest } from "./showTerminal.ts"
 import type { TerminalCommand } from "./keys.ts"
 import { ShellIcon } from "./ShellIcon.tsx"
@@ -80,6 +91,8 @@ export function TerminalDock({
   owner,
   unavailable,
   files,
+  place,
+  onMove,
   onHide,
   commandsRef,
   newTerminalRequest,
@@ -90,6 +103,8 @@ export function TerminalDock({
   readonly owner: TerminalOwner
   readonly unavailable?: string | undefined
   readonly files?: TerminalFileOpener | undefined
+  readonly place: TerminalPlace
+  readonly onMove?: (() => void) | undefined
   readonly onHide: () => void
   readonly commandsRef: { current: DockCommands | null }
   readonly newTerminalRequest: number
@@ -264,9 +279,9 @@ export function TerminalDock({
     <section
       aria-label="Terminals"
       data-terminal-dock=""
-      className="flex h-full min-h-0 flex-col border-t bg-background"
+      className="flex h-full min-h-0 min-w-0 flex-col"
     >
-      <div className="flex h-9 shrink-0 items-center gap-1 border-b pr-1 pl-2">
+      <PaneHeader className="pl-1">
         <div
           role="tablist"
           aria-label="Terminals"
@@ -313,135 +328,167 @@ export function TerminalDock({
         <DockAction label="Find" shortcut="Ctrl+F" onClick={find} disabled={current === undefined}>
           <Search />
         </DockAction>
-        <DockAction
-          label="Clear"
-          onClick={() => shownView()?.clear()}
-          disabled={current === undefined}
-        >
-          <Eraser />
-        </DockAction>
-        <DockAction
-          label="Restart"
-          onClick={() => current !== undefined && void restartTerminal(current)}
-          disabled={current === undefined}
-        >
-          <RotateCcw />
-        </DockAction>
-        <DockAction label="Hide the terminals" shortcut="Ctrl+`" onClick={onHide}>
-          <Minus />
-        </DockAction>
-        <DockAction
-          label="Close all terminals"
-          onClick={requestCloseAll}
-          disabled={terminals === undefined || terminals.length === 0}
-        >
-          <X />
-        </DockAction>
-      </div>
-      {error !== undefined && (
-        <p
-          role="alert"
-          className="shrink-0 border-b bg-destructive/10 px-3 py-1.5 text-2sm text-destructive"
-        >
-          {error}
-        </p>
-      )}
-      <div className="relative min-h-0 flex-1">
-        {terminals?.map((terminal) => (
-          <TerminalView
-            key={terminal.id}
-            ref={(handle) => {
-              if (handle === null) views.current.delete(terminal.id)
-              else views.current.set(terminal.id, handle)
-            }}
-            info={terminal}
-            active={terminal.id === active}
-            preferences={preferences}
-            onCommand={onCommand}
-            onContextMenu={(at) =>
-              setMenu({ ...at, terminal, view: views.current.get(terminal.id) })
+        {onMove !== undefined && (
+          <DockAction
+            label={
+              place === "right"
+                ? "Move the terminal to the bottom"
+                : "Move the terminal to the right"
             }
-            onSelectionChange={(has) => setSelectedOf(terminal.id, has)}
-            files={files}
-          />
-        ))}
-        {terminals !== undefined && terminals.length === 0 && (
-          <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-            {unavailable ?? "Opening a terminal…"}
-          </div>
+            onClick={onMove}
+          >
+            {place === "right" ? <PanelBottom /> : <PanelRight />}
+          </DockAction>
         )}
-        {current?.state === "exited" && (
-          <div className="absolute inset-x-0 bottom-0 z-10 flex items-center gap-2 border-t bg-muted/90 px-3 py-1.5 text-xs backdrop-blur">
-            <span className="text-muted-foreground">
-              {current.exitCode === null
-                ? "The process ended."
-                : `The process exited with code ${current.exitCode}.`}
-            </span>
-            <Button size="xs" variant="outline" onClick={() => void restartTerminal(current)}>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="More for the terminals"
+              title="More for the terminals"
+              className="text-muted-foreground"
+            >
+              <Ellipsis />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56">
+            <DropdownMenuItem
+              disabled={current === undefined}
+              onSelect={() => shownView()?.clear()}
+            >
+              <Eraser />
+              Clear
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={current === undefined}
+              onSelect={() => current !== undefined && void restartTerminal(current)}
+            >
+              <RotateCcw />
               Restart
-            </Button>
-            <Button size="xs" variant="ghost" onClick={() => void closeTerminal(current)}>
-              Close
-            </Button>
-          </div>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={onHide}>
+              <Minus />
+              Hide the terminals
+              <DropdownMenuShortcut>{controlShortcut("Ctrl+`")}</DropdownMenuShortcut>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={terminals === undefined || terminals.length === 0}
+              onSelect={requestCloseAll}
+            >
+              <X />
+              Close all terminals
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </PaneHeader>
+      <PaneWell>
+        {error !== undefined && (
+          <p
+            role="alert"
+            className="shrink-0 border-b bg-destructive/10 px-3 py-1.5 text-2sm text-destructive"
+          >
+            {error}
+          </p>
         )}
-        {finding?.search !== undefined && (
-          <TerminalFind
-            search={finding.search}
-            onClose={() => {
-              setFinding(undefined)
-              finding.focus()
+        <div className="relative min-h-0 flex-1">
+          {terminals?.map((terminal) => (
+            <TerminalView
+              key={terminal.id}
+              ref={(handle) => {
+                if (handle === null) views.current.delete(terminal.id)
+                else views.current.set(terminal.id, handle)
+              }}
+              info={terminal}
+              active={terminal.id === active}
+              preferences={preferences}
+              onCommand={onCommand}
+              onContextMenu={(at) =>
+                setMenu({ ...at, terminal, view: views.current.get(terminal.id) })
+              }
+              onSelectionChange={(has) => setSelectedOf(terminal.id, has)}
+              files={files}
+            />
+          ))}
+          {terminals !== undefined && terminals.length === 0 && (
+            <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+              {unavailable ?? "Opening a terminal…"}
+            </div>
+          )}
+          {current?.state === "exited" && (
+            <div className="absolute inset-x-0 bottom-0 z-10 flex items-center gap-2 border-t bg-muted/90 px-3 py-1.5 text-xs backdrop-blur">
+              <span className="text-muted-foreground">
+                {current.exitCode === null
+                  ? "The process ended."
+                  : `The process exited with code ${current.exitCode}.`}
+              </span>
+              <Button size="xs" variant="outline" onClick={() => void restartTerminal(current)}>
+                Restart
+              </Button>
+              <Button size="xs" variant="ghost" onClick={() => void closeTerminal(current)}>
+                Close
+              </Button>
+            </div>
+          )}
+          {finding?.search !== undefined && (
+            <TerminalFind
+              search={finding.search}
+              onClose={() => {
+                setFinding(undefined)
+                finding.focus()
+              }}
+            />
+          )}
+          <CommandHistoryDialog
+            owner={owner}
+            open={historyOpen}
+            onOpenChange={onHistoryOpenChange}
+            pickLabel={current?.state === "running" ? "Paste in the terminal" : "Copy"}
+            onPick={(command) => {
+              const view = current?.state === "running" ? shownView() : undefined
+              if (view === undefined) {
+                void copyToClipboard(command)
+                return
+              }
+              view.paste(command)
+              view.focus()
             }}
           />
-        )}
-        <CommandHistoryDialog
-          owner={owner}
-          open={historyOpen}
-          onOpenChange={onHistoryOpenChange}
-          pickLabel={current?.state === "running" ? "Paste in the terminal" : "Copy"}
-          onPick={(command) => {
-            const view = current?.state === "running" ? shownView() : undefined
-            if (view === undefined) {
-              void copyToClipboard(command)
-              return
-            }
-            view.paste(command)
-            view.focus()
-          }}
-        />
-        <CloseRunningDialog
-          terminals={confirming}
-          onCancel={() => setConfirming(undefined)}
-          onConfirm={() => {
-            const targets = confirming ?? []
-            setConfirming(undefined)
-            const [only] = targets
-            if (targets.length === 1 && only !== undefined) void closeTerminal(only)
-            else void closeAll()
-          }}
-        />
-        {menu !== undefined && (
-          <TerminalMenu
-            at={menu}
-            onClose={() => setMenu(undefined)}
-            view={menu.view}
-            onFind={() => setFinding(menu.view)}
-            onRename={() => setRenaming(menu.terminal.id)}
-            onRestart={() => void restartTerminal(menu.terminal)}
-            onCloseTerminal={() => requestClose(menu.terminal)}
-            onSendSelection={
-              hasComposer && selected.has(menu.terminal.id)
-                ? () => sendSelection(menu.terminal)
-                : undefined
-            }
-            onSendFailed={
-              hasComposer && menu.terminal.integration
-                ? () => void sendLastFailed(menu.terminal)
-                : undefined
-            }
+          <CloseRunningDialog
+            terminals={confirming}
+            onCancel={() => setConfirming(undefined)}
+            onConfirm={() => {
+              const targets = confirming ?? []
+              setConfirming(undefined)
+              const [only] = targets
+              if (targets.length === 1 && only !== undefined) void closeTerminal(only)
+              else void closeAll()
+            }}
           />
-        )}
-      </div>
+          {menu !== undefined && (
+            <TerminalMenu
+              at={menu}
+              onClose={() => setMenu(undefined)}
+              view={menu.view}
+              onFind={() => setFinding(menu.view)}
+              onRename={() => setRenaming(menu.terminal.id)}
+              onRestart={() => void restartTerminal(menu.terminal)}
+              onCloseTerminal={() => requestClose(menu.terminal)}
+              onSendSelection={
+                hasComposer && selected.has(menu.terminal.id)
+                  ? () => sendSelection(menu.terminal)
+                  : undefined
+              }
+              onSendFailed={
+                hasComposer && menu.terminal.integration
+                  ? () => void sendLastFailed(menu.terminal)
+                  : undefined
+              }
+            />
+          )}
+        </div>
+      </PaneWell>
     </section>
   )
 }
@@ -462,7 +509,7 @@ function DockAction({
   return (
     <IconButton
       variant="ghost"
-      size="icon-xs"
+      size="icon-sm"
       label={label}
       disabled={disabled}
       onClick={onClick}
@@ -506,8 +553,8 @@ function TerminalTab({
   return (
     <div
       className={cn(
-        "group flex h-7 max-w-52 shrink-0 items-center gap-1.5 rounded-md pr-0.5 pl-2 text-xs",
-        selected ? "bg-selected text-foreground" : "text-muted-foreground hover:bg-muted",
+        "group flex h-7 max-w-52 shrink-0 items-center gap-1.5 rounded-[10px] pr-0.5 pl-2 text-xs",
+        selected ? "bg-selected text-foreground" : "text-muted-foreground hover:bg-foreground/8",
       )}
     >
       {renaming ? (
@@ -540,7 +587,7 @@ function TerminalTab({
           )}
           {terminal.busy === true && (
             <span
-              className="size-1.5 shrink-0 rounded-full bg-foreground"
+              className="size-1.5 shrink-0 rounded-full bg-success"
               aria-label="Running a command"
             />
           )}

@@ -18,10 +18,27 @@ export const useStoredFlag = (key: string, fallback: boolean) => {
 
 export const DOCK_OPEN_KEY = "humanity.terminalDock"
 export const DOCK_HEIGHT_KEY = "humanity.terminalHeight"
+export const TERMINAL_PLACE_KEY = "humanity.terminalPlace"
 export const RAIL_SHOWN_KEY = "humanity.rail"
 
 export const DOCK_MIN_HEIGHT = 120
-export const CHAT_MIN_HEIGHT = 200
+export const DOCK_DEFAULT_HEIGHT = 260
+/** What a terminal leaves to the chat, or to the tools, above it. */
+export const ABOVE_MIN_HEIGHT = 200
+
+export type TerminalPlace = "right" | "bottom"
+
+export const parseTerminalPlace = (raw: string | null): TerminalPlace =>
+  raw === "bottom" ? "bottom" : "right"
+
+export const useTerminalPlace = () => {
+  const [place, setPlace] = useState(() => parseTerminalPlace(readStored(TERMINAL_PLACE_KEY)))
+  const set = useCallback((next: TerminalPlace) => {
+    setPlace(next)
+    writeStored(TERMINAL_PLACE_KEY, next)
+  }, [])
+  return [place, set] as const
+}
 
 const activeTerminals = new Map<string, string>()
 

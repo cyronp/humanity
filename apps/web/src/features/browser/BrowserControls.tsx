@@ -178,8 +178,10 @@ export function TabStrip({
           <div
             key={tab.id}
             className={cn(
-              "group/tab flex h-7 max-w-44 min-w-24 shrink items-center rounded-md text-xs",
-              selected ? "bg-selected text-foreground" : "text-muted-foreground hover:bg-muted",
+              "group/tab flex h-7 max-w-44 min-w-24 shrink items-center rounded-[10px] text-xs",
+              selected
+                ? "bg-selected text-foreground"
+                : "text-muted-foreground hover:bg-foreground/8",
             )}
           >
             <button

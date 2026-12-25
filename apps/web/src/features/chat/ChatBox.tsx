@@ -13,13 +13,13 @@ import { Spinner } from "@/components/ui/spinner"
 import { modKey } from "@/lib/shortcuts"
 import { type SendKey, uiPreferences, useUiPreferences } from "@/lib/uiPreferences"
 import { readStored, writeStored } from "@/lib/storage"
-import { ComposerShelf } from "./ComposerShelf.tsx"
 
 export function ChatBox({
   className,
   behind,
   shelf,
   sending = false,
+  children,
   ...props
 }: ComponentProps<typeof InputGroup> & {
   readonly behind?: ReactNode
@@ -28,34 +28,42 @@ export function ChatBox({
 }) {
   return (
     <div className="@container/composer flex flex-col">
-      <ComposerShelf>{shelf}</ComposerShelf>
       <div className="relative">
         {behind}
         <InputGroup
           aria-busy={sending || undefined}
           className={cn(
-            "z-10 rounded-2xl border-border shadow-sm",
-            "[--chat-box:var(--card)]",
-            "bg-(--chat-box) has-disabled:bg-(--chat-box) dark:bg-(--chat-box) dark:has-disabled:bg-(--chat-box)",
+            "tray z-10 smooth-25! border-border p-1 shadow-sm",
+            "bg-muted has-disabled:bg-muted dark:bg-muted dark:has-disabled:bg-muted",
             "has-disabled:opacity-100 has-[[data-slot=input-group-control]:disabled]:opacity-50",
             "has-[[data-slot=input-group-control]:focus-visible]:border-ring/70 has-[[data-slot=input-group-control]:focus-visible]:ring-0",
             "*:transition-opacity aria-busy:*:opacity-60 aria-busy:*:delay-200",
             className,
           )}
           {...props}
-        />
+        >
+          <div
+            data-slot="composer-rows"
+            className="flex w-full flex-col divide-y divide-border/60 pb-1 empty:hidden"
+          >
+            {shelf}
+          </div>
+          {children}
+        </InputGroup>
       </div>
     </div>
   )
 }
 
+export function ChatBoxWell({ children }: { readonly children: ReactNode }) {
+  return (
+    <div className="well flex w-full min-w-0 flex-col overflow-hidden smooth-20">{children}</div>
+  )
+}
+
 export function ChatBoxFooter({ className, ...props }: ComponentProps<typeof InputGroupAddon>) {
   return (
-    <InputGroupAddon
-      align="block-end"
-      className={cn("min-w-0 gap-1 px-2 pb-2", className)}
-      {...props}
-    />
+    <InputGroupAddon align="block-end" className={cn("min-w-0 gap-1 p-1", className)} {...props} />
   )
 }
 
@@ -79,7 +87,7 @@ export function SendButton({
       type="submit"
       size="icon-sm"
       variant={ready || sending ? "send" : "secondary"}
-      className={cn("rounded-full", className)}
+      className={cn("rounded-full", !ready && !sending && "bg-foreground/10", className)}
       disabled={disabled}
       aria-label={label}
       title={label}

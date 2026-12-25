@@ -287,9 +287,8 @@ export function Workspace({
         files: terminalFiles,
       }}
       header={(actions) => <SessionHeader project={project} session={session} actions={actions} />}
-      rail={(shelf, onSelect, onSplit, footer) => (
+      rail={(shelf, onSelect, onSplit) => (
         <ToolRail
-          footer={footer}
           session={session}
           shelf={shelf}
           browserUnseen={browser.unseen && offerLocalAddresses}

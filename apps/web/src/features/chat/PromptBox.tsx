@@ -9,6 +9,7 @@ import {
   useState,
 } from "react"
 import { IconButton } from "@/components/IconButton"
+import { ResizeHandle } from "@/components/ResizeHandle"
 import { Button } from "@/components/ui/button"
 import { appendBlock, type PromptInsertion } from "@/features/extensions/prompt"
 import {
@@ -33,10 +34,11 @@ import {
   pasteLabel,
   spliceText,
 } from "./blocks.ts"
-import { ChatBox, ChatBoxFooter, noteMessageSent, sendKeyPressed } from "./ChatBox.tsx"
+import { ChatBox, ChatBoxFooter, ChatBoxWell, noteMessageSent, sendKeyPressed } from "./ChatBox.tsx"
 import { ShelfError, ShelfRow } from "./ComposerShelf.tsx"
 import { FileMentionMenu, fileMentionIds } from "./FileMentionMenu.tsx"
 import { MentionTextarea } from "./MentionTextarea.tsx"
+import { COMPOSER_MAX_HEIGHT, settledHeight } from "./composerHeight.ts"
 import { type HistoryCursor, stepHistory } from "./composerKeys.ts"
 import { SlashMenu, slashMenuIds } from "./SlashMenu.tsx"
 import { type FileSearch, type SymbolSearch, useFileMention } from "./useFileMention.ts"
@@ -66,6 +68,7 @@ export const usePromptDraft = ({
   )
   const [text, setText] = useState(restored.text === "" ? initialText : restored.text)
   const files = useAttachmentDraft(restored.attachments)
+  const [height, setHeight] = useState<number | null>(null)
   const [blocks, setBlocks] = useState<ReadonlyArray<DraftBlock>>(restored.blocks)
   const { textarea, insert: insertText } = usePromptInsert(text, setText)
   const focusAt = (caret: number) =>
@@ -129,6 +132,7 @@ export const usePromptDraft = ({
   const sent = () => {
     noteMessageSent()
     setText("")
+    setHeight(null)
     setBlocks([])
     mentions.sent()
     files.clear()
@@ -136,6 +140,8 @@ export const usePromptDraft = ({
   return {
     text,
     setText,
+    height,
+    setHeight,
     message: composeMessage(text, blocks),
     blocks,
     fold,
@@ -151,6 +157,8 @@ export const usePromptDraft = ({
   }
 }
 
+const AROUND_THE_BOX = 240
+
 export type PromptDraft = ReturnType<typeof usePromptDraft>
 
 export function PromptBox({
@@ -160,6 +168,7 @@ export function PromptBox({
   placeholder,
   label,
   autoFocus,
+  minHeight,
   className,
   footer,
   shelf,
@@ -177,12 +186,13 @@ export function PromptBox({
   readonly placeholder: string
   readonly label: string
   readonly autoFocus?: boolean
+  readonly minHeight: number
   readonly className?: string
   readonly footer: ReactNode
   readonly shelf?: ReactNode
   readonly sending?: boolean
 }) {
-  const { text, setText, textarea, mentions, files, slash, blocks } = draft
+  const { text, setText, height, setHeight, textarea, mentions, files, slash, blocks } = draft
   const idBase = useId()
   const mentionIds = fileMentionIds(idBase)
   const skillIds = slashMenuIds(idBase)
@@ -298,54 +308,74 @@ export function PromptBox({
       }
       {...(disabled || sending ? {} : files.dropProps)}
     >
-      <AttachmentTray
-        draft={files}
-        blocks={blocks.map((block) => (
-          <BlockChip
-            key={block.id}
-            block={block}
-            disabled={disabled || sending}
-            onUnfold={() => draft.unfold(block)}
-            onRemove={() => {
-              draft.removeBlock(block.id)
-              textarea.current?.focus()
-            }}
-          />
-        ))}
-      />
-      <MentionTextarea
-        ref={textarea}
-        value={text}
-        mentions={mentions.picked}
-        {...mentions.textareaProps}
-        aria-controls={
-          slash.menu !== undefined
-            ? skillIds.list
-            : mentions.menu === undefined
-              ? undefined
-              : mentionIds.list
-        }
-        aria-activedescendant={
-          slash.menu !== undefined
-            ? slash.menu.skills.length === 0
-              ? undefined
-              : skillIds.option(slash.menu.highlighted)
-            : mentions.menu === undefined || mentions.menu.highlighted < 0
-              ? undefined
-              : mentionIds.option(mentions.menu.highlighted)
-        }
-        onKeyDown={onKeyDown}
-        onPaste={disabled || sending ? undefined : onPaste}
-        placeholder={
-          files.dragging ? "Drop to attach: images, PDFs or text, up to 10 files." : placeholder
-        }
-        readOnly={sending}
-        disabled={disabled}
-        rows={3}
-        autoFocus={autoFocus}
-        className={className}
-        aria-label={label}
-      />
+      {!disabled && (
+        <ResizeHandle
+          edge="top"
+          label="Resize the message box"
+          value={height ?? undefined}
+          min={minHeight}
+          max={() => Math.min(COMPOSER_MAX_HEIGHT, window.innerHeight - AROUND_THE_BOX)}
+          measure={() => textarea.current?.offsetHeight ?? minHeight}
+          onResize={setHeight}
+          onSettle={(size) => setHeight(settledHeight(size, minHeight))}
+          onReset={() => setHeight(null)}
+          className="inset-x-5"
+        />
+      )}
+      <ChatBoxWell>
+        <AttachmentTray
+          draft={files}
+          blocks={blocks.map((block) => (
+            <BlockChip
+              key={block.id}
+              block={block}
+              disabled={disabled || sending}
+              onUnfold={() => draft.unfold(block)}
+              onRemove={() => {
+                draft.removeBlock(block.id)
+                textarea.current?.focus()
+              }}
+            />
+          ))}
+        />
+        <MentionTextarea
+          ref={textarea}
+          value={text}
+          mentions={mentions.picked}
+          {...mentions.textareaProps}
+          aria-controls={
+            slash.menu !== undefined
+              ? skillIds.list
+              : mentions.menu === undefined
+                ? undefined
+                : mentionIds.list
+          }
+          aria-activedescendant={
+            slash.menu !== undefined
+              ? slash.menu.skills.length === 0
+                ? undefined
+                : skillIds.option(slash.menu.highlighted)
+              : mentions.menu === undefined || mentions.menu.highlighted < 0
+                ? undefined
+                : mentionIds.option(mentions.menu.highlighted)
+          }
+          onKeyDown={onKeyDown}
+          onPaste={disabled || sending ? undefined : onPaste}
+          placeholder={
+            files.dragging ? "Drop to attach: images, PDFs or text, up to 10 files." : placeholder
+          }
+          readOnly={sending}
+          disabled={disabled}
+          rows={3}
+          autoFocus={autoFocus}
+          className={className}
+          style={{
+            minHeight,
+            ...(height === null ? {} : { height, maxHeight: "none", fieldSizing: "fixed" }),
+          }}
+          aria-label={label}
+        />
+      </ChatBoxWell>
       <ChatBoxFooter>{footer}</ChatBoxFooter>
     </ChatBox>
   )

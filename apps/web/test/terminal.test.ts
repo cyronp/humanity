@@ -1,6 +1,6 @@
 import { terminalLabel } from "@humanity/contracts"
 import { describe, expect, it } from "vitest"
-import { cycleTerminal, parseFlag, pickActive } from "@/features/terminal/dock"
+import { cycleTerminal, parseFlag, parseTerminalPlace, pickActive } from "@/features/terminal/dock"
 import { type KeyPress, terminalCommand } from "@/features/terminal/keys"
 import { findTerminal } from "@/features/terminal/showTerminal"
 import { rgbaToHex, terminalColors } from "@/features/terminal/theme"
@@ -92,6 +92,13 @@ describe("the terminal dock", () => {
     expect(parseFlag("0", true)).toBe(false)
     expect(parseFlag(null, true)).toBe(true)
     expect(parseFlag("yes", false)).toBe(false)
+  })
+
+  it("sits on the right unless it was moved to the bottom", () => {
+    expect(parseTerminalPlace(null)).toBe("right")
+    expect(parseTerminalPlace("right")).toBe("right")
+    expect(parseTerminalPlace("bottom")).toBe("bottom")
+    expect(parseTerminalPlace("left")).toBe("right")
   })
 
   it("names a tab by its title, else by its folder", () => {

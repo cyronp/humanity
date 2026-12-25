@@ -212,7 +212,7 @@ export function AttachmentTray({
 }) {
   if (draft.items.length === 0 && blocks.length === 0 && !draft.reading) return null
   return (
-    <InputGroupAddon align="block-start" className="px-0 pt-2 pb-0.5">
+    <InputGroupAddon align="block-start" className="px-0 pt-[7px] pb-0.5">
       <AttachmentStrip>
         {draft.items.map((item) => (
           <AttachmentCard key={item.id} size="xs" className={CHIP}>

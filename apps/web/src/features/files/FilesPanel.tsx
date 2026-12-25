@@ -8,7 +8,7 @@ import { AsyncView } from "@/components/AsyncView"
 import { ResizeHandle } from "@/components/ResizeHandle"
 import { Button } from "@/components/ui/button"
 import { sessionDiffAtom } from "@/features/session/atoms"
-import { RAIL_WIDTH, titlebarPaddingEnd } from "@/features/session/panel/SessionPanel"
+import { PaneHeader, PaneWell } from "@/features/session/panel/Pane"
 import { useStoredFlag } from "@/features/terminal/dock"
 import { useStoredWidth } from "@/lib/resize"
 import { openWorkFolderAtom } from "@/features/system/atoms"
@@ -222,11 +222,8 @@ export default function FilesPanel({
 
   return (
     <>
-      <div
-        className="titlebar flex h-12 shrink-0 items-center justify-between gap-2 border-b px-3"
-        style={{ paddingRight: titlebarPaddingEnd(RAIL_WIDTH) }}
-      >
-        <span className="flex min-w-0 items-center gap-1.5 text-sm font-medium">
+      <PaneHeader className="justify-between">
+        <span className="flex min-w-0 items-center gap-1.5 font-medium">
           <FolderTree className="size-4 shrink-0 text-muted-foreground" />
           <span className="truncate">Files</span>
         </span>
@@ -290,8 +287,8 @@ export default function FilesPanel({
             <RefreshCw />
           </Button>
         </div>
-      </div>
-      <div ref={body} className="flex min-h-0 flex-1">
+      </PaneHeader>
+      <PaneWell ref={body} className="flex-row">
         {treeVisible && (
           <div
             ref={treeColumn}
@@ -356,7 +353,7 @@ export default function FilesPanel({
             }
           />
         )}
-      </div>
+      </PaneWell>
       <EntryDialog
         sessionId={session.id}
         action={entryAction}

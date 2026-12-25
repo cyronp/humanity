@@ -12,20 +12,16 @@ export function AppHeaderHost({ children }: { readonly children: ReactNode }) {
   return (
     <HeaderSlot.Provider value={slot}>
       <HeaderInsetEnd.Provider value={setInsetEnd}>{children}</HeaderInsetEnd.Provider>
-      <header
-        className="pointer-events-none absolute top-0 left-0 z-20"
-        style={{ right: insetEnd }}
-      >
+      <header className="pointer-events-none absolute inset-x-0 top-0 z-20">
         <div aria-hidden="true" className="absolute inset-x-0 top-0 h-12 bg-background" />
         <div
           aria-hidden="true"
-          className="absolute inset-x-0 top-12 h-4 bg-linear-to-b from-background to-transparent"
+          className="absolute top-12 left-0 h-4 bg-linear-to-b from-background to-transparent"
+          style={{ right: insetEnd }}
         />
         <div
           className="titlebar pointer-events-auto relative flex h-12 items-center gap-2 px-3"
-          style={{
-            paddingRight: `calc(max(0px, var(--titlebar-controls) - ${insetEnd}px) + 0.75rem)`,
-          }}
+          style={{ paddingRight: "calc(var(--titlebar-controls) + 0.75rem)" }}
         >
           {(state === "collapsed" || isFloating) && <SidebarTrigger />}
           <div ref={setSlot} className="flex min-w-0 flex-1 items-center gap-2" />

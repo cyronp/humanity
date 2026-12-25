@@ -62,6 +62,7 @@ import {
   takePreviewRequest,
   updateTab,
 } from "./browser.ts"
+import { PaneHeader, PaneWell } from "@/features/session/panel/Pane"
 import { desktopPreview } from "./desktop.ts"
 import { AnnotateDialog } from "./AnnotateDialog.tsx"
 import {
@@ -97,12 +98,10 @@ export interface CaptureTarget {
 export function BrowserView({
   browser,
   visible = true,
-  titlebarPadding,
   onCapture,
 }: {
   readonly browser: BrowserState
   readonly visible?: boolean
-  readonly titlebarPadding: string
   readonly onCapture?: CaptureTarget | undefined
 }) {
   const { memory, change, offers, terminalNames, onSeen } = browser
@@ -461,10 +460,7 @@ export function BrowserView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" onKeyDown={onKeyDown}>
-      <div
-        className="titlebar flex h-12 shrink-0 items-center gap-1 border-b px-2"
-        style={{ paddingRight: titlebarPadding }}
-      >
+      <PaneHeader className="pl-1">
         <h2 className="sr-only">Browser</h2>
         <TabStrip
           tabs={memory.tabs}
@@ -485,7 +481,7 @@ export function BrowserView({
             })
           }
         />
-      </div>
+      </PaneHeader>
       <Toolbar
         key={`${tab?.id}:${tabUrl}`}
         url={tabUrl}
@@ -553,132 +549,134 @@ export function BrowserView({
           </>
         )}
       </Toolbar>
-      <AnnotateDialog
-        key={annotating ?? "none"}
-        image={annotating}
-        onAttach={(file) => onCapture?.attach([file])}
-        onClose={closeAnnotation}
-      />
-      {native && finding && tabUrl !== null && (
-        <FindBar key={tab?.id} live={live} control={control} onClose={() => setFinding(false)} />
-      )}
-      {error !== undefined && (
-        <p role="alert" className="border-b px-3 py-2 text-xs text-destructive">
-          {error}
-        </p>
-      )}
-      <RecordingNotice
-        state={recorder.state}
-        onReveal={(path) => void bridge?.reveal(path)}
-        onAdd={
-          onCapture === undefined
-            ? undefined
-            : (path) => onCapture.block(recordingMessage(path, tabUrl))
-        }
-        onDismiss={recorder.dismiss}
-      />
-      {native && tabUrl !== null && live.issues.length > 0 && (
-        <IssuesDrawer
-          key={tab?.id}
-          url={tabUrl}
-          issues={live.issues}
-          onAdd={onCapture === undefined ? undefined : onCapture.block}
-          onClear={() => control()?.clearErrors()}
+      <PaneWell>
+        <AnnotateDialog
+          key={annotating ?? "none"}
+          image={annotating}
+          onAttach={(file) => onCapture?.attach([file])}
+          onClose={closeAnnotation}
         />
-      )}
-      {download !== undefined && (
-        <p
-          role="status"
-          className="flex items-center gap-2 border-b bg-muted/50 px-3 py-1.5 text-xs"
-        >
-          <Download className="size-3.5 shrink-0 text-muted-foreground" />
-          <span className="min-w-0 flex-1 truncate">
-            {download} opens in your browser: the Browser doesn't save downloads.
-          </span>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label="Dismiss"
-            onClick={() => setDownload(undefined)}
+        {native && finding && tabUrl !== null && (
+          <FindBar key={tab?.id} live={live} control={control} onClose={() => setFinding(false)} />
+        )}
+        {error !== undefined && (
+          <p role="alert" className="border-b px-3 py-2 text-xs text-destructive">
+            {error}
+          </p>
+        )}
+        <RecordingNotice
+          state={recorder.state}
+          onReveal={(path) => void bridge?.reveal(path)}
+          onAdd={
+            onCapture === undefined
+              ? undefined
+              : (path) => onCapture.block(recordingMessage(path, tabUrl))
+          }
+          onDismiss={recorder.dismiss}
+        />
+        {native && tabUrl !== null && live.issues.length > 0 && (
+          <IssuesDrawer
+            key={tab?.id}
+            url={tabUrl}
+            issues={live.issues}
+            onAdd={onCapture === undefined ? undefined : onCapture.block}
+            onClear={() => control()?.clearErrors()}
+          />
+        )}
+        {download !== undefined && (
+          <p
+            role="status"
+            className="flex items-center gap-2 border-b bg-muted/50 px-3 py-1.5 text-xs"
           >
-            <X />
-          </Button>
-        </p>
-      )}
-      {native ? (
-        <div className="relative min-h-0 flex-1">
-          {live.loading && tabUrl !== null && (
-            <div className="absolute inset-x-0 top-0 z-10 h-0.5 overflow-hidden bg-primary/20">
-              <div className="h-full w-1/3 animate-[browser-loading_1.2s_ease-in-out_infinite] bg-primary" />
-            </div>
-          )}
-          {pageTabs.map((each) => (
-            <div
-              key={each.id}
-              className={cn(
-                "absolute inset-0 flex flex-col",
-                each.id !== memory.active && "pointer-events-none invisible",
-              )}
+            <Download className="size-3.5 shrink-0 text-muted-foreground" />
+            <span className="min-w-0 flex-1 truncate">
+              {download} opens in your browser: the Browser doesn't save downloads.
+            </span>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label="Dismiss"
+              onClick={() => setDownload(undefined)}
             >
-              <ViewportFrame
-                viewport={each.viewport}
-                zoom={each.zoom}
-                onViewportChange={(viewport) =>
-                  change((memory) => updateTab(memory, each.id, { viewport }))
-                }
-              >
-                {(scale) => (
-                  <WebviewTab
-                    tabId={each.id}
-                    url={each.url ?? "about:blank"}
-                    zoom={scale}
-                    onLive={onLive}
-                    onNavigated={onNavigated}
-                    onTitle={onTitle}
-                    register={register}
-                  />
+              <X />
+            </Button>
+          </p>
+        )}
+        {native ? (
+          <div className="relative min-h-0 flex-1">
+            {live.loading && tabUrl !== null && (
+              <div className="absolute inset-x-0 top-0 z-10 h-0.5 overflow-hidden bg-primary/20">
+                <div className="h-full w-1/3 animate-[browser-loading_1.2s_ease-in-out_infinite] bg-primary" />
+              </div>
+            )}
+            {pageTabs.map((each) => (
+              <div
+                key={each.id}
+                className={cn(
+                  "absolute inset-0 flex flex-col",
+                  each.id !== memory.active && "pointer-events-none invisible",
                 )}
-              </ViewportFrame>
-              <PageTrouble
-                live={lives[each.id] ?? IDLE_TAB}
-                onRetry={() => controllers.current.get(each.id)?.reload(false)}
+              >
+                <ViewportFrame
+                  viewport={each.viewport}
+                  zoom={each.zoom}
+                  onViewportChange={(viewport) =>
+                    change((memory) => updateTab(memory, each.id, { viewport }))
+                  }
+                >
+                  {(scale) => (
+                    <WebviewTab
+                      tabId={each.id}
+                      url={each.url ?? "about:blank"}
+                      zoom={scale}
+                      onLive={onLive}
+                      onNavigated={onNavigated}
+                      onTitle={onTitle}
+                      register={register}
+                    />
+                  )}
+                </ViewportFrame>
+                <PageTrouble
+                  live={lives[each.id] ?? IDLE_TAB}
+                  onRetry={() => controllers.current.get(each.id)?.reload(false)}
+                />
+              </div>
+            ))}
+            {(tab === undefined || tabUrl === null) && (
+              <div className="absolute inset-0 flex bg-background">
+                <Offers
+                  offers={offers}
+                  servers={servers}
+                  terminalNames={terminalNames}
+                  onOpen={show}
+                />
+              </div>
+            )}
+          </div>
+        ) : tab === undefined || tabUrl === null ? (
+          <Offers offers={offers} servers={servers} terminalNames={terminalNames} onOpen={show} />
+        ) : (
+          <>
+            <ViewportFrame
+              viewport={tab.viewport}
+              zoom={tab.zoom}
+              onViewportChange={(viewport) =>
+                change((memory) => updateTab(memory, tab.id, { viewport }))
+              }
+            >
+              <iframe
+                key={`${tab.id}:${reloads[tab.id] ?? 0}`}
+                src={tabUrl}
+                title={`Preview of ${tabUrl}`}
+                sandbox={SANDBOX}
+                onLoad={() => void checkFrame(tab.id, tabUrl)}
+                className="h-full w-full border-0 bg-white"
               />
-            </div>
-          ))}
-          {(tab === undefined || tabUrl === null) && (
-            <div className="absolute inset-0 flex bg-background">
-              <Offers
-                offers={offers}
-                servers={servers}
-                terminalNames={terminalNames}
-                onOpen={show}
-              />
-            </div>
-          )}
-        </div>
-      ) : tab === undefined || tabUrl === null ? (
-        <Offers offers={offers} servers={servers} terminalNames={terminalNames} onOpen={show} />
-      ) : (
-        <>
-          <ViewportFrame
-            viewport={tab.viewport}
-            zoom={tab.zoom}
-            onViewportChange={(viewport) =>
-              change((memory) => updateTab(memory, tab.id, { viewport }))
-            }
-          >
-            <iframe
-              key={`${tab.id}:${reloads[tab.id] ?? 0}`}
-              src={tabUrl}
-              title={`Preview of ${tabUrl}`}
-              sandbox={SANDBOX}
-              onLoad={() => void checkFrame(tab.id, tabUrl)}
-              className="h-full w-full border-0 bg-white"
-            />
-          </ViewportFrame>
-          <FrameFooter url={tabUrl} notice={notices[tab.id]} />
-        </>
-      )}
+            </ViewportFrame>
+            <FrameFooter url={tabUrl} notice={notices[tab.id]} />
+          </>
+        )}
+      </PaneWell>
     </div>
   )
 }
@@ -795,7 +793,10 @@ function Toolbar({
     onSubmit(draft)
   }
   return (
-    <form onSubmit={submit} className="flex h-10 shrink-0 items-center gap-1 border-b px-2">
+    <form
+      onSubmit={submit}
+      className="flex h-10 shrink-0 items-center gap-1 pr-1.5 pb-1 pl-1 **:data-[slot=button]:rounded-[10px]"
+    >
       {leading}
       <Input
         value={draft}
@@ -807,7 +808,7 @@ function Toolbar({
         aria-invalid={error}
         spellCheck={false}
         autoComplete="off"
-        className="h-7 min-w-0 flex-1 font-mono text-xs md:text-xs"
+        className="h-7 min-w-0 flex-1 rounded-[10px] bg-background font-mono text-xs md:text-xs dark:bg-background"
       />
       <datalist id={listId}>
         {suggestions.map((suggestion) => (

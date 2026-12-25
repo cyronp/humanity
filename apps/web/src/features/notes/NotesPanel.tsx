@@ -8,6 +8,7 @@ import { IconButton } from "@/components/IconButton"
 import { InlineError } from "@/components/InlineError"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Markdown } from "@/features/chat/Markdown"
+import { PaneHeader, PaneWell } from "@/features/session/panel/Pane"
 import { sendToComposer, useHasComposer } from "@/features/chat/composerBus"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
@@ -102,8 +103,8 @@ export function NotesPanel({ session }: { readonly session: Session }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="titlebar flex h-12 shrink-0 items-center gap-2 border-b px-3">
-        <h2 className="text-sm font-medium">Notes</h2>
+      <PaneHeader className="gap-2">
+        <h2 className="font-medium">Notes</h2>
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
           {counts.total > 0
             ? `${counts.done} of ${counts.total} done`
@@ -139,30 +140,32 @@ export function NotesPanel({ session }: { readonly session: Session }) {
         >
           {preview ? <Pencil /> : <Eye />}
         </IconButton>
-      </div>
-      {typeof saving === "object" && (
-        <InlineError className="border-b px-3 py-2 text-xs">{saving.error}</InlineError>
-      )}
-      {shown === undefined ? (
-        <div className="flex items-center gap-2 p-4 text-sm text-muted-foreground">
-          <Spinner /> Reading your notes…
-        </div>
-      ) : "error" in shown ? (
-        <InlineError className="p-4 text-sm">{shown.error}</InlineError>
-      ) : preview ? (
-        <NotesPreview text={text} onToggle={(line) => change(toggleTask(text, line))} />
-      ) : (
-        <Textarea
-          ref={field}
-          value={text}
-          onChange={(event) => change(event.target.value)}
-          onBlur={() => void flush.current()}
-          maxLength={MAX_NOTES_LENGTH}
-          placeholder="To-dos, ideas, what to check before merging…"
-          aria-label="Notes for this thread"
-          className="min-h-0 flex-1 resize-none rounded-none border-0 p-3 text-sm shadow-none focus-visible:ring-0"
-        />
-      )}
+      </PaneHeader>
+      <PaneWell>
+        {typeof saving === "object" && (
+          <InlineError className="border-b px-3 py-2 text-xs">{saving.error}</InlineError>
+        )}
+        {shown === undefined ? (
+          <div className="flex items-center gap-2 p-4 text-sm text-muted-foreground">
+            <Spinner /> Reading your notes…
+          </div>
+        ) : "error" in shown ? (
+          <InlineError className="p-4 text-sm">{shown.error}</InlineError>
+        ) : preview ? (
+          <NotesPreview text={text} onToggle={(line) => change(toggleTask(text, line))} />
+        ) : (
+          <Textarea
+            ref={field}
+            value={text}
+            onChange={(event) => change(event.target.value)}
+            onBlur={() => void flush.current()}
+            maxLength={MAX_NOTES_LENGTH}
+            placeholder="To-dos, ideas, what to check before merging…"
+            aria-label="Notes for this thread"
+            className="min-h-0 flex-1 resize-none rounded-none border-0 p-3 text-sm shadow-none focus-visible:ring-0"
+          />
+        )}
+      </PaneWell>
     </div>
   )
 }

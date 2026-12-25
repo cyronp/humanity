@@ -353,45 +353,51 @@ export function CommitBar({
       : []),
   ]
 
+  const status = everything ? note : `${picked.length} of ${plural(files.length, "file")}`
+
   return (
-    <>
-      <div className="relative">
-        <Textarea
-          value={message}
-          onChange={(event) => setMessage(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
-              event.preventDefault()
-              void run("commit")
-            }
-          }}
-          placeholder="Commit message"
-          aria-label="Commit message"
-          rows={1}
-          className={cn("max-h-32 min-h-8 resize-none py-1.5", writes && "pr-9")}
-        />
-        {writes && (
-          <WriteButton
-            label="Write the commit message"
-            tooltip="Write a commit message from the changes picked"
-            writing={writing}
-            disabled={picked.length === 0}
-            onClick={() => void write()}
-            className="absolute top-1 right-1"
+    <div className="flex shrink-0 flex-col gap-1">
+      {error !== undefined && <ErrorNote title={error.title} message={error.message} />}
+      {status !== "" && (
+        <span className="truncate px-3 pt-0.5 text-xs text-muted-foreground">{status}</span>
+      )}
+      <div className="flex items-end gap-1">
+        <div className="relative min-w-0 flex-1">
+          <Textarea
+            value={message}
+            onChange={(event) => setMessage(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+                event.preventDefault()
+                void run("commit")
+              }
+            }}
+            placeholder="Commit message"
+            aria-label="Commit message"
+            rows={1}
+            className={cn(
+              "block max-h-32 min-h-9 resize-none smooth-15! bg-background px-3 py-[7px] dark:bg-background",
+              writes && "pr-9",
+            )}
           />
-        )}
-      </div>
-      <div className="flex items-center gap-2">
-        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-          {everything ? note : `${picked.length} of ${files.length} files`}
-        </span>
+          {writes && (
+            <WriteButton
+              label="Write the commit message"
+              tooltip="Write a commit message from the changes picked"
+              writing={writing}
+              disabled={picked.length === 0}
+              onClick={() => void write()}
+              className="absolute right-1.5 bottom-1.5"
+            />
+          )}
+        </div>
         <Hinted hint={busy ? WAIT_FOR_AGENT : null}>
-          <div className="flex">
+          <div className="flex shrink-0 overflow-hidden smooth-15 *:h-9 *:rounded-none *:focus-visible:ring-inset">
             <Button
               size="sm"
               disabled={!ready || pending !== null}
               onClick={() => void run("commit")}
-              className="rounded-r-none"
+              className="pl-3.5"
               title="Commit (Ctrl+Enter)"
             >
               {pending === "commit" ? <Spinner className="size-3.5" /> : <GitCommitHorizontal />}
@@ -402,7 +408,7 @@ export function CommitBar({
                 <Button
                   size="sm"
                   disabled={busy}
-                  className="rounded-l-none border-l border-primary-foreground/20 px-1.5"
+                  className="border-l border-primary-foreground/20 pr-2.5 pl-1.5"
                   aria-label="Pick files, or commit and push"
                   title="Pick files, or commit and push"
                 >
@@ -465,8 +471,7 @@ export function CommitBar({
           </div>
         </Hinted>
       </div>
-      {error !== undefined && <ErrorNote title={error.title} message={error.message} />}
-    </>
+    </div>
   )
 }
 

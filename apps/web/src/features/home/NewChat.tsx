@@ -327,7 +327,8 @@ function NewChatForm({
         placeholder="Ask anything. / skills, @ files."
         label="First message to the agent"
         autoFocus
-        className="max-h-72 min-h-20"
+        minHeight={80}
+        className="max-h-72"
         footer={
           <>
             <AddMenu
