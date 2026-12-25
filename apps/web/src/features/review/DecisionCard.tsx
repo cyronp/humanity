@@ -1,96 +1,67 @@
 import { cn } from "cn"
 import type { ReactNode } from "react"
+import { Tray, TrayHeader, TrayWell } from "./Tray.tsx"
 
 export type DecisionLayout = "docked" | "inline" | "pane"
-
-const DOT_DELAYS = [0, 150, 300]
-
-export function WaitingDots({ className }: { readonly className?: string }) {
-  return (
-    <span aria-hidden className={cn("inline-flex h-3 items-center gap-[3px]", className)}>
-      {DOT_DELAYS.map((delay) => (
-        <span
-          key={delay}
-          className="size-1 rounded-full bg-current opacity-40 motion-safe:animate-hop"
-          style={{ animationDelay: `${delay}ms` }}
-        />
-      ))}
-    </span>
-  )
-}
 
 export function DecisionCard({
   label,
   prompt,
-  kind,
+  detail,
   flag,
   pager,
-  title,
-  aside,
+  shelf,
   children,
   footer,
   layout = "docked",
-  danger = false,
-  className,
   ...rest
 }: {
   readonly label: string
   readonly prompt: string
-  readonly kind?: ReactNode
+  readonly detail?: ReactNode
   readonly flag?: ReactNode
   readonly pager?: ReactNode
-  readonly title?: ReactNode
-  readonly aside?: ReactNode
-  readonly children?: ReactNode
+  readonly shelf?: ReactNode
+  readonly children: ReactNode
   readonly footer: ReactNode
   readonly layout?: DecisionLayout
-  readonly danger?: boolean
-  readonly className?: string
   readonly "data-change-id"?: string
   readonly "data-confirmation-id"?: string
 }) {
   const pane = layout === "pane"
-  return (
-    <section
-      role="alertdialog"
-      aria-label={label}
-      className={cn(
-        "flex flex-col text-card-foreground",
-        pane && "min-h-0 flex-1",
-        layout === "docked" && "overflow-hidden rounded-2xl border bg-card shadow-xs",
-        layout === "docked" && danger && "border-destructive/40",
-        className,
-      )}
-      {...rest}
-    >
-      <header className="flex shrink-0 flex-col gap-1.5 px-4 pt-3 pb-3">
-        <div className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-          <span className="font-medium text-foreground">{prompt}</span>
-          <WaitingDots className={danger ? "text-destructive" : "text-muted-foreground"} />
-          {kind !== undefined && (
-            <>
-              <span aria-hidden className="text-muted-foreground">
-                ·
-              </span>
-              <span className="min-w-0 text-muted-foreground">{kind}</span>
-            </>
-          )}
-          {(flag !== undefined || pager !== undefined) && (
-            <div className="ml-auto flex items-center gap-2">
-              {flag}
-              {pager}
-            </div>
-          )}
+  const header = (
+    <TrayHeader title={prompt} detail={detail} className={cn(pane && "shrink-0 px-4 py-3")}>
+      {(flag !== undefined || pager !== undefined) && (
+        <div className="flex shrink-0 items-center gap-2">
+          {flag}
+          {pager}
         </div>
-        {title !== undefined && (
-          <div className="flex items-start gap-3">
-            <div className="min-w-0 flex-1">{title}</div>
-            {aside !== undefined && <div className="shrink-0">{aside}</div>}
-          </div>
-        )}
-      </header>
-      {pane ? <div className="min-h-0 flex-1 overflow-y-auto">{children}</div> : children}
-      <footer className="flex shrink-0 flex-col gap-2 border-t px-3 py-2.5">{footer}</footer>
-    </section>
+      )}
+    </TrayHeader>
+  )
+  if (pane) {
+    return (
+      <section
+        role="alertdialog"
+        aria-label={label}
+        className="flex min-h-0 flex-1 flex-col"
+        {...rest}
+      >
+        {header}
+        <div className="min-h-0 flex-1 overflow-y-auto border-y scrollbar-thin">{children}</div>
+        <div className="shrink-0 p-1">{footer}</div>
+      </section>
+    )
+  }
+  return (
+    <Tray shelf={shelf} className={cn(layout === "inline" && "m-2")}>
+      <section role="alertdialog" aria-label={label} className="flex min-w-0 flex-col" {...rest}>
+        {header}
+        <TrayWell>
+          <div className="max-h-[min(20rem,40svh)] overflow-y-auto scrollbar-thin">{children}</div>
+        </TrayWell>
+        {footer}
+      </section>
+    </Tray>
   )
 }

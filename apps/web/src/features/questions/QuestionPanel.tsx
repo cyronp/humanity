@@ -11,12 +11,10 @@ import {
 } from "@humanity/contracts"
 import { Questionnaire as QuestionnairePrimitive } from "@shadcn/react/questionnaire"
 import { cn } from "cn"
-import { ArrowDown, ArrowUp, Check } from "lucide-react"
-import { type KeyboardEvent, useEffect, useRef, useState } from "react"
+import { Check } from "lucide-react"
+import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react"
 import { ErrorNote } from "@/components/ErrorNote"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Kbd } from "@/components/ui/kbd"
 import {
   Questionnaire,
   QuestionnaireChoices,
@@ -26,6 +24,7 @@ import {
   QuestionnaireProgress,
   QuestionnaireSubmit,
 } from "@/components/ui/questionnaire"
+import { TRAY_BUTTON, Tray, TrayFooter, TrayHeader, TrayWell } from "@/features/review/Tray"
 import { decideConfirmationAtom } from "@/features/session/atoms"
 import { useAction } from "@/lib/useAction"
 
@@ -42,19 +41,18 @@ function RowMark({
     <span
       aria-hidden
       className={cn(
-        "flex size-5 shrink-0 items-center justify-center rounded-md text-xs font-medium tabular-nums",
+        "flex size-5 shrink-0 items-center justify-center text-xs tabular-nums",
+        multi ? "rounded-md" : "rounded-full",
         chosen ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
       )}
     >
-      {chosen && multi ? <Check className="size-3" /> : index + 1}
+      {chosen ? <Check className="size-3" /> : index + 1}
     </span>
   )
 }
 
 const ROW =
-  "flex w-full items-start gap-3 rounded-lg px-2 py-1.5 text-left text-sm data-[active=true]:bg-accent"
-
-const ACTION = "min-h-0"
+  "flex w-full items-start gap-2.5 smooth-15 py-2 pr-3 pl-2 text-left text-sm data-[active=true]:bg-foreground/5 has-[input[type=checkbox]:focus-visible]:ring-2 has-[input[type=radio]:focus-visible]:ring-2 has-[input]:ring-ring has-[input]:ring-inset"
 
 const itemName = (index: number) => `question-${index}`
 
@@ -62,10 +60,12 @@ export function QuestionPanel({
   confirmation,
   questions,
   autoFocus = true,
+  shelf,
 }: {
   readonly confirmation: PendingConfirmation
   readonly questions: ReadonlyArray<Question>
   readonly autoFocus?: boolean
+  readonly shelf?: ReactNode
 }) {
   const { run: decide, error, pending } = useAction(decideConfirmationAtom)
   const [step, setStep] = useState(0)
@@ -110,136 +110,128 @@ export function QuestionPanel({
   return (
     <div className="flex flex-col gap-2">
       {error !== undefined && <ErrorNote title="The answer was not sent" message={error} />}
-      <Questionnaire
-        ref={form}
-        item={itemName(step)}
-        onItemChange={(name) => {
-          setStep(Number(name.slice("question-".length)))
-          setActive(0)
-        }}
-        shortcuts="numbers"
-        onKeyDown={onKeyDown}
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (answers !== undefined) void send({ decision: "allow", answers })
-        }}
-        className="gap-0 rounded-2xl border border-border/60 bg-muted shadow-xs outline-none"
-      >
-        {questions.map((question, index) => {
-          const draft = drafts[index] ?? EMPTY_QUESTION_DRAFT
-          const multi = question.multiSelect === true
-          const answered = answerFor(question, draft) !== ""
-          const last = index === questions.length - 1
-          const isActive = (row: number) => index === step && active === row
-          return (
-            <QuestionnaireItem
-              key={itemName(index)}
-              name={itemName(index)}
-              multiple={multi}
-              required
-              aria-label={`The agent asks: ${question.question}`}
-              className="gap-0"
-            >
-              <QuestionnairePrimitive.Title className="flex w-full items-start gap-2 px-4 py-2.5 text-sm">
-                {question.header !== undefined && question.header !== "" && (
-                  <Badge variant="secondary" className="mt-px shrink-0">
-                    {question.header}
-                  </Badge>
-                )}
-                <span className="min-w-0 flex-1 font-medium">{question.question}</span>
-                {questions.length > 1 && (
-                  <QuestionnaireProgress className="min-h-0 min-w-0 shrink-0 font-normal">
-                    {index + 1} of {questions.length}
-                  </QuestionnaireProgress>
-                )}
-              </QuestionnairePrimitive.Title>
-              <div className="rounded-2xl border border-border/60 bg-card p-2">
-                {multi && (
-                  <p className="px-2 pb-1 text-2sm text-muted-foreground">Pick all that apply.</p>
-                )}
-                <QuestionnaireChoices className="flex flex-col gap-0">
-                  {question.options.map((option, at) => {
-                    const chosen = draft.selected.includes(option.label)
-                    return (
-                      <QuestionnairePrimitive.Choice
-                        key={option.label}
-                        value={option.label}
-                        checked={chosen}
-                        onChange={() =>
-                          setDraft(index, toggleOption(question, draft, option.label))
-                        }
-                        data-active={isActive(at)}
-                        onMouseMove={() => setActive(at)}
-                        className={cn(ROW, "relative")}
-                      >
-                        <QuestionnairePrimitive.ChoiceInput
-                          onFocus={() => setActive(at)}
-                          className="absolute inset-0 z-10 size-full cursor-pointer opacity-0"
-                        />
-                        <RowMark index={at} chosen={chosen} multi={multi} />
-                        <QuestionnairePrimitive.ChoiceLabel className="min-w-0">
-                          <span className="mr-2 font-medium">{option.label}</span>
-                          {option.description !== undefined && (
-                            <span className="text-muted-foreground">{option.description}</span>
-                          )}
-                        </QuestionnairePrimitive.ChoiceLabel>
-                      </QuestionnairePrimitive.Choice>
-                    )
-                  })}
-                  <div
-                    data-active={isActive(question.options.length)}
-                    onMouseMove={() => setActive(question.options.length)}
-                    className={cn(ROW, "items-center")}
+      <Tray shelf={shelf}>
+        <Questionnaire
+          ref={form}
+          item={itemName(step)}
+          onItemChange={(name) => {
+            setStep(Number(name.slice("question-".length)))
+            setActive(0)
+          }}
+          shortcuts="numbers"
+          onKeyDown={onKeyDown}
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (answers !== undefined) void send({ decision: "allow", answers })
+          }}
+          className="gap-0 outline-none"
+        >
+          {questions.map((question, index) => {
+            const draft = drafts[index] ?? EMPTY_QUESTION_DRAFT
+            const multi = question.multiSelect === true
+            const answered = answerFor(question, draft) !== ""
+            const last = index === questions.length - 1
+            const isActive = (row: number) => index === step && active === row
+            return (
+              <QuestionnaireItem
+                key={itemName(index)}
+                name={itemName(index)}
+                multiple={multi}
+                required
+                aria-label={`The agent asks: ${question.question}`}
+                className="gap-0"
+              >
+                <QuestionnairePrimitive.Title className="contents">
+                  <TrayHeader
+                    title={question.question}
+                    detail={multi ? "Pick all that apply." : undefined}
                   >
-                    <RowMark
-                      index={question.options.length}
-                      chosen={draft.own.trim() !== ""}
-                      multi={multi}
-                    />
-                    <QuestionnairePrimitive.Input
-                      value={draft.own}
-                      onChange={(event) =>
-                        setDraft(index, typeOwnAnswer(question, draft, event.target.value))
-                      }
-                      onFocus={() => setActive(question.options.length)}
-                      placeholder="Type your own"
-                      aria-label="Your own answer"
-                      className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-                    />
-                  </div>
-                </QuestionnaireChoices>
-                <div className="flex flex-wrap items-center gap-2 px-2 pt-2">
-                  <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                    <Kbd>
-                      <ArrowUp />
-                    </Kbd>
-                    <Kbd>
-                      <ArrowDown />
-                    </Kbd>
-                    <span className="ml-1">to navigate</span>
-                  </span>
+                    {questions.length > 1 && (
+                      <QuestionnaireProgress className="min-h-0 min-w-0 shrink-0 leading-5 font-normal">
+                        {index + 1} of {questions.length}
+                      </QuestionnaireProgress>
+                    )}
+                  </TrayHeader>
+                </QuestionnairePrimitive.Title>
+                <TrayWell className="p-1">
+                  <QuestionnaireChoices className="flex flex-col gap-0">
+                    {question.options.map((option, at) => {
+                      const chosen = draft.selected.includes(option.label)
+                      return (
+                        <QuestionnairePrimitive.Choice
+                          key={option.label}
+                          value={option.label}
+                          checked={chosen}
+                          onChange={() =>
+                            setDraft(index, toggleOption(question, draft, option.label))
+                          }
+                          data-active={isActive(at)}
+                          onMouseMove={() => setActive(at)}
+                          className={cn(ROW, "relative")}
+                        >
+                          <QuestionnairePrimitive.ChoiceInput
+                            onFocus={() => setActive(at)}
+                            className="absolute inset-0 z-10 size-full cursor-pointer opacity-0"
+                          />
+                          <RowMark index={at} chosen={chosen} multi={multi} />
+                          <QuestionnairePrimitive.ChoiceLabel className="min-w-0">
+                            <span className="mr-1.5">{option.label}</span>
+                            {option.description !== undefined && (
+                              <span className="text-2sm text-muted-foreground">
+                                {option.description}
+                              </span>
+                            )}
+                          </QuestionnairePrimitive.ChoiceLabel>
+                        </QuestionnairePrimitive.Choice>
+                      )
+                    })}
+                    <div
+                      data-active={isActive(question.options.length)}
+                      onMouseMove={() => setActive(question.options.length)}
+                      className={cn(ROW, "items-center")}
+                    >
+                      <RowMark
+                        index={question.options.length}
+                        chosen={draft.own.trim() !== ""}
+                        multi={multi}
+                      />
+                      <QuestionnairePrimitive.Input
+                        value={draft.own}
+                        onChange={(event) =>
+                          setDraft(index, typeOwnAnswer(question, draft, event.target.value))
+                        }
+                        onFocus={() => setActive(question.options.length)}
+                        placeholder="Something else"
+                        aria-label="Your own answer"
+                        className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground md:text-sm"
+                      />
+                    </div>
+                  </QuestionnaireChoices>
+                </TrayWell>
+                <TrayFooter>
+                  <Button
+                    variant="muted"
+                    size="sm"
+                    onClick={() => void send({ decision: "deny" })}
+                    disabled={pending}
+                    title="Skip and discuss it in the chat"
+                    className={cn(TRAY_BUTTON, "px-2")}
+                  >
+                    Talk about it
+                  </Button>
                   <div className="ml-auto flex items-center gap-1">
                     <QuestionnairePrevious
-                      variant="ghost"
+                      variant="muted"
                       size="sm"
-                      className={ACTION}
+                      className={TRAY_BUTTON}
                       disabled={pending}
                     >
                       Back
                     </QuestionnairePrevious>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => void send({ decision: "deny" })}
-                      disabled={pending}
-                      title="Skip and discuss it in the chat"
-                    >
-                      Talk about it
-                    </Button>
                     {last ? (
                       <QuestionnaireSubmit
                         size="sm"
-                        className={ACTION}
+                        className={TRAY_BUTTON}
                         disabled={pending || answers === undefined}
                       >
                         Submit
@@ -247,19 +239,19 @@ export function QuestionPanel({
                     ) : (
                       <QuestionnaireNext
                         size="sm"
-                        className={ACTION}
+                        className={TRAY_BUTTON}
                         disabled={pending || !answered}
                       >
                         Next
                       </QuestionnaireNext>
                     )}
                   </div>
-                </div>
-              </div>
-            </QuestionnaireItem>
-          )
-        })}
-      </Questionnaire>
+                </TrayFooter>
+              </QuestionnaireItem>
+            )
+          })}
+        </Questionnaire>
+      </Tray>
     </div>
   )
 }

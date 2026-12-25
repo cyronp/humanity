@@ -1,5 +1,6 @@
 import { type ApprovalDecision, plural } from "@humanity/contracts"
-import { Check, CheckCheck, ChevronDown, ListPlus, X } from "lucide-react"
+import { cn } from "cn"
+import { ChevronDown } from "lucide-react"
 import { type KeyboardEvent, useState } from "react"
 import { Button } from "@/components/ui/button"
 import {
@@ -11,6 +12,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Kbd } from "@/components/ui/kbd"
 import { isMac, modPressed } from "@/lib/shortcuts"
+import { TRAY_BUTTON, TrayFooter } from "./Tray.tsx"
 
 export interface Verdict {
   readonly decision: ApprovalDecision
@@ -19,9 +21,6 @@ export interface Verdict {
 }
 
 export type Guard = "always-asks" | "secret"
-
-const ON_PRIMARY = "ml-0.5 h-4 min-w-4 bg-primary-foreground/15 text-xs text-primary-foreground/80"
-const ON_OUTLINE = "ml-0.5 h-4 min-w-4 bg-muted/60 text-xs"
 
 export function DecisionActions({
   toolName,
@@ -65,126 +64,104 @@ export function DecisionActions({
     decide("deny")
   }
 
-  const denyText = lineComments === 0 ? "Deny" : `Deny with ${plural(lineComments, "comment")}`
   const secret = guard === "secret"
+  const noted = comment.trim() !== ""
+  const denies = noted || lineComments > 0
+  const denyText =
+    lineComments > 0
+      ? `Deny with ${plural(lineComments, "comment")}`
+      : noted
+        ? "Deny with note"
+        : "Deny"
+  const key = (letter: string) =>
+    shortcuts && !noted ? (
+      <Kbd className="h-4 min-w-0 bg-transparent px-0 text-2xs text-current opacity-70">
+        {letter}
+      </Kbd>
+    ) : null
+  const splits = guard === undefined && !denies
 
   return (
-    <div className="flex flex-col gap-2">
+    <TrayFooter>
       <Input
         value={comment}
         onChange={(event) => setComment(event.target.value)}
         onKeyDown={onKeyDown}
-        placeholder={
-          lineComments === 0
-            ? "Or tell the agent what to do instead…"
-            : `A note to go with your ${lineComments === 1 ? "line comment" : `${lineComments} line comments`}…`
-        }
+        placeholder={lineComments === 0 ? "Or say what to do instead" : "Add a note"}
         aria-label="Note for the agent, sent if you deny"
         data-decide="comment"
-        className="h-8 border-0 bg-transparent px-1 text-sm shadow-none focus-visible:ring-0 dark:bg-transparent"
+        className="w-auto min-w-40 flex-1 border-0 bg-transparent px-2 focus-visible:ring-0 dark:bg-transparent"
       />
-      <div className="flex flex-wrap items-center gap-2">
-        {guard !== undefined && (
-          <span className="px-1 text-xs text-muted-foreground">
-            {secret ? "Asks in every mode, Auto included" : "Can't be always-allowed"}
-          </span>
-        )}
-        <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex items-center gap-1">
+        <Button
+          variant={secret || denies ? "default" : "muted"}
+          size="sm"
+          onClick={() => decide("deny")}
+          disabled={pending}
+          data-decide="deny"
+          className={TRAY_BUTTON}
+        >
+          {denyText}
+          {key("D")}
+        </Button>
+        <div className="flex items-center">
           <Button
-            variant={secret ? "default" : "outline"}
+            variant={secret || denies ? "muted" : "default"}
             size="sm"
-            onClick={() => decide("deny")}
+            onClick={() => decide("allow")}
             disabled={pending}
-            data-decide="deny"
+            data-decide="allow"
+            className={cn(
+              TRAY_BUTTON,
+              splits && "rounded-r-none pr-2.5",
+              secret && "text-destructive hover:text-destructive",
+            )}
           >
-            <X />
-            {denyText}
-            {shortcuts && <Kbd className={secret ? ON_PRIMARY : ON_OUTLINE}>D</Kbd>}
+            {secret
+              ? (allowLabel ?? "Allow anyway")
+              : guard === "always-asks"
+                ? "Allow once"
+                : "Allow"}
+            {key("A")}
           </Button>
-          {secret ? (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => decide("allow")}
-              disabled={pending}
-              data-decide="allow"
-              className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
-            >
-              {allowLabel ?? "Allow anyway"}
-              {shortcuts && <Kbd className={ON_OUTLINE}>A</Kbd>}
-            </Button>
-          ) : guard === "always-asks" ? (
-            <Button
-              size="sm"
-              onClick={() => decide("allow")}
-              disabled={pending}
-              data-decide="allow"
-            >
-              <Check />
-              Allow once
-              {shortcuts && <Kbd className={ON_PRIMARY}>A</Kbd>}
-            </Button>
-          ) : (
-            <div className="flex items-center">
-              <Button
-                size="sm"
-                onClick={() => decide("allow")}
-                disabled={pending}
-                data-decide="allow"
-                className="rounded-r-none"
-              >
-                <Check />
-                Allow
-                {shortcuts && <Kbd className={ON_PRIMARY}>A</Kbd>}
-              </Button>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    size="sm"
-                    disabled={pending}
-                    aria-label="More ways to allow"
-                    className="rounded-l-none border-l border-primary-foreground/20 px-1.5"
-                  >
-                    <ChevronDown />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-auto min-w-64">
-                  <DropdownMenuItem
-                    onSelect={() => decide("allow", true)}
-                    className="items-start gap-2.5 px-2.5 py-2"
-                  >
-                    <CheckCheck className="mt-0.5" />
-                    <span className="flex flex-col gap-0.5">
-                      <span className="font-medium">Always allow in this thread</span>
-                      <span className="text-xs whitespace-nowrap text-muted-foreground">
-                        Stop asking about <span className="font-mono">{toolName}</span> until it
-                        ends
+          {splits && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  size="sm"
+                  disabled={pending}
+                  aria-label="More ways to allow"
+                  title="More ways to allow"
+                  className="h-8 rounded-l-none rounded-r-full border-l border-primary-foreground/20 pr-2 pl-1.5"
+                >
+                  <ChevronDown />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent side="top" align="end" className="w-80 max-w-[calc(100vw-2rem)]">
+                <DropdownMenuItem onSelect={() => decide("allow", true)}>
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <span>Always allow in this thread</span>
+                    <span className="text-2sm text-muted-foreground">
+                      Stops asking about <span className="font-mono text-xs">{toolName}</span>
+                    </span>
+                  </span>
+                </DropdownMenuItem>
+                {rulePattern !== undefined && onAllowMatching !== undefined && (
+                  <DropdownMenuItem onSelect={onAllowMatching}>
+                    <span className="flex min-w-0 flex-col gap-0.5">
+                      <span>Always allow in this project</span>
+                      <span className="text-2sm text-muted-foreground">
+                        Anything that matches{" "}
+                        <span className="font-mono text-xs wrap-anywhere">{rulePattern}</span>
                       </span>
                     </span>
                   </DropdownMenuItem>
-                  {rulePattern !== undefined && onAllowMatching !== undefined && (
-                    <DropdownMenuItem
-                      onSelect={onAllowMatching}
-                      className="items-start gap-2.5 px-2.5 py-2"
-                    >
-                      <ListPlus className="mt-0.5" />
-                      <span className="flex flex-col gap-0.5">
-                        <span className="font-medium">
-                          Allow matching <span className="font-mono">{rulePattern}</span> in this
-                          project
-                        </span>
-                        <span className="text-xs whitespace-nowrap text-muted-foreground">
-                          Adds a rule every thread of the project follows
-                        </span>
-                      </span>
-                    </DropdownMenuItem>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
         </div>
       </div>
-    </div>
+    </TrayFooter>
   )
 }

@@ -7,7 +7,6 @@ import { Lock } from "lucide-react"
 import { type ReactNode, useMemo, useState } from "react"
 import { ErrorNote } from "@/components/ErrorNote"
 import { ChangeCount } from "@/features/diff/FileDiffView"
-import { FileTypeIcon } from "@/features/chat/FileTypeIcon"
 import { HunkLines, type LineComments } from "@/features/diff/HunkView"
 import {
   formatReviewComments,
@@ -25,11 +24,13 @@ export function ChangeCard({
   change,
   layout = "docked",
   pager,
+  shelf,
   shortcuts = true,
 }: {
   readonly change: ProposedChange
   readonly layout?: DecisionLayout
   readonly pager?: ReactNode
+  readonly shelf?: ReactNode
   readonly shortcuts?: boolean
 }) {
   const decide = useAtomSet(decideChangeAtom, { mode: "promiseExit" })
@@ -82,7 +83,6 @@ export function ChangeCard({
     store.clear()
   }
 
-  const slash = change.filePath.lastIndexOf("/") + 1
   const created = change.kind === "create"
   const guarded = isProtectedPath(change.filePath)
 
@@ -92,23 +92,24 @@ export function ChangeCard({
       data-change-id={change.id}
       layout={layout}
       prompt={created ? "Allow this new file?" : "Allow this change?"}
-      flag={guarded ? <AsksAlwaysFlag icon={Lock}>Protected path</AsksAlwaysFlag> : undefined}
-      pager={pager}
-      title={
-        <span className="flex min-w-0 items-center gap-2">
-          <FileTypeIcon path={change.filePath} />
-          <span className="min-w-0 truncate font-mono text-sm" title={change.filePath}>
-            <span className="text-muted-foreground">{change.filePath.slice(0, slash)}</span>
-            <span className="font-medium">{change.filePath.slice(slash)}</span>
-          </span>
-          {created && (
-            <span className="shrink-0 rounded-full bg-success/10 px-2 py-0.5 text-xs font-medium text-success">
-              New file
-            </span>
-          )}
-        </span>
+      flag={
+        guarded ? (
+          <AsksAlwaysFlag
+            icon={Lock}
+            why="Files like this one make things run (git hooks, agent and editor settings, MCP servers), so Auto mode doesn't cover them."
+          />
+        ) : undefined
       }
-      aside={<ChangeCount {...countChanges(change.hunks)} />}
+      pager={pager}
+      shelf={shelf}
+      detail={
+        <>
+          <span className="font-mono text-xs">{change.filePath}</span>
+          <span className="ml-2 whitespace-nowrap">
+            <ChangeCount {...countChanges(change.hunks)} />
+          </span>
+        </>
+      }
       footer={
         <>
           <DecisionActions
@@ -120,7 +121,7 @@ export function ChangeCard({
             guard={guarded ? "always-asks" : undefined}
           />
           {comments.length > 0 && (
-            <p className="px-0.5 text-2sm text-muted-foreground">
+            <p className="px-3 pt-1 pb-1.5 text-2sm text-muted-foreground">
               Line comments go to the agent if you deny. If you allow, they wait in Source control,
               under Changes.
             </p>
@@ -129,29 +130,16 @@ export function ChangeCard({
         </>
       }
     >
-      {guarded && (
-        <p className="px-4 pb-3 text-2sm text-muted-foreground">
-          Files like this one make things run (git hooks, agent and editor settings, MCP servers),
-          so Auto mode doesn&apos;t cover them.
-        </p>
-      )}
-      <div
-        className={cn(
-          "border-t bg-background",
-          layout !== "pane" && "max-h-[min(20rem,40svh)] overflow-y-auto scrollbar-thin",
-        )}
-      >
-        {change.hunks.map((hunk, position) => (
-          <div key={hunk.index} className={cn(position > 0 && "border-t border-dashed")}>
-            {change.hunks.length > 1 && (
-              <p className="bg-muted/40 px-3 py-1 font-mono text-xs text-muted-foreground">
-                {hunkHeader(hunk)}
-              </p>
-            )}
-            <HunkLines hunk={hunk} filePath={change.filePath} comments={lineComments} />
-          </div>
-        ))}
-      </div>
+      {change.hunks.map((hunk, position) => (
+        <div key={hunk.index} className={cn(position > 0 && "border-t border-dashed")}>
+          {change.hunks.length > 1 && (
+            <p className="bg-muted/40 px-3 py-1 font-mono text-xs text-muted-foreground">
+              {hunkHeader(hunk)}
+            </p>
+          )}
+          <HunkLines hunk={hunk} filePath={change.filePath} comments={lineComments} />
+        </div>
+      ))}
     </DecisionCard>
   )
 }

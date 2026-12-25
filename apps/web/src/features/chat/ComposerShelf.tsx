@@ -13,17 +13,6 @@ const TONE: Readonly<Record<ShelfTone, string>> = {
 
 export const NARROW_HIDDEN = "@max-lg/composer:hidden"
 
-export function ComposerShelf({ children }: { readonly children?: ReactNode }) {
-  return (
-    <div
-      data-slot="composer-shelf"
-      className="mx-3 flex flex-col divide-y divide-border/60 rounded-t-[0.875rem] border border-b-0 bg-[color-mix(in_oklab,var(--card)_40%,var(--muted))] empty:hidden dark:bg-[color-mix(in_oklab,var(--card),var(--background))]"
-    >
-      {children}
-    </div>
-  )
-}
-
 export function ShelfRow({
   icon,
   tone = "muted",

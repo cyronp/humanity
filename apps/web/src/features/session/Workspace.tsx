@@ -18,7 +18,6 @@ import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { useBrowser } from "@/features/browser/useBrowser"
 import { Composer, type ComposerHandle } from "@/features/chat/Composer"
-import { ComposerShelf } from "@/features/chat/ComposerShelf"
 import { MessageList } from "@/features/chat/MessageList"
 import { TurnChangesDialog } from "@/features/chat/TurnChangesDialog"
 import { ChatThreadProvider } from "@/features/chat/RichLinks"
@@ -98,6 +97,9 @@ export function Workspace({
   const cards =
     questions === undefined ? confirmations : confirmations.filter((each) => each !== asked)
   const docked = cards.length > 0 || changes.length > 0
+  const rows = (
+    <ThreadRows session={session} project={project} queued={view.queued} usage={view.usage} />
+  )
 
   const activity = Object.keys(view.toolCalls).length + view.approvals.length
   const composer = useRef<ComposerHandle>(null)
@@ -423,16 +425,13 @@ export function Workspace({
             <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 p-4 *:pointer-events-auto">
               {(asked !== undefined && questions !== undefined) || docked ? (
                 <div className="@container/composer flex flex-col">
-                  <ComposerShelf>
-                    <ThreadRows
-                      session={session}
-                      project={project}
-                      queued={view.queued}
-                      usage={view.usage}
-                    />
-                  </ComposerShelf>
                   {asked !== undefined && questions !== undefined ? (
-                    <QuestionPanel key={asked.id} confirmation={asked} questions={questions} />
+                    <QuestionPanel
+                      key={asked.id}
+                      confirmation={asked}
+                      questions={questions}
+                      shelf={rows}
+                    />
                   ) : (
                     <DockedRequests
                       confirmations={cards}
@@ -440,6 +439,7 @@ export function Workspace({
                       project={project}
                       worktreePath={session.worktreePath}
                       file={search.file}
+                      shelf={rows}
                     />
                   )}
                 </div>
