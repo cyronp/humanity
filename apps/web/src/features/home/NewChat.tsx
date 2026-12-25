@@ -40,7 +40,7 @@ import { describeCause } from "@/lib/errors"
 import { keys } from "@/lib/rpc"
 import { PROVIDER_IDS } from "@/features/providers/ProviderIcon"
 import { useProviderStatuses } from "@/features/providers/useProviderModels"
-import { HomeBriefing } from "./HomeBriefing.tsx"
+import { HomePulse } from "./HomePulse.tsx"
 import { usePinnedDefaults } from "./pinnedDefaults.ts"
 import { type ThreadDefaults, threadDefaults } from "./threadDefaults.ts"
 import { registerComposer } from "@/features/chat/composerBus"
@@ -97,11 +97,11 @@ export function NewChat({
       terminals={terminalOwner === undefined ? undefined : { owner: terminalOwner }}
       header={(actions) => <AppHeader actions={actions}>{null}</AppHeader>}
     >
-      <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <div className="@container-size relative flex min-h-0 flex-1 flex-col overflow-y-auto">
         {loaded && project === undefined ? (
           <NoProjects />
         ) : (
-          <div className="flex flex-col items-center px-4 pt-[clamp(3.5rem,16svh,11rem)] pb-10">
+          <div className="flex flex-col items-center px-4 pt-[clamp(1.5rem,26cqh,20rem)] pb-10">
             <LivingMark
               size={MARK_SIZE}
               working={recent.some((session) => session.status === "running")}
@@ -133,7 +133,7 @@ export function NewChat({
                   />
                 ),
             })}
-            <HomeBriefing />
+            <HomePulse />
           </div>
         )}
       </div>

@@ -256,7 +256,6 @@ function InboxBody({
               approval={selected.approval}
               session={selected.thread.session}
               project={selected.thread.project}
-              layout="pane"
             />
           </div>
         </div>

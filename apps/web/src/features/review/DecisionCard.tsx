@@ -2,7 +2,7 @@ import { cn } from "cn"
 import type { ReactNode } from "react"
 import { Tray, TrayHeader, TrayWell } from "./Tray.tsx"
 
-export type DecisionLayout = "docked" | "inline" | "pane"
+export type DecisionLayout = "docked" | "pane"
 
 export function DecisionCard({
   label,
@@ -54,7 +54,7 @@ export function DecisionCard({
     )
   }
   return (
-    <Tray shelf={shelf} className={cn(layout === "inline" && "m-2")}>
+    <Tray shelf={shelf}>
       <section role="alertdialog" aria-label={label} className="flex min-w-0 flex-col" {...rest}>
         {header}
         <TrayWell>

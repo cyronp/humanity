@@ -35,6 +35,3 @@ export const briefingOf = (
     )
     .toSorted((a, b) => unreadFirst(a, b) || newestFirst(a, b)),
 })
-
-export const isQuiet = ({ needsYou, working, ready }: Briefing): boolean =>
-  needsYou.length + working.length + ready.length === 0
