@@ -29,7 +29,7 @@ import { addPermissionRuleAtom } from "@/features/projects/atoms"
 import { keys } from "@/lib/rpc"
 import { JsonBlock } from "@/features/tools/renderers/common"
 import { DecisionActions, type Guard, type Verdict } from "./DecisionActions.tsx"
-import { DecisionCard, type DecisionLayout } from "./DecisionCard.tsx"
+import { DecisionCard } from "./DecisionCard.tsx"
 import { AsksAlwaysFlag, SecretsFlag } from "./RequestFlag.tsx"
 import { useDecisionShortcuts } from "./decisionShortcuts.ts"
 import { useAction } from "@/lib/useAction"
@@ -133,7 +133,6 @@ export const ConfirmationCard = memo(function ConfirmationCard({
   sensitivePath,
   shortcuts = false,
   projectId,
-  layout = "docked",
   pager,
   shelf,
 }: {
@@ -141,7 +140,6 @@ export const ConfirmationCard = memo(function ConfirmationCard({
   readonly sensitivePath?: string | undefined
   readonly shortcuts?: boolean
   readonly projectId?: ProjectId | undefined
-  readonly layout?: DecisionLayout
   readonly pager?: ReactNode
   readonly shelf?: ReactNode
 }) {
@@ -184,7 +182,6 @@ export const ConfirmationCard = memo(function ConfirmationCard({
     <DecisionCard
       label={`The agent wants to run ${confirmation.toolName}`}
       data-confirmation-id={confirmation.id}
-      layout={layout}
       prompt={promptFor(confirmation, carriesSecrets)}
       detail={
         <>

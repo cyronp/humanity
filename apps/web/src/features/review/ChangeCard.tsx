@@ -17,18 +17,16 @@ import {
 import { decideChangeAtom } from "@/features/session/atoms"
 import { describeCause } from "@/lib/errors"
 import { DecisionActions, type Verdict } from "./DecisionActions.tsx"
-import { DecisionCard, type DecisionLayout } from "./DecisionCard.tsx"
+import { DecisionCard } from "./DecisionCard.tsx"
 import { AsksAlwaysFlag } from "./RequestFlag.tsx"
 
 export function ChangeCard({
   change,
-  layout = "docked",
   pager,
   shelf,
   shortcuts = true,
 }: {
   readonly change: ProposedChange
-  readonly layout?: DecisionLayout
   readonly pager?: ReactNode
   readonly shelf?: ReactNode
   readonly shortcuts?: boolean
@@ -90,7 +88,6 @@ export function ChangeCard({
     <DecisionCard
       label={`The agent wants to ${created ? "create" : "change"} ${change.filePath}`}
       data-change-id={change.id}
-      layout={layout}
       prompt={created ? "Allow this new file?" : "Allow this change?"}
       flag={
         guarded ? (

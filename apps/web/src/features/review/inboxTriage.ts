@@ -3,9 +3,7 @@ import {
   isProtectedPath,
   parseMcpToolName,
   parseQuestions,
-  plural,
   type Project,
-  type ProposedChange,
   QUESTION_TOOL,
   type Session,
   sensitivePathNamed,
@@ -102,6 +100,17 @@ export const bulkPlan = (
 export const nextIndex = (current: number, count: number, step: 1 | -1): number =>
   count === 0 ? 0 : Math.min(count - 1, Math.max(0, current + step))
 
+export interface Selection {
+  readonly key: string | undefined
+  readonly index: number
+}
+
+/** Stays on the request on screen as others come and go. Once it is answered, the next takes its place. */
+export const positionOf = (keys: ReadonlyArray<string>, selection: Selection): number => {
+  const found = selection.key === undefined ? -1 : keys.indexOf(selection.key)
+  return found >= 0 ? found : Math.max(0, Math.min(selection.index, keys.length - 1))
+}
+
 export const approvalTitle = (approval: Approval): string => {
   if (approval._tag === "change") return approval.change.filePath
   const input = approval.confirmation.input
@@ -110,46 +119,6 @@ export const approvalTitle = (approval: Approval): string => {
       ? (input as Record<string, unknown>)["command"]
       : undefined
   return typeof command === "string" ? command : approval.confirmation.toolName
-}
-
-export interface ApprovalSummary {
-  readonly headline: string
-  readonly detail: string
-}
-
-const CHANGE_VERB: Readonly<Record<ProposedChange["kind"], string>> = {
-  create: "Create",
-  modify: "Edit",
-}
-
-export const approvalSummary = (approval: Approval): ApprovalSummary => {
-  if (approval._tag === "change") {
-    const { filePath, kind } = approval.change
-    const slash = filePath.lastIndexOf("/") + 1
-    return {
-      headline: `${CHANGE_VERB[kind]} ${filePath.slice(slash)}`,
-      detail: slash === 0 ? filePath : filePath.slice(0, slash),
-    }
-  }
-  const input = approval.confirmation.input
-  if (approval.confirmation.toolName === QUESTION_TOOL) {
-    const questions = parseQuestions(input) ?? []
-    return {
-      headline: questions[0]?.question ?? "A question for you",
-      detail: plural(questions.length, "question"),
-    }
-  }
-  const description =
-    typeof input === "object" && input !== null
-      ? (input as Record<string, unknown>)["description"]
-      : undefined
-  return {
-    headline:
-      typeof description === "string" && description.trim() !== ""
-        ? description.trim()
-        : approval.confirmation.toolName,
-    detail: approvalTitle(approval),
-  }
 }
 
 export type RequestKind = "change" | "question" | "command" | "tool"
@@ -168,7 +137,11 @@ export const requestLine = (approval: Approval): RequestLine => {
     return { kind: "change", word: "Change", detail: lastSegment(approval.change.filePath) }
   const { toolName } = approval.confirmation
   if (toolName === QUESTION_TOOL)
-    return { kind: "question", word: "Asks", detail: approvalSummary(approval).headline }
+    return {
+      kind: "question",
+      word: "Asks",
+      detail: parseQuestions(approval.confirmation.input)?.[0]?.question ?? "A question for you",
+    }
   const title = approvalTitle(approval)
   if (title !== toolName)
     return { kind: "command", word: "Command", detail: title.split("\n")[0] ?? title }

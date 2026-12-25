@@ -1,22 +1,10 @@
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
-import { type Approval, plural, effectiveSettingsOf } from "@humanity/contracts"
-import { countChanges } from "@humanity/diff"
+import type { Approval } from "@humanity/contracts"
 import { useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
 import { Exit } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
-import {
-  ArrowUpRight,
-  CheckCheck,
-  GitBranch,
-  GitFork,
-  Inbox,
-  KeyRound,
-  Lock,
-  type LucideIcon,
-  MessageCircleQuestionMark,
-  ShieldAlert,
-} from "lucide-react"
+import { ArrowUpRight, ChevronLeft, ChevronRight, GitBranch, GitFork, X } from "lucide-react"
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react"
 import {
   AlertDialog,
@@ -27,13 +15,14 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { IconButton } from "@/components/IconButton"
 import { LivingMark } from "@/components/brand/LivingMark"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
-  DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Kbd } from "@/components/ui/kbd"
@@ -47,23 +36,26 @@ import { describeCause } from "@/lib/errors"
 import { insideTerminal, isMac, modPressed, modShortcut } from "@/lib/shortcuts"
 import { decisionShortcutKey } from "./decisionShortcuts.ts"
 import {
-  approvalSummary,
   approvalTitle,
   bulkPlan,
   FLAG_TEXT,
-  type FlagReason,
-  flagOf,
   type InboxThread,
   inboxThreads,
   nextIndex,
+  positionOf,
+  requestLine,
+  type Selection,
 } from "./inboxTriage.ts"
 import { RequestView } from "./RequestView.tsx"
+import { Tray, TrayWell } from "./Tray.tsx"
 
 export const inboxOpenAtom = Atom.make(false).pipe(Atom.keepAlive)
 
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
-  (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
+  (target.isContentEditable ||
+    ["TEXTAREA", "SELECT"].includes(target.tagName) ||
+    (target instanceof HTMLInputElement && !["radio", "checkbox"].includes(target.type)))
 
 export const isInboxShortcut = (
   event: Pick<KeyboardEvent, "key" | "shiftKey" | "altKey" | "ctrlKey" | "metaKey">,
@@ -105,10 +97,12 @@ export function ApprovalInbox() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent
-        className={cn(
-          "flex flex-col gap-0 overflow-hidden p-0",
-          approvals.length === 0 ? "sm:max-w-md" : "h-[min(44rem,88vh)] sm:max-w-5xl",
-        )}
+        showCloseButton={false}
+        overlayClassName="bg-background/80 supports-backdrop-filter:backdrop-blur-sm"
+        className="top-[calc(var(--titlebar-height)+10svh)] block max-h-[calc(90svh-var(--titlebar-height))] translate-y-0 bg-transparent p-1 pb-3 ring-0 scrollbar-thin sm:max-w-162"
+        onEscapeKeyDown={(event) => {
+          if (isTyping(event.target)) event.preventDefault()
+        }}
         onOpenAutoFocus={(event) => {
           event.preventDefault()
         }}
@@ -136,207 +130,155 @@ function InboxBody({
   const entries = threads.flatMap((thread) =>
     thread.approvals.map((approval) => ({ thread, approval, key: approvalKey(approval) })),
   )
-  const [focused, setFocused] = useState(0)
-  const list = useRef<HTMLElement>(null)
-  const detail = useRef<HTMLDivElement>(null)
-  const current = Math.min(focused, Math.max(0, entries.length - 1))
-  const selected = entries[current]
+  const [selection, setSelection] = useState<Selection>({ key: undefined, index: 0 })
+  const root = useRef<HTMLDivElement>(null)
+  const at = positionOf(
+    entries.map((entry) => entry.key),
+    selection,
+  )
+  const selected = entries[at]
+  const selectedKey = selected?.key
+  if (selectedKey !== undefined && (selection.key !== selectedKey || selection.index !== at))
+    setSelection({ key: selectedKey, index: at })
 
   useEffect(() => {
-    list.current?.focus({ preventScroll: true })
-  }, [])
+    if (root.current?.contains(document.activeElement) === false)
+      root.current.focus({ preventScroll: true })
+  }, [selectedKey])
 
-  useEffect(() => {
-    list.current
-      ?.querySelector(`[data-inbox-item="${selected?.key ?? ""}"]`)
-      ?.scrollIntoView({ block: "nearest", behavior: "smooth" })
-  }, [selected?.key])
+  const move = (step: 1 | -1) => {
+    const index = nextIndex(at, entries.length, step)
+    setSelection({ key: entries[index]?.key, index })
+  }
 
-  const onKeyDown = (event: KeyboardEvent) => {
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.altKey || event.metaKey || event.ctrlKey) return
+    // Menus and the "allow all" dialog sit outside this element but still bubble through React.
+    if (!event.currentTarget.contains(event.target as Node)) return
     if (isTyping(event.target)) {
       if (event.key === "Escape") {
-        ;(event.target as HTMLElement).blur()
+        root.current?.focus({ preventScroll: true })
         event.preventDefault()
       }
       return
     }
     if (event.key === "j" || event.key === "k") {
       event.preventDefault()
-      setFocused(nextIndex(current, entries.length, event.key === "j" ? 1 : -1))
+      move(event.key === "j" ? 1 : -1)
       return
     }
     const action = decisionShortcutKey(event.key)
     if (action === undefined || event.repeat) return
-    const target = detail.current?.querySelector<HTMLElement>(`[data-decide="${action}"]`)
-    if (target === null || target === undefined) return
+    const target = event.currentTarget.querySelector<HTMLElement>(`[data-decide="${action}"]`)
+    if (target === null) return
     event.preventDefault()
     if (action === "comment") target.focus()
     else target.click()
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col" onKeyDown={onKeyDown}>
-      <DialogHeader className="flex-row flex-wrap items-center gap-x-3 gap-y-1 border-b py-3 pr-12 pl-4">
-        <DialogTitle className="flex items-center gap-2 font-semibold">
-          <Inbox className="size-4" />
-          Inbox
-        </DialogTitle>
-        {approvals.length > 0 && (
-          <>
-            <span className="text-sm text-muted-foreground">
-              {plural(approvals.length, "request")} in {plural(threads.length, "thread")}
+    <div ref={root} tabIndex={-1} className="outline-none" onKeyDown={onKeyDown}>
+      {selected === undefined ? (
+        <Tray>
+          <TrayWell className="relative flex flex-col items-center gap-4 px-6 py-12 text-center">
+            <LivingMark size={64} />
+            <div className="flex flex-col gap-1">
+              <DialogTitle className="font-medium">Nothing waits for you</DialogTitle>
+              <DialogDescription className="text-2sm">
+                Every thread is working or idle.
+              </DialogDescription>
+            </div>
+            <div className="absolute top-1.5 right-1.5">
+              <CloseButton />
+            </div>
+          </TrayWell>
+        </Tray>
+      ) : (
+        <>
+          <RequestHeader thread={selected.thread} onClose={onClose} />
+          <div className="relative">
+            {[2, 1].map(
+              (depth) =>
+                entries.length > depth && (
+                  <div
+                    key={depth}
+                    aria-hidden="true"
+                    className={cn(
+                      "tray absolute h-15 border smooth-25",
+                      depth === 1
+                        ? "inset-x-3.5 -bottom-2 opacity-70"
+                        : "inset-x-7 -bottom-4 opacity-40",
+                    )}
+                  />
+                ),
+            )}
+            <div className="relative">
+              <RequestView
+                key={selected.key}
+                approval={selected.approval}
+                session={selected.thread.session}
+                project={selected.thread.project}
+              />
+            </div>
+          </div>
+          <footer className="flex items-center gap-0.5 px-1 pt-7 text-2sm text-muted-foreground">
+            <IconButton
+              variant="muted"
+              size="icon-sm"
+              label="Previous request"
+              disabled={at === 0}
+              onClick={() => move(-1)}
+            >
+              <ChevronLeft />
+            </IconButton>
+            <span className="min-w-11 text-center tabular-nums" aria-live="polite">
+              {at + 1} of {entries.length}
             </span>
-            <DialogDescription className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+            <IconButton
+              variant="muted"
+              size="icon-sm"
+              label="Next request"
+              disabled={at === entries.length - 1}
+              onClick={() => move(1)}
+            >
+              <ChevronRight />
+            </IconButton>
+            <span className="ml-auto hidden items-center gap-3 text-xs sm:flex">
               <span>
                 <Kbd>J</Kbd> <Kbd>K</Kbd> move
               </span>
-              <span>
-                <Kbd>A</Kbd> allow
-              </span>
-              <span>
-                <Kbd>D</Kbd> deny
-              </span>
-              <span>
-                <Kbd>C</Kbd> note
-              </span>
-            </DialogDescription>
-          </>
-        )}
-      </DialogHeader>
-      {selected === undefined ? (
-        <div className="flex flex-col items-center gap-4 px-6 py-12 text-center">
-          <LivingMark size={64} />
-          <div className="flex flex-col gap-1">
-            <p className="font-medium">Nothing waits for you</p>
-            <DialogDescription>Every thread is working or idle.</DialogDescription>
-          </div>
-        </div>
-      ) : (
-        <div className="flex min-h-0 flex-1">
-          <nav
-            ref={list}
-            tabIndex={-1}
-            aria-label="Requests"
-            className="flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-r p-2 outline-none"
-          >
-            {threads.map((thread) => (
-              <section key={thread.session.id} aria-label={thread.session.title}>
-                <h3 className="flex items-center gap-2 px-2.5 py-1 text-xs">
-                  <span className="truncate font-medium">{thread.session.title}</span>
-                  <span className="ml-auto text-muted-foreground tabular-nums">
-                    {thread.approvals.length}
+              {requestLine(selected.approval).kind !== "question" && (
+                <>
+                  <span>
+                    <Kbd>A</Kbd> allow
                   </span>
-                </h3>
-                <ul className="flex flex-col gap-0.5">
-                  {thread.approvals.map((approval) => {
-                    const key = approvalKey(approval)
-                    return (
-                      <li key={key}>
-                        <InboxListItem
-                          thread={thread}
-                          approval={approval}
-                          itemKey={key}
-                          selected={key === selected.key}
-                          onSelect={() =>
-                            setFocused(entries.findIndex((entry) => entry.key === key))
-                          }
-                        />
-                      </li>
-                    )
-                  })}
-                </ul>
-              </section>
-            ))}
-          </nav>
-          <div ref={detail} className="flex min-w-0 flex-1 flex-col">
-            <DetailHeader thread={selected.thread} onClose={onClose} />
-            <RequestView
-              key={selected.key}
-              approval={selected.approval}
-              session={selected.thread.session}
-              project={selected.thread.project}
-            />
-          </div>
-        </div>
+                  <span>
+                    <Kbd>D</Kbd> deny
+                  </span>
+                  <span>
+                    <Kbd>C</Kbd> note
+                  </span>
+                </>
+              )}
+            </span>
+          </footer>
+        </>
       )}
     </div>
   )
 }
 
-const FLAG_ICON: Readonly<Record<FlagReason, LucideIcon>> = {
-  question: MessageCircleQuestionMark,
-  protected: Lock,
-  sensitive: ShieldAlert,
-  secrets: KeyRound,
-}
-
-const FLAG_LABEL: Readonly<Record<FlagReason, string>> = {
-  question: "Question",
-  protected: "Protected",
-  sensitive: "Sensitive",
-  secrets: "Secrets",
-}
-
-function InboxListItem({
-  thread,
-  approval,
-  itemKey,
-  selected,
-  onSelect,
-}: {
-  readonly thread: InboxThread
-  readonly approval: Approval
-  readonly itemKey: string
-  readonly selected: boolean
-  readonly onSelect: () => void
-}) {
-  const reason = flagOf(
-    approval,
-    thread.project === undefined ? [] : effectiveSettingsOf(thread.project).sensitivePaths,
-    thread.session.worktreePath,
-  )
-  const { headline, detail } = approvalSummary(approval)
-  const FlagIcon = reason === undefined ? undefined : FLAG_ICON[reason]
-  const counts = approval._tag === "change" ? countChanges(approval.change.hunks) : undefined
+function CloseButton() {
   return (
-    <button
-      type="button"
-      data-inbox-item={itemKey}
-      aria-current={selected ? "true" : undefined}
-      onClick={onSelect}
-      className={cn(
-        "flex w-full flex-col gap-0.5 rounded-md px-2.5 py-2 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
-        selected && "bg-selected hover:bg-selected",
-      )}
-    >
-      <span className="flex w-full min-w-0 items-center gap-2 text-sm">
-        <span className="min-w-0 truncate">{headline}</span>
-        {counts !== undefined && (
-          <span className="ml-auto shrink-0 font-mono text-xs">
-            <span className="text-git-added">+{counts.added}</span>{" "}
-            <span className="text-git-deleted">−{counts.removed}</span>
-          </span>
-        )}
-        {reason !== undefined && FlagIcon !== undefined && (
-          <span
-            className={cn(
-              "flex shrink-0 items-center gap-1 text-xs",
-              counts === undefined && "ml-auto",
-              reason === "secrets" ? "text-destructive" : "text-muted-foreground",
-            )}
-          >
-            <FlagIcon className="size-3" />
-            {FLAG_LABEL[reason]}
-          </span>
-        )}
-      </span>
-      <span className="truncate font-mono text-xs text-muted-foreground">{detail}</span>
-    </button>
+    <DialogClose asChild>
+      <Button variant="muted" size="icon-sm" aria-label="Close" title="Close">
+        <X />
+      </Button>
+    </DialogClose>
   )
 }
 
-function DetailHeader({
+function RequestHeader({
   thread,
   onClose,
 }: {
@@ -349,54 +291,55 @@ function DetailHeader({
   const plan = bulkPlan(thread)
   const [confirming, setConfirming] = useState(false)
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-2">
-      <span className="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-muted-foreground">
-        {project !== undefined && <ProjectIcon project={project} className="size-3.5" />}
-        <span className="shrink-0">{project?.name}</span>
-        <span aria-hidden>·</span>
-        <BranchIcon className="size-3 shrink-0" />
-        <span
-          className="truncate font-mono"
-          title={session.inWorktree ? `${session.branch} (worktree)` : session.branch}
-        >
-          {session.branch}
-        </span>
-        {session.inWorktree && <span className="sr-only">(worktree)</span>}
-      </span>
-      <div className="flex items-center gap-1">
-        <Button
-          variant="ghost"
-          size="xs"
-          onClick={() => {
-            onClose()
-            void navigate({
-              to: "/projects/$projectId/sessions/$sessionId",
-              params: { projectId: session.projectId, sessionId: session.id },
-            })
-          }}
-        >
-          <ArrowUpRight />
-          Open thread
-        </Button>
-        {thread.approvals.length > 1 && (
-          <Button
-            variant="outline"
-            size="xs"
-            disabled={plan.allow.length === 0}
-            onClick={() => setConfirming(true)}
-            title={
-              plan.allow.length === 0
-                ? "Every request here needs your eyes"
-                : `Allow the ${plan.allow.length} plain requests of this thread`
-            }
+    <header className="flex items-center gap-1 pr-1 pb-3 pl-3">
+      <div className="min-w-0 flex-1">
+        <DialogTitle className="truncate text-sm leading-5 font-medium">
+          {session.title}
+        </DialogTitle>
+        <DialogDescription className="flex min-w-0 items-center gap-1.5 text-xs">
+          {project !== undefined && (
+            <span className="flex shrink-0" title={project.name}>
+              <ProjectIcon project={project} className="size-3.5" />
+              <span className="sr-only">{project.name}</span>
+            </span>
+          )}
+          <BranchIcon aria-hidden="true" className="size-3 shrink-0" />
+          <span
+            className="truncate font-mono"
+            title={session.inWorktree ? `${session.branch} (worktree)` : session.branch}
           >
-            <CheckCheck />
-            Allow all in thread ({plan.allow.length})
-          </Button>
-        )}
+            {session.branch}
+          </span>
+          {session.inWorktree && <span className="sr-only">(worktree)</span>}
+        </DialogDescription>
       </div>
+      {plan.allow.length > 1 && (
+        <Button
+          variant="muted"
+          size="sm"
+          title={`Allow the ${plan.allow.length} ordinary requests of this thread`}
+          onClick={() => setConfirming(true)}
+        >
+          {plan.allow.length === 2 ? "Allow both" : `Allow all ${plan.allow.length}`}
+        </Button>
+      )}
+      <IconButton
+        variant="muted"
+        size="icon-sm"
+        label="Open thread"
+        onClick={() => {
+          onClose()
+          void navigate({
+            to: "/projects/$projectId/sessions/$sessionId",
+            params: { projectId: session.projectId, sessionId: session.id },
+          })
+        }}
+      >
+        <ArrowUpRight />
+      </IconButton>
+      <CloseButton />
       <AllowAllDialog thread={thread} plan={plan} open={confirming} onOpenChange={setConfirming} />
-    </div>
+    </header>
   )
 }
 
@@ -438,7 +381,7 @@ function AllowAllDialog({
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>
+          <AlertDialogTitle className="pr-6">
             Allow {plan.allow.length} request{plan.allow.length === 1 ? "" : "s"} in “
             {thread.session.title}”?
           </AlertDialogTitle>
@@ -454,7 +397,7 @@ function AllowAllDialog({
           ))}
         </ul>
         {plan.flagged.length > 0 && (
-          <div className="rounded-md border bg-muted/40 p-2 text-sm">
+          <div className="well p-2.5 text-sm smooth-12">
             <p className="font-medium">Left for you to decide one by one:</p>
             <ul className="mt-1 text-xs">
               {plan.flagged.map(({ approval, reason }) => (

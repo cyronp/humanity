@@ -59,12 +59,10 @@ const itemName = (index: number) => `question-${index}`
 export function QuestionPanel({
   confirmation,
   questions,
-  autoFocus = true,
   shelf,
 }: {
   readonly confirmation: PendingConfirmation
   readonly questions: ReadonlyArray<Question>
-  readonly autoFocus?: boolean
   readonly shelf?: ReactNode
 }) {
   const { run: decide, error, pending } = useAction(decideConfirmationAtom)
@@ -75,9 +73,7 @@ export function QuestionPanel({
   const [active, setActive] = useState(0)
   const form = useRef<HTMLFormElement>(null)
 
-  const focusOnMount = useRef(autoFocus)
   useEffect(() => {
-    if (!focusOnMount.current) return
     form.current?.querySelector<HTMLElement>("fieldset[data-active]")?.focus()
   }, [])
 

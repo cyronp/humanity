@@ -9,10 +9,10 @@ import {
   SessionId,
 } from "@humanity/contracts"
 import {
-  approvalSummary,
   bulkPlan,
   inboxThreads,
   nextIndex,
+  positionOf,
   requestLine,
 } from "../src/features/review/inboxTriage.ts"
 
@@ -101,28 +101,15 @@ describe("approval inbox triage", () => {
   })
 })
 
-describe("approvalSummary", () => {
-  it("says what happens to which file of a change, with its folder as the detail", () => {
-    expect(approvalSummary(change("c1", "a", "src/auth/user.ts"))).toEqual({
-      headline: "Edit user.ts",
-      detail: "src/auth/",
-    })
-    expect(approvalSummary(change("c2", "a", "README.md")).detail).toBe("README.md")
-    expect(approvalSummary(change("c3", "a", "src/csv.ts", "create")).headline).toBe(
-      "Create csv.ts",
-    )
+describe("positionOf", () => {
+  it("stays on the same request when another arrives before it", () => {
+    expect(positionOf(["new", "a", "b"], { key: "a", index: 0 })).toBe(1)
   })
 
-  it("uses what the agent says a command does, and shows the command itself", () => {
-    const described = { command: "npm test", description: " Run the tests " }
-    expect(approvalSummary(confirmation("r1", "a", "Bash", described))).toEqual({
-      headline: "Run the tests",
-      detail: "npm test",
-    })
-    expect(approvalSummary(confirmation("r2", "a", "Bash", { command: "npm test" }))).toEqual({
-      headline: "Bash",
-      detail: "npm test",
-    })
+  it("moves to the next request once this one is answered, or back from the end", () => {
+    expect(positionOf(["a", "c"], { key: "b", index: 1 })).toBe(1)
+    expect(positionOf(["a", "b"], { key: "c", index: 2 })).toBe(1)
+    expect(positionOf([], { key: "a", index: 0 })).toBe(0)
   })
 })
 

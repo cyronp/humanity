@@ -1,8 +1,5 @@
-import { cn } from "cn"
 import type { ReactNode } from "react"
 import { Tray, TrayHeader, TrayWell } from "./Tray.tsx"
-
-export type DecisionLayout = "docked" | "pane"
 
 export function DecisionCard({
   label,
@@ -13,7 +10,6 @@ export function DecisionCard({
   shelf,
   children,
   footer,
-  layout = "docked",
   ...rest
 }: {
   readonly label: string
@@ -24,13 +20,11 @@ export function DecisionCard({
   readonly shelf?: ReactNode
   readonly children: ReactNode
   readonly footer: ReactNode
-  readonly layout?: DecisionLayout
   readonly "data-change-id"?: string
   readonly "data-confirmation-id"?: string
 }) {
-  const pane = layout === "pane"
   const header = (
-    <TrayHeader title={prompt} detail={detail} className={cn(pane && "shrink-0 px-4 py-3")}>
+    <TrayHeader title={prompt} detail={detail}>
       {(flag !== undefined || pager !== undefined) && (
         <div className="flex shrink-0 items-center gap-2">
           {flag}
@@ -39,20 +33,6 @@ export function DecisionCard({
       )}
     </TrayHeader>
   )
-  if (pane) {
-    return (
-      <section
-        role="alertdialog"
-        aria-label={label}
-        className="flex min-h-0 flex-1 flex-col"
-        {...rest}
-      >
-        {header}
-        <div className="min-h-0 flex-1 overflow-y-auto border-y scrollbar-thin">{children}</div>
-        <div className="shrink-0 p-1">{footer}</div>
-      </section>
-    )
-  }
   return (
     <Tray shelf={shelf}>
       <section role="alertdialog" aria-label={label} className="flex min-w-0 flex-col" {...rest}>

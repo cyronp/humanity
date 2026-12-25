@@ -37,7 +37,7 @@
       act: async () => {
         await openInbox()
         await page
-          .getByRole("button", { name: /^Allow all in thread/ })
+          .getByRole("button", { name: /^Allow (both|all)/ })
           .first()
           .click()
         await page.waitForTimeout(500)
