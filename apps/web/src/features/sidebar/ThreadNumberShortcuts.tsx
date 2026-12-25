@@ -5,13 +5,15 @@ import { useEffect, useMemo, useRef } from "react"
 import { projectsAtom } from "@/features/projects/atoms"
 import { allSessionsAtom } from "@/features/session/atoms"
 import { insideTerminal, isMac } from "@/lib/shortcuts"
-import { closedGroupsAtom, sidebarGroupsAtom, threadFilterAtom } from "./atoms.ts"
+import { closedGroupsAtom, sidebarGroupsAtom, sidebarPlaceAtom, threadFilterAtom } from "./atoms.ts"
+import { knownPlace, placeFilter } from "./sidebarPlace.ts"
 import { numberedThreads, threadAtNumber, threadNumberOf } from "./threadNumbers.ts"
 
 export function ThreadNumberShortcuts() {
   const sessions = useAtomValue(allSessionsAtom)
   const projects = useAtomValue(projectsAtom)
   const filter = useAtomValue(threadFilterAtom)
+  const storedPlace = useAtomValue(sidebarPlaceAtom)
   const groupsResult = useAtomValue(sidebarGroupsAtom)
   const closed = useAtomValue(closedGroupsAtom)
   const navigate = useNavigate()
@@ -23,9 +25,11 @@ export function ThreadNumberShortcuts() {
       const project = byId.get(session.projectId)
       return project === undefined ? [] : [{ session, project }]
     })
-    const groups = AsyncResult.isSuccess(groupsResult) ? groupsResult.value : []
-    return numberedThreads(all, filter, groups, closed)
-  }, [sessions, projects, filter, groupsResult, closed])
+    const place = knownPlace(storedPlace, projects.value)
+    const groups =
+      place.kind !== "needs-you" && AsyncResult.isSuccess(groupsResult) ? groupsResult.value : []
+    return numberedThreads(all, placeFilter(filter, place), groups, closed)
+  }, [sessions, projects, filter, storedPlace, groupsResult, closed])
 
   const latest = useRef(threads)
   useEffect(() => {

@@ -1,0 +1,37 @@
+import { cn } from "cn"
+import type { ComponentProps } from "react"
+import { IconButton } from "./IconButton.tsx"
+
+export function RailButton({
+  active,
+  className,
+  side = "left",
+  ...props
+}: Omit<ComponentProps<typeof IconButton>, "variant" | "size"> & {
+  readonly active: boolean
+}) {
+  return (
+    <IconButton
+      variant="ghost"
+      size="icon"
+      side={side}
+      aria-pressed={active}
+      className={cn(
+        "relative smooth-11! [&_svg]:size-[1.125rem]",
+        active
+          ? "bg-selected text-foreground hover:bg-selected dark:hover:bg-selected"
+          : "text-muted-foreground",
+        className,
+      )}
+      {...props}
+    />
+  )
+}
+
+export function RailCount({ count }: { readonly count: number }) {
+  return (
+    <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full border bg-background px-1 text-2xs leading-none font-medium text-foreground tabular-nums">
+      {count > 99 ? "99+" : count}
+    </span>
+  )
+}

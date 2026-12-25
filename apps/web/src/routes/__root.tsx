@@ -23,9 +23,9 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { ResizeHandle } from "@/components/ResizeHandle"
 import { useStoredWidth } from "@/lib/resize"
 
-const SIDEBAR_DEFAULT_WIDTH = 320
-const SIDEBAR_MIN_WIDTH = 240
-const SIDEBAR_MAX_WIDTH = 520
+const SIDEBAR_DEFAULT_WIDTH = 348
+const SIDEBAR_MIN_WIDTH = 290
+const SIDEBAR_MAX_WIDTH = 570
 const SIDEBAR_MAX_SHARE = 0.4
 
 const MESSAGE_SEARCH: MessageSearch = { Results: MessageResults }
@@ -44,9 +44,12 @@ export const Route = createRootRoute({
 
 function RootLayout() {
   const [sidebarWidth, setSidebarWidth] = useStoredWidth("humanity.sidebarWidth")
-  const width = sidebarWidth ?? SIDEBAR_DEFAULT_WIDTH
+  const width = Math.max(SIDEBAR_MIN_WIDTH, sidebarWidth ?? SIDEBAR_DEFAULT_WIDTH)
   return (
-    <SidebarProvider className="h-svh" style={{ "--sidebar-width": `${width}px` } as CSSProperties}>
+    <SidebarProvider
+      className="h-svh bg-(--chat) [--background:var(--chat)]"
+      style={{ "--sidebar-width": `${width}px` } as CSSProperties}
+    >
       <AppSidebar
         resizeHandle={
           <ResizeHandle
@@ -63,6 +66,7 @@ function RootLayout() {
             measure={() => width}
             onResize={setSidebarWidth}
             onReset={() => setSidebarWidth(null)}
+            className="inset-y-5"
           />
         }
       />

@@ -3,9 +3,10 @@
   const out = "docs/screenshots/ade-roadmap/"
   const openInbox = async () => {
     await page
-      .getByRole("button", { name: /^Approval inbox/ })
+      .getByRole("button", { name: /^Needs you/ })
       .first()
       .click()
+    await page.getByRole("button", { name: /^Approval inbox/ }).click()
     await page.waitForTimeout(900)
   }
   const shots = [

@@ -100,7 +100,7 @@ function AppearanceSettings() {
       <SettingsRow
         label="Threads in the sidebar"
         labelId={rowsLabel}
-        detail="Default shows each thread's branch, project and provider. Minimal shows one line: its state, title and last activity."
+        detail="Default shows each thread's branch and project, and what it is doing or asks when it is active. Minimal shows one line: its state, title and last activity."
       >
         <SettingsChoice
           labelledBy={rowsLabel}

@@ -1,35 +1,36 @@
 import { useAtom, useAtomValue } from "@effect/atom-react"
 import type { Project, Session } from "@humanity/contracts"
-import { Link, useParams } from "@tanstack/react-router"
+import { useParams } from "@tanstack/react-router"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
-import { Search, Settings, SquarePen } from "lucide-react"
+import { Search } from "lucide-react"
 import { type MouseEvent, type ReactNode, useMemo, useState } from "react"
-import { BrandMark } from "@/components/brand/BrandMark"
 import { Button } from "@/components/ui/button"
 import {
   Sidebar,
   SidebarContent,
-  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
-  SidebarHeader,
   SidebarInput,
   SidebarMenu,
   SidebarMenuItem,
   SidebarMenuSkeleton,
-  SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { AccountSwitcher } from "@/features/providers/AccountSwitcher"
 import { projectsAtom } from "@/features/projects/atoms"
 import { allSessionsAtom } from "@/features/session/atoms"
 import { ArchiveThreadButton } from "./ArchiveThreadButton.tsx"
 import { BulkBar } from "./BulkBar.tsx"
 import { InboxButton } from "@/features/review/ApprovalInbox"
-import { openSettings } from "@/features/settings/settings"
-import { groupNamingAtom, sidebarGroupsAtom, threadFilterAtom } from "./atoms.ts"
+import { groupNamingAtom, sidebarGroupsAtom, sidebarPlaceAtom, threadFilterAtom } from "./atoms.ts"
+import {
+  knownPlace,
+  placeFilter,
+  samePlace,
+  type SidebarPlace,
+  storePlace,
+} from "./sidebarPlace.ts"
+import { SidebarRail } from "./SidebarRail.tsx"
 import { SidebarGroupTree } from "./SidebarGroups.tsx"
 import { DropArea, DropZone } from "./ThreadDrop.tsx"
 import { dropErrorAtom, useThreadDrag } from "./threadDrag.ts"
@@ -41,7 +42,6 @@ import { ThreadLink } from "./ThreadLink.tsx"
 import { RenamableThread } from "./ThreadRename.tsx"
 import { useThreadMenu } from "./ThreadMenu.tsx"
 import { childAttention, type ThreadNode, threadTree } from "./threadTree.ts"
-import { shortcutLabel } from "@/lib/shortcuts"
 import {
   DEFAULT_THREAD_FILTER,
   isDefaultFilter,
@@ -55,13 +55,20 @@ import {
   WORKING_KEY,
 } from "./threadFilter.ts"
 
+const EMPTY_PLACE: Readonly<Record<SidebarPlace["kind"], string>> = {
+  all: "No threads yet. Start one with New thread.",
+  "needs-you": "Nothing needs you right now.",
+  project: "No threads in this project yet.",
+}
+
 const COUNTED: ReadonlySet<string> = new Set([NEEDS_YOU_KEY, WORKING_KEY])
 
 export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode }) {
-  const { setOpenFloating, isFloating, state } = useSidebar()
+  const { open, setOpen, setOpenFloating, isFloating, state } = useSidebar()
   const close = () => setOpenFloating(false)
   const projectsResult = useAtomValue(projectsAtom)
   const projects = AsyncResult.isSuccess(projectsResult) ? projectsResult.value : []
+  const sessions = useAtomValue(allSessionsAtom)
   const [query, setQuery] = useState("")
   const messages = useMessageMatches(query)
   const [filter, setFilterState] = useAtom(threadFilterAtom)
@@ -69,19 +76,58 @@ export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode
     setFilterState(next)
     storeFilter(next)
   }
+  const [storedPlace, setPlace] = useAtom(sidebarPlaceAtom)
+  const place = knownPlace(storedPlace, projects)
+  const placed = placeFilter(filter, place)
+  const listed = isFloating || open
+  const goTo = (next: SidebarPlace) => {
+    if (!isFloating && open && samePlace(place, next)) {
+      setOpen(false)
+      return
+    }
+    setPlace(next)
+    storePlace(next)
+    setQuery("")
+    if (!isFloating) setOpen(true)
+  }
+  const title =
+    place.kind === "project"
+      ? projects.find((project) => project.id === place.projectId)?.name
+      : place.kind === "needs-you"
+        ? "Needs you"
+        : "All threads"
   return (
-    <Sidebar>
-      <SidebarHeader className="px-3">
-        <div className="titlebar mt-0.5 mb-4 flex items-center gap-2 pl-2">
-          <Link to="/" onClick={close} className="flex min-w-0 flex-1 items-center gap-2">
-            <BrandMark className="h-6 w-auto shrink-0" />
-            <span className="font-semibold tracking-tight">Humanity</span>
-          </Link>
-          <SidebarTrigger className="text-muted-foreground" />
-        </div>
-        <div className="flex items-center gap-0.5">
-          <div className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+    <Sidebar variant="floating" collapsible="icon">
+      <div className="flex min-h-0 flex-1 gap-1">
+        <SidebarRail
+          place={place}
+          open={listed}
+          projects={projects}
+          sessions={AsyncResult.isSuccess(sessions) ? sessions.value : []}
+          onPlace={goTo}
+          onNavigate={close}
+        />
+        <div
+          className={cn(
+            "well flex min-w-0 flex-1 flex-col overflow-hidden smooth-15",
+            !listed && "hidden",
+          )}
+        >
+          <div className="titlebar flex h-10 shrink-0 items-center gap-1 pr-1 pl-3">
+            <h2 className="min-w-0 flex-1 truncate text-sm font-medium">{title}</h2>
+            {place.kind === "needs-you" ? (
+              <InboxButton />
+            ) : (
+              <ThreadFilterMenu
+                filter={filter}
+                onChange={setFilter}
+                projects={projects}
+                oneProject={place.kind === "project"}
+              />
+            )}
+          </div>
+          <div className="relative shrink-0 px-1 pb-1">
+            <Search className="pointer-events-none absolute top-2 left-3 size-4 text-muted-foreground" />
             <SidebarInput
               type="search"
               value={query}
@@ -97,102 +143,39 @@ export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode
               className="border-0 bg-transparent pl-8 shadow-none focus-visible:ring-0 dark:bg-transparent"
             />
           </div>
-          <InboxButton />
-          <ThreadFilterMenu filter={filter} onChange={setFilter} projects={projects} />
-          <HeaderLink
-            label="New thread"
-            shortcut={shortcutLabel("thread.new")}
-            onClick={close}
-            exact
-            to="/"
-          >
-            <SquarePen />
-          </HeaderLink>
+          <SidebarContent viewportClassName="scroll-fade-y">
+            <SidebarGroup className="px-1 py-1">
+              <SidebarGroupContent>
+                <Conversations
+                  onNavigate={close}
+                  projects={projects}
+                  query={query}
+                  messages={messages}
+                  place={place}
+                  filter={placed}
+                  filtered={place.kind !== "needs-you" && !isDefaultFilter(filter)}
+                  onReset={() => {
+                    setQuery("")
+                    setFilter(DEFAULT_THREAD_FILTER)
+                  }}
+                />
+              </SidebarGroupContent>
+            </SidebarGroup>
+            {place.kind !== "needs-you" && (
+              <ThreadHistory
+                projects={projects}
+                query={query}
+                messages={messages}
+                filter={placed}
+                onNavigate={close}
+              />
+            )}
+          </SidebarContent>
+          <BulkBar />
         </div>
-      </SidebarHeader>
-      <SidebarContent viewportClassName="scroll-fade-y">
-        <SidebarGroup className="px-3">
-          <SidebarGroupContent>
-            <Conversations
-              onNavigate={close}
-              projects={projects}
-              query={query}
-              messages={messages}
-              filter={filter}
-              onReset={() => {
-                setQuery("")
-                setFilter(DEFAULT_THREAD_FILTER)
-              }}
-            />
-          </SidebarGroupContent>
-        </SidebarGroup>
-        <ThreadHistory
-          projects={projects}
-          query={query}
-          messages={messages}
-          filter={filter}
-          onNavigate={close}
-        />
-      </SidebarContent>
-      <BulkBar />
-      <SidebarFooter className="flex-row items-center gap-1 px-3">
-        <AccountSwitcher onNavigate={close} />
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="ml-auto"
-              aria-label="Settings"
-              onClick={() => {
-                close()
-                openSettings()
-              }}
-            >
-              <Settings />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Settings</TooltipContent>
-        </Tooltip>
-      </SidebarFooter>
+      </div>
       {!isFloating && state === "expanded" && resizeHandle}
     </Sidebar>
-  )
-}
-
-function HeaderLink({
-  to,
-  label,
-  shortcut,
-  exact = false,
-  onClick,
-  children,
-}: {
-  readonly to: "/"
-  readonly label: string
-  readonly shortcut: string
-  readonly exact?: boolean
-  readonly onClick: () => void
-  readonly children: ReactNode
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant="muted"
-          size="icon"
-          className="shrink-0 data-[status=active]:bg-sidebar-selected data-[status=active]:text-sidebar-accent-foreground"
-          asChild
-        >
-          <Link to={to} onClick={onClick} activeOptions={{ exact }} aria-label={label}>
-            {children}
-          </Link>
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>
-        {label} ({shortcut})
-      </TooltipContent>
-    </Tooltip>
   )
 }
 
@@ -201,14 +184,18 @@ function Conversations({
   projects,
   query,
   messages,
+  place,
   filter,
+  filtered,
   onReset,
 }: {
   readonly onNavigate: () => void
   readonly projects: ReadonlyArray<Project>
   readonly query: string
   readonly messages: MessageMatches
+  readonly place: SidebarPlace
   readonly filter: ThreadFilter
+  readonly filtered: boolean
   readonly onReset: () => void
 }) {
   const sessions = useAtomValue(allSessionsAtom)
@@ -242,13 +229,15 @@ function Conversations({
     return project === undefined ? [] : [{ session, project }]
   })
   const shown = selectThreads(all, query, filter, messages)
-  const narrowed = query.trim() !== "" || !isDefaultFilter(filter)
+  const narrowed = query.trim() !== "" || filtered
   const groups = AsyncResult.isSuccess(groupsResult) ? groupsResult.value : []
   const layout = sidebarLayout(
     shown,
     filter.groupBy,
-    groups.length > 0 || naming?.mode === "new" ? groups : undefined,
-    !narrowed,
+    place.kind !== "needs-you" && (groups.length > 0 || naming?.mode === "new")
+      ? groups
+      : undefined,
+    !narrowed && place.kind === "all",
   )
   const showsGroups =
     layout.groups !== undefined && (layout.groups.length > 0 || naming !== undefined)
@@ -261,9 +250,7 @@ function Conversations({
         </Button>
       </div>
     ) : (
-      <p className="px-2 text-xs text-muted-foreground">
-        No threads yet. Start one with New thread.
-      </p>
+      <p className="px-2 text-xs text-muted-foreground">{EMPTY_PLACE[place.kind]}</p>
     )
   }
   const renderThread = ({ thread, thread: { session, project }, depth }: ThreadNode) => (
@@ -293,7 +280,12 @@ function Conversations({
             <Section section={section} renderThread={renderThread} />
           </DropArea>
         ) : (
-          <Section key={section.key} section={section} renderThread={renderThread} />
+          <Section
+            key={section.key}
+            section={section}
+            renderThread={renderThread}
+            titled={place.kind !== "needs-you"}
+          />
         ),
       )}
       {showsGroups && layout.groups !== undefined && (
@@ -324,13 +316,15 @@ function Conversations({
 function Section({
   section,
   renderThread,
+  titled = true,
 }: {
   readonly section: ThreadSection
   readonly renderThread: (node: ThreadNode) => ReactNode
+  readonly titled?: boolean
 }) {
   return (
     <section aria-label={section.label} className="flex flex-col pb-3">
-      {section.label !== undefined && (
+      {titled && section.label !== undefined && (
         <h2
           className={cn(
             "flex items-center gap-1.5 px-2 pb-1 text-xs font-medium text-muted-foreground",

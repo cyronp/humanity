@@ -32,7 +32,7 @@ import type { TerminalFileOpener } from "@/features/terminal/TerminalView"
 import { ServerResults } from "@/features/browser/ServerResults"
 import { useAppHeaderInsetEnd } from "@/features/layout/AppHeader"
 import { WidePanel } from "@/features/layout/panelWidth"
-import { RailButton } from "@/features/session/panel/SessionPanel"
+import { RailButton } from "@/components/RailButton"
 import { onGitViewRequest } from "@/features/session/panel/gitViewRequest"
 import {
   readStoredShelf,

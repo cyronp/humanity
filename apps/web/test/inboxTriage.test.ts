@@ -13,6 +13,7 @@ import {
   bulkPlan,
   inboxThreads,
   nextIndex,
+  requestLine,
 } from "../src/features/review/inboxTriage.ts"
 
 const session = (id: string) =>
@@ -122,5 +123,37 @@ describe("approvalSummary", () => {
       headline: "Bash",
       detail: "npm test",
     })
+  })
+})
+
+describe("requestLine", () => {
+  it("names a change by its file and a command by its first line", () => {
+    expect(requestLine(change("c1", "a", "src/auth/user.ts"))).toEqual({
+      kind: "change",
+      word: "Change",
+      detail: "user.ts",
+    })
+    expect(
+      requestLine(confirmation("r1", "a", "Bash", { command: "npm test\nnpm run lint" })),
+    ).toEqual({ kind: "command", word: "Command", detail: "npm test" })
+  })
+
+  it("shows the question itself, and the server and tool of an MCP call", () => {
+    const questions = [
+      {
+        question: "Which range?",
+        header: "Range",
+        options: [
+          { label: "7 days", description: "" },
+          { label: "30 days", description: "" },
+        ],
+      },
+    ]
+    expect(requestLine(confirmation("r2", "a", "AskUserQuestion", { questions })).detail).toBe(
+      "Which range?",
+    )
+    expect(requestLine(confirmation("r3", "a", "mcp__linear__create_issue", {})).detail).toBe(
+      "linear / create_issue",
+    )
   })
 })

@@ -2,9 +2,12 @@ import type { SessionId } from "@humanity/contracts"
 import { Atom } from "effect/reactivity"
 import { HumanityClient, keys } from "@/lib/rpc"
 import { readClosedGroups } from "./sidebarGroups.ts"
+import { readStoredPlace } from "./sidebarPlace.ts"
 import { readStoredFilter } from "./threadFilter.ts"
 
 export const threadFilterAtom = Atom.make(readStoredFilter()).pipe(Atom.keepAlive)
+
+export const sidebarPlaceAtom = Atom.make(readStoredPlace()).pipe(Atom.keepAlive)
 
 export const closedGroupsAtom = Atom.make(readClosedGroups()).pipe(Atom.keepAlive)
 

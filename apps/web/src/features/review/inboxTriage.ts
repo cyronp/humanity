@@ -1,6 +1,7 @@
 import {
   type Approval,
   isProtectedPath,
+  parseMcpToolName,
   parseQuestions,
   plural,
   type Project,
@@ -148,5 +149,33 @@ export const approvalSummary = (approval: Approval): ApprovalSummary => {
         ? description.trim()
         : approval.confirmation.toolName,
     detail: approvalTitle(approval),
+  }
+}
+
+export type RequestKind = "change" | "question" | "command" | "tool"
+
+export interface RequestLine {
+  readonly kind: RequestKind
+  readonly word: string
+  readonly detail: string
+}
+
+const lastSegment = (path: string) => path.slice(path.lastIndexOf("/") + 1)
+
+/** One line for a list: what is asked, then about what. */
+export const requestLine = (approval: Approval): RequestLine => {
+  if (approval._tag === "change")
+    return { kind: "change", word: "Change", detail: lastSegment(approval.change.filePath) }
+  const { toolName } = approval.confirmation
+  if (toolName === QUESTION_TOOL)
+    return { kind: "question", word: "Asks", detail: approvalSummary(approval).headline }
+  const title = approvalTitle(approval)
+  if (title !== toolName)
+    return { kind: "command", word: "Command", detail: title.split("\n")[0] ?? title }
+  const mcp = parseMcpToolName(toolName)
+  return {
+    kind: "tool",
+    word: "Tool",
+    detail: mcp === undefined ? toolName : `${mcp.server} / ${mcp.tool}`,
   }
 }

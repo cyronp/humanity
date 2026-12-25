@@ -1,3 +1,4 @@
+import { RailButton, RailCount } from "@/components/RailButton"
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   type BranchPublication,
@@ -12,7 +13,6 @@ import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
 import { FolderTree, GitBranch, GitPullRequestArrow, Globe, StickyNote, X } from "lucide-react"
 import {
-  type ComponentProps,
   type CSSProperties,
   lazy,
   type ReactNode,
@@ -36,7 +36,6 @@ import type { BrowserState } from "@/features/browser/useBrowser"
 import type { InsertBlock } from "@/features/chat/blocks"
 import { useWidePanel } from "@/features/layout/panelWidth"
 import { copyToClipboard } from "@/lib/clipboard"
-import { IconButton } from "@/components/IconButton"
 import {
   publicationAtom,
   refreshPullRequestAtom,
@@ -145,11 +144,7 @@ export function ToolRail({
             }
           >
             {ICONS[tool]}
-            {badge !== undefined && (
-              <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full border bg-background px-1 text-2xs leading-none font-medium text-foreground tabular-nums">
-                {badge.count > 99 ? "99+" : badge.count}
-              </span>
-            )}
+            {badge !== undefined && <RailCount count={badge.count} />}
             {dot && (
               <span
                 aria-hidden="true"
@@ -160,31 +155,6 @@ export function ToolRail({
         )
       })}
     </>
-  )
-}
-
-export function RailButton({
-  active,
-  className,
-  ...props
-}: Omit<ComponentProps<typeof IconButton>, "variant" | "size" | "side"> & {
-  readonly active: boolean
-}) {
-  return (
-    <IconButton
-      variant="ghost"
-      size="icon"
-      side="left"
-      aria-pressed={active}
-      className={cn(
-        "relative smooth-11! [&_svg]:size-[1.125rem]",
-        active
-          ? "bg-selected text-foreground hover:bg-selected dark:hover:bg-selected"
-          : "text-muted-foreground",
-        className,
-      )}
-      {...props}
-    />
   )
 }
 

@@ -22,8 +22,8 @@ import { insideTerminal } from "@/lib/shortcuts"
 
 const SIDEBAR_COOKIE_NAME = "sidebar_state"
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
-const SIDEBAR_WIDTH = "20rem"
-const SIDEBAR_WIDTH_ICON = "3rem"
+const SIDEBAR_WIDTH = "21.75rem"
+const SIDEBAR_WIDTH_ICON = "3.625rem"
 const SIDEBAR_KEYBOARD_SHORTCUT = "b"
 const SIDEBAR_FLOAT_BELOW = 1024
 const SIDEBAR_YIELD_BELOW = 1280
@@ -191,7 +191,7 @@ function Sidebar({
           data-slot="sidebar"
           data-floating="true"
           className={cn(
-            "border-sidebar-border bg-sidebar p-0 text-sidebar-foreground shadow-xl [&>button]:hidden",
+            "tray border-sidebar-border p-1 text-sidebar-foreground shadow-xl [&>button]:hidden",
             "data-[side=left]:w-(--sidebar-width) data-[side=left]:max-w-[85vw] data-[side=right]:w-(--sidebar-width) data-[side=right]:max-w-[85vw]",
           )}
           style={
@@ -226,9 +226,7 @@ function Sidebar({
           "relative w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear",
           "group-data-[collapsible=offcanvas]:w-0",
           "group-data-[side=right]:rotate-180",
-          variant === "floating"
-            ? "group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4)))]"
-            : "group-data-[collapsible=icon]:w-(--sidebar-width-icon)",
+          "group-data-[collapsible=icon]:w-(--sidebar-width-icon)",
         )}
       />
       <div
@@ -237,7 +235,7 @@ function Sidebar({
         className={cn(
           "fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex",
           variant === "floating"
-            ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
+            ? "py-2 pl-2 group-data-[collapsible=icon]:w-(--sidebar-width-icon)"
             : "group-data-[collapsible=icon]:w-(--sidebar-width-icon)",
           variant === "sidebar" &&
             "group-data-[side=left]:border-r group-data-[side=right]:border-l",
@@ -248,7 +246,10 @@ function Sidebar({
         <div
           data-sidebar="sidebar"
           data-slot="sidebar-inner"
-          className="flex size-full flex-col bg-sidebar group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-sidebar-border"
+          className={cn(
+            "flex size-full flex-col",
+            variant === "floating" ? "tray border p-1 smooth-20" : "bg-sidebar",
+          )}
         >
           {children}
         </div>

@@ -8,7 +8,7 @@ const HeaderInsetEnd = createContext<(pixels: number) => void>(() => undefined)
 export function AppHeaderHost({ children }: { readonly children: ReactNode }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   const [insetEnd, setInsetEnd] = useState(0)
-  const { state, isFloating } = useSidebar()
+  const { isFloating } = useSidebar()
   return (
     <HeaderSlot.Provider value={slot}>
       <HeaderInsetEnd.Provider value={setInsetEnd}>{children}</HeaderInsetEnd.Provider>
@@ -23,7 +23,7 @@ export function AppHeaderHost({ children }: { readonly children: ReactNode }) {
           className="titlebar pointer-events-auto relative flex h-12 items-center gap-2 px-3"
           style={{ paddingRight: "calc(var(--titlebar-controls) + 0.75rem)" }}
         >
-          {(state === "collapsed" || isFloating) && <SidebarTrigger />}
+          {isFloating && <SidebarTrigger />}
           <div ref={setSlot} className="flex min-w-0 flex-1 items-center gap-2" />
         </div>
       </header>

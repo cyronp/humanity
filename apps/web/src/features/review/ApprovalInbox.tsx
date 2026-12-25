@@ -481,22 +481,20 @@ function AllowAllDialog({
   )
 }
 
-export function InboxButton({ className }: { readonly className?: string }) {
+export function InboxButton() {
   const setOpen = useAtomSet(inboxOpenAtom)
   const count = usePendingApprovals().length
-  const title = `Approval inbox (${modShortcut("Shift+A")})`
   if (count === 0) return null
   return (
     <Button
-      variant="secondary"
-      size="xs"
-      className={cn("h-8 gap-1.5 px-2 font-medium tabular-nums", className)}
+      variant="muted"
+      size="sm"
+      className="shrink-0 px-2"
       aria-label={`Approval inbox: ${count} waiting`}
-      title={title}
+      title={`Approval inbox (${modShortcut("Shift+A")})`}
       onClick={() => setOpen(true)}
     >
-      <Inbox />
-      {count > 99 ? "99+" : count}
+      Review all
     </Button>
   )
 }

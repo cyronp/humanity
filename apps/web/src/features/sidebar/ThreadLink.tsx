@@ -5,23 +5,30 @@ import { cn } from "cn"
 import {
   Archive,
   ArchiveRestore,
-  Columns3,
   GitBranch,
   GitFork,
+  type LucideIcon,
+  MessageCircleQuestionMark,
   Network,
   PencilLine,
-  SquareTerminal,
+  Terminal,
+  Wrench,
 } from "lucide-react"
 import { SearchSnippet } from "@/components/SearchSnippet"
 import { ProjectIcon } from "@/features/projects/ProjectIcon"
-import { ProviderIcon, sessionProvider } from "@/features/providers/ProviderIcon"
+import { PROVIDERS, sessionProvider } from "@/features/providers/ProviderIcon"
 import { useHasComposerDraft } from "@/features/session/drafts"
 import { STATUS_TONE, TONE_TEXT } from "@/features/session/statusTone"
 import { formatElapsed, useNow } from "@/lib/elapsed"
 import { useUiPreferences } from "@/lib/uiPreferences"
 import { THREAD_STATE, ThreadStatus } from "@/features/session/ThreadStatus"
-import { useThreadTelemetry } from "@/features/telemetry/atoms"
-import { PullRequestDot } from "@/features/telemetry/ThreadBadges"
+import {
+  approvalSession,
+  usePendingApprovals,
+  useThreadTelemetry,
+} from "@/features/telemetry/atoms"
+import { requestLine, type RequestKind } from "@/features/review/inboxTriage"
+import { PullRequestIcon } from "@/features/telemetry/ThreadBadges"
 import { useAtom } from "@effect/atom-react"
 import { Checkbox } from "@/components/ui/checkbox"
 import { isShelved } from "./ArchiveThreadButton.tsx"
@@ -66,10 +73,10 @@ export function ThreadLink({
       data-active={active}
       data-selected={isSelected}
       aria-current={active ? "page" : undefined}
-      title={minimal ? `${project.name} · ${session.branch}` : undefined}
+      title={threadHint(session, project)}
       className={cn(
         "flex w-full gap-2 rounded-md text-left ring-sidebar-ring outline-hidden transition-colors data-[selected=true]:bg-sidebar-primary/10 data-[selected=true]:ring-1 data-[selected=true]:ring-sidebar-primary/50 group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 data-[active=true]:bg-sidebar-selected data-[active=true]:text-sidebar-accent-foreground",
-        minimal ? "px-2 py-1.5" : "p-2",
+        "px-2 py-1.5",
       )}
     >
       {selecting && (
@@ -91,6 +98,7 @@ export function ThreadLink({
         <FullRow
           session={session}
           project={project}
+          active={active}
           attention={attention}
           hit={hit}
           archived={!inArchive && isShelved(session)}
@@ -102,22 +110,31 @@ export function ThreadLink({
 
 function TitleLine({
   session,
+  quiet = false,
   children,
 }: {
   readonly session: Session
+  readonly quiet?: boolean
   readonly children?: ReactNode
 }) {
   return (
     <div className="flex items-center gap-2">
       {children}
-      <span className="min-w-0 flex-1 truncate text-2sm font-medium">{session.title}</span>
+      <span
+        className={cn(
+          "min-w-0 flex-1 truncate text-2sm font-medium",
+          quiet && "text-muted-foreground group-hover/menu-item:text-sidebar-accent-foreground",
+        )}
+      >
+        {session.title}
+      </span>
       <DraftMark sessionId={session.id} />
       {session.unreadAt != null && (
         <span className="size-1.5 shrink-0 rounded-full bg-foreground" title="Unread">
           <span className="sr-only">Unread</span>
         </span>
       )}
-      <span className="grid shrink-0 justify-items-end">
+      <span className="grid min-w-6.5 shrink-0 justify-items-end">
         <ThreadTime session={session} />
         <span
           aria-hidden
@@ -172,55 +189,56 @@ function MinimalRow({
   )
 }
 
+const ACTIVE: ReadonlySet<SessionStatus> = new Set(["waiting_for_human", "error", "running"])
+
+const REQUEST_ICON: Readonly<Record<RequestKind, LucideIcon>> = {
+  change: PencilLine,
+  question: MessageCircleQuestionMark,
+  command: Terminal,
+  tool: Wrench,
+}
+
 function FullRow({
   session,
   project,
+  active,
   attention,
   hit,
   archived,
 }: {
   readonly session: Session
   readonly project: Project
+  readonly active: boolean
   readonly attention: SessionStatus | undefined
   readonly hit: MessageHit | undefined
   readonly archived: boolean
 }) {
   const telemetry = useThreadTelemetry(session.id)
+  const busy = ACTIVE.has(session.status)
+  const quiet = !busy && !active && session.unreadAt == null
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-1">
-      <TitleLine session={session} />
-      <ThreadBranch session={session} />
+    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <TitleLine session={session} quiet={quiet}>
+        {(archived || session.status === "interrupted") && (
+          <ThreadStatus status={session.status} archived={archived} iconOnly />
+        )}
+        {attention !== undefined && <ChildAttention status={attention} />}
+      </TitleLine>
+      <div className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+        <ThreadBranch session={session} />
+        <PullRequestIcon telemetry={telemetry} />
+        <span className="shrink-0">
+          <ProjectIcon project={project} className="size-3.5" />
+          <span className="sr-only">{project.name}</span>
+        </span>
+      </div>
       {hit !== undefined && (
         <SearchSnippet
           snippet={hit.snippet}
           className="line-clamp-2 text-xs text-muted-foreground"
         />
       )}
-      <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span className="flex min-w-0 items-center gap-1.5">
-          <ThreadStatus status={session.status} archived={archived} />
-          {attention !== undefined && <ChildAttention status={attention} />}
-          <span aria-hidden>·</span>
-          <span className="truncate">{project.name}</span>
-        </span>
-        <span className="flex shrink-0 items-center gap-1.5">
-          <PullRequestDot telemetry={telemetry} />
-          {session.groupId != null && (
-            <span title="One of several runs compared">
-              <Columns3 className="size-3.5" aria-hidden />
-              <span className="sr-only">One of several runs compared</span>
-            </span>
-          )}
-          {session.origin === "claude-code" && (
-            <span title="Started in Claude Code">
-              <SquareTerminal className="size-3.5" aria-hidden />
-              <span className="sr-only">Started in Claude Code</span>
-            </span>
-          )}
-          <ProjectIcon project={project} className="size-3.5" />
-          <ProviderIcon provider={sessionProvider(session)} className="size-3.5" />
-        </span>
-      </div>
+      {busy && <ThreadNow session={session} activity={telemetry?.activity ?? undefined} />}
     </div>
   )
 }
@@ -228,13 +246,77 @@ function FullRow({
 function ThreadBranch({ session }: { readonly session: Session }) {
   const Icon = session.inWorktree ? GitFork : GitBranch
   return (
-    <span className="flex min-w-0 items-center gap-1 text-muted-foreground" title={session.branch}>
+    <span className="flex min-w-0 flex-1 items-center gap-1">
       <Icon className="size-3 shrink-0" aria-hidden />
       <span className="sr-only">{session.inWorktree ? "Worktree branch " : "Branch "}</span>
       <span className="min-w-0 truncate font-mono text-xs">{session.branch}</span>
     </span>
   )
 }
+
+/** What a thread is doing, or what it wants from you. */
+function ThreadNow({
+  session,
+  activity,
+}: {
+  readonly session: Session
+  readonly activity: string | undefined
+}) {
+  const requests = usePendingApprovals().filter(
+    (approval) => approvalSession(approval) === session.id,
+  )
+  const [first] = requests
+  const request =
+    session.status === "waiting_for_human" && first !== undefined ? requestLine(first) : undefined
+  const state = THREAD_STATE[session.status]
+  const Icon = request === undefined ? state.icon : REQUEST_ICON[request.kind]
+  const doing = session.status === "running" ? /^(\S+) (.+)$/.exec(activity ?? "") : null
+  const word = request?.word ?? doing?.[1] ?? state.word
+  const detail =
+    request?.detail ??
+    doing?.[2] ??
+    (session.status === "error"
+      ? "Stopped before it finished"
+      : session.status === "waiting_for_human"
+        ? "Waiting for you"
+        : "")
+  const tone = STATUS_TONE[session.status]
+  return (
+    <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+      <span
+        className={cn(
+          "flex shrink-0 items-center gap-1",
+          tone === undefined ? "text-foreground" : TONE_TEXT[tone],
+        )}
+      >
+        <Icon className="size-3.5 shrink-0" aria-hidden />
+        {word}
+      </span>
+      <span
+        className={cn(
+          "min-w-0 truncate",
+          request !== undefined && request.kind !== "question" && "font-mono",
+        )}
+      >
+        {detail}
+      </span>
+      {request !== undefined && requests.length > 1 && (
+        <span className="shrink-0 tabular-nums" title={`${requests.length} requests`}>
+          +{requests.length - 1}
+        </span>
+      )}
+    </span>
+  )
+}
+
+const threadHint = (session: Session, project: Project): string =>
+  [
+    session.title,
+    `${project.name} · ${session.branch}${session.inWorktree ? " (worktree)" : ""}`,
+    PROVIDERS[sessionProvider(session)].name,
+    ...(session.groupId == null ? [] : ["One of several runs compared"]),
+    ...(session.origin === "claude-code" ? ["Started in Claude Code"] : []),
+  ].join("\n")
 
 const CHILD_ATTENTION: Partial<Record<SessionStatus, string>> = {
   waiting_for_human: "A thread started from it needs input",
