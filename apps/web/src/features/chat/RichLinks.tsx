@@ -418,7 +418,7 @@ function OwnPullRequest({
       title={`${pullRequest.title} · Open in Source control (${modifierKey()}: open on ${terms.site})`}
       onClick={(event: MouseEvent<HTMLAnchorElement>) => {
         if (modified(event)) return
-        if (requestGitView("overview")) event.preventDefault()
+        if (requestGitView("pull-request")) event.preventDefault()
       }}
     >
       <ForgeMark forge={forge.forge} />

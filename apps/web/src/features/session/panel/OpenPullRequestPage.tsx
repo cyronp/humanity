@@ -58,12 +58,14 @@ export function OpenPullRequestPage({
   forge,
   branch,
   onBack,
+  onOpened,
 }: {
   readonly session: Session
   readonly publication: BranchPublication
   readonly forge: Forge
   readonly branch: string
   readonly onBack: () => void
+  readonly onOpened: () => void
 }) {
   const { run: create, error, pending } = useAction(createPullRequestAtom)
   const branches = useAtomValue(branchesAtom(session.projectId))
@@ -119,7 +121,7 @@ export function OpenPullRequestPage({
     )
     if (Exit.isSuccess(exit)) {
       setPrDraft(EMPTY_PULL_REQUEST_DRAFT)
-      onBack()
+      onOpened()
     }
   }
 
@@ -249,7 +251,7 @@ function Carries({
   const total = countChanges(comparison.files.flatMap((file) => file.hunks))
   if (comparison.commits.length === 0) {
     return (
-      <PanelEmpty className="py-4">
+      <PanelEmpty className="px-0">
         Nothing to carry: this branch has no commits that <code>{comparison.base}</code> lacks.
       </PanelEmpty>
     )
@@ -271,7 +273,7 @@ function Carries({
             {comparison.more ? "+" : ""}
           </span>
         </h3>
-        <ul className="-mx-4 divide-y border-y">
+        <ul className="-mx-2.5">
           {comparison.commits.map((commit) => (
             <CommitRow key={commit.hash} commit={commit} forge={forge} now={now} />
           ))}
@@ -285,7 +287,7 @@ function Carries({
             <ChangeCount {...total} />
           </span>
         </h3>
-        <div className="-mx-4 border-t">
+        <div className="-mx-2.5">
           {comparison.files.map((file) => {
             const key = fileKey(file)
             return (

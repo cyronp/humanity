@@ -118,7 +118,7 @@ export function FileTree({
   }
 
   if (files.length === 0) {
-    return <PanelEmpty className="px-4">No files yet.</PanelEmpty>
+    return <PanelEmpty>No files yet.</PanelEmpty>
   }
 
   return (

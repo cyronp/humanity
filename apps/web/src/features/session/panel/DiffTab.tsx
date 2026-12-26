@@ -1,5 +1,5 @@
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
-import type { DiffHunk, FileDiff, Session } from "@humanity/contracts"
+import { type DiffHunk, type FileDiff, plural, type Session } from "@humanity/contracts"
 import { hunkHeader } from "@humanity/diff"
 import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -14,6 +14,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Kbd } from "@/components/ui/kbd"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Spinner } from "@/components/ui/spinner"
@@ -39,13 +40,13 @@ import {
   FileDiffBody,
   FileDiffView,
   FilePath,
-  nameOf,
 } from "@/features/diff/FileDiffView"
 import { PanelEmpty } from "@/components/PanelEmpty"
 import { commentsLabel, type InsertBlock } from "@/features/chat/blocks"
 import { requestOpenFile } from "@/features/files/openRequest"
 import { FileOverlap, useThreadOverlaps } from "@/features/telemetry/OverlapBadge"
 import { publicationAtom, sessionDiffAtom, sessionDiffViewAtom } from "../atoms.ts"
+import { useCommitDraft } from "../drafts.ts"
 import { CheckoutMovedNote } from "./CheckoutMovedNote.tsx"
 import { checkoutMoved } from "./publication.ts"
 import { ReviewList } from "./ReviewList.tsx"
@@ -118,6 +119,13 @@ export function DiffTab({
     [comments, store, writable],
   )
   const files = AsyncResult.isSuccess(diff) ? diff.value.files : NO_FILES
+  const [{ excludedPaths }, setCommitDraft] = useCommitDraft(session.id)
+  const pickable = AsyncResult.isSuccess(publication)
+  const pick = (paths: ReadonlyArray<string>, picked: boolean) =>
+    setCommitDraft((current) => {
+      const others = current.excludedPaths.filter((path) => !paths.includes(path))
+      return { ...current, excludedPaths: picked ? others : [...others, ...paths] }
+    })
   const originals = useMemo(
     () =>
       new Map(
@@ -135,6 +143,9 @@ export function DiffTab({
   const finished = files.length > 0 && viewedCount === files.length
   const firstLeft = states.findIndex((state) => state !== "viewed")
   const openAt = files.findIndex((file, at) => open.has(fileKey(file)) && states[at] !== "viewed")
+
+  const allPaths = [...originals.values()].map((file) => file.filePath)
+  const pickedCount = allPaths.filter((path) => !excludedPaths.includes(path)).length
 
   const [selected, setSelected] = useState<string>()
   const selectedAt = files.findIndex((file) => fileKey(file) === selected)
@@ -196,7 +207,15 @@ export function DiffTab({
     if (!split) onOpenChange(key, false)
     const following = advance ? nextUnviewed(states, at) : undefined
     const target = following === undefined ? undefined : files[following]
-    if (following === undefined || target === undefined) return
+    if (following === undefined || target === undefined) {
+      if (advance) {
+        container.current
+          ?.closest("[data-shelf-pane]")
+          ?.querySelector<HTMLElement>("[data-commit-message]")
+          ?.focus()
+      }
+      return
+    }
     if (split) select(following)
     else jump(target)
   }
@@ -295,6 +314,12 @@ export function DiffTab({
     viewed: states[at] === "viewed",
     changedAgain: states[at] === "changed",
     onViewedChange: (next: boolean) => mark(at, next, open.has(fileKey(file))),
+    ...(pickable
+      ? {
+          picked: !excludedPaths.includes(file.filePath),
+          onPickedChange: (next: boolean) => pick([file.filePath], next),
+        }
+      : {}),
     ...(writable
       ? {
           onDiscardFile: () => setDiscarding({ file }),
@@ -348,11 +373,24 @@ export function DiffTab({
       }
     />
   )
+  const progress = (
+    <div className="flex min-w-0 items-center gap-2.5">
+      {pickable && allPaths.length > 0 && (
+        <Checkbox
+          checked={pickedCount === allPaths.length ? true : pickedCount > 0 && "indeterminate"}
+          onCheckedChange={() => pick(allPaths, pickedCount < allPaths.length)}
+          aria-label="Commit every file"
+          title={`${pickedCount} of ${plural(allPaths.length, "file")} in the next commit`}
+        />
+      )}
+      <ReviewProgress viewed={viewedCount} total={files.length} />
+    </div>
+  )
   const nothing =
     originals.size > 0 ? (
-      <PanelEmpty className="px-4">Only whitespace changed, and it is hidden.</PanelEmpty>
+      <PanelEmpty>Only whitespace changed, and it is hidden.</PanelEmpty>
     ) : (
-      <PanelEmpty className="px-4">
+      <PanelEmpty>
         No uncommitted changes on <code>{session.branch}</code>.
       </PanelEmpty>
     )
@@ -402,9 +440,7 @@ export function DiffTab({
     return (
       <div ref={container} className="flex min-h-0 flex-1">
         <div className="flex w-80 shrink-0 flex-col border-r">
-          <div className="flex h-12 shrink-0 items-center border-b px-4">
-            <ReviewProgress viewed={viewedCount} total={files.length} />
-          </div>
+          <div className="flex h-10 shrink-0 items-center px-3.5">{progress}</div>
           <ScrollArea className="min-h-0 flex-1">
             <ReviewList
               items={files.map((file, at) => ({
@@ -413,13 +449,22 @@ export function DiffTab({
                 state: states[at] ?? "unviewed",
                 comments: comments.filter((each) => each.path === file.filePath).length,
                 notice: overlapOf(file),
+                picked: !excludedPaths.includes(file.filePath),
               }))}
               current={current === undefined ? undefined : fileKey(current)}
               onSelect={select}
               onViewedChange={(at, next) => mark(at, next, at === currentAt)}
+              onPickedChange={
+                pickable
+                  ? (at, next) => {
+                      const file = files[at]
+                      if (file !== undefined) pick([file.filePath], next)
+                    }
+                  : undefined
+              }
             />
           </ScrollArea>
-          <p className="flex shrink-0 flex-wrap gap-x-3 gap-y-1 px-4 py-2 text-2sm text-muted-foreground">
+          <p className="flex shrink-0 flex-wrap gap-x-3 gap-y-1 px-3.5 py-2 text-xs text-muted-foreground">
             <span>
               <Kbd>J</Kbd> <Kbd>K</Kbd> move
             </span>
@@ -434,7 +479,7 @@ export function DiffTab({
           </p>
         </div>
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="flex h-12 shrink-0 items-center gap-2 border-b pr-3 pl-4">
+          <header className="flex h-10 shrink-0 items-center gap-2 border-b pr-1.5 pl-3.5">
             {current !== undefined && (
               <>
                 <FilePath file={current} />
@@ -461,7 +506,7 @@ export function DiffTab({
                   />
                   <ViewedButton
                     viewed={states[currentAt] === "viewed"}
-                    last={followingOf(currentAt) === undefined}
+                    next={followingOf(currentAt)?.filePath}
                     onClick={() => mark(currentAt, states[currentAt] !== "viewed", true)}
                   />
                 </>
@@ -496,17 +541,19 @@ export function DiffTab({
   return (
     <div ref={container} className="flex flex-col">
       {(files.length > 0 || originals.size > 0) && (
-        <div className="flex flex-wrap items-center justify-between gap-1.5 border-b px-4 py-1.5">
-          <ReviewProgress viewed={viewedCount} total={files.length} />
+        <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1.5 pr-1.5 pl-3.5">
+          {progress}
           {options}
         </div>
       )}
       {note}
       <AsyncView result={diff} errorTitle="Could not read the worktree">
         {(value) =>
-          value.files.length === 0
-            ? nothing
-            : value.files.map((file, at) => {
+          value.files.length === 0 ? (
+            nothing
+          ) : (
+            <div className="p-1">
+              {value.files.map((file, at) => {
                 const key = fileKey(file)
                 const following = followingOf(at)
                 return (
@@ -524,18 +571,10 @@ export function DiffTab({
                     review={{
                       ...reviewOf(file, at),
                       footer: states[at] !== "viewed" && (
-                        <div className="flex items-center justify-end gap-2.5 border-t px-3 py-2">
-                          {following !== undefined && (
-                            <code
-                              className="truncate font-mono text-xs text-muted-foreground"
-                              title={following.filePath}
-                            >
-                              {nameOf(following.filePath)}
-                            </code>
-                          )}
+                        <div className="flex justify-end px-1.5 pt-1.5 pb-2">
                           <ViewedButton
                             viewed={false}
-                            last={following === undefined}
+                            next={following?.filePath}
                             onClick={() => mark(at, true, true)}
                           />
                         </div>
@@ -548,7 +587,9 @@ export function DiffTab({
                     }
                   />
                 )
-              })
+              })}
+            </div>
+          )
         }
       </AsyncView>
       {discardDialog}
@@ -558,23 +599,24 @@ export function DiffTab({
 
 function ViewedButton({
   viewed,
-  last,
+  next,
   onClick,
 }: {
   readonly viewed: boolean
-  readonly last: boolean
+  readonly next: string | undefined
   readonly onClick: () => void
 }) {
   return (
     <Button
-      variant="outline"
+      variant="muted"
       size="sm"
+      className="h-8 shrink-0 rounded-full px-3 text-foreground"
       aria-pressed={viewed}
       onClick={onClick}
-      title={viewed ? "Mark as not viewed" : undefined}
+      title={viewed ? "Mark as not viewed" : next === undefined ? undefined : `Next: ${next}`}
     >
       {viewed && <CircleCheck />}
-      {viewed ? "Viewed" : last ? "Viewed, finish" : "Viewed, next file"}
+      {viewed ? "Viewed" : next === undefined ? "Viewed, write the commit" : "Viewed, next file"}
       <Kbd>V</Kbd>
     </Button>
   )

@@ -320,7 +320,7 @@ export const diffAndToolcardFileLinks: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   storage: {
     "humanity.shelf": JSON.stringify({ open: true, tool: "git" }),
-    "humanity.git-view": "overview",
+    "humanity.git-view": "pull-request",
     "humanity.reviewComments.s-range": REVIEW_COMMENTS,
   },
   handlers: baseHandlers({

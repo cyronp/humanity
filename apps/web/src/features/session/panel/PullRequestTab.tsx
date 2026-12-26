@@ -20,8 +20,6 @@ import { ExternalLink, MessageSquarePlus, Reply } from "lucide-react"
 import { IconButton } from "@/components/IconButton"
 import { Button } from "@/components/ui/button"
 import { AsyncView } from "@/components/AsyncView"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import { Badge } from "@/components/ui/badge"
 import { commentsLabel, type InsertBlock } from "@/features/chat/blocks"
 import { Markdown } from "@/features/chat/Markdown"
 import { useResolvedFile } from "@/features/chat/RichLinks"
@@ -31,13 +29,14 @@ import { publicationAtom, replyPullRequestAtom } from "../atoms.ts"
 import { CheckoutMovedNote } from "./CheckoutMovedNote.tsx"
 import { FeedNote } from "./FeedNote.tsx"
 import { checkoutMoved } from "./publication.ts"
+import { PullRequestChecks } from "./PullRequestChecks.tsx"
 import { PullRequestFiles } from "./PullRequestFiles.tsx"
 import { PullRequestHeading } from "./PullRequestHeading.tsx"
 import { usePullRequest, usePullRequestFeed } from "./usePullRequestFeed.ts"
 
 type Insert = InsertBlock | undefined
 
-export function OverviewTab({
+export function PullRequestTab({
   session,
   onInsert,
 }: {
@@ -49,9 +48,9 @@ export function OverviewTab({
     <AsyncView result={publication} errorTitle="Could not read the branch">
       {(value) =>
         checkoutMoved(value) ? (
-          <MovedOverview session={session} publication={value} />
+          <MovedPullRequest session={session} publication={value} />
         ) : value.forge === null ? (
-          <PanelEmpty className="py-6">
+          <PanelEmpty className="p-0">
             Pull requests need an origin on GitHub or a connected GitLab.
           </PanelEmpty>
         ) : (
@@ -62,7 +61,7 @@ export function OverviewTab({
   )
 }
 
-function MovedOverview({
+function MovedPullRequest({
   session,
   publication,
 }: {
@@ -77,7 +76,7 @@ function MovedOverview({
     <div className="flex flex-col gap-4">
       <PullRequestHeading pullRequest={pullRequest} />
       {pullRequest.body.trim() !== "" && (
-        <div className="text-sm">
+        <div className="text-2sm">
           <Markdown text={pullRequest.body} />
         </div>
       )}
@@ -118,7 +117,7 @@ function Followed({
           ) : (
             branch !== null &&
             value.fetchedAt !== null && (
-              <PanelEmpty className="py-6">
+              <PanelEmpty className="p-0">
                 <p>
                   {branch === publication.defaultBranch ? (
                     <>
@@ -155,10 +154,16 @@ function PullRequestView({
     <div className="flex flex-col gap-5">
       <PullRequestHeading pullRequest={pullRequest} />
       {pullRequest.body.trim() !== "" && (
-        <div className="text-sm">
+        <div className="text-2sm">
           <Markdown text={pullRequest.body} />
         </div>
       )}
+      <PullRequestChecks
+        checks={feed.checks}
+        forge={pullRequest.forge}
+        sessionId={session.id}
+        onInsert={acceptsMessages(session) ? onInsert : undefined}
+      />
       <PullRequestFiles session={session} pullRequest={pullRequest} />
       <CommentsSection
         session={session}
@@ -189,23 +194,23 @@ function CommentsSection({
           onInsert(reviewCommentsMessage(pullRequest, picked), commentsLabel(picked))
   return (
     <section className="flex flex-col" aria-label="Comments">
-      <h3 className="flex items-center gap-2 text-sm font-medium">
+      <h3 className="flex min-h-6 items-center gap-2 text-xs font-medium text-muted-foreground">
         Comments
-        <span className="text-xs font-normal text-muted-foreground">
+        <span className="font-normal">
           {comments.length === 0 ? "No comments yet." : comments.length}
         </span>
         {add !== undefined && withText.length > 0 && (
           <Button
-            variant="outline"
+            variant="ghost"
             size="xs"
-            className="ml-auto font-normal"
+            className="-mr-2 ml-auto text-foreground"
             onClick={() => add(withText)}
           >
             Add all to my message
           </Button>
         )}
       </h3>
-      <div className="flex flex-col divide-y">
+      <div className="flex flex-col">
         {comments.map((comment) => (
           <CommentEntry
             key={comment.id}
@@ -240,18 +245,16 @@ function CommentEntry({
   const now = useNow(60_000)
   const [replying, setReplying] = useState(false)
   return (
-    <article className="group/comment flex flex-col gap-2 py-3">
+    <article className="group/comment flex flex-col gap-0.5 py-1.5 text-2sm">
       <header className="flex flex-wrap items-center gap-2 text-xs">
-        <Avatar className="size-5">
-          {comment.avatarUrl !== null && <AvatarImage src={comment.avatarUrl} alt="" />}
-          <AvatarFallback>{comment.author.slice(0, 1).toUpperCase()}</AvatarFallback>
-        </Avatar>
         <span className="font-medium">{comment.author}</span>
         {comment.kind === "inline" && comment.path !== null && (
           <CommentPath session={session} path={comment.path} line={comment.line} />
         )}
         {comment.kind === "review" && comment.reviewState !== null && (
-          <Badge variant="outline">{comment.reviewState.replaceAll("_", " ")}</Badge>
+          <span className="text-muted-foreground">
+            {comment.reviewState.replaceAll("_", " ").toLowerCase()}
+          </span>
         )}
         <span className="ml-auto flex shrink-0 items-center gap-2">
           {when !== null && (
@@ -342,7 +345,7 @@ function ReplyBox({
     onDone()
   }
   return (
-    <div className="flex flex-col gap-2 rounded-md border bg-muted/40 p-2">
+    <div className="flex flex-col gap-2 rounded-xl border p-2">
       <Textarea
         autoFocus
         value={body}

@@ -45,13 +45,13 @@ import {
 import { ChecksBar } from "../ChecksBar.tsx"
 import { ChecksButton } from "../ChecksButton.tsx"
 import { SyncButton } from "../SyncButton.tsx"
-import { CHECK_ICON, ChecksTab } from "./ChecksTab.tsx"
+import { CHECK_ICON } from "./PullRequestChecks.tsx"
 import { CommitsTab } from "./CommitsTab.tsx"
 import { useIsWide } from "@/lib/useIsWide"
 import { DiffTab } from "./DiffTab.tsx"
 import { MoreMenu } from "./MoreMenu.tsx"
 import { OpenPullRequestPage } from "./OpenPullRequestPage.tsx"
-import { OverviewTab } from "./OverviewTab.tsx"
+import { PullRequestTab } from "./PullRequestTab.tsx"
 import { PaneFooter, PaneHeader, PaneWell } from "./Pane.tsx"
 import { CommitBar, type PanelError, PrimaryAction } from "./PrimaryAction.tsx"
 import { footerNote, primaryAction, summarizeChecks } from "./publication.ts"
@@ -364,6 +364,10 @@ function GitPanel({
         forge={branch.forge}
         branch={branch.branch}
         onBack={() => setOpening(false)}
+        onOpened={() => {
+          setOpening(false)
+          setView("pull-request")
+        }}
       />
     )
   }
@@ -464,8 +468,7 @@ function GitBody({
     ]
   }, [pullRequest])
   usePaletteCommands("pull-request", pullRequestCommands)
-  const views = GIT_VIEWS.filter((each) => each !== "checks" || pullRequest !== null)
-  const view = views.includes(stored) ? stored : "overview"
+  const view = stored
   const setView = (next: GitView) => {
     onStoredChange(next)
     storeGitView(next)
@@ -476,7 +479,12 @@ function GitBody({
     commits: AsyncResult.isSuccess(commits) ? (
       <TabCount>{`${commits.value.commits.length}${commits.value.more ? "+" : ""}`}</TabCount>
     ) : null,
-    checks: feed !== undefined && <ChecksMark checks={feed.checks} />,
+    "pull-request": pullRequest !== null && feed !== undefined && (
+      <>
+        <TabCount>{`${forgeTerms(pullRequest.forge).symbol}${pullRequest.number}`}</TabCount>
+        <ChecksMark checks={feed.checks} />
+      </>
+    ),
   }
 
   const action =
@@ -493,7 +501,8 @@ function GitBody({
           session={session}
           publication={publication}
           files={files}
-          note={publication.upstream !== null && publication.ahead > 0 ? (note?.text ?? "") : ""}
+          onCommitted={() => onStoredChange(pullRequest === null ? "commits" : "pull-request")}
+          onPushFailed={setError}
         />
       ) : (
         <PaneFooter>
@@ -549,7 +558,7 @@ function GitBody({
           aria-label="Source control"
           className="flex min-w-0 flex-1 gap-0.5 overflow-x-auto scroll-fade-e scrollbar-none"
         >
-          {views.map((each) => {
+          {GIT_VIEWS.map((each) => {
             const selected = each === view
             return (
               <button
@@ -567,7 +576,9 @@ function GitBody({
                     : "text-muted-foreground hover:bg-foreground/8 hover:text-foreground",
                 )}
               >
-                {GIT_VIEW_LABELS[each]}
+                {each === "pull-request" && publication?.forge === "gitlab"
+                  ? "Merge request"
+                  : GIT_VIEW_LABELS[each]}
                 {counts[each]}
               </button>
             )
@@ -600,16 +611,13 @@ function GitBody({
           <ScrollArea className="min-h-0 flex-1">
             <div
               {...panelProps}
-              className={cn("flex flex-col", (view === "overview" || view === "checks") && "p-4")}
+              className={cn("flex flex-col", view === "pull-request" && "p-3.5")}
             >
-              {view === "overview" && <OverviewTab session={session} onInsert={onInsert} />}
               {view === "changes" && changes}
               {view === "commits" && (
                 <CommitsTab session={session} forge={publication?.forge ?? null} />
               )}
-              {view === "checks" && publication !== undefined && (
-                <ChecksTab session={session} publication={publication} onInsert={onInsert} />
-              )}
+              {view === "pull-request" && <PullRequestTab session={session} onInsert={onInsert} />}
             </div>
           </ScrollArea>
         )}

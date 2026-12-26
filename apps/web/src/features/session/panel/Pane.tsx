@@ -29,7 +29,7 @@ export function PaneFooter({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
       className={cn(
-        "flex min-h-9 shrink-0 items-center gap-2 pl-3 **:data-[slot=button]:h-9 **:data-[slot=button]:only:rounded-[15px]",
+        "flex min-h-8 shrink-0 items-center gap-2 pl-3 **:data-[slot=button]:h-8 **:data-[slot=button]:rounded-full **:data-[slot=button]:px-3",
         className,
       )}
       {...props}

@@ -16,6 +16,7 @@ import {
 } from "lucide-react"
 import type { DiffHunk } from "@humanity/contracts"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,7 +28,7 @@ import { useExternalEditor } from "@/features/files/useExternalEditor"
 import { editorUrl } from "@/lib/editor"
 import { type ReactNode, useState } from "react"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { FILE_STATUS } from "./FileStatus.tsx"
+import { FILE_STATUS, FileStatusLetter } from "./FileStatus.tsx"
 import {
   type DiffLayout,
   EditorIcon,
@@ -42,6 +43,8 @@ export interface FileReview {
   readonly changedAgain?: boolean | undefined
   readonly footer?: ReactNode
   readonly onViewedChange?: ((viewed: boolean) => void) | undefined
+  readonly picked?: boolean | undefined
+  readonly onPickedChange?: ((picked: boolean) => void) | undefined
   readonly onDiscardFile?: (() => void) | undefined
   readonly onDiscardHunk?: ((hunk: DiffHunk) => void) | undefined
   readonly onExpandContext?: (() => void) | undefined
@@ -89,10 +92,7 @@ export function FilePath({ file }: { readonly file: FileDiff }) {
   return (
     <>
       <code
-        className={cn(
-          "flex min-w-0 font-mono text-xs font-medium",
-          file.kind === "delete" && "line-through",
-        )}
+        className={cn("flex min-w-0 font-mono text-xs", file.kind === "delete" && "line-through")}
         title={file.filePath}
       >
         <span className="truncate text-muted-foreground">{folderOf(file.filePath)}</span>
@@ -173,28 +173,27 @@ export function FileDiffView({
   return (
     <Collapsible open={open} onOpenChange={setOpen} asChild>
       <section
-        className={cn(
-          "group/file",
-          flat ? "border-b" : "overflow-hidden rounded-md border bg-card",
-        )}
+        className={cn("group/file", !flat && "overflow-hidden rounded-md border bg-card")}
         aria-label={`Changes to ${file.filePath}`}
       >
         <header
           data-diff-anchor="file"
           tabIndex={-1}
           className={cn(
-            "group/header @container/header flex items-center gap-2 outline-none group-data-[state=open]/file:border-b focus-visible:bg-accent/60",
-            flat ? "px-4 py-2 hover:bg-muted/40" : "bg-muted/50 px-3 py-1.5",
+            "group/header @container/header flex items-center gap-2.5 outline-none",
+            flat
+              ? "min-h-9 rounded-xl px-2.5 group-data-[state=open]/file:bg-selected hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+              : "bg-muted/50 px-3 py-1.5 group-data-[state=open]/file:border-b focus-visible:bg-accent/60",
             flat &&
               review !== undefined &&
-              "group-data-[state=open]/file:sticky group-data-[state=open]/file:top-0 group-data-[state=open]/file:z-10 group-data-[state=open]/file:bg-background",
+              "group-data-[state=open]/file:sticky group-data-[state=open]/file:top-0 group-data-[state=open]/file:z-10",
           )}
         >
-          {review?.onViewedChange !== undefined && (
-            <ViewedToggle
+          {review?.onPickedChange !== undefined && (
+            <PickToggle
               filePath={file.filePath}
-              viewed={review.viewed === true}
-              onChange={review.onViewedChange}
+              picked={review.picked === true}
+              onChange={review.onPickedChange}
             />
           )}
           <CollapsibleTrigger asChild>
@@ -202,17 +201,20 @@ export function FileDiffView({
               type="button"
               className={cn(
                 "flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                flat ? "-my-2 py-2" : "-my-1.5 py-1.5",
-                review?.onViewedChange === undefined && (flat ? "-ml-4 pl-4" : "-ml-3 pl-3"),
+                flat ? "py-2" : "-my-1.5 py-1.5",
+                review?.onPickedChange === undefined && (flat ? "-ml-2.5 pl-2.5" : "-ml-3 pl-3"),
                 review?.viewed === true && "text-muted-foreground",
               )}
               aria-label={`${open ? "Hide" : "Show"} the changes to ${file.filePath}`}
             >
-              <Icon
-                aria-label={FILE_STATUS[file.kind].label}
-                className={`size-4 shrink-0 ${FILE_STATUS[file.kind].color}`}
-              />
+              {!flat && (
+                <Icon
+                  aria-label={FILE_STATUS[file.kind].label}
+                  className={`size-4 shrink-0 ${FILE_STATUS[file.kind].color}`}
+                />
+              )}
               <FilePath file={file} />
+              {flat && file.kind !== "modify" && <FileStatusLetter kind={file.kind} />}
               {review?.changedAgain === true && <ChangedAgain className="ml-auto" />}
             </button>
           </CollapsibleTrigger>
@@ -221,6 +223,13 @@ export function FileDiffView({
           )}
           <FileActions file={file} links={links} onDiscard={review?.onDiscardFile} />
           {notice}
+          {review?.onViewedChange !== undefined && (
+            <ViewedToggle
+              filePath={file.filePath}
+              viewed={review.viewed === true}
+              onChange={review.onViewedChange}
+            />
+          )}
         </header>
         <CollapsibleContent>
           <FileDiffBody file={file} links={links} comments={comments} review={review} />
@@ -315,6 +324,25 @@ function HunkBar({
   )
 }
 
+export function PickToggle({
+  filePath,
+  picked,
+  onChange,
+}: {
+  readonly filePath: string
+  readonly picked: boolean
+  readonly onChange: (picked: boolean) => void
+}) {
+  return (
+    <Checkbox
+      checked={picked}
+      onCheckedChange={(next) => onChange(next === true)}
+      aria-label={`Commit ${filePath}`}
+      title={picked ? "In the next commit" : "Left out of the next commit"}
+    />
+  )
+}
+
 export function ViewedToggle({
   filePath,
   viewed,
@@ -334,11 +362,11 @@ export function ViewedToggle({
       title={viewed ? "Viewed" : "Mark as viewed"}
       onClick={() => onChange(!viewed)}
       className={cn(
-        "-ml-1 shrink-0 rounded-full [&_svg]:size-4",
-        viewed ? "text-background" : "text-muted-foreground hover:text-foreground",
+        "-mr-1 shrink-0 rounded-full [&_svg]:size-4",
+        viewed ? "text-success" : "text-muted-foreground hover:text-foreground",
       )}
     >
-      {viewed ? <CircleCheck className="fill-foreground" /> : <Circle />}
+      {viewed ? <CircleCheck /> : <Circle />}
     </Button>
   )
 }

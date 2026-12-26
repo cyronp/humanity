@@ -57,11 +57,12 @@ describe("shelf", () => {
     expect(toggleTool(opened, "git")).toEqual({ open: false, tool: "git" })
   })
 
-  it("remembers the Source control tab, and starts on Overview", () => {
+  it("remembers the Source control tab, and starts on Changes", () => {
     expect(parseGitView("commits")).toBe("commits")
-    expect(parseGitView("checks")).toBe("checks")
-    expect(parseGitView("pull-request")).toBe("overview")
-    expect(parseGitView(null)).toBe("overview")
+    expect(parseGitView("pull-request")).toBe("pull-request")
+    expect(parseGitView("checks")).toBe("pull-request")
+    expect(parseGitView("overview")).toBe("changes")
+    expect(parseGitView(null)).toBe("changes")
   })
 
   it("badges changed files, else commits waiting for a push", () => {

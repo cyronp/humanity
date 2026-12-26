@@ -11,14 +11,13 @@ export const SHELF_LABELS: Readonly<Record<ShelfTool, string>> = {
   notes: "Notes",
 }
 
-export const GIT_VIEWS = ["overview", "changes", "commits", "checks"] as const
+export const GIT_VIEWS = ["changes", "commits", "pull-request"] as const
 export type GitView = (typeof GIT_VIEWS)[number]
 
 export const GIT_VIEW_LABELS: Readonly<Record<GitView, string>> = {
-  overview: "Overview",
   changes: "Changes",
   commits: "Commits",
-  checks: "Checks",
+  "pull-request": "Pull request",
 }
 
 export interface ShelfState {
@@ -66,7 +65,7 @@ export const readStoredShelf = (wide: boolean): ShelfState => {
 export const storeShelf = (shelf: ShelfState) => writeStoredJson(STORAGE_KEY, shelf)
 
 export const parseGitView = (raw: string | null): GitView =>
-  GIT_VIEWS.find((view) => view === raw) ?? "overview"
+  raw === "checks" ? "pull-request" : (GIT_VIEWS.find((view) => view === raw) ?? "changes")
 
 export const readStoredGitView = (): GitView => parseGitView(readStored(GIT_VIEW_KEY))
 

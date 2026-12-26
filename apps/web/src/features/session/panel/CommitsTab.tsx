@@ -18,8 +18,6 @@ import {
 } from "@humanity/contracts"
 import { GitCommitHorizontal } from "lucide-react"
 import { AsyncView } from "@/components/AsyncView"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import { Badge } from "@/components/ui/badge"
 import { ChangeCount } from "@/features/diff/FileDiffView"
 import type { FileDiff } from "@humanity/contracts"
 import { formatTimeAgo, useNow } from "@/lib/elapsed"
@@ -60,7 +58,7 @@ function CommitList({
       : undefined
   if (value.commits.length === 0) {
     return (
-      <PanelEmpty className="px-4">
+      <PanelEmpty>
         {value.base === null ? (
           "No commits yet."
         ) : (
@@ -73,7 +71,7 @@ function CommitList({
   }
   return (
     <>
-      <ul className="divide-y border-b">
+      <ul className="p-1">
         {value.commits.map((commit) => (
           <CommitRow
             key={commit.hash}
@@ -86,7 +84,7 @@ function CommitList({
         ))}
       </ul>
       {value.more && (
-        <p className="px-4 py-2 text-2sm text-muted-foreground">
+        <p className="px-3.5 py-2 text-2sm text-muted-foreground">
           Only the latest {value.commits.length} are listed.
         </p>
       )}
@@ -143,14 +141,14 @@ export function CommitRow({
         onToggle={session === undefined ? undefined : toggle}
       />
       {expanded && (
-        <li className="bg-muted/20">
+        <li className="pb-1 pl-4">
           {loaded?.state === "loading" && (
-            <p className="flex items-center gap-2 px-4 py-3 text-2sm text-muted-foreground">
+            <p className="flex items-center gap-2 px-2.5 py-2 text-2sm text-muted-foreground">
               <Spinner /> Reading the commit…
             </p>
           )}
           {loaded?.state === "failed" && (
-            <p className="px-4 py-3 text-2sm text-destructive">{loaded.error}</p>
+            <p className="px-2.5 py-2 text-2sm text-destructive">{loaded.error}</p>
           )}
           {loaded?.state === "done" &&
             loaded.files.map((file) => (
@@ -201,9 +199,8 @@ function CommitLine({
   return (
     <li
       className={cn(
-        "group/row flex items-start gap-2.5 px-4 py-2.5 hover:bg-muted/40",
+        "group/row flex items-start gap-2 rounded-xl px-2.5 py-1.5 outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
         onToggle !== undefined && "cursor-pointer",
-        expanded && "bg-muted/30",
       )}
       onClick={(event) => {
         if (event.target instanceof Element && event.target.closest("a, button") !== null) return
@@ -230,8 +227,8 @@ function CommitLine({
           )}
         />
       )}
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="truncate text-sm" title={commit.subject}>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-2sm" title={commit.subject}>
           {commit.subject}
         </span>
         <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
@@ -239,15 +236,7 @@ function CommitLine({
             {commit.shortHash}
           </code>
           <Dot />
-          <span className="flex min-w-0 items-center gap-1.5">
-            <Avatar className="size-4 after:hidden">
-              {commit.avatarUrl !== null && <AvatarImage src={commit.avatarUrl} alt="" />}
-              <AvatarFallback className="text-2xs">
-                {commit.author.trim().charAt(0).toUpperCase() || "?"}
-              </AvatarFallback>
-            </Avatar>
-            <span className="truncate">{commit.author}</span>
-          </span>
+          <span className="truncate">{commit.author}</span>
           {ago !== "" && (
             <>
               <Dot />
@@ -257,8 +246,7 @@ function CommitLine({
           {commit.files > 0 && (
             <>
               <Dot />
-              <span>{plural(commit.files, "file")} changed</span>
-              <Dot />
+              <span>{plural(commit.files, "file")}</span>
               <ChangeCount added={commit.insertions} removed={commit.deletions} />
             </>
           )}
@@ -272,18 +260,17 @@ function CommitLine({
           className="opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
         />
       ) : mergedIn !== undefined ? (
-        <Badge variant="outline" className="shrink-0 font-normal text-muted-foreground">
-          merged in {mergedIn}
-        </Badge>
+        <span className="shrink-0 text-xs leading-5 text-muted-foreground">
+          Merged in {mergedIn}
+        </span>
       ) : (
         !commit.pushed && (
-          <Badge
-            variant="outline"
-            className="shrink-0 font-normal text-muted-foreground"
+          <span
+            className="shrink-0 text-xs leading-5 text-warning"
             title={`Not on ${site} until it's pushed`}
           >
-            not pushed
-          </Badge>
+            Not pushed
+          </span>
         )
       )}
     </li>

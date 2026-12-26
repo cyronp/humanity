@@ -1,15 +1,9 @@
 import type { FileDiff } from "@humanity/contracts"
-import { countChanges } from "@humanity/diff"
 import { cn } from "cn"
 import { MessageSquareText } from "lucide-react"
 import type { ReactNode } from "react"
-import {
-  ChangeCount,
-  ChangedAgain,
-  folderOf,
-  nameOf,
-  ViewedToggle,
-} from "@/features/diff/FileDiffView"
+import { ChangedAgain, FilePath, PickToggle, ViewedToggle } from "@/features/diff/FileDiffView"
+import { FileStatusLetter } from "@/features/diff/FileStatus"
 import type { ViewState } from "@/features/diff/viewedFiles"
 
 export interface ReviewListItem {
@@ -18,6 +12,7 @@ export interface ReviewListItem {
   readonly state: ViewState
   readonly comments: number
   readonly notice?: ReactNode
+  readonly picked?: boolean | undefined
 }
 
 export function ReviewList({
@@ -25,62 +20,60 @@ export function ReviewList({
   current,
   onSelect,
   onViewedChange,
+  onPickedChange,
 }: {
   readonly items: ReadonlyArray<ReviewListItem>
   readonly current: string | undefined
   readonly onSelect: (index: number) => void
   readonly onViewedChange: (index: number, viewed: boolean) => void
+  readonly onPickedChange?: ((index: number, picked: boolean) => void) | undefined
 }) {
   return (
-    <ul aria-label="Changed files" className="flex flex-col gap-px p-1.5">
-      {items.map(({ key, file, state, comments, notice }, index) => (
+    <ul aria-label="Changed files" className="flex flex-col p-1">
+      {items.map(({ key, file, state, comments, notice, picked }, index) => (
         <li
           key={key}
           className={cn(
-            "flex items-center gap-1.5 rounded-lg px-2.5 transition-colors",
-            key === current ? "bg-selected" : "hover:bg-muted",
+            "@container/header flex min-h-9 items-center gap-2.5 rounded-xl px-2.5",
+            key === current ? "bg-selected" : "hover:bg-foreground/5",
           )}
         >
-          <ViewedToggle
-            filePath={file.filePath}
-            viewed={state === "viewed"}
-            onChange={(viewed) => onViewedChange(index, viewed)}
-          />
+          {onPickedChange !== undefined && (
+            <PickToggle
+              filePath={file.filePath}
+              picked={picked === true}
+              onChange={(next) => onPickedChange(index, next)}
+            />
+          )}
           <button
             type="button"
             onClick={() => onSelect(index)}
             aria-current={key === current ? "true" : undefined}
             title={file.filePath}
             className={cn(
-              "flex min-w-0 flex-1 cursor-pointer flex-col py-1.5 text-left outline-none focus-visible:underline",
+              "flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-2 text-left outline-none focus-visible:underline",
               state === "viewed" && "text-muted-foreground",
             )}
           >
-            <span className="flex w-full items-center gap-2 text-sm">
+            <FilePath file={file} />
+            {file.kind !== "modify" && <FileStatusLetter kind={file.kind} />}
+            {comments > 0 && (
               <span
-                className={cn("truncate font-medium", file.kind === "delete" && "line-through")}
+                className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground tabular-nums"
+                title="Your comments on this file"
               >
-                {nameOf(file.filePath)}
+                <MessageSquareText className="size-3" />
+                {comments}
               </span>
-              {comments > 0 && (
-                <span
-                  className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground tabular-nums"
-                  title="Your comments on this file"
-                >
-                  <MessageSquareText className="size-3" />
-                  {comments}
-                </span>
-              )}
-              <span className="ml-auto shrink-0">
-                <ChangeCount {...countChanges(file.hunks)} />
-              </span>
-            </span>
-            <span className="flex w-full items-center gap-2 text-xs text-muted-foreground">
-              <span className="truncate">{folderOf(file.filePath) || "/"}</span>
-              {state === "changed" && <ChangedAgain className="ml-auto" />}
-            </span>
+            )}
+            {state === "changed" && <ChangedAgain className="ml-auto" />}
           </button>
           {notice}
+          <ViewedToggle
+            filePath={file.filePath}
+            viewed={state === "viewed"}
+            onChange={(viewed) => onViewedChange(index, viewed)}
+          />
         </li>
       ))}
     </ul>
