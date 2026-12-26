@@ -465,9 +465,11 @@ export class TerminalService extends Context.Service<
           switch (mark._tag) {
             case "PromptStart":
               patch.busy = false
+              patch.busySince = null
               break
             case "CommandStart": {
               patch.busy = true
+              patch.busySince = new Date().toISOString()
               const start = live.screen.marker()
               live.commandsStarted++
               const typed = live.commandLine
@@ -487,6 +489,7 @@ export class TerminalService extends Context.Service<
             }
             case "CommandEnd": {
               patch.busy = false
+              patch.busySince = null
               patch.lastExitCode = mark.exitCode
               const last = live.commands.at(-1)
               if (last !== undefined && !last.done) {
@@ -690,7 +693,7 @@ export class TerminalService extends Context.Service<
               if (live.generation !== generation) return
               live.pty = undefined
               flush(live)
-              update(live, { state: "exited", exitCode, busy: null })
+              update(live, { state: "exited", exitCode, busy: null, busySince: null })
               for (const attachment of live.attachments.values()) {
                 offer(attachment, { _tag: "Exited", exitCode })
               }
@@ -699,6 +702,7 @@ export class TerminalService extends Context.Service<
               state: "running",
               exitCode: null,
               busy: null,
+              busySince: null,
               lastExitCode: null,
               integration: false,
               urls: [],
@@ -819,6 +823,7 @@ export class TerminalService extends Context.Service<
           state: "restored",
           exitCode: null,
           busy: null,
+          busySince: null,
           lastExitCode: null,
           integration: false,
           urls: [],
@@ -935,6 +940,7 @@ export class TerminalService extends Context.Service<
             state: "starting",
             exitCode: null,
             busy: null,
+            busySince: null,
             lastExitCode: null,
             integration: false,
             urls: [],

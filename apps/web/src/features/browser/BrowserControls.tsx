@@ -13,14 +13,14 @@ import {
 } from "lucide-react"
 import { useState } from "react"
 import {
-  DropdownMenu,
   DropdownMenuCheckboxItem,
-  DropdownMenuContent,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
-  DropdownMenuTrigger,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu"
 import { IconButton } from "@/components/IconButton"
 import { type BrowserTab, tabLabel } from "./browser.ts"
@@ -57,25 +57,15 @@ export function DeviceMenu({
     onChange({ _tag: "device", id, landscape: viewport._tag === "device" && viewport.landscape })
   }
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <IconButton
-          variant="ghost"
-          size="icon-sm"
-          label="Page size"
-          tooltip={
-            device === undefined
-              ? viewport._tag === "fill"
-                ? "Page size: the panel's"
-                : "Page size: free"
-              : `Page size: ${device.label}`
-          }
-          className={cn(viewport._tag !== "fill" && "bg-selected")}
-        >
-          <Icon />
-        </IconButton>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="max-h-96 w-56 overflow-y-auto">
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>
+        <Icon />
+        <span className="flex-1">Page size</span>
+        <span className="text-xs text-muted-foreground">
+          {device?.label ?? (viewport._tag === "fill" ? "The panel's" : "Free")}
+        </span>
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent className="max-h-96 w-56 overflow-y-auto">
         <DropdownMenuRadioGroup value={viewportKey(viewport)} onValueChange={select}>
           <DropdownMenuRadioItem value="fill">Fill the panel</DropdownMenuRadioItem>
           <DropdownMenuRadioItem value="free">Free size</DropdownMenuRadioItem>
@@ -106,8 +96,8 @@ export function DeviceMenu({
         >
           Landscape
         </DropdownMenuCheckboxItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
   )
 }
 
@@ -169,7 +159,7 @@ export function TabStrip({
     <div
       role="tablist"
       aria-label="Browser tabs"
-      className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]"
+      className="flex h-8 shrink-0 items-center gap-0.5 overflow-x-auto px-1 pb-1 scrollbar-none"
     >
       {tabs.map((tab) => {
         const selected = tab.id === active
@@ -206,7 +196,7 @@ export function TabStrip({
               aria-label={`Close ${tabLabel(tab)}`}
               onClick={() => onClose(tab.id)}
               className={cn(
-                "mr-0.5 flex size-6 shrink-0 items-center justify-center rounded-sm hover:bg-foreground/10",
+                "mr-0.5 flex size-6 shrink-0 items-center justify-center rounded-lg hover:bg-foreground/10",
                 !selected && "opacity-0 group-hover/tab:opacity-100 focus-visible:opacity-100",
               )}
             >

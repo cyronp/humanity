@@ -1,4 +1,4 @@
-import type { PreviewColorScheme } from "@humanity/contracts"
+import type { PreviewColorScheme, PreviewViewport } from "@humanity/contracts"
 import {
   ArrowLeft,
   Camera,
@@ -11,6 +11,7 @@ import {
   ChevronUp,
   Code,
   Ellipsis,
+  Plus,
   ExternalLink,
   Eraser,
   Moon,
@@ -23,7 +24,6 @@ import {
   X,
 } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
-import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -41,7 +41,9 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { IconButton } from "@/components/IconButton"
-import { ZoomControl } from "./BrowserControls.tsx"
+import { useAfterClose } from "@/lib/afterClose"
+import type { BrowserTab } from "./browser.ts"
+import { DeviceMenu, ZoomControl } from "./BrowserControls.tsx"
 import type { TabController, TabLive } from "./WebviewTab.tsx"
 
 export function NavigationButtons({
@@ -63,16 +65,17 @@ export function NavigationButtons({
       >
         <ArrowLeft />
       </IconButton>
-      <IconButton
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        label="Forward"
-        disabled={!live.canGoForward}
-        onClick={() => control()?.forward()}
-      >
-        <ArrowRight />
-      </IconButton>
+      {live.canGoForward && (
+        <IconButton
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          label="Forward"
+          onClick={() => control()?.forward()}
+        >
+          <ArrowRight />
+        </IconButton>
+      )}
       {live.loading ? (
         <IconButton
           type="button"
@@ -101,37 +104,49 @@ export function NavigationButtons({
 
 const SCHEME_ICON = { system: SunMoon, light: Sun, dark: Moon } as const
 
-export function PageTools({
-  live,
-  control,
-  url,
-  zoom,
-  onZoom,
-  onFind,
-  onClearData,
-  onOpenOutside,
-}: {
+export interface DesktopPage {
   readonly live: TabLive
   readonly control: () => TabController | undefined
-  readonly url: string
-  readonly zoom: number
-  readonly onZoom: (zoom: number) => void
+  readonly recording: boolean
+  readonly onRecord: () => void
   readonly onFind: () => void
   readonly onClearData: () => void
-  readonly onOpenOutside: () => void
+}
+
+export function BrowserMenu({
+  tab,
+  url,
+  page,
+  onNewTab,
+  onZoom,
+  onViewport,
+  onOpenOutside,
+}: {
+  readonly tab: BrowserTab | undefined
+  readonly url: string | null
+  /** What only the desktop app can do with the page shown. */
+  readonly page: DesktopPage | undefined
+  readonly onNewTab: () => void
+  readonly onZoom: (zoom: number) => void
+  readonly onViewport: (viewport: PreviewViewport) => void
+  readonly onOpenOutside: (url: string) => void
 }) {
-  const SchemeIcon = SCHEME_ICON[live.colorScheme]
-  const changed = live.colorScheme !== "system" || live.muted || zoom !== 1
+  const { after, onCloseAutoFocus } = useAfterClose()
+  const live = page?.live
+  const SchemeIcon = SCHEME_ICON[live?.colorScheme ?? "system"]
+  const changed =
+    (live !== undefined && (live.colorScheme !== "system" || live.muted)) ||
+    (tab !== undefined && (tab.zoom !== 1 || tab.viewport._tag !== "fill"))
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <IconButton
+        <Button
           type="button"
           variant="ghost"
           size="icon-sm"
-          label="More"
-          tooltip="Zoom, find, appearance, DevTools and more"
-          className="relative"
+          aria-label="More for the page"
+          title="More"
+          className="relative text-muted-foreground"
         >
           <Ellipsis />
           {changed && (
@@ -140,59 +155,84 @@ export function PageTools({
               className="absolute top-1 right-1 size-1.5 rounded-full bg-primary"
             />
           )}
-        </IconButton>
+        </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-60">
-        <div className="flex items-center gap-1 px-2 py-1 text-sm">
-          <span className="flex-1">Zoom</span>
-          <ZoomControl zoom={zoom} onChange={onZoom} />
-        </div>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={onFind}>
-          <Search />
-          Find in page
-          <DropdownMenuShortcut>Ctrl+F</DropdownMenuShortcut>
+      <DropdownMenuContent align="end" className="w-64" onCloseAutoFocus={onCloseAutoFocus}>
+        <DropdownMenuItem onSelect={onNewTab}>
+          <Plus />
+          New tab
         </DropdownMenuItem>
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>
-            <SchemeIcon />
-            Appearance
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent>
-            <DropdownMenuLabel className="text-xs text-muted-foreground">
-              prefers-color-scheme
-            </DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              value={live.colorScheme}
-              onValueChange={(value) => control()?.setColorScheme(value as PreviewColorScheme)}
-            >
-              <DropdownMenuRadioItem value="system">Like the system</DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="light">Light</DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="dark">Dark</DropdownMenuRadioItem>
-            </DropdownMenuRadioGroup>
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
-        <DropdownMenuItem onSelect={() => control()?.setMuted(!live.muted)}>
-          {live.muted ? <VolumeX /> : <Volume2 />}
-          {live.muted ? "Unmute" : "Mute"}
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => control()?.devTools()}>
-          <Code />
-          Open DevTools
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => control()?.reload(true)}>
-          <RotateCw />
-          Reload, ignoring the cache
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={onOpenOutside} title={url}>
-          <ExternalLink />
-          Open in my browser
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={onClearData}>
-          <Eraser />
-          Clear cookies and cache
-        </DropdownMenuItem>
+        {page !== undefined && (
+          <>
+            <DropdownMenuItem onSelect={() => after(page.onFind)}>
+              <Search />
+              Find in page
+              <DropdownMenuShortcut>Ctrl+F</DropdownMenuShortcut>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={page.onRecord}>
+              {page.recording ? <Square /> : <Video />}
+              {page.recording ? "Stop recording" : "Record the page"}
+            </DropdownMenuItem>
+          </>
+        )}
+        {url !== null && (
+          <DropdownMenuItem onSelect={() => onOpenOutside(url)} title={url}>
+            <ExternalLink />
+            Open in my browser
+          </DropdownMenuItem>
+        )}
+        {tab !== undefined && (
+          <>
+            <DropdownMenuSeparator />
+            <DeviceMenu viewport={tab.viewport} onChange={onViewport} />
+            <div className="flex items-center gap-1 py-0.5 pl-2 text-sm">
+              <span className="flex-1">Zoom</span>
+              <ZoomControl zoom={tab.zoom} onChange={onZoom} />
+            </div>
+          </>
+        )}
+        {page !== undefined && live !== undefined && (
+          <>
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <SchemeIcon />
+                Appearance
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                <DropdownMenuLabel className="text-xs text-muted-foreground">
+                  prefers-color-scheme
+                </DropdownMenuLabel>
+                <DropdownMenuRadioGroup
+                  value={live.colorScheme}
+                  onValueChange={(value) =>
+                    page.control()?.setColorScheme(value as PreviewColorScheme)
+                  }
+                >
+                  <DropdownMenuRadioItem value="system">Like the system</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="light">Light</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="dark">Dark</DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+            <DropdownMenuItem onSelect={() => page.control()?.setMuted(!live.muted)}>
+              {live.muted ? <VolumeX /> : <Volume2 />}
+              {live.muted ? "Unmute" : "Mute"}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => page.control()?.devTools()}>
+              <Code />
+              Open DevTools
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => page.control()?.reload(true)}>
+              <RotateCw />
+              Reload, ignoring the cache
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={page.onClearData}>
+              <Eraser />
+              Clear cookies and cache
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )
@@ -283,58 +323,55 @@ export function CaptureTools({
   readonly onAnnotate: () => void
   readonly onRecord: () => void
 }) {
-  const record = (
-    <Button
-      type="button"
-      variant={recording === undefined ? "ghost" : "secondary"}
-      size={recording === undefined ? "icon-sm" : "sm"}
-      aria-label={recording === undefined ? "Record the page" : "Stop recording"}
-      aria-pressed={recording !== undefined}
-      title={recording === undefined ? "Record the page as a video" : "Stop recording"}
-      onClick={onRecord}
-      className={cn(recording !== undefined && "text-destructive tabular-nums")}
-    >
-      {recording === undefined ? <Video /> : <Square className="fill-current" />}
-      {recording}
-    </Button>
-  )
-  if (!canAttach) return record
   return (
     <>
-      <IconButton
-        type="button"
-        variant={picking ? "secondary" : "ghost"}
-        size="icon-sm"
-        label={picking ? "Stop picking" : "Pick an element"}
-        aria-pressed={picking}
-        tooltip={picking ? "Stop picking (Esc in the page)" : "Pick an element for your message"}
-        onClick={onPick}
-      >
-        <Crosshair />
-      </IconButton>
-      <IconButton
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        label="Screenshot"
-        tooltip="Add a screenshot to your message"
-        disabled={busy}
-        onClick={onScreenshot}
-      >
-        <Camera />
-      </IconButton>
-      <IconButton
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        label="Annotate a screenshot"
-        tooltip="Draw on a screenshot, then add it to your message"
-        disabled={busy}
-        onClick={onAnnotate}
-      >
-        <PenLine />
-      </IconButton>
-      {record}
+      {recording !== undefined && (
+        <Button
+          size="sm"
+          variant="ghost"
+          title="Stop recording"
+          aria-label={`Stop recording, ${recording} so far`}
+          className="text-destructive tabular-nums"
+          onClick={onRecord}
+        >
+          <Square className="fill-current" />
+          {recording}
+        </Button>
+      )}
+      {canAttach && (
+        <>
+          <Button
+            size="sm"
+            variant={picking ? "secondary" : "ghost"}
+            aria-pressed={picking}
+            title={picking ? "Stop picking (Esc in the page)" : "Pick an element for your message"}
+            onClick={onPick}
+          >
+            <Crosshair />
+            Pick
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            title="Add a screenshot to your message"
+            disabled={busy}
+            onClick={onScreenshot}
+          >
+            <Camera />
+            Screenshot
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            title="Draw on a screenshot, then add it to your message"
+            disabled={busy}
+            onClick={onAnnotate}
+          >
+            <PenLine />
+            Draw
+          </Button>
+        </>
+      )}
     </>
   )
 }

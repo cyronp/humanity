@@ -12,7 +12,7 @@
           .click()
         await page.keyboard.press("Control+Shift+h")
         await page.waitForTimeout(500)
-        await page.getByRole("textbox", { name: "Search in files" }).fill("dateRange")
+        await page.getByRole("combobox", { name: "Find a file or text" }).fill("dateRange")
         await page.getByRole("textbox", { name: "Replace with" }).fill("reportRange")
         await page.waitForTimeout(800)
         await page
@@ -31,7 +31,8 @@
         await page.waitForTimeout(300)
         await page.getByRole("treeitem", { name: /reports\.md/ }).click()
         await page.waitForTimeout(800)
-        await page.getByRole("radio", { name: "Edit and preview" }).click()
+        await page.getByRole("button", { name: "More for this file" }).click()
+        await page.getByRole("menuitemradio", { name: "Source and preview" }).click()
         await page.waitForTimeout(2500)
         await page
           .locator(".cm-line")

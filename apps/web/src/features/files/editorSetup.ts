@@ -143,6 +143,7 @@ export interface EditorHooks {
   readonly onSave: () => void
   readonly onChange: (state: EditorState) => void
   readonly onBlur: () => void
+  readonly onSelect: () => void
 }
 
 export const languageSlot = new Compartment()
@@ -233,6 +234,7 @@ export const createEditorState = (
       gitSlot.of(gitExtension(options.blame)),
       EditorView.updateListener.of((update) => {
         if (update.docChanged) hooks.onChange(update.state)
+        if (update.docChanged || update.selectionSet) hooks.onSelect()
       }),
       EditorView.domEventHandlers({
         blur: () => {

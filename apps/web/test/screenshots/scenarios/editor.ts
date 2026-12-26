@@ -129,6 +129,12 @@ const filesHandlers = {
     "Files.gitState": (payload: { readonly path: string }) =>
       value({ head: CONTENTS[payload.path] ?? null, blame: null }),
     "Files.search": () => value(SEARCH),
+    "Sessions.searchFiles": (payload: { readonly query: string }) =>
+      value(
+        FILES.filter((path) => path.toLowerCase().includes(payload.query.toLowerCase())).map(
+          (path) => ({ path, kind: "file" }),
+        ),
+      ),
     "Files.symbols": () => value(SYMBOLS),
   },
 }

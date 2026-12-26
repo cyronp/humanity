@@ -59,6 +59,7 @@ const terminal = (
   state: "running",
   exitCode: null,
   busy: false,
+  busySince: null,
   lastExitCode: null,
   integration: true,
   urls: [],
@@ -107,7 +108,10 @@ const terminals = [
     ordinal: 2,
     title: "dev",
     busy: true,
-    urls: [{ url: "http://localhost:5173/", seenAt: at(-20) }],
+    busySince: new Date(Date.now() - 12 * 60_000).toISOString(),
+    urls: [
+      { url: "http://localhost:5173/", seenAt: new Date(Date.now() - 11 * 60_000).toISOString() },
+    ],
   }),
 ]
 
@@ -131,6 +135,14 @@ const terminalHandlers = {
   "Terminals.ack": () => value(undefined),
   "Terminals.setColors": () => value(undefined),
   "Terminals.write": () => value(undefined),
+  "Terminals.lastFailed": () =>
+    value({
+      command: "npx vitest run src/reports",
+      exitCode: 1,
+      cwd: WORKTREE,
+      output: "AssertionError: expected 120 to be 90",
+      truncated: false,
+    }),
 }
 
 const fixTurn = toolTurn(

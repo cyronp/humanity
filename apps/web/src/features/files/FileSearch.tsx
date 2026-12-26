@@ -11,13 +11,13 @@ import { Exit } from "effect"
 import {
   CaseSensitive,
   ChevronRight,
+  ListFilter,
   Regex,
   Replace,
-  ReplaceAll,
   Undo2,
   WholeWord,
 } from "lucide-react"
-import { useEffect, useState } from "react"
+import { type ReactNode, useEffect, useState } from "react"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -34,11 +34,14 @@ import { Spinner } from "@/components/ui/spinner"
 import { Toggle } from "@/components/ui/toggle"
 import { describeCause } from "@/lib/errors"
 import { replaceInFilesAtom, searchFilesAtom } from "./atoms.ts"
+import { SectionLabel } from "./ChangedFiles.tsx"
 import { FileIcon } from "./FileIcon.tsx"
 import { matchRange, replacementFor } from "./fileSearchView.ts"
 import { nameOf } from "./tree.ts"
 
 const SEARCH_DELAY_MS = 250
+
+const FIELD = "h-7 min-w-0 flex-1 rounded-[10px] text-2sm md:text-2sm"
 
 export interface WriteBack {
   readonly path: string
@@ -57,7 +60,9 @@ interface Replaced {
 
 export function FileSearch({
   sessionId,
+  query,
   icons,
+  names,
   onReveal,
   replacing = false,
   onReplacingChange,
@@ -66,7 +71,9 @@ export function FileSearch({
   writeBack,
 }: {
   readonly sessionId: SessionId
+  readonly query: string
   readonly icons: boolean
+  readonly names?: ReactNode
   readonly onReveal: (path: string, line: number, column: number, length: number) => void
   readonly replacing?: boolean
   readonly onReplacingChange?: ((replacing: boolean) => void) | undefined
@@ -81,7 +88,7 @@ export function FileSearch({
   const [confirming, setConfirming] = useState(false)
   const [working, setWorking] = useState(false)
   const [replaced, setReplaced] = useState<Replaced>()
-  const [query, setQuery] = useState("")
+  const [filtering, setFiltering] = useState(false)
   const [caseSensitive, setCaseSensitive] = useState(false)
   const [wholeWord, setWholeWord] = useState(false)
   const [regex, setRegex] = useState(false)
@@ -130,6 +137,7 @@ export function FileSearch({
   const shown = found?.key === key ? found : undefined
   const result = shown?.result
   const showReplace = replacing && onReplacingChange !== undefined
+  const filters = filtering || include !== "" || exclude !== ""
   const options = { query, caseSensitive, wholeWord, regex }
 
   const runReplace = async (paths: ReadonlyArray<string>) => {
@@ -190,29 +198,20 @@ export function FileSearch({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-col gap-1.5 border-b p-2">
-        <div className="flex items-center gap-1">
-          {onReplacingChange !== undefined && (
-            <Toggle
-              size="sm"
-              pressed={replacing}
-              onPressedChange={onReplacingChange}
-              aria-label="Replace"
-              title="Replace"
-              className="w-6 min-w-6 px-0"
-            >
-              <ChevronRight className={cn("transition-transform", replacing && "rotate-90")} />
-            </Toggle>
-          )}
-          <Input
-            autoFocus
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search in files"
-            aria-label="Search in files"
-            className="h-7 min-w-0 flex-1 text-sm"
-            spellCheck={false}
-          />
+      <div className="flex shrink-0 flex-col gap-1.5 px-2 pt-1.5 pb-1">
+        <div className="flex items-center gap-0.5 **:data-[slot=toggle]:size-7 **:data-[slot=toggle]:min-w-7 **:data-[slot=toggle]:rounded-[10px] **:data-[slot=toggle]:px-0 **:data-[slot=toggle]:text-muted-foreground **:data-[slot=toggle]:data-[state=on]:text-foreground">
+          <span
+            role="status"
+            className="min-w-0 flex-1 truncate pl-1.5 text-xs text-muted-foreground"
+          >
+            {query === ""
+              ? "Type what to find"
+              : result === undefined
+                ? shown === undefined && "Searching…"
+                : result.matches === 0
+                  ? "Not in any file"
+                  : `${plural(result.matches, "result")} in ${plural(result.files.length, "file")}`}
+          </span>
           <Toggle
             size="sm"
             pressed={caseSensitive}
@@ -240,45 +239,73 @@ export function FileSearch({
           >
             <Regex />
           </Toggle>
+          <Toggle
+            size="sm"
+            pressed={filters}
+            onPressedChange={(next) => {
+              setFiltering(next)
+              if (next) return
+              setInclude("")
+              setExclude("")
+            }}
+            aria-label="Only some files"
+            title="Only some files"
+          >
+            <ListFilter />
+          </Toggle>
+          {onReplacingChange !== undefined && (
+            <Toggle
+              size="sm"
+              pressed={replacing}
+              onPressedChange={onReplacingChange}
+              aria-label="Replace"
+              title="Replace"
+            >
+              <Replace />
+            </Toggle>
+          )}
         </div>
         {showReplace && (
           <div className="flex items-center gap-1">
             <Input
               value={replacement}
               onChange={(event) => setReplacement(event.target.value)}
-              placeholder={regex ? "Replace, $1 for a group" : "Replace"}
+              placeholder={regex ? "Replace with, $1 for a group" : "Replace with"}
               aria-label="Replace with"
-              className="ml-7 h-7 min-w-0 flex-1 text-sm"
+              className={FIELD}
               spellCheck={false}
             />
             <Button
-              variant="ghost"
-              size="icon-sm"
+              size="sm"
+              className="rounded-full px-3"
               disabled={working || result === undefined || result.matches === 0}
               onClick={() => setConfirming(true)}
-              aria-label="Replace all"
-              title="Replace all"
             >
-              {working ? <Spinner /> : <ReplaceAll />}
+              {working && <Spinner />}
+              Replace all
             </Button>
           </div>
         )}
-        <Input
-          value={include}
-          onChange={(event) => setInclude(event.target.value)}
-          placeholder="Files to include, e.g. *.ts, src/**"
-          aria-label="Files to include"
-          className="h-7 text-xs"
-          spellCheck={false}
-        />
-        <Input
-          value={exclude}
-          onChange={(event) => setExclude(event.target.value)}
-          placeholder="Files to exclude"
-          aria-label="Files to exclude"
-          className="h-7 text-xs"
-          spellCheck={false}
-        />
+        {filters && (
+          <div className="flex gap-1">
+            <Input
+              value={include}
+              onChange={(event) => setInclude(event.target.value)}
+              placeholder="Only in, e.g. src/**"
+              aria-label="Files to include"
+              className={FIELD}
+              spellCheck={false}
+            />
+            <Input
+              value={exclude}
+              onChange={(event) => setExclude(event.target.value)}
+              placeholder="Leave out"
+              aria-label="Files to exclude"
+              className={FIELD}
+              spellCheck={false}
+            />
+          </div>
+        )}
       </div>
       {replaced !== undefined && (
         <ReplacedNote
@@ -289,30 +316,26 @@ export function FileSearch({
         />
       )}
       <div className="min-h-0 flex-1 overflow-auto py-1 text-2sm scrollbar-thin">
-        {query === "" ? null : shown === undefined ? (
-          <div className="flex items-center gap-2 px-3 py-2 text-muted-foreground">
-            <Spinner /> Searching…
-          </div>
-        ) : shown.error !== undefined ? (
-          <p className="px-3 py-2 text-destructive">{shown.error}</p>
-        ) : result === undefined || result.matches === 0 ? (
-          <p className="px-3 py-2 text-muted-foreground">No results.</p>
-        ) : (
+        {names}
+        {query === "" || shown === undefined ? null : shown.error !== undefined ? (
+          <p className="px-3.5 py-2 text-destructive">{shown.error}</p>
+        ) : result === undefined || result.matches === 0 ? null : (
           <>
-            <p className="px-3 pb-1 text-2sm text-muted-foreground">
-              {plural(result.matches, "result")} in {result.files.length} file
-              {result.files.length === 1 ? "" : "s"}
-              {result.truncated && ", more left out: narrow the search"}
-              {showReplace && result.truncated && ". Replace all covers every match in these files"}
-            </p>
+            <SectionLabel>In the text</SectionLabel>
+            {result.truncated && (
+              <p className="px-3.5 pb-1 text-xs text-muted-foreground">
+                More left out: narrow the search.
+                {showReplace && " Replace all covers every match in these files."}
+              </p>
+            )}
             {result.files.map((file) => {
               const open = !collapsed.has(file.path)
               const unsaved = showReplace && isDirty(file.path)
               return (
-                <div key={file.path} className="group/file relative">
+                <div key={file.path} className="group/file relative px-1">
                   <button
                     type="button"
-                    className="flex w-full items-center gap-1 px-2 py-0.5 text-left hover:bg-muted/60"
+                    className="flex h-7 w-full items-center gap-1 rounded-lg px-1.5 text-left hover:bg-foreground/5"
                     onClick={() =>
                       setCollapsed((current) => {
                         const next = new Set(current)
@@ -327,7 +350,7 @@ export function FileSearch({
                       className={cn("size-3.5 shrink-0 text-muted-foreground", open && "rotate-90")}
                     />
                     {icons && <FileIcon path={file.path} folder={false} expanded={false} />}
-                    <span className="truncate font-medium">{nameOf(file.path)}</span>
+                    <span className="shrink-0 truncate">{nameOf(file.path)}</span>
                     <span className="min-w-0 truncate text-xs text-muted-foreground">
                       {file.path.includes("/")
                         ? file.path.slice(0, file.path.lastIndexOf("/"))
@@ -340,8 +363,10 @@ export function FileSearch({
                     )}
                     <span
                       className={cn(
-                        "ml-auto shrink-0 rounded-full bg-muted px-1.5 text-xs tabular-nums",
-                        showReplace && !unsaved && "group-hover/file:invisible",
+                        "ml-auto shrink-0 pr-1 text-xs text-muted-foreground tabular-nums",
+                        showReplace &&
+                          !unsaved &&
+                          "group-focus-within/file:invisible group-hover/file:invisible",
                       )}
                     >
                       {file.matches.length}
@@ -355,7 +380,7 @@ export function FileSearch({
                       onClick={() => void runReplace([file.path])}
                       aria-label={`Replace in ${file.path}`}
                       title="Replace in this file"
-                      className="absolute top-0 right-1 hidden group-hover/file:flex"
+                      className="absolute top-0.5 right-1.5 hidden group-focus-within/file:flex group-hover/file:flex"
                     >
                       <Replace />
                     </Button>
@@ -367,7 +392,8 @@ export function FileSearch({
                         <button
                           key={`${match.line}:${match.column}`}
                           type="button"
-                          className="flex w-full items-baseline gap-2 py-0.5 pr-2 pl-8 text-left font-mono text-xs hover:bg-muted/60"
+                          data-match=""
+                          className="flex min-h-6 w-full items-center gap-2 rounded-lg pr-2 pl-6 text-left font-mono text-xs hover:bg-foreground/5"
                           onClick={() =>
                             onReveal(file.path, match.line, match.column, range?.length ?? 0)
                           }
@@ -461,7 +487,7 @@ function ReplacedNote({
     ...result.skipped.map((each) => `${each.path}: ${each.reason}`),
   ]
   return (
-    <div role="status" className="flex flex-col gap-1 border-b bg-muted/40 px-3 py-2 text-xs">
+    <div role="status" className="flex flex-col gap-1 px-3.5 py-2 text-xs">
       <div className="flex items-center gap-2">
         <span className="min-w-0 flex-1">
           {replaced.undone === true

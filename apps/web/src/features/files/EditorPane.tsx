@@ -4,16 +4,17 @@ import { EditorView } from "@codemirror/view"
 import { cn } from "cn"
 import {
   AlertTriangle,
-  AtSign,
+  Braces,
+  ChevronLeft,
   Circle,
-  Columns2,
   Copy,
+  Ellipsis,
   Eye,
   FileQuestion,
   GitCommitHorizontal,
+  Hash,
   Loader2,
-  PencilLine,
-  Save,
+  PanelLeft,
   X,
 } from "lucide-react"
 import {
@@ -38,6 +39,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { IconButton } from "@/components/IconButton"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -48,15 +50,20 @@ import {
 } from "@/components/ui/dialog"
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { useAfterClose } from "@/lib/afterClose"
 import { copyToClipboard } from "@/lib/clipboard"
 import { type SyntaxColors, useSyntaxColors } from "@/lib/highlighter"
+import { PaneFooter, PaneHeader, PaneWell } from "@/features/session/panel/Pane"
 import { FileDiffView } from "@/features/diff/FileDiffView"
 import { isMac, matchesShortcut, modShortcut, shortcutLabel } from "@/lib/shortcuts"
 import { EditorJump, type JumpMode } from "./EditorJump.tsx"
@@ -102,9 +109,17 @@ export function EditorPane({
   snapshot,
   readOnly,
   icons,
+  previewModes,
+  onPreviewModesChange,
+  onBack,
+  onShowList,
   onReference,
 }: {
   readonly session: Session
+  readonly previewModes: ReadonlyMap<string, PreviewMode>
+  readonly onPreviewModesChange: (modes: ReadonlyMap<string, PreviewMode>) => void
+  readonly onBack: (() => void) | undefined
+  readonly onShowList: (() => void) | undefined
   readonly icons: boolean
   readonly workspace: FileWorkspace
   readonly snapshot: WorkspaceSnapshot
@@ -115,7 +130,6 @@ export function EditorPane({
   const syntax = useSyntaxColors()
   const [closing, setClosing] = useState<string>()
   const [comparing, setComparing] = useState<{ path: string; diff: FileDiff }>()
-  const [previewModes, setPreviewModes] = useState<ReadonlyMap<string, PreviewMode>>(new Map())
   const [jump, setJump] = useState<JumpMode>()
   const [switching, setSwitching] = useState<{
     readonly order: ReadonlyArray<string>
@@ -135,13 +149,12 @@ export function EditorPane({
   const textShown = doc?.view.kind === "text" && mode !== "preview"
   const split = mode === "split"
 
-  const setPreviewMode = (path: string, next: PreviewMode) =>
-    setPreviewModes((current) => {
-      const modes = new Map(current)
-      if (next === "edit") modes.delete(path)
-      else modes.set(path, next)
-      return modes
-    })
+  const setPreviewMode = (path: string, next: PreviewMode) => {
+    const modes = new Map(previewModes)
+    if (next === "edit") modes.delete(path)
+    else modes.set(path, next)
+    onPreviewModesChange(modes)
+  }
 
   const closeMany = (paths: ReadonlyArray<string>) => {
     const kept = workspace.closeMany(paths)
@@ -232,11 +245,28 @@ export function EditorPane({
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" onKeyDownCapture={onKeyDownCapture}>
-      {snapshot.tabs.open.length > 0 && (
+      <FileHeader
+        path={active}
+        previewMode={doc?.view.kind === "text" && previewKind !== undefined ? mode : undefined}
+        onPreviewMode={(next) => active !== null && setPreviewMode(active, next)}
+        editable={textShown}
+        symbols={doc?.view.kind === "text"}
+        onJump={setJump}
+        blame={snapshot.blame}
+        onToggleBlame={() => workspace.toggleBlame()}
+        onCopyPath={(absolute) =>
+          active !== null &&
+          void copyToClipboard(absolute ? absolutePathOf(session.worktreePath, active) : active)
+        }
+        onClose={() => active !== null && requestClose(active)}
+        onBack={onBack}
+        onShowList={onShowList}
+      />
+      {snapshot.tabs.open.length > 1 && (
         <div
           role="tablist"
           aria-label="Open files"
-          className="flex h-9 shrink-0 overflow-x-auto border-b scrollbar-none"
+          className="flex h-8 shrink-0 items-center gap-0.5 overflow-x-auto px-1 pb-1 scrollbar-none"
         >
           {snapshot.tabs.open.map((path) => (
             <EditorTab
@@ -252,107 +282,105 @@ export function EditorPane({
           ))}
         </div>
       )}
+      <PaneWell>
+        {doc?.conflict !== undefined && (
+          <ConflictBar
+            doc={doc}
+            onCompare={() => void compare(doc.path)}
+            onKeepMine={() => void workspace.keepMine(doc.path)}
+            onTakeDisk={() => void workspace.takeDisk(doc.path)}
+            onClose={() => workspace.close(doc.path)}
+          />
+        )}
+        {doc?.saveError !== undefined && (
+          <p
+            role="alert"
+            className="shrink-0 border-b bg-destructive/10 px-3 py-1.5 text-2sm text-destructive"
+          >
+            {doc.saveError}
+          </p>
+        )}
+        <div className="relative min-h-0 flex-1">
+          <div
+            ref={host}
+            style={syntaxStyle(syntax)}
+            className={cn(
+              "files-editor absolute inset-y-0 left-0",
+              split ? "right-1/2 border-r" : "right-0",
+              !textShown && "invisible",
+            )}
+          />
+          <div
+            className={cn(
+              "pointer-events-none absolute inset-y-0 left-0 z-20",
+              split ? "right-1/2" : "right-0",
+            )}
+          >
+            {jump !== undefined && active !== null && (
+              <EditorJump
+                mode={jump}
+                sessionId={session.id}
+                path={active}
+                content={workspace.contentOf(active) ?? ""}
+                onJump={(path, line, column) => {
+                  setJump(undefined)
+                  workspace.reveal(path, line, column, 0)
+                }}
+                onClose={() => {
+                  setJump(undefined)
+                  workspace.open(active, { focus: true })
+                }}
+              />
+            )}
+            {switching !== undefined && (
+              <TabSwitcher
+                order={switching.order}
+                index={switching.index}
+                docs={snapshot.docs}
+                icons={icons}
+              />
+            )}
+          </div>
+          {preview !== undefined ? (
+            <div
+              className={cn(
+                "absolute inset-y-0 right-0 overflow-auto",
+                split ? "left-1/2" : "left-0",
+              )}
+            >
+              <Suspense
+                fallback={<Loader2 className="m-6 size-5 animate-spin text-muted-foreground" />}
+              >
+                <FilePreview kind={preview.kind} text={preview.text} session={session} />
+              </Suspense>
+            </div>
+          ) : doc?.view.kind === "image" ? (
+            <div className="absolute inset-0 flex items-center justify-center overflow-auto bg-[repeating-conic-gradient(var(--muted)_0_25%,transparent_0_50%)] bg-[length:16px_16px] p-6">
+              <img
+                src={doc.view.src}
+                alt={doc.path}
+                className="max-h-full max-w-full object-contain shadow-sm"
+              />
+            </div>
+          ) : (
+            !textShown && (
+              <div className="absolute inset-0 flex items-center justify-center p-6">
+                <Placeholder doc={doc} />
+              </div>
+            )
+          )}
+        </div>
+      </PaneWell>
       {doc !== undefined && (
-        <DocBar
+        <FileFooter
+          key={doc.path}
           doc={doc}
+          workspace={workspace}
           readOnly={readOnly}
-          previewMode={
-            doc.view.kind === "text" && filePreviewKind(doc.path) !== undefined ? mode : undefined
-          }
-          onPreviewMode={(next) => setPreviewMode(doc.path, next)}
-          blame={snapshot.blame}
-          onToggleBlame={() => workspace.toggleBlame()}
           onSave={() => void workspace.save(doc.path)}
           onReference={onReference === undefined ? undefined : () => onReference(doc.path)}
         />
       )}
-      {doc?.conflict !== undefined && (
-        <ConflictBar
-          doc={doc}
-          onCompare={() => void compare(doc.path)}
-          onKeepMine={() => void workspace.keepMine(doc.path)}
-          onTakeDisk={() => void workspace.takeDisk(doc.path)}
-          onClose={() => workspace.close(doc.path)}
-        />
-      )}
-      {doc?.saveError !== undefined && (
-        <p
-          role="alert"
-          className="shrink-0 border-b bg-destructive/10 px-3 py-1.5 text-2sm text-destructive"
-        >
-          {doc.saveError}
-        </p>
-      )}
-      <div className="relative min-h-0 flex-1">
-        <div
-          ref={host}
-          style={syntaxStyle(syntax)}
-          className={cn(
-            "files-editor absolute inset-y-0 left-0",
-            split ? "right-1/2 border-r" : "right-0",
-            !textShown && "invisible",
-          )}
-        />
-        <div
-          className={cn(
-            "pointer-events-none absolute inset-y-0 left-0 z-20",
-            split ? "right-1/2" : "right-0",
-          )}
-        >
-          {jump !== undefined && active !== null && (
-            <EditorJump
-              mode={jump}
-              sessionId={session.id}
-              path={active}
-              content={workspace.contentOf(active) ?? ""}
-              onJump={(path, line, column) => {
-                setJump(undefined)
-                workspace.reveal(path, line, column, 0)
-              }}
-              onClose={() => {
-                setJump(undefined)
-                workspace.open(active, { focus: true })
-              }}
-            />
-          )}
-          {switching !== undefined && (
-            <TabSwitcher
-              order={switching.order}
-              index={switching.index}
-              docs={snapshot.docs}
-              icons={icons}
-            />
-          )}
-        </div>
-        {preview !== undefined ? (
-          <div
-            className={cn(
-              "absolute inset-y-0 right-0 overflow-auto",
-              split ? "left-1/2" : "left-0",
-            )}
-          >
-            <Suspense
-              fallback={<Loader2 className="m-6 size-5 animate-spin text-muted-foreground" />}
-            >
-              <FilePreview kind={preview.kind} text={preview.text} session={session} />
-            </Suspense>
-          </div>
-        ) : doc?.view.kind === "image" ? (
-          <div className="absolute inset-0 flex items-center justify-center overflow-auto bg-[repeating-conic-gradient(var(--muted)_0_25%,transparent_0_50%)] bg-[length:16px_16px] p-6">
-            <img
-              src={doc.view.src}
-              alt={doc.path}
-              className="max-h-full max-w-full object-contain shadow-sm"
-            />
-          </div>
-        ) : (
-          !textShown && (
-            <div className="absolute inset-0 flex items-center justify-center p-6">
-              <Placeholder doc={doc} />
-            </div>
-          )
-        )}
-      </div>
       {tabMenu !== undefined && (
         <DropdownMenu open onOpenChange={(next) => !next && setTabMenu(undefined)}>
           <DropdownMenuTrigger asChild>
@@ -488,10 +516,8 @@ function EditorTab({
   return (
     <div
       className={cn(
-        "group/tab flex shrink-0 items-center gap-1.5 border-r pr-1 pl-3 text-2sm",
-        active
-          ? "bg-background text-foreground"
-          : "bg-muted/40 text-muted-foreground hover:text-foreground",
+        "group/tab flex h-7 shrink-0 items-center gap-1.5 rounded-[10px] pr-0.5 pl-2 text-xs",
+        active ? "bg-selected text-foreground" : "text-muted-foreground hover:bg-foreground/8",
       )}
       onAuxClick={(event) => {
         if (event.button === 1) onClose()
@@ -509,7 +535,7 @@ function EditorTab({
         title={path}
         onClick={onSelect}
         className={cn(
-          "max-w-48 truncate py-2 outline-none focus-visible:underline",
+          "max-w-48 truncate py-1 outline-none focus-visible:underline",
           doc?.conflict !== undefined && "text-warning",
         )}
       >
@@ -520,7 +546,7 @@ function EditorTab({
         onClick={onClose}
         aria-label={dirty ? `Close ${path} (unsaved)` : `Close ${path}`}
         title={dirty ? "Unsaved changes" : "Close"}
-        className="group/close flex size-6 items-center justify-center rounded-sm hover:bg-accent"
+        className="group/close flex size-6 items-center justify-center rounded-lg hover:bg-foreground/10"
       >
         {dirty ? (
           <>
@@ -535,114 +561,203 @@ function EditorTab({
   )
 }
 
-function DocBar({
-  doc,
-  readOnly,
+function FileHeader({
+  path,
   previewMode,
   onPreviewMode,
+  editable,
+  symbols,
+  onJump,
   blame,
   onToggleBlame,
+  onCopyPath,
+  onClose,
+  onBack,
+  onShowList,
+}: {
+  readonly path: string | null
+  readonly previewMode: PreviewMode | undefined
+  readonly onPreviewMode: (mode: PreviewMode) => void
+  readonly editable: boolean
+  readonly symbols: boolean
+  readonly onJump: (mode: JumpMode) => void
+  readonly blame: boolean
+  readonly onToggleBlame: () => void
+  readonly onCopyPath: (absolute: boolean) => void
+  readonly onClose: () => void
+  readonly onBack: (() => void) | undefined
+  readonly onShowList: (() => void) | undefined
+}) {
+  const name = path === null ? "" : nameOf(path)
+  const folder = path === null ? "" : path.slice(0, path.length - name.length)
+  const { after, onCloseAutoFocus } = useAfterClose()
+  const jump = (mode: JumpMode) => after(() => onJump(mode))
+  return (
+    <PaneHeader className={cn(onBack !== undefined || onShowList !== undefined ? "pl-1" : "pl-3")}>
+      {onBack !== undefined && (
+        <IconButton
+          variant="ghost"
+          size="icon-sm"
+          label="Back to the files"
+          className="text-muted-foreground"
+          onClick={onBack}
+        >
+          <ChevronLeft />
+        </IconButton>
+      )}
+      {onShowList !== undefined && (
+        <IconButton
+          variant="ghost"
+          size="icon-sm"
+          label="Show the list"
+          className="text-muted-foreground"
+          onClick={onShowList}
+        >
+          <PanelLeft />
+        </IconButton>
+      )}
+      <code className="flex min-w-0 flex-1 font-mono text-xs" title={path ?? undefined}>
+        <span className="truncate text-muted-foreground">{folder}</span>
+        <span className="max-w-full shrink-0 truncate">{name}</span>
+      </code>
+      {previewMode !== undefined && (
+        <IconButton
+          variant="ghost"
+          size="icon-sm"
+          label="Preview"
+          aria-pressed={previewMode !== "edit"}
+          tooltip={previewMode === "edit" ? "Show it rendered" : "Show the source"}
+          className={cn("text-muted-foreground", previewMode !== "edit" && "bg-selected")}
+          onClick={() => onPreviewMode(previewMode === "edit" ? "preview" : "edit")}
+        >
+          <Eye />
+        </IconButton>
+      )}
+      {path !== null && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="More for this file"
+              title="More"
+              className="text-muted-foreground"
+            >
+              <Ellipsis />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-64" onCloseAutoFocus={onCloseAutoFocus}>
+            {previewMode !== undefined && (
+              <>
+                <DropdownMenuRadioGroup
+                  aria-label="Show the source, both, or the rendered file"
+                  value={previewMode}
+                  onValueChange={(next) => {
+                    if (next === "edit" || next === "split" || next === "preview")
+                      onPreviewMode(next)
+                  }}
+                >
+                  <DropdownMenuRadioItem value="edit">Source</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="split">Source and preview</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="preview">Preview</DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+                <DropdownMenuSeparator />
+              </>
+            )}
+            {symbols && (
+              <>
+                <DropdownMenuItem disabled={!editable} onSelect={() => jump("line")}>
+                  <Hash />
+                  Go to a line
+                  <DropdownMenuShortcut>{shortcutLabel("editor.line")}</DropdownMenuShortcut>
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => jump("symbol")}>
+                  <Braces />
+                  Go to a symbol
+                  <DropdownMenuShortcut>{shortcutLabel("editor.symbol")}</DropdownMenuShortcut>
+                </DropdownMenuItem>
+                <DropdownMenuCheckboxItem
+                  disabled={!editable}
+                  checked={blame}
+                  onCheckedChange={onToggleBlame}
+                >
+                  <GitCommitHorizontal />
+                  Who changed each line
+                </DropdownMenuCheckboxItem>
+                <DropdownMenuSeparator />
+              </>
+            )}
+            <DropdownMenuItem onSelect={() => onCopyPath(true)}>
+              <Copy />
+              Copy path
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => onCopyPath(false)}>
+              <Copy />
+              Copy relative path
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onClose}>
+              <X />
+              Close the file
+              <DropdownMenuShortcut>{shortcutLabel("editor.close")}</DropdownMenuShortcut>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+    </PaneHeader>
+  )
+}
+
+function FileFooter({
+  doc,
+  workspace,
+  readOnly,
   onSave,
   onReference,
 }: {
-  readonly blame: boolean
-  readonly onToggleBlame: () => void
   readonly doc: DocSnapshot
+  readonly workspace: FileWorkspace
   readonly readOnly: boolean
-  readonly previewMode: PreviewMode | undefined
-  readonly onPreviewMode: (mode: PreviewMode) => void
   readonly onSave: () => void
   readonly onReference: (() => void) | undefined
 }) {
+  const picked = useSyncExternalStore(workspace.onPick, () => workspace.pickLabel(doc.path))
+  const [added, setAdded] = useState<string>()
   const text = doc.view.kind === "text" ? doc.view : undefined
+  const unsaved = text !== undefined && text.dirty && !readOnly
+  const note = text?.saving
+    ? "Saving…"
+    : unsaved
+      ? "Not saved yet"
+      : added !== undefined && added === picked
+        ? "Added to your message"
+        : [picked, doc.view.kind === "image" && sizeLabel(doc.view.size), readOnly && "Read-only"]
+            .filter(Boolean)
+            .join(" · ")
+  if (doc.view.kind === "missing" || (onReference === undefined && note === "")) return null
   return (
-    <div className="flex h-8 shrink-0 items-center gap-2 border-b px-3">
-      <code
-        className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground"
-        title={doc.path}
-      >
-        {doc.path}
-      </code>
-      {readOnly && <span className="text-xs text-muted-foreground">Read-only</span>}
-      {doc.view.kind === "image" && (
-        <span className="text-xs text-muted-foreground">{sizeLabel(doc.view.size)}</span>
-      )}
-      {text !== undefined && previewMode !== "preview" && (
-        <Button
-          variant="ghost"
-          size="xs"
-          aria-pressed={blame}
-          onClick={onToggleBlame}
-          title={blame ? "Hide who changed each line" : "Show who changed each line, and when"}
-          className={cn(blame && "bg-accent")}
-        >
-          <GitCommitHorizontal />
-          Blame
-        </Button>
-      )}
-      {previewMode !== undefined && (
-        <ToggleGroup
-          type="single"
-          value={previewMode}
-          onValueChange={(next) => {
-            if (next === "edit" || next === "split" || next === "preview") onPreviewMode(next)
-          }}
-          aria-label="Show the source, both, or the rendered file"
-          className="h-6"
-        >
-          <ToggleGroupItem
-            value="edit"
-            aria-label="Edit"
-            title="Edit"
-            size="sm"
-            className="h-6 px-1.5"
-          >
-            <PencilLine />
-          </ToggleGroupItem>
-          <ToggleGroupItem
-            value="split"
-            aria-label="Edit and preview"
-            title="Edit and preview side by side"
-            size="sm"
-            className="h-6 px-1.5"
-          >
-            <Columns2 />
-          </ToggleGroupItem>
-          <ToggleGroupItem
-            value="preview"
-            aria-label="Preview"
-            title="Show it rendered"
-            size="sm"
-            className="h-6 px-1.5"
-          >
-            <Eye />
-          </ToggleGroupItem>
-        </ToggleGroup>
-      )}
+    <PaneFooter>
+      <span role="status" className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+        {note}
+      </span>
       {onReference !== undefined && (
         <Button
-          variant="ghost"
-          size="xs"
-          onClick={onReference}
-          title="Reference this file in your next message"
+          size="sm"
+          variant={unsaved ? "ghost" : "default"}
+          title="Points your next message at this file, or at the lines picked"
+          onClick={() => {
+            onReference()
+            setAdded(picked)
+          }}
         >
-          <AtSign />
-          Reference
+          Add to my message
         </Button>
       )}
-      {text !== undefined && !readOnly && (
-        <Button
-          variant="ghost"
-          size="xs"
-          onClick={onSave}
-          disabled={!text.dirty || text.saving}
-          title="Save (Ctrl+S)"
-        >
-          {text.saving ? <Loader2 className="animate-spin" /> : <Save />}
+      {unsaved && (
+        <Button size="sm" disabled={text.saving} title="Save (Ctrl+S)" onClick={onSave}>
           Save
         </Button>
       )}
-    </div>
+    </PaneFooter>
   )
 }
 

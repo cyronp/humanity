@@ -4,6 +4,7 @@ import {
   type FileGitState,
   type FileVersion,
   type OpenedFile,
+  plural,
   type SavedFile,
 } from "@humanity/contracts"
 import type { EditorState, Extension, Text, TransactionSpec } from "@codemirror/state"
@@ -97,6 +98,7 @@ export class FileWorkspace {
   private readonly docs = new Map<string, Doc>()
   private readonly listeners = new Set<() => void>()
   private readonly textListeners = new Set<(path: string) => void>()
+  private readonly pickListeners = new Set<() => void>()
   private recent: ReadonlyArray<string> = []
   private revision = 0
   private snapshot: WorkspaceSnapshot = {
@@ -135,6 +137,15 @@ export class FileWorkspace {
     this.textListeners.add(listener)
     return () => {
       this.textListeners.delete(listener)
+    }
+  }
+
+  onPick = (listener: () => void) => {
+    this.pickListeners.add(listener)
+    const stop = this.subscribe(listener)
+    return () => {
+      this.pickListeners.delete(listener)
+      stop()
     }
   }
 
@@ -298,13 +309,28 @@ export class FileWorkspace {
     return this.stateOf(path)?.sliceDoc()
   }
 
-  referenceOf(path: string): string {
+  private pickedLines(path: string) {
     const state = this.stateOf(path)
-    if (state === undefined || state.selection.main.empty) return path
+    if (state === undefined || state.selection.main.empty) return undefined
     const { from, to } = state.selection.main
-    const first = state.doc.lineAt(from).number
-    const last = state.doc.lineAt(to === from ? to : to - 1).number
+    return { first: state.doc.lineAt(from).number, last: state.doc.lineAt(to - 1).number }
+  }
+
+  referenceOf(path: string): string {
+    const lines = this.pickedLines(path)
+    if (lines === undefined) return path
+    const { first, last } = lines
     return first === last ? `${path}:${first}` : `${path}:${first}-${last}`
+  }
+
+  pickLabel(path: string): string {
+    const lines = this.pickedLines(path)
+    if (lines === undefined) {
+      const count = this.stateOf(path)?.doc.lines
+      return count === undefined ? "" : plural(count, "line")
+    }
+    const { first, last } = lines
+    return first === last ? `Line ${first} picked` : `Lines ${first}–${last} picked`
   }
 
   async save(path: string, overwrite = false) {
@@ -472,6 +498,9 @@ export class FileWorkspace {
             this.markDirty(path, next)
             this.scheduleAutoSave(path)
             for (const listener of this.textListeners) listener(path)
+          },
+          onSelect: () => {
+            for (const listener of this.pickListeners) listener()
           },
           onBlur: () => {
             if (this.preferences.autoSave === "onFocusChange") void this.autoSave(path)

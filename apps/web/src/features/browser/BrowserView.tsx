@@ -12,7 +12,7 @@ import { cn } from "cn"
 import type { InsertBlock } from "@/features/chat/blocks"
 import { copyToClipboard } from "@/lib/clipboard"
 import { Exit } from "effect"
-import { Download, ExternalLink, Globe, RotateCw, TriangleAlert, Video, X } from "lucide-react"
+import { Download, Globe, RotateCw, TriangleAlert, Video, X } from "lucide-react"
 import {
   type FormEvent,
   type KeyboardEvent,
@@ -51,7 +51,7 @@ import {
 import { IssuesDrawer } from "./IssuesDrawer.tsx"
 import { setPageErrorCount } from "./pageErrors.ts"
 import { dropTurnStart, hasTurnStart, keepTurnEnd, keepTurnStart, shotOf } from "./pageShots.ts"
-import { DeviceMenu, TabStrip, ZoomControl } from "./BrowserControls.tsx"
+import { TabStrip } from "./BrowserControls.tsx"
 import {
   activeTab,
   closeTab,
@@ -62,7 +62,7 @@ import {
   takePreviewRequest,
   updateTab,
 } from "./browser.ts"
-import { PaneHeader, PaneWell } from "@/features/session/panel/Pane"
+import { PaneFooter, PaneWell } from "@/features/session/panel/Pane"
 import { desktopPreview } from "./desktop.ts"
 import { AnnotateDialog } from "./AnnotateDialog.tsx"
 import {
@@ -72,7 +72,7 @@ import {
   PICKER_SCRIPT,
   type PickedElement,
 } from "./capture.ts"
-import { CaptureTools, FindBar, NavigationButtons, PageTools } from "./DesktopTools.tsx"
+import { BrowserMenu, CaptureTools, FindBar, NavigationButtons } from "./DesktopTools.tsx"
 import { type RecorderState, usePageRecorder } from "./recording.ts"
 import { ServerList, useLocalServers } from "./ServerList.tsx"
 import type { BrowserState } from "./useBrowser.ts"
@@ -119,6 +119,7 @@ export function BrowserView({
   const [picking, setPicking] = useState(false)
   const [capturing, setCapturing] = useState(false)
   const [annotating, setAnnotating] = useState<string>()
+  const [added, setAdded] = useState<{ readonly what: string; readonly url: string | null }>()
   const recorder = usePageRecorder(bridge, browser.sessionId)
   const controllers = useRef(new Map<string, TabController>())
   const probe = useAtomSet(probeAtom, { mode: "promiseExit" })
@@ -413,6 +414,7 @@ export function BrowserView({
           title: "Picked element",
           detail: picked.react?.name ?? picked.label,
         })
+        setAdded({ what: picked.react?.name ?? picked.label, url: tabUrl })
       }
     } catch (cause) {
       fail(cause)
@@ -432,6 +434,7 @@ export function BrowserView({
         setAnnotating(URL.createObjectURL(new Blob([png.slice()], { type: "image/png" })))
       } else {
         onCapture.attach([await imageFile(png, "screenshot")])
+        setAdded({ what: "Screenshot", url: tabUrl })
       }
     } catch (cause) {
       fail(cause)
@@ -451,6 +454,12 @@ export function BrowserView({
     setAnnotating(undefined)
   }
 
+  const newTab = () =>
+    change((memory) => {
+      const blank = memory.tabs.find((each) => each.url === null)
+      return blank === undefined ? openTab(memory) : { ...memory, active: blank.id }
+    })
+
   const onKeyDown = (event: KeyboardEvent) => {
     if (native && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
       event.preventDefault()
@@ -460,28 +469,7 @@ export function BrowserView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" onKeyDown={onKeyDown}>
-      <PaneHeader className="pl-1">
-        <h2 className="sr-only">Browser</h2>
-        <TabStrip
-          tabs={memory.tabs}
-          active={memory.active}
-          icons={
-            new Map(
-              Object.entries(lives).flatMap(([id, each]) =>
-                each.favicon === undefined ? [] : [[id, each.favicon]],
-              ),
-            )
-          }
-          onSelect={(id) => change((memory) => ({ ...memory, active: id }))}
-          onClose={(id) => change((memory) => closeTab(memory, id))}
-          onNew={() =>
-            change((memory) => {
-              const blank = memory.tabs.find((each) => each.url === null)
-              return blank === undefined ? openTab(memory) : { ...memory, active: blank.id }
-            })
-          }
-        />
-      </PaneHeader>
+      <h2 className="sr-only">Browser</h2>
       <Toolbar
         key={`${tab?.id}:${tabUrl}`}
         url={tabUrl}
@@ -499,6 +487,7 @@ export function BrowserView({
               type="button"
               variant="ghost"
               size="icon-sm"
+              disabled={tabUrl === null}
               onClick={() => (tab === undefined || tabUrl === null ? undefined : reload(tab.id))}
               aria-label="Reload"
               title="Reload"
@@ -508,52 +497,57 @@ export function BrowserView({
           )
         }
       >
-        {tab !== undefined && (
-          <>
-            <DeviceMenu
-              viewport={tab.viewport}
-              onChange={(viewport) => change((memory) => updateTab(memory, tab.id, { viewport }))}
-            />
-            {!native && (
-              <ZoomControl
-                zoom={tab.zoom}
-                onChange={(zoom) => change((memory) => updateTab(memory, tab.id, { zoom }))}
-              />
-            )}
-            {native && tabUrl !== null && (
-              <CaptureTools
-                canAttach={onCapture !== undefined}
-                recording={recorder.elapsed}
-                onRecord={record}
-                picking={picking}
-                busy={capturing}
-                onPick={() => void pick()}
-                onScreenshot={() => void screenshot(false)}
-                onAnnotate={() => void screenshot(true)}
-              />
-            )}
-            {native && tabUrl !== null && (
-              <PageTools
-                live={live}
-                control={control}
-                url={tabUrl}
-                zoom={tab.zoom}
-                onZoom={(zoom) => change((memory) => updateTab(memory, tab.id, { zoom }))}
-                onFind={() => setFinding(true)}
-                onOpenOutside={() => openOutside(tabUrl)}
-                onClearData={() => {
-                  void bridge?.clearData().then(() => control()?.reload(true))
-                }}
-              />
-            )}
-          </>
-        )}
+        <BrowserMenu
+          tab={tab}
+          url={tabUrl}
+          page={
+            native && tabUrl !== null
+              ? {
+                  live,
+                  control,
+                  recording: recorder.elapsed !== undefined,
+                  onRecord: record,
+                  onFind: () => setFinding(true),
+                  onClearData: () => {
+                    void bridge?.clearData().then(() => control()?.reload(true))
+                  },
+                }
+              : undefined
+          }
+          onNewTab={newTab}
+          onZoom={(zoom) =>
+            tab !== undefined && change((memory) => updateTab(memory, tab.id, { zoom }))
+          }
+          onViewport={(viewport) =>
+            tab !== undefined && change((memory) => updateTab(memory, tab.id, { viewport }))
+          }
+          onOpenOutside={openOutside}
+        />
       </Toolbar>
+      {memory.tabs.length > 1 && (
+        <TabStrip
+          tabs={memory.tabs}
+          active={memory.active}
+          icons={
+            new Map(
+              Object.entries(lives).flatMap(([id, each]) =>
+                each.favicon === undefined ? [] : [[id, each.favicon]],
+              ),
+            )
+          }
+          onSelect={(id) => change((memory) => ({ ...memory, active: id }))}
+          onClose={(id) => change((memory) => closeTab(memory, id))}
+          onNew={newTab}
+        />
+      )}
       <PaneWell>
         <AnnotateDialog
           key={annotating ?? "none"}
           image={annotating}
-          onAttach={(file) => onCapture?.attach([file])}
+          onAttach={(file) => {
+            onCapture?.attach([file])
+            setAdded({ what: "Drawing", url: tabUrl })
+          }}
           onClose={closeAnnotation}
         />
         {native && finding && tabUrl !== null && (
@@ -579,7 +573,14 @@ export function BrowserView({
             key={tab?.id}
             url={tabUrl}
             issues={live.issues}
-            onAdd={onCapture === undefined ? undefined : onCapture.block}
+            onAdd={
+              onCapture === undefined
+                ? undefined
+                : (text, label) => {
+                    onCapture.block(text, label)
+                    setAdded({ what: "Errors", url: tabUrl })
+                  }
+            }
             onClear={() => control()?.clearErrors()}
           />
         )}
@@ -656,27 +657,51 @@ export function BrowserView({
         ) : tab === undefined || tabUrl === null ? (
           <Offers offers={offers} servers={servers} terminalNames={terminalNames} onOpen={show} />
         ) : (
-          <>
-            <ViewportFrame
-              viewport={tab.viewport}
-              zoom={tab.zoom}
-              onViewportChange={(viewport) =>
-                change((memory) => updateTab(memory, tab.id, { viewport }))
-              }
-            >
-              <iframe
-                key={`${tab.id}:${reloads[tab.id] ?? 0}`}
-                src={tabUrl}
-                title={`Preview of ${tabUrl}`}
-                sandbox={SANDBOX}
-                onLoad={() => void checkFrame(tab.id, tabUrl)}
-                className="h-full w-full border-0 bg-white"
-              />
-            </ViewportFrame>
-            <FrameFooter url={tabUrl} notice={notices[tab.id]} />
-          </>
+          <ViewportFrame
+            viewport={tab.viewport}
+            zoom={tab.zoom}
+            onViewportChange={(viewport) =>
+              change((memory) => updateTab(memory, tab.id, { viewport }))
+            }
+          >
+            <iframe
+              key={`${tab.id}:${reloads[tab.id] ?? 0}`}
+              src={tabUrl}
+              title={`Preview of ${tabUrl}`}
+              sandbox={SANDBOX}
+              onLoad={() => void checkFrame(tab.id, tabUrl)}
+              className="h-full w-full border-0 bg-white"
+            />
+          </ViewportFrame>
         )}
       </PaneWell>
+      {tabUrl !== null &&
+        tab !== undefined &&
+        (native ? (
+          <PaneFooter className="gap-0.5">
+            <span role="status" className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+              {picking
+                ? "Click something on the page"
+                : capturing
+                  ? "Taking the picture…"
+                  : added === undefined || added.url !== tabUrl
+                    ? ""
+                    : `${added.what} added`}
+            </span>
+            <CaptureTools
+              canAttach={onCapture !== undefined}
+              recording={recorder.elapsed}
+              onRecord={record}
+              picking={picking}
+              busy={capturing}
+              onPick={() => void pick()}
+              onScreenshot={() => void screenshot(false)}
+              onAnnotate={() => void screenshot(true)}
+            />
+          </PaneFooter>
+        ) : (
+          <FrameFooter url={tabUrl} notice={notices[tab.id]} />
+        ))}
     </div>
   )
 }
@@ -795,7 +820,7 @@ function Toolbar({
   return (
     <form
       onSubmit={submit}
-      className="flex h-10 shrink-0 items-center gap-1 pr-1.5 pb-1 pl-1 **:data-[slot=button]:rounded-[10px]"
+      className="flex h-10 shrink-0 items-center gap-1 pr-1.5 pl-1 **:data-[slot=button]:rounded-[10px]"
     >
       {leading}
       <Input
@@ -816,19 +841,6 @@ function Toolbar({
         ))}
       </datalist>
       {children}
-      {!native && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          disabled={url === null}
-          onClick={() => url !== null && openOutside(url)}
-          aria-label="Open in my browser"
-          title="Open in my browser"
-        >
-          <ExternalLink />
-        </Button>
-      )}
     </form>
   )
 }
@@ -840,32 +852,25 @@ function FrameFooter({
   readonly url: string
   readonly notice: PreviewProbe | undefined
 }) {
-  const open = (
-    <button
-      type="button"
-      className="text-file-ref underline underline-offset-2"
-      onClick={() => openOutside(url)}
-    >
-      Open in my browser
-    </button>
-  )
-  if (notice !== undefined && notice._tag !== "Ok") {
-    return (
-      <p
-        role="status"
-        className="flex shrink-0 items-start gap-2 border-t bg-warning/10 px-3 py-1.5 text-xs"
-      >
-        <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-warning" />
-        <span>
-          {notice.reason} {open}
-        </span>
-      </p>
-    )
-  }
+  const trouble = notice !== undefined && notice._tag !== "Ok" ? notice.reason : undefined
   return (
-    <p className="shrink-0 border-t px-3 py-1.5 text-xs text-muted-foreground">
-      Blank or refusing? {open}. Back, forward, DevTools and any site need the desktop app.
-    </p>
+    <PaneFooter>
+      {trouble !== undefined && <TriangleAlert className="size-3.5 shrink-0 text-warning" />}
+      <span
+        role="status"
+        title={trouble ?? "Back, forward, DevTools, screenshots and any site need the desktop app."}
+        className="line-clamp-2 min-w-0 flex-1 py-0.5 text-xs text-muted-foreground"
+      >
+        {trouble ?? "Blank? Some pages refuse to show here."}
+      </span>
+      <Button
+        size="sm"
+        variant={trouble === undefined ? "ghost" : "default"}
+        onClick={() => openOutside(url)}
+      >
+        Open in my browser
+      </Button>
+    </PaneFooter>
   )
 }
 

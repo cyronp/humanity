@@ -13,7 +13,6 @@ import { Cause, Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
   Bot,
-  ChevronDown,
   Ellipsis,
   Eraser,
   History,
@@ -27,7 +26,7 @@ import {
   Search,
   X,
 } from "lucide-react"
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -45,12 +44,18 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { PaneHeader, PaneWell } from "@/features/session/panel/Pane"
+import { requestPreview } from "@/features/browser/browser"
+import { PaneFooter, PaneHeader, PaneWell } from "@/features/session/panel/Pane"
 import { terminalLabelOf } from "@/features/chat/blocks"
 import { sendToComposer, useHasComposer } from "@/features/chat/composerBus"
+import { useAfterClose } from "@/lib/afterClose"
 import { copyToClipboard } from "@/lib/clipboard"
+import { formatElapsed, useNow } from "@/lib/elapsed"
 import { controlShortcut } from "@/lib/shortcuts"
 import { IconButton } from "@/components/IconButton"
 import {
@@ -73,6 +78,7 @@ import {
 } from "./dock.ts"
 import { findTerminal, type ShowTerminalRequest } from "./showTerminal.ts"
 import type { TerminalCommand } from "./keys.ts"
+import { hasFailed, pageOf } from "./status.ts"
 import { ShellIcon } from "./ShellIcon.tsx"
 import { TerminalFind } from "./TerminalFind.tsx"
 import { type TerminalFileOpener, TerminalView, type TerminalViewHandle } from "./TerminalView.tsx"
@@ -267,6 +273,7 @@ export function TerminalDock({
       return next
     })
   }, [])
+  const { after, onCloseAutoFocus } = useAfterClose()
   const find = () => setFinding(shownView())
 
   const onCommand = (command: TerminalCommand) => {
@@ -304,42 +311,19 @@ export function TerminalDock({
               }}
             />
           ))}
-          <NewTerminalButtons disabled={!canOpen} onOpen={(shell) => void openTerminal(shell)} />
-        </div>
-        {hasComposer && current !== undefined && selected.has(current.id) && (
-          <DockAction label="Send selection to chat" onClick={() => sendSelection(current)}>
-            <MessageSquareQuote />
-          </DockAction>
-        )}
-        {hasComposer &&
-          current !== undefined &&
-          current.lastExitCode !== null &&
-          current.lastExitCode !== 0 && (
-            <DockAction
-              label="Send last failed command to chat"
-              onClick={() => void sendLastFailed(current)}
-            >
-              <MessageSquareWarning />
-            </DockAction>
-          )}
-        <DockAction label="Command history" onClick={() => onHistoryOpenChange(true)}>
-          <History />
-        </DockAction>
-        <DockAction label="Find" shortcut="Ctrl+F" onClick={find} disabled={current === undefined}>
-          <Search />
-        </DockAction>
-        {onMove !== undefined && (
-          <DockAction
-            label={
-              place === "right"
-                ? "Move the terminal to the bottom"
-                : "Move the terminal to the right"
-            }
-            onClick={onMove}
+          <IconButton
+            variant="ghost"
+            size="icon-sm"
+            label="New terminal"
+            disabled={!canOpen}
+            onClick={() => void openTerminal()}
+            className="shrink-0 text-muted-foreground"
+            tooltip={<>{`New terminal (${controlShortcut("Ctrl+Shift+`")})`}</>}
+            side="top"
           >
-            {place === "right" ? <PanelBottom /> : <PanelRight />}
-          </DockAction>
-        )}
+            <Plus />
+          </IconButton>
+        </div>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -352,7 +336,17 @@ export function TerminalDock({
               <Ellipsis />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56">
+          <DropdownMenuContent align="end" className="w-60" onCloseAutoFocus={onCloseAutoFocus}>
+            <DropdownMenuItem onSelect={() => after(() => onHistoryOpenChange(true))}>
+              <History />
+              Command history
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={current === undefined} onSelect={() => after(find)}>
+              <Search />
+              Find
+              <DropdownMenuShortcut>{controlShortcut("Ctrl+F")}</DropdownMenuShortcut>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
             <DropdownMenuItem
               disabled={current === undefined}
               onSelect={() => shownView()?.clear()}
@@ -367,6 +361,22 @@ export function TerminalDock({
               <RotateCcw />
               Restart
             </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger disabled={!canOpen}>
+                <Plus />
+                New terminal with
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                <ShellItems onOpen={(shell) => void openTerminal(shell)} />
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+            {onMove !== undefined && (
+              <DropdownMenuItem onSelect={onMove}>
+                {place === "right" ? <PanelBottom /> : <PanelRight />}
+                {place === "right" ? "Move to the bottom" : "Move to the right"}
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={onHide}>
               <Minus />
@@ -414,21 +424,6 @@ export function TerminalDock({
           {terminals !== undefined && terminals.length === 0 && (
             <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
               {unavailable ?? "Opening a terminal…"}
-            </div>
-          )}
-          {current?.state === "exited" && (
-            <div className="absolute inset-x-0 bottom-0 z-10 flex items-center gap-2 border-t bg-muted/90 px-3 py-1.5 text-xs backdrop-blur">
-              <span className="text-muted-foreground">
-                {current.exitCode === null
-                  ? "The process ended."
-                  : `The process exited with code ${current.exitCode}.`}
-              </span>
-              <Button size="xs" variant="outline" onClick={() => void restartTerminal(current)}>
-                Restart
-              </Button>
-              <Button size="xs" variant="ghost" onClick={() => void closeTerminal(current)}>
-                Close
-              </Button>
             </div>
           )}
           {finding?.search !== undefined && (
@@ -489,37 +484,126 @@ export function TerminalDock({
           )}
         </div>
       </PaneWell>
+      {current !== undefined && (
+        <DockFooter
+          key={current.id}
+          terminal={current}
+          canSend={hasComposer}
+          selected={selected.has(current.id)}
+          onSendSelection={() => sendSelection(current)}
+          onSendFailed={() => void sendLastFailed(current)}
+          onRestart={() => void restartTerminal(current)}
+          onClose={() => void closeTerminal(current)}
+        />
+      )}
     </section>
   )
 }
 
-function DockAction({
-  label,
-  shortcut,
-  onClick,
-  disabled = false,
-  children,
+function DockFooter({
+  terminal,
+  canSend,
+  selected,
+  onSendSelection,
+  onSendFailed,
+  onRestart,
+  onClose,
 }: {
-  readonly label: string
-  readonly shortcut?: string
-  readonly onClick: () => void
-  readonly disabled?: boolean
-  readonly children: ReactNode
+  readonly terminal: TerminalInfo
+  readonly canSend: boolean
+  readonly selected: boolean
+  readonly onSendSelection: () => void
+  readonly onSendFailed: () => void
+  readonly onRestart: () => void
+  readonly onClose: () => void
 }) {
-  return (
-    <IconButton
-      variant="ghost"
-      size="icon-sm"
-      label={label}
-      disabled={disabled}
-      onClick={onClick}
-      className="text-muted-foreground"
-      tooltip={<>{shortcut === undefined ? label : `${label} (${controlShortcut(shortcut)})`} </>}
-      side="top"
-    >
-      {children}
-    </IconButton>
+  const failed = hasFailed(terminal)
+  const command = useFailedCommand(terminal, failed)
+  const page = pageOf(terminal)
+  const exited = terminal.state === "exited"
+  const note = exited ? (
+    terminal.exitCode === null ? (
+      "The process ended"
+    ) : (
+      `The process exited with code ${terminal.exitCode}`
+    )
+  ) : terminal.busy === true ? (
+    <RunningFor since={terminal.busySince} />
+  ) : failed ? (
+    `${command ?? "The last command"} failed`
+  ) : (
+    "Ready"
   )
+  return (
+    <PaneFooter>
+      <span
+        role="status"
+        title={typeof note === "string" ? note : undefined}
+        className={cn(
+          "min-w-0 flex-1 truncate text-xs",
+          failed ? "text-destructive" : "text-muted-foreground",
+        )}
+      >
+        {selected && canSend ? "Text picked" : note}
+      </span>
+      {selected && canSend ? (
+        <Button size="sm" onClick={onSendSelection}>
+          Add to my message
+        </Button>
+      ) : exited ? (
+        <>
+          <Button size="sm" variant="ghost" onClick={onClose}>
+            Close
+          </Button>
+          <Button size="sm" onClick={onRestart}>
+            Restart
+          </Button>
+        </>
+      ) : page !== undefined ? (
+        <Button
+          size="sm"
+          title={page}
+          onClick={() => {
+            if (!requestPreview(page, { explicit: true }))
+              window.open(page, "_blank", "noopener,noreferrer")
+          }}
+        >
+          Open the page
+        </Button>
+      ) : (
+        failed &&
+        canSend && (
+          <Button size="sm" title="Puts the log in your message" onClick={onSendFailed}>
+            Ask the agent to fix it
+          </Button>
+        )
+      )}
+    </PaneFooter>
+  )
+}
+
+function RunningFor({ since }: { readonly since: string | null }) {
+  const now = useNow(1_000)
+  const ms = since === null ? 0 : now - Date.parse(since)
+  return ms < 1_000 ? "Running" : `Running for ${formatElapsed(ms)}`
+}
+
+const useFailedCommand = (terminal: TerminalInfo, failed: boolean): string | undefined => {
+  const lastFailed = useAtomSet(lastFailedCommandAtom, { mode: "promiseExit" })
+  const [command, setCommand] = useState<string>()
+  const terminalId = terminal.id
+  useEffect(() => {
+    if (!failed) return
+    let current = true
+    void lastFailed({ payload: { terminalId } }).then((exit) => {
+      if (current) setCommand(Exit.isSuccess(exit) ? exit.value?.command?.trim() : undefined)
+    })
+    return () => {
+      current = false
+      setCommand(undefined)
+    }
+  }, [failed, lastFailed, terminalId])
+  return command === "" ? undefined : command
 }
 
 function TerminalTab({
@@ -580,16 +664,10 @@ function TerminalTab({
           onDoubleClick={onRenameStart}
           className="flex min-w-0 items-center gap-1.5 outline-none focus-visible:underline"
         >
-          <ShellIcon shell={terminal.shell} />
+          <StateDot terminal={terminal} />
           <span className="truncate">{label}</span>
           {terminal.opener === "agent" && (
             <Bot className="size-3 shrink-0" aria-label="Opened by the agent" />
-          )}
-          {terminal.busy === true && (
-            <span
-              className="size-1.5 shrink-0 rounded-full bg-success"
-              aria-label="Running a command"
-            />
           )}
           {terminal.location === "checkout" && (
             <span className="shrink-0 rounded-sm bg-warning/15 px-1 text-xs text-warning">
@@ -617,45 +695,19 @@ function TerminalTab({
   )
 }
 
-function NewTerminalButtons({
-  disabled,
-  onOpen,
-}: {
-  readonly disabled: boolean
-  readonly onOpen: (shell: string | null) => void
-}) {
-  const [menuOpen, setMenuOpen] = useState(false)
+function StateDot({ terminal }: { readonly terminal: TerminalInfo }) {
+  const state =
+    terminal.busy === true
+      ? { label: "Running a command", color: "bg-success" }
+      : hasFailed(terminal)
+        ? { label: "The last command failed", color: "bg-destructive" }
+        : { label: "Ready", color: "bg-muted-foreground/40" }
   return (
-    <div className="flex shrink-0 items-center">
-      <IconButton
-        variant="ghost"
-        size="icon-xs"
-        label="New terminal"
-        disabled={disabled}
-        onClick={() => onOpen(null)}
-        className="text-muted-foreground"
-        tooltip={<>{`New terminal (${controlShortcut("Ctrl+Shift+`")})`}</>}
-        side="top"
-      >
-        <Plus />
-      </IconButton>
-      <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label="New terminal with another shell"
-            disabled={disabled}
-            className="text-muted-foreground"
-          >
-            <ChevronDown className="size-3" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-56">
-          {menuOpen && <ShellItems onOpen={onOpen} />}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </div>
+    <span
+      role="img"
+      aria-label={state.label}
+      className={cn("size-1.5 shrink-0 rounded-full", state.color)}
+    />
   )
 }
 
@@ -673,7 +725,6 @@ function ShellItems({ onOpen }: { readonly onOpen: (shell: string | null) => voi
   }
   return (
     <>
-      <DropdownMenuLabel>New terminal with</DropdownMenuLabel>
       {result.value.map((shell) => (
         <DropdownMenuItem key={shell.id} title={shell.path} onSelect={() => onOpen(shell.id)}>
           <ShellIcon shell={shell.id} className="size-4" />

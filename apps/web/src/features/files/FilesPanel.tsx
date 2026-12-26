@@ -2,19 +2,50 @@ import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
 import { DEFAULT_EDITOR_PREFERENCES, type Session } from "@humanity/contracts"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
-import { FilePlus, FolderTree, PanelLeft, RefreshCw, Search, TextSearch } from "lucide-react"
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
+import {
+  Ellipsis,
+  FilePlus,
+  FolderOpen,
+  FolderPlus,
+  FoldVertical,
+  PanelLeft,
+  Plus,
+  RefreshCw,
+  Replace,
+  X,
+} from "lucide-react"
+import {
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
 import { AsyncView } from "@/components/AsyncView"
 import { ResizeHandle } from "@/components/ResizeHandle"
+import { IconButton } from "@/components/IconButton"
 import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { Input } from "@/components/ui/input"
 import { sessionDiffAtom } from "@/features/session/atoms"
 import { PaneHeader, PaneWell } from "@/features/session/panel/Pane"
 import { useStoredFlag } from "@/features/terminal/dock"
 import { useStoredWidth } from "@/lib/resize"
 import { openWorkFolderAtom } from "@/features/system/atoms"
+import { useAfterClose } from "@/lib/afterClose"
 import { copyToClipboard } from "@/lib/clipboard"
 import { editorUrl } from "@/lib/editor"
-import { modShortcut } from "@/lib/shortcuts"
+import { modShortcut, shortcutLabel } from "@/lib/shortcuts"
 import {
   editorPreferencesAtom,
   fileListAtom,
@@ -23,23 +54,26 @@ import {
   writeFileAtom,
   fileGitStateAtom,
 } from "./atoms.ts"
-import { EditorPane } from "./EditorPane.tsx"
+import { ChangedFiles, FileRow, SectionLabel } from "./ChangedFiles.tsx"
+import { EditorPane, type PreviewMode } from "./EditorPane.tsx"
 import { EntryDialog, type EntryResult } from "./EntryDialog.tsx"
 import { absolutePathOf, type EntryAction, isUnder, movedPath } from "./entries.ts"
-import { FileFinder } from "./FileFinder.tsx"
 import { FileSearch } from "./FileSearch.tsx"
 import { FileTree, type TreeMenu } from "./FileTree.tsx"
 import { onOpenFileRequest, takeFilesAction, takeOpenFileRequest } from "./openRequest.ts"
 import { useExternalEditor } from "./useExternalEditor.ts"
 import { ancestorsOf, treeChanges } from "./tree.ts"
+import { useFileNames } from "./useFileNames.ts"
 import { anyUnsaved, workspaceFor } from "./workspace.ts"
 
 const POLL_MS = 2000
 const NO_FILES: ReadonlyArray<string> = []
 const lastListings = new Map<string, ReadonlyArray<string>>()
-const TREE_MIN_WIDTH = 160
-const TREE_DEFAULT_WIDTH = 240
-const EDITOR_MIN_WIDTH = 240
+const TREE_MIN_WIDTH = 200
+const TREE_DEFAULT_WIDTH = 280
+const EDITOR_MIN_WIDTH = 320
+const SIDE_BY_SIDE_WIDTH = 680
+const NAMES_SHOWN = 6
 
 let guarding = false
 
@@ -116,9 +150,25 @@ export default function FilesPanel({
   }, [workspace])
 
   const [treeShown, setTreeShown] = useStoredFlag("humanity.files-tree", true)
-  const [finder, setFinder] = useState({ open: false, asked: 0 })
-  const find = useCallback(() => setFinder(({ asked }) => ({ open: true, asked: asked + 1 })), [])
-  const [searching, setSearching] = useState(false)
+  const [listAsked, setListAsked] = useState(false)
+  const [asked, setAsked] = useState(0)
+  const [query, setQuery] = useState("")
+  const [picked, setPicked] = useState(0)
+  const [fieldFocused, setFieldFocused] = useState(false)
+  const [allNames, setAllNames] = useState(false)
+  const [previewModes, setPreviewModes] = useState<ReadonlyMap<string, PreviewMode>>(new Map())
+  const field = useRef<HTMLInputElement>(null)
+  const find = useCallback(() => {
+    setListAsked(true)
+    setTreeShown(true)
+    setAsked((current) => current + 1)
+  }, [setTreeShown])
+  useEffect(() => {
+    if (asked === 0) return
+    field.current?.focus()
+    field.current?.select()
+  }, [asked])
+  const { after, onCloseAutoFocus } = useAfterClose()
   const [entryAction, setEntryAction] = useState<EntryAction>()
   const [replacing, setReplacing] = useState(false)
   const [madeFolders, setMadeFolders] = useState<ReadonlyArray<string>>([])
@@ -126,10 +176,21 @@ export default function FilesPanel({
   const openWorkFolder = useAtomSet(openWorkFolderAtom, { mode: "promiseExit" })
 
   const editing = snapshot.tabs.open.length > 0
-  const treeVisible = treeShown || !editing
-  const treeFills = treeVisible && !editing
-  const [treeWidth, setTreeWidth] = useStoredWidth("humanity.files-tree-width")
   const body = useRef<HTMLDivElement>(null)
+  const [wide, setWide] = useState(false)
+  useLayoutEffect(() => {
+    const element = body.current
+    if (element === null) return
+    const measure = () => setWide(element.offsetWidth >= SIDE_BY_SIDE_WIDTH)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+  const beside = wide && editing
+  const listVisible = !editing || (wide ? treeShown : listAsked)
+  const editorVisible = editing && (wide || !listAsked)
+  const [treeWidth, setTreeWidth] = useStoredWidth("humanity.files-tree-width")
   const treeColumn = useRef<HTMLDivElement>(null)
 
   const changes = useMemo(
@@ -138,8 +199,53 @@ export default function FilesPanel({
   )
 
   const open = (path: string) => {
+    setListAsked(false)
     workspace.expand(ancestorsOf(path))
     workspace.open(path, { focus: true })
+  }
+
+  const recent = snapshot.tabs.open
+  const found = useFileNames(session.id, query, recent)
+  const searching = query !== "" || replacing
+  const openNow = !searching && recent.length > 1 && !wide ? recent : NO_FILES
+  const names = replacing ? NO_FILES : query === "" ? openNow : found
+  const shownNames = query === "" || allNames ? names : names.slice(0, NAMES_SHOWN)
+  const pickedName = shownNames[Math.min(picked, shownNames.length - 1)]
+
+  const ask = (next: string) => {
+    setQuery(next)
+    setPicked(0)
+    setAllNames(false)
+  }
+
+  const leaveSearch = () => {
+    ask("")
+    setReplacing(false)
+  }
+
+  const onFieldKey = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) return
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      if (shownNames.length === 0) return
+      event.preventDefault()
+      const step = event.key === "ArrowDown" ? 1 : -1
+      const from = Math.min(picked, shownNames.length - 1)
+      setPicked((from + step + shownNames.length) % shownNames.length)
+    }
+    if (event.key === "Enter") {
+      event.preventDefault()
+      if (pickedName !== undefined) open(pickedName)
+      else if (!searching && snapshot.tabs.active !== null) open(snapshot.tabs.active)
+      else if (!replacing)
+        treeColumn.current?.querySelector<HTMLButtonElement>("[data-match]")?.click()
+    }
+    if (event.key === "Escape") {
+      if (!searching && (!editing || snapshot.tabs.active === null)) return
+      event.preventDefault()
+      event.stopPropagation()
+      if (searching) leaveSearch()
+      else open(snapshot.tabs.active ?? "")
+    }
   }
 
   useEffect(() => {
@@ -147,12 +253,12 @@ export default function FilesPanel({
       const action = takeFilesAction(session.id)
       if (action === "quickOpen") find()
       if (action === "search" || action === "replace") {
-        setTreeShown(true)
-        setSearching(true)
+        find()
         setReplacing(action === "replace")
       }
       const request = takeOpenFileRequest(session.id)
       if (request === undefined) return
+      setListAsked(false)
       workspace.expand(ancestorsOf(request.path))
       if (request.line === null) workspace.open(request.path, { focus: true })
       else workspace.reveal(request.path, request.line, request.column ?? 1, 0)
@@ -161,7 +267,7 @@ export default function FilesPanel({
     return onOpenFileRequest((sessionId) => {
       if (sessionId === session.id) take()
     })
-  }, [find, session.id, setTreeShown, workspace])
+  }, [find, session.id, workspace])
 
   const fetched = AsyncResult.isSuccess(listing) ? listing.value.files : undefined
   useEffect(() => {
@@ -195,7 +301,10 @@ export default function FilesPanel({
       active={snapshot.tabs.active}
       expanded={snapshot.expanded}
       onExpandedChange={(next) => workspace.setExpanded(next)}
-      onOpen={(path) => workspace.open(path)}
+      onOpen={(path) => {
+        setListAsked(false)
+        workspace.open(path)
+      }}
       icons={preferences.fileIcons}
     />
   )
@@ -221,103 +330,202 @@ export default function FilesPanel({
     }
   }
 
+  const refresh = () => {
+    refreshListing()
+    refreshDiff()
+    void workspace.poll()
+  }
+
+  const nameRows = shownNames.map((path, index) => (
+    <FileRow
+      key={path}
+      id={`file-name-${index}`}
+      role="option"
+      path={path}
+      kind={changes.files.get(path)}
+      current={fieldFocused && path === pickedName}
+      onOpen={() => open(path)}
+    />
+  ))
+
   return (
-    <>
-      <PaneHeader className="justify-between" inert={finder.open}>
-        <span className="flex min-w-0 items-center gap-1.5 font-medium">
-          <FolderTree className="size-4 shrink-0 text-muted-foreground" />
-          <span className="truncate">Files</span>
-        </span>
-        <div className="flex shrink-0 items-center gap-1">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={find}
-            aria-label="Go to a file"
-            title={`Go to a file (${modShortcut("P")})`}
-          >
-            <Search />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => {
-              setTreeShown(true)
-              setSearching(!searching)
-            }}
-            aria-label={searching ? "Show the tree" : "Search in files"}
-            aria-pressed={searching}
-            title={`Search in files (${modShortcut("Shift+F")})`}
-          >
-            <TextSearch />
-          </Button>
-          {!readOnly && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => setEntryAction({ kind: "new", folder: "" })}
-              aria-label="New file"
-              title="New file"
-            >
-              <FilePlus />
-            </Button>
-          )}
-          {editing && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => setTreeShown(!treeShown)}
-              aria-label={treeShown ? "Hide the tree" : "Show the tree"}
-              aria-pressed={treeShown}
-              title={treeShown ? "Hide the tree" : "Show the tree"}
-            >
-              <PanelLeft />
-            </Button>
-          )}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => {
-              refreshListing()
-              refreshDiff()
-              void workspace.poll()
-            }}
-            aria-label="Refresh"
-            title="Refresh"
-          >
-            <RefreshCw />
-          </Button>
-        </div>
-      </PaneHeader>
-      <PaneWell ref={body} className="flex-row" inert={finder.open}>
-        {treeVisible && (
-          <div
-            ref={treeColumn}
-            className={cn(
-              "relative flex min-h-0 flex-col",
-              treeFills ? "min-w-0 flex-1" : "shrink-0 border-r",
+    <div ref={body} className="flex min-h-0 min-w-0 flex-1">
+      <div
+        ref={treeColumn}
+        className={cn(
+          "relative flex min-h-0 flex-col",
+          beside ? "mr-1 shrink-0" : "min-w-0 flex-1",
+          !listVisible && "hidden",
+        )}
+        style={beside ? { width: treeWidth ?? TREE_DEFAULT_WIDTH } : undefined}
+      >
+        <PaneHeader className="pl-1">
+          <div className="relative min-w-0 flex-1">
+            <Input
+              ref={field}
+              role="combobox"
+              aria-label="Find a file or text"
+              aria-expanded={shownNames.length > 0}
+              aria-controls="file-names"
+              aria-activedescendant={
+                pickedName === undefined ? undefined : `file-name-${shownNames.indexOf(pickedName)}`
+              }
+              title={`Find a file (${modShortcut("P")}) or text (${modShortcut("Shift+F")})`}
+              placeholder="Find a file or text"
+              value={query}
+              spellCheck={false}
+              autoComplete="off"
+              onChange={(event) => ask(event.target.value)}
+              onKeyDown={onFieldKey}
+              onFocus={() => setFieldFocused(true)}
+              onBlur={() => setFieldFocused(false)}
+              className={cn(
+                "h-7 rounded-[10px] bg-background text-2sm md:text-2sm dark:bg-background",
+                searching && "pr-8",
+              )}
+            />
+            {searching && (
+              <button
+                type="button"
+                aria-label="Stop searching"
+                title="Stop searching (Esc)"
+                onClick={leaveSearch}
+                className="absolute inset-y-0 right-0.5 my-auto flex size-6 items-center justify-center rounded-lg text-muted-foreground hover:bg-foreground/8 hover:text-foreground"
+              >
+                <X className="size-3.5" />
+              </button>
             )}
-            style={treeFills ? undefined : { width: treeWidth ?? TREE_DEFAULT_WIDTH }}
-          >
-            {searching ? (
-              <FileSearch
-                sessionId={session.id}
-                icons={preferences.fileIcons}
-                replacing={replacing && !readOnly}
-                onReplacingChange={readOnly ? undefined : setReplacing}
-                isDirty={(path) => workspace.isDirty(path)}
-                onReplaced={() => {
-                  refreshListing()
-                  refreshDiff()
-                  void workspace.poll()
-                }}
-                writeBack={(request) => write({ payload: { sessionId: session.id, ...request } })}
-                onReveal={(path, line, column, length) => {
-                  workspace.expand(ancestorsOf(path))
-                  workspace.reveal(path, line, column, length)
-                }}
-              />
-            ) : (
+          </div>
+          {!readOnly && (
+            <IconButton
+              variant="ghost"
+              size="icon-sm"
+              label="New file"
+              className="text-muted-foreground"
+              onClick={() => setEntryAction({ kind: "new", folder: "" })}
+            >
+              <Plus />
+            </IconButton>
+          )}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="More for the files"
+                title="More"
+                className="text-muted-foreground"
+              >
+                <Ellipsis />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-60" onCloseAutoFocus={onCloseAutoFocus}>
+              {!readOnly && (
+                <>
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      setReplacing(true)
+                      after(find)
+                    }}
+                  >
+                    <Replace />
+                    Search and replace
+                    <DropdownMenuShortcut>{shortcutLabel("files.replace")}</DropdownMenuShortcut>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => setEntryAction({ kind: "new", folder: "" })}>
+                    <FilePlus />
+                    New file
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={() => setEntryAction({ kind: "new", folder: "", entry: "folder" })}
+                  >
+                    <FolderPlus />
+                    New folder
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                </>
+              )}
+              <DropdownMenuItem
+                disabled={snapshot.expanded.length === 0}
+                onSelect={() => workspace.setExpanded([])}
+              >
+                <FoldVertical />
+                Collapse all
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={refresh}>
+                <RefreshCw />
+                Refresh
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => menu.onReveal("")}>
+                <FolderOpen />
+                Open the folder
+              </DropdownMenuItem>
+              {beside && (
+                <DropdownMenuItem onSelect={() => setTreeShown(false)}>
+                  <PanelLeft />
+                  Hide the list
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </PaneHeader>
+        <PaneWell>
+          {searching ? (
+            <FileSearch
+              sessionId={session.id}
+              query={query}
+              icons={preferences.fileIcons}
+              names={
+                nameRows.length > 0 && (
+                  <>
+                    <SectionLabel>Files</SectionLabel>
+                    <div id="file-names" role="listbox" aria-label="Files" className="px-1">
+                      {nameRows}
+                    </div>
+                    {shownNames.length < names.length && (
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        className="mx-1 text-muted-foreground"
+                        onClick={() => setAllNames(true)}
+                      >
+                        Show all {names.length}
+                      </Button>
+                    )}
+                  </>
+                )
+              }
+              replacing={replacing && !readOnly}
+              onReplacingChange={readOnly ? undefined : setReplacing}
+              isDirty={(path) => workspace.isDirty(path)}
+              onReplaced={refresh}
+              writeBack={(request) => write({ payload: { sessionId: session.id, ...request } })}
+              onReveal={(path, line, column, length) => {
+                setListAsked(false)
+                workspace.expand(ancestorsOf(path))
+                workspace.reveal(path, line, column, length)
+              }}
+            />
+          ) : (
+            <>
+              <ChangedFiles files={changes.files} active={snapshot.tabs.active} onOpen={open} />
+              {nameRows.length > 0 && (
+                <section className="flex max-h-[30%] shrink-0 flex-col">
+                  <SectionLabel>Open now</SectionLabel>
+                  <div
+                    id="file-names"
+                    role="listbox"
+                    aria-label="Open now"
+                    className="min-h-0 overflow-y-auto px-1 scrollbar-thin"
+                  >
+                    {nameRows}
+                  </div>
+                </section>
+              )}
+              {(changes.files.size > 0 || nameRows.length > 0) && (
+                <SectionLabel>All files</SectionLabel>
+              )}
               <AsyncView
                 result={listing}
                 errorTitle="Could not list the files"
@@ -325,36 +533,40 @@ export default function FilesPanel({
               >
                 {(value) => tree(value.files)}
               </AsyncView>
-            )}
-            {!treeFills && (
-              <ResizeHandle
-                edge="end"
-                label="Resize the tree"
-                value={treeWidth ?? undefined}
-                min={TREE_MIN_WIDTH}
-                max={() => (body.current?.offsetWidth ?? 0) - EDITOR_MIN_WIDTH}
-                measure={() => treeColumn.current?.offsetWidth ?? TREE_DEFAULT_WIDTH}
-                onResize={setTreeWidth}
-                onReset={() => setTreeWidth(null)}
-              />
-            )}
-          </div>
-        )}
-        {!treeFills && (
-          <EditorPane
-            session={session}
-            workspace={workspace}
-            snapshot={snapshot}
-            readOnly={readOnly}
-            icons={preferences.fileIcons}
-            onReference={
-              onReference === undefined
-                ? undefined
-                : (path) => onReference(workspace.referenceOf(path))
-            }
+            </>
+          )}
+        </PaneWell>
+        {beside && (
+          <ResizeHandle
+            edge="end"
+            label="Resize the list"
+            value={treeWidth ?? undefined}
+            min={TREE_MIN_WIDTH}
+            max={() => (body.current?.offsetWidth ?? 0) - EDITOR_MIN_WIDTH}
+            measure={() => treeColumn.current?.offsetWidth ?? TREE_DEFAULT_WIDTH}
+            onResize={setTreeWidth}
+            onReset={() => setTreeWidth(null)}
           />
         )}
-      </PaneWell>
+      </div>
+      {editorVisible && (
+        <EditorPane
+          session={session}
+          workspace={workspace}
+          snapshot={snapshot}
+          readOnly={readOnly}
+          icons={preferences.fileIcons}
+          previewModes={previewModes}
+          onPreviewModesChange={setPreviewModes}
+          onBack={wide ? undefined : () => setListAsked(true)}
+          onShowList={wide && !treeShown ? () => setTreeShown(true) : undefined}
+          onReference={
+            onReference === undefined
+              ? undefined
+              : (path) => onReference(workspace.referenceOf(path))
+          }
+        />
+      )}
       <EntryDialog
         sessionId={session.id}
         action={entryAction}
@@ -366,16 +578,6 @@ export default function FilesPanel({
         onClose={() => setEntryAction(undefined)}
         onDone={afterEntry}
       />
-      {finder.open && (
-        <FileFinder
-          key={finder.asked}
-          sessionId={session.id}
-          recent={snapshot.tabs.open}
-          icons={preferences.fileIcons}
-          onPick={open}
-          onClose={() => setFinder(({ asked }) => ({ open: false, asked }))}
-        />
-      )}
-    </>
+    </div>
   )
 }
