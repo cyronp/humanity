@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react"
 import { type Autonomy, newThreadAutonomy } from "@humanity/contracts"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
-import { FilePen, Hand, type LucideIcon, Zap } from "lucide-react"
+import { FilePen, Hand, type LucideIcon, Map, Zap } from "lucide-react"
 import { useRef, useState } from "react"
 import {
   DropdownMenu,
@@ -46,7 +46,15 @@ const AUTO: AutonomyOption = {
   icon: Zap,
 }
 
+export const PLAN_ICON = Map
+
 export const AUTONOMY_OPTIONS: ReadonlyArray<AutonomyOption> = [
+  {
+    value: "plan",
+    label: "Plan first",
+    description: "Shows you a plan before it changes files. Commands still ask.",
+    icon: PLAN_ICON,
+  },
   ASK,
   {
     value: "accept_edits",
@@ -57,6 +65,8 @@ export const AUTONOMY_OPTIONS: ReadonlyArray<AutonomyOption> = [
   AUTO,
 ]
 
+const STARTING_OPTIONS = AUTONOMY_OPTIONS.filter((option) => option.value !== "plan")
+
 const findOption = (value: string): AutonomyOption | undefined =>
   AUTONOMY_OPTIONS.find((option) => option.value === value)
 
@@ -65,11 +75,13 @@ export function AutonomyPicker({
   projectId,
   onChange,
   disabled = false,
+  starting = false,
 }: {
   readonly value: Autonomy
   readonly projectId: string | undefined
   readonly onChange: (autonomy: Autonomy) => void
   readonly disabled?: boolean
+  readonly starting?: boolean
 }) {
   const trigger = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
@@ -105,11 +117,17 @@ export function AutonomyPicker({
           variant="muted"
           size="sm"
           className={cn(
-            (tone === "ask" || tone === "accept_edits") && "text-foreground",
+            tone !== undefined && tone !== "auto" && "text-foreground",
             tone === "auto" && "text-purple-600 hover:text-purple-700 dark:text-purple-400",
           )}
-          aria-label={`Autonomy: ${current.label}`}
-          title={tone === undefined ? named : `${named}: not this project's usual`}
+          aria-label={starting ? `Start in: ${current.label}` : `Autonomy: ${current.label}`}
+          title={
+            starting
+              ? `Start in ${named}`
+              : tone === undefined
+                ? named
+                : `${named}: not this project's usual`
+          }
         >
           <Icon />
           <span className={cn("text-2sm", NARROW_HIDDEN)}>{current.label}</span>
@@ -132,10 +150,10 @@ export function AutonomyPicker({
         >
           <DropdownMenuGroup>
             <DropdownMenuLabel className="px-3.75 pt-2 pb-2 text-2sm text-foreground">
-              Permissions
+              {starting ? "Permissions while it works" : "Permissions"}
             </DropdownMenuLabel>
             <div className="well p-1 smooth-20">
-              {AUTONOMY_OPTIONS.map((option) => (
+              {(starting ? STARTING_OPTIONS : AUTONOMY_OPTIONS).map((option) => (
                 <DropdownMenuRadioItem
                   key={option.value}
                   value={option.value}
@@ -146,12 +164,14 @@ export function AutonomyPicker({
                     <span>{option.label}</span>
                     <span className="text-xs text-muted-foreground">{option.description}</span>
                   </span>
-                  <PinDefaultButton
-                    label={option.label}
-                    pinned={pins.pinned.autonomy === option.value}
-                    disabled={!pins.ready}
-                    onToggle={() => void pins.toggle("autonomy", option.value)}
-                  />
+                  {!starting && (
+                    <PinDefaultButton
+                      label={option.label}
+                      pinned={pins.pinned.autonomy === option.value}
+                      disabled={!pins.ready}
+                      onToggle={() => void pins.toggle("autonomy", option.value)}
+                    />
+                  )}
                 </DropdownMenuRadioItem>
               ))}
             </div>

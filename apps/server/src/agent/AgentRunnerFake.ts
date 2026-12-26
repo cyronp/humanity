@@ -97,6 +97,7 @@ export const AgentRunnerFake = (script: FakeScript) =>
         options: AgentRunOptions,
         tool: string,
         input: Record<string, unknown>,
+        toolUseId: string,
       ) =>
         Effect.gen(function* () {
           const server = options.extensions.mcpServers[HUMANITY_MCP_SERVER]
@@ -106,7 +107,11 @@ export const AgentRunnerFake = (script: FakeScript) =>
             jsonrpc: "2.0",
             id: 1,
             method: "tools/call",
-            params: { name: tool, arguments: input },
+            params: {
+              name: tool,
+              arguments: input,
+              _meta: { "claudecode/toolUseId": toolUseId },
+            },
           })
           const called = (reply.body as { readonly result?: ToolResult } | undefined)?.result
           return {
@@ -245,7 +250,7 @@ export const AgentRunnerFake = (script: FakeScript) =>
                   decision.behavior !== "allow"
                     ? { content: decision.message, isError: true }
                     : humanityTool !== undefined
-                      ? yield* callHumanity(options, humanityTool, step.input)
+                      ? yield* callHumanity(options, humanityTool, step.input, toolUseId)
                       : executeTool(options.cwd, step)
                 yield* emit({
                   type: "user",

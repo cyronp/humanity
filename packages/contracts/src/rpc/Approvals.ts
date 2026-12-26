@@ -9,6 +9,7 @@ import {
   ProposedChange,
 } from "../domain/Approval.ts"
 import { DecisionQuery, DecisionRecord } from "../domain/Decision.ts"
+import { Autonomy } from "../domain/Policy.ts"
 import { QuestionAnswers } from "../domain/Question.ts"
 import { SessionId } from "../domain/Session.ts"
 import { ApprovalAlreadyDecided, ApprovalNotFound, SessionNotFound } from "../Errors.ts"
@@ -36,6 +37,7 @@ export const ApprovalsRpcs = RpcGroup.make(
       comment: Schema.optional(Schema.String),
       allowForSession: Schema.optional(Schema.Boolean),
       answers: Schema.optional(QuestionAnswers),
+      startIn: Schema.optional(Autonomy),
     },
     success: PendingConfirmation,
     error: Schema.Union([ApprovalNotFound, ApprovalAlreadyDecided]),

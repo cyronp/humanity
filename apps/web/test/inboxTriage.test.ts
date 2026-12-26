@@ -4,6 +4,7 @@ import {
   ChangeId,
   ConfirmationId,
   DEFAULT_PROJECT_SETTINGS,
+  PLAN_TOOL,
   type Project,
   type Session,
   SessionId,
@@ -65,6 +66,11 @@ const confirmation = (
   },
 })
 
+const proposal = confirmation("p1", "a", PLAN_TOOL, {
+  title: "Pick the report's dates",
+  plan: "1. Read the range from the URL.",
+})
+
 describe("approval inbox triage", () => {
   const approvals = [
     change("c1", "a", "src/app.ts"),
@@ -91,6 +97,13 @@ describe("approval inbox triage", () => {
     expect(plan.allow.map((approval) => approval._tag)).toEqual(["change", "confirmation"])
     expect(plan.flagged.map((flag) => flag.reason)).toEqual(["protected", "sensitive"])
     expect(bulkPlan(second).flagged.map((flag) => flag.reason)).toEqual(["question"])
+  })
+
+  it("never bulk-allows a plan", () => {
+    const [thread] = inboxThreads([proposal], [session("a")], [project])
+    if (thread === undefined) throw new Error("a thread was expected")
+    expect(bulkPlan(thread).allow).toEqual([])
+    expect(bulkPlan(thread).flagged.map((flag) => flag.reason)).toEqual(["plan"])
   })
 
   it("moves the focus within the list", () => {
@@ -123,6 +136,14 @@ describe("requestLine", () => {
     expect(
       requestLine(confirmation("r1", "a", "Bash", { command: "npm test\nnpm run lint" })),
     ).toEqual({ kind: "command", word: "Command", detail: "npm test" })
+  })
+
+  it("shows a plan by its title", () => {
+    expect(requestLine(proposal)).toEqual({
+      kind: "plan",
+      word: "Plan",
+      detail: "Pick the report's dates",
+    })
   })
 
   it("shows the question itself, and the server and tool of an MCP call", () => {

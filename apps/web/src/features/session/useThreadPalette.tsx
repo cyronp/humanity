@@ -197,7 +197,7 @@ export function useThreadPalette(
         group: "This thread",
         detail: mode?.label,
         shortcut: shortcutLabel("composer.permissions"),
-        keywords: ["mode", "autonomy", "ask me", "accept edits", "auto mode"],
+        keywords: ["mode", "autonomy", "plan first", "ask me", "accept edits", "auto mode"],
         page: {
           title: "Permissions",
           items: AUTONOMY_OPTIONS.map((option): PaletteCommand => ({

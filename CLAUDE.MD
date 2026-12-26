@@ -1,6 +1,6 @@
 # Humanity
 
-Humanity is an app for running coding agents in threads, on the CLI the human installed and signed in to (Claude Code, Codex, and ACP agents such as Kiro and Antigravity). Agents run on their own by default; any thread can instead ask the human to allow or deny each file change and command. A thread's mode is "Ask me", "Accept edits" or "Auto mode"; a new thread takes its project's default, else the mode the human pinned, else Auto mode.
+Humanity is an app for running coding agents in threads, on the CLI the human installed and signed in to (Claude Code, Codex, and ACP agents such as Kiro and Antigravity). Agents run on their own by default; any thread can instead ask the human to allow or deny each file change and command. A thread's mode is "Plan first", "Ask me", "Accept edits" or "Auto mode"; a new thread takes its project's default, else the mode the human pinned, else Auto mode.
 
 ## Commands
 
@@ -38,6 +38,7 @@ Before considering any task done, `lint`, `typecheck` and `test` must all pass.
 - Never use the SDK's `bypassPermissions` mode: every call that is not a read reaches Humanity's own permission check, where the thread's mode decides. A tool Humanity does not know is never pre-approved; it asks in a thread that asks. On Codex: never the approval policy `never`, always `untrusted` with Humanity as the reviewer.
 - ACP agents are started with settings that make them ask before every call that is not a read; an agent that cannot be made to ask is not added. Humanity answers `allow_once` or `reject_once`, never `allow_always`. "Always allow" is Humanity's own, scoped to the thread and kept in memory.
 - What a tool is (a read, a file change, anything else) is fixed in `packages/contracts`; only the thread's mode decides what asks.
+- In "Plan first" every file change is refused, "Always allow" or not, until the human accepts a plan. Accepting it puts the thread in the mode the human picked there; the agent never leaves "Plan first" on its own, and commands ask as in "Ask me".
 - Protected paths (`.git`, `.claude`, `.codex`, `.kiro`, `.gemini`, `.vscode`, `.idea`, `.husky`, `.mcp.json`, `.gitmodules`, `.gitconfig`, shell startup files), the project's sensitive files, and a commit or push that would carry a secret ask in every mode, Auto included; "Always allow" never covers them and the approval inbox never allows them in bulk.
 - A file change is placed by its real path: one that resolves outside the session's folder is denied in every mode.
 - The terminal and preview tools ask under names of their own (`TerminalSend`, `TerminalOpen`, `TerminalClose`, `TerminalRestart`, `PreviewNavigate`, `RunChecks`), never covered by `Bash`'s "Always allow".

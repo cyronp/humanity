@@ -552,7 +552,16 @@ describe("SessionService", () => {
         yield* waitForStatus(neither.id, "idle")
         const second = (yield* Ref.get(log.runs))[1]
         assert.isFalse(second?.offersOpenThread)
-        assert.notProperty(second?.extensions.mcpServers ?? {}, "humanity")
+        const left = second?.extensions.mcpServers["humanity"]
+        const planOnly = mcp.toolsFor(left?.type === "http" ? left.headers["Authorization"] : "")
+        assert.isDefined(planOnly)
+        const kept = yield* answerMcp(planOnly!, { jsonrpc: "2.0", id: 1, method: "tools/list" })
+        assert.deepStrictEqual(
+          (kept.body as { result: { tools: ReadonlyArray<{ name: string }> } }).result.tools.map(
+            (tool) => tool.name,
+          ),
+          ["propose_plan"],
+        )
       }).pipe(Effect.provide(services(home, () => [])))
     }),
   )
@@ -591,23 +600,26 @@ describe("SessionService", () => {
           visuals: false,
           review: false,
         })
+        const toolsOfRun = (index: number) =>
+          Effect.gen(function* () {
+            const server = (yield* Ref.get(log.runs))[index]?.extensions.mcpServers["humanity"]
+            const tools = mcp.toolsFor(
+              server?.type === "http" ? server.headers["Authorization"] : "",
+            )
+            assert.isDefined(tools)
+            const listed = yield* answerMcp(tools!, { jsonrpc: "2.0", id: 1, method: "tools/list" })
+            const { result } = listed.body as {
+              result: { tools: ReadonlyArray<{ name: string; description: string }> }
+            }
+            return { tools: tools!, skill: result.tools.find(({ name }) => name === "load_skill") }
+          })
         const thread = yield* sessions.create({ projectId: project.id, prompt: "hi" })
         yield* waitForStatus(thread.id, "idle")
-        const [run] = yield* Ref.get(log.runs)
-        const server = run?.extensions.mcpServers["humanity"]
-        const tools = mcp.toolsFor(server?.type === "http" ? server.headers["Authorization"] : "")
-        assert.isDefined(tools)
-        const listed = yield* answerMcp(tools!, { jsonrpc: "2.0", id: 1, method: "tools/list" })
-        const [tool] = (
-          listed.body as {
-            result: { tools: ReadonlyArray<{ name: string; description: string }> }
-          }
-        ).result.tools
-        assert.strictEqual(tool?.name, "load_skill")
-        assert.include(tool?.description, "- architecture: Deepens modules")
-        assert.notInclude(tool?.description, "frontend")
+        const { tools, skill } = yield* toolsOfRun(0)
+        assert.include(skill?.description, "- architecture: Deepens modules")
+        assert.notInclude(skill?.description, "frontend")
 
-        const loaded = yield* answerMcp(tools!, {
+        const loaded = yield* answerMcp(tools, {
           jsonrpc: "2.0",
           id: 2,
           method: "tools/call",
@@ -629,7 +641,7 @@ describe("SessionService", () => {
         })
         const off = yield* sessions.create({ projectId: project.id, prompt: "hi" })
         yield* waitForStatus(off.id, "idle")
-        assert.notProperty((yield* Ref.get(log.runs))[1]?.extensions.mcpServers ?? {}, "humanity")
+        assert.isUndefined((yield* toolsOfRun(1)).skill)
       }).pipe(Effect.provide(services(home, () => [])))
     }),
   )

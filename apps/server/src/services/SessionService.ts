@@ -2,8 +2,11 @@ import type { ServedSkill } from "../extensions/skillCatalog.ts"
 import {
   AUTONOMY_NOTE_PREFIX,
   autonomyChangedNote,
+  PLAN_FIRST_REFUSAL,
+  PLAN_FIRST_REMINDER,
   workspaceContext,
 } from "../agent/instructions.ts"
+import { makePlanTool } from "../agent/planTool.ts"
 import {
   type AccountUsage,
   acceptsMessages,
@@ -25,12 +28,13 @@ import {
   ruleFor,
   type AgentProvider,
   AUTO_TOOLS,
+  type Autonomy,
+  autonomyAfterPlan,
   type Attachment,
   type AttachmentContent,
   AttachmentNotFound,
   AttachmentRejected,
   type AttachmentUpload,
-  type Autonomy,
   type FileDiff,
   type FileEntry,
   BranchNotCheckedOut,
@@ -67,6 +71,7 @@ import {
   type TimeSpent,
   type OpenedThread,
   type PendingConfirmation,
+  PLAN_TOOL,
   PlanUsageUnavailable,
   type Project,
   ProjectId,
@@ -107,6 +112,7 @@ import {
   SecretsFound,
   NO_USAGE,
   newThreadAutonomy,
+  startingAutonomy,
   stricterAutonomy,
   isTodoTool,
   TaskNotStopped,
@@ -919,6 +925,11 @@ export class SessionService extends Context.Service<
                 decidedBy = "humanity"
                 return { behavior: "deny", message: placement.denial } as const
               }
+              const wanted = applyAutonomy(autonomy, tool)
+              if (wanted === "refuse") {
+                decidedBy = "humanity"
+                return { behavior: "deny", message: PLAN_FIRST_REFUSAL } as const
+              }
               const matched =
                 request.toolName === QUESTION_TOOL
                   ? undefined
@@ -941,7 +952,7 @@ export class SessionService extends Context.Service<
                     ? "confirm"
                     : always || matched?.action === "allow"
                       ? "auto"
-                      : applyAutonomy(autonomy, tool)
+                      : wanted
               const guarded =
                 granted === "auto" && placement?.protectedPath !== undefined ? "review" : granted
               const mode =
@@ -979,6 +990,33 @@ export class SessionService extends Context.Service<
             }
             return decision
           })
+
+      const planTool = (session: Session, state: { readonly denied: Set<string> }) =>
+        makePlanTool({
+          ask: (input, toolUseId) =>
+            Effect.gen(function* () {
+              const request: ToolPermissionRequest = { toolName: PLAN_TOOL, input, toolUseId }
+              const autonomy = yield* currentAutonomy(session.id)
+              const decision = yield* confirm(session, request)
+              const turnedDown = decision.behavior === "deny"
+              if (turnedDown) state.denied.add(toolUseId)
+              yield* recordDecision(session, request, {
+                decision,
+                decidedBy:
+                  turnedDown && decision.message === INTERRUPTED_MESSAGE ? "expired" : "human",
+                autonomy,
+                sensitivePath: undefined,
+              })
+              return decision
+            }),
+          start: (wanted) =>
+            Effect.gen(function* () {
+              const current = (yield* repo.get(session.id)).pipe(Option.getOrElse(() => session))
+              const autonomy = wanted ?? startingAutonomy(current)
+              if (autonomy !== current.autonomy) yield* changeAutonomy(current, autonomy)
+              return autonomy
+            }),
+        })
 
       const startToolCalls = (session: Session, content: MessageContent) =>
         Effect.gen(function* () {
@@ -1411,106 +1449,90 @@ export class SessionService extends Context.Service<
                     readThreadHistory(entries, args),
                   )
               : undefined
-            const humanity =
-              offered.openThread ||
-              offered.terminals ||
-              offered.preview ||
-              offered.checks ||
-              offered.forge ||
-              offered.visuals ||
-              offered.review ||
-              skillCatalog.length > 0 ||
-              history !== undefined
-                ? yield* mcp
-                    .serve({
-                      ...(offered.openThread
-                        ? {
-                            openThread: openThread(session),
-                            threadResult: threadResult(session),
-                            threads: threadControl(session),
-                          }
-                        : {}),
-                      ...(skillCatalog.length > 0
-                        ? {
-                            skills: {
-                              catalog: skillCatalog,
-                              refresh: currentSkills,
-                              load: (args: unknown) =>
-                                Effect.flatMap(currentSkills, (catalog) =>
-                                  makeSkillTool(fs, catalog)(args),
-                                ),
-                            },
-                          }
-                        : {}),
-                      ...(history === undefined ? {} : { history }),
-                      ...(offered.checks
-                        ? {
-                            checks: makeCheckTools({
-                              suites: suitesFor(session),
-                              run: (suites) =>
-                                Effect.flatMap(get(session.id), (current) =>
-                                  runSuitesFor(current, suites),
-                                ).pipe(Effect.mapError(String)),
-                              scan: (scope) =>
-                                Effect.gen(function* () {
-                                  const current = yield* get(session.id).pipe(Effect.orDie)
-                                  const patterns = yield* sensitivePatterns(current)
-                                  return scope === "uncommitted"
-                                    ? yield* scanUncommitted(
-                                        git,
-                                        current.worktreePath,
-                                        undefined,
-                                        patterns,
-                                      )
-                                    : current.branch === null
-                                      ? []
-                                      : yield* scanUnpushed(
-                                          git,
-                                          current.worktreePath,
-                                          current.branch,
-                                          patterns,
-                                        )
-                                }),
-                              autonomy: currentAutonomy(session.id),
-                              decide: decide(session, { denied }),
-                            }),
-                          }
-                        : {}),
-                      ...(offered.forge
-                        ? { forge: makeForgeTools(session.id, forgeTools.source) }
-                        : {}),
-                      ...(offered.visuals ? { visuals: showVisual } : {}),
-                      ...(offered.review ? { review: reviewTools(session) } : {}),
-                      ...(offered.preview
-                        ? {
-                            preview: makePreviewTools({
-                              sessionId: session.id,
-                              bridge: previewBridge,
-                              preview: previewService,
-                              terminals,
-                              fs,
-                              screenshotsDir: config.screenshotsDir,
-                              ownPorts: new Set([
-                                config.port,
-                                DEFAULT_DAEMON_PORT,
-                                DEFAULT_DESKTOP_PORT,
-                              ]),
-                              decide: decide(session, { denied }),
-                            }),
-                          }
-                        : {}),
-                      ...(offered.terminals
-                        ? {
-                            terminal: makeTerminalTools({
-                              sessionId: session.id,
-                              terminals,
-                              decide: decide(session, { denied }),
-                            }),
-                          }
-                        : {}),
-                    })
-                    .pipe(Scope.provide(scope))
-                : undefined
+            const humanity = yield* mcp
+              .serve({
+                plan: planTool(session, { denied }),
+                ...(offered.openThread
+                  ? {
+                      openThread: openThread(session),
+                      threadResult: threadResult(session),
+                      threads: threadControl(session),
+                    }
+                  : {}),
+                ...(skillCatalog.length > 0
+                  ? {
+                      skills: {
+                        catalog: skillCatalog,
+                        refresh: currentSkills,
+                        load: (args: unknown) =>
+                          Effect.flatMap(currentSkills, (catalog) =>
+                            makeSkillTool(fs, catalog)(args),
+                          ),
+                      },
+                    }
+                  : {}),
+                ...(history === undefined ? {} : { history }),
+                ...(offered.checks
+                  ? {
+                      checks: makeCheckTools({
+                        suites: suitesFor(session),
+                        run: (suites) =>
+                          Effect.flatMap(get(session.id), (current) =>
+                            runSuitesFor(current, suites),
+                          ).pipe(Effect.mapError(String)),
+                        scan: (scope) =>
+                          Effect.gen(function* () {
+                            const current = yield* get(session.id).pipe(Effect.orDie)
+                            const patterns = yield* sensitivePatterns(current)
+                            return scope === "uncommitted"
+                              ? yield* scanUncommitted(
+                                  git,
+                                  current.worktreePath,
+                                  undefined,
+                                  patterns,
+                                )
+                              : current.branch === null
+                                ? []
+                                : yield* scanUnpushed(
+                                    git,
+                                    current.worktreePath,
+                                    current.branch,
+                                    patterns,
+                                  )
+                          }),
+                        autonomy: currentAutonomy(session.id),
+                        decide: decide(session, { denied }),
+                      }),
+                    }
+                  : {}),
+                ...(offered.forge ? { forge: makeForgeTools(session.id, forgeTools.source) } : {}),
+                ...(offered.visuals ? { visuals: showVisual } : {}),
+                ...(offered.review ? { review: reviewTools(session) } : {}),
+                ...(offered.preview
+                  ? {
+                      preview: makePreviewTools({
+                        sessionId: session.id,
+                        bridge: previewBridge,
+                        preview: previewService,
+                        terminals,
+                        fs,
+                        screenshotsDir: config.screenshotsDir,
+                        ownPorts: new Set([config.port, DEFAULT_DAEMON_PORT, DEFAULT_DESKTOP_PORT]),
+                        decide: decide(session, { denied }),
+                      }),
+                    }
+                  : {}),
+                ...(offered.terminals
+                  ? {
+                      terminal: makeTerminalTools({
+                        sessionId: session.id,
+                        terminals,
+                        decide: decide(session, { denied }),
+                      }),
+                    }
+                  : {}),
+              })
+              .pipe(Scope.provide(scope))
             const state: ActiveRun = {
               run: undefined as unknown as AgentRun,
               scope,
@@ -1728,6 +1750,9 @@ export class SessionService extends Context.Service<
           setup !== undefined && setup.reported !== setup.status ? setupNoteFor(setup) : undefined
         const edited = humanEditsNote([...(humanEdits.get(session.id) ?? [])])
         const changed = humanChangesNote(humanChanges.get(session.id) ?? [])
+        const planning =
+          session.autonomy === "plan" &&
+          !notes.some((note) => note.startsWith(AUTONOMY_NOTE_PREFIX))
         return {
           notes: [
             ...(moved === undefined
@@ -1739,6 +1764,7 @@ export class SessionService extends Context.Service<
             ...(setupNote === undefined ? [] : [setupNote]),
             ...(edited === undefined || session.sdkSessionId === null ? [] : [edited]),
             ...(changed === undefined || session.sdkSessionId === null ? [] : [changed]),
+            ...(planning ? [PLAN_FIRST_REMINDER] : []),
           ],
           clear: () => {
             relocated.delete(session.id)
@@ -2260,7 +2286,7 @@ export class SessionService extends Context.Service<
         readonly model?: string | undefined
         readonly effort?: ReasoningEffort | undefined
         readonly autonomy?: Autonomy | undefined
-        readonly atLeast?: Autonomy | undefined
+        readonly opener?: Pick<Session, "autonomy" | "afterPlan"> | undefined
         readonly lineage?: SessionLineage | undefined
         readonly worktreeBase?: string | undefined
         readonly worktree?: boolean | undefined
@@ -2287,6 +2313,16 @@ export class SessionService extends Context.Service<
         if (requested) yield* switchCheckout(project.localPath, requested)
         const branch = (yield* git.status(project.localPath)).branch ?? "HEAD"
 
+        const pinned = yield* preferences.pinnedDefaults
+        const autonomy = stricterAutonomy(
+          options.autonomy ?? newThreadAutonomy(project, pinned),
+          options.opener?.autonomy ?? "auto",
+        )
+        const afterPlan = stricterAutonomy(
+          autonomyAfterPlan(project, pinned),
+          options.opener === undefined ? "auto" : startingAutonomy(options.opener),
+        )
+
         const timestamp = yield* now
         const session: Session = {
           id,
@@ -2299,10 +2335,8 @@ export class SessionService extends Context.Service<
           inWorktree: false,
           model: options.model?.trim() || null,
           effort: options.effort ?? null,
-          autonomy: stricterAutonomy(
-            options.autonomy ?? newThreadAutonomy(project, yield* preferences.pinnedDefaults),
-            options.atLeast ?? "auto",
-          ),
+          autonomy,
+          afterPlan: autonomy === "plan" ? afterPlan : null,
           status: "idle",
           origin: "humanity",
           parentId: options.lineage?.parentId ?? null,
@@ -2404,7 +2438,7 @@ export class SessionService extends Context.Service<
               prompt,
               model,
               effort: request.effort ?? undefined,
-              atLeast: yield* currentAutonomy(parent.id),
+              opener: (yield* repo.get(parent.id)).pipe(Option.getOrElse(() => parent)),
               lineage: { parentId: parent.id, relation: "opened" },
               ...(isolated ? { worktree: true, worktreeBase: base } : {}),
             }).pipe(
@@ -2800,6 +2834,23 @@ export class SessionService extends Context.Service<
           })
         }).pipe(Effect.orElseSucceed(() => undefined))
 
+      const changeAutonomy = (session: Session, autonomy: Autonomy, note?: string) =>
+        Effect.gen(function* () {
+          yield* repo.update(session.id, {
+            autonomy,
+            afterPlan: autonomy === "plan" ? session.autonomy : null,
+            updatedAt: session.updatedAt,
+          })
+          const notes = (agentNotes.get(session.id) ?? []).filter(
+            (said) => !said.startsWith(AUTONOMY_NOTE_PREFIX),
+          )
+          agentNotes.set(session.id, note === undefined ? notes : [...notes, note])
+          const updated = (yield* repo.get(session.id)).pipe(Option.getOrElse(() => session))
+          yield* events.publish(session.id, { _tag: "SessionUpdated", session: updated })
+          yield* events.publishListChanged
+          return updated
+        })
+
       const setAutonomy = Effect.fn("SessionService.setAutonomy")(function* (
         sessionId: string,
         autonomy: Autonomy,
@@ -2807,18 +2858,12 @@ export class SessionService extends Context.Service<
         const session = yield* get(sessionId)
         if (!acceptsMessages(session)) return yield* new SessionEnded({ sessionId })
         if (session.autonomy === autonomy) return session
-        yield* repo.update(sessionId, { autonomy, updatedAt: session.updatedAt })
-        if (session.sdkSessionId !== null || active.has(sessionId)) {
-          const notes = (agentNotes.get(sessionId) ?? []).filter(
-            (note) => !note.startsWith(AUTONOMY_NOTE_PREFIX),
-          )
-          notes.push(autonomyChangedNote(autonomy))
-          agentNotes.set(sessionId, notes)
-        }
-        const updated = yield* get(sessionId)
-        yield* events.publish(sessionId, { _tag: "SessionUpdated", session: updated })
-        yield* events.publishListChanged
-        return updated
+        const started = session.sdkSessionId !== null || active.has(sessionId)
+        return yield* changeAutonomy(
+          session,
+          autonomy,
+          started ? autonomyChangedNote(autonomy) : undefined,
+        )
       })
 
       const setModel = Effect.fn("SessionService.setModel")(function* (

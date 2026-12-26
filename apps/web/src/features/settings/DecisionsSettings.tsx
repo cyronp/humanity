@@ -37,6 +37,7 @@ import { SettingsFrame, SettingsScroll } from "./SettingsLayout.tsx"
 const ALL = "all"
 
 const AUTONOMY_LABELS: Readonly<Record<DecisionRecord["autonomy"], string>> = {
+  plan: "Plan first",
   ask: "Ask me",
   accept_edits: "Accept edits",
   auto: "Auto mode",

@@ -1,4 +1,5 @@
 import {
+  asksBeforeChecks,
   type Autonomy,
   type CheckSuite,
   type CheckToolName,
@@ -103,7 +104,7 @@ export const makeCheckTools = (deps: CheckToolsDeps) => {
           `No suite named "${wanted}". This project's: ${all.success.map((suite) => suite.name).join(", ")}.`,
         )
       }
-      if ((yield* deps.autonomy) === "ask") {
+      if (asksBeforeChecks(yield* deps.autonomy)) {
         const decision = yield* deps.decide({
           toolName: RUN_CHECKS_TOOL,
           input: {

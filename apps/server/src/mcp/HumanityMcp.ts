@@ -14,6 +14,7 @@ import {
   isVisualToolName,
   OPEN_THREAD_TOOL_NAME,
   type OpenedThread,
+  PLAN_TOOL_NAME,
   PROVIDER_NAMES,
   type PreviewToolName,
   ReasoningEffort,
@@ -33,6 +34,7 @@ import type { ServedSkill } from "../extensions/skillCatalog.ts"
 import { PREVIEW_TOOL_DEFINITIONS, type PreviewReply } from "../preview/agentTools.ts"
 import { CHECK_TOOL_DEFINITIONS } from "../checks/agentTools.ts"
 import { THREAD_CONTROL_TOOL_DEFINITIONS } from "../agent/threadTools.ts"
+import { PLAN_TOOL_DEFINITION } from "../agent/planTool.ts"
 import { REVIEW_TOOL_DEFINITIONS } from "../agent/reviewTools.ts"
 import { VISUAL_TOOL_DEFINITIONS } from "../agent/visualTools.ts"
 import { FORGE_TOOL_DEFINITIONS } from "../forge/agentTools.ts"
@@ -102,6 +104,7 @@ export interface HumanityTools {
   readonly forge?: (tool: ForgeToolName, args: unknown) => Effect.Effect<ToolText>
   readonly visuals?: (tool: VisualToolName, args: unknown) => Effect.Effect<ToolText>
   readonly review?: (tool: ReviewToolName, args: unknown) => Effect.Effect<ToolText>
+  readonly plan?: (args: unknown, toolUseId?: string | undefined) => Effect.Effect<ToolText>
 }
 
 const providers = AgentProvider.literals
@@ -168,6 +171,7 @@ const listTools = (
   ...(tools.forge === undefined ? [] : FORGE_TOOL_DEFINITIONS),
   ...(tools.visuals === undefined ? [] : VISUAL_TOOL_DEFINITIONS),
   ...(tools.review === undefined ? [] : REVIEW_TOOL_DEFINITIONS),
+  ...(tools.plan === undefined ? [] : [PLAN_TOOL_DEFINITION]),
   ...(tools.skills === undefined || catalog.length === 0 ? [] : [skillToolDefinition(catalog)]),
   ...(tools.history === undefined ? [] : [THREAD_HISTORY_TOOL_DEFINITION]),
 ]
@@ -230,6 +234,14 @@ const callTool = (
     if (tools.visuals === undefined) return Option.none()
     return Option.some(
       Effect.map(tools.visuals(name, params["arguments"] ?? {}), (said) =>
+        toolText(said.text, said.isError),
+      ),
+    )
+  }
+  if (name === PLAN_TOOL_NAME) {
+    if (tools.plan === undefined) return Option.none()
+    return Option.some(
+      Effect.map(tools.plan(params["arguments"] ?? {}, callerToolUseId(params)), (said) =>
         toolText(said.text, said.isError),
       ),
     )

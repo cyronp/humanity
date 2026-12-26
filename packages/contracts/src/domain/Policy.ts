@@ -111,6 +111,10 @@ export const REVIEW_TOOLS: ReadonlyArray<string> = REVIEW_TOOL_NAMES.map(humanit
 export const isReviewToolName = (name: string): name is ReviewToolName =>
   REVIEW_TOOL_NAMES.some((each) => each === name)
 
+export const PLAN_TOOL_NAME = "propose_plan"
+
+export const PLAN_TOOL = humanityTool(PLAN_TOOL_NAME)
+
 export const AUTO_TOOLS: ReadonlyArray<string> = [
   "Read",
   "Glob",
@@ -128,6 +132,7 @@ export const AUTO_TOOLS: ReadonlyArray<string> = [
   ...FORGE_TOOLS,
   ...VISUAL_TOOLS,
   ...REVIEW_TOOLS,
+  PLAN_TOOL,
 ]
 
 export const SHELL_TOOL = "Bash"
@@ -176,18 +181,28 @@ export const toolMode = (toolName: string): ToolMode =>
         ? "review"
         : "confirm"
 
-export const Autonomy = Schema.Literals(["ask", "accept_edits", "auto"])
+export const Autonomy = Schema.Literals(["plan", "ask", "accept_edits", "auto"])
 export type Autonomy = typeof Autonomy.Type
 
 export const DEFAULT_AUTONOMY: Autonomy = "auto"
 
-const STRICTNESS: Readonly<Record<Autonomy, number>> = { auto: 0, accept_edits: 1, ask: 2 }
+const STRICTNESS: Readonly<Record<Autonomy, number>> = {
+  auto: 0,
+  accept_edits: 1,
+  ask: 2,
+  plan: 3,
+}
 
 export const stricterAutonomy = (a: Autonomy, b: Autonomy): Autonomy =>
   STRICTNESS[a] >= STRICTNESS[b] ? a : b
 
-export const applyAutonomy = (autonomy: Autonomy, mode: ToolMode): ToolMode => {
+export const asksBeforeChecks = (autonomy: Autonomy): boolean =>
+  STRICTNESS[autonomy] >= STRICTNESS.ask
+
+export const applyAutonomy = (autonomy: Autonomy, mode: ToolMode): ToolMode | "refuse" => {
   switch (autonomy) {
+    case "plan":
+      return mode === "review" ? "refuse" : mode
     case "ask":
       return mode
     case "accept_edits":

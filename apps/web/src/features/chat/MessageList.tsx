@@ -50,6 +50,7 @@ import {
 } from "@/components/ui/message-scroller"
 import { modelDisplayName } from "@/features/providers/models"
 import { ProviderIcon } from "@/features/providers/ProviderIcon"
+import { plansIn, shownPlan, waitingPlan } from "@/features/plans/plans"
 import { useProviderModels } from "@/features/providers/useProviderModels"
 import { CopyButton } from "@/components/CopyButton"
 import { IconButton } from "@/components/IconButton"
@@ -61,6 +62,7 @@ import { MessageAttachments } from "./attachments.tsx"
 import { FileReferenceText } from "./FileReferenceText.tsx"
 import { HandoffDialog } from "./HandoffDialog.tsx"
 import { Markdown } from "./Markdown.tsx"
+import { PlanInView } from "./PlanInView.tsx"
 import {
   type TranscriptActions,
   TranscriptActionsContext,
@@ -138,6 +140,10 @@ export function MessageList({
   const delivered = useMemo(() => deliveredSwitches(messages), [messages])
   const undoable = useMemo(() => undoableRewinds(messages), [messages])
   const turns = useMemo(() => turnEnds(messages), [messages])
+  const plans = useMemo(() => plansIn(messages), [messages])
+  const asked = useMemo(() => waitingPlan(approvals.values()), [approvals])
+  const waiting = asked === undefined ? undefined : shownPlan(plans, asked.confirmation)
+  const waitingItem = waiting === undefined ? undefined : owners.get(waiting.messageId)
   const provided = useMemo(() => ({ ...actions, onShowTurnChanges }), [actions, onShowTurnChanges])
   const [highlighted, setHighlighted] = useState<string>()
   useEffect(() => {
@@ -161,7 +167,8 @@ export function MessageList({
     rewind === undefined ? -1 : items.findIndex((item) => item.id === rewind.messageId)
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
   const [content, setContent] = useState<HTMLDivElement | null>(null)
-  usePinToEndWhileSettling(viewport, content, focus === undefined && !startAtTop)
+  const settles = focus === undefined && !startAtTop
+  usePinToEndWhileSettling(viewport, content, settles && waitingItem === undefined)
   useKeepEndVisible(viewport, content, bottomInset + END_GAP)
   return (
     <TranscriptActionsContext value={provided}>
@@ -193,6 +200,14 @@ export function MessageList({
                   onFocused={setHighlighted}
                 />
               )}
+              {settles && asked !== undefined && waitingItem !== undefined && (
+                <PlanInView
+                  confirmationId={asked.confirmation.id}
+                  itemId={waitingItem}
+                  viewport={viewport}
+                  inset={bottomInset + END_GAP}
+                />
+              )}
               {underPrompt !== undefined && firstPrompt === undefined && (
                 <MessageScrollerItem messageId="under-prompt">{underPrompt}</MessageScrollerItem>
               )}
@@ -220,6 +235,7 @@ export function MessageList({
                         toolCalls={toolCalls}
                         approvals={approvals}
                         worktreePath={worktreePath}
+                        latestPlan={plans.at(-1)?.toolUseId}
                       />
                     ) : (
                       <TranscriptEntry

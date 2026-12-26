@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest"
-import { isBranchPrefix, newThreadAutonomy, NO_PINS, togglePin } from "../src/index.ts"
+import {
+  autonomyAfterPlan,
+  isBranchPrefix,
+  newThreadAutonomy,
+  NO_PINS,
+  startingAutonomy,
+  togglePin,
+} from "../src/index.ts"
 
 describe("newThreadAutonomy", () => {
   it("is Auto mode when nothing says otherwise", () => {
@@ -12,6 +19,24 @@ describe("newThreadAutonomy", () => {
     expect(newThreadAutonomy({ defaultAutonomy: null }, pinned)).toBe("ask")
     expect(newThreadAutonomy({ defaultAutonomy: "accept_edits" }, pinned)).toBe("accept_edits")
     expect(newThreadAutonomy({ defaultAutonomy: "auto" }, pinned)).toBe("auto")
+  })
+})
+
+describe("the mode work starts in after a plan", () => {
+  it("is the project's default, else the pin, else Auto mode, and never Plan first again", () => {
+    expect(autonomyAfterPlan(undefined, NO_PINS)).toBe("auto")
+    expect(autonomyAfterPlan({ defaultAutonomy: "plan" }, NO_PINS)).toBe("auto")
+    expect(autonomyAfterPlan({ defaultAutonomy: "plan" }, { autonomy: "ask" })).toBe("ask")
+    expect(autonomyAfterPlan({ defaultAutonomy: null }, { autonomy: "plan" })).toBe("auto")
+    expect(autonomyAfterPlan({ defaultAutonomy: "accept_edits" }, { autonomy: "plan" })).toBe(
+      "accept_edits",
+    )
+  })
+
+  it("is the thread's own mode when it is not planning", () => {
+    expect(startingAutonomy({ autonomy: "ask", afterPlan: null })).toBe("ask")
+    expect(startingAutonomy({ autonomy: "plan", afterPlan: "accept_edits" })).toBe("accept_edits")
+    expect(startingAutonomy({ autonomy: "plan" })).toBe("auto")
   })
 })
 

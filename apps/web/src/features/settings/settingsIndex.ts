@@ -41,7 +41,11 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
   { section: "general", label: "Play a sound", keywords: ["chime", "notifications"] },
   { section: "chat", label: "Model", keywords: ["default model", "new threads"] },
   { section: "chat", label: "Reasoning effort", keywords: ["thinking", "new threads"] },
-  { section: "chat", label: "Permissions", keywords: ["autonomy", "mode", "auto", "ask"] },
+  {
+    section: "chat",
+    label: "Permissions",
+    keywords: ["autonomy", "mode", "auto", "ask", "plan first"],
+  },
   {
     section: "chat",
     label: "Archive when the pull request merges",
@@ -134,7 +138,7 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
   {
     section: "projects",
     label: "Permissions for new threads",
-    keywords: ["auto mode", "ask me", "accept edits", "default"],
+    keywords: ["auto mode", "ask me", "accept edits", "plan first", "default"],
   },
   { section: "projects", label: "Model for new threads", keywords: ["default"] },
   { section: "projects", label: "Start new threads in a worktree" },

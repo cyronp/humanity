@@ -1,3 +1,4 @@
+import { PLAN_TOOL } from "@humanity/contracts"
 import { describe, expect, it } from "vitest"
 import {
   filterCounts,
@@ -42,6 +43,26 @@ describe("transcript index", () => {
     expect(searchTranscript(entries, "", "prompts")).toHaveLength(2)
     expect(searchTranscript(entries, "", "all")).toHaveLength(0)
     expect(filterCounts(entries, "")).toEqual({ all: 0, prompts: 2, edits: 1, errors: 2 })
+  })
+
+  it("finds the words of a plan as part of the reply", () => {
+    const { messages, toolCalls } = toolTurn(
+      S,
+      [
+        {
+          id: "p1",
+          name: PLAN_TOOL,
+          input: { title: "Pick the dates", plan: "1. Clamp the range to 90 days." },
+        },
+      ],
+      2,
+    )
+    const entries = transcriptEntries(
+      messages,
+      Object.fromEntries(toolCalls.map((call) => [call.toolUseId, call])),
+    )
+    expect(searchTranscript(entries, "90 days", "all").map((hit) => hit.kind)).toEqual(["reply"])
+    expect(searchTranscript(entries, "pick the dates", "all")).toHaveLength(1)
   })
 
   it("outlines each turn with its edits and errors", () => {

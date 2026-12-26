@@ -21,6 +21,8 @@ import { Composer, type ComposerHandle } from "@/features/chat/Composer"
 import { MessageList } from "@/features/chat/MessageList"
 import { ChatThreadProvider } from "@/features/chat/RichLinks"
 import { WorkspaceFrame } from "@/features/layout/WorkspaceFrame"
+import { PlanPanel } from "@/features/plans/PlanPanel"
+import { plansIn, shownPlan, waitingPlan } from "@/features/plans/plans"
 import { QuestionPanel } from "@/features/questions/QuestionPanel"
 import { DockedRequests } from "@/features/review/DockedRequests"
 import { ToolPanel, ToolRail } from "./panel/SessionPanel.tsx"
@@ -99,8 +101,10 @@ export function Workspace({
   const waiting = changes.length + confirmations.length
   const asked = confirmations.find((confirmation) => confirmation.toolName === QUESTION_TOOL)
   const questions = asked === undefined ? undefined : parseQuestions(asked.input)
-  const cards =
-    questions === undefined ? confirmations : confirmations.filter((each) => each !== asked)
+  const proposed = useMemo(() => waitingPlan(approvals), [approvals])
+  const cards = confirmations.filter(
+    (each) => each.id !== proposed?.confirmation.id && (questions === undefined || each !== asked),
+  )
   const docked = cards.length > 0 || changes.length > 0
   const rows = (
     <ThreadRows session={session} project={project} queued={view.queued} usage={view.usage} />
@@ -113,7 +117,8 @@ export function Workspace({
   )
   const activity = Object.keys(view.toolCalls).length + view.approvals.length
   const composer = useRef<ComposerHandle>(null)
-  const canReference = acceptsMessages(session) && questions === undefined
+  const canReference =
+    acceptsMessages(session) && questions === undefined && proposed === undefined && !docked
   const terminalOwner = useMemo(
     (): TerminalOwner => ({ _tag: "Session", sessionId: session.id }),
     [session.id],
@@ -150,6 +155,11 @@ export function Workspace({
   const [searchFocus, setSearchFocus] = useState<string>()
   const focus = searchFocus ?? search.message
   const messages = useWithoutBudgetPause(session.id, transcript.messages, focus)
+  const planAbove = useMemo(
+    () =>
+      proposed !== undefined && shownPlan(plansIn(messages), proposed.confirmation) !== undefined,
+    [messages, proposed],
+  )
 
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
@@ -461,13 +471,24 @@ export function Workspace({
           <div className="max-h-[calc(100svh-3.5rem)] shrink-0 bg-[linear-gradient(to_bottom,transparent,var(--background)_1.5rem)] scrollbar-thin scrollbar-gutter-stable overflow-y-auto has-[[data-slot=file-mention-menu]]:overflow-visible has-[[data-slot=slash-menu]]:overflow-visible">
             <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 p-4 *:pointer-events-auto">
               <ThreadActivityContext value={doing}>
-                {(asked !== undefined && questions !== undefined) || docked ? (
+                {(asked !== undefined && questions !== undefined) ||
+                proposed !== undefined ||
+                docked ? (
                   <div className="@container/composer flex flex-col">
                     {asked !== undefined && questions !== undefined ? (
                       <QuestionPanel
                         key={asked.id}
                         confirmation={asked}
                         questions={questions}
+                        shelf={rows}
+                      />
+                    ) : proposed !== undefined ? (
+                      <PlanPanel
+                        key={proposed.confirmation.id}
+                        confirmation={proposed.confirmation}
+                        plan={proposed.plan}
+                        session={session}
+                        readsAbove={planAbove}
                         shelf={rows}
                       />
                     ) : (

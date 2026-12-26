@@ -45,6 +45,7 @@ import { useAtom } from "@effect/atom-react"
 import { Checkbox } from "@/components/ui/checkbox"
 import { isShelved } from "./ArchiveThreadButton.tsx"
 import { selectedThreadsAtom, toggleSelected } from "./atoms.ts"
+import { PLAN_ICON } from "@/features/policy/AutonomyPicker"
 import { type NowKind, threadNow, type ThreadNow } from "./threadNow.ts"
 
 export function ThreadLink({
@@ -236,6 +237,7 @@ const NOW: Readonly<
 > = {
   change: { icon: PencilLine, tone: "warning" },
   question: { icon: MessageCircleQuestionMark, tone: "warning" },
+  plan: { icon: PLAN_ICON, tone: "warning" },
   command: { icon: Terminal, tone: "warning" },
   tool: { icon: Wrench, tone: "warning" },
   input: { icon: MessageCircleQuestionMark, tone: "warning" },

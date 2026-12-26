@@ -246,7 +246,7 @@ describe("the agent's terminal tools", () => {
 
           assert.deepStrictEqual(pty.written, ["echo hi\r"])
           const [, denied] = yield* results(session.id)
-          assert.strictEqual(denied?.status, "failed")
+          assert.strictEqual(denied?.status, "denied")
           assert.include(denied?.text, "Nothing was typed.")
           assert.include(denied?.text, "Leave it running.")
         }).pipe(
@@ -339,7 +339,7 @@ describe("the agent's terminal tools", () => {
           yield* waitForStatus(session.id, "idle")
 
           const [denied, restarted] = yield* results(session.id)
-          assert.strictEqual(denied?.status, "failed")
+          assert.strictEqual(denied?.status, "denied")
           assert.include(denied?.text, "The terminal was not restarted.")
           assert.include(denied?.text, "Not now.")
           assert.include(restarted?.text, "Restarted terminal #1")

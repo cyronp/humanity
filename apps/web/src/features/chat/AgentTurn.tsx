@@ -9,6 +9,8 @@ import { TriangleAlert } from "lucide-react"
 import { memo, useMemo, useState } from "react"
 import { Collapsible } from "@/components/ui/collapsible"
 import { isCurrent } from "@/features/tools/registry"
+import { PlanCard } from "@/features/plans/PlanCard"
+import { planRequest, planState } from "@/features/plans/plans"
 import { VisualCard } from "@/features/visuals/VisualCard"
 import { StepContent } from "@/features/tools/StepRow"
 import { useUiPreferences } from "@/lib/uiPreferences"
@@ -30,6 +32,7 @@ export interface AgentTurnProps {
   readonly toolCalls: Readonly<Record<string, ToolCall>>
   readonly approvals: ReadonlyMap<string, Approval>
   readonly worktreePath: string
+  readonly latestPlan?: string | undefined
 }
 
 const sameMessages = (a: ReadonlyArray<ChatMessage>, b: ReadonlyArray<ChatMessage>) =>
@@ -44,6 +47,7 @@ const sameTurn = (a: AgentTurnProps, b: AgentTurnProps) =>
   a.toolCalls === b.toolCalls &&
   a.approvals === b.approvals &&
   a.worktreePath === b.worktreePath &&
+  a.latestPlan === b.latestPlan &&
   a.end?.reply === b.end?.reply &&
   a.end?.nextMessage?.id === b.end?.nextMessage?.id &&
   sameMessages(a.messages, b.messages)
@@ -66,14 +70,30 @@ export const AgentTurn = memo(function AgentTurn({
   toolCalls,
   approvals,
   worktreePath,
+  latestPlan,
 }: AgentTurnProps) {
   const [{ expandToolCalls }] = useUiPreferences()
   const parts = useMemo(() => turnParts(messages), [messages])
+  const planned = useMemo(
+    () =>
+      new Map(
+        parts.reply.flatMap((part) =>
+          part._tag === "plan"
+            ? [[part.toolUseId, planRequest(part.toolUseId, part.plan, approvals)] as const]
+            : [],
+        ),
+      ),
+    [approvals, parts.reply],
+  )
+  const planning = [...planned].some(
+    ([id, request]) => planState(request, toolCalls[id], live) === "waiting",
+  )
   const pending = useMemo(
     () =>
+      [...planned.values()].some((request) => request?.status === "pending") ||
       isPending(approvals, parts.steps) ||
       [...parts.subagents.values()].some((steps) => isPending(approvals, steps)),
-    [approvals, parts],
+    [approvals, parts, planned],
   )
   const [chosen, setChosen] = useState<boolean>()
   const open = chosen ?? (focused || expandToolCalls)
@@ -85,7 +105,8 @@ export const AgentTurn = memo(function AgentTurn({
     live: live || pending,
   }
   const tools = parts.steps.filter(isToolStep)
-  const thinking = live && !writing && !tools.some((tool) => isCurrent(stateOf(tool, context)))
+  const thinking =
+    live && !writing && !planning && !tools.some((tool) => isCurrent(stateOf(tool, context)))
   const last = parts.steps.at(-1)
   const thought = thinking && last?._tag === "thinking" ? last.text : undefined
   const steps = useMemo(
@@ -125,6 +146,16 @@ export const AgentTurn = memo(function AgentTurn({
       {parts.reply.map((part, index) =>
         part._tag === "text" ? (
           <Markdown key={index} text={part.text} size="reading" />
+        ) : part._tag === "plan" ? (
+          <PlanCard
+            key={part.toolUseId}
+            toolUseId={part.toolUseId}
+            plan={part.plan}
+            request={planned.get(part.toolUseId)}
+            call={toolCalls[part.toolUseId]}
+            live={live}
+            latest={part.toolUseId === latestPlan}
+          />
         ) : (
           <VisualCard key={part.toolUseId} visual={part.visual} />
         ),

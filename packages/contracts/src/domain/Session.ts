@@ -3,7 +3,7 @@ import { Schema } from "effect"
 import { Attachment } from "./Attachment.ts"
 import { RewindUndo } from "./Checkpoint.ts"
 import { FileMentions } from "./Mention.ts"
-import { Autonomy } from "./Policy.ts"
+import { Autonomy, DEFAULT_AUTONOMY } from "./Policy.ts"
 import { ProjectId } from "./Project.ts"
 import { AgentProvider } from "./Provider.ts"
 
@@ -46,6 +46,7 @@ export const Session = Schema.Struct({
   effort: Schema.NullOr(ReasoningEffort),
   accountId: Schema.optional(Schema.NullOr(Schema.String)),
   autonomy: Autonomy,
+  afterPlan: Schema.optional(Schema.NullOr(Autonomy)),
   status: SessionStatus,
   origin: SessionOrigin,
   parentId: Schema.optional(Schema.NullOr(SessionId)),
@@ -61,6 +62,12 @@ export const Session = Schema.Struct({
   updatedAt: Schema.String,
 })
 export type Session = typeof Session.Type
+
+export const startingAutonomy = ({
+  autonomy,
+  afterPlan,
+}: Pick<Session, "autonomy" | "afterPlan">): Autonomy =>
+  autonomy === "plan" ? (afterPlan ?? DEFAULT_AUTONOMY) : autonomy
 
 export const MAX_THREAD_TITLE = 200
 

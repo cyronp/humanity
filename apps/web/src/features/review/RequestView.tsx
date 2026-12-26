@@ -2,11 +2,13 @@ import {
   type Approval,
   effectiveSettingsOf,
   parseQuestions,
+  planIn,
   type Project,
   QUESTION_TOOL,
   sensitivePathNamed,
   type Session,
 } from "@humanity/contracts"
+import { PlanPanel } from "@/features/plans/PlanPanel"
 import { QuestionPanel } from "@/features/questions/QuestionPanel"
 import { ChangeCard } from "./ChangeCard.tsx"
 import { ConfirmationCard } from "./ConfirmationCard.tsx"
@@ -27,6 +29,10 @@ export function RequestView({
     if (questions !== undefined) {
       return <QuestionPanel confirmation={confirmation} questions={questions} />
     }
+  }
+  const plan = planIn(confirmation.toolName, confirmation.input)
+  if (plan !== undefined) {
+    return <PlanPanel confirmation={confirmation} plan={plan} session={session} />
   }
   return (
     <ConfirmationCard

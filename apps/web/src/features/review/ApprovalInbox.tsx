@@ -34,7 +34,7 @@ import { allSessionsAtom, decideChangeAtom, decideConfirmationAtom } from "@/fea
 import { approvalKey, usePendingApprovals } from "@/features/telemetry/atoms"
 import { describeCause } from "@/lib/errors"
 import { insideTerminal, isMac, modPressed, modShortcut } from "@/lib/shortcuts"
-import { decisionShortcutKey } from "./decisionShortcuts.ts"
+import { decisionShortcutKey, stillTyping } from "./decisionShortcuts.ts"
 import {
   approvalTitle,
   bulkPlan,
@@ -43,6 +43,7 @@ import {
   inboxThreads,
   nextIndex,
   positionOf,
+  type RequestKind,
   requestLine,
   type Selection,
 } from "./inboxTriage.ts"
@@ -56,6 +57,22 @@ const isTyping = (target: EventTarget | null) =>
   (target.isContentEditable ||
     ["TEXTAREA", "SELECT"].includes(target.tagName) ||
     (target instanceof HTMLInputElement && !["radio", "checkbox"].includes(target.type)))
+
+interface InboxKeys {
+  readonly allow: string
+  readonly deny: string
+  readonly comment: string
+}
+
+const REQUEST_KEYS: InboxKeys = { allow: "allow", deny: "deny", comment: "note" }
+
+const KEYS: Readonly<Record<RequestKind, InboxKeys | undefined>> = {
+  change: REQUEST_KEYS,
+  command: REQUEST_KEYS,
+  tool: REQUEST_KEYS,
+  question: undefined,
+  plan: { allow: "start", deny: "keep planning", comment: "note" },
+}
 
 export const isInboxShortcut = (
   event: Pick<KeyboardEvent, "key" | "shiftKey" | "altKey" | "ctrlKey" | "metaKey">,
@@ -138,6 +155,7 @@ function InboxBody({
   )
   const selected = entries[at]
   const selectedKey = selected?.key
+  const keys = selected === undefined ? undefined : KEYS[requestLine(selected.approval).kind]
   if (selectedKey !== undefined && (selection.key !== selectedKey || selection.index !== at))
     setSelection({ key: selectedKey, index: at })
 
@@ -168,7 +186,7 @@ function InboxBody({
       return
     }
     const action = decisionShortcutKey(event.key)
-    if (action === undefined || event.repeat) return
+    if (stillTyping(event) || action === undefined || event.repeat) return
     const target = event.currentTarget.querySelector<HTMLElement>(`[data-decide="${action}"]`)
     if (target === null) return
     event.preventDefault()
@@ -247,16 +265,16 @@ function InboxBody({
               <span>
                 <Kbd>J</Kbd> <Kbd>K</Kbd> move
               </span>
-              {requestLine(selected.approval).kind !== "question" && (
+              {keys !== undefined && (
                 <>
                   <span>
-                    <Kbd>A</Kbd> allow
+                    <Kbd>A</Kbd> {keys.allow}
                   </span>
                   <span>
-                    <Kbd>D</Kbd> deny
+                    <Kbd>D</Kbd> {keys.deny}
                   </span>
                   <span>
-                    <Kbd>C</Kbd> note
+                    <Kbd>C</Kbd> {keys.comment}
                   </span>
                 </>
               )}

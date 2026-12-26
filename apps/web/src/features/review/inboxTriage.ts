@@ -1,8 +1,10 @@
 import {
   type Approval,
   isProtectedPath,
+  type PendingConfirmation,
   parseMcpToolName,
   parseQuestions,
+  planIn,
   type Project,
   QUESTION_TOOL,
   type Session,
@@ -40,10 +42,13 @@ export const inboxThreads = (
   })
 }
 
-export type FlagReason = "question" | "protected" | "sensitive" | "secrets"
+const planOf = ({ toolName, input }: PendingConfirmation) => planIn(toolName, input)
+
+export type FlagReason = "question" | "plan" | "protected" | "sensitive" | "secrets"
 
 export const FLAG_TEXT: Readonly<Record<FlagReason, string>> = {
   question: "a question only you can answer",
+  plan: "a plan to read before the work starts",
   protected: "a file that makes things run",
   sensitive: "a sensitive file",
   secrets: "a commit or push that carries a secret",
@@ -68,6 +73,7 @@ export const flagOf = (
   }
   const { confirmation } = approval
   if (confirmation.toolName === QUESTION_TOOL) return "question"
+  if (planOf(confirmation) !== undefined) return "plan"
   if ((confirmation.secrets?.length ?? 0) > 0) return "secrets"
   return sensitivePathNamed(
     sensitivePatterns,
@@ -113,6 +119,8 @@ export const positionOf = (keys: ReadonlyArray<string>, selection: Selection): n
 
 export const approvalTitle = (approval: Approval): string => {
   if (approval._tag === "change") return approval.change.filePath
+  const plan = planOf(approval.confirmation)
+  if (plan !== undefined) return plan.title
   const input = approval.confirmation.input
   const command =
     typeof input === "object" && input !== null
@@ -121,7 +129,7 @@ export const approvalTitle = (approval: Approval): string => {
   return typeof command === "string" ? command : approval.confirmation.toolName
 }
 
-export type RequestKind = "change" | "question" | "command" | "tool"
+export type RequestKind = "change" | "question" | "plan" | "command" | "tool"
 
 export interface RequestLine {
   readonly kind: RequestKind
@@ -143,6 +151,8 @@ export const requestLine = (approval: Approval): RequestLine => {
       detail: parseQuestions(approval.confirmation.input)?.[0]?.question ?? "A question for you",
     }
   const title = approvalTitle(approval)
+  if (planOf(approval.confirmation) !== undefined)
+    return { kind: "plan", word: "Plan", detail: title }
   if (title !== toolName)
     return { kind: "command", word: "Command", detail: title.split("\n")[0] ?? title }
   const mcp = parseMcpToolName(toolName)

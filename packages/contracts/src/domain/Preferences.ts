@@ -21,6 +21,13 @@ export const newThreadAutonomy = (
   pinned: Pick<PinnedDefaults, "autonomy">,
 ): Autonomy => project?.defaultAutonomy ?? pinned.autonomy ?? DEFAULT_AUTONOMY
 
+export const autonomyAfterPlan = (
+  project: { readonly defaultAutonomy: Autonomy | null } | undefined,
+  pinned: Pick<PinnedDefaults, "autonomy">,
+): Autonomy =>
+  [project?.defaultAutonomy, pinned.autonomy].find((mode) => mode != null && mode !== "plan") ??
+  DEFAULT_AUTONOMY
+
 export const togglePin = <Key extends keyof PinnedDefaults>(
   pinned: PinnedDefaults,
   key: Key,

@@ -1,4 +1,9 @@
-import { type Autonomy, OPEN_THREAD_TOOL, PROTECTED_PATHS } from "@humanity/contracts"
+import {
+  type Autonomy,
+  OPEN_THREAD_TOOL,
+  PLAN_TOOL_NAME,
+  PROTECTED_PATHS,
+} from "@humanity/contracts"
 
 const SYSTEM_PROMPT_APPEND = `You are running inside Humanity, an app where a human runs coding agents in threads.
 The human chooses how much each thread does on its own. Depending on that, a file change, shell command or MCP tool may wait for them to allow or deny it.
@@ -8,6 +13,7 @@ const OPEN_THREAD_APPEND = `
 When the human asks you to open or start a new thread, use the ${OPEN_THREAD_TOOL} tool. Do not use it on your own initiative.`
 
 export const AUTONOMY_EXPLAINED: Readonly<Record<Autonomy, string>> = {
+  plan: `Plan first: explore and plan, but change nothing yet. Humanity refuses every file change; commands and other tools wait for the human, so use them only to look around. When you know what to do, show the whole plan with ${PLAN_TOOL_NAME}. The human starts the work from there, or says what to change.`,
   ask: "Ask me: every file change, command and tool that is not a read waits for the human to allow it.",
   accept_edits:
     "Accept edits: file changes in your folder run without asking; commands and other tools wait for the human.",
@@ -60,3 +66,7 @@ export const AUTONOMY_NOTE_PREFIX = "[Humanity] The human changed this thread's 
 
 export const autonomyChangedNote = (autonomy: Autonomy): string =>
   `${AUTONOMY_NOTE_PREFIX} ${AUTONOMY_EXPLAINED[autonomy]}`
+
+export const PLAN_FIRST_REMINDER = `[Humanity] This thread is in Plan first mode: change no files, and show the plan with ${PLAN_TOOL_NAME} when it is ready.`
+
+export const PLAN_FIRST_REFUSAL = `Nothing was changed: this thread is in Plan first mode, so no file changes until the human accepts a plan. Show it with ${PLAN_TOOL_NAME}; the human starts the work from there. Do not try another way around it.`

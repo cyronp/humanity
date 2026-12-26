@@ -34,6 +34,7 @@ import {
   transcriptSearchAndMeters,
 } from "./review.ts"
 import { agentReview, agentReviewWide } from "./agentReview.ts"
+import { planScenarios } from "./planFirst.ts"
 import { changesCommitted, changesScopes, changesWide } from "./diffScopes.ts"
 import { agentTrace, agentTraceThinking } from "./trace.ts"
 import { chatVisuals } from "./visuals.ts"
@@ -67,6 +68,7 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   ...composerScenarios,
   ...working,
   ...attention,
+  ...planScenarios,
   activity,
   "activity-refused": activityRefused,
   "thread-actions": threadActions,

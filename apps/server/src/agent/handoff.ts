@@ -15,6 +15,7 @@ import {
   TERMINAL_SEND_TOOL,
   THREAD_HISTORY_TOOL_NAME,
   isTodoTool,
+  planIn,
   todoListOf,
   type TodoStatus,
   type ToolCall,
@@ -36,6 +37,7 @@ const PLAN_LIMIT = 3_000
 const OUTPUT_EXCERPT = 300
 const INPUT_EXCERPT = 200
 const REPORT_EXCERPT = 1_500
+const PROPOSAL_EXCERPT = 3_000
 const VISUAL_EXCERPT = 1_000
 const SUB_AGENT_TOOLS: ReadonlyArray<string> = ["Task", "Agent"]
 
@@ -109,6 +111,8 @@ export const describeCall = (name: string, input: unknown): string => {
   if (visual !== undefined) {
     return `Showed the human ${VISUAL_NAMES[visual.tool]}: ${head(oneLine(visualText(visual)), VISUAL_EXCERPT)}`
   }
+  const plan = planIn(name, input)
+  if (plan !== undefined) return `Proposed a plan: ${plan.title}`
   switch (name) {
     case SHELL_TOOL:
     case POWERSHELL_TOOL: {
@@ -197,6 +201,13 @@ export const describeCall = (name: string, input: unknown): string => {
   }
 }
 
+const describeProposal = (name: string, input: unknown): string => {
+  const plan = planIn(name, input)
+  return plan === undefined
+    ? ""
+    : `\n    ${cutMiddle(plan.body, PROPOSAL_EXCERPT).replaceAll("\n", "\n    ")}`
+}
+
 const describeOutcome = (call: ToolCall | undefined): string => {
   if (call === undefined || call.status === "running") return " (did not finish)"
   const output = call.output?.content.trim() ?? ""
@@ -215,6 +226,7 @@ const describeOutcome = (call: ToolCall | undefined): string => {
       if (call.toolName === QUESTION_TOOL) {
         return `\n    the human answered: ${head(oneLine(output), OUTPUT_EXCERPT)}`
       }
+      if (planIn(call.toolName, call.input) !== undefined) return " (accepted)"
       return ""
   }
 }
@@ -255,7 +267,7 @@ export const historyEntries = (
             continue
           }
           lines.push(
-            `- ${describeCall(block.toolName, block.input)}${describeOutcome(calls.get(block.toolUseId))}`,
+            `- ${describeCall(block.toolName, block.input)}${describeOutcome(calls.get(block.toolUseId))}${describeProposal(block.toolName, block.input)}`,
           )
         }
         if (lines.length > 0)

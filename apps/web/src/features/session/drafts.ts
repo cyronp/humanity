@@ -56,6 +56,8 @@ const pullRequestDraftAtom = Atom.family((_sessionId: string) =>
   Atom.make<PullRequestDraft>(EMPTY_PULL_REQUEST_DRAFT).pipe(Atom.keepAlive),
 )
 
+const planNoteAtom = Atom.family((_confirmationId: string) => Atom.make("").pipe(Atom.keepAlive))
+
 export const readComposerDraft = (sessionId: string): ComposerDraft =>
   registry.get(composerDraftAtom(sessionId))
 
@@ -106,6 +108,8 @@ export const useCommitDraft = (
 
 export const usePullRequestDraft = (sessionId: string) =>
   useStoredDraft(pullRequestDraftAtom, sessionId)
+
+export const usePlanNote = (confirmationId: string) => useStoredDraft(planNoteAtom, confirmationId)
 
 const hasComposerDraftAtom = Atom.family((sessionId: string) =>
   Atom.make((get) => !isEmptyComposerDraft(get(composerDraftAtom(sessionId)))),

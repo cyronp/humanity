@@ -65,6 +65,7 @@ const SessionRow = Schema.Struct({
   effort: Schema.NullOr(ReasoningEffort),
   account_id: Schema.optional(Schema.NullOr(Schema.String)),
   autonomy: Autonomy,
+  after_plan: Schema.optional(Schema.NullOr(Autonomy)),
   status: SessionStatus,
   origin: SessionOrigin,
   parent_session_id: Schema.optional(Schema.NullOr(SessionId)),
@@ -94,6 +95,7 @@ const toSession = (row: typeof SessionRow.Type): Session => ({
   effort: row.effort,
   accountId: row.account_id ?? null,
   autonomy: row.autonomy,
+  afterPlan: row.after_plan ?? null,
   status: row.status,
   origin: row.origin,
   parentId: row.parent_session_id ?? null,
@@ -281,6 +283,7 @@ export class SessionRepo extends Context.Service<
         readonly provider?: AgentProvider
         readonly sdkSessionId?: string | null
         readonly autonomy?: Autonomy
+        readonly afterPlan?: Autonomy | null
         readonly model?: string | null
         readonly effort?: ReasoningEffort | null
         readonly branch?: string
@@ -490,6 +493,7 @@ export class SessionRepo extends Context.Service<
             model: session.model,
             effort: session.effort,
             autonomy: session.autonomy,
+            after_plan: session.afterPlan ?? null,
             status: session.status,
             origin: session.origin,
             parent_session_id: session.parentId ?? null,
@@ -542,6 +546,7 @@ export class SessionRepo extends Context.Service<
           readonly provider?: AgentProvider
           readonly sdkSessionId?: string | null
           readonly autonomy?: Autonomy
+          readonly afterPlan?: Autonomy | null
           readonly model?: string | null
           readonly effort?: ReasoningEffort | null
           readonly branch?: string
@@ -779,6 +784,7 @@ export class SessionRepo extends Context.Service<
             ...(changes.provider === undefined ? {} : { provider: changes.provider }),
             ...(changes.sdkSessionId === undefined ? {} : { sdk_session_id: changes.sdkSessionId }),
             ...(changes.autonomy === undefined ? {} : { autonomy: changes.autonomy }),
+            ...(changes.afterPlan === undefined ? {} : { after_plan: changes.afterPlan }),
             ...(changes.model === undefined ? {} : { model: changes.model }),
             ...(changes.effort === undefined ? {} : { effort: changes.effort }),
             ...(changes.branch === undefined ? {} : { branch: changes.branch }),

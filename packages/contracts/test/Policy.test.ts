@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest"
 import {
   applyAutonomy,
+  asksBeforeChecks,
   AUTO_TOOLS,
+  type Autonomy,
   DEFAULT_AUTONOMY,
   formatOpenedThread,
   isTerminalToolName,
   OPEN_THREAD_TOOL,
   openedThreadIn,
+  PLAN_TOOL,
   TERMINAL_TOOLS,
   parseMcpToolName,
   stricterAutonomy,
@@ -204,6 +207,22 @@ describe("applyAutonomy", () => {
     expect(modes.map((mode) => applyAutonomy("auto", mode))).toEqual(["auto", "auto", "auto"])
   })
 
+  it("plan refuses file changes and asks about everything else that is not a read", () => {
+    expect(modes.map((mode) => applyAutonomy("plan", mode))).toEqual(["auto", "refuse", "confirm"])
+    for (const tool of ["Edit", "Write", "NotebookEdit", "ApplyPatch"])
+      expect(applyAutonomy("plan", toolMode(tool))).toBe("refuse")
+    for (const tool of ["Bash", "TerminalSend", "mcp__github__create_issue", "NeverSeenBefore"])
+      expect(applyAutonomy("plan", toolMode(tool))).toBe("confirm")
+    for (const tool of ["Read", "Grep", PLAN_TOOL])
+      expect(applyAutonomy("plan", toolMode(tool))).toBe("auto")
+  })
+
+  it("asks before running the checks in the modes that ask about commands", () => {
+    expect(
+      ["plan", "ask", "accept_edits", "auto"].map((mode) => asksBeforeChecks(mode as Autonomy)),
+    ).toEqual([true, true, false, false])
+  })
+
   it("is what a thread starts with unless a default says otherwise", () => {
     expect(DEFAULT_AUTONOMY).toBe("auto")
   })
@@ -215,5 +234,9 @@ describe("stricterAutonomy", () => {
     expect(stricterAutonomy("ask", "accept_edits")).toBe("ask")
     expect(stricterAutonomy("accept_edits", "auto")).toBe("accept_edits")
     expect(stricterAutonomy("auto", "auto")).toBe("auto")
+    for (const other of ["ask", "accept_edits", "auto"] as const) {
+      expect(stricterAutonomy(other, "plan")).toBe("plan")
+      expect(stricterAutonomy("plan", other)).toBe("plan")
+    }
   })
 })
