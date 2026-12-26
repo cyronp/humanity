@@ -1,5 +1,6 @@
 import type { BranchPublication, WorkingTreeDiff } from "@humanity/contracts"
-import { readStored, writeStored, writeStoredJson } from "@/lib/storage"
+import type { ShortcutId } from "@/lib/shortcuts"
+import { threadMemory, type ThreadMemory } from "@/lib/threadMemory"
 
 export const SHELF_TOOLS = ["files", "git", "browser", "notes"] as const
 export type ShelfTool = (typeof SHELF_TOOLS)[number]
@@ -9,6 +10,12 @@ export const SHELF_LABELS: Readonly<Record<ShelfTool, string>> = {
   git: "Source control",
   browser: "Browser",
   notes: "Notes",
+}
+
+export const SHELF_SHORTCUTS: Partial<Record<ShelfTool, ShortcutId>> = {
+  files: "tool.files",
+  git: "tool.git",
+  browser: "tool.browser",
 }
 
 export const GIT_VIEWS = ["changes", "commits", "pull-request"] as const
@@ -29,47 +36,38 @@ export interface ShelfState {
 
 export const DEFAULT_SHELF: ShelfState = { open: false, tool: "git" }
 
-const STORAGE_KEY = "humanity.shelf"
-const GIT_VIEW_KEY = "humanity.git-view"
-
 const isTool = (value: unknown): value is ShelfTool => SHELF_TOOLS.some((tool) => tool === value)
 
-const FORMER_GIT_TOOLS: ReadonlyArray<unknown> = ["changes", "commits", "commit", "pull-request"]
-
-export const parseShelf = (raw: string | null): ShelfState => {
-  try {
-    const parsed: unknown = JSON.parse(raw ?? "null")
-    if (typeof parsed !== "object" || parsed === null) return DEFAULT_SHELF
-    const { open, tool, split, maximized } = parsed as Record<string, unknown>
-    const primary = isTool(tool)
-      ? tool
-      : FORMER_GIT_TOOLS.includes(tool)
-        ? "git"
-        : DEFAULT_SHELF.tool
-    return {
-      open: open === true,
-      tool: primary,
-      ...(isTool(split) && split !== primary ? { split } : {}),
-      ...(maximized === true ? { maximized: true } : {}),
-    }
-  } catch {
-    return DEFAULT_SHELF
+export const parseShelf = (value: unknown): ShelfState => {
+  if (typeof value !== "object" || value === null) return DEFAULT_SHELF
+  const { open, tool, split, maximized } = value as Record<string, unknown>
+  const primary = isTool(tool) ? tool : DEFAULT_SHELF.tool
+  return {
+    open: open === true,
+    tool: primary,
+    ...(isTool(split) && split !== primary ? { split } : {}),
+    ...(maximized === true ? { maximized: true } : {}),
   }
 }
 
-export const readStoredShelf = (wide: boolean): ShelfState => {
-  const stored = parseShelf(readStored(STORAGE_KEY))
-  return wide ? stored : { ...stored, open: false }
-}
+const shelves = threadMemory("humanity.shelves", parseShelf, (shelf) => shelf.open)
 
-export const storeShelf = (shelf: ShelfState) => writeStoredJson(STORAGE_KEY, shelf)
+export const shelfMemory = (wide: () => boolean): ThreadMemory<ShelfState> => ({
+  read: (thread) => {
+    const stored = shelves.read(thread)
+    return wide() ? stored : { ...stored, open: false }
+  },
+  write: shelves.write,
+})
 
-export const parseGitView = (raw: string | null): GitView =>
-  raw === "checks" ? "pull-request" : (GIT_VIEWS.find((view) => view === raw) ?? "changes")
+export const parseGitView = (value: unknown): GitView =>
+  GIT_VIEWS.find((view) => view === value) ?? "changes"
 
-export const readStoredGitView = (): GitView => parseGitView(readStored(GIT_VIEW_KEY))
-
-export const storeGitView = (view: GitView) => writeStored(GIT_VIEW_KEY, view)
+export const gitViews = threadMemory(
+  "humanity.git-views",
+  parseGitView,
+  (view) => view !== "changes",
+)
 
 const withoutSplit = ({ split: _split, ...rest }: ShelfState): ShelfState => rest
 

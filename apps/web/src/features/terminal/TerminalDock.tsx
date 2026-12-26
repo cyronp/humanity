@@ -50,6 +50,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { requestPreview } from "@/features/browser/browser"
+import { usePaneOwner } from "@/features/layout/pane"
 import { PaneFooter, PaneHeader, PaneWell } from "@/features/session/panel/Pane"
 import { terminalLabelOf } from "@/features/chat/blocks"
 import { sendToComposer, useHasComposer } from "@/features/chat/composerBus"
@@ -517,6 +518,7 @@ function DockFooter({
   readonly onRestart: () => void
   readonly onClose: () => void
 }) {
+  const owner = usePaneOwner()
   const failed = hasFailed(terminal)
   const command = useFailedCommand(terminal, failed)
   const page = pageOf(terminal)
@@ -564,7 +566,7 @@ function DockFooter({
           size="sm"
           title={page}
           onClick={() => {
-            if (!requestPreview(page, { explicit: true }))
+            if (!requestPreview(owner, page, { explicit: true }))
               window.open(page, "_blank", "noopener,noreferrer")
           }}
         >

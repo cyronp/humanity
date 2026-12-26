@@ -17,6 +17,7 @@ import {
   toolTurn,
   turnResult,
   userText,
+  openTools,
 } from "../fixtures.ts"
 import { value } from "../mockSocket.ts"
 import { baseHandlers } from "./base.ts"
@@ -424,8 +425,7 @@ export const sidebarTelemetryAndBulk: Scenario = {
 export const fileOverlapRadar: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   storage: {
-    "humanity.shelf": JSON.stringify({ open: true, tool: "git" }),
-    "humanity.git-view": "changes",
+    ...openTools("s-range", { tool: "git" }),
   },
   handlers: baseHandlers(common),
 }
@@ -433,8 +433,7 @@ export const fileOverlapRadar: Scenario = {
 export const splitShelfLayout: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   storage: {
-    "humanity.shelf": JSON.stringify({ open: true, tool: "git", split: "notes" }),
-    "humanity.git-view": "changes",
+    ...openTools("s-range", { tool: "git", split: "notes" }),
     "humanity.notes.preview": "1",
   },
   handlers: baseHandlers(common),

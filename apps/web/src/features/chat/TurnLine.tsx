@@ -5,6 +5,7 @@ import { type ReactNode, useMemo, useState } from "react"
 import { PixelLoader } from "@/components/brand/PixelLoader"
 import { CollapsibleTrigger } from "@/components/ui/collapsible"
 import { ChangeCount } from "@/features/diff/FileDiffView"
+import { usePaneOwner } from "@/features/layout/pane"
 import { requestGitView } from "@/features/session/panel/gitViewRequest"
 import { stringField } from "@/features/tools/inputs"
 import { findRenderer, isCurrent, type ToolCallProps } from "@/features/tools/registry"
@@ -71,9 +72,10 @@ export function TurnLine({
     [live, steps, changes, context],
   )
   const check = outcome?.check
+  const owner = usePaneOwner()
   const { onShowTurnChanges } = useTranscriptActions()
   const showChanges = () => {
-    if (changes === undefined || onShowTurnChanges === undefined) requestGitView("changes")
+    if (changes === undefined || onShowTurnChanges === undefined) requestGitView(owner, "changes")
     else onShowTurnChanges(changes)
   }
   return (

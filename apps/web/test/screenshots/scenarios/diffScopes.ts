@@ -1,5 +1,5 @@
 import type { SessionEvent } from "@humanity/contracts"
-import type { Scenario } from "../fixtures.ts"
+import { openTools, type Scenario } from "../fixtures.ts"
 import { baseHandlers } from "./base.ts"
 import { common, range } from "./review.ts"
 
@@ -25,8 +25,7 @@ const withTurnChanges = (event: SessionEvent): SessionEvent => {
 const scenario = (uncommitted: typeof FILES, storage: Scenario["storage"] = {}): Scenario => ({
   path: PATH,
   storage: {
-    "humanity.shelf": JSON.stringify({ open: true, tool: "git" }),
-    "humanity.git-view": "changes",
+    ...openTools(range.id, { tool: "git" }),
     ...storage,
   },
   handlers: baseHandlers({
@@ -43,5 +42,5 @@ export const changesScopes = scenario(FILES.slice(0, 3))
 export const changesCommitted = scenario([])
 
 export const changesWide = scenario(FILES.slice(0, 3), {
-  "humanity.shelf": JSON.stringify({ open: true, tool: "git", maximized: true }),
+  ...openTools(range.id, { tool: "git", maximized: true }),
 })

@@ -246,7 +246,7 @@ function ChecksRow({
           variant="muted"
           size="xs"
           className={NARROW_HIDDEN}
-          onClick={() => showTerminal(terminalId)}
+          onClick={() => showTerminal(sessionId, terminalId)}
         >
           <SquareTerminal />
           Terminal

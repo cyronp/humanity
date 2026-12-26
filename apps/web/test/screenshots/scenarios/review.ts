@@ -18,6 +18,7 @@ import {
   toolTurn,
   turnResult,
   userText,
+  openTools,
 } from "../fixtures.ts"
 import { failure, value } from "../mockSocket.ts"
 import { baseHandlers } from "./base.ts"
@@ -403,8 +404,7 @@ export const composerSlashMenu: Scenario = {
 export const splitDiffAndTriage: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   storage: {
-    "humanity.shelf": JSON.stringify({ open: true, tool: "git", maximized: true }),
-    "humanity.git-view": "changes",
+    ...openTools("s-range", { tool: "git", maximized: true }),
     "humanity.preferences": JSON.stringify({ diffLayout: "split" }),
     "humanity.viewed.s-range": JSON.stringify(VIEWED),
   },
@@ -414,8 +414,7 @@ export const splitDiffAndTriage: Scenario = {
 export const commitsDiffAndPrReview: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   storage: {
-    "humanity.shelf": JSON.stringify({ open: true, tool: "git" }),
-    "humanity.git-view": "commits",
+    ...openTools("s-range", { tool: "git" }, "commits"),
     "humanity.panelWidth": "720",
   },
   handlers: baseHandlers({ ...common, feed: feed as never }),
@@ -424,8 +423,7 @@ export const commitsDiffAndPrReview: Scenario = {
 export const prReviewVerdict: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   storage: {
-    "humanity.shelf": JSON.stringify({ open: true, tool: "git" }),
-    "humanity.git-view": "pull-request",
+    ...openTools("s-range", { tool: "git" }, "pull-request"),
     "humanity.panelWidth": "720",
   },
   handlers: baseHandlers({ ...common, feed: feed as never }),
@@ -434,8 +432,7 @@ export const prReviewVerdict: Scenario = {
 export const rebaseConflictHelper: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   storage: {
-    "humanity.shelf": JSON.stringify({ open: true, tool: "git" }),
-    "humanity.git-view": "commits",
+    ...openTools("s-range", { tool: "git" }, "commits"),
   },
   handlers: baseHandlers({
     ...common,

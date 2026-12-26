@@ -27,6 +27,7 @@ import { useProviderAccounts, useProviderModels } from "@/features/providers/use
 import { describeCause } from "@/lib/errors"
 import { keys } from "@/lib/rpc"
 import { copyToClipboard } from "@/lib/clipboard"
+import { shortcutLabel } from "@/lib/shortcuts"
 import { openWorkFolderAtom } from "@/features/system/atoms"
 import { pushAtom, syncAtom } from "./atoms.ts"
 import { useCheckSuites, useRunChecks } from "./ChecksButton.tsx"
@@ -77,7 +78,7 @@ export function useThreadPalette(
         group: "Source control",
         keywords: ["diff", "changes", "review", ...keywords],
         run: () => {
-          requestGitView("changes")
+          requestGitView(session.id, "changes")
           chooseScope(session.id, choice)
         },
       })),
@@ -183,6 +184,7 @@ export function useThreadPalette(
         title: "Permissions",
         group: "This thread",
         detail: mode?.label,
+        shortcut: shortcutLabel("composer.permissions"),
         keywords: ["mode", "autonomy", "ask me", "accept edits", "auto mode"],
         page: {
           title: "Permissions",
@@ -199,6 +201,7 @@ export function useThreadPalette(
         id: "thread.model",
         title: "Change the model",
         group: "This thread",
+        shortcut: shortcutLabel("composer.model"),
         keywords: ["provider", "switch", "agent", "account"],
         page: { title: "Change the model", placeholder: "Search models…", items: modelItems },
       },

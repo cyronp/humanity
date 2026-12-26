@@ -104,7 +104,7 @@ export function BrowserView({
   readonly visible?: boolean
   readonly onCapture?: CaptureTarget | undefined
 }) {
-  const { memory, change, offers, terminalNames, onSeen } = browser
+  const { sessionId, memory, change, offers, terminalNames, onSeen } = browser
   const bridge = useMemo(() => desktopPreview(), [])
   const native = bridge !== undefined
   const refused = useMemo(() => refusedPorts(window.location, daemonAddress()), [])
@@ -120,7 +120,7 @@ export function BrowserView({
   const [capturing, setCapturing] = useState(false)
   const [annotating, setAnnotating] = useState<string>()
   const [added, setAdded] = useState<{ readonly what: string; readonly url: string | null }>()
-  const recorder = usePageRecorder(bridge, browser.sessionId)
+  const recorder = usePageRecorder(bridge, sessionId)
   const controllers = useRef(new Map<string, TabController>())
   const probe = useAtomSet(probeAtom, { mode: "promiseExit" })
   const latest = useRef(memory)
@@ -191,12 +191,12 @@ export function BrowserView({
 
   useEffect(() => {
     const take = () => {
-      const request = takePreviewRequest()
+      const request = takePreviewRequest(sessionId)
       if (request !== undefined) showRequested(request.url)
     }
     take()
-    return onPreviewPending(take)
-  }, [])
+    return onPreviewPending(sessionId, take)
+  }, [sessionId])
 
   useEffect(() => {
     if (bridge === undefined) return
@@ -228,7 +228,7 @@ export function BrowserView({
   const tabId = tab?.id
   const control = () => (tabId === undefined ? undefined : controllers.current.get(tabId))
   const live = (tab === undefined ? undefined : lives[tab.id]) ?? IDLE_TAB
-  const sessionId = browser.sessionId
+
   const errorCount = Object.entries(lives)
     .filter(([id]) => memory.tabs.some((each) => each.id === id))
     .reduce((total, [, each]) => total + each.issues.length, 0)

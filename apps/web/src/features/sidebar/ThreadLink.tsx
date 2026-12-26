@@ -89,12 +89,13 @@ export function ThreadLink({
         onNavigate()
       }}
       draggable={false}
+      data-thread-link={(open ?? session).id}
       data-active={active}
       data-selected={isSelected}
       aria-current={active ? "page" : undefined}
       title={threadHint(session, runs, project)}
       className={cn(
-        "flex w-full gap-2 rounded-md text-left ring-sidebar-ring outline-hidden transition-colors data-[selected=true]:bg-sidebar-primary/10 group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 data-[active=true]:bg-sidebar-selected data-[active=true]:text-sidebar-accent-foreground",
+        "flex w-full scroll-my-6 gap-2 rounded-md text-left ring-sidebar-ring outline-hidden transition-colors data-[selected=true]:bg-sidebar-primary/10 group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 data-[active=true]:bg-sidebar-selected data-[active=true]:text-sidebar-accent-foreground",
         "px-2 py-1.5",
       )}
     >

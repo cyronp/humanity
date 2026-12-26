@@ -17,6 +17,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { daemonAddress } from "@/lib/connection"
 import { describeCause } from "@/lib/errors"
+import { usePaneOwner } from "@/features/layout/pane"
 import { openTerminalDock, showTerminal } from "@/features/terminal/showTerminal"
 import { localServersAtom, stopServerAtom } from "./atoms.ts"
 import { refusedPorts } from "./browser.ts"
@@ -41,6 +42,7 @@ export function ServerList({
   readonly terminalNames: ReadonlyMap<string, string>
   readonly onOpen: (url: string) => void
 }) {
+  const owner = usePaneOwner()
   const stop = useAtomSet(stopServerAtom, { mode: "promiseExit" })
   const [stopping, setStopping] = useState<number>()
   const [asking, setAsking] = useState<LocalServer>()
@@ -75,7 +77,7 @@ export function ServerList({
             {[server.processName, terminal].filter((part) => part != null).join(" · ")}
           </span>
         </Button>
-        {terminal !== undefined && server.terminalId !== null && (
+        {owner !== undefined && terminal !== undefined && server.terminalId !== null && (
           <Button
             variant="ghost"
             size="icon-sm"
@@ -83,8 +85,8 @@ export function ServerList({
             title={`Show ${terminal}`}
             className="text-muted-foreground"
             onClick={() => {
-              openTerminalDock()
-              showTerminal(server.terminalId ?? "")
+              openTerminalDock(owner)
+              showTerminal(owner, server.terminalId ?? "")
             }}
           >
             <SquareTerminal />

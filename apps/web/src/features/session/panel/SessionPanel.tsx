@@ -36,6 +36,7 @@ import type { BrowserState } from "@/features/browser/useBrowser"
 import type { InsertBlock } from "@/features/chat/blocks"
 import { useWidePanel } from "@/features/layout/panelWidth"
 import { copyToClipboard } from "@/lib/clipboard"
+import { shortcutLabel } from "@/lib/shortcuts"
 import {
   publicationAtom,
   refreshPullRequestAtom,
@@ -61,13 +62,13 @@ import {
   GIT_VIEW_LABELS,
   GIT_VIEWS,
   type GitView,
-  readStoredGitView,
+  gitViews,
   SHELF_LABELS,
+  SHELF_SHORTCUTS,
   SHELF_TOOLS,
   type ShelfState,
   type ShelfTool,
   shelfBadges,
-  storeGitView,
 } from "./shelf.ts"
 import { usePullRequest, usePullRequestFeed } from "./usePullRequestFeed.ts"
 import { onGitViewRequest } from "./gitViewRequest.ts"
@@ -123,6 +124,11 @@ export function ToolRail({
         const active = shelf.open && (shelf.tool === tool || shelf.split === tool)
         const badge = badges[tool]
         const dot = tool === "browser" && browserUnseen
+        const shortcut = SHELF_SHORTCUTS[tool]
+        const notes = [
+          dot ? "A new address" : badge?.label,
+          onSplit === undefined || active ? undefined : "Alt+click to open beside",
+        ].filter((note) => note !== undefined)
         return (
           <RailButton
             key={tool}
@@ -133,16 +139,12 @@ export function ToolRail({
               else onSelect(tool)
             }}
             tooltip={
-              <>
-                {dot
-                  ? `${SHELF_LABELS[tool]} (a new address)`
-                  : badge === undefined
-                    ? SHELF_LABELS[tool]
-                    : `${SHELF_LABELS[tool]} (${badge.label})`}
-                {onSplit !== undefined && !active && (
-                  <span className="block text-xs opacity-70">Alt+click to open beside</span>
-                )}
-              </>
+              <span className="flex flex-col">
+                {shortcut === undefined
+                  ? SHELF_LABELS[tool]
+                  : `${SHELF_LABELS[tool]} (${shortcutLabel(shortcut)})`}
+                {notes.length > 0 && <span className="opacity-70">{notes.join(". ")}</span>}
+              </span>
             }
           >
             {ICONS[tool]}
@@ -332,10 +334,10 @@ function GitPanel({
   const branch = AsyncResult.isSuccess(publication) ? publication.value : undefined
   const [opening, setOpening] = useState(false)
   const [error, setError] = useState<PanelError>()
-  const [view, setView] = useState<GitView>(readStoredGitView)
+  const [view, setView] = useState<GitView>(() => gitViews.read(session.id))
   useEffect(
     () =>
-      onGitViewRequest((next) => {
+      onGitViewRequest(session.id, (next) => {
         if (next === "changes") chooseScope(session.id, undefined)
         setView(next)
       }),
@@ -497,7 +499,7 @@ function GitBody({
   const view = stored
   const setView = (next: GitView) => {
     onStoredChange(next)
-    storeGitView(next)
+    gitViews.write(session.id, next)
   }
   const scope = useDiffScope({
     sessionId: session.id,

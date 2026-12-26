@@ -13,6 +13,7 @@ import {
   toolTurn,
   turnResult,
   userText,
+  openTools,
 } from "../fixtures.ts"
 import { baseHandlers } from "./base.ts"
 import { ACME, acme, backgroundThreads, billing } from "./world.ts"
@@ -172,8 +173,7 @@ const secondTurn = toolTurn(
 export const checksBarAndTurn: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   storage: {
-    "humanity.shelf": JSON.stringify({ open: true, tool: "git" }),
-    "humanity.git-view": "changes",
+    ...openTools("s-range", { tool: "git" }),
     "humanity.preferences": JSON.stringify({ expandToolCalls: true }),
   },
   handlers: baseHandlers({

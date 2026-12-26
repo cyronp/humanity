@@ -2,6 +2,8 @@ import { cn } from "cn"
 import type { ComponentProps } from "react"
 import { IconButton } from "./IconButton.tsx"
 
+const CLEAR_OF_THE_RAIL = 14
+
 export function RailButton({
   active,
   className,
@@ -15,6 +17,7 @@ export function RailButton({
       variant="ghost"
       size="icon"
       side={side}
+      sideOffset={CLEAR_OF_THE_RAIL}
       aria-pressed={active}
       className={cn(
         "relative smooth-11! [&_svg]:size-[1.125rem]",

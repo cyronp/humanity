@@ -50,7 +50,7 @@ export const runPreviewAction = async (
   action: PreviewAgentAction,
 ): Promise<PreviewAgentOutcome> => {
   let executor = executors.get(sessionId)
-  if (executor === undefined && action._tag === "Navigate" && requestBrowserPanel()) {
+  if (executor === undefined && action._tag === "Navigate" && requestBrowserPanel(sessionId)) {
     executor = await executorSoon(sessionId, OPEN_PANEL_MS)
   }
   if (executor === undefined) {

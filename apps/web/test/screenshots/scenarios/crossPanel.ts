@@ -16,6 +16,7 @@ import {
   toolTurn,
   turnResult,
   userText,
+  openTools,
 } from "../fixtures.ts"
 import { stream, value } from "../mockSocket.ts"
 import { openSettings } from "@/features/settings/settings"
@@ -317,7 +318,10 @@ const REVIEW_COMMENTS = JSON.stringify([
 
 export const terminalToChatAndFiles: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
-  storage: { "humanity.terminalDock": "1", "humanity.terminalHeight": "430" },
+  storage: {
+    "humanity.terminals-open": JSON.stringify({ "s-range": true }),
+    "humanity.terminalHeight": "430",
+  },
   handlers: baseHandlers({
     projects,
     sessions: [rangeThread, ...backgroundThreads],
@@ -331,8 +335,7 @@ export const terminalToChatAndFiles: Scenario = {
 export const diffAndToolcardFileLinks: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   storage: {
-    "humanity.shelf": JSON.stringify({ open: true, tool: "git" }),
-    "humanity.git-view": "pull-request",
+    ...openTools("s-range", { tool: "git" }, "pull-request"),
     "humanity.reviewComments.s-range": REVIEW_COMMENTS,
   },
   handlers: baseHandlers({
@@ -363,7 +366,7 @@ const NOTES = [
 export const codeblockRunAndNotes: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   storage: {
-    "humanity.shelf": JSON.stringify({ open: true, tool: "notes" }),
+    ...openTools("s-range", { tool: "notes" }),
     "humanity.notes.preview": "1",
   },
   handlers: baseHandlers({

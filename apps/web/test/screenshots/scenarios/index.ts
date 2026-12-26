@@ -1,3 +1,4 @@
+import { twoThreads } from "./beside.ts"
 import { activity, activityRefused } from "./activity.ts"
 import {
   threadActions,
@@ -97,6 +98,7 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   "split-shelf-layout": splitShelfLayout,
   "composer-slash-menu": composerSlashMenu,
   "split-diff-and-triage": splitDiffAndTriage,
+  "two-threads": twoThreads,
   "changes-scopes": changesScopes,
   "changes-committed": changesCommitted,
   "changes-wide": changesWide,

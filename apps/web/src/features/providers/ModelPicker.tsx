@@ -26,8 +26,10 @@ import { COMPOSER_MENU_GAP } from "@/features/chat/composerMenu"
 import { NARROW_HIDDEN } from "@/features/chat/ComposerShelf"
 import { usePinnedDefaults } from "@/features/home/pinnedDefaults"
 import { rankMatches } from "@/features/palette/rank"
-import { isMac } from "@/lib/shortcuts"
+import { isMac, shortcutLabel } from "@/lib/shortcuts"
 import { readStoredJson, writeStoredJson } from "@/lib/storage"
+import { useReturnFocus } from "@/lib/useReturnFocus"
+import { insideEditor, useShortcut } from "@/lib/useShortcut"
 import { DEFAULT_EFFORT, effortLabel, effortOptionsFor, effortStop } from "./effort.ts"
 import {
   DEFAULT_MODEL,
@@ -177,6 +179,17 @@ function PickerBody({
     setOpenInside(next)
     tellOpen?.(next)
   }
+  const { remember, onCloseAutoFocus } = useReturnFocus()
+  useShortcut(
+    "composer.model",
+    disabled
+      ? undefined
+      : () => {
+          if (!open) remember()
+          setOpen(!open)
+        },
+    insideEditor,
+  )
   const [chosenTab, setChosenTab] = useState<Tab>(provider)
   const [legacyOpen, setLegacyOpen] = useState(false)
   const [search, setSearch] = useState("")
@@ -320,6 +333,11 @@ function PickerBody({
               variant="muted"
               size="sm"
               className="max-w-64 min-w-0 shrink"
+              title={
+                others.length === 0
+                  ? `${current === undefined ? selected : current.displayName} (${shortcutLabel("composer.model")})`
+                  : undefined
+              }
               aria-label={`${
                 others.length === 0
                   ? `Model: ${current === undefined ? selected : current.displayName}`
@@ -359,6 +377,7 @@ function PickerBody({
         sideOffset={COMPOSER_MENU_GAP}
         avoidCollisions={false}
         collisionPadding={8}
+        onCloseAutoFocus={onCloseAutoFocus}
         aria-label="Choose a model"
         style={{ "--list": `${Math.max(...tabs.map(listHeight)) + 0.5}rem` } as CSSProperties}
         className={cn(

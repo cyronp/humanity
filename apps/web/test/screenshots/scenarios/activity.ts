@@ -9,6 +9,7 @@ import {
   snapshot,
   turnResult,
   userText,
+  openTools,
 } from "../fixtures.ts"
 import { failure, value } from "../mockSocket.ts"
 import { baseHandlers } from "./base.ts"
@@ -221,9 +222,7 @@ const result = turnResult(first.id, -10)
 
 const scenario = (refused: boolean): Scenario => ({
   path: `/projects/${ACME}/sessions/${first.id}`,
-  storage: {
-    "humanity.shelf": JSON.stringify({ open: refused, tool: refused ? "git" : "files" }),
-  },
+  storage: refused ? openTools(first.id, { tool: "git" }) : {},
   handlers: baseHandlers({
     projects: [project({ id: ACME, name: "acme-web" }), project({ id: "p-docs", name: "docs" })],
     sessions: threads,

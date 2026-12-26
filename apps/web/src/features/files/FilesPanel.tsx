@@ -264,9 +264,7 @@ export default function FilesPanel({
       else workspace.reveal(request.path, request.line, request.column ?? 1, 0)
     }
     take()
-    return onOpenFileRequest((sessionId) => {
-      if (sessionId === session.id) take()
-    })
+    return onOpenFileRequest(session.id, take)
   }, [find, session.id, workspace])
 
   const fetched = AsyncResult.isSuccess(listing) ? listing.value.files : undefined

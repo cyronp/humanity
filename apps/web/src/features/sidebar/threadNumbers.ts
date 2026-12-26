@@ -35,6 +35,22 @@ export const numberedThreads = (
     closed,
   ).map((node) => node.thread.session)
 
+export const threadStep = (
+  threads: ReadonlyArray<Session>,
+  current: Pick<Session, "id" | "groupId"> | undefined,
+  step: 1 | -1,
+): Session | undefined => {
+  const at =
+    current === undefined
+      ? -1
+      : threads.findIndex(
+          (thread) =>
+            thread.id === current.id ||
+            (current.groupId != null && thread.groupId === current.groupId),
+        )
+  return at === -1 && step === -1 ? undefined : threads[at + step]
+}
+
 export const threadAtNumber = (
   threads: ReadonlyArray<Session>,
   number: number,

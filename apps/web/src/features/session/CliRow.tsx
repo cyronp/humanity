@@ -18,9 +18,9 @@ export function CliRow({ session }: { readonly session: Session }) {
   const live = CLI_LIVE_PROVIDERS.includes(session.provider)
   const payload = { payload: { sessionId: session.id } }
   const show = async () => {
-    openTerminalDock()
+    openTerminalDock(session.id)
     const exit = await handOver.run(payload)
-    if (Exit.isSuccess(exit)) showTerminal(exit.value.id)
+    if (Exit.isSuccess(exit)) showTerminal(session.id, exit.value.id)
   }
 
   return (

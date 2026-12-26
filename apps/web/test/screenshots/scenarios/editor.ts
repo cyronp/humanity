@@ -1,5 +1,5 @@
 import type { FileSearchResult, SymbolEntry } from "@humanity/contracts"
-import type { Scenario } from "../fixtures.ts"
+import { openTools, type Scenario } from "../fixtures.ts"
 import { value } from "../mockSocket.ts"
 import { baseHandlers } from "./base.ts"
 import { common } from "./review.ts"
@@ -142,7 +142,7 @@ const filesHandlers = {
 export const workspaceFindReplace: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   storage: {
-    "humanity.shelf": JSON.stringify({ open: true, tool: "files" }),
+    ...openTools("s-range", { tool: "files" }),
     "humanity.panelWidth": "560",
   },
   handlers: baseHandlers(filesHandlers),
@@ -151,7 +151,7 @@ export const workspaceFindReplace: Scenario = {
 export const editorSymbolAndMarkdown: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   storage: {
-    "humanity.shelf": JSON.stringify({ open: true, tool: "files", maximized: true }),
+    ...openTools("s-range", { tool: "files", maximized: true }),
     "humanity.files-tree-width": "220",
   },
   handlers: baseHandlers(filesHandlers),

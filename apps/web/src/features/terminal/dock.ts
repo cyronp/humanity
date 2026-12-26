@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react"
 import { readStored, writeStored } from "@/lib/storage"
+import { threadMemory } from "@/lib/threadMemory"
 
 export const parseFlag = (raw: string | null, fallback: boolean): boolean =>
   raw === "1" ? true : raw === "0" ? false : fallback
@@ -16,7 +17,12 @@ export const useStoredFlag = (key: string, fallback: boolean) => {
   return [value, set] as const
 }
 
-export const DOCK_OPEN_KEY = "humanity.terminalDock"
+export const openDocks = threadMemory(
+  "humanity.terminals-open",
+  (value) => value === true,
+  (open) => open,
+)
+
 export const DOCK_HEIGHT_KEY = "humanity.terminalHeight"
 export const TERMINAL_PLACE_KEY = "humanity.terminalPlace"
 export const RAIL_SHOWN_KEY = "humanity.rail"

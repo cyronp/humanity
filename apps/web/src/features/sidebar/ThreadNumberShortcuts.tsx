@@ -1,14 +1,20 @@
 import { useAtomValue } from "@effect/atom-react"
-import { useNavigate } from "@tanstack/react-router"
+import { useNavigate, useParams } from "@tanstack/react-router"
 import { AsyncResult } from "effect/reactivity"
 import { useEffect, useMemo, useRef } from "react"
 import { projectsAtom } from "@/features/projects/atoms"
 import { allSessionsAtom } from "@/features/session/atoms"
 import { useAllTelemetry } from "@/features/telemetry/atoms"
 import { insideTerminal, isMac } from "@/lib/shortcuts"
+import { insideEditor, useShortcut } from "@/lib/useShortcut"
 import { closedGroupsAtom, sidebarGroupsAtom, sidebarPlaceAtom, threadFilterAtom } from "./atoms.ts"
 import { knownPlace, placeFilter, threadsInPlace } from "./sidebarPlace.ts"
-import { numberedThreads, threadAtNumber, threadNumberOf } from "./threadNumbers.ts"
+import { numberedThreads, threadAtNumber, threadNumberOf, threadStep } from "./threadNumbers.ts"
+
+const insidePopup = (target: EventTarget | null): boolean =>
+  insideEditor(target) ||
+  (target instanceof Element &&
+    target.closest('[role="dialog"], [role="menu"], [role="listbox"]') !== null)
 
 export function ThreadNumberShortcuts() {
   const sessions = useAtomValue(allSessionsAtom)
@@ -19,6 +25,10 @@ export function ThreadNumberShortcuts() {
   const closed = useAtomValue(closedGroupsAtom)
   const telemetry = useAllTelemetry()
   const navigate = useNavigate()
+  const { sessionId } = useParams({ strict: false })
+  const current = AsyncResult.isSuccess(sessions)
+    ? sessions.value.find((session) => session.id === sessionId)
+    : undefined
 
   const threads = useMemo(() => {
     if (!AsyncResult.isSuccess(sessions) || !AsyncResult.isSuccess(projects)) return []
@@ -38,6 +48,19 @@ export function ThreadNumberShortcuts() {
       closed,
     )
   }, [sessions, projects, filter, storedPlace, groupsResult, closed, telemetry])
+
+  useShortcut(
+    "thread.step",
+    (event) => {
+      const thread = threadStep(threads, current, event.key === "ArrowDown" ? 1 : -1)
+      if (thread === undefined) return
+      void navigate({
+        to: "/projects/$projectId/sessions/$sessionId",
+        params: { projectId: thread.projectId, sessionId: thread.id },
+      })
+    },
+    insidePopup,
+  )
 
   const latest = useRef(threads)
   useEffect(() => {

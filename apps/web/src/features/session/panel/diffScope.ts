@@ -18,7 +18,7 @@ export const chooseScope = (sessionId: string, choice: ScopeChoice | undefined):
   registry.set(choiceAtom(sessionId), choice)
 
 export const showTurnChanges = (sessionId: string, messageId: string): void => {
-  requestGitView("changes")
+  requestGitView(sessionId, "changes")
   chooseScope(sessionId, { turn: messageId })
 }
 

@@ -54,7 +54,7 @@ export const useRunInTerminal = (session: Session) => {
       if (hidden !== undefined) {
         return `The command has a control or invisible character (${hidden}); copy it and check it instead.`
       }
-      openTerminalDock()
+      openTerminalDock(session.id)
       let target = pickRunTarget(terminals, lastActiveTerminal(session.id))?.id
       if (target === undefined) {
         const opened = await open({
@@ -63,7 +63,7 @@ export const useRunInTerminal = (session: Session) => {
         if (Exit.isFailure(opened)) return describeCause(opened.cause)
         target = opened.value.id
       }
-      showTerminal(target)
+      showTerminal(session.id, target)
       const written = await write({
         payload: { terminalId: target, data: `${command.replaceAll("\n", "\r")}\r` },
       })

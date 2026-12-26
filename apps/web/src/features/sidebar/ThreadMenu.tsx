@@ -147,7 +147,7 @@ export const useThreadActions = ({
     })
 
   const openTerminal = (session: Session) => {
-    openTerminalDock()
+    openTerminalDock(session.id)
     goTo(session)
   }
 
@@ -155,7 +155,7 @@ export const useThreadActions = ({
     openTerminal(session)
     const exit = await handToCli({ payload: { sessionId: session.id } })
     report(exit)
-    if (Exit.isSuccess(exit)) showTerminal(exit.value.id)
+    if (Exit.isSuccess(exit)) showTerminal(session.id, exit.value.id)
   }
 
   const items = (session: Session): ReactNode => (

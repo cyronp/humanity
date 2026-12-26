@@ -17,6 +17,7 @@ import {
   type TurnChanges,
 } from "@humanity/contracts"
 import { computeHunks } from "@humanity/diff"
+import type { GitView, ShelfState } from "@/features/session/panel/shelf"
 import type { MockHandlers } from "./mockSocket.ts"
 
 const BASE = Math.floor(Date.now() / 60_000) * 60_000
@@ -267,6 +268,15 @@ export interface Scenario {
   readonly before?: () => void
   readonly after?: () => void
 }
+
+export const openTools = (
+  thread: string,
+  shelf: Omit<ShelfState, "open">,
+  view: GitView = "changes",
+): Readonly<Record<string, string>> => ({
+  "humanity.shelves": JSON.stringify({ [thread]: { open: true, ...shelf } }),
+  "humanity.git-views": JSON.stringify({ [thread]: view }),
+})
 
 export const fileDiff = (
   filePath: string,

@@ -4,7 +4,7 @@ import { useParams } from "@tanstack/react-router"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
 import { Search } from "lucide-react"
-import { type MouseEvent, type ReactNode, useMemo, useState } from "react"
+import { type MouseEvent, type ReactNode, useEffect, useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import {
   Sidebar,
@@ -209,6 +209,11 @@ function Conversations({
   const { sessionId: activeId } = useParams({ strict: false })
   const menu = useThreadMenu()
   const telemetry = useAllTelemetry()
+  useEffect(() => {
+    document
+      .querySelector(`[data-thread-link="${activeId ?? ""}"]`)
+      ?.scrollIntoView({ block: "nearest" })
+  }, [activeId])
 
   const byId = useMemo(
     () => new Map(projects.map((project) => [project.id, project] as const)),

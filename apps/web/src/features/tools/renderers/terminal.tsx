@@ -7,6 +7,7 @@ import {
 import { Globe, RotateCcw, SquareTerminal } from "lucide-react"
 import { requestPreview } from "@/features/browser/browser"
 import { Button } from "@/components/ui/button"
+import { usePaneOwner } from "@/features/layout/pane"
 import { showTerminal } from "@/features/terminal/showTerminal"
 import { TerminalOutput } from "../CodeBlock.tsx"
 import { stringField } from "../inputs.ts"
@@ -109,12 +110,14 @@ function Summary(props: ToolCallProps) {
 const servedUrls = (text: string | undefined): ReadonlyArray<string> =>
   text === undefined ? [] : [...new Set(localUrls(text))]
 
-const openUrl = (url: string) => {
-  if (!requestPreview(url, { explicit: true })) window.open(url, "_blank", "noopener,noreferrer")
+const openUrl = (owner: string | undefined, url: string) => {
+  if (!requestPreview(owner, url, { explicit: true }))
+    window.open(url, "_blank", "noopener,noreferrer")
 }
 
 function Detail(props: ToolCallProps) {
   const { toolName, input, call } = props
+  const owner = usePaneOwner()
   const tool = toolOf(toolName)
   const terminal = terminalOf(props)
   const sent = tool === "terminal_send" ? typed(input) : ""
@@ -150,7 +153,7 @@ function Detail(props: ToolCallProps) {
         <DetailSection label="Serving">
           <div className="flex flex-wrap gap-1.5">
             {servedUrls(output?.content).map((url) => (
-              <Button key={url} size="xs" variant="outline" onClick={() => openUrl(url)}>
+              <Button key={url} size="xs" variant="outline" onClick={() => openUrl(owner, url)}>
                 <Globe />
                 {url}
               </Button>
@@ -158,9 +161,9 @@ function Detail(props: ToolCallProps) {
           </div>
         </DetailSection>
       )}
-      {terminal !== undefined && tool !== "terminal_close" && (
+      {owner !== undefined && terminal !== undefined && tool !== "terminal_close" && (
         <div>
-          <Button size="xs" variant="outline" onClick={() => showTerminal(terminal)}>
+          <Button size="xs" variant="outline" onClick={() => showTerminal(owner, terminal)}>
             <SquareTerminal />
             Show terminal {label(terminal)}
           </Button>

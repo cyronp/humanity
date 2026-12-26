@@ -165,7 +165,7 @@ export const editRenderer: ToolRenderer = {
             variant="muted"
             size="xs"
             className="self-end"
-            onClick={() => requestGitView("changes")}
+            onClick={() => requestGitView(props.call?.sessionId, "changes")}
           >
             Open in the Dock
           </Button>

@@ -16,6 +16,7 @@ import "@xterm/xterm/css/xterm.css"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
 import { requestPreview } from "@/features/browser/browser"
+import { usePaneOwner } from "@/features/layout/pane"
 import {
   type Ref,
   useCallback,
@@ -124,6 +125,7 @@ export function TerminalView({
   readonly files?: TerminalFileOpener | undefined
   readonly ref?: Ref<TerminalViewHandle>
 }) {
+  const owner = usePaneOwner()
   const container = useRef<HTMLDivElement>(null)
   const [mounted, setMounted] = useState<Mounted | null>(null)
   const [key, setKey] = useState<string | null>(null)
@@ -181,7 +183,7 @@ export function TerminalView({
       new WebLinksAddon((event, uri) => {
         const outside = () => void window.open(uri, "_blank", "noopener,noreferrer")
         if (event.ctrlKey || event.metaKey || event.button === 1) outside()
-        else if (localUrls(uri).length > 0 && !requestPreview(uri)) outside()
+        else if (localUrls(uri).length > 0 && !requestPreview(owner, uri)) outside()
       }),
     )
     terminal.open(element)
@@ -224,7 +226,7 @@ export function TerminalView({
       terminal.dispose()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [terminalId])
+  }, [owner, terminalId])
 
   const replaying = useRef(false)
 

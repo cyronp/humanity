@@ -25,6 +25,7 @@ import {
   pullRequestFeedAtom,
   sessionCommitsAtom,
 } from "@/features/session/atoms"
+import { usePaneOwner } from "@/features/layout/pane"
 import { requestGitView } from "@/features/session/panel/gitViewRequest"
 import { PULL_REQUEST_STATE } from "@/features/session/panel/PullRequestHeading"
 import { ThreadMention } from "@/features/session/ThreadMention"
@@ -278,14 +279,14 @@ function CommitReference({
       title={title}
       onClick={(event) => {
         if (modified(event)) return
-        if (requestGitView("commits")) event.preventDefault()
+        if (requestGitView(session.id, "commits")) event.preventDefault()
       }}
       className={CHIP}
     >
       {label}
     </a>
   ) : (
-    <InlineAction title={title} onPress={() => requestGitView("commits")}>
+    <InlineAction title={title} onPress={() => requestGitView(session.id, "commits")}>
       {label}
     </InlineAction>
   )
@@ -300,6 +301,7 @@ function LocalAddress({
   readonly link?: LinkProps
   readonly code?: CodeProps
 }) {
+  const owner = usePaneOwner()
   const children = link?.children ?? code?.children
   return (
     <a
@@ -309,7 +311,7 @@ function LocalAddress({
       title={`Preview ${url} in the Browser (${modifierKey()}: open in my browser)`}
       onClick={(event) => {
         if (modified(event)) return
-        if (requestPreview(url, { explicit: true })) event.preventDefault()
+        if (requestPreview(owner, url, { explicit: true })) event.preventDefault()
       }}
       className={cn(
         "wrap-anywhere font-medium text-file-ref underline underline-offset-2",
@@ -418,7 +420,7 @@ function OwnPullRequest({
       title={`${pullRequest.title} · Open in Source control (${modifierKey()}: open on ${terms.site})`}
       onClick={(event: MouseEvent<HTMLAnchorElement>) => {
         if (modified(event)) return
-        if (requestGitView("pull-request")) event.preventDefault()
+        if (requestGitView(sessionId, "pull-request")) event.preventDefault()
       }}
     >
       <ForgeMark forge={forge.forge} />

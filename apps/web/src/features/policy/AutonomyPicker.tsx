@@ -21,6 +21,9 @@ import { COMPOSER_MENU_GAP, gapAboveComposer } from "@/features/chat/composerMen
 import { NARROW_HIDDEN } from "@/features/chat/ComposerShelf"
 import { usePinnedDefaults } from "@/features/home/pinnedDefaults"
 import { projectsAtom } from "@/features/projects/atoms"
+import { shortcutLabel } from "@/lib/shortcuts"
+import { useReturnFocus } from "@/lib/useReturnFocus"
+import { useShortcut } from "@/lib/useShortcut"
 
 interface AutonomyOption {
   readonly value: Autonomy
@@ -69,7 +72,9 @@ export function AutonomyPicker({
   readonly disabled?: boolean
 }) {
   const trigger = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(false)
   const [gap, setGap] = useState(COMPOSER_MENU_GAP)
+  const { remember, onCloseAutoFocus } = useReturnFocus()
   const pins = usePinnedDefaults()
   const projects = useAtomValue(projectsAtom)
   const project = AsyncResult.isSuccess(projects)
@@ -79,12 +84,22 @@ export function AutonomyPicker({
   const tone = pins.ready && value !== usual ? value : undefined
   const current = findOption(value) ?? AUTO
   const Icon = current.icon
+  const change = (next: boolean) => {
+    if (next) setGap(gapAboveComposer(trigger.current))
+    setOpen(next)
+  }
+  useShortcut(
+    "composer.permissions",
+    disabled
+      ? undefined
+      : () => {
+          if (!open) remember()
+          change(!open)
+        },
+  )
+  const named = `${current.label} (${shortcutLabel("composer.permissions")})`
   return (
-    <DropdownMenu
-      onOpenChange={(next) => {
-        if (next) setGap(gapAboveComposer(trigger.current))
-      }}
-    >
+    <DropdownMenu open={open} onOpenChange={change}>
       <DropdownMenuTrigger asChild disabled={disabled} ref={trigger}>
         <InputGroupButton
           variant="muted"
@@ -94,7 +109,7 @@ export function AutonomyPicker({
             tone === "auto" && "text-purple-600 hover:text-purple-700 dark:text-purple-400",
           )}
           aria-label={`Autonomy: ${current.label}`}
-          title={tone === undefined ? current.label : `${current.label}: not this project's usual`}
+          title={tone === undefined ? named : `${named}: not this project's usual`}
         >
           <Icon />
           <span className={cn("text-2sm", NARROW_HIDDEN)}>{current.label}</span>
@@ -106,6 +121,7 @@ export function AutonomyPicker({
         sideOffset={gap}
         collisionPadding={8}
         className={cn("w-84", COMMAND_SURFACE)}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         <DropdownMenuRadioGroup
           value={value}

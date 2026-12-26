@@ -12,6 +12,7 @@ import {
   toolTurn,
   turnResult,
   userText,
+  openTools,
 } from "../fixtures.ts"
 import { baseHandlers } from "./base.ts"
 import { ACME, backgroundThreads, projects } from "./world.ts"
@@ -276,8 +277,7 @@ export function RevenueChart({ points }: Props) {
 export const draftPersistence: Scenario = {
   path: "/projects/p-acme/sessions/s-chart",
   storage: {
-    "humanity.shelf": JSON.stringify({ open: true, tool: "git" }),
-    "humanity.git-view": "changes",
+    ...openTools("s-chart", { tool: "git" }),
   },
   handlers: baseHandlers({
     projects,

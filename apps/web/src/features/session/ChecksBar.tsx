@@ -5,6 +5,7 @@ import { IconButton } from "@/components/IconButton"
 import { Button } from "@/components/ui/button"
 import { checksLabel, type InsertBlock } from "@/features/chat/blocks"
 import { showTerminal } from "@/features/terminal/showTerminal"
+import { usePaneOwner } from "@/features/layout/pane"
 import { useClaim } from "@/lib/claims"
 import {
   checksBarClaims,
@@ -16,6 +17,7 @@ import {
 } from "./checks.ts"
 
 export function ResultChip({ result }: { readonly result: ChecksResult }) {
+  const owner = usePaneOwner()
   const Icon =
     result.outcome === "passed"
       ? CircleCheck
@@ -43,7 +45,7 @@ export function ResultChip({ result }: { readonly result: ChecksResult }) {
   const className =
     "inline-flex items-center gap-1.5 rounded-full bg-foreground/7 px-2 py-0.5 text-xs"
   const { terminalId } = result
-  return terminalId === null ? (
+  return terminalId === null || owner === undefined ? (
     <span className={className} title={result.command}>
       {chip}
     </span>
@@ -52,7 +54,7 @@ export function ResultChip({ result }: { readonly result: ChecksResult }) {
       type="button"
       className={cn(className, "hover:bg-foreground/12")}
       title={`${result.command}: show its terminal`}
-      onClick={() => showTerminal(terminalId)}
+      onClick={() => showTerminal(owner, terminalId)}
     >
       {chip}
     </button>
@@ -130,7 +132,7 @@ export function ChecksBar({
               variant="muted"
               size="xs"
               className={cn(!fixable && "-ml-2")}
-              onClick={() => showTerminal(firstTerminal)}
+              onClick={() => showTerminal(sessionId, firstTerminal)}
             >
               <SquareTerminal />
               Terminal
