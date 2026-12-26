@@ -4,6 +4,7 @@ import { Inbox, List, Settings, SquarePen } from "lucide-react"
 import type { ReactNode } from "react"
 import { BrandMark } from "@/components/brand/BrandMark"
 import { RailButton, RailCount } from "@/components/RailButton"
+import { foldRuns } from "@/features/compare/runs"
 import { threadsNeedingYou } from "@/features/attention/nextThread"
 import { ProjectIcon } from "@/features/projects/ProjectIcon"
 import { AccountSwitcher } from "@/features/providers/AccountSwitcher"
@@ -37,7 +38,7 @@ export function SidebarRail({
     onNavigate()
     void navigate({ to: "/" })
   }
-  const waiting = threadsNeedingYou(sessions).length
+  const waiting = threadsNeedingYou(foldRuns(sessions)).length
   const waitingProjects = projectsNeedingYou(sessions)
   const placeButton = (target: SidebarPlace, name: string, label: string, children: ReactNode) => (
     <RailButton

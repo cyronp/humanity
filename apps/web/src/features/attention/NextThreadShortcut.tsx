@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "@tanstack/react-router"
 import { AsyncResult } from "effect/reactivity"
 import { useCallback, useEffect, useMemo, useRef } from "react"
 import { type PaletteCommand, usePaletteCommands } from "@/features/palette/registry"
+import { foldRuns } from "@/features/compare/runs"
 import { allSessionsAtom } from "@/features/session/atoms"
 import { insideTerminal, isMac, modShortcut } from "@/lib/shortcuts"
 import { isNextThreadShortcut, nextThreadNeedingYou, threadsNeedingYou } from "./nextThread.ts"
@@ -12,7 +13,7 @@ export function NextThreadShortcut() {
   const navigate = useNavigate()
   const { sessionId } = useParams({ strict: false })
   const all = useMemo(() => (AsyncResult.isSuccess(sessions) ? sessions.value : []), [sessions])
-  const waiting = threadsNeedingYou(all).length
+  const waiting = threadsNeedingYou(foldRuns(all)).length
 
   const jump = useCallback(() => {
     const next = nextThreadNeedingYou(all, sessionId)

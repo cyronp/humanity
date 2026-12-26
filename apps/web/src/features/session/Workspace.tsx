@@ -38,7 +38,8 @@ import { ForkDialog, type ForkTarget } from "./ForkDialog.tsx"
 import { RewindDialog } from "./RewindDialog.tsx"
 import { budgetAtom, interruptAtom, startFreshAtom, undoRewindAtom } from "./atoms.ts"
 import { useSetupWorktree } from "./panel/useSetupWorktree.ts"
-import { openCompare } from "@/features/compare/compare"
+import { CompareCard, RunFiles } from "@/features/compare/CompareCard"
+import { flippedTo, showCompare } from "@/features/compare/compare"
 import { type PaletteCommand, usePaletteCommands } from "@/features/palette/registry"
 import { TranscriptSearch } from "@/features/chat/TranscriptSearch"
 import { filesActionFor, requestFilesAction } from "@/features/files/openRequest"
@@ -86,6 +87,8 @@ export function Workspace({
 }) {
   const { session, approvals } = view
   usePreviewAgent(session.id)
+  const groupId = session.groupId ?? undefined
+  const [startAtTop] = useState(() => flippedTo(session.id) !== undefined)
   const changes = useMemo(() => pendingChanges(approvals), [approvals])
   const confirmations = useMemo(() => pendingConfirmations(approvals), [approvals])
   const byToolUse = useMemo(() => approvalsByToolUse(approvals), [approvals])
@@ -205,7 +208,7 @@ export function Workspace({
               title: "Compare runs",
               group: "This thread",
               keywords: ["models", "group", "keep"],
-              run: () => openCompare(session.groupId ?? ""),
+              run: () => showCompare(session.groupId ?? ""),
             },
           ]
     if (session.status === "ended") return compare
@@ -364,6 +367,12 @@ export function Workspace({
           <ChatThreadProvider session={session}>
             <MessageList
               focus={focus}
+              startAtTop={startAtTop}
+              underPrompt={
+                groupId === undefined ? undefined : (
+                  <CompareCard session={session} groupId={groupId} project={project} />
+                )
+              }
               onFocusMissing={
                 transcript.hasEarlier && !transcript.loading
                   ? () => void transcript.loadEarlier()
@@ -412,7 +421,9 @@ export function Workspace({
                         : undefined
                     }
                   />
-                ) : undefined
+                ) : groupId === undefined ? undefined : (
+                  <RunFiles session={session} groupId={groupId} />
+                )
               }
             />
           </ChatThreadProvider>

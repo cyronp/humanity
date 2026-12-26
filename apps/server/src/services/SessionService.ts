@@ -3953,6 +3953,7 @@ export class SessionService extends Context.Service<
                 session,
                 diff,
                 amount: yield* usageRepo.sessionTotal(session.id),
+                workingMs: (yield* repo.timeSpent(session.id, yield* now)).workingMs,
                 lastMessage: lastAgentText(yield* repo.listMessages(session.id)),
               }
             }),

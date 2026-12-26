@@ -20,7 +20,15 @@ import {
   Undo2,
 } from "lucide-react"
 import { cn } from "cn"
-import { type CSSProperties, memo, type ReactNode, useEffect, useMemo, useState } from "react"
+import {
+  type CSSProperties,
+  Fragment,
+  memo,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useState,
+} from "react"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -94,6 +102,8 @@ export function MessageList({
   onShowTurnChanges,
   focus,
   onFocusMissing,
+  underPrompt,
+  startAtTop = false,
 }: {
   readonly messages: ReadonlyArray<ChatMessage>
   readonly toolCalls: Readonly<Record<string, ToolCall>>
@@ -111,6 +121,9 @@ export function MessageList({
   readonly onShowTurnChanges?: ((changes: TurnChanges) => void) | undefined
   readonly focus?: string | undefined
   readonly onFocusMissing?: (() => void) | undefined
+  /** Shown under the first prompt, or above everything while that prompt is not loaded. */
+  readonly underPrompt?: ReactNode
+  readonly startAtTop?: boolean
 }) {
   const items = useMemo(() => transcriptItems(messages), [messages])
   const owners = useMemo(() => itemOfMessage(items), [items])
@@ -132,13 +145,17 @@ export function MessageList({
       ? last.id
       : undefined
   const focusedItem = focus === undefined ? undefined : owners.get(focus)
+  const firstPrompt =
+    earlier === undefined
+      ? items.find((item) => item._tag === "message" && item.message.content._tag === "user")?.id
+      : undefined
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
   const [content, setContent] = useState<HTMLDivElement | null>(null)
-  usePinToEndWhileSettling(viewport, content, focus === undefined)
+  usePinToEndWhileSettling(viewport, content, focus === undefined && !startAtTop)
   useKeepEndVisible(viewport, content, bottomInset + END_GAP)
   return (
     <TranscriptActionsContext value={provided}>
-      <MessageScrollerProvider autoScroll defaultScrollPosition="end">
+      <MessageScrollerProvider autoScroll defaultScrollPosition={startAtTop ? "start" : "end"}>
         <MessageScroller>
           <MessageScrollerViewport ref={setViewport}>
             <MessageScrollerContent
@@ -166,39 +183,48 @@ export function MessageList({
                   onFocused={setHighlighted}
                 />
               )}
+              {underPrompt !== undefined && firstPrompt === undefined && (
+                <MessageScrollerItem messageId="under-prompt">{underPrompt}</MessageScrollerItem>
+              )}
               {items.map((item, index) => (
-                <MessageScrollerItem
-                  key={item.id}
-                  messageId={item.id}
-                  style={index >= items.length - EAGER_ITEMS ? EAGER_STYLE : undefined}
-                  scrollAnchor={item._tag === "message" && item.message.content._tag === "user"}
-                  className={cn(
-                    "rounded-lg ring-offset-4 ring-offset-background transition-shadow duration-700",
-                    item.id === highlighted && "ring-2 ring-primary/40",
+                <Fragment key={item.id}>
+                  <MessageScrollerItem
+                    messageId={item.id}
+                    style={index >= items.length - EAGER_ITEMS ? EAGER_STYLE : undefined}
+                    scrollAnchor={item._tag === "message" && item.message.content._tag === "user"}
+                    className={cn(
+                      "rounded-lg ring-offset-4 ring-offset-background transition-shadow duration-700",
+                      item.id === highlighted && "ring-2 ring-primary/40",
+                    )}
+                  >
+                    {item._tag === "turn" ? (
+                      <AgentTurn
+                        messages={item.messages}
+                        startedAt={item.startedAt}
+                        live={item.id === liveTurn}
+                        writing={item.id === liveTurn && draft !== ""}
+                        focused={item.id === focusedItem}
+                        end={turnEndOf(item.messages, turns)}
+                        changes={changesOf(item.messages, turnChanges)}
+                        toolCalls={toolCalls}
+                        approvals={approvals}
+                        worktreePath={worktreePath}
+                      />
+                    ) : (
+                      <TranscriptEntry
+                        message={item.message}
+                        delivered={delivered.has(item.id)}
+                        undoable={undoable.has(item.id)}
+                        focused={item.id === focusedItem}
+                      />
+                    )}
+                  </MessageScrollerItem>
+                  {underPrompt !== undefined && item.id === firstPrompt && (
+                    <MessageScrollerItem messageId="under-prompt">
+                      {underPrompt}
+                    </MessageScrollerItem>
                   )}
-                >
-                  {item._tag === "turn" ? (
-                    <AgentTurn
-                      messages={item.messages}
-                      startedAt={item.startedAt}
-                      live={item.id === liveTurn}
-                      writing={item.id === liveTurn && draft !== ""}
-                      focused={item.id === focusedItem}
-                      end={turnEndOf(item.messages, turns)}
-                      changes={changesOf(item.messages, turnChanges)}
-                      toolCalls={toolCalls}
-                      approvals={approvals}
-                      worktreePath={worktreePath}
-                    />
-                  ) : (
-                    <TranscriptEntry
-                      message={item.message}
-                      delivered={delivered.has(item.id)}
-                      undoable={undoable.has(item.id)}
-                      focused={item.id === focusedItem}
-                    />
-                  )}
-                </MessageScrollerItem>
+                </Fragment>
               ))}
               {draft !== "" && (
                 <MessageScrollerItem messageId="draft">

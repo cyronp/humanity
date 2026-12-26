@@ -14,6 +14,8 @@ import {
   Terminal,
   Wrench,
 } from "lucide-react"
+import { runsTitle } from "@/features/compare/runs"
+import { useRunsOf } from "@/features/compare/useRuns"
 import { SearchSnippet } from "@/components/SearchSnippet"
 import { ProjectIcon } from "@/features/projects/ProjectIcon"
 import { PROVIDERS, sessionProvider } from "@/features/providers/ProviderIcon"
@@ -37,7 +39,7 @@ import { selectedThreadsAtom, toggleSelected } from "./atoms.ts"
 export function ThreadLink({
   session,
   project,
-  active,
+  activeId,
   onNavigate,
   attention,
   hit,
@@ -45,7 +47,7 @@ export function ThreadLink({
 }: {
   readonly session: Session
   readonly project: Project
-  readonly active: boolean
+  readonly activeId: string | undefined
   readonly onNavigate: () => void
   readonly attention?: SessionStatus | undefined
   readonly hit?: MessageHit | undefined
@@ -55,16 +57,23 @@ export function ThreadLink({
   const minimal = threadRows === "minimal"
   const [selected, setSelected] = useAtom(selectedThreadsAtom)
   const selecting = selected.size > 0
-  const isSelected = selected.has(session.id)
+  const runs = useRunsOf(session)
+  const isSelected = runs.some((run) => selected.has(run.id))
+  const open = runs.find((run) => run.id === activeId)
+  const active = open !== undefined
   return (
     <Link
       to="/projects/$projectId/sessions/$sessionId"
-      params={{ projectId: project.id, sessionId: session.id }}
+      params={{ projectId: project.id, sessionId: (open ?? session).id }}
       search={hit === undefined ? {} : { message: hit.messageId }}
       onClick={(event) => {
         if (event.shiftKey || selecting) {
           event.preventDefault()
-          setSelected(toggleSelected(selected, session.id))
+          setSelected(
+            isSelected
+              ? new Set([...selected].filter((id) => !runs.some((run) => run.id === id)))
+              : toggleSelected(selected, session.id),
+          )
           return
         }
         onNavigate()
@@ -73,7 +82,7 @@ export function ThreadLink({
       data-active={active}
       data-selected={isSelected}
       aria-current={active ? "page" : undefined}
-      title={threadHint(session, project)}
+      title={threadHint(session, runs, project)}
       className={cn(
         "flex w-full gap-2 rounded-md text-left ring-sidebar-ring outline-hidden transition-colors data-[selected=true]:bg-sidebar-primary/10 data-[selected=true]:ring-1 data-[selected=true]:ring-sidebar-primary/50 group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 data-[active=true]:bg-sidebar-selected data-[active=true]:text-sidebar-accent-foreground",
         "px-2 py-1.5",
@@ -90,6 +99,7 @@ export function ThreadLink({
       {minimal ? (
         <MinimalRow
           session={session}
+          runs={runs}
           attention={attention}
           hit={hit}
           archived={!inArchive && isShelved(session)}
@@ -97,6 +107,7 @@ export function ThreadLink({
       ) : (
         <FullRow
           session={session}
+          runs={runs}
           project={project}
           active={active}
           attention={attention}
@@ -110,10 +121,12 @@ export function ThreadLink({
 
 function TitleLine({
   session,
+  runs,
   quiet = false,
   children,
 }: {
   readonly session: Session
+  readonly runs: ReadonlyArray<Session>
   readonly quiet?: boolean
   readonly children?: ReactNode
 }) {
@@ -126,10 +139,10 @@ function TitleLine({
           quiet && "text-muted-foreground group-hover/menu-item:text-sidebar-accent-foreground",
         )}
       >
-        {session.title}
+        {runsTitle(runs)}
       </span>
       <DraftMark sessionId={session.id} />
-      {session.unreadAt != null && (
+      {runs.some((run) => run.unreadAt != null) && (
         <span className="size-1.5 shrink-0 rounded-full bg-foreground" title="Unread">
           <span className="sr-only">Unread</span>
         </span>
@@ -164,18 +177,20 @@ function DraftMark({ sessionId }: { readonly sessionId: string }) {
 
 function MinimalRow({
   session,
+  runs,
   attention,
   hit,
   archived,
 }: {
   readonly session: Session
+  readonly runs: ReadonlyArray<Session>
   readonly attention: SessionStatus | undefined
   readonly hit: MessageHit | undefined
   readonly archived: boolean
 }) {
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-      <TitleLine session={session}>
+      <TitleLine session={session} runs={runs}>
         <ThreadStatus status={session.status} archived={archived} iconOnly />
         {attention !== undefined && <ChildAttention status={attention} />}
       </TitleLine>
@@ -200,6 +215,7 @@ const REQUEST_ICON: Readonly<Record<RequestKind, LucideIcon>> = {
 
 function FullRow({
   session,
+  runs,
   project,
   active,
   attention,
@@ -207,6 +223,7 @@ function FullRow({
   archived,
 }: {
   readonly session: Session
+  readonly runs: ReadonlyArray<Session>
   readonly project: Project
   readonly active: boolean
   readonly attention: SessionStatus | undefined
@@ -215,10 +232,10 @@ function FullRow({
 }) {
   const telemetry = useThreadTelemetry(session.id)
   const busy = ACTIVE.has(session.status)
-  const quiet = !busy && !active && session.unreadAt == null
+  const quiet = !busy && !active && runs.every((run) => run.unreadAt == null)
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-      <TitleLine session={session} quiet={quiet}>
+      <TitleLine session={session} runs={runs} quiet={quiet}>
         {(archived || session.status === "interrupted") && (
           <ThreadStatus status={session.status} archived={archived} iconOnly />
         )}
@@ -226,6 +243,7 @@ function FullRow({
       </TitleLine>
       <div className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
         <ThreadBranch session={session} />
+        {runs.length > 1 && <span className="shrink-0 text-xs">{runs.length} runs</span>}
         <PullRequestIcon telemetry={telemetry} />
         <span className="shrink-0">
           <ProjectIcon project={project} className="size-3.5" />
@@ -309,12 +327,12 @@ function ThreadNow({
   )
 }
 
-const threadHint = (session: Session, project: Project): string =>
+const threadHint = (session: Session, runs: ReadonlyArray<Session>, project: Project): string =>
   [
-    session.title,
+    runsTitle(runs),
     `${project.name} · ${session.branch}${session.inWorktree ? " (worktree)" : ""}`,
     PROVIDERS[sessionProvider(session)].name,
-    ...(session.groupId == null ? [] : ["One of several runs compared"]),
+    ...(runs.length < 2 ? [] : [`${runs.length} runs to compare`]),
     ...(session.origin === "claude-code" ? ["Started in Claude Code"] : []),
   ].join("\n")
 

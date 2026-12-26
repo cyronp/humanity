@@ -17,6 +17,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { SidebarMenu } from "@/components/ui/sidebar"
+import { forRuns } from "@/features/compare/useRuns"
 import { describeCause } from "@/lib/errors"
 import { keys } from "@/lib/rpc"
 import {
@@ -57,7 +58,9 @@ export function SidebarGroupTree({
     if (Exit.isFailure(created)) return setError(describeCause(created.cause))
     setError(undefined)
     if (sessionId === undefined) return
-    const moved = await move({ payload: { sessionId, groupId: created.value.id } })
+    const moved = await forRuns(sessionId, (runId) =>
+      move({ payload: { sessionId: runId, groupId: created.value.id } }),
+    )
     if (Exit.isFailure(moved)) setError(describeCause(moved.cause))
   }
 

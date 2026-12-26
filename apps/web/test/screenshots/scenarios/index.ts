@@ -1,3 +1,4 @@
+import { compareRuns, compareRunsKept, compareRunsLong, compareRunsWorking } from "./compare.ts"
 import type { Scenario } from "../fixtures.ts"
 import { draftPersistence, protectedPath, terminalPermission } from "./approvalsAndDrafts.ts"
 import { browserErrorsDrawer, previewToolCards, settingsToolsPreview } from "./preview.ts"
@@ -80,4 +81,8 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   "permission-rules-and-budgets": permissionRulesAndBudgets,
   "allow-matching-rule": allowMatchingRule,
   "budget-guardrail-banner": budgetGuardrailBanner,
+  "compare-runs": compareRuns,
+  "compare-runs-long": compareRunsLong,
+  "compare-runs-working": compareRunsWorking,
+  "compare-runs-kept": compareRunsKept,
 }

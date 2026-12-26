@@ -1,7 +1,12 @@
-import type { CompareRun, CompareRunRequest, ReasoningEffort } from "@humanity/contracts"
+import type {
+  CompareRun,
+  CompareRunRequest,
+  GroupComparison,
+  ReasoningEffort,
+} from "@humanity/contracts"
 import { countChanges } from "@humanity/diff"
 import type { ModelChoice } from "@/features/providers/models"
-import { useAtomValue } from "@effect/atom-react"
+import { useAtom, useAtomValue } from "@effect/atom-react"
 import { Atom } from "effect/reactivity"
 import { registry } from "@/lib/registry"
 
@@ -35,20 +40,52 @@ export const runChanges = (run: CompareRun): RunChanges | undefined => {
   return { files: run.diff.files.length, added, removed }
 }
 
-export const sharedFiles = (runs: ReadonlyArray<CompareRun>): ReadonlySet<string> => {
-  const seen = new Map<string, number>()
-  for (const run of runs) {
-    for (const file of run.diff?.files ?? []) {
-      seen.set(file.filePath, (seen.get(file.filePath) ?? 0) + 1)
-    }
-  }
-  return new Set([...seen].filter(([, count]) => count > 1).map(([path]) => path))
+/** What is open while you go from one run to the next, kept for each prompt. */
+interface CompareView {
+  readonly file?: string | undefined
+  readonly unfolded?: boolean | undefined
 }
 
-const groupOpenAtom = Atom.make<string | undefined>(undefined).pipe(Atom.keepAlive)
+const compareViewAtom = Atom.family((_groupId: string) =>
+  Atom.make<CompareView>({}).pipe(Atom.keepAlive),
+)
 
-export const openCompare = (groupId: string): void => registry.set(groupOpenAtom, groupId)
+export const useCompareView = (groupId: string) => {
+  const [view, setView] = useAtom(compareViewAtom(groupId))
+  return { view, change: (next: CompareView) => setView({ ...view, ...next }) }
+}
 
-export const closeCompare = (): void => registry.set(groupOpenAtom, undefined)
+const comparisonAtom = Atom.family((_groupId: string) =>
+  Atom.make<GroupComparison | undefined>(undefined).pipe(Atom.keepAlive),
+)
 
-export const useCompareOpen = (): string | undefined => useAtomValue(groupOpenAtom)
+export const useComparison = (groupId: string): GroupComparison | undefined =>
+  useAtomValue(comparisonAtom(groupId))
+
+export const storeComparison = (comparison: GroupComparison): void =>
+  registry.set(comparisonAtom(comparison.groupId), comparison)
+
+export const COMPARE_CARD_ID = "compare-runs"
+
+export const showCompare = (groupId: string): void => {
+  registry.set(compareViewAtom(groupId), {
+    ...registry.get(compareViewAtom(groupId)),
+    unfolded: true,
+  })
+  document.getElementById(COMPARE_CARD_ID)?.scrollIntoView({ block: "center", behavior: "smooth" })
+}
+
+/** Where the card was on the screen when another run was picked, so that it stays there. */
+interface Flip {
+  readonly to: string
+  readonly top: number
+}
+
+const flipAtom = Atom.make<Flip | undefined>(undefined).pipe(Atom.keepAlive)
+
+export const flipTo = (flip: Flip | undefined): void => registry.set(flipAtom, flip)
+
+export const flippedTo = (sessionId: string): Flip | undefined => {
+  const flip = registry.get(flipAtom)
+  return flip?.to === sessionId ? flip : undefined
+}

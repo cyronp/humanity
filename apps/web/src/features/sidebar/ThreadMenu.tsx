@@ -37,6 +37,7 @@ import {
   setPinnedAtom,
   setUnreadAtom,
 } from "@/features/session/atoms"
+import { forRuns } from "@/features/compare/useRuns"
 import { ProviderIcon } from "@/features/providers/ProviderIcon"
 import { openTerminalDock, showTerminal } from "@/features/terminal/showTerminal"
 import { describeCause } from "@/lib/errors"
@@ -103,23 +104,27 @@ export const useThreadActions = ({
     switch (action) {
       case "pin":
         if (ended) return false
-        void pin({ payload: { sessionId: session.id, pinned: session.pinnedAt == null } }).then(
-          report,
-        )
+        void forRuns(session.id, (sessionId) =>
+          pin({ payload: { sessionId, pinned: session.pinnedAt == null } }),
+        ).then(report)
         return true
       case "unread": {
         const unread = session.unreadAt == null
         if (unread && session.id === activeId) keepUnread(session.id)
-        void setUnread({ payload: { sessionId: session.id, unread } }).then(report)
+        void (
+          unread
+            ? setUnread({ payload: { sessionId: session.id, unread } })
+            : forRuns(session.id, (sessionId) => setUnread({ payload: { sessionId, unread } }))
+        ).then(report)
         return true
       }
       case "rename":
         afterClose(() => onRename(session))
         return true
       case "archive":
-        void archive({
-          payload: { sessionId: session.id, archived: !isShelved(session) },
-        }).then(report)
+        void forRuns(session.id, (sessionId) =>
+          archive({ payload: { sessionId, archived: !isShelved(session) } }),
+        ).then(report)
         return true
       case "delete":
         afterClose(() => setDeleting(session))
@@ -242,9 +247,9 @@ export const useThreadActions = ({
                   key={group.id}
                   style={{ paddingLeft: `${0.5 + depth * 0.875}rem` }}
                   onSelect={() =>
-                    void moveTo({
-                      payload: { sessionId: session.id, groupId: group.id },
-                    }).then(report)
+                    void forRuns(session.id, (sessionId) =>
+                      moveTo({ payload: { sessionId, groupId: group.id } }),
+                    ).then(report)
                   }
                 >
                   <span
@@ -260,9 +265,9 @@ export const useThreadActions = ({
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     onSelect={() =>
-                      void moveTo({
-                        payload: { sessionId: session.id, groupId: null },
-                      }).then(report)
+                      void forRuns(session.id, (sessionId) =>
+                        moveTo({ payload: { sessionId, groupId: null } }),
+                      ).then(report)
                     }
                   >
                     Take out of its group

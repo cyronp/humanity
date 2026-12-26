@@ -5,6 +5,7 @@ import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
 import { useMemo } from "react"
 import { Button } from "@/components/ui/button"
+import { foldRuns } from "@/features/compare/runs"
 import { allSessionsAtom } from "@/features/session/atoms"
 import { useAllTelemetry } from "@/features/telemetry/atoms"
 import { briefingOf } from "./briefing.ts"
@@ -15,7 +16,7 @@ export function HomePulse() {
   const telemetry = useAllTelemetry()
   const sessions = AsyncResult.isSuccess(result) ? result.value : undefined
   const briefing = useMemo(
-    () => (sessions === undefined ? undefined : briefingOf(sessions, telemetry)),
+    () => (sessions === undefined ? undefined : briefingOf(foldRuns(sessions), telemetry)),
     [sessions, telemetry],
   )
   if (briefing === undefined) return null

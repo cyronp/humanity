@@ -18,6 +18,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import { projectsAtom } from "@/features/projects/atoms"
+import { foldRunsBy } from "@/features/compare/runs"
 import { allSessionsAtom } from "@/features/session/atoms"
 import { ArchiveThreadButton } from "./ArchiveThreadButton.tsx"
 import { BulkBar } from "./BulkBar.tsx"
@@ -228,7 +229,7 @@ function Conversations({
     const project = byId.get(session.projectId)
     return project === undefined ? [] : [{ session, project }]
   })
-  const shown = selectThreads(all, query, filter, messages)
+  const shown = foldRunsBy(selectThreads(all, query, filter, messages), (thread) => thread.session)
   const narrowed = query.trim() !== "" || filtered
   const groups = AsyncResult.isSuccess(groupsResult) ? groupsResult.value : []
   const layout = sidebarLayout(
@@ -263,7 +264,7 @@ function Conversations({
       <ThreadLink
         session={session}
         project={project}
-        active={session.id === activeId}
+        activeId={activeId}
         onNavigate={onNavigate}
         attention={childAttention(session.id, sessions.value)}
         hit={matchesQuery(thread, query) ? undefined : messages.get(session.id)}

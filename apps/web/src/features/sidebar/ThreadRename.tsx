@@ -3,6 +3,8 @@ import { MAX_THREAD_TITLE, type Session } from "@humanity/contracts"
 import { cn } from "cn"
 import { Exit } from "effect"
 import { type ReactNode, useRef, useState } from "react"
+import { runsTitle } from "@/features/compare/runs"
+import { renameRuns, useRunsOf } from "@/features/compare/useRuns"
 import { renameSessionAtom } from "@/features/session/atoms"
 import { describeCause } from "@/lib/errors"
 import { threadRenamingAtom } from "./atoms.ts"
@@ -17,6 +19,7 @@ export function RenamableThread({
   const [renaming, setRenaming] = useAtom(threadRenamingAtom)
   const rename = useAtomSet(renameSessionAtom, { mode: "promiseExit" })
   const [error, setError] = useState<string>()
+  const shownTitle = runsTitle(useRunsOf(session))
   if (renaming !== session.id) {
     return (
       <>
@@ -31,14 +34,14 @@ export function RenamableThread({
   }
   return (
     <ThreadTitleInput
-      initial={session.title}
+      initial={shownTitle}
       onDone={(title) => {
         setRenaming(undefined)
         setError(undefined)
-        if (title === undefined || title === session.title) return
-        void rename({ payload: { sessionId: session.id, title } }).then((exit) =>
-          setError(Exit.isFailure(exit) ? describeCause(exit.cause) : undefined),
-        )
+        if (title === undefined || title === shownTitle) return
+        void renameRuns(session.id, title, (sessionId, name) =>
+          rename({ payload: { sessionId, title: name } }),
+        ).then((exit) => setError(Exit.isFailure(exit) ? describeCause(exit.cause) : undefined))
       }}
     />
   )

@@ -23,7 +23,7 @@ import { AddMenu } from "@/features/chat/AddMenu"
 import { KeyHint, SendButton } from "@/features/chat/ChatBox"
 import { ShelfError, ShelfRow } from "@/features/chat/ComposerShelf"
 import { PromptBox, usePromptDraft } from "@/features/chat/PromptBox"
-import { compareRuns, openCompare } from "@/features/compare/compare"
+import { compareRuns } from "@/features/compare/compare"
 import { branchesAtom, searchProjectFilesAtom } from "@/features/git/atoms"
 import { BranchPicker } from "@/features/git/BranchPicker"
 import { AppHeader } from "@/features/layout/AppHeader"
@@ -248,7 +248,6 @@ function NewChatForm({
           to: "/projects/$projectId/sessions/$sessionId",
           params: { projectId: project.id, sessionId: first.id },
         })
-        if (first.groupId != null) openCompare(first.groupId)
       }
       return
     }

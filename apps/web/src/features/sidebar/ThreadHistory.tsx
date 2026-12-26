@@ -12,6 +12,7 @@ import {
   SidebarMenu,
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
+import { foldRunsBy } from "@/features/compare/runs"
 import { allSessionsAtom } from "@/features/session/atoms"
 import {
   matchesQuery,
@@ -64,7 +65,10 @@ export function ThreadHistory({
     ({ session }) => session.status === "ended" || session.archivedAt != null,
   )
   if (!anyArchived && !drop.accepts) return null
-  const ended = selectHistory(threads, query, filter, messages)
+  const ended = foldRunsBy(
+    selectHistory(threads, query, filter, messages),
+    (thread) => thread.session,
+  )
   const shown = ended.slice(0, limit)
   const remaining = ended.length - shown.length
 
@@ -106,7 +110,7 @@ export function ThreadHistory({
                   <ThreadLink
                     session={thread.session}
                     project={thread.project}
-                    active={thread.session.id === activeId}
+                    activeId={activeId}
                     onNavigate={onNavigate}
                     hit={matchesQuery(thread, query) ? undefined : messages.get(thread.session.id)}
                     inArchive

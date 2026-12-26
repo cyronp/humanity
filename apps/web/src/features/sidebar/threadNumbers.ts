@@ -1,5 +1,6 @@
 import type { Session, SidebarGroup } from "@humanity/contracts"
 import { modPressed, type ShortcutKey } from "@/lib/shortcuts"
+import { foldRunsBy } from "@/features/compare/runs"
 import { layoutThreads, sidebarLayout } from "./sidebarGroups.ts"
 import { selectThreads, type Thread, type ThreadFilter } from "./threadFilter.ts"
 
@@ -23,7 +24,7 @@ export const numberedThreads = (
 ): ReadonlyArray<Session> =>
   layoutThreads(
     sidebarLayout(
-      selectThreads(threads, "", filter),
+      foldRunsBy(selectThreads(threads, "", filter), (thread) => thread.session),
       filter.groupBy,
       groups.length === 0 ? undefined : groups,
       true,

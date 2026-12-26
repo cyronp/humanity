@@ -13,7 +13,6 @@ import { MessageResults } from "@/features/palette/MessageResults"
 import { UsageDialog } from "@/features/usage/UsageDialog"
 import { DecisionsDialog } from "@/features/decisions/DecisionsDialog"
 import { SecretsDialog } from "@/features/secrets/SecretsDialog"
-import { CompareDialog } from "@/features/compare/CompareDialog"
 import { Onboarding } from "@/features/onboarding/Onboarding"
 import { useOnboarding } from "@/features/onboarding/onboarding"
 import { AddRepositoryDialog } from "@/features/projects/AddRepositoryDialog"
@@ -94,7 +93,6 @@ function RootLayout() {
       <UsageDialog />
       <DecisionsDialog />
       <SecretsDialog />
-      <CompareDialog />
     </SidebarProvider>
   )
 }

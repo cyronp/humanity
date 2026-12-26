@@ -11,7 +11,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { useSidebar } from "@/components/ui/sidebar"
-import { openCompare } from "@/features/compare/compare"
+import { showCompare } from "@/features/compare/compare"
+import { runsTitle } from "@/features/compare/runs"
+import { renameRuns, useRunsOf } from "@/features/compare/useRuns"
 import { AppHeader } from "@/features/layout/AppHeader"
 import { useThreadActions } from "@/features/sidebar/ThreadMenu"
 import { ThreadTitleInput } from "@/features/sidebar/ThreadRename"
@@ -35,15 +37,16 @@ export function SessionHeader({
   const [renaming, setRenaming] = useState(false)
   const [error, setError] = useState<string>()
   const rename = useAtomSet(renameSessionAtom, { mode: "promiseExit" })
+  const shownTitle = runsTitle(useRunsOf(session))
   const sidebarFolded = isFloating || state === "collapsed"
 
   const saveTitle = (title: string | undefined) => {
     setRenaming(false)
     setError(undefined)
-    if (title === undefined || title === session.title) return
-    void rename({ payload: { sessionId: session.id, title } }).then((exit) =>
-      setError(Exit.isFailure(exit) ? describeCause(exit.cause) : undefined),
-    )
+    if (title === undefined || title === shownTitle) return
+    void renameRuns(session.id, title, (sessionId, name) =>
+      rename({ payload: { sessionId, title: name } }),
+    ).then((exit) => setError(Exit.isFailure(exit) ? describeCause(exit.cause) : undefined))
   }
 
   return (
@@ -51,12 +54,12 @@ export function SessionHeader({
       <div className="@container flex min-w-0 items-center gap-2">
         {renaming ? (
           <ThreadTitleInput
-            initial={session.title}
+            initial={shownTitle}
             onDone={saveTitle}
             className="h-7 w-90 max-w-full"
           />
         ) : (
-          <TitleMenu session={session} onRename={() => setRenaming(true)} />
+          <TitleMenu session={session} title={shownTitle} onRename={() => setRenaming(true)} />
         )}
         {sidebarFolded && session.branch !== "" && <BranchName branch={session.branch} />}
         {error !== undefined && (
@@ -89,9 +92,11 @@ function BranchName({ branch }: { readonly branch: string }) {
 
 function TitleMenu({
   session,
+  title,
   onRename,
 }: {
   readonly session: Session
+  readonly title: string
   readonly onRename: () => void
 }) {
   const [open, setOpen] = useState(false)
@@ -114,10 +119,10 @@ function TitleMenu({
       <DropdownMenu open={open} onOpenChange={changeOpen}>
         <h1 className="flex min-w-0">
           <DropdownMenuTrigger
-            title={session.title}
+            title={title}
             className="-ml-1.5 flex h-7 min-w-0 items-center gap-1 rounded-lg px-1.5 text-sm font-semibold outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-accent"
           >
-            <span className="truncate">{session.title}</span>
+            <span className="truncate">{title}</span>
             <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
           </DropdownMenuTrigger>
         </h1>
@@ -134,7 +139,7 @@ function TitleMenu({
             </DropdownMenuItem>
           )}
           {session.groupId != null && (
-            <DropdownMenuItem onSelect={() => after(() => openCompare(session.groupId ?? ""))}>
+            <DropdownMenuItem onSelect={() => after(() => showCompare(session.groupId ?? ""))}>
               <Columns3 />
               Compare runs
             </DropdownMenuItem>

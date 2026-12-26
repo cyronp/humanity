@@ -25,6 +25,7 @@ import {
 import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
 import { IconButton } from "@/components/IconButton"
+import { runsOf } from "@/features/compare/runs"
 import { allSessionsAtom, endSessionAtom, setArchivedAtom } from "@/features/session/atoms"
 import { describeCause } from "@/lib/errors"
 import { selectedThreadsAtom, setSidebarGroupAtom, sidebarGroupsAtom } from "./atoms.ts"
@@ -59,8 +60,9 @@ export function BulkBar() {
   }, [selected.size, setSelected])
 
   if (selected.size === 0) return null
-  const sessions = (AsyncResult.isSuccess(all) ? all.value : []).filter((session) =>
-    selected.has(session.id),
+  const known = AsyncResult.isSuccess(all) ? all.value : []
+  const sessions = known.filter((session) =>
+    runsOf(session, known).some((run) => selected.has(run.id)),
   )
   const open = sessions.filter((session) => session.status !== "ended")
   const cleanable = cleanableWorktrees(sessions)
