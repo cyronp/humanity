@@ -1,11 +1,11 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import type { Project, Session } from "@humanity/contracts"
 import { useNavigate } from "@tanstack/react-router"
-import { defaultFilter } from "cmdk"
+import { Command } from "cmdk"
 import { cn } from "cn"
 import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { ChevronLeft, ChevronRight, Filter } from "lucide-react"
+import { Check, ChevronLeft, ChevronRight, Filter } from "lucide-react"
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -15,22 +15,13 @@ import {
   useRef,
   useState,
 } from "react"
-import {
-  Command,
-  CommandDialog,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-  CommandShortcut,
-} from "@/components/ui/command"
+import { CommandItem, CommandList } from "@/components/ui/command"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Kbd } from "@/components/ui/kbd"
 import { Spinner } from "@/components/ui/spinner"
 import { openAddRepository } from "@/features/projects/addRepository"
 import { projectsAtom } from "@/features/projects/atoms"
 import { ProjectIcon } from "@/features/projects/ProjectIcon"
-import { ProviderIcon, sessionProvider } from "@/features/providers/ProviderIcon"
 import {
   allSessionsAtom,
   endSessionAtom,
@@ -62,13 +53,17 @@ import {
   type ThreadFilters,
   threadMatches,
 } from "./filters.ts"
+import { PaletteNote } from "./PaletteNote.tsx"
+import { rankMatches } from "./rank.ts"
 import {
   flattenPages,
-  frequentCommands,
+  frecency,
   groupCommands,
   orderGroups,
   isPaletteShortcut,
+  PALETTE_SCOPES,
   type PaletteCommand,
+  type PaletteMode,
   type PaletteOutcome,
   type PalettePage,
   rankedByUse,
@@ -81,12 +76,16 @@ import {
   useRegisteredCommands,
   withUseNow,
 } from "./registry.ts"
-import { CommandIcon } from "./commandIcon.tsx"
+import { CommandIcon, hasIcon } from "./commandIcon.tsx"
 import { needsYou, threadsNeedingYou } from "@/features/attention/nextThread"
-import { CommandPreview, EmptyPreview, FilterPreview } from "./CommandPreview.tsx"
-import { ThreadPreview } from "./ThreadPreview.tsx"
 
 const THREAD_LIMIT = 40
+const RESULT_LIMIT = 60
+const START_THREADS = 6
+const START_FEWEST = 3
+const START_ACTIONS = 3
+const STARTERS = ["thread.new", "approvals.inbox", "theme.scheme"]
+
 export interface MessageSearch {
   readonly Results: (props: {
     readonly query: string
@@ -111,6 +110,7 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
   const [openedAt, setOpenedAt] = useState(0)
   const [visits, setVisits] = useState<Usage>({})
   const [search, setSearch] = useState("")
+  const [scope, setScope] = useState<PaletteMode>("all")
   const [pages, setPages] = useState<ReadonlyArray<PalettePage>>([])
   const [returns, setReturns] = useState<ReadonlyArray<string>>([])
   const [usage, setUsage] = useState(readUsage)
@@ -140,11 +140,34 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
       "[data-slot=scroll-area-viewport]",
     )
     if (viewport !== null && viewport !== undefined) viewport.scrollTop = 0
-  }, [search, pages])
-  const input = splitPaletteInput(search)
-  const parsed = parseFilters(input.body)
+  }, [search, pages, scope])
+  useEffect(() => {
+    inputRef.current?.focus()
+    const first = listArea.current?.querySelector("[cmdk-item]")
+    setHighlighted(first?.getAttribute("data-value") ?? "")
+  }, [pages, scope])
+  const parsed = parseFilters(search)
   const freeText = page === undefined ? parsed.text.trim() : search.trim()
-  const mode = page === undefined ? input.mode : "actions"
+  const mode = page === undefined ? scope : "actions"
+
+  const type = (next: string) => {
+    setError(undefined)
+    const typed = splitPaletteInput(next)
+    if (page !== undefined || scope !== "all" || typed.mode === "all") {
+      setSearch(next)
+      return
+    }
+    setScope(typed.mode)
+    setSearch(typed.body)
+  }
+
+  const look = (next: PaletteMode) => {
+    if (page !== undefined) setSearch(returns[0] ?? "")
+    setPages([])
+    setReturns([])
+    setError(undefined)
+    setScope(next)
+  }
 
   const show = useCallback(() => {
     setOpenedAt(Date.now())
@@ -155,6 +178,7 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
   const close = useCallback(() => {
     setOpen(false)
     setSearch("")
+    setScope("all")
     setPages([])
     setReturns([])
     setPending(undefined)
@@ -267,7 +291,7 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
         id: `setting.${entry.section}.${entry.label}`,
         title: entry.label,
         group: "Settings",
-        detail: `Settings · ${SECTION_INFO[entry.section].label}`,
+        detail: SECTION_INFO[entry.section].label,
         keywords: [SECTION_INFO[entry.section].label, "settings", ...(entry.keywords ?? [])],
         run: () => openSetting(entry.section, entry.label, entry.item),
       })),
@@ -281,10 +305,6 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
         ? threadList(sessions.value, projects.value)
         : [],
     [projects, sessions],
-  )
-  const titles = useMemo(
-    () => new Map(threads.map(({ session }) => [session.id as string, session.title] as const)),
-    [threads],
   )
 
   const runCommand = async (command: PaletteCommand) => {
@@ -412,7 +432,7 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
                 detail:
                   session.archivedAt != null
                     ? undefined
-                    : "Hidden from the list until you send it a message or it needs you. It keeps running.",
+                    : "Hidden until it needs you. It keeps running.",
                 run: async (): Promise<PaletteOutcome> => {
                   const exit = await archive({
                     payload: { sessionId: session.id, archived: session.archivedAt == null },
@@ -429,7 +449,11 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
                 title: "End the thread",
                 group: "Thread",
                 keywords: ["stop", "archive", "close"],
-                page: { title: `End “${session.title}”?`, items: endItems },
+                page: {
+                  title: `End “${session.title}”?`,
+                  placeholder: "What happens to its worktree?",
+                  items: endItems,
+                },
               } satisfies PaletteCommand,
             ]),
       ],
@@ -440,25 +464,15 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
     page === undefined && highlighted.startsWith("thread:")
       ? threads.find(({ session }) => `thread:${session.id}` === highlighted)
       : undefined
-  const commandIndex = new Map(
-    [...commands, ...flattenPages(commands), ...settingCommands, ...(page?.items ?? [])].map(
-      (command) => [command.id, command] as const,
-    ),
-  )
-  const highlightedCommand = highlighted.startsWith("cmd:")
-    ? commandIndex.get(highlighted.slice("cmd:".length))
-    : highlighted.startsWith("recent:")
-      ? commandIndex.get(highlighted.slice("recent:".length))
-      : undefined
-
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (pending !== undefined) {
       if (event.key !== "Escape") event.preventDefault()
       return
     }
-    if (event.key === "Backspace" && search === "" && pages.length > 0) {
+    if (event.key === "Backspace" && search === "" && (pages.length > 0 || scope !== "all")) {
       event.preventDefault()
-      popPage()
+      if (pages.length > 0) popPage()
+      else setScope("all")
       return
     }
     if (highlightedThread === undefined) return
@@ -470,7 +484,6 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
     pushPage(threadActions(highlightedThread))
   }
 
-  const sourceMode = mode === "files" || mode === "skills" ? mode : undefined
   const filtersOn = hasFilters(parsed.filters)
   const textual = freeText !== ""
   const showActions = mode === "actions" || (mode === "all" && !filtersOn)
@@ -484,155 +497,154 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
         )
       : []
   const typingFilter = parsed.last?.key !== undefined
-  const highlightedSuggestion = suggestions.find(
-    (suggestion) => `filter:${suggestion.label}` === highlighted,
-  )
-  const previewShown =
-    sourceMode === undefined && mode !== "messages" && page?.Results === undefined
-  const filtering = page?.Results === undefined && sourceMode === undefined && mode !== "messages"
 
-  const threadGroups = ((): ReadonlyArray<readonly [string, ReadonlyArray<Thread>]> => {
-    const matching = threads.filter(({ session, project }) =>
-      threadMatches(session, project.name, parsed.filters),
-    )
+  const matching = threads.filter(({ session, project }) =>
+    threadMatches(session, project.name, parsed.filters),
+  )
+  const orderedThreads = ((): ReadonlyArray<Thread> => {
     if (textual || filtersOn) {
       const shown = asksForEnded(parsed.filters) || textual
-      return [
-        [
-          "Threads",
-          matching
-            .filter(({ session }) => shown || session.status !== "ended")
-            .toSorted(
-              (a, b) => Number(a.session.status === "ended") - Number(b.session.status === "ended"),
-            ),
-        ],
-      ]
+      return matching
+        .filter(({ session }) => shown || session.status !== "ended")
+        .toSorted(
+          (a, b) => Number(a.session.status === "ended") - Number(b.session.status === "ended"),
+        )
     }
     const live = matching.filter(({ session }) => session.status !== "ended")
-    const rest = live.filter(({ session }) => !needsYou(session) && session.status !== "running")
     const queue = threadsNeedingYou(live.map(({ session }) => session)).map(({ id }) => id)
+    const rest = live.filter(({ session }) => !needsYou(session) && session.status !== "running")
     return [
-      [
-        "Needs you",
-        live
-          .filter(({ session }) => needsYou(session))
-          .toSorted((a, b) => queue.indexOf(a.session.id) - queue.indexOf(b.session.id)),
-      ],
-      ["Working", live.filter(({ session }) => session.status === "running")],
-      [
-        "Threads",
-        rankedByUse(rest, ({ session }) => session.id, visits, openedAt).slice(0, THREAD_LIMIT),
-      ],
+      ...live
+        .filter(({ session }) => needsYou(session))
+        .toSorted((a, b) => queue.indexOf(a.session.id) - queue.indexOf(b.session.id)),
+      ...live.filter(({ session }) => session.status === "running"),
+      ...rankedByUse(rest, ({ session }) => session.id, visits, openedAt).slice(0, THREAD_LIMIT),
     ]
   })()
 
-  const renderThread = (thread: Thread) => (
-    <ThreadItem key={thread.session.id} thread={thread} onSelect={() => goTo(thread.session)} />
-  )
+  const startCommands = (): ReadonlyArray<PaletteCommand> =>
+    rankedByUse(
+      commands.toSorted((a, b) => starterRank(a.id) - starterRank(b.id)),
+      (command) => command.id,
+      usage,
+      openedAt,
+    ).slice(0, START_ACTIONS)
 
-  const renderThreadGroups = (only?: "attention" | "rest") =>
-    threadGroups
-      .filter(([heading]) =>
-        only === undefined
-          ? true
-          : only === "attention"
-            ? heading !== "Threads"
-            : heading === "Threads",
-      )
-      .map(([heading, items]) =>
-        items.length === 0 ? null : (
-          <CommandGroup key={heading} heading={heading}>
-            {items.map(renderThread)}
-          </CommandGroup>
-        ),
-      )
+  const results = ((): ReadonlyArray<Result> => {
+    const asThread = (thread: Thread): Result => ({ thread })
+    const asCommand = (command: PaletteCommand): Result => ({ command })
+    if (textual) {
+      return rankMatches(
+        [
+          ...(showThreads ? orderedThreads.map(asThread) : []),
+          ...(showActions
+            ? [...commands, ...flattenPages(commands), ...settingCommands].map(asCommand)
+            : []),
+        ],
+        (result) => {
+          if (result.thread === undefined) {
+            const { command } = result
+            return {
+              title: command.title,
+              keywords: [command.group, command.detail ?? "", ...(command.keywords ?? [])],
+              use: frecency(usage[command.id], openedAt),
+            }
+          }
+          const { session, project } = result.thread
+          return {
+            title: session.title,
+            keywords: [project.name, session.branch, session.provider],
+            use: session.status === "ended" ? -1 : frecency(visits[session.id], openedAt),
+          }
+        },
+        freeText,
+      ).slice(0, RESULT_LIMIT)
+    }
+    if (mode === "threads" || (mode === "all" && filtersOn)) return orderedThreads.map(asThread)
+    if (mode === "actions") {
+      return orderGroups(groupCommands(commands)).flatMap(([, items]) => items.map(asCommand))
+    }
+    const waiting = orderedThreads.filter(({ session }) => needsYou(session)).length
+    return [
+      ...orderedThreads
+        .slice(0, Math.min(START_THREADS, Math.max(START_FEWEST, waiting)))
+        .map(asThread),
+      ...startCommands().map(asCommand),
+    ]
+  })()
 
-  const suggestionGroup = suggestions.length > 0 && parsed.last !== undefined && (
-    <CommandGroup heading="Filters" forceMount>
-      {suggestions.map((suggestion) => (
-        <CommandItem
-          key={suggestion.label}
-          value={`filter:${suggestion.label}`}
-          check={false}
-          forceMount
-          onSelect={() => {
-            if (parsed.last === undefined) return
-            setSearch(
-              `${input.prefix}${applySuggestion(input.body, parsed.last, suggestion.insert)}`,
-            )
-            inputRef.current?.focus()
-          }}
-        >
-          <Filter className="text-muted-foreground" />
-          <span className="min-w-0 flex-1 truncate font-mono text-xs">{suggestion.label}</span>
-          <span className="min-w-0 max-w-[55%] truncate text-right text-xs text-muted-foreground">
-            {suggestion.detail}
-          </span>
-        </CommandItem>
-      ))}
-    </CommandGroup>
-  )
+  const suggestionItems =
+    parsed.last !== undefined &&
+    suggestions.map((suggestion) => (
+      <CommandItem
+        key={suggestion.label}
+        value={`filter:${suggestion.label}`}
+        check={false}
+        onSelect={() => {
+          if (parsed.last === undefined) return
+          setSearch(applySuggestion(search, parsed.last, suggestion.insert))
+          inputRef.current?.focus()
+        }}
+      >
+        <Filter className="text-muted-foreground" />
+        <span className="min-w-0 flex-1 truncate font-mono text-xs">{suggestion.label}</span>
+        <Meta>{suggestion.detail}</Meta>
+        <Kind>Filter</Kind>
+      </CommandItem>
+    ))
 
   const rootContent = () => {
     if (mode === "messages") {
       return messages === undefined ? null : (
         <>
-          {typingFilter && suggestionGroup}
+          {typingFilter && suggestionItems}
           <messages.Results query={freeText} filters={parsed.filters} onPick={close} />
-          {!typingFilter && suggestionGroup}
+          {!typingFilter && suggestionItems}
         </>
       )
     }
-    if (sourceMode !== undefined) {
-      const source = sources.get(sourceMode)
+    if (mode === "files" || mode === "skills") {
+      const source = sources.get(mode)
       return source === undefined ? (
-        <p className="px-3 py-6 text-center text-sm text-muted-foreground">
-          {sourceMode === "files"
+        <PaletteNote>
+          {mode === "files"
             ? "Open a thread to find its files."
             : "Open a thread that takes messages to add a skill to it."}
-        </p>
+        </PaletteNote>
       ) : (
         <source.Results query={freeText} close={close} />
       )
     }
-    const frequent = !textual && showActions ? frequentCommands(commands, usage, openedAt) : []
-    const recentIds = new Set(frequent.map((command) => command.id))
     return (
       <>
-        {typingFilter && suggestionGroup}
-        {frequent.length > 0 && (
-          <CommandGroup heading="Recent">
-            {frequent.map((command) => (
-              <PaletteItem
-                key={`recent-${command.id}`}
-                value={`recent:${command.id}`}
-                command={command}
-                onRun={runCommand}
-              />
-            ))}
-          </CommandGroup>
+        {typingFilter && suggestionItems}
+        {results.map((result) =>
+          result.thread !== undefined ? (
+            <ThreadItem
+              key={result.thread.session.id}
+              thread={result.thread}
+              onSelect={() => goTo(result.thread.session)}
+              onActions={() => pushPage(threadActions(result.thread))}
+            />
+          ) : (
+            <PaletteItem
+              key={`${result.command.id}:${result.command.title}`}
+              command={result.command}
+              kind={
+                result.command.group === "Settings"
+                  ? "Setting"
+                  : mode === "actions"
+                    ? result.command.group
+                    : "Action"
+              }
+              onRun={runCommand}
+            />
+          ),
         )}
-        {showThreads && !textual && renderThreadGroups("attention")}
-        {showActions &&
-          orderGroups(
-            groupCommands([
-              ...commands.filter((command) => !recentIds.has(command.id)),
-              ...(textual ? [...flattenPages(commands), ...settingCommands] : []),
-            ]),
-          ).map(([group, items]) => (
-            <CommandGroup key={group} heading={group}>
-              {items.map((command) => (
-                <PaletteItem
-                  key={`${command.id}:${command.title}`}
-                  value={`cmd:${command.id}`}
-                  command={command}
-                  onRun={runCommand}
-                />
-              ))}
-            </CommandGroup>
-          ))}
-        {showThreads && renderThreadGroups(textual ? undefined : "rest")}
-        {!typingFilter && suggestionGroup}
+        {!typingFilter && suggestionItems}
+        {results.length === 0 && suggestions.length === 0 && (
+          <PaletteNote>Nothing matches.</PaletteNote>
+        )}
       </>
     )
   }
@@ -641,227 +653,267 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
     if (current.Results !== undefined) {
       return <current.Results query={freeText} close={close} />
     }
-    const grouped = groupCommands(current.items ?? [])
-    return grouped.map(([group, items]) => (
-      <CommandGroup key={group} heading={grouped.length > 1 ? group : undefined}>
-        {items.map((command) => (
-          <PaletteItem
-            key={command.id}
-            value={`cmd:${command.id}`}
-            command={command}
-            onRun={runCommand}
-          />
-        ))}
-      </CommandGroup>
-    ))
+    const all = current.items ?? []
+    const grouped = groupCommands(all).length > 1
+    const icons = all.some(hasIcon)
+    const items = rankMatches(
+      all,
+      (command) => ({
+        title: command.title,
+        keywords: [command.group, command.detail ?? "", ...(command.keywords ?? [])],
+      }),
+      freeText,
+    )
+    return items.length === 0 ? (
+      <PaletteNote>Nothing matches.</PaletteNote>
+    ) : (
+      items.map((command) => (
+        <PaletteItem
+          key={command.id}
+          command={command}
+          kind={grouped ? command.group : undefined}
+          icon={icons}
+          onRun={runCommand}
+        />
+      ))
+    )
   }
 
   return (
-    <CommandDialog
-      open={open}
-      onOpenChange={(next) => (next ? show() : close())}
-      title="Command palette"
-      description="Run a command, go to a thread, or search messages"
-      className="top-[12svh] sm:max-w-3xl"
-      onEscapeKeyDown={(event) => {
-        if (pages.length === 0) return
-        event.preventDefault()
-        popPage()
-      }}
-    >
-      <Command
-        value={highlighted}
-        onValueChange={setHighlighted}
-        onKeyDown={onKeyDown}
-        filter={(value, _search, keywords) => defaultFilter(value, freeText, keywords)}
-        shouldFilter={filtering}
+    <Dialog open={open} onOpenChange={(next) => (next ? show() : close())}>
+      <DialogContent
+        showCloseButton={false}
+        className="top-[12svh] block translate-y-0 overflow-visible bg-transparent p-0 ring-0 sm:max-w-160"
+        onEscapeKeyDown={(event) => {
+          if (pages.length === 0) return
+          event.preventDefault()
+          popPage()
+        }}
       >
-        {page !== undefined && (
-          <div className="flex items-center gap-1 px-2 pt-2 text-xs text-muted-foreground">
-            <button
-              type="button"
-              onClick={popPage}
-              className="flex items-center gap-0.5 rounded-sm px-1 py-0.5 hover:bg-muted hover:text-foreground"
-            >
-              <ChevronLeft className="size-3.5" />
-              Back
-            </button>
-            {pages.map((each, index) => (
-              <span key={index} className="flex min-w-0 items-center gap-1">
-                <ChevronRight className="size-3 shrink-0" />
-                <span className={cn("truncate", index === pages.length - 1 && "text-foreground")}>
-                  {each.title}
-                </span>
-              </span>
-            ))}
+        <DialogTitle className="sr-only">Command palette</DialogTitle>
+        <DialogDescription className="sr-only">
+          Run a command, go to a thread, or search messages
+        </DialogDescription>
+        <Command
+          value={highlighted}
+          onValueChange={setHighlighted}
+          onKeyDown={onKeyDown}
+          shouldFilter={false}
+          className="tray flex flex-col border p-1 text-sm shadow-xl smooth-25"
+        >
+          <div className="well flex min-h-15 items-center gap-2.5 px-4 smooth-20">
+            {page !== undefined && (
+              <button
+                type="button"
+                aria-label={`Back from ${page.title}`}
+                onClick={popPage}
+                className="flex h-7 max-w-[45%] shrink-0 items-center gap-1 rounded-full bg-foreground/8 pr-3 pl-1.5 text-2sm transition-colors outline-none hover:bg-foreground/12 focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                <ChevronLeft className="size-3.5 shrink-0" />
+                <span className="truncate">{page.title}</span>
+              </button>
+            )}
+            <Command.Input
+              ref={inputRef}
+              value={search}
+              onValueChange={type}
+              disabled={pending !== undefined}
+              placeholder={
+                page === undefined
+                  ? SCOPE_PLACEHOLDER[scope]
+                  : (page.placeholder ?? `Search ${page.title}…`)
+              }
+              className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground disabled:opacity-50"
+            />
           </div>
-        )}
-        <CommandInput
-          ref={inputRef}
-          value={search}
-          onValueChange={(next) => {
-            setSearch(next)
-            setError(undefined)
-          }}
-          disabled={pending !== undefined}
-          placeholder={
-            page === undefined
-              ? "Search actions and threads, or start with > # ? @ /"
-              : (page.placeholder ?? `Search ${page.title}…`)
-          }
-        />
-        <div className="flex h-[min(30rem,62svh)] min-h-0">
-          <div ref={listArea} className="min-w-0 flex-1">
-            <CommandList className="max-h-[min(30rem,62svh)]">
-              {filtering && <CommandEmpty>Nothing matches.</CommandEmpty>}
+          <Scopes current={page === undefined ? scope : undefined} onPick={look} />
+          <div
+            ref={listArea}
+            className="[&_[cmdk-group-heading]]:hidden [&_[cmdk-group]]:p-0 [&_[cmdk-item]]:min-h-8.5 [&_[cmdk-item]]:gap-2.5 [&_[cmdk-item]]:rounded-xl! [&_[cmdk-item]]:px-2.5 [&_[cmdk-item][data-selected=true]]:bg-foreground/10"
+          >
+            <CommandList className="max-h-[min(25rem,52svh)] p-1">
               {page === undefined ? rootContent() : pageContent(page)}
             </CommandList>
           </div>
-          {previewShown && (
-            <aside
-              aria-label="Details"
-              className="hidden w-64 shrink-0 overflow-y-auto border-l md:flex"
-            >
-              {highlightedThread !== undefined ? (
-                <ThreadPreview
-                  session={highlightedThread.session}
-                  project={highlightedThread.project}
-                  parentTitle={
-                    highlightedThread.session.parentId == null
-                      ? undefined
-                      : titles.get(highlightedThread.session.parentId)
-                  }
-                  now={openedAt}
-                />
-              ) : highlightedCommand !== undefined ? (
-                <CommandPreview command={highlightedCommand} />
-              ) : highlightedSuggestion !== undefined ? (
-                <FilterPreview suggestion={highlightedSuggestion} />
-              ) : (
-                <EmptyPreview />
-              )}
-            </aside>
-          )}
-        </div>
-        <Footer
-          pending={pending}
-          error={error}
-          inPage={page !== undefined}
-          onThread={highlightedThread !== undefined}
-        />
-      </Command>
-    </CommandDialog>
+          <Outcome pending={pending} error={error} />
+        </Command>
+      </DialogContent>
+    </Dialog>
   )
+}
+
+type Result =
+  | { readonly thread: Thread; readonly command?: undefined }
+  | { readonly command: PaletteCommand; readonly thread?: undefined }
+
+const starterRank = (id: string): number => {
+  const at = STARTERS.indexOf(id)
+  return at === -1 ? STARTERS.length : at
+}
+
+const SCOPE_PLACEHOLDER: Record<PaletteMode, string> = {
+  all: "Search threads and actions",
+  actions: "Search actions",
+  threads: "Search threads, or filter with is: project: provider: branch:",
+  messages: "Search the messages of every thread",
+  files: "Search this thread's files",
+  skills: "Search skills",
 }
 
 const unique = <T,>(value: T, index: number, all: ReadonlyArray<T>) => all.indexOf(value) === index
 
+function Scopes({
+  current,
+  onPick,
+}: {
+  readonly current: PaletteMode | undefined
+  readonly onPick: (scope: PaletteMode) => void
+}) {
+  return (
+    <div
+      role="group"
+      aria-label="Search in"
+      className="flex gap-0.5 overflow-x-auto px-0.5 pt-1.5 pb-0.5 scrollbar-thin"
+    >
+      {PALETTE_SCOPES.map(({ mode, label, prefix }) => (
+        <button
+          key={mode}
+          type="button"
+          aria-pressed={mode === current}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => onPick(mode)}
+          className={cn(
+            "flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-2sm text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
+            mode === current && "bg-foreground/10 text-foreground",
+          )}
+        >
+          {label}
+          {prefix !== undefined && (
+            <span aria-hidden className="font-mono text-xs text-muted-foreground">
+              {prefix}
+            </span>
+          )}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function Meta({ children }: { readonly children: ReactNode }) {
+  return (
+    <span
+      title={typeof children === "string" ? children : undefined}
+      className="min-w-0 shrink-[99] truncate text-right text-xs text-muted-foreground"
+    >
+      {children}
+    </span>
+  )
+}
+
+function Kind({ children }: { readonly children: ReactNode }) {
+  return (
+    <span className="min-w-12 shrink-0 text-right text-xs text-muted-foreground">{children}</span>
+  )
+}
+
 function ThreadItem({
   thread,
   onSelect,
+  onActions,
 }: {
   readonly thread: Thread
   readonly onSelect: () => void
+  readonly onActions: () => void
 }) {
   const { session, project } = thread
   return (
-    <CommandItem
-      value={`thread:${session.id}`}
-      check={false}
-      keywords={[session.title, project.name, session.branch, session.provider]}
-      onSelect={onSelect}
-    >
-      <ProviderIcon provider={sessionProvider(session)} className="size-4" />
-      <span className="min-w-0 flex-1 truncate">{session.title}</span>
-      <span className="flex shrink-0 items-center gap-3 text-xs text-muted-foreground">
-        <span className="hidden items-center gap-1 sm:flex">
-          <ProjectIcon project={project} className="size-3.5" />
-          <span className="max-w-32 truncate">{project.name}</span>
-        </span>
+    <CommandItem value={`thread:${session.id}`} check={false} onSelect={onSelect}>
+      <ProjectIcon project={project} className="size-4" />
+      <span className="min-w-0 flex-1 truncate" title={`${session.title}, in ${project.name}`}>
+        {session.title}
+      </span>
+      <span
+        title={session.branch}
+        className="max-w-[35%] min-w-0 truncate font-mono text-xs text-muted-foreground max-sm:hidden"
+      >
+        {session.branch}
+      </span>
+      <span className="shrink-0 text-xs text-muted-foreground">
         <ThreadStatus status={session.status} />
       </span>
+      <span className="group-data-[selected=true]/command-item:hidden">
+        <Kind>Thread</Kind>
+      </span>
+      <button
+        type="button"
+        tabIndex={-1}
+        title="More actions (→)"
+        aria-label={`More actions for ${session.title}`}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={(event) => {
+          event.stopPropagation()
+          onActions()
+        }}
+        className="-mr-1 hidden h-6 items-center gap-1 rounded-full pr-1 pl-2 text-xs text-muted-foreground group-data-[selected=true]/command-item:flex hover:bg-foreground/8 hover:text-foreground"
+      >
+        More
+        <ChevronRight className="size-3.5" />
+      </button>
     </CommandItem>
   )
 }
 
 function PaletteItem({
   command,
-  value,
+  kind,
+  icon = true,
   onRun,
 }: {
   readonly command: PaletteCommand
-  readonly value: string
+  readonly icon?: boolean
+  readonly kind: string | undefined
   readonly onRun: (command: PaletteCommand) => Promise<void>
 }) {
   return (
     <CommandItem
-      value={value}
-      keywords={[command.title, command.group, command.detail ?? "", ...(command.keywords ?? [])]}
+      value={`cmd:${command.id}`}
       onSelect={() => void onRun(command)}
-      check={command.checked !== undefined}
-      data-checked={command.checked === true}
+      check={false}
       aria-current={command.checked === true ? "true" : undefined}
     >
-      <CommandIcon command={command} />
-      <span className="min-w-0 flex-1 truncate">{command.title}</span>
-      {command.detail !== undefined && (
-        <span className="min-w-0 max-w-[55%] truncate text-right text-xs text-muted-foreground">
-          {command.detail}
-        </span>
-      )}
-      {command.shortcut !== undefined && <CommandShortcut>{command.shortcut}</CommandShortcut>}
-      {command.page !== undefined && <ChevronRight className="size-4 text-muted-foreground" />}
+      {icon && <CommandIcon command={command} />}
+      <span className="min-w-0 flex-auto truncate">{command.title}</span>
+      {command.detail !== undefined && <Meta>{command.detail}</Meta>}
+      {command.shortcut !== undefined && <Kbd>{command.shortcut}</Kbd>}
+      {command.checked === true && <Check />}
+      {kind !== undefined && <Kind>{kind}</Kind>}
+      {command.page !== undefined && <ChevronRight className="size-3.5 text-muted-foreground" />}
     </CommandItem>
   )
 }
 
-function Footer({
+function Outcome({
   pending,
   error,
-  inPage,
-  onThread,
 }: {
   readonly pending: string | undefined
   readonly error: string | undefined
-  readonly inPage: boolean
-  readonly onThread: boolean
 }) {
+  if (pending !== undefined) {
+    return (
+      <p
+        role="status"
+        className="flex items-center gap-2 px-3.5 py-2 text-xs text-muted-foreground"
+      >
+        <Spinner className="size-3.5" /> {pending}…
+      </p>
+    )
+  }
+  if (error === undefined) return null
   return (
-    <div className="flex min-h-9 items-center gap-3 border-t px-3 py-1.5 text-xs text-muted-foreground">
-      {pending !== undefined ? (
-        <span className="flex items-center gap-2">
-          <Spinner className="size-3.5" /> {pending}…
-        </span>
-      ) : error !== undefined ? (
-        <span className="min-w-0 flex-1 text-destructive" role="alert">
-          {error}
-        </span>
-      ) : (
-        <>
-          <Hint keys="↵">{inPage ? "Choose" : "Open"}</Hint>
-          {inPage && <Hint keys="Esc">Back</Hint>}
-          {onThread && <Hint keys="→">More actions</Hint>}
-          {!inPage && (
-            <span className="ml-auto hidden items-center gap-3 sm:flex">
-              <Hint keys=">">Actions</Hint>
-              <Hint keys="#">Threads</Hint>
-              <Hint keys="?">Messages</Hint>
-              <Hint keys="@">Files</Hint>
-              <Hint keys="/">Skills</Hint>
-            </span>
-          )}
-        </>
-      )}
-    </div>
-  )
-}
-
-function Hint({ keys: label, children }: { readonly keys: string; readonly children: ReactNode }) {
-  return (
-    <span className="flex items-center gap-1.5">
-      <Kbd>{label}</Kbd>
-      {children}
-    </span>
+    <p role="alert" className="px-3.5 py-2 text-xs wrap-anywhere text-destructive">
+      {error}
+    </p>
   )
 }
 

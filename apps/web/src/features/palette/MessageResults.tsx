@@ -12,6 +12,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { projectsAtom } from "@/features/projects/atoms"
 import { allSessionsAtom, searchMessagesAtom } from "@/features/session/atoms"
 import { describeCause } from "@/lib/errors"
+import { PaletteNote } from "./PaletteNote.tsx"
 import { hasFilters, NO_FILTERS, type ThreadFilters, threadMatches } from "./filters.ts"
 
 const SEARCH_DELAY_MS = 200
@@ -95,27 +96,23 @@ ${projectIds?.join(",") ?? ""}`
 
   if (!searchable) {
     return (
-      <p className="px-3 py-6 text-center text-sm text-muted-foreground">
+      <PaletteNote>
         Type at least {SEARCH_MIN_LENGTH} characters to search every thread’s messages.
-      </p>
+      </PaletteNote>
     )
   }
   if (projectIds !== undefined && projectIds.length === 0) {
-    return (
-      <p className="px-3 py-6 text-center text-sm text-muted-foreground">
-        No project matches that filter.
-      </p>
-    )
+    return <PaletteNote>No project matches that filter.</PaletteNote>
   }
   if (found?.query !== searchKey) {
     return (
-      <div className="flex items-center justify-center gap-2 px-3 py-6 text-sm text-muted-foreground">
+      <PaletteNote>
         <Spinner /> Searching…
-      </div>
+      </PaletteNote>
     )
   }
   if (found.error !== undefined) {
-    return <p className="px-3 py-6 text-center text-sm text-destructive">{found.error}</p>
+    return <PaletteNote className="text-destructive">{found.error}</PaletteNote>
   }
   const hits = found.hits.filter((hit) => {
     const thread = titles.get(hit.sessionId)
@@ -124,9 +121,7 @@ ${projectIds?.join(",") ?? ""}`
       : threadMatches(thread.session, thread.project, filters)
   })
   if (hits.length === 0) {
-    return (
-      <p className="px-3 py-6 text-center text-sm text-muted-foreground">No message matches.</p>
-    )
+    return <PaletteNote>No message matches.</PaletteNote>
   }
   return (
     <CommandGroup heading="Messages">

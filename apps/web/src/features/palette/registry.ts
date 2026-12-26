@@ -38,18 +38,27 @@ export type PaletteCommand = PaletteCommandBase &
 
 export type PaletteMode = "all" | "actions" | "threads" | "messages" | "files" | "skills"
 
+export const PALETTE_SCOPES: ReadonlyArray<{
+  readonly mode: PaletteMode
+  readonly label: string
+  readonly prefix?: string
+}> = [
+  { mode: "all", label: "All" },
+  { mode: "actions", label: "Actions", prefix: ">" },
+  { mode: "threads", label: "Threads", prefix: "#" },
+  { mode: "messages", label: "Messages", prefix: "?" },
+  { mode: "files", label: "Files", prefix: "@" },
+  { mode: "skills", label: "Skills", prefix: "/" },
+]
+
 export interface PaletteQuery {
   readonly mode: PaletteMode
   readonly text: string
 }
 
-const PREFIXES: ReadonlyArray<readonly [string, PaletteMode]> = [
-  [">", "actions"],
-  ["#", "threads"],
-  ["?", "messages"],
-  ["@", "files"],
-  ["/", "skills"],
-]
+const PREFIXES: ReadonlyArray<readonly [string, PaletteMode]> = PALETTE_SCOPES.flatMap(
+  ({ mode, prefix }) => (prefix === undefined ? [] : [[prefix, mode] as const]),
+)
 
 export const parsePaletteQuery = (input: string): PaletteQuery => {
   const trimmed = input.trimStart()

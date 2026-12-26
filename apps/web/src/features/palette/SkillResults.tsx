@@ -5,6 +5,7 @@ import { Sparkles } from "lucide-react"
 import { CommandGroup, CommandItem } from "@/components/ui/command"
 import { Spinner } from "@/components/ui/spinner"
 import { extensionsAtom } from "@/features/extensions/atoms"
+import { PaletteNote } from "./PaletteNote.tsx"
 import type { PaletteResultsProps } from "./registry.ts"
 
 const SOURCE_LABEL: Record<Skill["source"], string | undefined> = {
@@ -35,17 +36,15 @@ export function SkillResults({
   const result = useAtomValue(extensionsAtom(projectId))
   if (!AsyncResult.isSuccess(result)) {
     return (
-      <div className="flex items-center justify-center gap-2 px-3 py-6 text-sm text-muted-foreground">
+      <PaletteNote>
         <Spinner /> Finding skills…
-      </div>
+      </PaletteNote>
     )
   }
   const skills = result.value.skills.filter((skill) => skillMatches(skill, query))
   return (
     <>
-      {skills.length === 0 && (
-        <p className="px-3 py-6 text-center text-sm text-muted-foreground">No skill matches.</p>
-      )}
+      {skills.length === 0 && <PaletteNote>No skill matches.</PaletteNote>}
       {skills.length > 0 && (
         <CommandGroup heading="Skills">
           {skills.map((skill) => (
