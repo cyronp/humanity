@@ -241,7 +241,7 @@ function Summary({ report }: { readonly report: UsageReport }) {
         <span className="text-3xl font-semibold tracking-tight">
           {formatCount(totalTokens(report.totals))}
         </span>
-        <span className="text-sm text-muted-foreground">tokens</span>
+        <span className="text-2sm text-muted-foreground">tokens</span>
       </p>
       <p className="text-2sm text-muted-foreground">
         {report.threads.toLocaleString()} {report.threads === 1 ? "thread" : "threads"}
@@ -267,7 +267,7 @@ function Report({
 
   if (report.totals.turns === 0) {
     return (
-      <div className="flex flex-col items-center gap-1 py-10 text-center text-sm text-muted-foreground">
+      <div className="flex flex-col items-center gap-1 py-10 text-center text-2sm text-muted-foreground">
         <p>
           {provider === undefined || providersIn(report).length === 0
             ? "No turns in this range yet."

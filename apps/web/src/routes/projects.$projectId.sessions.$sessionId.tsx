@@ -39,7 +39,7 @@ function SessionRoute() {
     <AsyncView result={project} errorTitle="Could not load the project">
       {(value) =>
         value === null ? (
-          <p className="p-6 pt-14 text-sm text-muted-foreground">This project does not exist.</p>
+          <p className="p-6 pt-14 text-2sm text-muted-foreground">This project does not exist.</p>
         ) : (
           <LiveSession project={value} sessionId={SessionId.make(sessionId)} />
         )

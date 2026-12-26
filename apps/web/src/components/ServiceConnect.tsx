@@ -71,7 +71,7 @@ export function ServiceConnect<C extends ServiceConnection, E>({
 
       {AsyncResult.match(result, {
         onInitial: () => (
-          <p className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
+          <p className="flex items-center gap-2 py-4 text-2sm text-muted-foreground">
             <Spinner />
             Checking for a {name} login…
           </p>

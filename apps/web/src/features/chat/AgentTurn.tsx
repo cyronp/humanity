@@ -131,7 +131,7 @@ export const AgentTurn = memo(function AgentTurn({
       )}
       {thinking && open && parts.reply.length > 0 && <LiveStep thought={thought} />}
       {error !== undefined && (
-        <p className="flex min-w-0 items-start gap-2 text-sm text-destructive">
+        <p className="flex min-w-0 items-start gap-2 text-2sm text-destructive">
           <TriangleAlert aria-hidden="true" className="mt-0.75 size-3.5 shrink-0" />
           <span className="min-w-0 wrap-break-word whitespace-pre-wrap">
             {error.subtype === "error_during_execution"

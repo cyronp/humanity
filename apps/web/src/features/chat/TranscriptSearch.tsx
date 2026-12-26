@@ -77,7 +77,7 @@ export function TranscriptSearch({
     <div
       role="search"
       aria-label="Search this thread"
-      className="pointer-events-auto flex w-[min(40rem,calc(100%-2rem))] flex-col gap-1.5 rounded-lg border bg-popover p-1.5 shadow-md"
+      className="pointer-events-auto flex w-[min(40rem,calc(100%-2rem))] flex-col gap-1.5 border bg-popover p-1.5 shadow-lg smooth-20 **:data-[slot=button]:rounded-full"
       onKeyDown={onKeyDown}
     >
       <div className="flex items-center gap-1">
@@ -137,7 +137,7 @@ export function TranscriptSearch({
                 <span className="w-5 shrink-0 text-right text-xs text-muted-foreground tabular-nums">
                   {turn.turn}
                 </span>
-                <span className="min-w-0 flex-1 truncate text-sm">{turn.title}</span>
+                <span className="min-w-0 flex-1 truncate">{turn.title}</span>
                 {turn.edits > 0 && (
                   <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                     {turn.edits} edit{turn.edits === 1 ? "" : "s"}
@@ -167,9 +167,9 @@ export function TranscriptSearch({
               setCurrent(-1)
             }}
             className={cn(
-              "flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition-colors",
+              "flex items-center gap-1 rounded-full px-2 py-0.5 text-xs transition-colors",
               filter === each
-                ? "border-primary/40 bg-primary/10 text-foreground"
+                ? "bg-foreground/12 text-foreground"
                 : "text-muted-foreground hover:bg-muted hover:text-foreground",
             )}
           >

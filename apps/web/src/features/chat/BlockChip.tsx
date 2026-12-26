@@ -89,14 +89,14 @@ export function BlockChip({
           <PopoverHeader>
             <PopoverTitle>{block.title}</PopoverTitle>
           </PopoverHeader>
-          <pre className="max-h-64 scrollbar-thin overflow-auto rounded-md border bg-background p-2 font-mono text-xs whitespace-pre-wrap">
+          <pre className="max-h-64 scrollbar-thin overflow-auto well p-2.5 smooth-12 font-mono text-xs whitespace-pre-wrap">
             {block.text}
           </pre>
           <Button
             type="button"
             size="sm"
-            variant="outline"
-            className="self-start"
+            variant="muted"
+            className="-ml-1 self-start rounded-full"
             disabled={disabled}
             onClick={() => {
               setOpen(false)

@@ -6,7 +6,6 @@ import { type FormEvent, useId, useState } from "react"
 import { ErrorNote } from "@/components/ErrorNote"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Empty, EmptyDescription } from "@/components/ui/empty"
 import { FieldLegend, FieldSet } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Item, ItemActions, ItemContent, ItemFooter, ItemMedia } from "@/components/ui/item"
@@ -39,7 +38,7 @@ import {
   type TransportKind,
 } from "./mcpForm.ts"
 import { describeTransport, mcpMention, TRANSPORT_LABELS } from "./prompt.ts"
-import { EMPTY_BOX, LIST_ROW, TAG } from "./styles.ts"
+import { FORM, LIST, LIST_ROW, TAG } from "./styles.ts"
 import { useAction } from "@/lib/useAction"
 import { failureMessage } from "@/lib/errors"
 
@@ -64,7 +63,7 @@ export function McpServersSettings({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        <p className="min-w-0 flex-1 text-sm text-muted-foreground">Available in every project.</p>
+        <p className="min-w-0 flex-1 text-2sm text-muted-foreground">Available in every project.</p>
         <Button variant="outline" size="sm" onClick={() => setEditing({ kind: "import" })}>
           <ClipboardPaste />
           Paste JSON
@@ -81,14 +80,12 @@ export function McpServersSettings({
       )}
 
       {own.length === 0 && editing === undefined ? (
-        <Empty className={EMPTY_BOX}>
-          <EmptyDescription className="text-sm">No MCP servers yet.</EmptyDescription>
-        </Empty>
+        <p className="py-1 text-2sm text-muted-foreground">No MCP servers yet.</p>
       ) : (
-        <ul className="flex flex-col divide-y rounded-lg border empty:hidden">
+        <ul className={LIST}>
           {own.map((server) =>
             editing?.kind === "edit" && editing.server.name === server.name ? (
-              <li key={server.name} className="p-3">
+              <li key={server.name} className="py-2">
                 <ServerEditor server={server} onDone={() => setEditing(undefined)} />
               </li>
             ) : (
@@ -108,7 +105,7 @@ export function McpServersSettings({
             From {repositoryName ?? "the repository"}'s{" "}
             <code className="font-mono text-xs">.mcp.json</code>
           </h3>
-          <ul className="flex flex-col divide-y rounded-lg border">
+          <ul className={LIST}>
             {repository.map((server) => (
               <ServerRow key={server.name} server={server} onEdit={undefined} />
             ))}
@@ -232,7 +229,7 @@ function ServerEditor({
   return (
     <form
       onSubmit={(event) => void submit(event)}
-      className="flex flex-col gap-4 rounded-lg border bg-muted/30 p-4"
+      className={FORM}
       aria-label={server === undefined ? "New MCP server" : `Edit ${server.name}`}
     >
       <div className="grid gap-4 sm:grid-cols-2">
@@ -321,11 +318,11 @@ function ServerEditor({
         daemon's environment.
       </p>
       {error !== undefined && <ErrorNote title="The server was not saved" message={error} />}
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" onClick={onDone}>
+      <div className="flex justify-end gap-1">
+        <Button type="button" variant="muted" size="sm" onClick={onDone}>
           Cancel
         </Button>
-        <Button type="submit" disabled={saving}>
+        <Button type="submit" size="sm" disabled={saving}>
           {server === undefined ? "Add server" : "Save"}
         </Button>
       </div>
@@ -419,10 +416,7 @@ function ImportServers({ onDone }: { readonly onDone: () => void }) {
   }
 
   return (
-    <form
-      onSubmit={(event) => void submit(event)}
-      className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-4"
-    >
+    <form onSubmit={(event) => void submit(event)} className={FORM}>
       <LabeledField
         label="Configuration"
         htmlFor={id}
@@ -439,11 +433,11 @@ function ImportServers({ onDone }: { readonly onDone: () => void }) {
         />
       </LabeledField>
       {error !== undefined && <ErrorNote title="Nothing was added" message={error} />}
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" onClick={onDone}>
+      <div className="flex justify-end gap-1">
+        <Button type="button" variant="muted" size="sm" onClick={onDone}>
           Cancel
         </Button>
-        <Button type="submit" disabled={saving || json.trim() === ""}>
+        <Button type="submit" size="sm" disabled={saving || json.trim() === ""}>
           Add servers
         </Button>
       </div>

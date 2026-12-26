@@ -322,7 +322,7 @@ function PlanUsagePanel({
         </Button>
       </div>
       <section className="flex flex-col gap-2.5" aria-label="This thread's account">
-        <div className="flex min-w-0 items-center gap-2 text-sm">
+        <div className="flex min-w-0 items-center gap-2 text-2sm">
           <ProviderIcon provider={provider} className="size-3.5" />
           <span className="truncate font-medium">
             {accountLabel(provider, ownName, ownAccounts.length)}

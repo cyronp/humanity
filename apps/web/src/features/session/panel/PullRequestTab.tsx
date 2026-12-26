@@ -345,7 +345,7 @@ function ReplyBox({
     onDone()
   }
   return (
-    <div className="flex flex-col gap-2 rounded-xl border p-2">
+    <div className="flex flex-col gap-2 bg-foreground/5 p-2 smooth-16 **:data-[slot=button]:rounded-full">
       <Textarea
         autoFocus
         value={body}
@@ -356,7 +356,7 @@ function ReplyBox({
         }}
         placeholder={`Reply to ${comment.author}`}
         aria-label={`Reply to ${comment.author}`}
-        className="min-h-16 text-sm"
+        className="min-h-16 border-0 bg-transparent px-1.5 focus-visible:ring-0 dark:bg-transparent"
       />
       {error !== undefined && <p className="text-2sm text-destructive">{error}</p>}
       <div className="flex items-center justify-end gap-2">

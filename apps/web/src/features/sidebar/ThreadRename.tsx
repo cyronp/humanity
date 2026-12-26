@@ -66,7 +66,7 @@ export function ThreadTitleInput({
   return (
     <div
       className={cn(
-        "flex h-8 items-center rounded-md border border-ring bg-background px-2",
+        "flex h-8 items-center border border-ring bg-background px-2 smooth-12",
         className,
       )}
     >
@@ -76,7 +76,7 @@ export function ThreadTitleInput({
         defaultValue={initial}
         maxLength={MAX_THREAD_TITLE}
         placeholder="Name the thread"
-        className="min-w-0 flex-1 bg-transparent text-sm font-medium outline-none placeholder:font-normal placeholder:text-muted-foreground"
+        className="min-w-0 flex-1 bg-transparent text-2sm font-medium outline-none placeholder:font-normal placeholder:text-muted-foreground"
         onFocus={(event) => event.currentTarget.select()}
         onKeyDown={(event) => {
           if (event.key === "Enter") {

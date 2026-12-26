@@ -133,9 +133,9 @@ export function PullRequestFiles({
         )}
       </div>
       {posted !== undefined && <p className="text-2sm text-success">{posted}</p>}
-      {error !== undefined && <p className="text-sm text-destructive">{error}</p>}
+      {error !== undefined && <p className="text-2sm text-destructive">{error}</p>}
       {live && (comments.length > 0 || (open && loaded !== undefined && !moved)) && (
-        <div className="flex flex-col gap-2 rounded-xl border p-2 text-2sm">
+        <div className="flex flex-col gap-2 bg-foreground/5 p-2 text-2sm smooth-16 **:data-[slot=button]:rounded-full">
           <p className="flex items-center gap-2">
             <MessageSquareText className="size-4 shrink-0 text-muted-foreground" />
             <span className="min-w-0 flex-1">

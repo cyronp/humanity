@@ -40,7 +40,7 @@ export function ResultChip({ result }: { readonly result: ChecksResult }) {
     </>
   )
   const className =
-    "inline-flex items-center gap-1.5 rounded-md border bg-background px-1.5 py-0.5 text-xs"
+    "inline-flex items-center gap-1.5 rounded-full bg-foreground/7 px-2 py-0.5 text-xs"
   const { terminalId } = result
   return terminalId === null ? (
     <span className={className} title={result.command}>
@@ -49,7 +49,7 @@ export function ResultChip({ result }: { readonly result: ChecksResult }) {
   ) : (
     <button
       type="button"
-      className={cn(className, "hover:bg-accent")}
+      className={cn(className, "hover:bg-foreground/12")}
       title={`${result.command}: show its terminal`}
       onClick={() => showTerminal(terminalId)}
     >
@@ -76,7 +76,10 @@ export function ChecksBar({
   const Icon =
     state._tag === "running" ? LoaderCircle : tone === "passed" ? CircleCheck : CircleAlert
   return (
-    <div role="status" className="flex flex-col gap-1.5 border-b bg-muted/40 px-4 py-2 text-sm">
+    <div
+      role="status"
+      className="flex flex-col gap-1.5 border-b px-4 py-2 text-2sm **:data-[slot=button]:rounded-full"
+    >
       <div className="flex flex-wrap items-center gap-2">
         <Icon
           className={cn(

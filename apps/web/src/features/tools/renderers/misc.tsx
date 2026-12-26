@@ -88,9 +88,7 @@ export const subagentRenderer: ToolRenderer = {
       <div className="flex flex-col gap-2">
         {prompt !== undefined && (
           <DetailSection label="Task">
-            <div className="rounded-md border bg-muted/40 p-2">
-              <Markdown text={prompt} />
-            </div>
+            <Markdown text={prompt} />
           </DetailSection>
         )}
         {props.nested !== undefined && (
@@ -100,9 +98,7 @@ export const subagentRenderer: ToolRenderer = {
         )}
         {props.call?.output != null && (
           <DetailSection label="Report">
-            <div className="rounded-md border p-2">
-              <Markdown text={props.call.output.content} />
-            </div>
+            <Markdown text={props.call.output.content} />
           </DetailSection>
         )}
       </div>

@@ -55,10 +55,10 @@ export function AccountRow({
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
             <h4 className="truncate font-medium">{account.name}</h4>
-            {account.active && <Badge>Default</Badge>}
+            {account.active && <Badge variant="secondary">Default</Badge>}
           </div>
-          <p className="text-sm">{summary.title}</p>
-          {detail !== null && <p className="text-sm text-muted-foreground">{detail}</p>}
+          <p className="text-2sm">{summary.title}</p>
+          {detail !== null && <p className="text-2sm text-muted-foreground">{detail}</p>}
         </div>
         <div className="flex items-center gap-1">
           {!account.active && (
@@ -84,7 +84,7 @@ export function AccountRow({
 
       {error !== undefined && <ErrorNote title="Could not switch accounts" message={error} />}
       {connection._tag === "Connected" && (facts.length > 0 || status.home !== null) && (
-        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-2sm">
           {facts.map(({ label, value }) => (
             <DetailRow key={label} label={label}>
               {value}

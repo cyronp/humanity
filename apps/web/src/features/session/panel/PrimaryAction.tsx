@@ -211,7 +211,7 @@ function MethodList<M extends string>({
           className="flex items-center gap-2 rounded-md px-1.5 py-1 text-left outline-none hover:bg-accent focus-visible:bg-accent disabled:pointer-events-none disabled:opacity-50"
         >
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="text-sm">{option.label}</span>
+            <span>{option.label}</span>
             <span className="text-2sm text-muted-foreground">{option.description}</span>
           </span>
           {pending === option.method && <Spinner className="size-3.5" />}

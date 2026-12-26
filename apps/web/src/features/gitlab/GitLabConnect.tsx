@@ -61,7 +61,7 @@ function CliOption({
       inUse={connection.source === "cli"}
     >
       {connection.source === "cli" ? null : connection.source !== null ? (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-2sm text-muted-foreground">
           Not needed while {gitlabSourcePhrase(connection.source)} is in use.
         </p>
       ) : (
@@ -125,7 +125,7 @@ function TokenOption({
     >
       {saved ? (
         <div className="flex flex-wrap items-center gap-3">
-          <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+          <p className="min-w-0 flex-1 text-2sm text-muted-foreground">
             A token for <span className="font-mono text-xs">{connection.host}</span> is saved.
           </p>
           <Button variant="outline" size="sm" onClick={() => void remove()} disabled={busy}>

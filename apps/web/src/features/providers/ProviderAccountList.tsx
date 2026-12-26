@@ -40,7 +40,7 @@ export function ProviderAccountList<Account extends { readonly id: string }>({
         <div className="flex flex-wrap items-center gap-2 border-b border-border/60 pb-3">
           <span className="flex min-w-0 flex-1 items-center gap-2 text-xs text-muted-foreground">
             <CliVersion update={cli} />
-            {beta && <span className="rounded border px-1.5 py-0.5 text-xs">Beta</span>}
+            {beta && <span className="text-xs text-muted-foreground">Beta</span>}
           </span>
           <Button variant="outline" size="sm" onClick={onRefresh} disabled={refreshing || !loaded}>
             <RefreshCw className={cn(refreshing && "animate-spin")} />
@@ -55,7 +55,7 @@ export function ProviderAccountList<Account extends { readonly id: string }>({
 
         {AsyncResult.match(result, {
           onInitial: () => (
-            <p className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
+            <p className="flex items-center gap-2 py-4 text-2sm text-muted-foreground">
               <Spinner />
               Checking accounts…
             </p>

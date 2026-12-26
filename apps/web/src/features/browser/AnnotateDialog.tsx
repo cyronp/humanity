@@ -293,7 +293,7 @@ export function AnnotateDialog({
               }}
               onBlur={commitText}
               placeholder="Type, then Enter"
-              className="absolute rounded border bg-background px-1 text-sm outline-none"
+              className="absolute rounded-lg border bg-background px-1 text-sm outline-none"
               style={{ left: typing.screen.x, top: typing.screen.y - 14, color }}
             />
           )}

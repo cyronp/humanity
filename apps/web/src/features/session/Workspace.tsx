@@ -407,7 +407,7 @@ export function Workspace({
               approvals={byToolUse}
               worktreePath={session.worktreePath}
               empty={
-                <p className="py-12 text-center text-sm text-muted-foreground">No messages yet.</p>
+                <p className="py-12 text-center text-2sm text-muted-foreground">No messages yet.</p>
               }
               earlier={
                 transcript.hasEarlier ? (

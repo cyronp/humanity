@@ -19,7 +19,7 @@ export function ConnectOption({
           <h4 className="font-medium">{title}</h4>
           {inUse && <Badge>In use</Badge>}
         </div>
-        <p className="text-sm text-muted-foreground">{description}</p>
+        <p className="text-2sm text-muted-foreground">{description}</p>
       </div>
       {children}
     </div>

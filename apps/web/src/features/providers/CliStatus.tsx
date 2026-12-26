@@ -93,7 +93,7 @@ export function CliNotice({ update }: { readonly update: CliUpdate }) {
       {cli !== undefined && problem !== undefined && (
         <div
           role="status"
-          className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm"
+          className="flex flex-wrap items-center gap-x-3 gap-y-2 bg-warning/10 px-3 py-2 text-2sm smooth-12"
         >
           <TriangleAlert className="size-4 shrink-0 text-warning" />
           <p className="min-w-0 flex-1">{problem}</p>

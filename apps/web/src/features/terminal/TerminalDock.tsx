@@ -422,7 +422,7 @@ export function TerminalDock({
             />
           ))}
           {terminals !== undefined && terminals.length === 0 && (
-            <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+            <div className="flex h-full items-center justify-center text-2sm text-muted-foreground">
               {unavailable ?? "Opening a terminal…"}
             </div>
           )}

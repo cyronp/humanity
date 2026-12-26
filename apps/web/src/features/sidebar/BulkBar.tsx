@@ -91,10 +91,10 @@ export function BulkBar() {
     <div
       role="toolbar"
       aria-label="Selected threads"
-      className="mx-2 mb-1 flex flex-col gap-1.5 rounded-lg border bg-sidebar-accent/60 p-2"
+      className="mx-2 mb-1 flex flex-col gap-1 bg-foreground/5 p-1.5 smooth-16 **:data-[slot=button]:rounded-full"
     >
       <div className="flex items-center gap-1">
-        <span className="min-w-0 flex-1 text-xs font-medium">
+        <span className="min-w-0 flex-1 pl-2 text-xs font-medium">
           {selected.size} thread{selected.size === 1 ? "" : "s"} selected
         </span>
         <IconButton
@@ -109,7 +109,7 @@ export function BulkBar() {
       <div className="flex flex-wrap gap-1">
         <Button
           size="xs"
-          variant="outline"
+          variant="muted"
           disabled={pending || open.length === 0}
           onClick={() =>
             void runAll(open, (session) =>
@@ -122,7 +122,7 @@ export function BulkBar() {
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button size="xs" variant="outline" disabled={pending || open.length === 0}>
+            <Button size="xs" variant="muted" disabled={pending || open.length === 0}>
               <FolderInput />
               Move to group
             </Button>
@@ -167,7 +167,7 @@ export function BulkBar() {
         </DropdownMenu>
         <Button
           size="xs"
-          variant="outline"
+          variant="muted"
           disabled={pending || open.length === 0}
           onClick={() => {
             setRemoveWorktrees(false)
@@ -179,7 +179,7 @@ export function BulkBar() {
         </Button>
         <Button
           size="xs"
-          variant="outline"
+          variant="muted"
           disabled={pending || cleanable.length === 0}
           title={
             cleanable.length === 0

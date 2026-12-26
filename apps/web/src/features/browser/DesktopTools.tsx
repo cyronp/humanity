@@ -185,7 +185,7 @@ export function BrowserMenu({
           <>
             <DropdownMenuSeparator />
             <DeviceMenu viewport={tab.viewport} onChange={onViewport} />
-            <div className="flex items-center gap-1 py-0.5 pl-2 text-sm">
+            <div className="flex items-center gap-1 py-0.5 pl-2.5 text-2sm">
               <span className="flex-1">Zoom</span>
               <ZoomControl zoom={tab.zoom} onChange={onZoom} />
             </div>

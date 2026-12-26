@@ -778,7 +778,7 @@ function TabSwitcher({
     <div
       role="listbox"
       aria-label="Recently used files"
-      className="pointer-events-auto absolute inset-x-0 top-2 z-20 mx-auto w-[min(26rem,calc(100%-2rem))] overflow-hidden rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg"
+      className="pointer-events-auto absolute inset-x-0 top-2 z-20 mx-auto w-[min(26rem,calc(100%-2rem))] overflow-hidden border bg-popover p-1 smooth-16 text-popover-foreground shadow-lg"
     >
       {order.map((path, at) => {
         const view = docs.get(path)?.view
@@ -788,7 +788,7 @@ function TabSwitcher({
             role="option"
             aria-selected={at === index}
             className={cn(
-              "flex items-center gap-2 rounded-md px-2 py-1 text-2sm",
+              "flex items-center gap-2 px-2.5 py-1.5 text-2sm smooth-12",
               at === index && "bg-selected text-foreground",
             )}
           >
@@ -835,7 +835,7 @@ function ConflictBar({
               : "Changed on disk, by the agent or another program, since you last saved."}
         </span>
       </p>
-      <div className="flex flex-wrap items-center justify-end gap-1">
+      <div className="flex flex-wrap items-center justify-end gap-1 [&>button]:rounded-full">
         {!deleted && dirty && (
           <Button variant="ghost" size="xs" onClick={onCompare}>
             Compare
@@ -877,7 +877,7 @@ function Placeholder({ doc }: { readonly doc: DocSnapshot | undefined }) {
       doc.view.message
     ) : null
   return (
-    <div className="flex max-w-sm flex-col items-center gap-3 text-center text-sm text-muted-foreground">
+    <div className="flex max-w-sm flex-col items-center gap-3 text-center text-2sm text-muted-foreground">
       {message}
     </div>
   )

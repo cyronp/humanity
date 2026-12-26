@@ -50,7 +50,7 @@ export function FileResults({
     <>
       {found === undefined || found.query !== query ? (
         files.length === 0 && (
-          <div className="flex items-center justify-center gap-2 px-3 py-6 text-sm text-muted-foreground">
+          <div className="flex items-center justify-center gap-2 px-3 py-6 text-2sm text-muted-foreground">
             <Spinner /> Searching…
           </div>
         )

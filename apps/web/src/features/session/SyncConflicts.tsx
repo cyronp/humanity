@@ -25,7 +25,7 @@ export function SyncConflicts({
   readonly onDone: () => void
 }) {
   return (
-    <div className="flex flex-col gap-3 p-3 text-sm">
+    <div className="flex flex-col gap-3 p-3 text-2sm">
       <div className="flex items-start gap-2">
         <FileWarning className="mt-0.5 size-4 shrink-0 text-warning" />
         <div className="flex min-w-0 flex-col gap-1">
@@ -37,16 +37,16 @@ export function SyncConflicts({
           </p>
         </div>
       </div>
-      <ul className="flex max-h-40 flex-col overflow-y-auto rounded-md border">
+      <ul className="flex max-h-40 flex-col overflow-y-auto scrollbar-thin well p-1 smooth-12">
         {conflicts.files.map((file) => (
-          <li key={file} className="border-b last:border-b-0">
+          <li key={file}>
             <button
               type="button"
               onClick={() => {
                 requestOpenFile(sessionId, file)
                 onDone()
               }}
-              className="w-full truncate px-2 py-1 text-left font-mono text-xs hover:bg-accent"
+              className="w-full truncate rounded-lg px-2 py-1 text-left font-mono text-xs hover:bg-foreground/8"
               title={`Open ${file}`}
               dir="rtl"
             >
@@ -57,6 +57,7 @@ export function SyncConflicts({
       </ul>
       <Button
         size="sm"
+        className="h-8 self-end rounded-full px-3"
         disabled={!canAsk}
         title={canAsk ? undefined : "Wait for the agent to finish its turn"}
         onClick={() => {

@@ -76,7 +76,7 @@ export function ProjectsSettings() {
         ) : (
           <AsyncView result={projects} errorTitle="Could not load projects">
             {() => (
-              <div className="flex items-center justify-between gap-3 text-sm text-muted-foreground">
+              <div className="flex items-center justify-between gap-3 text-2sm text-muted-foreground">
                 No projects yet.
                 <Button variant="outline" size="sm" onClick={addRepository}>
                   <Plus />
@@ -139,7 +139,7 @@ function ProjectDetail({ project }: { readonly project: Project }) {
   return (
     <div className="flex flex-col">
       <SettingsRows>
-        <dl className="divide-y divide-border/60 text-sm">
+        <dl className="divide-y divide-border/60 text-2sm">
           <ProjectName project={project} />
           <Row label="Folder">
             <span className="flex items-center gap-2">

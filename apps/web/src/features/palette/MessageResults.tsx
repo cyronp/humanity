@@ -150,7 +150,7 @@ ${projectIds?.join(",") ?? ""}`
               </span>
               <span className="shrink-0">{thread?.project}</span>
             </span>
-            <SearchSnippet snippet={hit.snippet} className="line-clamp-2 w-full text-sm" />
+            <SearchSnippet snippet={hit.snippet} className="line-clamp-2 w-full text-2sm" />
           </CommandItem>
         )
       })}

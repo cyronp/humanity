@@ -16,7 +16,7 @@ export function NumberedStep({
       </span>
       <div className="flex min-w-0 flex-col gap-0.5">
         <span className="text-sm font-medium">{title}</span>
-        <div className="text-sm text-muted-foreground">{children}</div>
+        <div className="text-2sm text-muted-foreground">{children}</div>
       </div>
     </li>
   )

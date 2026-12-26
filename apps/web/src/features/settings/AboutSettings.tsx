@@ -57,7 +57,7 @@ export function AboutSettings() {
         <SettingsGroup>
           <SettingsRows>
             <SettingsRow label="Version">
-              <span className="font-mono text-sm">{APP_VERSION ?? "unknown"}</span>
+              <span className="font-mono text-xs">{APP_VERSION ?? "unknown"}</span>
             </SettingsRow>
             <SettingsRow
               label="Data folder"
@@ -74,7 +74,7 @@ export function AboutSettings() {
             </SettingsRow>
             {info !== undefined && (
               <SettingsRow label="Daemon" detail="Listens on this computer only">
-                <span className="font-mono text-sm">127.0.0.1:{info.port}</span>
+                <span className="font-mono text-xs">127.0.0.1:{info.port}</span>
               </SettingsRow>
             )}
           </SettingsRows>

@@ -496,7 +496,7 @@ function CommentCard({
     )
   }
   return (
-    <div className="flex items-start gap-2 text-sm">
+    <div className="flex items-start gap-2 text-2sm">
       <p className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere">{comment.body}</p>
       <Button
         type="button"
@@ -552,7 +552,7 @@ function CommentEditor({
           }
         }}
         placeholder="What should the agent do about this line?"
-        className="min-h-16 text-sm"
+        className="min-h-16"
       />
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" size="xs" onClick={onCancel}>

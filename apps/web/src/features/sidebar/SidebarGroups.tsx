@@ -275,7 +275,7 @@ function GroupNameInput({
     onDone(trimmed === undefined || trimmed === "" ? undefined : trimmed)
   }
   return (
-    <div className="flex h-8 items-center gap-1.5 rounded-md border border-ring bg-background px-2">
+    <div className="flex h-8 items-center gap-1.5 border border-ring bg-background px-2 smooth-12">
       <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
       <input
         autoFocus
@@ -283,7 +283,7 @@ function GroupNameInput({
         defaultValue={initial}
         maxLength={MAX_SIDEBAR_GROUP_NAME}
         placeholder="Name the group"
-        className="min-w-0 flex-1 bg-transparent text-sm font-semibold outline-none placeholder:font-normal placeholder:text-muted-foreground"
+        className="min-w-0 flex-1 bg-transparent text-2sm font-medium outline-none placeholder:font-normal placeholder:text-muted-foreground"
         onFocus={(event) => event.currentTarget.select()}
         onKeyDown={(event) => {
           if (event.key === "Enter") {

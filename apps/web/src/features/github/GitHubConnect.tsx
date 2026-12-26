@@ -49,7 +49,7 @@ function CliOption({
       inUse={connection.source === "cli"}
     >
       {connection.source === "cli" ? null : connection.source !== null ? (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-2sm text-muted-foreground">
           Not needed while {connection.source === "token" ? "a saved token" : "GITHUB_TOKEN"} is in
           use.
         </p>
@@ -111,7 +111,7 @@ function TokenOption({
     >
       {saved ? (
         <div className="flex flex-wrap items-center gap-3">
-          <p className="min-w-0 flex-1 text-sm text-muted-foreground">A token is saved.</p>
+          <p className="min-w-0 flex-1 text-2sm text-muted-foreground">A token is saved.</p>
           <Button variant="outline" size="sm" onClick={() => void remove()} disabled={busy}>
             Remove token
           </Button>

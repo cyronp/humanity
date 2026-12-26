@@ -7,7 +7,6 @@ import { type FormEvent, type ReactNode, useId, useState } from "react"
 import { ErrorNote } from "@/components/ErrorNote"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Empty, EmptyDescription } from "@/components/ui/empty"
 import { Input } from "@/components/ui/input"
 import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item"
 import { Textarea } from "@/components/ui/textarea"
@@ -16,7 +15,7 @@ import { ConfirmRemove } from "@/components/ConfirmRemove"
 import { LabeledField } from "@/components/LabeledField"
 import { removeSkillAtom, saveSkillAtom } from "./atoms.ts"
 import { checkSkill, skillSlug } from "./mcpForm.ts"
-import { EMPTY_BOX, LIST_ROW, TAG } from "./styles.ts"
+import { FORM, LIST, LIST_ROW, TAG } from "./styles.ts"
 import { useAction } from "@/lib/useAction"
 import { failureMessage } from "@/lib/errors"
 
@@ -45,7 +44,7 @@ export function SkillsSettings({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        <p className="min-w-0 flex-1 text-sm text-muted-foreground">Available in every project.</p>
+        <p className="min-w-0 flex-1 text-2sm text-muted-foreground">Available in every project.</p>
         <Button size="sm" onClick={() => setEditing({ kind: "new" })}>
           <Plus />
           Add skill
@@ -57,14 +56,12 @@ export function SkillsSettings({
       )}
 
       {own.length === 0 && editing === undefined ? (
-        <Empty className={EMPTY_BOX}>
-          <EmptyDescription className="text-sm">No skills yet.</EmptyDescription>
-        </Empty>
+        <p className="py-1 text-2sm text-muted-foreground">No skills yet.</p>
       ) : (
-        <ul className="flex flex-col divide-y rounded-lg border empty:hidden">
+        <ul className={LIST}>
           {own.map((skill) =>
             editing?.kind === "edit" && editing.skill.name === skill.name ? (
-              <li key={skill.name} className="p-3">
+              <li key={skill.name} className="py-2">
                 <SkillEditor skill={skill} onDone={() => setEditing(undefined)} />
               </li>
             ) : (
@@ -95,7 +92,7 @@ export function SkillsSettings({
         <div className="flex flex-col gap-3 pt-2">
           <div className="flex flex-col gap-1">
             <h3 className="text-sm font-medium">From your agents</h3>
-            <p className="text-sm text-muted-foreground">
+            <p className="text-2sm text-muted-foreground">
               Found in the folders of the CLIs on this computer, read where they are. Each agent
               gets the ones it doesn't load itself, while Skills is on in Agent → Tools.
             </p>
@@ -141,7 +138,7 @@ function SkillGroup({
   return (
     <div className="flex flex-col gap-2">
       <h4 className="text-sm font-medium">{heading}</h4>
-      <ul className="flex flex-col divide-y rounded-lg border">
+      <ul className={LIST}>
         {skills.map((skill) => (
           <SkillRow key={skill.name} skill={skill} onEdit={undefined} />
         ))}
@@ -248,7 +245,7 @@ function SkillEditor({
   return (
     <form
       onSubmit={(event) => void submit(event)}
-      className="flex flex-col gap-4 rounded-lg border bg-muted/30 p-4"
+      className={FORM}
       aria-label={skill === undefined ? "New skill" : `Edit ${skill.name}`}
     >
       <LabeledField
@@ -291,11 +288,11 @@ function SkillEditor({
         />
       </LabeledField>
       {error !== undefined && <ErrorNote title="The skill was not saved" message={error} />}
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" onClick={onDone}>
+      <div className="flex justify-end gap-1">
+        <Button type="button" variant="muted" size="sm" onClick={onDone}>
           Cancel
         </Button>
-        <Button type="submit" disabled={saving}>
+        <Button type="submit" size="sm" disabled={saving}>
           {skill === undefined ? "Add skill" : "Save"}
         </Button>
       </div>

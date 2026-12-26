@@ -61,7 +61,7 @@ function OverlapPopover({
       <PopoverTrigger asChild>{children}</PopoverTrigger>
       <PopoverContent align="start" className="w-96 p-0">
         <div className="border-b px-3 py-2">
-          <p className="text-sm font-medium">Files other threads also changed</p>
+          <p className="text-2sm font-medium">Files other threads also changed</p>
           <p className="text-2sm text-muted-foreground">
             Their uncommitted changes touch the same files; merging both may conflict.
           </p>
@@ -72,7 +72,7 @@ function OverlapPopover({
               <Link
                 to="/projects/$projectId/sessions/$sessionId"
                 params={{ projectId: other.projectId, sessionId: other.id }}
-                className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-file-ref hover:underline"
+                className="flex min-w-0 items-center gap-1.5 text-2sm font-medium text-file-ref hover:underline"
               >
                 <span className="truncate">{other.title}</span>
               </Link>

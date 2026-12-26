@@ -214,7 +214,7 @@ export function OpenPullRequestPage({
         </ScrollArea>
       </PaneWell>
       <PaneFooter className="mt-1">
-        <label className="flex items-center gap-2 text-sm">
+        <label className="flex items-center gap-2 text-2sm">
           <Checkbox checked={draft} onCheckedChange={(next) => setDraft(next === true)} />
           Draft
         </label>

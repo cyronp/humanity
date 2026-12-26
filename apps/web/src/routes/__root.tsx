@@ -31,7 +31,7 @@ const MESSAGE_SEARCH: MessageSearch = { Results: MessageResults }
 export const Route = createRootRoute({
   component: RootLayout,
   notFoundComponent: () => (
-    <main className="p-8 text-sm text-muted-foreground">
+    <main className="p-8 text-2sm text-muted-foreground">
       This page does not exist.{" "}
       <Link to="/" className="text-file-ref underline">
         Back to the start

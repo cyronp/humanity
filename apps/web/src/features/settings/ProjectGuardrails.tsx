@@ -266,7 +266,7 @@ export function ProjectSpendCaps({ project }: { readonly project: Project }) {
             detail={invalid === cap.key ? "Use a number above zero, such as 25 or 2m." : cap.detail}
           >
             <div className="flex items-center gap-1.5">
-              {cap.unit === "usd" && <span className="text-sm text-muted-foreground">$</span>}
+              {cap.unit === "usd" && <span className="text-2sm text-muted-foreground">$</span>}
               <CommitInput
                 aria-labelledby={`${baseId}-${cap.key}`}
                 aria-invalid={invalid === cap.key}

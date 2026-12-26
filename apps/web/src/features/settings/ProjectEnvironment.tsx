@@ -103,7 +103,7 @@ export function ProjectEnvironment({ project }: { readonly project: Project }) {
       </SettingsNote>
       <SettingsRows>
         {current === undefined ? (
-          <div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
+          <div className="flex items-center gap-2 py-2 text-2sm text-muted-foreground">
             <Spinner /> Reading the environment…
           </div>
         ) : "error" in current ? (

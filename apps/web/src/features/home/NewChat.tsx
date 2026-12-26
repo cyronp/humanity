@@ -150,7 +150,7 @@ function NoProjects() {
       <LivingMark size={HERO_MARK_SIZE} />
       <div className="flex flex-col gap-2">
         <h1 className="text-2xl font-semibold tracking-tight">Start with a repository</h1>
-        <p className="max-w-sm text-sm text-balance text-muted-foreground">
+        <p className="max-w-sm text-2sm text-balance text-muted-foreground">
           Add one from this machine and hand your agents their first task.
         </p>
       </div>

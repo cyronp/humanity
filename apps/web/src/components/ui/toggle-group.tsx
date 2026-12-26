@@ -10,14 +10,17 @@ function ToggleGroup({
   return (
     <ToggleGroupPrimitive.Root
       data-slot="toggle-group"
-      className={cn("flex w-fit shrink-0 items-center gap-1 rounded-lg border p-0.5", className)}
+      className={cn(
+        "flex w-fit shrink-0 items-center gap-0.5 rounded-full bg-foreground/7 p-0.5",
+        className,
+      )}
       {...props}
     />
   )
 }
 
 const toggleGroupItemVariants = cva(
-  "inline-flex items-center justify-center gap-1.5 rounded-md text-sm whitespace-nowrap text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-selected data-[state=on]:font-medium data-[state=on]:text-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex items-center justify-center gap-1.5 rounded-full text-2sm whitespace-nowrap text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-selected data-[state=on]:font-medium data-[state=on]:text-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       size: {
