@@ -1,7 +1,7 @@
-import { useAtomSet } from "@effect/atom-react"
+import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import type { Session } from "@humanity/contracts"
-import { useNavigate, useParams } from "@tanstack/react-router"
 import { Exit } from "effect"
+import { AsyncResult } from "effect/reactivity"
 import { useState } from "react"
 import {
   AlertDialog,
@@ -18,8 +18,9 @@ import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
 import { runsTitle } from "@/features/compare/runs"
 import { forRuns, useRunsOf } from "@/features/compare/useRuns"
+import { useLeaveThreads } from "@/features/panes/openBeside"
 import { useProject } from "@/features/projects/atoms"
-import { deleteSessionAtom } from "@/features/session/atoms"
+import { allSessionsAtom, deleteSessionAtom } from "@/features/session/atoms"
 import { clearSessionDrafts } from "@/features/session/drafts"
 import { describeCause } from "@/lib/errors"
 import { keys } from "@/lib/rpc"
@@ -33,8 +34,8 @@ export function DeleteThreadDialog({
 }) {
   const remove = useAtomSet(deleteSessionAtom, { mode: "promiseExit" })
   const project = useProject(session?.projectId ?? "")
-  const navigate = useNavigate()
-  const { sessionId: activeId } = useParams({ strict: false })
+  const sessions = useAtomValue(allSessionsAtom)
+  const leave = useLeaveThreads()
   const onEnd = project?.settings.worktreeOnEnd ?? "ask"
   const [removeChoice, setRemoveChoice] = useState<boolean>()
   const removeWorktree = session?.inWorktree === true && (removeChoice ?? onEnd === "remove")
@@ -68,7 +69,10 @@ export function DeleteThreadDialog({
       setError(describeCause(exit.cause))
       return
     }
-    if (runs.some((run) => run.id === activeId)) void navigate({ to: "/" })
+    leave(
+      runs.map(({ id }) => id),
+      AsyncResult.isSuccess(sessions) ? sessions.value : [],
+    )
     close()
   }
 

@@ -216,7 +216,7 @@ function ChecksRow({
   readonly onInsert: InsertBlock
 }) {
   const state = useChecksState(sessionId)
-  const shownInPanel = useClaimed(checksBarClaims)
+  const shownInPanel = useClaimed(checksBarClaims(sessionId))
   if (shownInPanel || state?._tag !== "done") return null
   const { results } = state
   const failed = failedResults(results)

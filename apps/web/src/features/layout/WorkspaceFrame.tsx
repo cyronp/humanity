@@ -78,7 +78,8 @@ import { useShortcut } from "@/lib/useShortcut"
 import { IconButton } from "@/components/IconButton"
 import { useSidebarYields } from "@/components/ui/sidebar"
 import { useIsBelowWidth } from "@/hooks/use-below-width"
-import { PaneOwner } from "./pane.ts"
+import { useIsActivePane } from "@/lib/activePane"
+import { PaneOwner, useSharesWindow } from "./pane.ts"
 
 const SHELF_KEYWORDS: Readonly<Record<ShelfTool, ReadonlyArray<string>>> = {
   files: ["editor", "tree", "explorer"],
@@ -91,6 +92,7 @@ const DOCK_WIDTH = "clamp(480px, 40%, 640px)"
 const DOCK_WIDE_WIDTH = "max(684px, 55%)"
 const DOCK_MIN_WIDTH = 320
 const DOCK_MARGIN = 8
+const BESIDE_MIN_WIDTH = 768
 const CHAT_MIN_WIDTH = 440
 const TERMINAL_GAP = 8
 const SHELF_SLIDE_MS = 120
@@ -139,7 +141,33 @@ export function WorkspaceFrame({
   readonly children: ReactNode
 }) {
   const owner = terminals === undefined ? "" : terminalOwnerKey(terminals.owner)
-  const [shelf, changeShelf] = useThreadMemory(shelves, owner)
+  const active = useIsActivePane()
+  const shared = useSharesWindow()
+  const smallWindow = useIsBelowWidth(BESIDE_MIN_WIDTH)
+  const [rowWidth, setRowWidth] = useState<number>()
+  const [measuredShared, setMeasuredShared] = useState(false)
+  const measured = !shared || rowWidth !== undefined
+  // A phone has no room beside the chat.
+  const narrow = shared
+    ? measuredShared && rowWidth !== undefined && rowWidth < BESIDE_MIN_WIDTH
+    : smallWindow
+  const cramped = shared && narrow
+  const [wasCramped, setWasCramped] = useState(cramped)
+  const [askedOver, setAskedOver] = useState(false)
+  if (wasCramped !== cramped) {
+    setWasCramped(cramped)
+    setAskedOver(false)
+  }
+  const [storedShelf, changeStoredShelf] = useThreadMemory(shelves, owner)
+  const steppedAside = cramped && !askedOver
+  const shelf = steppedAside ? { ...storedShelf, open: false } : storedShelf
+  const changeShelf = useCallback(
+    (change: (shelf: ShelfState) => ShelfState) => {
+      setAskedOver(true)
+      changeStoredShelf((current) => change(steppedAside ? { ...current, open: false } : current))
+    },
+    [changeStoredShelf, steppedAside],
+  )
   const [storedRailShown, setRailShown] = useStoredFlag(RAIL_SHOWN_KEY, true)
   const railShown = storedRailShown && rail !== undefined
   const [widePanel, setWidePanel] = useState(false)
@@ -152,15 +180,16 @@ export function WorkspaceFrame({
     setShelfClosing(!railShown && chatWidth !== 0 && !prefersReducedMotion())
   }
   const shelfMounted = railShown || shelfClosing
-  const panelOpen = shelf.open && shelfMounted && panel !== undefined
+  const panelOpen = shelf.open && shelfMounted && panel !== undefined && measured
   const [terminalsOpen, changeTerminalsOpen] = useThreadMemory(openDocks, owner)
   const [storedPlace, setPlace] = useTerminalPlace()
-  // A phone has no room beside the chat.
-  const narrow = useIsBelowWidth(768)
   const place = narrow ? "bottom" : storedPlace
   const railed = rail !== undefined
   const terminalShown =
-    terminals !== undefined && terminalsOpen && (place === "bottom" || !railed || shelfMounted)
+    terminals !== undefined &&
+    terminalsOpen &&
+    measured &&
+    (place === "bottom" || !railed || shelfMounted)
   const terminalInDock = terminalShown && place === "right"
   const dockOpen = panelOpen || terminalInDock
   const dockMounted = shelfMounted || terminalInDock
@@ -177,12 +206,12 @@ export function WorkspaceFrame({
     (open: boolean) => {
       changeTerminalsOpen(() => open)
       if (open && place === "right") setRailShown(true)
-      changeShelf((current) => {
+      changeStoredShelf((current) => {
         const covered = open ? place === "bottom" : !current.open
         return covered && current.maximized === true ? { ...current, maximized: false } : current
       })
     },
-    [changeShelf, changeTerminalsOpen, setRailShown, place],
+    [changeStoredShelf, changeTerminalsOpen, setRailShown, place],
   )
   const showTool = useCallback(
     (change: (shelf: ShelfState) => ShelfState) => {
@@ -379,6 +408,7 @@ export function WorkspaceFrame({
   }, [hasPanel, owner, showTool])
 
   useEffect(() => {
+    if (!active) return
     const onKeyDown = (event: KeyboardEvent) => {
       const command = terminalCommand(event, { mac: isMac(), hasSelection: false })
       if (command === "toggle-dock") {
@@ -399,26 +429,33 @@ export function WorkspaceFrame({
     }
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
-  }, [terminalsVisible, setTerminalsOpen])
+  }, [active, terminalsVisible, setTerminalsOpen])
 
-  const [rowWidth, setRowWidth] = useState(0)
-  const attachChat = useCallback((node: HTMLDivElement | null) => {
-    setChat(node)
-    if (node === null) return
-    setChatWidth(node.offsetWidth)
-    setRowWidth(node.parentElement?.clientWidth ?? 0)
-  }, [])
+  const measure = useCallback(
+    (node: HTMLElement) => {
+      setChatWidth(node.offsetWidth)
+      const width = node.parentElement?.clientWidth ?? 0
+      if (width === 0) return
+      setRowWidth(width)
+      setMeasuredShared(shared)
+    },
+    [shared],
+  )
+  const attachChat = useCallback(
+    (node: HTMLDivElement | null) => {
+      setChat(node)
+      if (node !== null) measure(node)
+    },
+    [measure],
+  )
   useEffect(() => {
     const row = chat?.parentElement
     if (chat === null || row === null || row === undefined) return
-    const observer = new ResizeObserver(() => {
-      setChatWidth(chat.offsetWidth)
-      setRowWidth(row.clientWidth)
-    })
+    const observer = new ResizeObserver(() => measure(chat))
     observer.observe(chat)
     observer.observe(row)
     return () => observer.disconnect()
-  }, [chat])
+  }, [chat, measure])
   const chatShown = chatWidth === null || chatWidth > 0
   const [dockWidth, setDockWidth] = useStoredWidth("humanity.panelWidth")
   const dockRow = useRef<HTMLDivElement>(null)
@@ -456,7 +493,7 @@ export function WorkspaceFrame({
       else setShelfClosing(false)
     }
   }, [railShown, chat])
-  useAppHeaderInsetEnd(chatWidth === null ? 0 : rowWidth - chatWidth)
+  useAppHeaderInsetEnd(chatWidth === null ? 0 : (rowWidth ?? chatWidth) - chatWidth)
 
   const terminalHandle = (className: string, room: () => number) => (
     <ResizeHandle
@@ -490,7 +527,7 @@ export function WorkspaceFrame({
 
   return (
     <PaneOwner value={terminals === undefined ? undefined : owner}>
-      <div className="flex min-h-0 flex-1 flex-col">
+      <div className="@container/frame flex min-h-0 flex-1 flex-col">
         {terminals !== undefined && <TerminalPaletteCommands owner={terminals.owner} />}
         {header(
           <LayoutButtons
@@ -503,7 +540,10 @@ export function WorkspaceFrame({
         )}
         <div
           ref={dockRow}
-          className={cn("relative flex min-h-0 flex-1", dockOpen && !maximized && "max-md:pr-14.5")}
+          className={cn(
+            "relative flex min-h-0 flex-1",
+            dockOpen && !maximized && "@max-[768px]/frame:pr-14.5",
+          )}
         >
           <div
             ref={attachChat}
@@ -540,7 +580,7 @@ export function WorkspaceFrame({
                           ? "ml-2 min-w-0 flex-1"
                           : cn(
                               "w-(--dock-width) max-w-[calc(100%-28rem)] min-w-80 shrink-0",
-                              "max-md:absolute max-md:top-12 max-md:right-2 max-md:bottom-2 max-md:z-30 max-md:m-0 max-md:w-[min(calc(100%-1rem),28rem)] max-md:max-w-none max-md:min-w-0 max-md:shadow-lg",
+                              "@max-[768px]/frame:absolute @max-[768px]/frame:top-12 @max-[768px]/frame:right-2 @max-[768px]/frame:bottom-2 @max-[768px]/frame:z-30 @max-[768px]/frame:m-0 @max-[768px]/frame:w-[min(calc(100%-1rem),28rem)] @max-[768px]/frame:max-w-none @max-[768px]/frame:min-w-0 @max-[768px]/frame:shadow-lg",
                             ),
                     )
               }
@@ -558,13 +598,13 @@ export function WorkspaceFrame({
               }
             >
               {dockOpen && chatShown && !maximized && (
-                <div className="max-md:hidden">
+                <div className="@max-[768px]/frame:hidden">
                   <ResizeHandle
                     edge="start"
                     label="Resize the tools"
                     value={dockWidth ?? undefined}
                     min={DOCK_MIN_WIDTH}
-                    max={() => rowWidth - DOCK_MARGIN - CHAT_MIN_WIDTH}
+                    max={() => (rowWidth ?? 0) - DOCK_MARGIN - CHAT_MIN_WIDTH}
                     measure={() => dock.current?.offsetWidth ?? DOCK_MIN_WIDTH}
                     onResize={setDockWidth}
                     onReset={() => setDockWidth(null)}
@@ -744,6 +784,7 @@ function LayoutButtons({
   readonly onToggleTerminals: () => void
   readonly onToggleRail: (() => void) | undefined
 }) {
+  const shared = useSharesWindow()
   if (onToggleRail === undefined) {
     if (terminalsOwner === undefined) return null
     return (
@@ -769,7 +810,7 @@ function LayoutButtons({
       label="Tools"
       aria-pressed={railShown}
       onClick={onToggleRail}
-      className={cn("relative mr-1.75", !railShown && "text-muted-foreground")}
+      className={cn("relative", !shared && "mr-1.75", !railShown && "text-muted-foreground")}
       tooltip={`${railShown ? "Hide" : "Show"} the tools`}
       side="bottom"
     >

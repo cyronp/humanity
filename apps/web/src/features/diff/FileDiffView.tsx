@@ -110,8 +110,10 @@ export function FilePath({ file }: { readonly file: FileDiff }) {
         className={cn("flex min-w-0 font-mono text-xs", file.kind === "delete" && "line-through")}
         title={file.filePath}
       >
-        <span className="truncate text-muted-foreground">{folderOf(file.filePath)}</span>
-        <span className="shrink-0">{nameOf(file.filePath)}</span>
+        <span className="min-w-0 shrink-[999] truncate text-muted-foreground @max-[18rem]/header:hidden">
+          {folderOf(file.filePath)}
+        </span>
+        <span className="min-w-0 truncate">{nameOf(file.filePath)}</span>
       </code>
       {file.previousPath !== undefined && (
         <span className="min-w-0 truncate text-xs text-muted-foreground">

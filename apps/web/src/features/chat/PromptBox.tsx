@@ -368,6 +368,7 @@ export function PromptBox({
           disabled={disabled}
           rows={3}
           autoFocus={autoFocus}
+          data-message-box
           className={className}
           style={{
             minHeight,

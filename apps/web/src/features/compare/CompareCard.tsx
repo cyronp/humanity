@@ -26,7 +26,7 @@ import { formatCost, formatCount, formatSpan } from "@/features/usage/usage"
 import { describeCause } from "@/lib/errors"
 import { keys } from "@/lib/rpc"
 import {
-  COMPARE_CARD_ID,
+  compareCardId,
   flippedTo,
   flipTo,
   runChanges,
@@ -125,7 +125,12 @@ export function CompareCard({
   if (decided && view.unfolded !== true) {
     const [kept] = open
     return (
-      <section id={COMPARE_CARD_ID} ref={card} aria-label="Compared runs" className="flex">
+      <section
+        id={compareCardId(session.id)}
+        ref={card}
+        aria-label="Compared runs"
+        className="flex"
+      >
         <Button
           variant="muted"
           size="sm"
@@ -147,7 +152,7 @@ export function CompareCard({
 
   return (
     <section
-      id={COMPARE_CARD_ID}
+      id={compareCardId(session.id)}
       ref={card}
       aria-label="Compared runs"
       className="tray flex flex-col border p-1 smooth-20"

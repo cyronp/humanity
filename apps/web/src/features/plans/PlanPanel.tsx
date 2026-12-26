@@ -11,23 +11,21 @@ import { type KeyboardEvent, type ReactNode, useState } from "react"
 import { ErrorNote } from "@/components/ErrorNote"
 import { Button } from "@/components/ui/button"
 import { InputGroupTextarea } from "@/components/ui/input-group"
-import { Kbd } from "@/components/ui/kbd"
 import { sendKeyPressed } from "@/features/chat/ChatBox"
 import { Markdown } from "@/features/chat/Markdown"
 import { AutonomyPicker } from "@/features/policy/AutonomyPicker"
 import { useDecisionShortcuts } from "@/features/review/decisionShortcuts"
-import { TRAY_BUTTON, Tray, TrayFooter, TrayHeader, TrayWell } from "@/features/review/Tray"
+import {
+  Tray,
+  TRAY_BUTTON,
+  TrayFooter,
+  TrayHeader,
+  TrayKey,
+  TrayWell,
+} from "@/features/review/Tray"
 import { decideConfirmationAtom } from "@/features/session/atoms"
 import { usePlanNote } from "@/features/session/drafts"
 import { useAction } from "@/lib/useAction"
-
-function Key({ children }: { readonly children: string }) {
-  return (
-    <Kbd className="h-4 min-w-0 bg-transparent px-0 text-2xs text-current opacity-70">
-      {children}
-    </Kbd>
-  )
-}
 
 export function PlanPanel({
   confirmation,
@@ -123,7 +121,7 @@ export function PlanPanel({
                 className={TRAY_BUTTON}
               >
                 {noted ? "Ask for changes" : "Keep planning"}
-                {!noted && <Key>D</Key>}
+                {!noted && <TrayKey>D</TrayKey>}
               </Button>
               <Button
                 variant={noted ? "muted" : "default"}
@@ -134,7 +132,7 @@ export function PlanPanel({
                 className={TRAY_BUTTON}
               >
                 {noted ? "Start with note" : "Start"}
-                {!noted && <Key>A</Key>}
+                {!noted && <TrayKey>A</TrayKey>}
               </Button>
             </div>
           </TrayFooter>

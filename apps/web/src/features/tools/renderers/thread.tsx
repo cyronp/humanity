@@ -11,7 +11,6 @@ import {
   THREAD_RESULT_TOOL,
   type ThreadControlToolName,
 } from "@humanity/contracts"
-import { Link } from "@tanstack/react-router"
 import { AsyncResult } from "effect/reactivity"
 import {
   FileDiff,
@@ -26,6 +25,7 @@ import type { ReactNode } from "react"
 import { Badge } from "@/components/ui/badge"
 import { CodeBlock } from "../CodeBlock.tsx"
 import { Markdown } from "@/features/chat/Markdown"
+import { ThreadAnchor } from "@/features/panes/ThreadAnchor"
 import { allSessionsAtom } from "@/features/session/atoms"
 import { ThreadStatus } from "@/features/session/ThreadStatus"
 import { stringField } from "../inputs.ts"
@@ -133,14 +133,14 @@ function ThreadTitle({ sessionId }: { readonly sessionId: SessionId }) {
     : undefined
   if (session === undefined) return <span className="truncate">{sessionId}</span>
   return (
-    <Link
-      to="/projects/$projectId/sessions/$sessionId"
-      params={{ projectId: session.projectId, sessionId: session.id }}
+    <ThreadAnchor
+      thread={session}
+      title="Alt+click to open beside"
       onClick={(event) => event.stopPropagation()}
       className="truncate text-file-ref underline-offset-2 hover:underline"
     >
       {session.title}
-    </Link>
+    </ThreadAnchor>
   )
 }
 

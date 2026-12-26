@@ -37,7 +37,9 @@ import {
 import { SETTINGS_INDEX } from "@/features/settings/settingsIndex"
 import { ThreadStatus } from "@/features/session/ThreadStatus"
 import { useAllTelemetry } from "@/features/telemetry/atoms"
-import { insideTerminal, isMac, shortcutLabel } from "@/lib/shortcuts"
+import { roomForTwo, useOpenBeside } from "@/features/panes/openBeside"
+import { useShownThreads } from "@/features/panes/shownThreads"
+import { insideTerminal, isMac, shortcutCaps, shortcutLabel } from "@/lib/shortcuts"
 import { openUsage } from "@/features/usage/usage"
 import { openDecisions } from "@/features/decisions/decisions"
 import { COLOR_THEMES } from "@/lib/colorThemes"
@@ -209,6 +211,11 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
     },
     [close, navigate],
   )
+
+  const openBeside = useOpenBeside()
+  const shownThreads = useShownThreads()
+  const opensBeside = (session: Session) =>
+    shownThreads.length > 0 && !shownThreads.includes(session.id) && roomForTwo()
 
   const builtIn = useMemo(
     (): ReadonlyArray<PaletteCommand> => [
@@ -399,6 +406,18 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
           group: "Thread",
           run: () => goTo(session),
         },
+        ...(opensBeside(session)
+          ? [
+              {
+                id: "thread-action.beside",
+                title: "Open beside",
+                group: "Thread",
+                keywords: ["split", "side by side", "two"],
+                shortcut: shortcutCaps("Alt+Enter", isMac()).join(isMac() ? "" : "+"),
+                run: () => openBeside(session),
+              } satisfies PaletteCommand,
+            ]
+          : []),
         {
           id: "thread-action.copy-link",
           title: "Copy its link",
@@ -480,6 +499,12 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
       return
     }
     if (highlightedThread === undefined) return
+    if (event.key === "Enter" && event.altKey) {
+      event.preventDefault()
+      close()
+      openBeside(highlightedThread.session)
+      return
+    }
     const wantsActions =
       (event.key === "ArrowRight" && caretAtEnd(event.target)) ||
       (event.key === "Enter" && (event.ctrlKey || event.metaKey))

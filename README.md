@@ -23,7 +23,7 @@
 
 ## Features
 
-- **Threads, side by side.** Run as many agents as you like, across projects and providers. The sidebar shows which are working, which need you and which stopped on an error.
+- **Threads, side by side.** Run as many agents as you like, across projects and providers. The sidebar shows which are working, which need you and which stopped on an error, and <kbd>Alt</kbd>+click opens one beside the thread you're in.
 - **Autonomy per thread.** _Auto mode_ runs everything, _Accept edits_ asks before commands and tools, _Ask me_ shows every file change as a diff and every command before it runs, and _Plan first_ changes no file until you accept the agent's plan.
 - **Every call is visible.** A turn folds into phases (explored, edited, ran) that open into each tool call.
 - **Worktrees in one click.** A thread starts in your checkout and moves into its own branch and worktree whenever you want.

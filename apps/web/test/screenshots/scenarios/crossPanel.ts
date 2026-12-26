@@ -102,7 +102,7 @@ const TSC_SCREEN = [
   prompt,
 ].join("\r\n")
 
-const terminals = [
+export const terminals = [
   terminal({ id: "term-checks", title: "checks", lastExitCode: 1 }),
   terminal({
     id: "term-dev",
@@ -116,7 +116,7 @@ const terminals = [
   }),
 ]
 
-const terminalHandlers = {
+export const terminalHandlers = {
   "Terminals.shells": () =>
     value([{ id: "pwsh", name: "PowerShell", path: "C:/Program Files/PowerShell/7/pwsh.exe" }]),
   "Preferences.getTerminal": () => value({ ...DEFAULT_TERMINAL_PREFERENCES, gpu: false }),

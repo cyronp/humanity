@@ -27,6 +27,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Spinner } from "@/components/ui/spinner"
 import { discardChangesAtom } from "@/features/files/atoms"
 import { nextUnviewed, useViewedFiles, viewStateOf } from "@/features/diff/viewedFiles"
+import { useIsActivePane } from "@/lib/activePane"
 import { describeCause } from "@/lib/errors"
 import { useUiPreferences } from "@/lib/uiPreferences"
 import { DiffOptions, ScopeSwitch } from "./DiffToolbar.tsx"
@@ -408,10 +409,12 @@ export function DiffTab({
     commentButtonIn(root, scope)?.click()
   }
 
+  const inActivePane = useIsActivePane()
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     const root = container.current
     const { key, target } = event
-    if (root === null || files.length === 0 || !["j", "k", "v", "c"].includes(key)) return
+    if (!inActivePane || root === null || files.length === 0) return
+    if (!["j", "k", "v", "c"].includes(key)) return
     if (event.altKey || event.ctrlKey || event.metaKey || isTyping(target)) return
     const pane = root.closest("[data-shelf-pane]") ?? root
     const loose = target === document.body
@@ -420,7 +423,8 @@ export function DiffTab({
       (pane.contains(target) || target.closest("[data-tool-rail]") !== null)
     if (!loose && !near) return
     if (loose && document.querySelector('[role="dialog"], [role="menu"]') !== null) return
-    if (loose && key === "c" && document.querySelector("[data-decide]") !== null) return
+    const side = root.closest("[data-pane]") ?? document
+    if (loose && key === "c" && side.querySelector("[data-decide]") !== null) return
     event.preventDefault()
     event.stopPropagation()
     if (key === "j" || key === "k") moveBy(key === "j" ? 1 : -1)
@@ -790,6 +794,7 @@ function ViewedButton({
   readonly committable: boolean
   readonly onClick: () => void
 }) {
+  const active = useIsActivePane()
   return (
     <Button
       variant="secondary"
@@ -805,7 +810,7 @@ function ViewedButton({
         : next === undefined
           ? "Viewed, write the commit"
           : "Viewed, next file"}
-      <Kbd>V</Kbd>
+      <Kbd className={active ? undefined : "invisible"}>V</Kbd>
     </Button>
   )
 }

@@ -46,6 +46,8 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { isShelved } from "./ArchiveThreadButton.tsx"
 import { selectedThreadsAtom, toggleSelected } from "./atoms.ts"
 import { PLAN_ICON } from "@/features/policy/AutonomyPicker"
+import { useOpenBeside } from "@/features/panes/openBeside"
+import { useShownThreads } from "@/features/panes/shownThreads"
 import { type NowKind, threadNow, type ThreadNow } from "./threadNow.ts"
 
 export function ThreadLink({
@@ -71,8 +73,11 @@ export function ThreadLink({
   const selecting = selected.size > 0
   const runs = useRunsOf(session)
   const isSelected = runs.some((run) => selected.has(run.id))
-  const open = runs.find((run) => run.id === activeId)
-  const active = open !== undefined
+  const shownThreads = useShownThreads()
+  const focused = runs.find((run) => run.id === activeId)
+  const active = focused !== undefined
+  const open = focused ?? runs.find((run) => shownThreads.includes(run.id))
+  const openBeside = useOpenBeside()
   return (
     <Link
       to="/projects/$projectId/sessions/$sessionId"
@@ -88,16 +93,21 @@ export function ThreadLink({
           )
           return
         }
+        if (event.altKey) {
+          event.preventDefault()
+          openBeside(open ?? session, hit?.messageId)
+        }
         onNavigate()
       }}
       draggable={false}
       data-thread-link={(open ?? session).id}
       data-active={active}
+      data-beside={open !== undefined && !active}
       data-selected={isSelected}
       aria-current={active ? "page" : undefined}
-      title={threadHint(session, runs, project)}
+      title={threadHint(session, runs, project, shownThreads.length > 0 && open === undefined)}
       className={cn(
-        "flex w-full scroll-my-6 gap-2 rounded-md text-left ring-sidebar-ring outline-hidden transition-colors data-[selected=true]:bg-sidebar-primary/10 group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 data-[active=true]:bg-sidebar-selected data-[active=true]:text-sidebar-accent-foreground",
+        "flex w-full scroll-my-6 gap-2 rounded-md text-left ring-sidebar-ring outline-hidden transition-colors data-[selected=true]:bg-sidebar-primary/10 group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 data-[beside=true]:bg-sidebar-selected/60 data-[active=true]:bg-sidebar-selected data-[active=true]:text-sidebar-accent-foreground",
         "px-2 py-1.5",
       )}
     >
@@ -122,7 +132,7 @@ export function ThreadLink({
           session={session}
           runs={runs}
           project={project}
-          active={active}
+          open={open !== undefined}
           attention={attention}
           hit={hit}
           archived={!inArchive && isShelved(session)}
@@ -254,7 +264,7 @@ function FullRow({
   session,
   runs,
   project,
-  active,
+  open,
   attention,
   hit,
   archived,
@@ -262,7 +272,7 @@ function FullRow({
   readonly session: Session
   readonly runs: ReadonlyArray<Session>
   readonly project: Project
-  readonly active: boolean
+  readonly open: boolean
   readonly attention: SessionStatus | undefined
   readonly hit: MessageHit | undefined
   readonly archived: boolean
@@ -272,7 +282,7 @@ function FullRow({
     (approval) => approvalSession(approval) === session.id,
   )
   const line = threadNow(session, telemetry, requests)
-  const quiet = line === undefined && !active && runs.every((run) => run.unreadAt == null)
+  const quiet = line === undefined && !open && runs.every((run) => run.unreadAt == null)
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
       <TitleLine session={session} runs={runs} quiet={quiet}>
@@ -333,13 +343,19 @@ function NowLine({ line }: { readonly line: ThreadNow }) {
   )
 }
 
-const threadHint = (session: Session, runs: ReadonlyArray<Session>, project: Project): string =>
+const threadHint = (
+  session: Session,
+  runs: ReadonlyArray<Session>,
+  project: Project,
+  opensBeside: boolean,
+): string =>
   [
     runsTitle(runs),
     `${project.name} · ${session.branch}${session.inWorktree ? " (worktree)" : ""}`,
     PROVIDERS[sessionProvider(session)].name,
     ...(runs.length < 2 ? [] : [`${runs.length} runs to compare`]),
     ...(session.origin === "claude-code" ? ["Started in Claude Code"] : []),
+    ...(opensBeside ? ["Alt+click to open beside"] : []),
   ].join("\n")
 
 const CHILD_ATTENTION: Partial<Record<SessionStatus, string>> = {

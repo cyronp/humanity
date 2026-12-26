@@ -1,6 +1,6 @@
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
 import { CLI_RESUME_ARGS, PROVIDER_NAMES, type Session } from "@humanity/contracts"
-import { useNavigate, useParams } from "@tanstack/react-router"
+import { useNavigate } from "@tanstack/react-router"
 import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
@@ -9,6 +9,7 @@ import {
   Check,
   CircleDot,
   Circle,
+  Columns2,
   FolderInput,
   Pencil,
   Pin,
@@ -38,10 +39,12 @@ import {
   setUnreadAtom,
 } from "@/features/session/atoms"
 import { forRuns } from "@/features/compare/useRuns"
+import { roomForTwo, useOpenBeside } from "@/features/panes/openBeside"
+import { useShownThreads } from "@/features/panes/shownThreads"
 import { ProviderIcon } from "@/features/providers/ProviderIcon"
 import { openTerminalDock, showTerminal } from "@/features/terminal/showTerminal"
 import { describeCause } from "@/lib/errors"
-import { isMac } from "@/lib/shortcuts"
+import { isMac, shortcutLabel } from "@/lib/shortcuts"
 import {
   groupNamingAtom,
   setSidebarGroupAtom,
@@ -94,7 +97,8 @@ export const useThreadActions = ({
   const [filter, setFilter] = useAtom(threadFilterAtom)
   const navigate = useNavigate()
   const { isFloating, setOpen, setOpenFloating } = useSidebar()
-  const { sessionId: activeId } = useParams({ strict: false })
+  const shownThreads = useShownThreads()
+  const openBeside = useOpenBeside()
   const choices = groupChoices(AsyncResult.isSuccess(groupsResult) ? groupsResult.value : [])
   const report = (exit: Exit.Exit<unknown, unknown>) =>
     setError(Exit.isFailure(exit) ? describeCause(exit.cause) : undefined)
@@ -110,7 +114,7 @@ export const useThreadActions = ({
         return true
       case "unread": {
         const unread = session.unreadAt == null
-        if (unread && session.id === activeId) keepUnread(session.id)
+        if (unread && shownThreads.includes(session.id)) keepUnread(session.id)
         void (
           unread
             ? setUnread({ payload: { sessionId: session.id, unread } })
@@ -160,6 +164,15 @@ export const useThreadActions = ({
 
   const items = (session: Session): ReactNode => (
     <>
+      {shownThreads.length > 0 && !shownThreads.includes(session.id) && roomForTwo() && (
+        <DropdownMenuItem onSelect={() => openBeside(session)}>
+          <Columns2 />
+          Open beside
+          <DropdownMenuShortcut className="tracking-normal">
+            {shortcutLabel("thread.beside")}
+          </DropdownMenuShortcut>
+        </DropdownMenuItem>
+      )}
       {session.status !== "ended" && (
         <>
           <DropdownMenuSub>

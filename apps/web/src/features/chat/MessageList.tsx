@@ -21,7 +21,6 @@ import {
   Undo2,
 } from "lucide-react"
 import { useAtomValue } from "@effect/atom-react"
-import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
 import { allSessionsAtom } from "@/features/session/atoms"
@@ -50,6 +49,7 @@ import {
 } from "@/components/ui/message-scroller"
 import { modelDisplayName } from "@/features/providers/models"
 import { ProviderIcon } from "@/features/providers/ProviderIcon"
+import { ThreadAnchor } from "@/features/panes/ThreadAnchor"
 import { plansIn, shownPlan, waitingPlan } from "@/features/plans/plans"
 import { useProviderModels } from "@/features/providers/useProviderModels"
 import { CopyButton } from "@/components/CopyButton"
@@ -528,13 +528,13 @@ function ForkLine({ from, detail }: { readonly from: SessionId; readonly detail:
         {source === undefined ? (
           <span className="truncate">a thread that is gone</span>
         ) : (
-          <Link
-            to="/projects/$projectId/sessions/$sessionId"
-            params={{ projectId: source.projectId, sessionId: source.id }}
+          <ThreadAnchor
+            thread={source}
+            title="Alt+click to open beside"
             className="truncate rounded-sm font-medium text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
           >
             {source.title}
-          </Link>
+          </ThreadAnchor>
         )}
       </span>
       <span className="h-px min-w-4 flex-1 bg-border" />

@@ -1,5 +1,7 @@
 import { cn } from "cn"
 import type { ComponentProps, ReactNode } from "react"
+import { Kbd } from "@/components/ui/kbd"
+import { useIsActivePane } from "@/lib/activePane"
 
 export const TRAY_BUTTON = "h-8 min-h-0 rounded-full px-3 sm:min-h-0"
 
@@ -45,6 +47,20 @@ export function TrayHeader({
       </p>
       {children}
     </div>
+  )
+}
+
+export function TrayKey({ children }: { readonly children: string }) {
+  const active = useIsActivePane()
+  return (
+    <Kbd
+      className={cn(
+        "h-4 min-w-0 bg-transparent px-0 text-2xs text-current opacity-70",
+        !active && "invisible",
+      )}
+    >
+      {children}
+    </Kbd>
   )
 }
 

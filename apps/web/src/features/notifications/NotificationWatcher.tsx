@@ -3,7 +3,9 @@ import type { Session, SessionStatus, ThreadTelemetry } from "@humanity/contract
 import { useNavigate } from "@tanstack/react-router"
 import { AsyncResult } from "effect/reactivity"
 import { useCallback, useEffect, useRef } from "react"
+import { isThreadShown } from "@/features/panes/shownThreads"
 import { allSessionsAtom } from "@/features/session/atoms"
+import { isLooking } from "@/features/sidebar/unread"
 import { useAllTelemetry } from "@/features/telemetry/atoms"
 import { useUiPreferences } from "@/lib/uiPreferences"
 import {
@@ -14,10 +16,7 @@ import {
   type ThreadNotification,
 } from "./notify.ts"
 
-const isWatching = (session: Session) =>
-  document.visibilityState === "visible" &&
-  document.hasFocus() &&
-  window.location.pathname.includes(session.id)
+const isWatching = (session: Session) => isLooking() && isThreadShown(session.id)
 
 export function NotificationWatcher() {
   const sessions = useAtomValue(allSessionsAtom)

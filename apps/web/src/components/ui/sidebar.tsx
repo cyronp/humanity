@@ -35,7 +35,7 @@ type SidebarContextProps = {
   openFloating: boolean
   setOpenFloating: (open: boolean) => void
   isFloating: boolean
-  setYielding: (yielding: boolean) => void
+  askToYield: () => () => void
   toggleSidebar: () => void
 }
 
@@ -51,11 +51,8 @@ function useSidebar() {
 }
 
 function useSidebarYields(active: boolean) {
-  const { setYielding } = useSidebar()
-  React.useLayoutEffect(() => {
-    setYielding(active)
-    return () => setYielding(false)
-  }, [active, setYielding])
+  const { askToYield } = useSidebar()
+  React.useLayoutEffect(() => (active ? askToYield() : undefined), [active, askToYield])
 }
 
 function SidebarProvider({
@@ -71,8 +68,12 @@ function SidebarProvider({
   open?: boolean
   onOpenChange?: (open: boolean) => void
 }) {
-  const [yielding, setYielding] = React.useState(false)
-  const isFloating = useIsBelowWidth(yielding ? SIDEBAR_YIELD_BELOW : SIDEBAR_FLOAT_BELOW)
+  const [asking, setAsking] = React.useState(0)
+  const askToYield = React.useCallback(() => {
+    setAsking((count) => count + 1)
+    return () => setAsking((count) => count - 1)
+  }, [])
+  const isFloating = useIsBelowWidth(asking > 0 ? SIDEBAR_YIELD_BELOW : SIDEBAR_FLOAT_BELOW)
   const [openFloating, setOpenFloating] = React.useState(false)
   const [wasFloating, setWasFloating] = React.useState(isFloating)
   if (wasFloating !== isFloating) {
@@ -126,10 +127,10 @@ function SidebarProvider({
       isFloating,
       openFloating,
       setOpenFloating,
-      setYielding,
+      askToYield,
       toggleSidebar,
     }),
-    [state, open, setOpen, isFloating, openFloating, setOpenFloating, setYielding, toggleSidebar],
+    [state, open, setOpen, isFloating, openFloating, setOpenFloating, askToYield, toggleSidebar],
   )
 
   return (

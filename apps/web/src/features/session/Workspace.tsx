@@ -47,6 +47,7 @@ import { flippedTo, showCompare } from "@/features/compare/compare"
 import { type PaletteCommand, usePaletteCommands } from "@/features/palette/registry"
 import { TranscriptSearch } from "@/features/chat/TranscriptSearch"
 import { filesActionFor, requestFilesAction } from "@/features/files/openRequest"
+import { useIsActivePane } from "@/lib/activePane"
 import { insideTerminal, isMac, modPressed, modShortcut } from "@/lib/shortcuts"
 import { useThreadPalette } from "./useThreadPalette.tsx"
 import type { TranscriptActions } from "@/features/chat/transcriptActions"
@@ -90,6 +91,7 @@ export function Workspace({
   readonly search: WorkspaceSearch
 }) {
   const { session, approvals } = view
+  const active = useIsActivePane()
   usePreviewAgent(session.id)
   const groupId = session.groupId ?? undefined
   const [startAtTop] = useState(() => flippedTo(session.id) !== undefined)
@@ -162,6 +164,7 @@ export function Workspace({
   )
 
   useEffect(() => {
+    if (!active) return
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (!modPressed(event, isMac()) || insideTerminal(event.target)) return
       const files = filesActionFor(event, isMac())
@@ -177,7 +180,7 @@ export function Workspace({
     }
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
-  }, [session.id])
+  }, [active, session.id])
   const undoRewind = useAtomSet(undoRewindAtom, { mode: "promiseExit" })
   const transcriptActions = useMemo(
     (): TranscriptActions | undefined =>
@@ -232,7 +235,7 @@ export function Workspace({
               title: "Compare runs",
               group: "This thread",
               keywords: ["models", "group", "keep"],
-              run: () => showCompare(session.groupId ?? ""),
+              run: () => showCompare(session.groupId ?? "", session.id),
             },
           ]
     if (session.status === "ended") return compare
@@ -305,6 +308,7 @@ export function Workspace({
   }, [dock])
 
   useEffect(() => {
+    if (!active) return
     const previous = document.title
     document.title =
       waiting > 0
@@ -313,7 +317,7 @@ export function Workspace({
     return () => {
       document.title = previous
     }
-  }, [waiting, session.title])
+  }, [active, waiting, session.title])
 
   return (
     <WorkspaceFrame

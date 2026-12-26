@@ -65,14 +65,16 @@ export const useComparison = (groupId: string): GroupComparison | undefined =>
 export const storeComparison = (comparison: GroupComparison): void =>
   registry.set(comparisonAtom(comparison.groupId), comparison)
 
-export const COMPARE_CARD_ID = "compare-runs"
+export const compareCardId = (sessionId: string): string => `compare-runs-${sessionId}`
 
-export const showCompare = (groupId: string): void => {
+export const showCompare = (groupId: string, sessionId: string): void => {
   registry.set(compareViewAtom(groupId), {
     ...registry.get(compareViewAtom(groupId)),
     unfolded: true,
   })
-  document.getElementById(COMPARE_CARD_ID)?.scrollIntoView({ block: "center", behavior: "smooth" })
+  document
+    .getElementById(compareCardId(sessionId))
+    ?.scrollIntoView({ block: "center", behavior: "smooth" })
 }
 
 /** Where the card was on the screen when another run was picked, so that it stays there. */

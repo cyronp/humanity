@@ -78,6 +78,20 @@ export const SHORTCUTS = [
     title: "Go to the next or previous thread",
     keys: ["Alt+↓", "Alt+↑"],
   },
+  {
+    id: "thread.beside",
+    category: "Navigation",
+    title: "Open a thread beside the one you are in",
+    keys: ["Alt+Click"],
+    note: "On a thread, in the sidebar or in a message",
+  },
+  {
+    id: "thread.other",
+    category: "Navigation",
+    title: "Go to the other thread",
+    keys: ["F6"],
+    note: "With two side by side",
+  },
   { id: "thread.search", category: "Navigation", title: "Search this thread", keys: ["Mod+F"] },
   {
     id: "thread.search.step",

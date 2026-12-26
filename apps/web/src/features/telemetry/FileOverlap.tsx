@@ -1,12 +1,12 @@
 import { useAtomValue } from "@effect/atom-react"
 import type { Session } from "@humanity/contracts"
-import { Link } from "@tanstack/react-router"
 import { AsyncResult } from "effect/reactivity"
 import { GitFork, TriangleAlert } from "lucide-react"
 import { type ReactNode, useMemo } from "react"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { allSessionsAtom } from "@/features/session/atoms"
 import { requestOpenFile } from "@/features/files/openRequest"
+import { ThreadAnchor } from "@/features/panes/ThreadAnchor"
 import { useAllTelemetry } from "./atoms.ts"
 import { fileOverlapSummary, type ThreadOverlap, threadOverlaps } from "./overlaps.ts"
 
@@ -69,13 +69,13 @@ function OverlapPopover({
         <div className="flex max-h-80 flex-col divide-y overflow-y-auto">
           {overlaps.map(({ session: other, files }) => (
             <div key={other.id} className="flex flex-col gap-1 px-3 py-2">
-              <Link
-                to="/projects/$projectId/sessions/$sessionId"
-                params={{ projectId: other.projectId, sessionId: other.id }}
+              <ThreadAnchor
+                thread={other}
+                title="Alt+click to open beside"
                 className="flex min-w-0 items-center gap-1.5 text-2sm font-medium text-file-ref hover:underline"
               >
                 <span className="truncate">{other.title}</span>
-              </Link>
+              </ThreadAnchor>
               <span className="flex min-w-0 items-center gap-1 font-mono text-xs text-muted-foreground">
                 <GitFork className="size-3 shrink-0" />
                 <span className="truncate">{other.branch}</span>

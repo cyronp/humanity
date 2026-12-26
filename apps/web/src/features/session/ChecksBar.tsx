@@ -68,7 +68,7 @@ export function ChecksBar({
   readonly sessionId: string
   readonly onInsert?: InsertBlock | undefined
 }) {
-  useClaim(checksBarClaims)
+  useClaim(checksBarClaims(sessionId))
   const state = useChecksState(sessionId)
   if (state === undefined) return null
   const results = state._tag === "done" ? state.results : undefined

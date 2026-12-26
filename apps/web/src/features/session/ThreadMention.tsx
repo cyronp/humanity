@@ -1,8 +1,8 @@
 import { useAtomValue } from "@effect/atom-react"
 import type { ProjectId, SessionId } from "@humanity/contracts"
-import { Link } from "@tanstack/react-router"
 import { AsyncResult } from "effect/reactivity"
 import type { ReactNode } from "react"
+import { ThreadAnchor } from "@/features/panes/ThreadAnchor"
 import { ProjectIcon } from "@/features/projects/ProjectIcon"
 import { useProject } from "@/features/projects/useProject"
 import { allSessionsAtom } from "./atoms.ts"
@@ -23,10 +23,9 @@ export function ThreadMention({
     : undefined
   const name = AsyncResult.isSuccess(project) ? (project.value?.name ?? "") : ""
   return (
-    <Link
-      to="/projects/$projectId/sessions/$sessionId"
-      params={{ projectId, sessionId }}
-      {...(name === "" ? {} : { title: `Thread in ${name}` })}
+    <ThreadAnchor
+      thread={{ projectId, id: sessionId }}
+      {...(name === "" ? {} : { title: `Thread in ${name}. Alt+click to open beside` })}
       className="wrap-anywhere rounded-sm font-medium text-file-ref underline decoration-file-ref/30 underline-offset-4 outline-hidden transition-colors hover:decoration-file-ref focus-visible:ring-2 focus-visible:ring-ring"
     >
       <ProjectIcon
@@ -34,6 +33,6 @@ export function ThreadMention({
         className="mr-1 inline-flex size-[1.1em] align-[-0.15em]"
       />
       {session?.title ?? children}
-    </Link>
+    </ThreadAnchor>
   )
 }

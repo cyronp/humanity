@@ -21,11 +21,13 @@ import {
   type Ref,
   useCallback,
   useEffect,
+  useEffectEvent,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
 } from "react"
+import { useIsActivePane } from "@/lib/activePane"
 import { isMac } from "@/lib/shortcuts"
 import {
   ackTerminalAtom,
@@ -327,6 +329,10 @@ export function TerminalView({
     return () => webgl?.dispose()
   }, [mounted, active, gpuAcceleration])
 
+  const inActivePane = useIsActivePane()
+  const takeFocus = useEffectEvent((terminal: Terminal) => {
+    if (inActivePane) terminal.focus()
+  })
   const { fontFamily, fontSize, lineHeight, cursorStyle, cursorBlink } = lookOf(preferences)
   useEffect(() => {
     if (mounted === null) return
@@ -345,7 +351,7 @@ export function TerminalView({
       })
     }
     refit()
-    mounted.terminal.focus()
+    takeFocus(mounted.terminal)
     const observer = new ResizeObserver(refit)
     observer.observe(element)
     return () => {

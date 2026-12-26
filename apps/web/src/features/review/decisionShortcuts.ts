@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent } from "react"
+import { useIsActivePane } from "@/lib/activePane"
 
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
@@ -43,8 +44,10 @@ export const decisionShortcutKey = (key: string): "allow" | "deny" | "comment" |
   key === "a" ? "allow" : key === "d" ? "deny" : key === "c" ? "comment" : undefined
 
 export const useDecisionShortcuts = (cardSelector: string | undefined) => {
+  const active = useIsActivePane()
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (
+      !active ||
       cardSelector === undefined ||
       event.repeat ||
       event.altKey ||

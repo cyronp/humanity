@@ -12,7 +12,14 @@ import {
 import { Questionnaire as QuestionnairePrimitive } from "@shadcn/react/questionnaire"
 import { cn } from "cn"
 import { Check } from "lucide-react"
-import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react"
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react"
 import { ErrorNote } from "@/components/ErrorNote"
 import { Button } from "@/components/ui/button"
 import {
@@ -26,6 +33,7 @@ import {
 } from "@/components/ui/questionnaire"
 import { TRAY_BUTTON, Tray, TrayFooter, TrayHeader, TrayWell } from "@/features/review/Tray"
 import { decideConfirmationAtom } from "@/features/session/atoms"
+import { useIsActivePane } from "@/lib/activePane"
 import { useAction } from "@/lib/useAction"
 
 function RowMark({
@@ -73,9 +81,11 @@ export function QuestionPanel({
   const [active, setActive] = useState(0)
   const form = useRef<HTMLFormElement>(null)
 
-  useEffect(() => {
-    form.current?.querySelector<HTMLElement>("fieldset[data-active]")?.focus()
-  }, [])
+  const inActivePane = useIsActivePane()
+  const takeFocus = useEffectEvent(() => {
+    if (inActivePane) form.current?.querySelector<HTMLElement>("fieldset[data-active]")?.focus()
+  })
+  useEffect(() => takeFocus(), [])
 
   const answers = collectAnswers(questions, drafts)
 

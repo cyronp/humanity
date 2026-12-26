@@ -1,4 +1,11 @@
-import { twoThreads } from "./beside.ts"
+import {
+  twoThreads,
+  twoThreadsAsking,
+  twoThreadsBeside,
+  twoThreadsBesideTools,
+  twoThreadsQuestion,
+  twoThreadsTerminal,
+} from "./beside.ts"
 import { activity, activityRefused } from "./activity.ts"
 import {
   threadActions,
@@ -109,6 +116,11 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   "composer-slash-menu": composerSlashMenu,
   "split-diff-and-triage": splitDiffAndTriage,
   "two-threads": twoThreads,
+  "two-threads-beside": twoThreadsBeside,
+  "two-threads-beside-tools": twoThreadsBesideTools,
+  "two-threads-asking": twoThreadsAsking,
+  "two-threads-question": twoThreadsQuestion,
+  "two-threads-terminal": twoThreadsTerminal,
   "changes-scopes": changesScopes,
   "agent-review": agentReview,
   "agent-review-wide": agentReviewWide,

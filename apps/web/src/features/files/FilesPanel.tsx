@@ -18,6 +18,7 @@ import {
   type KeyboardEvent,
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -158,6 +159,7 @@ export default function FilesPanel({
   const [allNames, setAllNames] = useState(false)
   const [previewModes, setPreviewModes] = useState<ReadonlyMap<string, PreviewMode>>(new Map())
   const field = useRef<HTMLInputElement>(null)
+  const namesId = useId()
   const find = useCallback(() => {
     setListAsked(true)
     setTreeShown(true)
@@ -337,7 +339,7 @@ export default function FilesPanel({
   const nameRows = shownNames.map((path, index) => (
     <FileRow
       key={path}
-      id={`file-name-${index}`}
+      id={`${namesId}-${index}`}
       role="option"
       path={path}
       kind={changes.files.get(path)}
@@ -364,9 +366,11 @@ export default function FilesPanel({
               role="combobox"
               aria-label="Find a file or text"
               aria-expanded={shownNames.length > 0}
-              aria-controls="file-names"
+              aria-controls={namesId}
               aria-activedescendant={
-                pickedName === undefined ? undefined : `file-name-${shownNames.indexOf(pickedName)}`
+                pickedName === undefined
+                  ? undefined
+                  : `${namesId}-${shownNames.indexOf(pickedName)}`
               }
               title={`Find a file (${modShortcut("P")}) or text (${modShortcut("Shift+F")})`}
               placeholder="Find a file or text"
@@ -478,7 +482,7 @@ export default function FilesPanel({
                 nameRows.length > 0 && (
                   <>
                     <SectionLabel>Files</SectionLabel>
-                    <div id="file-names" role="listbox" aria-label="Files" className="px-1">
+                    <div id={namesId} role="listbox" aria-label="Files" className="px-1">
                       {nameRows}
                     </div>
                     {shownNames.length < names.length && (
@@ -512,7 +516,7 @@ export default function FilesPanel({
                 <section className="flex max-h-[30%] shrink-0 flex-col">
                   <SectionLabel>Open now</SectionLabel>
                   <div
-                    id="file-names"
+                    id={namesId}
                     role="listbox"
                     aria-label="Open now"
                     className="min-h-0 overflow-y-auto px-1 scrollbar-thin"

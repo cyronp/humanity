@@ -10,9 +10,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
-import { Kbd } from "@/components/ui/kbd"
+
 import { isMac, modPressed } from "@/lib/shortcuts"
-import { TRAY_BUTTON, TrayFooter } from "./Tray.tsx"
+import { TRAY_BUTTON, TrayFooter, TrayKey } from "./Tray.tsx"
 
 export interface Verdict {
   readonly decision: ApprovalDecision
@@ -73,12 +73,7 @@ export function DecisionActions({
       : noted
         ? "Deny with note"
         : "Deny"
-  const key = (letter: string) =>
-    shortcuts && !noted ? (
-      <Kbd className="h-4 min-w-0 bg-transparent px-0 text-2xs text-current opacity-70">
-        {letter}
-      </Kbd>
-    ) : null
+  const hinted = shortcuts && !noted
   const splits = guard === undefined && !denies
 
   return (
@@ -102,7 +97,7 @@ export function DecisionActions({
           className={TRAY_BUTTON}
         >
           {denyText}
-          {key("D")}
+          {hinted && <TrayKey>D</TrayKey>}
         </Button>
         <div className="flex items-center">
           <Button
@@ -122,7 +117,7 @@ export function DecisionActions({
               : guard === "always-asks"
                 ? "Allow once"
                 : "Allow"}
-            {key("A")}
+            {hinted && <TrayKey>A</TrayKey>}
           </Button>
           {splits && (
             <DropdownMenu>

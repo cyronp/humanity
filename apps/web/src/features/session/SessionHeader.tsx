@@ -1,5 +1,6 @@
 import { useAtomSet } from "@effect/atom-react"
 import { formatSpan, type Session, type TimeSpent } from "@humanity/contracts"
+import { cn } from "cn"
 import { Exit } from "effect"
 import { ChevronDown, Columns3, Copy, GitFork } from "lucide-react"
 import { type ReactNode, useState } from "react"
@@ -17,6 +18,7 @@ import { renameRuns, useRunsOf } from "@/features/compare/useRuns"
 import { AppHeader } from "@/features/layout/AppHeader"
 import { useThreadActions } from "@/features/sidebar/ThreadMenu"
 import { ThreadTitleInput } from "@/features/sidebar/ThreadRename"
+import { useIsActivePane } from "@/lib/activePane"
 import { useAfterClose } from "@/lib/afterClose"
 import { copyToClipboard, useCopy } from "@/lib/clipboard"
 import { describeCause } from "@/lib/errors"
@@ -99,6 +101,7 @@ function TitleMenu({
   readonly title: string
   readonly onRename: () => void
 }) {
+  const active = useIsActivePane()
   const [open, setOpen] = useState(false)
   const [time, setTime] = useState<TimeSpent>()
   const loadTime = useAtomSet(timeSpentAtom, { mode: "promiseExit" })
@@ -120,7 +123,10 @@ function TitleMenu({
         <h1 className="flex min-w-0">
           <DropdownMenuTrigger
             title={title}
-            className="-ml-1.5 flex h-7 min-w-0 items-center gap-1 rounded-lg px-1.5 text-sm font-semibold outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-accent"
+            className={cn(
+              "-ml-1.5 flex h-7 min-w-0 items-center gap-1 rounded-lg px-1.5 text-sm font-semibold outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-accent",
+              !active && "text-muted-foreground",
+            )}
           >
             <span className="truncate">{title}</span>
             <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
@@ -139,7 +145,9 @@ function TitleMenu({
             </DropdownMenuItem>
           )}
           {session.groupId != null && (
-            <DropdownMenuItem onSelect={() => after(() => showCompare(session.groupId ?? ""))}>
+            <DropdownMenuItem
+              onSelect={() => after(() => showCompare(session.groupId ?? "", session.id))}
+            >
               <Columns3 />
               Compare runs
             </DropdownMenuItem>

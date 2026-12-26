@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent } from "react"
+import { useIsActivePane } from "./activePane.ts"
 import { insideTerminal, isMac, matchesShortcut, type ShortcutId } from "./shortcuts.ts"
 
 const MODAL =
@@ -12,8 +13,10 @@ export const useShortcut = (
   run: ((event: KeyboardEvent) => void) | undefined,
   skip?: (target: EventTarget | null) => boolean,
 ) => {
+  const active = useIsActivePane()
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
-    if (run === undefined || event.repeat || !matchesShortcut(id, event, isMac())) return
+    if (!active || run === undefined || event.repeat) return
+    if (!matchesShortcut(id, event, isMac())) return
     if (insideTerminal(event.target) || skip?.(event.target) === true) return
     if (document.querySelector(MODAL) !== null) return
     event.preventDefault()
