@@ -882,7 +882,7 @@ function PaletteItem({
       aria-current={command.checked === true ? "true" : undefined}
     >
       {icon && <CommandIcon command={command} />}
-      <span className="min-w-0 flex-auto truncate">{command.title}</span>
+      <span className="mr-auto min-w-0 truncate sm:max-w-[70%] sm:shrink-0">{command.title}</span>
       {command.detail !== undefined && <Meta>{command.detail}</Meta>}
       {command.shortcut !== undefined && <Kbd>{command.shortcut}</Kbd>}
       {command.checked === true && <Check />}
