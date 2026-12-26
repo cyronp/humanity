@@ -1,5 +1,11 @@
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
-import { type DiffHunk, type FileDiff, plural, type Session } from "@humanity/contracts"
+import {
+  type DiffHunk,
+  type DiffScope,
+  type FileDiff,
+  plural,
+  type Session,
+} from "@humanity/contracts"
 import { hunkHeader } from "@humanity/diff"
 import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -22,11 +28,13 @@ import { discardChangesAtom } from "@/features/files/atoms"
 import { nextUnviewed, useViewedFiles, viewStateOf } from "@/features/diff/viewedFiles"
 import { describeCause } from "@/lib/errors"
 import { useUiPreferences } from "@/lib/uiPreferences"
-import { DiffOptions } from "./DiffToolbar.tsx"
+import { DiffOptions, ScopeSwitch } from "./DiffToolbar.tsx"
 import { Button } from "@/components/ui/button"
 import {
   formatReviewComments,
+  madeIn,
   reviewComments,
+  shownIn,
   staleComments,
   useReviewComments,
 } from "@/features/diff/reviewComments"
@@ -45,9 +53,16 @@ import { PanelEmpty } from "@/components/PanelEmpty"
 import { commentsLabel, type InsertBlock } from "@/features/chat/blocks"
 import { requestOpenFile } from "@/features/files/openRequest"
 import { FileOverlap, useThreadOverlaps } from "@/features/telemetry/FileOverlap"
-import { publicationAtom, sessionDiffAtom, sessionDiffViewAtom } from "../atoms.ts"
+import {
+  diffViewAtom,
+  publicationAtom,
+  scopeDiffAtom,
+  sessionCommitsAtom,
+  sessionDiffAtom,
+} from "../atoms.ts"
 import { useCommitDraft } from "../drafts.ts"
 import { CheckoutMovedNote } from "./CheckoutMovedNote.tsx"
+import { chooseScope, scopeKey, turnOf, type TurnsByMessage } from "./diffScope.ts"
 import { checkoutMoved } from "./publication.ts"
 import { ReviewList } from "./ReviewList.tsx"
 import { ReviewNote } from "./ReviewNote.tsx"
@@ -60,6 +75,8 @@ const isTyping = (target: EventTarget | null) =>
   (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
 
 const NO_FILES: ReadonlyArray<FileDiff> = []
+
+const TURN_OPENS_AT_MOST = 3
 
 const sectionLabel = (file: FileDiff) => `Changes to ${file.filePath}`
 
@@ -76,6 +93,9 @@ interface Discarding {
 
 export function DiffTab({
   session,
+  scope,
+  turns,
+  activity,
   onReference,
   open,
   onOpenChange,
@@ -83,6 +103,9 @@ export function DiffTab({
   split = false,
 }: {
   readonly session: Session
+  readonly scope: DiffScope
+  readonly turns: TurnsByMessage
+  readonly activity: number
   readonly onInsert?: InsertBlock | undefined
   readonly onReference?: ((reference: string) => void) | undefined
   readonly open: ReadonlySet<string>
@@ -91,19 +114,28 @@ export function DiffTab({
 }) {
   const [{ diffLayout, ignoreWhitespace }, setPreferences] = useUiPreferences()
   const [context, setContext] = useState<number | null>(null)
+  const committable = scope === "uncommitted"
+  const turn = turnOf(scope)
   const plain = !ignoreWhitespace && context === null
-  const viewAtom = plain
-    ? sessionDiffAtom(session.id)
-    : sessionDiffViewAtom(JSON.stringify({ sessionId: session.id, ignoreWhitespace, context }))
+  const viewAtom = diffViewAtom({ sessionId: session.id, scope, ignoreWhitespace, context })
+  const plainAtom = scopeDiffAtom(session.id, scope)
   const diff = useAtomValue(viewAtom)
-  const plainDiff = useAtomValue(sessionDiffAtom(session.id))
+  const plainDiff = useAtomValue(plainAtom)
   const refreshView = useAtomRefresh(viewAtom)
-  const refreshPlain = useAtomRefresh(sessionDiffAtom(session.id))
+  const refreshPlain = useAtomRefresh(plainAtom)
+  const refreshShown = useEffectEvent(() => {
+    if (turn !== undefined) return
+    if (!committable && !AsyncResult.isInitial(plainDiff)) refreshPlain()
+    if (!plain && !AsyncResult.isInitial(diff)) refreshView()
+  })
+  useEffect(() => refreshShown(), [activity])
+  const uncommitted = useAtomValue(sessionDiffAtom(session.id))
+  const commits = useAtomValue(sessionCommitsAtom(session.id))
   const discard = useAtomSet(discardChangesAtom, { mode: "promiseExit" })
   const [discarding, setDiscarding] = useState<Discarding>()
   const [discardError, setDiscardError] = useState<string>()
   const [discardPending, setDiscardPending] = useState(false)
-  const { viewed, setViewed } = useViewedFiles(session.id)
+  const { viewed, setViewed } = useViewedFiles(session.id, scope)
   const container = useRef<HTMLDivElement>(null)
   const publication = useAtomValue(publicationAtom(session.id))
   const overlaps = useThreadOverlaps(session)
@@ -111,16 +143,22 @@ export function DiffTab({
   const comments = useReviewComments(session.id)
   const store = useMemo(() => reviewComments(session.id), [session.id])
   const writable = session.status !== "ended"
+  const place = scopeKey(scope)
   const lineComments = useMemo(
     (): LineComments | undefined =>
       writable
-        ? { list: comments, add: store.add, update: store.update, remove: store.remove }
+        ? {
+            list: comments.filter((comment) => shownIn(comment, place)),
+            add: (anchor, body) => store.add(anchor, body, place),
+            update: store.update,
+            remove: store.remove,
+          }
         : undefined,
-    [comments, store, writable],
+    [comments, place, store, writable],
   )
   const files = AsyncResult.isSuccess(diff) ? diff.value.files : NO_FILES
   const [{ excludedPaths }, setCommitDraft] = useCommitDraft(session.id)
-  const pickable = AsyncResult.isSuccess(publication)
+  const pickable = committable && AsyncResult.isSuccess(publication)
   const pick = (paths: ReadonlyArray<string>, picked: boolean) =>
     setCommitDraft((current) => {
       const others = current.excludedPaths.filter((path) => !paths.includes(path))
@@ -137,8 +175,11 @@ export function DiffTab({
     [plainDiff],
   )
   const originalOf = (file: FileDiff) => originals.get(fileKey(file)) ?? file
-  const stale = staleComments([...originals.values()], comments)
-  const states = files.map((file) => viewStateOf(viewed, fileKey(file), originalOf(file)))
+  const stale = staleComments(
+    [...originals.values()],
+    comments.filter((comment) => madeIn(comment, place)),
+  )
+  const states = files.map((file) => viewStateOf(viewed, fileKey(file), originalOf(file), scope))
   const viewedCount = states.filter((state) => state === "viewed").length
   const finished = files.length > 0 && viewedCount === files.length
   const firstLeft = states.findIndex((state) => state !== "viewed")
@@ -208,7 +249,7 @@ export function DiffTab({
     const following = advance ? nextUnviewed(states, at) : undefined
     const target = following === undefined ? undefined : files[following]
     if (following === undefined || target === undefined) {
-      if (advance) {
+      if (advance && committable) {
         container.current
           ?.closest("[data-shelf-pane]")
           ?.querySelector<HTMLElement>("[data-commit-message]")
@@ -221,9 +262,11 @@ export function DiffTab({
   }
 
   const openFirst = useEffectEvent(() => {
-    const first = files[firstLeft]
-    if (first === undefined || files.some((file) => open.has(fileKey(file)))) return
-    onOpenChange(fileKey(first), true)
+    if (files.some((file) => open.has(fileKey(file)))) return
+    const few = turn !== undefined && files.length <= TURN_OPENS_AT_MOST
+    for (const file of few ? files : files.slice(firstLeft, firstLeft + 1)) {
+      if (firstLeft >= 0) onOpenChange(fileKey(file), true)
+    }
   })
   const listed = !split && files.length > 0
   useEffect(() => {
@@ -307,7 +350,23 @@ export function DiffTab({
     return () => window.removeEventListener("keydown", listener, true)
   }, [])
 
-  if (moved) return <CheckoutMovedNote session={session} publication={publication.value} />
+  const scopeSwitch = (
+    <ScopeSwitch
+      scope={scope}
+      turns={turns}
+      uncommitted={AsyncResult.isSuccess(uncommitted) ? uncommitted.value.files.length : undefined}
+      base={AsyncResult.isSuccess(commits) ? commits.value.base : null}
+      onChoose={(choice) => chooseScope(session.id, choice)}
+    />
+  )
+  if (moved && turn === undefined) {
+    return (
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex h-10 shrink-0 items-center px-3.5">{scopeSwitch}</div>
+        <CheckoutMovedNote session={session} publication={publication.value} />
+      </div>
+    )
+  }
 
   const reviewOf = (file: FileDiff, at: number) => ({
     layout: diffLayout,
@@ -320,7 +379,7 @@ export function DiffTab({
           onPickedChange: (next: boolean) => pick([file.filePath], next),
         }
       : {}),
-    ...(writable
+    ...(writable && committable
       ? {
           onDiscardFile: () => setDiscarding({ file }),
           ...(file.kind === "modify" && !file.binary
@@ -389,9 +448,15 @@ export function DiffTab({
   const nothing =
     originals.size > 0 ? (
       <PanelEmpty>Only whitespace changed, and it is hidden.</PanelEmpty>
-    ) : (
+    ) : turn !== undefined ? (
+      <PanelEmpty>The files are the same as before the turn.</PanelEmpty>
+    ) : committable ? (
       <PanelEmpty>
         No uncommitted changes on <code>{session.branch}</code>.
+      </PanelEmpty>
+    ) : (
+      <PanelEmpty>
+        <code>{session.branch}</code> has nothing new.
       </PanelEmpty>
     )
   const discardDialog = (
@@ -444,14 +509,17 @@ export function DiffTab({
     return (
       <div ref={container} className="flex min-h-0 flex-1">
         <div className="flex w-80 shrink-0 flex-col border-r">
-          <div className="flex h-10 shrink-0 items-center px-3.5">{progress}</div>
+          <div className="flex h-10 shrink-0 items-center px-3.5">{scopeSwitch}</div>
+          <div className="flex h-6 shrink-0 items-center px-3.5">{progress}</div>
           <ScrollArea className="min-h-0 flex-1">
             <ReviewList
               items={files.map((file, at) => ({
                 key: fileKey(file),
                 file,
                 state: states[at] ?? "unviewed",
-                comments: comments.filter((each) => each.path === file.filePath).length,
+                comments: comments.filter(
+                  (each) => each.path === file.filePath && shownIn(each, place),
+                ).length,
                 notice: overlapOf(file),
                 picked: !excludedPaths.includes(file.filePath),
               }))}
@@ -511,6 +579,7 @@ export function DiffTab({
                   <ViewedButton
                     viewed={states[currentAt] === "viewed"}
                     next={followingOf(currentAt)?.filePath}
+                    committable={committable}
                     onClick={() => mark(currentAt, states[currentAt] !== "viewed", true)}
                   />
                 </>
@@ -544,14 +613,16 @@ export function DiffTab({
 
   return (
     <div ref={container} className="flex flex-col">
-      {(files.length > 0 || originals.size > 0) && (
-        <div className="flex flex-wrap items-center justify-between gap-1.5 pt-2 pr-2 pb-1 pl-3.5">
-          {progress}
-          {options}
-        </div>
-      )}
+      <div className="flex h-10 items-center justify-between gap-1.5 pr-2 pl-3.5">
+        {scopeSwitch}
+        {originals.size > 0 && options}
+      </div>
+      {files.length > 0 && <div className="flex h-6 items-center pr-2 pl-3.5">{progress}</div>}
       {note}
-      <AsyncView result={diff} errorTitle="Could not read the worktree">
+      <AsyncView
+        result={diff}
+        errorTitle={turn === undefined ? "Could not read the worktree" : "The changes did not load"}
+      >
         {(value) =>
           value.files.length === 0 ? (
             nothing
@@ -579,6 +650,7 @@ export function DiffTab({
                           <ViewedButton
                             viewed={false}
                             next={following?.filePath}
+                            committable={committable}
                             onClick={() => mark(at, true, true)}
                           />
                         </div>
@@ -604,10 +676,12 @@ export function DiffTab({
 function ViewedButton({
   viewed,
   next,
+  committable,
   onClick,
 }: {
   readonly viewed: boolean
   readonly next: string | undefined
+  readonly committable: boolean
   readonly onClick: () => void
 }) {
   return (
@@ -620,7 +694,11 @@ function ViewedButton({
       title={viewed ? "Mark as not viewed" : next === undefined ? undefined : `Next: ${next}`}
     >
       {viewed && <CircleCheck />}
-      {viewed ? "Viewed" : next === undefined ? "Viewed, write the commit" : "Viewed, next file"}
+      {viewed || (next === undefined && !committable)
+        ? "Viewed"
+        : next === undefined
+          ? "Viewed, write the commit"
+          : "Viewed, next file"}
       <Kbd>V</Kbd>
     </Button>
   )

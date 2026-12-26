@@ -345,7 +345,8 @@ export const diffAndToolcardFileLinks: Scenario = {
       upstream: "origin/humanity/51b0-reports-range",
     },
     views: { "s-range": [rangeView()] },
-    extra: { ...terminalHandlers, "Sessions.turnDiff": () => value(turnFiles) },
+    turnFiles,
+    extra: terminalHandlers,
   }),
 }
 

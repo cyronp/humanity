@@ -31,11 +31,19 @@ import { openWorkFolderAtom } from "@/features/system/atoms"
 import { pushAtom, syncAtom } from "./atoms.ts"
 import { useCheckSuites, useRunChecks } from "./ChecksButton.tsx"
 import { withSecretsCheck } from "@/features/secrets/secretsPrompt"
+import { chooseScope } from "./panel/diffScope.ts"
+import { requestGitView } from "./panel/gitViewRequest.ts"
 
 const outcomeOf = (exit: Exit.Exit<unknown, unknown>): PaletteOutcome =>
   Exit.isSuccess(exit) ? undefined : { error: describeCause(exit.cause) }
 
 const copy = (text: string) => void copyToClipboard(text)
+
+const SCOPE_COMMANDS = [
+  { choice: "uncommitted", title: "Show the uncommitted changes", keywords: ["working tree"] },
+  { choice: "branch", title: "Show the branch's changes", keywords: ["commits", "main", "base"] },
+  { choice: "last-turn", title: "Show the last turn's changes", keywords: ["agent", "edited"] },
+] as const
 
 export function useThreadPalette(
   session: Session,
@@ -63,6 +71,16 @@ export function useThreadPalette(
         run: async () =>
           outcomeOf(await openWorkFolder({ payload: { sessionId: session.id, projectId: null } })),
       },
+      ...SCOPE_COMMANDS.map(({ choice, title, keywords }): PaletteCommand => ({
+        id: `git.changes.${choice}`,
+        title,
+        group: "Source control",
+        keywords: ["diff", "changes", "review", ...keywords],
+        run: () => {
+          requestGitView("changes")
+          chooseScope(session.id, choice)
+        },
+      })),
       {
         id: "git.copy-branch",
         title: "Copy the branch name",

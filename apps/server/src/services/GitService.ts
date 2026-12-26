@@ -36,6 +36,11 @@ export interface DiffOptions {
   readonly context?: number | undefined
 }
 
+export const diffFlags = ({ context, ignoreWhitespace }: DiffOptions): ReadonlyArray<string> => [
+  ...(ignoreWhitespace === true ? ["--ignore-all-space"] : []),
+  ...(context === undefined ? [] : [`--unified=${context}`]),
+]
+
 export interface GitResult {
   readonly stdout: string
   readonly stderr: string
@@ -70,6 +75,11 @@ export class GitService extends Context.Service<
     readonly status: (cwd: string) => Effect.Effect<RepoStatus, GitError>
     readonly listFiles: (cwd: string) => Effect.Effect<ReadonlyArray<string>, GitError>
     readonly hasCommit: (cwd: string, ref: string) => Effect.Effect<boolean, GitNotInstalled>
+    readonly mergeBase: (
+      cwd: string,
+      first: string,
+      second: string,
+    ) => Effect.Effect<string | undefined, GitNotInstalled>
     readonly log: (
       cwd: string,
       ref: string,
@@ -291,6 +301,11 @@ export class GitService extends Context.Service<
           ),
         )
 
+      const mergeBase = (cwd: string, first: string, second: string) =>
+        Effect.map(execResult(cwd, ["merge-base", "--end-of-options", first, second]), (result) =>
+          result.exitCode === 0 ? result.stdout.trim() || undefined : undefined,
+        )
+
       const log = Effect.fn("GitService.log")(function* (
         cwd: string,
         ref: string,
@@ -346,8 +361,7 @@ export class GitService extends Context.Service<
               "--no-color",
               "--no-ext-diff",
               "--find-renames",
-              ...(options.ignoreWhitespace === true ? ["--ignore-all-space"] : []),
-              ...(options.context === undefined ? [] : [`--unified=${options.context}`]),
+              ...diffFlags(options),
               "--end-of-options",
               against,
             ])
@@ -642,6 +656,7 @@ export class GitService extends Context.Service<
         status,
         listFiles,
         hasCommit,
+        mergeBase,
         log,
         commitsNotIn,
         countCommits,

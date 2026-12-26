@@ -10,6 +10,7 @@ import { stringField } from "@/features/tools/inputs"
 import { findRenderer, isCurrent, type ToolCallProps } from "@/features/tools/registry"
 import { toolRenderers } from "@/features/tools/renderers/index"
 import { useNow } from "@/lib/elapsed"
+import { useTranscriptActions } from "./transcriptActions.ts"
 import { stateOf, type StepContext } from "./TurnTrace.tsx"
 import {
   formatWorked,
@@ -70,6 +71,11 @@ export function TurnLine({
     [live, steps, changes, context],
   )
   const check = outcome?.check
+  const { onShowTurnChanges } = useTranscriptActions()
+  const showChanges = () => {
+    if (changes === undefined || onShowTurnChanges === undefined) requestGitView("changes")
+    else onShowTurnChanges(changes)
+  }
   return (
     <>
       <div className="flex min-w-0 items-center gap-1.5 text-2sm text-muted-foreground">
@@ -90,8 +96,8 @@ export function TurnLine({
               <button
                 type="button"
                 className={cn(PART, "shrink-0 cursor-pointer hover:text-foreground")}
-                title="Open the changes"
-                onClick={() => requestGitView("changes")}
+                title={changes === undefined ? "Open the changes" : "Show what this turn changed"}
+                onClick={showChanges}
               >
                 Edited
                 <span className="font-medium text-foreground">{plural(outcome.files, "file")}</span>

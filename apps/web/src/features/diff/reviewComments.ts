@@ -17,7 +17,14 @@ export interface CommentAnchor {
 export interface ReviewComment extends CommentAnchor {
   readonly id: string
   readonly body: string
+  readonly scope?: string | undefined
 }
+
+const UNCOMMITTED = "uncommitted"
+
+const scopeOf = (comment: ReviewComment): string => comment.scope ?? UNCOMMITTED
+
+const endsAtTheFiles = (scope: string) => scope === UNCOMMITTED || scope === "branch"
 
 const QUOTE_LIMIT = 200
 
@@ -32,7 +39,8 @@ const isComment = (value: unknown): value is ReviewComment => {
     (fields["side"] === "new" || fields["side"] === "old") &&
     typeof fields["line"] === "number" &&
     typeof fields["lineText"] === "string" &&
-    typeof fields["body"] === "string"
+    typeof fields["body"] === "string" &&
+    (fields["scope"] === undefined || typeof fields["scope"] === "string")
   )
 }
 
@@ -62,8 +70,16 @@ const set = (sessionId: string, next: ReadonlyArray<ReviewComment>) =>
 export const pendingChangeKey = (changeId: string) => `change-${changeId}`
 
 export const reviewComments = (sessionId: string) => ({
-  add: (anchor: CommentAnchor, body: string) =>
-    set(sessionId, [...current(sessionId), { ...anchor, id: crypto.randomUUID(), body }]),
+  add: (anchor: CommentAnchor, body: string, scope: string = UNCOMMITTED) =>
+    set(sessionId, [
+      ...current(sessionId),
+      {
+        ...anchor,
+        id: crypto.randomUUID(),
+        body,
+        ...(scope === UNCOMMITTED ? {} : { scope }),
+      },
+    ]),
   addAll: (comments: ReadonlyArray<ReviewComment>) =>
     set(sessionId, [
       ...current(sessionId),
@@ -85,6 +101,12 @@ export const reviewComments = (sessionId: string) => ({
 export const useReviewComments = (sessionId: string): ReadonlyArray<ReviewComment> =>
   useAtomValue(commentsAtom(sessionId))
 
+export const madeIn = (comment: ReviewComment, scope: string): boolean => scopeOf(comment) === scope
+
+export const shownIn = (comment: ReviewComment, scope: string): boolean =>
+  madeIn(comment, scope) ||
+  (comment.side === "new" && endsAtTheFiles(scope) && endsAtTheFiles(scopeOf(comment)))
+
 export const sameAnchor = (comment: CommentAnchor, anchor: CommentAnchor): boolean =>
   comment.path === anchor.path && comment.side === anchor.side && comment.line === anchor.line
 
@@ -96,9 +118,19 @@ const quote = (text: string) => {
 const sortKey = (comment: ReviewComment) =>
   `${comment.path}\u0000${String(comment.line).padStart(8, "0")}`
 
+const reviewedWhat = (comments: ReadonlyArray<ReviewComment>): string => {
+  const scopes = new Set(comments.map(scopeOf))
+  if (scopes.size !== 1) return "this thread's changes"
+  return scopes.has(UNCOMMITTED)
+    ? "the uncommitted changes"
+    : scopes.has("branch")
+      ? "this branch's changes"
+      : "one turn's changes"
+}
+
 export const formatReviewComments = (
   comments: ReadonlyArray<ReviewComment>,
-  heading = `My review comments on the uncommitted changes (${comments.length}):`,
+  heading = `My review comments on ${reviewedWhat(comments)} (${comments.length}):`,
 ): string => {
   const sorted = [...comments].sort((a, b) => sortKey(a).localeCompare(sortKey(b)))
   const entries = sorted.map((comment) =>

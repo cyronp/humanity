@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto"
 import { join, resolve } from "node:path"
 import { isInsideDir } from "../paths.ts"
 import { ServerConfig } from "../ServerConfig.ts"
-import { GitService } from "../services/GitService.ts"
+import { type DiffOptions, diffFlags, GitService } from "../services/GitService.ts"
 
 export const diffTotals = (files: ReadonlyArray<FileDiff>) => {
   let additions = 0
@@ -106,6 +106,7 @@ export class CheckpointStore extends Context.Service<
       folder: string,
       from: string,
       to: string,
+      options?: DiffOptions,
     ) => Effect.Effect<ReadonlyArray<FileDiff>, CheckpointFailed>
     readonly changedPaths: (
       sessionId: string,
@@ -325,7 +326,13 @@ export class CheckpointStore extends Context.Service<
               (out) => out.split("\0").filter((path) => path !== ""),
             )
 
-      const fileDiffs = (sessionId: string, folder: string, from: string, to: string) =>
+      const fileDiffs = (
+        sessionId: string,
+        folder: string,
+        from: string,
+        to: string,
+        options: DiffOptions = {},
+      ) =>
         from === to
           ? Effect.succeed([])
           : Effect.map(
@@ -334,6 +341,7 @@ export class CheckpointStore extends Context.Service<
                 "--no-color",
                 "--no-ext-diff",
                 "--find-renames",
+                ...diffFlags(options),
                 from,
                 to,
                 "--",

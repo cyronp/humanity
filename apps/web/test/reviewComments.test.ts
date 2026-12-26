@@ -5,6 +5,7 @@ import {
   formatReviewComments,
   type ReviewComment,
   reviewComments,
+  shownIn,
   staleComments,
 } from "@/features/diff/reviewComments"
 
@@ -70,6 +71,26 @@ describe("review comments", () => {
     const moved = comment("moved", "src/app.ts", 12, "gone")
     const changed = comment("changed", "src/app.ts", 11, "text differs", "new", "other text")
     expect([...staleComments([file], [kept, moved, changed])]).toEqual(["moved", "changed"])
+  })
+
+  it("shows a comment wherever its line number means the same line", () => {
+    const uncommitted = comment("1", "src/a.ts", 4, "Rename.")
+    const removed = comment("2", "src/a.ts", 4, "Keep it.", "old")
+    const turn = { ...comment("3", "src/a.ts", 4, "Why?"), scope: "turn:t1" }
+    const places = ["uncommitted", "branch", "turn:t1", "turn:t2"]
+    expect(places.map((place) => shownIn(uncommitted, place))).toEqual([true, true, false, false])
+    expect(places.map((place) => shownIn(removed, place))).toEqual([true, false, false, false])
+    expect(places.map((place) => shownIn(turn, place))).toEqual([false, false, true, false])
+  })
+
+  it("says which changes the comments are on", () => {
+    const heading = (...scopes: ReadonlyArray<string | undefined>) =>
+      formatReviewComments(
+        scopes.map((scope, index) => ({ ...comment(`${index}`, "a.ts", 1, "x"), scope })),
+      ).split("\n")[0]
+    expect(heading("branch")).toBe("My review comments on this branch's changes (1):")
+    expect(heading("turn:t1")).toBe("My review comments on one turn's changes (1):")
+    expect(heading(undefined, "branch")).toBe("My review comments on this thread's changes (2):")
   })
 
   it("takes another heading, and copies comments to another store with ids of their own", () => {

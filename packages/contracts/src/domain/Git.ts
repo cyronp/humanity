@@ -82,6 +82,12 @@ export const WorkingTreeDiff = Schema.Struct({
 })
 export type WorkingTreeDiff = typeof WorkingTreeDiff.Type
 
+export const DiffScope = Schema.Union([
+  Schema.Literals(["uncommitted", "branch"]),
+  Schema.Struct({ turn: Schema.String }),
+])
+export type DiffScope = typeof DiffScope.Type
+
 export const FileEntry = Schema.Struct({
   path: Schema.String,
   kind: Schema.Literals(["file", "directory"]),

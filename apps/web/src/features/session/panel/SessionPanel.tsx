@@ -39,6 +39,7 @@ import { copyToClipboard } from "@/lib/clipboard"
 import {
   publicationAtom,
   refreshPullRequestAtom,
+  scopeDiffAtom,
   sessionCommitsAtom,
   sessionDiffAtom,
 } from "../atoms.ts"
@@ -54,7 +55,7 @@ import { OpenPullRequestPage } from "./OpenPullRequestPage.tsx"
 import { PullRequestTab } from "./PullRequestTab.tsx"
 import { PaneFooter, PaneHeader, PaneWell } from "./Pane.tsx"
 import { CommitBar, type PanelError, PrimaryAction } from "./PrimaryAction.tsx"
-import { footerNote, primaryAction, summarizeChecks } from "./publication.ts"
+import { checkoutMoved, footerNote, primaryAction, summarizeChecks } from "./publication.ts"
 import { PULL_REQUEST_STATE } from "./PullRequestHeading.tsx"
 import {
   GIT_VIEW_LABELS,
@@ -70,8 +71,7 @@ import {
 } from "./shelf.ts"
 import { usePullRequest, usePullRequestFeed } from "./usePullRequestFeed.ts"
 import { onGitViewRequest } from "./gitViewRequest.ts"
-import { TurnChangesPane } from "./TurnChangesPane.tsx"
-import { hideTurnChanges, useShownTurn } from "./turnChanges.ts"
+import { chooseScope, scopeKey, type TurnsByMessage, useDiffScope } from "./diffScope.ts"
 
 const FilesPanel = lazy(() => import("@/features/files/FilesPanel"))
 const NotesPanel = lazy(() => import("@/features/notes/NotesPanel"))
@@ -166,6 +166,7 @@ const RETAINED_BROWSER =
 export function ToolPanel({
   session,
   activity,
+  turns,
   tool,
   split,
   visible,
@@ -175,6 +176,7 @@ export function ToolPanel({
 }: {
   readonly session: Session
   readonly activity: number
+  readonly turns: TurnsByMessage
   readonly tool: ShelfTool
   readonly split?: ShelfTool | undefined
   readonly visible: boolean
@@ -199,16 +201,17 @@ export function ToolPanel({
       else next.delete(key)
       return next
     })
-  const paneStyle = (index: number): CSSProperties =>
-    panes.length === 1
-      ? { order: 0 }
-      : index === 0
-        ? {
-            order: 0,
-            flex: splitWidth === null ? "1 1 0%" : `0 0 ${splitWidth}px`,
-          }
-        : { order: 2, flex: "1 1 0%" }
-  const paneClass = cn("relative flex min-h-0 min-w-0 flex-col", panes.length === 1 && "flex-1")
+  const sized = panes.length > 1 && splitWidth !== null
+  const paneStyle = (index: number) =>
+    ({
+      order: index === 0 ? 0 : 2,
+      ...(index === 0 && sized ? { "--split": `${splitWidth}px` } : {}),
+    }) as CSSProperties
+  const paneClass = (index: number) =>
+    cn(
+      "relative flex min-h-0 min-w-0 flex-1 flex-col",
+      index === 0 && sized && "@[35.25rem]/tools:flex-[0_0_var(--split)]",
+    )
   const content = (pane: ShelfTool) => (
     <>
       {pane === "files" && (
@@ -225,6 +228,7 @@ export function ToolPanel({
         <GitPanel
           session={session}
           activity={activity}
+          turns={turns}
           onReference={onReference}
           onInsert={onCapture?.block}
           openFiles={openFiles}
@@ -244,39 +248,44 @@ export function ToolPanel({
         measure={() => firstPane.current?.offsetWidth ?? SPLIT_MIN_WIDTH}
         onResize={setSplitWidth}
         onReset={() => setSplitWidth(null)}
-        className="inset-y-4"
+        className="inset-y-4 hidden @[35.25rem]/tools:block"
       />
     ) : null
   return (
-    <div ref={row} className="flex min-h-0 flex-1 gap-1">
-      {visible &&
-        panes.map((pane, index) =>
-          pane === "browser" ? null : (
-            <div
-              key={pane}
-              ref={index === 0 ? firstPane : undefined}
-              className={paneClass}
-              style={paneStyle(index)}
-              data-shelf-pane={pane}
-            >
-              {content(pane)}
-              {index === 0 && divider}
-            </div>
-          ),
+    <div className="@container/tools flex min-h-0 flex-1">
+      <div
+        ref={row}
+        className="flex min-h-0 min-w-0 flex-1 flex-col gap-1 @[35.25rem]/tools:flex-row"
+      >
+        {visible &&
+          panes.map((pane, index) =>
+            pane === "browser" ? null : (
+              <div
+                key={pane}
+                ref={index === 0 ? firstPane : undefined}
+                className={paneClass(index)}
+                style={paneStyle(index)}
+                data-shelf-pane={pane}
+              >
+                {content(pane)}
+                {index === 0 && divider}
+              </div>
+            ),
+          )}
+        {browserKept && (
+          <div
+            ref={browserShown && browserPane === 0 ? firstPane : undefined}
+            className={browserShown ? paneClass(browserPane) : RETAINED_BROWSER}
+            style={browserShown ? paneStyle(browserPane) : undefined}
+            inert={!browserShown}
+            aria-hidden={browserShown ? undefined : true}
+            data-shelf-pane="browser"
+          >
+            <BrowserView browser={browser} visible={browserShown} onCapture={onCapture} />
+            {browserShown && browserPane === 0 && divider}
+          </div>
         )}
-      {browserKept && (
-        <div
-          ref={browserShown && browserPane === 0 ? firstPane : undefined}
-          className={browserShown ? paneClass : RETAINED_BROWSER}
-          style={browserShown ? paneStyle(browserPane) : undefined}
-          inert={!browserShown}
-          aria-hidden={browserShown ? undefined : true}
-          data-shelf-pane="browser"
-        >
-          <BrowserView browser={browser} visible={browserShown} onCapture={onCapture} />
-          {browserShown && browserPane === 0 && divider}
-        </div>
-      )}
+      </div>
     </div>
   )
 }
@@ -287,6 +296,7 @@ const REVIEW_SPLIT_MIN_WIDTH = 880
 function GitPanel({
   session,
   activity,
+  turns,
   onReference,
   onInsert,
   openFiles,
@@ -294,6 +304,7 @@ function GitPanel({
 }: {
   readonly session: Session
   readonly activity: number
+  readonly turns: TurnsByMessage
   readonly onInsert?: InsertBlock | undefined
   readonly onReference?: ((reference: string) => void) | undefined
   readonly openFiles: ReadonlySet<string>
@@ -325,14 +336,15 @@ function GitPanel({
   useEffect(
     () =>
       onGitViewRequest((next) => {
-        hideTurnChanges()
+        if (next === "changes") chooseScope(session.id, undefined)
         setView(next)
       }),
-    [],
+    [session.id],
   )
-  const turn = useShownTurn(session.id)
   const body = {
     session,
+    activity,
+    turns,
     error,
     onError: setError,
     stored: view,
@@ -366,18 +378,6 @@ function GitPanel({
     ),
   }
 
-  if (turn !== undefined) {
-    return (
-      <TurnChangesPane
-        key={turn.messageId}
-        session={session}
-        changes={turn}
-        onReference={onReference}
-        onInsert={onInsert}
-      />
-    )
-  }
-
   if (opening && branch?.forge != null && branch.branch !== null) {
     return (
       <OpenPullRequestPage
@@ -407,6 +407,8 @@ function GitPanel({
 
 interface GitBodyProps {
   readonly session: Session
+  readonly activity: number
+  readonly turns: TurnsByMessage
   readonly error: PanelError | undefined
   readonly onError: (error: PanelError | undefined) => void
   readonly stored: GitView
@@ -444,6 +446,8 @@ function FollowedMoreMenu({
 
 function GitBody({
   session,
+  activity,
+  turns,
   error,
   onError: setError,
   stored,
@@ -495,15 +499,28 @@ function GitBody({
     onStoredChange(next)
     storeGitView(next)
   }
+  const scope = useDiffScope({
+    sessionId: session.id,
+    turns,
+    activity,
+    enabled: view === "changes" && (publication === undefined || !checkoutMoved(publication)),
+  })
+  const scoped = useAtomValue(scopeDiffAtom(session.id, scope ?? "uncommitted"))
+  const shown = AsyncResult.isSuccess(scoped) ? scoped.value.files.length : 0
+  const changed = view === "changes" && scope !== undefined ? shown : files.length
 
   const counts: Partial<Record<GitView, ReactNode>> = {
-    changes: files.length > 0 ? <TabCount>{files.length}</TabCount> : null,
+    changes: changed > 0 ? <TabCount>{changed}</TabCount> : null,
     commits: AsyncResult.isSuccess(commits) ? (
-      <TabCount>{`${commits.value.commits.length}${commits.value.more ? "+" : ""}`}</TabCount>
+      <TabCount
+        className={ROOMY_ONLY}
+      >{`${commits.value.commits.length}${commits.value.more ? "+" : ""}`}</TabCount>
     ) : null,
     "pull-request": pullRequest !== null && feed !== undefined && (
       <>
-        <TabCount>{`${forgeTerms(pullRequest.forge).symbol}${pullRequest.number}`}</TabCount>
+        <TabCount
+          className={ROOMY_ONLY}
+        >{`${forgeTerms(pullRequest.forge).symbol}${pullRequest.number}`}</TabCount>
         <ChecksMark checks={feed.checks} />
       </>
     ),
@@ -551,16 +568,19 @@ function GitBody({
       )}
     </div>
   )
-  const split = wide && view === "changes" && files.length > 0
+  const split = wide && view === "changes" && scope !== undefined && shown > 0
   const panelProps = {
     role: "tabpanel",
     id: `${tabsId}-panel`,
     "aria-labelledby": `${tabsId}-${view}`,
   } as const
-  const changes = (
+  const changes = scope !== undefined && (
     <DiffTab
-      key={session.id}
+      key={`${session.id} ${scopeKey(scope)}`}
       session={session}
+      scope={scope}
+      turns={turns}
+      activity={activity}
       onReference={onReference}
       onInsert={onInsert}
       open={openFiles}
@@ -582,11 +602,15 @@ function GitBody({
         >
           {GIT_VIEWS.map((each) => {
             const selected = each === view
+            const forged = each === "pull-request"
+            const label =
+              forged && publication?.forge === "gitlab" ? "Merge request" : GIT_VIEW_LABELS[each]
             return (
               <button
                 key={each}
                 type="button"
                 role="tab"
+                title={forged ? label : undefined}
                 id={`${tabsId}-${each}`}
                 aria-selected={selected}
                 aria-controls={`${tabsId}-panel`}
@@ -598,9 +622,16 @@ function GitBody({
                     : "text-muted-foreground hover:bg-foreground/8 hover:text-foreground",
                 )}
               >
-                {each === "pull-request" && publication?.forge === "gitlab"
-                  ? "Merge request"
-                  : GIT_VIEW_LABELS[each]}
+                {forged ? (
+                  <>
+                    <span className="sr-only @[25rem]/git:not-sr-only">{label}</span>
+                    <span aria-hidden="true" className="@[25rem]/git:hidden">
+                      {label === "Merge request" ? "MR" : "PR"}
+                    </span>
+                  </>
+                ) : (
+                  label
+                )}
                 {counts[each]}
               </button>
             )
@@ -649,8 +680,20 @@ function GitBody({
   )
 }
 
-function TabCount({ children }: { readonly children: ReactNode }) {
-  return <span className="text-xs font-normal text-muted-foreground tabular-nums">{children}</span>
+const ROOMY_ONLY = "hidden @[25rem]/git:inline"
+
+function TabCount({
+  className,
+  children,
+}: {
+  readonly className?: string
+  readonly children: ReactNode
+}) {
+  return (
+    <span className={cn("text-xs font-normal text-muted-foreground tabular-nums", className)}>
+      {children}
+    </span>
+  )
 }
 
 function ChecksMark({ checks }: { readonly checks: ReadonlyArray<PullRequestCheck> }) {

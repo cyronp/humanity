@@ -229,6 +229,7 @@ const scenario = (refused: boolean): Scenario => ({
     sessions: threads,
     files: FILES,
     diffs: { [first.id]: turnFiles },
+    turnFiles,
     publication: { branch: first.branch ?? "main", upstream: null, uncommitted: 2 },
     views: {
       [first.id]: [
@@ -261,7 +262,6 @@ const scenario = (refused: boolean): Scenario => ({
         ),
       "Sessions.handoffPreview": () => value(handoff),
       "Terminals.history": () => value(history),
-      "Sessions.turnDiff": () => value(turnFiles),
       "Sessions.commit": (payload: { readonly allowSecrets?: boolean }) =>
         payload.allowSecrets === true
           ? value({ sha: "4f1c2aa" })

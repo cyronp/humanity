@@ -32,6 +32,7 @@ import {
   splitDiffAndTriage,
   transcriptSearchAndMeters,
 } from "./review.ts"
+import { changesCommitted, changesScopes, changesWide } from "./diffScopes.ts"
 import { agentTrace, agentTraceThinking } from "./trace.ts"
 import { chatVisuals } from "./visuals.ts"
 import { working } from "./working.ts"
@@ -96,6 +97,9 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   "split-shelf-layout": splitShelfLayout,
   "composer-slash-menu": composerSlashMenu,
   "split-diff-and-triage": splitDiffAndTriage,
+  "changes-scopes": changesScopes,
+  "changes-committed": changesCommitted,
+  "changes-wide": changesWide,
   "commits-diff-and-pr-review": commitsDiffAndPrReview,
   "pr-review-verdict": prReviewVerdict,
   "rebase-conflict-helper": rebaseConflictHelper,

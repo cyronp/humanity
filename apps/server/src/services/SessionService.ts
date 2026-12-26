@@ -111,6 +111,7 @@ import {
   isTodoTool,
   TaskNotStopped,
   toolMode,
+  type DiffScope,
   type WorkingTreeDiff,
   type ToolCall,
 } from "@humanity/contracts"
@@ -308,6 +309,11 @@ const withHumanity = (
 
 export const COMMIT_LIST_LIMIT = 50
 
+export interface ThreadDiffOptions extends DiffOptions {
+  readonly scope?: DiffScope | undefined
+  readonly base?: string | undefined
+}
+
 export interface LoggedBranchCommits {
   readonly branch: string
   readonly base: string | null
@@ -500,10 +506,14 @@ export class SessionService extends Context.Service<
     ) => Effect.Effect<ReadonlyArray<FileDiff>, SessionNotFound | GitError | GitRefNotFound>
     readonly diff: (
       sessionId: string,
-      options?: DiffOptions,
-    ) => Effect.Effect<WorkingTreeDiff, SessionNotFound | GitError>
+      options?: ThreadDiffOptions,
+    ) => Effect.Effect<
+      WorkingTreeDiff,
+      SessionNotFound | ProjectNotFound | TurnChangesUnavailable | GitError
+    >
     readonly commits: (
       sessionId: string,
+      base?: string,
     ) => Effect.Effect<
       LoggedBranchCommits,
       SessionNotFound | ProjectNotFound | GitError | GitRefNotFound
@@ -536,10 +546,7 @@ export class SessionService extends Context.Service<
     ) => Effect.Effect<void, SessionNotFound>
     readonly noteHumanEdit: (sessionId: string, path: string) => Effect.Effect<void>
     readonly noteHumanChange: (sessionId: string, change: HumanFileChange) => Effect.Effect<void>
-    readonly turnDiff: (
-      sessionId: string,
-      messageId: string,
-    ) => Effect.Effect<ReadonlyArray<FileDiff>, SessionNotFound | TurnChangesUnavailable>
+
     readonly rewindPreview: (
       sessionId: string,
       messageId: string,
@@ -1290,8 +1297,8 @@ export class SessionService extends Context.Service<
       const turnDiff = Effect.fn("SessionService.turnDiff")(function* (
         sessionId: string,
         messageId: string,
+        options: DiffOptions,
       ) {
-        yield* get(sessionId)
         const found = yield* checkpointRepo.turnChanges(sessionId, messageId)
         if (Option.isNone(found)) {
           return yield* new TurnChangesUnavailable({
@@ -1299,8 +1306,8 @@ export class SessionService extends Context.Service<
           })
         }
         const record = found.value
-        return yield* checkpoints
-          .fileDiffs(sessionId, record.folder, record.startCommit, record.endCommit)
+        const files = yield* checkpoints
+          .fileDiffs(sessionId, record.folder, record.startCommit, record.endCommit, options)
           .pipe(
             Effect.mapError(
               (error) =>
@@ -1309,6 +1316,7 @@ export class SessionService extends Context.Service<
                 }),
             ),
           )
+        return { base: record.startCommit, files } satisfies WorkingTreeDiff
       })
 
       const stopRun = (sessionId: string) =>
@@ -3322,30 +3330,69 @@ export class SessionService extends Context.Service<
       const commitDiff = (sessionId: string, sha: string) =>
         Effect.flatMap(get(sessionId), (session) => git.commitDiff(session.worktreePath, sha))
 
-      const diff = (sessionId: string, options: DiffOptions = {}) =>
-        Effect.flatMap(get(sessionId), (session) =>
-          git.diff(session.worktreePath, undefined, options),
-        )
+      const baseBranch = (session: Session, target: string | undefined) =>
+        Effect.gen(function* () {
+          const project = yield* projects.get(session.projectId)
+          const own = threadBranch(session)
+          const names = [target, project.defaultBranch].filter(
+            (name): name is string => name !== undefined && name !== own,
+          )
+          for (const candidate of names.flatMap((name) => [`origin/${name}`, name])) {
+            if (yield* git.hasCommit(session.worktreePath, candidate)) return candidate
+          }
+          return undefined
+        })
+
+      const threadStart = (session: Session) =>
+        Effect.gen(function* () {
+          const own = threadBranch(session)
+          const first = Option.getOrUndefined(yield* checkpointRepo.earliest(session.id))
+          for (const candidate of [own === null ? null : `origin/${own}`, first?.head ?? null]) {
+            if (candidate !== null && (yield* git.hasCommit(session.worktreePath, candidate))) {
+              return candidate
+            }
+          }
+          return undefined
+        })
+
+      const branchDiff = Effect.fn("SessionService.branchDiff")(function* (
+        session: Session,
+        target: string | undefined,
+        options: DiffOptions,
+      ) {
+        const cwd = session.worktreePath
+        const base = (yield* baseBranch(session, target)) ?? (yield* threadStart(session))
+        const forked = base === undefined ? undefined : yield* git.mergeBase(cwd, base, "HEAD")
+        const { files } = yield* git.diff(cwd, forked, options)
+        return { base: base ?? "HEAD", files } satisfies WorkingTreeDiff
+      })
+
+      const diff = Effect.fn("SessionService.diff")(function* (
+        sessionId: string,
+        { base, scope = "uncommitted", ...options }: ThreadDiffOptions = {},
+      ) {
+        const session = yield* get(sessionId)
+        if (scope === "uncommitted") {
+          return yield* git.diff(session.worktreePath, undefined, options)
+        }
+        return scope === "branch"
+          ? yield* branchDiff(session, base, options)
+          : yield* turnDiff(sessionId, scope.turn, options)
+      })
 
       const searchFiles = (sessionId: string, query: string, recent?: ReadonlyArray<string>) =>
         Effect.flatMap(get(sessionId), (session) =>
           fileSearch.search(session.worktreePath, query, recent),
         )
 
-      const commits = Effect.fn("SessionService.commits")(function* (sessionId: string) {
+      const commits = Effect.fn("SessionService.commits")(function* (
+        sessionId: string,
+        target?: string,
+      ) {
         const session = yield* get(sessionId)
-        const project = yield* projects.get(session.projectId)
         const cwd = session.worktreePath
         const own = threadBranch(session)
-        let base: string | undefined
-        if (own !== project.defaultBranch) {
-          for (const candidate of [`origin/${project.defaultBranch}`, project.defaultBranch]) {
-            if (yield* git.hasCommit(cwd, candidate)) {
-              base = candidate
-              break
-            }
-          }
-        }
+        const base = yield* baseBranch(session, target)
         const ref = own === null ? "HEAD" : `refs/heads/${own}`
         const listed = yield* git.log(cwd, ref, { exclude: base, limit: COMMIT_LIST_LIMIT })
         return {
@@ -4204,7 +4251,7 @@ export class SessionService extends Context.Service<
         tell,
         noteHumanEdit,
         noteHumanChange,
-        turnDiff,
+
         rewindPreview,
         rewind,
         undoRewind,

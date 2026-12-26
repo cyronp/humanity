@@ -8,6 +8,7 @@ import {
   DEFAULT_BROWSER_PREFERENCES,
   DEFAULT_TOOLS_PREFERENCES,
   DEFAULT_WRITING_PREFERENCES,
+  type DiffScope,
   type FileDiff,
   type LocalServer,
   NO_PINS,
@@ -75,6 +76,8 @@ export interface BaseOptions {
   readonly terminals?: Readonly<Record<string, ReadonlyArray<TerminalInfo>>>
   readonly servers?: ReadonlyArray<LocalServer>
   readonly diffs?: Readonly<Record<string, ReadonlyArray<FileDiff>>>
+  readonly branchFiles?: ReadonlyArray<FileDiff>
+  readonly turnFiles?: ReadonlyArray<FileDiff>
   readonly publication?: Partial<BranchPublication>
   readonly commits?: ReadonlyArray<CommitSummary>
   readonly feed?: Partial<PullRequestFeed>
@@ -94,8 +97,14 @@ export const baseHandlers = (options: BaseOptions): MockHandlers => ({
   "Sessions.watchTelemetry": () => stream(options.telemetry ?? []),
   "Sessions.subscribe": (payload: { readonly sessionId: string }) =>
     stream(...(options.views[payload.sessionId] ?? [])),
-  "Sessions.diff": (payload: { readonly sessionId: string }) =>
-    value({ base: "HEAD", files: options.diffs?.[payload.sessionId] ?? [] }),
+  "Sessions.diff": (payload: { readonly sessionId: string; readonly scope?: DiffScope }) => {
+    const { scope = "uncommitted", sessionId } = payload
+    const uncommitted = options.diffs?.[sessionId] ?? []
+    if (scope === "uncommitted") return value({ base: "HEAD", files: uncommitted })
+    return scope === "branch"
+      ? value({ base: "origin/main", files: options.branchFiles ?? uncommitted })
+      : value({ base: "4be1c20", files: options.turnFiles ?? [] })
+  },
   "Providers.status": (payload: { readonly provider: AgentProvider }) =>
     value(signedIn(payload.provider)),
   "Providers.accounts": (payload: { readonly provider: AgentProvider }) =>

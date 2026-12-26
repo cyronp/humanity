@@ -25,6 +25,8 @@ import {
   type PullRequestReview,
   type PullRequestFeed,
   PullRequestUnavailable,
+  type TurnChangesUnavailable,
+  type WorkingTreeDiff,
   SecretsFound,
   type RepoStatus,
   type Session,
@@ -62,7 +64,7 @@ import { placeReviewComments } from "./reviewPlacement.ts"
 import type { LoggedCommit } from "./gitParsers.ts"
 import { isBusy, threadBranch } from "./sessionHelpers.ts"
 import { ForgeTools } from "../forge/agentTools.ts"
-import { COMMIT_LIST_LIMIT, SessionService } from "./SessionService.ts"
+import { COMMIT_LIST_LIMIT, SessionService, type ThreadDiffOptions } from "./SessionService.ts"
 
 type Base = SessionNotFound | ProjectNotFound | GitError
 
@@ -122,6 +124,10 @@ export class PullRequestService extends Context.Service<
   {
     readonly publication: (sessionId: string) => Effect.Effect<BranchPublication, Base>
     readonly commits: (sessionId: string) => Effect.Effect<BranchCommits, Base | GitRefNotFound>
+    readonly diff: (
+      sessionId: string,
+      options: Omit<ThreadDiffOptions, "base">,
+    ) => Effect.Effect<WorkingTreeDiff, Base | TurnChangesUnavailable>
     readonly blamePictures: (
       sessionId: string,
       authors: ReadonlyArray<PictureSample>,
@@ -666,6 +672,23 @@ export class PullRequestService extends Context.Service<
           target === null ? undefined : sync.peek(target),
         )
 
+      const openTarget = (session: Session) =>
+        Effect.map(cachedFeed(session), (feed) => {
+          const pullRequest = feed?.pullRequest
+          return pullRequest?.state === "open" || pullRequest?.state === "draft"
+            ? pullRequest.base
+            : undefined
+        })
+
+      const diff = Effect.fn("PullRequestService.diff")(function* (
+        sessionId: string,
+        options: Omit<ThreadDiffOptions, "base">,
+      ) {
+        if (options.scope !== "branch") return yield* sessions.diff(sessionId, options)
+        const base = yield* openTarget(yield* sessions.get(sessionId))
+        return yield* sessions.diff(sessionId, { ...options, base })
+      })
+
       const refresh = Effect.fn("PullRequestService.refresh")(function* (sessionId: string) {
         const { remote, branch } = yield* load(sessionId)
         const target = targetOf(remote, branch)
@@ -1004,8 +1027,8 @@ export class PullRequestService extends Context.Service<
         })
 
       const commitsOf = Effect.fn("PullRequestService.commits")(function* (sessionId: string) {
-        const listed = yield* sessions.commits(sessionId)
         const { session, remote, tracking } = yield* load(sessionId)
+        const listed = yield* sessions.commits(sessionId, yield* openTarget(session))
         const ref = listed.branch === "HEAD" ? "HEAD" : `refs/heads/${listed.branch}`
         return {
           branch: listed.branch,
@@ -1157,6 +1180,7 @@ export class PullRequestService extends Context.Service<
         checkLog,
         publication,
         commits: commitsOf,
+        diff,
         blamePictures,
         compare,
         push,

@@ -3,6 +3,7 @@ import type { FileDiff } from "@humanity/contracts"
 import { computeHunks } from "@humanity/diff"
 import {
   diffSignature,
+  markViewed,
   nextUnviewed,
   parseViewed,
   viewStateOf,
@@ -27,6 +28,23 @@ describe("viewed files", () => {
     expect(viewStateOf({}, "modify:src/a.ts", first)).toBe("unviewed")
     expect(viewStateOf(viewed, "modify:src/a.ts", first)).toBe("viewed")
     expect(viewStateOf(viewed, "modify:src/a.ts", again)).toBe("changed")
+    expect(viewStateOf(viewed, "modify:src/a.ts", file("const a = 9\n"))).toBe("changed")
+  })
+
+  it("keeps a file viewed after it is committed, and tells scopes apart when it differs", () => {
+    const key = "modify:src/a.ts"
+    const first = file("const a = 2\n")
+    const again = file("const a = 3\nconst b = 1\n")
+    const viewed = markViewed({}, key, first, "uncommitted", true)
+    expect(viewed).toEqual({ [key]: diffSignature(first) })
+    expect(viewStateOf(viewed, key, first, "branch")).toBe("viewed")
+    expect(viewStateOf(viewed, key, again, "branch")).toBe("unviewed")
+    expect(viewStateOf(viewed, key, again, { turn: "t1" })).toBe("unviewed")
+    expect(markViewed(viewed, key, first, "branch", false)).toEqual({})
+    const both = markViewed(viewed, key, again, "branch", true)
+    expect(viewStateOf(both, key, first)).toBe("viewed")
+    expect(viewStateOf(markViewed(both, key, again, "branch", false), key, first)).toBe("viewed")
+    expect(viewStateOf(both, key, file("const a = 4\nconst c = 9\n"), "branch")).toBe("changed")
   })
 
   it("moves on to the next file left, starting over at the top", () => {

@@ -35,7 +35,7 @@ import {
 import { activityOfThread } from "./activity.ts"
 import { ThreadActivityContext } from "./activityContext.ts"
 import { ThreadRows } from "./ThreadRows.tsx"
-import { showTurnChanges } from "./panel/turnChanges.ts"
+import { showTurnChanges } from "./panel/diffScope.ts"
 import { RewindCard } from "./RewindCard.tsx"
 import { useFork } from "./useFork.ts"
 import { budgetAtom, interruptAtom, startFreshAtom, undoRewindAtom } from "./atoms.ts"
@@ -143,7 +143,7 @@ export function Workspace({
   const [forkError, setForkError] = useState<string>()
   const working = session.status === "running" || session.status === "waiting_for_human"
   const showTurn = useCallback(
-    (changes: TurnChanges) => showTurnChanges(session.id, changes),
+    (changes: TurnChanges) => showTurnChanges(session.id, changes.messageId),
     [session.id],
   )
   const [searching, setSearching] = useState(false)
@@ -327,6 +327,7 @@ export function Workspace({
           key={session.id}
           session={session}
           activity={activity}
+          turns={view.turnChanges}
           tool={tool}
           split={split}
           visible={visible}

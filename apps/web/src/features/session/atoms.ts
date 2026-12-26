@@ -1,4 +1,4 @@
-import { SessionId } from "@humanity/contracts"
+import { type DiffScope, SessionId } from "@humanity/contracts"
 import { Effect, Schedule, Stream } from "effect"
 import { useAtomValue } from "@effect/atom-react"
 import { AsyncResult, Atom } from "effect/reactivity"
@@ -57,7 +57,7 @@ export const fetchAttachmentAtom = HumanityClient.mutation("Sessions.attachment"
 export const interruptAtom = HumanityClient.mutation("Sessions.interrupt")
 export const stopTaskAtom = HumanityClient.mutation("Sessions.stopTask")
 export const rewindPreviewAtom = HumanityClient.mutation("Sessions.rewindPreview")
-export const turnDiffAtom = HumanityClient.mutation("Sessions.turnDiff")
+
 export const rewindAtom = HumanityClient.mutation("Sessions.rewind")
 export const undoRewindAtom = HumanityClient.mutation("Sessions.undoRewind")
 export const forkAtom = HumanityClient.mutation("Sessions.fork")
@@ -87,18 +87,29 @@ export const sessionDiffAtom = Atom.family((sessionId: SessionId) =>
   ).pipe(Atom.setIdleTTL(THREAD_IDLE_TTL)),
 )
 
-export const sessionDiffViewAtom = Atom.family((key: string) => {
-  const { sessionId, ignoreWhitespace, context } = JSON.parse(key) as {
-    readonly sessionId: SessionId
-    readonly ignoreWhitespace: boolean
-    readonly context: number | null
-  }
+interface DiffView {
+  readonly sessionId: SessionId
+  readonly scope: DiffScope
+  readonly ignoreWhitespace: boolean
+  readonly context: number | null
+}
+
+const diffViewFamily = Atom.family((key: string) => {
+  const { sessionId, scope, ignoreWhitespace, context } = JSON.parse(key) as DiffView
   return HumanityClient.query(
     "Sessions.diff",
-    { sessionId, ignoreWhitespace, ...(context === null ? {} : { context }) },
+    { sessionId, scope, ignoreWhitespace, ...(context === null ? {} : { context }) },
     { reactivityKeys: [keys.sessionDiff(sessionId)] },
   ).pipe(Atom.setIdleTTL(THREAD_IDLE_TTL))
 })
+
+export const diffViewAtom = ({ sessionId, scope, ignoreWhitespace, context }: DiffView) =>
+  scope === "uncommitted" && !ignoreWhitespace && context === null
+    ? sessionDiffAtom(sessionId)
+    : diffViewFamily(JSON.stringify({ sessionId, scope, ignoreWhitespace, context }))
+
+export const scopeDiffAtom = (sessionId: SessionId, scope: DiffScope) =>
+  diffViewAtom({ sessionId, scope, ignoreWhitespace: false, context: null })
 
 export const commitDiffAtom = HumanityClient.mutation("Sessions.commitDiff")
 
