@@ -23,7 +23,7 @@ const failing = (id: string): ThreadTelemetry => ({
   backgroundAgents: 0,
   diff: null,
   toReview: null,
-  pullRequest: { number: 7, state: "open", ci: "failing", own: true },
+  pullRequest: { number: 7, state: "open", ci: "failing", own: true, mergesWhenReady: false },
 })
 
 describe("attentionOf", () => {
