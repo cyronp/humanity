@@ -33,10 +33,10 @@ export function ChatBox({
         <InputGroup
           aria-busy={sending || undefined}
           className={cn(
-            "tray z-10 smooth-25! border-border p-1 shadow-sm",
+            "tray z-10 smooth-25! border-(--frame) p-1 shadow-sm",
             "bg-muted has-disabled:bg-muted dark:bg-muted dark:has-disabled:bg-muted",
             "has-disabled:opacity-100 has-[[data-slot=input-group-control]:disabled]:opacity-50",
-            "has-[[data-slot=input-group-control]:focus-visible]:border-ring/70 has-[[data-slot=input-group-control]:focus-visible]:ring-0",
+            "has-[[data-slot=input-group-control]:focus-visible]:border-(--frame) has-[[data-slot=input-group-control]:focus-visible]:ring-0",
             "*:transition-opacity aria-busy:*:opacity-60 aria-busy:*:delay-200",
             className,
           )}

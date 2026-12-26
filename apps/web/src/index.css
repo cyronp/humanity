@@ -309,14 +309,20 @@
 @layer components {
   .tray {
     --tray: var(--muted);
+    --frame: var(--border);
+    border-color: var(--frame);
     background-color: var(--tray);
   }
   .dark .tray {
     --tray: var(--popover);
+    --frame: color-mix(in oklab, var(--border) 50%, transparent);
   }
   .well {
     border-width: 1px;
     background-color: var(--background);
+  }
+  .tray .well:not(.well *) {
+    border-color: var(--frame);
   }
 }
 .tray

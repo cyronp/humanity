@@ -191,7 +191,7 @@ function Sidebar({
           data-slot="sidebar"
           data-floating="true"
           className={cn(
-            "tray border-sidebar-border p-1 smooth-20 data-[side=left]:rounded-l-none! data-[side=right]:rounded-r-none! text-sidebar-foreground shadow-xl [&>button]:hidden",
+            "tray border-(--frame) p-1 smooth-20 data-[side=left]:rounded-l-none! data-[side=right]:rounded-r-none! text-sidebar-foreground shadow-xl [&>button]:hidden",
             "data-[side=left]:w-(--sidebar-width) data-[side=left]:max-w-[85vw] data-[side=right]:w-(--sidebar-width) data-[side=right]:max-w-[85vw]",
           )}
           style={
