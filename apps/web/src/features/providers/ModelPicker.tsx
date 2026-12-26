@@ -2,29 +2,26 @@ import { useAtomValue } from "@effect/atom-react"
 import { cn } from "cn"
 import { DEFAULT_ACCOUNT, type ReasoningEffort } from "@humanity/contracts"
 import { AsyncResult } from "effect/reactivity"
-import { Check, ChevronLeft, ChevronRight, Star, TriangleAlert } from "lucide-react"
+import { Check, ChevronRight, Pin, Star, TriangleAlert } from "lucide-react"
+import { type KeyboardEvent, type ReactNode, useRef, useState } from "react"
 import {
-  type KeyboardEvent,
-  type ReactNode,
-  type RefObject,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react"
-import {
+  COMMAND_SURFACE,
   Command,
   CommandEmpty,
+  CommandGroup,
   CommandInput,
   CommandItem,
   CommandList,
 } from "@/components/ui/command"
 import { InlineError } from "@/components/InlineError"
-import { PinDefaultButton } from "@/components/PinDefaultButton"
+import { Pills } from "@/components/Pills"
 import { RowToggle } from "@/components/RowToggle"
 import { InputGroupButton } from "@/components/ui/input-group"
 import { Kbd } from "@/components/ui/kbd"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { ComposerMenuAnchor } from "@/features/chat/ComposerMenuAnchor"
+import { COMPOSER_MENU_GAP } from "@/features/chat/composerMenu"
 import { NARROW_HIDDEN } from "@/features/chat/ComposerShelf"
 import { usePinnedDefaults } from "@/features/home/pinnedDefaults"
 import { isMac } from "@/lib/shortcuts"
@@ -65,8 +62,6 @@ const useFavoriteModels = () => {
     })
   return [favorites, toggle] as const
 }
-
-type Section = "favorites" | ProviderId
 
 const sameModel = (choice: ModelChoice, model: Pick<PickerModel, "provider" | "value">) =>
   choice.provider === model.provider && (choice.model ?? DEFAULT_MODEL) === model.value
@@ -155,24 +150,31 @@ function PickerBody({
     setOpenInside(next)
     tellOpen?.(next)
   }
-  const [section, setSection] = useState<Section>(provider)
-  const [legacyOpen, setLegacyOpen] = useState(false)
+  const [legacyOpen, setLegacyOpen] = useState<ReadonlyArray<ProviderId>>([])
   const [search, setSearch] = useState("")
   const [highlighted, setHighlighted] = useState("")
   const [favorites, toggleFavorite] = useFavoriteModels()
-  const [effortOpen, setEffortOpen] = useState(false)
-  const pickerRef = useRef<HTMLDivElement>(null)
 
   const searching = search.trim() !== ""
-  const inSection = section === "favorites" ? [] : modelsOf(section)
-  const legacy = inSection.filter((model) => model.legacy)
+  const isFavorite = (model: PickerModel) => favorites.includes(modelKey(model))
+  const starred = models.filter(isFavorite)
+  const groups = providers.map((id) => {
+    const unstarred = modelsOf(id).filter((model) => !isFavorite(model))
+    const legacy = unstarred.filter((model) => model.legacy)
+    const legacyShown = legacyOpen.includes(id)
+    return {
+      id,
+      models: unstarred.filter((model) => !model.legacy),
+      legacy,
+      legacyShown,
+    }
+  })
   const rows = searching
     ? models
-    : section === "favorites"
-      ? models.filter((model) => favorites.includes(modelKey(model)))
-      : legacyOpen
-        ? legacy
-        : inSection.filter((model) => !model.legacy)
+    : [
+        ...starred,
+        ...groups.flatMap((group) => [...group.models, ...(group.legacyShown ? group.legacy : [])]),
+      ]
 
   const others = compare?.others ?? []
   const isOther = (model: PickerModel) => others.some((choice) => sameModel(choice, model))
@@ -207,12 +209,6 @@ function PickerBody({
     }
     onChange(choiceOf(model))
     if (others.length > 0) compare?.onOthersChange([])
-    if (!effortOpen) setOpen(false)
-  }
-
-  const pickEffort = (next: ReasoningEffort | null) => {
-    onEffortChange(next)
-    setEffortOpen(false)
     setOpen(false)
   }
 
@@ -230,14 +226,11 @@ function PickerBody({
 
   const onOpenChange = (next: boolean) => {
     setOpen(next)
+    setSearch("")
     if (next) {
-      setSection(provider)
+      setLegacyOpen(current?.legacy ? [provider] : [])
       setChosenAccounts({})
       setHighlighted(current === undefined ? "" : modelKey(current))
-    } else {
-      setSearch("")
-      setLegacyOpen(false)
-      setEffortOpen(false)
     }
   }
 
@@ -251,10 +244,19 @@ function PickerBody({
     choose(model, event.shiftKey)
   }
 
-  const showSection = (next: Section) => {
-    setSection(next)
-    setLegacyOpen(false)
-    setSearch("")
+  const row = (model: PickerModel) => {
+    const index = rows.indexOf(model)
+    return (
+      <ModelRow
+        key={modelKey(model)}
+        model={model}
+        selected={isSelected(model) || isOther(model)}
+        favorite={isFavorite(model)}
+        shortcut={searching || index >= 9 ? undefined : `${SHORTCUT_PREFIX}${index + 1}`}
+        onSelect={() => choose(model, additive.current)}
+        onToggleFavorite={() => toggleFavorite(modelKey(model))}
+      />
+    )
   }
 
   return (
@@ -265,7 +267,7 @@ function PickerBody({
             <InputGroupButton
               variant="muted"
               size="sm"
-              className="max-w-64 min-w-0"
+              className="max-w-64 min-w-0 shrink"
               aria-label={`${
                 others.length === 0
                   ? `Model: ${current === undefined ? selected : current.displayName}`
@@ -298,46 +300,19 @@ function PickerBody({
           ))}
         </TooltipContent>
       </Tooltip>
+      <ComposerMenuAnchor />
       <PopoverContent
-        ref={pickerRef}
         side="top"
         align="end"
+        sideOffset={COMPOSER_MENU_GAP}
         avoidCollisions={false}
         collisionPadding={8}
-        className="w-120 max-w-[min(calc(100vw-1rem),var(--radix-popover-content-available-width))] gap-0 p-0"
+        aria-label="Choose a model"
+        className={cn(
+          "w-124 max-w-[min(calc(100vw-1rem),var(--radix-popover-content-available-width))]",
+          COMMAND_SURFACE,
+        )}
       >
-        <ProviderTabs
-          active={searching ? undefined : section}
-          label={
-            searching
-              ? undefined
-              : section === "favorites"
-                ? "Favorites"
-                : PROVIDERS[section].beta
-                  ? `${PROVIDERS[section].name} (Beta)`
-                  : PROVIDERS[section].name
-          }
-        >
-          <ProviderTab
-            id="favorites"
-            label="Favorites"
-            active={section === "favorites" && !searching}
-            onClick={() => showSection("favorites")}
-          >
-            <Star className="size-4" />
-          </ProviderTab>
-          {providers.map((id) => (
-            <ProviderTab
-              key={id}
-              id={id}
-              label={PROVIDERS[id].beta ? `${PROVIDERS[id].name} (Beta)` : PROVIDERS[id].name}
-              active={section === id && !searching}
-              onClick={() => showSection(id)}
-            >
-              <ProviderIcon provider={id} className="size-4" />
-            </ProviderTab>
-          ))}
-        </ProviderTabs>
         <Command
           value={highlighted}
           onValueChange={setHighlighted}
@@ -346,106 +321,97 @@ function PickerBody({
           onPointerDownCapture={(event) => {
             additive.current = event.shiftKey
           }}
-          className="min-w-0 rounded-none! bg-transparent"
         >
-          <CommandInput value={search} onValueChange={setSearch} placeholder="Search models…" />
+          <CommandInput value={search} onValueChange={setSearch} placeholder="Choose a model" />
           <CommandList
-            className={cn(
-              "max-h-none pt-2",
+            className={
               compare === undefined
-                ? "h-[min(16rem,calc(var(--radix-popover-content-available-height)-8.5rem))]"
-                : "h-[min(16rem,calc(var(--radix-popover-content-available-height)-11rem))]",
-            )}
+                ? "max-h-[min(20rem,calc(var(--radix-popover-content-available-height)-6rem))]"
+                : "max-h-[min(20rem,calc(var(--radix-popover-content-available-height)-8rem))]"
+            }
           >
             <CommandEmpty>No model matches.</CommandEmpty>
-            {section !== "favorites" &&
-              !searching &&
-              !locked &&
-              signedInAccounts(section).length > 1 && (
-                <AccountChooser
-                  accounts={signedInAccounts(section)}
-                  value={accountFor(section)}
-                  current={section === provider ? accountId : undefined}
-                  onChange={(id) => setChosenAccounts((chosen) => ({ ...chosen, [section]: id }))}
-                />
-              )}
-            {movesThread &&
-              section !== "favorites" &&
-              !searching &&
-              (section !== provider || accountFor(section) !== accountId) && (
-                <p className="px-3 py-2 text-2sm text-muted-foreground">
-                  Picking a model here moves this thread to{" "}
-                  {section === provider ? "this account" : PROVIDERS[section].name}. It gets this
-                  conversation as context with your next message.
-                </p>
-              )}
-            {legacyOpen && !searching && section !== "favorites" && (
-              <CommandItem
-                value="back"
-                onSelect={() => setLegacyOpen(false)}
-                className="text-muted-foreground [&>svg:last-child]:hidden"
-              >
-                <ChevronLeft />
-                Legacy models
-              </CommandItem>
-            )}
-            {rows.map((model, index) => (
-              <ModelRow
-                key={modelKey(model)}
-                model={model}
-                selected={isSelected(model) || isOther(model)}
-                favorite={favorites.includes(modelKey(model))}
-                shortcut={searching || index >= 9 ? undefined : `${SHORTCUT_PREFIX}${index + 1}`}
-                onSelect={() => choose(model, additive.current)}
-                onToggleFavorite={() => toggleFavorite(modelKey(model))}
-              />
-            ))}
-            {section !== "favorites" && !searching && <CliPickerNote provider={section} />}
-            {movesThread && locked && section === provider && !searching && (
-              <p className="px-3 py-2 text-2sm text-muted-foreground">
-                Other providers show here once the agent is idle.
-              </p>
-            )}
-            {section !== "favorites" && !searching && answered[section] && !connected[section] && (
-              <p className="px-3 py-3 text-2sm text-muted-foreground">
-                {PROVIDERS[section].name} is not signed in. Settings, under Providers, shows how.
-              </p>
-            )}
-            {section === "favorites" && !searching && rows.length === 0 && (
-              <p className="px-3 py-6 text-center text-sm text-muted-foreground">
-                Star a model to keep it here.
-              </p>
-            )}
-            {section !== "favorites" && !searching && !legacyOpen && legacy.length > 0 && (
-              <CommandItem
-                value="legacy models"
-                onSelect={() => setLegacyOpen(true)}
-                className="py-2 [&>svg:last-child]:hidden"
-              >
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="font-medium">Legacy models</span>
-                  <span className="text-xs text-muted-foreground">{legacy.length} models</span>
-                </span>
-                <ChevronRight className="text-muted-foreground" />
-              </CommandItem>
+            {searching ? (
+              models.map(row)
+            ) : (
+              <>
+                {starred.length > 0 && (
+                  <CommandGroup heading="Starred">{starred.map(row)}</CommandGroup>
+                )}
+                {groups.map((group) => (
+                  <CommandGroup
+                    key={group.id}
+                    heading={
+                      PROVIDERS[group.id].beta
+                        ? `${PROVIDERS[group.id].name} (Beta)`
+                        : PROVIDERS[group.id].name
+                    }
+                  >
+                    {!locked && signedInAccounts(group.id).length > 1 && (
+                      <AccountChooser
+                        accounts={signedInAccounts(group.id)}
+                        value={accountFor(group.id)}
+                        current={group.id === provider ? accountId : undefined}
+                        onChange={(id) =>
+                          setChosenAccounts((chosen) => ({ ...chosen, [group.id]: id }))
+                        }
+                      />
+                    )}
+                    {movesThread &&
+                      (group.id !== provider || accountFor(group.id) !== accountId) && (
+                        <PickerNote>
+                          Moves this thread to{" "}
+                          {group.id === provider ? "this account" : PROVIDERS[group.id].name}. It
+                          gets this conversation as context.
+                        </PickerNote>
+                      )}
+                    <CliPickerNote provider={group.id} />
+                    {answered[group.id] && !connected[group.id] && (
+                      <PickerNote>
+                        {PROVIDERS[group.id].name} is not signed in. Settings, under Providers,
+                        shows how.
+                      </PickerNote>
+                    )}
+                    {group.models.map(row)}
+                    {group.legacy.length > 0 && (
+                      <CommandItem
+                        value={`legacy:${group.id}`}
+                        check={false}
+                        aria-expanded={group.legacyShown}
+                        onSelect={() =>
+                          setLegacyOpen((shown) =>
+                            shown.includes(group.id)
+                              ? shown.filter((id) => id !== group.id)
+                              : [...shown, group.id],
+                          )
+                        }
+                        className="text-muted-foreground"
+                      >
+                        <ChevronRight
+                          className={cn("transition-transform", group.legacyShown && "rotate-90")}
+                        />
+                        <span className="flex-1">Legacy models</span>
+                        <span className="text-xs">{group.legacy.length}</span>
+                      </CommandItem>
+                    )}
+                    {group.legacyShown && group.legacy.map(row)}
+                  </CommandGroup>
+                ))}
+                {movesThread && locked && (
+                  <PickerNote>Other providers show here once the agent is idle.</PickerNote>
+                )}
+              </>
             )}
           </CommandList>
-          {compare !== undefined && (
-            <p className="border-t px-3 py-2 text-2sm text-muted-foreground" aria-live="polite">
-              {others.length === 0
-                ? "Shift+click to run this prompt on several models and compare them."
-                : `${others.length + 1} models, each in a worktree of its own. Shift+click adds or removes one, up to ${compare.max}.`}
-            </p>
-          )}
         </Command>
-        <ReasoningMenu
-          model={current}
-          effort={effort}
-          open={effortOpen}
-          onOpenChange={setEffortOpen}
-          onPick={pickEffort}
-          picker={pickerRef}
-        />
+        <Reasoning model={current} effort={effort} onPick={onEffortChange} />
+        {compare !== undefined && (
+          <p className="px-3 pt-0.5 pb-1.5 text-xs text-muted-foreground" aria-live="polite">
+            {others.length === 0
+              ? "Shift+click to run this prompt on several models and compare them."
+              : `${others.length + 1} models, each in a worktree of its own. Shift+click adds or removes one, up to ${compare.max}.`}
+          </p>
+        )}
       </PopoverContent>
     </Popover>
   )
@@ -479,144 +445,74 @@ function ModelStack({ runs }: { readonly runs: ReadonlyArray<StackedModel> }) {
   )
 }
 
-function ReasoningMenu({
+function Reasoning({
   model,
   effort,
-  open,
-  onOpenChange,
   onPick,
-  picker,
 }: {
   readonly model: PickerModel | undefined
   readonly effort: ReasoningEffort | null
-  readonly open: boolean
-  readonly onOpenChange: (open: boolean) => void
   readonly onPick: (effort: ReasoningEffort | null) => void
-  readonly picker: RefObject<HTMLDivElement | null>
 }) {
   const pins = usePinnedDefaults()
   const options = effortOptionsFor(model?.efforts)
   const selected = effort ?? DEFAULT_EFFORT
   const offered = options.some((option) => option.value === selected)
-  const none = model?.efforts?.length === 0
-  const list = useRef<HTMLDivElement>(null)
-  const radios = () =>
-    Array.from(list.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]') ?? [])
-
-  const onMenuKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "ArrowLeft") {
-      event.preventDefault()
-      onOpenChange(false)
-      return
-    }
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
-    const all = radios()
-    const at = all.findIndex((radio) => radio === document.activeElement)
-    if (at === -1) return
-    event.preventDefault()
-    all[(at + (event.key === "ArrowDown" ? 1 : -1) + all.length) % all.length]?.focus()
+  const pinned = pins.pinned.effort === selected
+  if (model?.efforts?.length === 0) {
+    return (
+      <p className="flex h-9 items-center justify-between px-3 text-2sm text-muted-foreground">
+        <span>Reasoning</span>
+        <span>Not offered</span>
+      </p>
+    )
   }
-
   return (
-    <Popover open={open && !none} onOpenChange={onOpenChange}>
-      <PopoverTrigger asChild disabled={none}>
-        <button
-          type="button"
-          onKeyDown={(event) => {
-            if (event.key !== "ArrowRight" || none) return
-            event.preventDefault()
-            onOpenChange(true)
-          }}
-          className="flex h-10 w-full shrink-0 items-center justify-between gap-3 border-t px-3 text-sm outline-none hover:bg-muted focus-visible:bg-muted aria-expanded:bg-muted disabled:cursor-default disabled:hover:bg-transparent"
-        >
-          <span>Reasoning</span>
-          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            {none ? (
-              "Not offered"
-            ) : (
-              <span className={effortTone(effort)}>{effortLabel(effort)}</span>
-            )}
-            <ChevronRight className="size-3.5" />
-          </span>
-        </button>
-      </PopoverTrigger>
-      <PopoverContent
-        side="right"
-        align="end"
-        sideOffset={6}
-        collisionPadding={8}
-        className="max-h-(--radix-popover-content-available-height) w-56 max-w-(--radix-popover-content-available-width) gap-0 overflow-y-auto p-1.5 text-xs"
-        onKeyDown={onMenuKeyDown}
-        onOpenAutoFocus={(event) => {
-          event.preventDefault()
-          const all = radios()
-          ;(all.find((radio) => radio.getAttribute("aria-checked") === "true") ?? all[0])?.focus()
-        }}
-        onInteractOutside={(event) => {
-          if (event.target instanceof Node && picker.current?.contains(event.target)) {
-            event.preventDefault()
+    <div className="pt-1">
+      <div className="flex flex-wrap items-center gap-x-1 pr-0.5 pl-3">
+        <span className="text-2sm text-muted-foreground">Reasoning</span>
+        <RowToggle
+          label={
+            pinned
+              ? `Unpin ${effortLabel(effort)} as the default for new threads`
+              : `Pin ${effortLabel(effort)} as the default for new threads`
           }
-        }}
-      >
-        <p className="px-2 pt-1 pb-1.5 text-muted-foreground">
-          {model === undefined ? "Reasoning" : `Reasoning for ${shortModelName(model)}`}
-        </p>
-        <div
-          ref={list}
-          role="radiogroup"
-          aria-label="Reasoning effort"
-          className="flex flex-col gap-0.5"
+          pressed={pinned}
+          disabled={!pins.ready}
+          onToggle={() => void pins.toggle("effort", selected)}
         >
-          {options.map((option) => (
-            <div
-              key={option.value}
-              className="group/effort flex items-center gap-1 rounded-md hover:bg-muted"
-            >
-              <button
-                type="button"
-                role="radio"
-                aria-checked={option.value === selected}
-                onClick={() => onPick(option.value === DEFAULT_EFFORT ? null : option.value)}
-                className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-              >
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span
-                    className={cn(
-                      "text-sm",
-                      effortTone(option.value === DEFAULT_EFFORT ? null : option.value),
-                    )}
-                  >
-                    {option.label}
-                  </span>
-                  {option.description !== undefined && option.value !== "max" && (
-                    <span className="text-muted-foreground">{option.description}</span>
-                  )}
-                </span>
-                <Check
-                  className={cn("size-3.5 shrink-0", option.value !== selected && "invisible")}
-                />
-              </button>
-              <PinDefaultButton
-                label={option.label}
-                pinned={pins.pinned.effort === option.value}
-                disabled={!pins.ready}
-                onToggle={() => void pins.toggle("effort", option.value)}
-                className="opacity-0 group-hover/effort:opacity-100 focus-visible:opacity-100 aria-pressed:opacity-100 pointer-coarse:opacity-100"
-              />
-            </div>
-          ))}
-        </div>
-        {!offered && (
-          <p className="px-2 py-1 text-muted-foreground">
-            {effortLabel(effort)} is not one of this model&apos;s levels.
-          </p>
-        )}
-        {pins.error !== undefined && (
-          <InlineError className="px-2 py-1">The default was not changed: {pins.error}</InlineError>
-        )}
-      </PopoverContent>
-    </Popover>
+          <Pin className={cn("size-3.5", pinned && "fill-current")} />
+        </RowToggle>
+
+        <Pills
+          label="Reasoning effort"
+          options={options.map((option) => ({
+            value: option.value,
+            label: option.label,
+            title: option.description,
+            tone: effortTone(option.value === DEFAULT_EFFORT ? null : option.value),
+          }))}
+          value={selected}
+          onChange={(next) => onPick(next === DEFAULT_EFFORT ? null : next)}
+          className="ml-auto flex-wrap"
+        />
+      </div>
+      {!offered && (
+        <p className="px-3 py-1 text-xs text-muted-foreground">
+          {effortLabel(effort)} is not one of this model&apos;s levels.
+        </p>
+      )}
+      {pins.error !== undefined && (
+        <InlineError className="px-3 py-1 text-xs">
+          The default was not changed: {pins.error}
+        </InlineError>
+      )}
+    </div>
   )
+}
+
+function PickerNote({ children }: { readonly children: ReactNode }) {
+  return <p className="px-2.5 pb-1.5 text-xs text-muted-foreground">{children}</p>
 }
 
 function AccountChooser({
@@ -634,7 +530,10 @@ function AccountChooser({
     <div
       role="radiogroup"
       aria-label="Account"
-      className="flex flex-wrap items-center gap-1 px-2 py-2"
+      className="flex flex-wrap items-center gap-1 px-1.5 pb-1"
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.stopPropagation()
+      }}
     >
       <span className="px-1 text-xs text-muted-foreground">Account</span>
       {accounts.map((account) => (
@@ -646,7 +545,7 @@ function AccountChooser({
           onClick={() => onChange(account.id)}
           title={account.id === current ? `${account.name} (this thread's account)` : account.name}
           className={cn(
-            "max-w-32 truncate rounded-md border px-2 py-0.5 text-xs transition-colors outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50",
+            "max-w-32 truncate rounded-full border px-2 py-0.5 text-xs transition-colors outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50",
             account.id === value
               ? "border-foreground/30 bg-muted font-medium text-foreground"
               : "border-transparent text-muted-foreground",
@@ -656,100 +555,6 @@ function AccountChooser({
         </button>
       ))}
     </div>
-  )
-}
-
-const TAB_INSET = 8
-
-function ProviderTabs({
-  active,
-  label,
-  children,
-}: {
-  readonly active: Section | undefined
-  readonly label: string | undefined
-  readonly children: ReactNode
-}) {
-  const nav = useRef<HTMLElement>(null)
-  const line = useRef<HTMLSpanElement>(null)
-
-  useLayoutEffect(() => {
-    const root = nav.current
-    const bar = line.current
-    if (root === null || bar === null) return
-    const tab =
-      active === undefined ? null : root.querySelector<HTMLElement>(`[data-tab="${active}"]`)
-    if (tab === null) {
-      bar.style.opacity = "0"
-      return
-    }
-    bar.style.transform = `translateX(${tab.offsetLeft + TAB_INSET}px)`
-    bar.style.width = `${tab.offsetWidth - TAB_INSET * 2}px`
-    bar.style.opacity = "1"
-    if (bar.dataset.placed === undefined) {
-      requestAnimationFrame(() => {
-        bar.dataset.placed = ""
-      })
-    }
-  }, [active])
-
-  return (
-    <nav
-      ref={nav}
-      aria-label="Model providers"
-      className="relative flex shrink-0 items-center gap-0.5 border-b px-1.5"
-    >
-      {children}
-      {label !== undefined && (
-        <span
-          key={label}
-          aria-hidden
-          className="ml-auto min-w-0 truncate pr-1.5 pl-3 text-xs text-muted-foreground duration-200 animate-in fade-in-0 motion-reduce:animate-none"
-        >
-          {label}
-        </span>
-      )}
-      <span
-        ref={line}
-        aria-hidden
-        className="pointer-events-none absolute bottom-0 left-0 h-0.5 w-0 rounded-full bg-foreground opacity-0 duration-200 ease-out motion-reduce:transition-none data-placed:transition-[transform,opacity]"
-      />
-    </nav>
-  )
-}
-
-function ProviderTab({
-  id,
-  label,
-  active,
-  onClick,
-  children,
-}: {
-  readonly id: Section
-  readonly label: string
-  readonly active: boolean
-  readonly onClick: () => void
-  readonly children: ReactNode
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          data-tab={id}
-          onClick={onClick}
-          aria-label={label}
-          aria-pressed={active}
-          className={cn(
-            "flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-200 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 motion-reduce:transition-none",
-            active && "text-foreground",
-          )}
-        >
-          {children}
-        </button>
-      </TooltipTrigger>
-      <TooltipContent side="top">{label}</TooltipContent>
-    </Tooltip>
   )
 }
 
@@ -775,11 +580,13 @@ function ModelRow({
       keywords={[model.displayName, model.description, provider.vendor]}
       onSelect={onSelect}
       title={model.description}
-      className="group/model gap-3 py-2 select-none [&>svg:last-child]:hidden"
+      check={false}
+      className="group/model pr-1.5"
     >
-      <span className="flex min-w-0 flex-1 items-center gap-2">
+      <span className="flex min-w-0 flex-1 items-center gap-2.5">
         <ProviderIcon provider={model.provider} className="size-4 shrink-0" />
-        <span className="truncate font-medium">{model.displayName}</span>
+        <span className="shrink-0">{model.displayName}</span>
+        <span className="min-w-0 truncate text-xs text-muted-foreground">{model.description}</span>
       </span>
       {selected && <Check className="text-foreground" aria-label="Selected" />}
       {shortcut !== undefined && (
@@ -808,7 +615,7 @@ function CliPickerNote({ provider }: { readonly provider: ProviderId }) {
   const problem = AsyncResult.isSuccess(result) ? cliProblem(result.value) : undefined
   if (problem === undefined) return null
   return (
-    <p className="flex gap-2 px-3 py-2 text-2sm text-warning">
+    <p className="flex gap-2 px-2.5 pb-1.5 text-xs text-warning">
       <TriangleAlert className="mt-px size-3.5 shrink-0" />
       <span>
         {problem} Settings, under Providers, has the{" "}

@@ -3,7 +3,7 @@ import { DEFAULT_EDITOR_PREFERENCES, type Session } from "@humanity/contracts"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
 import { FilePlus, FolderTree, PanelLeft, RefreshCw, Search, TextSearch } from "lucide-react"
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { AsyncView } from "@/components/AsyncView"
 import { ResizeHandle } from "@/components/ResizeHandle"
 import { Button } from "@/components/ui/button"
@@ -26,9 +26,9 @@ import {
 import { EditorPane } from "./EditorPane.tsx"
 import { EntryDialog, type EntryResult } from "./EntryDialog.tsx"
 import { absolutePathOf, type EntryAction, isUnder, movedPath } from "./entries.ts"
+import { FileFinder } from "./FileFinder.tsx"
 import { FileSearch } from "./FileSearch.tsx"
 import { FileTree, type TreeMenu } from "./FileTree.tsx"
-import { QuickOpen } from "./QuickOpen.tsx"
 import { onOpenFileRequest, takeFilesAction, takeOpenFileRequest } from "./openRequest.ts"
 import { useExternalEditor } from "./useExternalEditor.ts"
 import { ancestorsOf, treeChanges } from "./tree.ts"
@@ -116,7 +116,8 @@ export default function FilesPanel({
   }, [workspace])
 
   const [treeShown, setTreeShown] = useStoredFlag("humanity.files-tree", true)
-  const [finding, setFinding] = useState(false)
+  const [finder, setFinder] = useState({ open: false, asked: 0 })
+  const find = useCallback(() => setFinder(({ asked }) => ({ open: true, asked: asked + 1 })), [])
   const [searching, setSearching] = useState(false)
   const [entryAction, setEntryAction] = useState<EntryAction>()
   const [replacing, setReplacing] = useState(false)
@@ -144,7 +145,7 @@ export default function FilesPanel({
   useEffect(() => {
     const take = () => {
       const action = takeFilesAction(session.id)
-      if (action === "quickOpen") setFinding(true)
+      if (action === "quickOpen") find()
       if (action === "search" || action === "replace") {
         setTreeShown(true)
         setSearching(true)
@@ -160,7 +161,7 @@ export default function FilesPanel({
     return onOpenFileRequest((sessionId) => {
       if (sessionId === session.id) take()
     })
-  }, [session.id, setTreeShown, workspace])
+  }, [find, session.id, setTreeShown, workspace])
 
   const fetched = AsyncResult.isSuccess(listing) ? listing.value.files : undefined
   useEffect(() => {
@@ -222,7 +223,7 @@ export default function FilesPanel({
 
   return (
     <>
-      <PaneHeader className="justify-between">
+      <PaneHeader className="justify-between" inert={finder.open}>
         <span className="flex min-w-0 items-center gap-1.5 font-medium">
           <FolderTree className="size-4 shrink-0 text-muted-foreground" />
           <span className="truncate">Files</span>
@@ -231,7 +232,7 @@ export default function FilesPanel({
           <Button
             variant="ghost"
             size="icon-sm"
-            onClick={() => setFinding(true)}
+            onClick={find}
             aria-label="Go to a file"
             title={`Go to a file (${modShortcut("P")})`}
           >
@@ -288,7 +289,7 @@ export default function FilesPanel({
           </Button>
         </div>
       </PaneHeader>
-      <PaneWell ref={body} className="flex-row">
+      <PaneWell ref={body} className="flex-row" inert={finder.open}>
         {treeVisible && (
           <div
             ref={treeColumn}
@@ -365,14 +366,16 @@ export default function FilesPanel({
         onClose={() => setEntryAction(undefined)}
         onDone={afterEntry}
       />
-      <QuickOpen
-        sessionId={session.id}
-        open={finding}
-        recent={snapshot.tabs.open}
-        onOpenChange={setFinding}
-        onPick={open}
-        icons={preferences.fileIcons}
-      />
+      {finder.open && (
+        <FileFinder
+          key={finder.asked}
+          sessionId={session.id}
+          recent={snapshot.tabs.open}
+          icons={preferences.fileIcons}
+          onPick={open}
+          onClose={() => setFinder(({ asked }) => ({ open: false, asked }))}
+        />
+      )}
     </>
   )
 }

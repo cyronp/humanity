@@ -1,4 +1,5 @@
 import { useAtomSet } from "@effect/atom-react"
+import { cn } from "cn"
 import { type ForgeIssue, type IssueList, type ProjectId, issueMessage } from "@humanity/contracts"
 import { Exit } from "effect"
 import { CircleDot, MessageSquare } from "lucide-react"
@@ -7,6 +8,7 @@ import { InlineError } from "@/components/InlineError"
 import { type InsertBlock, issueLabel } from "./blocks.ts"
 import { Badge } from "@/components/ui/badge"
 import {
+  COMMAND_SURFACE,
   Command,
   CommandEmpty,
   CommandGroup,
@@ -94,8 +96,8 @@ export function IssuePicker({
 
   return (
     <Dialog open={open} onOpenChange={change}>
-      <DialogContent className="gap-3 p-0 sm:max-w-xl">
-        <DialogHeader className="px-4 pt-4">
+      <DialogContent className={cn("sm:max-w-xl", COMMAND_SURFACE)}>
+        <DialogHeader className="px-3 pt-2.5 pr-10 pb-1">
           <DialogTitle className="flex items-center gap-2">
             <CircleDot className="size-4" />
             Add an issue
@@ -104,19 +106,19 @@ export function IssuePicker({
             Its description and comments go into your message, to edit before you send it.
           </DialogDescription>
         </DialogHeader>
-        <Command className="rounded-none border-t bg-transparent">
+        <Command>
           <CommandInput placeholder="Search open issues by title, number, label or author…" />
           <CommandList className="max-h-[min(26rem,60vh)]">
             {loaded._tag === "Loading" ? (
-              <div className="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
+              <div className="flex items-center gap-2 px-2.5 py-2 text-2sm text-muted-foreground">
                 <Spinner /> Reading the open issues…
               </div>
             ) : loaded._tag === "Failed" ? (
-              <InlineError className="px-4 py-6 text-sm">{loaded.error}</InlineError>
+              <InlineError className="px-2.5 py-2 text-2sm">{loaded.error}</InlineError>
             ) : loaded.list.problem !== null ? (
-              <p className="px-4 py-6 text-sm text-muted-foreground">{loaded.list.problem}</p>
+              <p className="px-2.5 py-2 text-2sm text-muted-foreground">{loaded.list.problem}</p>
             ) : loaded.list.issues.length === 0 ? (
-              <p className="px-4 py-6 text-center text-sm text-muted-foreground">No open issues.</p>
+              <p className="px-2.5 py-2 text-2sm text-muted-foreground">No open issues.</p>
             ) : (
               <>
                 <CommandEmpty>No open issue matches.</CommandEmpty>
@@ -128,7 +130,7 @@ export function IssuePicker({
                       keywords={issueKeywords(issue)}
                       disabled={reading !== undefined}
                       onSelect={() => void pick(issue)}
-                      className="items-start gap-3 py-2"
+                      className="items-start"
                     >
                       {reading === issue.number ? (
                         <Spinner className="mt-0.5" />
@@ -137,7 +139,7 @@ export function IssuePicker({
                       )}
                       <span className="flex min-w-0 flex-1 flex-col gap-1">
                         <span className="flex min-w-0 items-baseline gap-2">
-                          <span className="truncate font-medium">{issue.title}</span>
+                          <span className="truncate">{issue.title}</span>
                           <span className="shrink-0 text-xs text-muted-foreground">
                             #{issue.number}
                           </span>
@@ -167,7 +169,7 @@ export function IssuePicker({
           </CommandList>
         </Command>
         {error !== undefined && (
-          <InlineError className="px-4 pb-4 text-sm">The issue was not added: {error}</InlineError>
+          <InlineError className="px-3 py-2 text-2sm">The issue was not added: {error}</InlineError>
         )}
       </DialogContent>
     </Dialog>

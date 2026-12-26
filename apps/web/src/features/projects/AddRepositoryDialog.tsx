@@ -34,7 +34,6 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
-  CommandSeparator,
 } from "@/components/ui/command"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -74,7 +73,6 @@ export function AddRepositoryDialog() {
       }}
       title="Add a repository"
       description="Search your GitHub and GitLab repositories for one to add as a project, or add a folder on this computer"
-      className="top-3 sm:max-w-xl"
     >
       <AddRepository />
     </CommandDialog>
@@ -154,7 +152,7 @@ function AddRepository() {
   const lines = AsyncResult.isSuccess(clone) ? clone.value.lines : []
 
   return (
-    <div className="flex flex-col gap-3 p-4" aria-live="polite">
+    <div className="flex flex-col gap-3 p-3" aria-live="polite">
       <span className="text-sm font-medium">
         {job.kind === "clone" ? `Cloning ${cloneTargetName(job.target)}…` : `Adding ${job.path}…`}
       </span>
@@ -162,7 +160,7 @@ function AddRepository() {
         <>
           <ScrollArea
             orientation="both"
-            className="rounded-md border bg-muted/40"
+            className="well overflow-hidden smooth-15"
             viewportClassName="max-h-40"
           >
             <pre className="p-2 font-mono text-xs">
@@ -256,7 +254,7 @@ function FolderStep({
         className="font-mono text-xs"
       />
       <CommandList className="max-h-96">
-        <CommandEmpty className="px-6 text-muted-foreground">
+        <CommandEmpty>
           {value.trim() === ""
             ? "Start from a root or your home folder."
             : path === undefined
@@ -285,7 +283,6 @@ function FolderStep({
         {addFirst && addRow(path)}
         {query !== undefined && entries.length > 0 && (
           <>
-            {addFirst && <CommandSeparator />}
             <CommandGroup heading={`In ${query.folder}`}>
               {entries.map((entry) => (
                 <CommandItem
@@ -317,8 +314,8 @@ function FolderStep({
         )}
         {addLast && addRow(path)}
       </CommandList>
-      <div className="-mx-1 mt-1 -mb-1 flex items-center gap-2 border-t px-3 py-2 text-xs text-muted-foreground">
-        <Button variant="outline" size="xs" onClick={onBack}>
+      <div className="flex items-center gap-2 px-2 pt-1.5 pb-0.5 text-xs text-muted-foreground">
+        <Button variant="muted" size="xs" onClick={onBack}>
           <ArrowLeft />
           Back to the list
         </Button>
@@ -387,7 +384,7 @@ function RepositoryList({
       />
       <CommandList className="max-h-96">
         {!loading && (
-          <CommandEmpty className="px-6 text-muted-foreground">
+          <CommandEmpty>
             {connected || gitlabConnected
               ? "No repository matches. Paste owner/repo, a GitHub or GitLab URL or the path of a folder on this computer to add another."
               : "Paste owner/repo or a GitHub or GitLab URL to clone a public repository, or the path of a folder on this computer."}
@@ -446,7 +443,6 @@ function RepositoryList({
         )}
         {connected && (
           <>
-            {typed !== undefined && <CommandSeparator />}
             <GitHubRepos
               login={github?.user?.login ?? ""}
               projects={projects}
@@ -457,7 +453,6 @@ function RepositoryList({
         )}
         {gitlab !== undefined && gitlabConnected && (
           <>
-            {(typed !== undefined || connected) && <CommandSeparator />}
             <GitLabRepos
               host={gitlab.host}
               username={gitlab.user?.username ?? ""}
@@ -469,7 +464,7 @@ function RepositoryList({
         )}
         {accountsPending && <ListSkeleton />}
       </CommandList>
-      <div className="-mx-1 mt-1 -mb-1 flex flex-col divide-y border-t">
+      <div className="flex flex-col gap-1.5 pt-1.5 pb-0.5">
         {unlisted !== undefined && (
           <FooterRow
             icon={FolderGit2}
@@ -509,11 +504,7 @@ function GitHubRepos({
   }, [loaded, onLoaded])
 
   if (AsyncResult.isFailure(repos)) {
-    return (
-      <InlineError className="px-3 py-6 text-center text-sm">
-        {describeCause(repos.cause)}
-      </InlineError>
-    )
+    return <InlineError className="px-2.5 py-2 text-2sm">{describeCause(repos.cause)}</InlineError>
   }
   if (loaded === undefined) return <ListSkeleton />
 
@@ -555,11 +546,7 @@ function GitLabRepos({
   }, [loaded, onLoaded])
 
   if (AsyncResult.isFailure(repos)) {
-    return (
-      <InlineError className="px-3 py-6 text-center text-sm">
-        {describeCause(repos.cause)}
-      </InlineError>
-    )
+    return <InlineError className="px-2.5 py-2 text-2sm">{describeCause(repos.cause)}</InlineError>
   }
   if (loaded === undefined) return <ListSkeleton />
 
@@ -603,7 +590,7 @@ function RepoRow({
       <Icon className="mt-0.5 text-muted-foreground" />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate font-medium">{name}</span>
+          <span className="truncate">{name}</span>
           {repo.private && <span className="shrink-0 text-xs text-muted-foreground">private</span>}
           {ago !== "" && (
             <span className="shrink-0 text-xs text-muted-foreground">
@@ -622,9 +609,9 @@ function RepoRow({
 
 function ListSkeleton() {
   return (
-    <div className="flex flex-col gap-2 p-2" aria-label="Loading repositories">
+    <div className="flex flex-col gap-1" aria-label="Loading repositories">
       {[0, 1, 2].map((key) => (
-        <Skeleton key={key} className="h-10 w-full" />
+        <Skeleton key={key} className="h-11 w-full rounded-xl" />
       ))}
     </div>
   )
@@ -642,10 +629,10 @@ function FooterRow({
   readonly children: ReactNode
 }) {
   return (
-    <div className="flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground">
+    <div className="flex items-center gap-2 pr-1 pl-3 text-xs text-muted-foreground">
       <Icon className="size-3.5 shrink-0" />
       <span className="min-w-0 flex-1">{children}</span>
-      <Button variant="outline" size="xs" onClick={onAction}>
+      <Button variant="muted" size="xs" onClick={onAction}>
         {action}
       </Button>
     </div>

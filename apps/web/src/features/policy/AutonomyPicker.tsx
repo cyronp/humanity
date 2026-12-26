@@ -3,6 +3,7 @@ import { type Autonomy, newThreadAutonomy } from "@humanity/contracts"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
 import { FilePen, Hand, type LucideIcon, Zap } from "lucide-react"
+import { useRef, useState } from "react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,9 +13,11 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { COMMAND_SURFACE } from "@/components/ui/command"
 import { InputGroupButton } from "@/components/ui/input-group"
 import { InlineError } from "@/components/InlineError"
 import { PinDefaultButton } from "@/components/PinDefaultButton"
+import { COMPOSER_MENU_GAP, gapAboveComposer } from "@/features/chat/composerMenu"
 import { NARROW_HIDDEN } from "@/features/chat/ComposerShelf"
 import { usePinnedDefaults } from "@/features/home/pinnedDefaults"
 import { projectsAtom } from "@/features/projects/atoms"
@@ -65,6 +68,8 @@ export function AutonomyPicker({
   readonly onChange: (autonomy: Autonomy) => void
   readonly disabled?: boolean
 }) {
+  const trigger = useRef<HTMLButtonElement>(null)
+  const [gap, setGap] = useState(COMPOSER_MENU_GAP)
   const pins = usePinnedDefaults()
   const projects = useAtomValue(projectsAtom)
   const project = AsyncResult.isSuccess(projects)
@@ -75,8 +80,12 @@ export function AutonomyPicker({
   const current = findOption(value) ?? AUTO
   const Icon = current.icon
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild disabled={disabled}>
+    <DropdownMenu
+      onOpenChange={(next) => {
+        if (next) setGap(gapAboveComposer(trigger.current))
+      }}
+    >
+      <DropdownMenuTrigger asChild disabled={disabled} ref={trigger}>
         <InputGroupButton
           variant="muted"
           size="sm"
@@ -91,7 +100,13 @@ export function AutonomyPicker({
           <span className={cn("text-2sm", NARROW_HIDDEN)}>{current.label}</span>
         </InputGroupButton>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-80">
+      <DropdownMenuContent
+        side="top"
+        align="start"
+        sideOffset={gap}
+        collisionPadding={8}
+        className={cn("w-84", COMMAND_SURFACE)}
+      >
         <DropdownMenuRadioGroup
           value={value}
           onValueChange={(next) => {
@@ -100,26 +115,30 @@ export function AutonomyPicker({
           }}
         >
           <DropdownMenuGroup>
-            <DropdownMenuLabel>Permissions</DropdownMenuLabel>
-            {AUTONOMY_OPTIONS.map((option) => (
-              <DropdownMenuRadioItem
-                key={option.value}
-                value={option.value}
-                className="items-start"
-              >
-                <option.icon className="mt-0.5" />
-                <span className="flex flex-1 flex-col gap-0.5">
-                  <span>{option.label}</span>
-                  <span className="text-2sm text-muted-foreground">{option.description}</span>
-                </span>
-                <PinDefaultButton
-                  label={option.label}
-                  pinned={pins.pinned.autonomy === option.value}
-                  disabled={!pins.ready}
-                  onToggle={() => void pins.toggle("autonomy", option.value)}
-                />
-              </DropdownMenuRadioItem>
-            ))}
+            <DropdownMenuLabel className="px-3 pt-1.5 pb-2 text-2sm text-foreground">
+              Permissions
+            </DropdownMenuLabel>
+            <div className="well p-1 smooth-20">
+              {AUTONOMY_OPTIONS.map((option) => (
+                <DropdownMenuRadioItem
+                  key={option.value}
+                  value={option.value}
+                  className="items-start gap-2.5 rounded-xl px-2.5"
+                >
+                  <option.icon className="mt-0.5" />
+                  <span className="flex flex-1 flex-col gap-0.5">
+                    <span>{option.label}</span>
+                    <span className="text-xs text-muted-foreground">{option.description}</span>
+                  </span>
+                  <PinDefaultButton
+                    label={option.label}
+                    pinned={pins.pinned.autonomy === option.value}
+                    disabled={!pins.ready}
+                    onToggle={() => void pins.toggle("autonomy", option.value)}
+                  />
+                </DropdownMenuRadioItem>
+              ))}
+            </div>
           </DropdownMenuGroup>
         </DropdownMenuRadioGroup>
         {pins.error !== undefined && (

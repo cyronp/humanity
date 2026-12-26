@@ -1,0 +1,58 @@
+import { cn } from "cn"
+
+export interface Pill<T extends string> {
+  readonly value: T
+  readonly label: string
+  readonly hint?: string | undefined
+  readonly title?: string | undefined
+  readonly tone?: string | undefined
+}
+
+/** One choice of a few, on a tray. Focus stays where it was, so typing goes on. */
+export function Pills<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+  className,
+}: {
+  readonly label: string
+  readonly options: ReadonlyArray<Pill<T>>
+  readonly value: T | undefined
+  readonly onChange: (value: T) => void
+  readonly className?: string
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className={cn("flex gap-0.5", className)}
+      onKeyDown={(event) => {
+        // Else the list around it runs its highlighted row.
+        if (event.key === "Enter") event.stopPropagation()
+      }}
+    >
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          title={option.title}
+          aria-pressed={option.value === value}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => onChange(option.value)}
+          className={cn(
+            "flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-2sm text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
+            option.value === value && ["bg-foreground/10 text-foreground", option.tone],
+          )}
+        >
+          {option.label}
+          {option.hint !== undefined && (
+            <span aria-hidden className="font-mono text-xs text-muted-foreground">
+              {option.hint}
+            </span>
+          )}
+        </button>
+      ))}
+    </div>
+  )
+}

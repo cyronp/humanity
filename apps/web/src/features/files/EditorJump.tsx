@@ -53,7 +53,7 @@ export function EditorJump({
   }
   return (
     <div
-      className="pointer-events-auto absolute inset-x-0 top-2 z-20 mx-auto w-[min(32rem,calc(100%-2rem))] overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-lg"
+      className="pointer-events-auto absolute inset-x-0 top-2 z-20 mx-auto w-[min(32rem,calc(100%-2rem))] tray border p-1 text-popover-foreground shadow-xl smooth-25"
       onKeyDown={onKeyDown}
     >
       {mode === "line" ? (
@@ -82,7 +82,7 @@ function LineJump({
         if (target !== undefined) onJump(target.line, target.column)
       }}
     >
-      <div className="flex items-center gap-2 border-b px-3">
+      <div className="flex h-10 items-center gap-2.5 px-3 pb-0.5">
         <Hash className="size-4 shrink-0 text-muted-foreground" />
         <input
           autoFocus
@@ -90,11 +90,11 @@ function LineJump({
           onChange={(event) => setValue(event.target.value)}
           aria-label="Go to line"
           placeholder={`Go to line 1–${lines}, or line:column`}
-          className="h-10 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+          className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
           spellCheck={false}
         />
       </div>
-      <p className="px-3 py-2 text-2sm text-muted-foreground">
+      <p className="well px-3 py-2 text-2sm text-muted-foreground smooth-20">
         {value.trim() === ""
           ? `The file has ${lines} lines.`
           : target === undefined

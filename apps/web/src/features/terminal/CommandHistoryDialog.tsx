@@ -6,6 +6,7 @@ import { History } from "lucide-react"
 import { useEffect, useState } from "react"
 import { InlineError } from "@/components/InlineError"
 import {
+  COMMAND_SURFACE,
   Command,
   CommandEmpty,
   CommandGroup,
@@ -82,8 +83,8 @@ export function CommandHistoryDialog({
 
   return (
     <Dialog open={open} onOpenChange={change}>
-      <DialogContent className="gap-3 p-0 sm:max-w-2xl">
-        <DialogHeader className="px-4 pt-4">
+      <DialogContent className={cn("sm:max-w-2xl", COMMAND_SURFACE)}>
+        <DialogHeader className="px-3 pt-2.5 pr-10 pb-1">
           <DialogTitle className="flex items-center gap-2">
             <History className="size-4" />
             Command history
@@ -95,15 +96,15 @@ export function CommandHistoryDialog({
             Secrets are masked, and a command that starts with a space is not kept.
           </DialogDescription>
         </DialogHeader>
-        <Command shouldFilter={false} className="rounded-none border-t bg-transparent">
+        <Command shouldFilter={false}>
           <CommandInput value={query} onValueChange={setQuery} placeholder="Search the commands…" />
           <CommandList className={cn("max-h-[min(26rem,60vh)]", stale && "opacity-60")}>
             {loaded === undefined ? (
-              <div className="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
+              <div className="flex items-center gap-2 px-2.5 py-2 text-2sm text-muted-foreground">
                 <Spinner /> Reading the history…
               </div>
             ) : "error" in loaded ? (
-              <InlineError className="px-4 py-6 text-sm">{loaded.error}</InlineError>
+              <InlineError className="px-2.5 py-2 text-2sm">{loaded.error}</InlineError>
             ) : (
               <>
                 <CommandEmpty>
@@ -120,7 +121,7 @@ export function CommandHistoryDialog({
                         onPick(entry.command)
                         change(false)
                       }}
-                      className="items-start gap-3 py-2"
+                      className="items-start"
                     >
                       <span className="flex min-w-0 flex-1 flex-col gap-1">
                         <code className="truncate font-mono text-xs">{entry.command}</code>

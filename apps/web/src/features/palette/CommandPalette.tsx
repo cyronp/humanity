@@ -2,7 +2,6 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import type { Project, Session } from "@humanity/contracts"
 import { useNavigate } from "@tanstack/react-router"
 import { Command } from "cmdk"
-import { cn } from "cn"
 import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Check, ChevronLeft, ChevronRight, Filter } from "lucide-react"
@@ -17,6 +16,7 @@ import {
 } from "react"
 import { CommandItem, CommandList } from "@/components/ui/command"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { Pills } from "@/components/Pills"
 import { Kbd } from "@/components/ui/kbd"
 import { Spinner } from "@/components/ui/spinner"
 import { openAddRepository } from "@/features/projects/addRepository"
@@ -707,6 +707,9 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
                 type="button"
                 aria-label={`Back from ${page.title}`}
                 onClick={popPage}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") event.stopPropagation()
+                }}
                 className="flex h-7 max-w-[45%] shrink-0 items-center gap-1 rounded-full bg-foreground/8 pr-3 pl-1.5 text-2sm transition-colors outline-none hover:bg-foreground/12 focus-visible:ring-3 focus-visible:ring-ring/50"
               >
                 <ChevronLeft className="size-3.5 shrink-0" />
@@ -726,12 +729,15 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
               className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground disabled:opacity-50"
             />
           </div>
-          <Scopes current={page === undefined ? scope : undefined} onPick={look} />
-          <div
-            ref={listArea}
-            className="[&_[cmdk-group-heading]]:hidden [&_[cmdk-group]]:p-0 [&_[cmdk-item]]:min-h-8.5 [&_[cmdk-item]]:gap-2.5 [&_[cmdk-item]]:rounded-xl! [&_[cmdk-item]]:px-2.5 [&_[cmdk-item][data-selected=true]]:bg-foreground/10"
-          >
-            <CommandList className="max-h-[min(25rem,52svh)] p-1">
+          <Pills
+            label="Search in"
+            options={SCOPES}
+            value={page === undefined ? scope : undefined}
+            onChange={look}
+            className="overflow-x-auto px-0.5 pt-1.5 pb-0.5 scrollbar-thin"
+          />
+          <div ref={listArea} className="[&_[cmdk-group-heading]]:hidden">
+            <CommandList well={false} className="max-h-[min(25rem,52svh)]">
               {page === undefined ? rootContent() : pageContent(page)}
             </CommandList>
           </div>
@@ -745,6 +751,12 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
 type Result =
   | { readonly thread: Thread; readonly command?: undefined }
   | { readonly command: PaletteCommand; readonly thread?: undefined }
+
+const SCOPES = PALETTE_SCOPES.map(({ mode, label, prefix }) => ({
+  value: mode,
+  label,
+  hint: prefix,
+}))
 
 const starterRank = (id: string): number => {
   const at = STARTERS.indexOf(id)
@@ -761,43 +773,6 @@ const SCOPE_PLACEHOLDER: Record<PaletteMode, string> = {
 }
 
 const unique = <T,>(value: T, index: number, all: ReadonlyArray<T>) => all.indexOf(value) === index
-
-function Scopes({
-  current,
-  onPick,
-}: {
-  readonly current: PaletteMode | undefined
-  readonly onPick: (scope: PaletteMode) => void
-}) {
-  return (
-    <div
-      role="group"
-      aria-label="Search in"
-      className="flex gap-0.5 overflow-x-auto px-0.5 pt-1.5 pb-0.5 scrollbar-thin"
-    >
-      {PALETTE_SCOPES.map(({ mode, label, prefix }) => (
-        <button
-          key={mode}
-          type="button"
-          aria-pressed={mode === current}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => onPick(mode)}
-          className={cn(
-            "flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-2sm text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
-            mode === current && "bg-foreground/10 text-foreground",
-          )}
-        >
-          {label}
-          {prefix !== undefined && (
-            <span aria-hidden className="font-mono text-xs text-muted-foreground">
-              {prefix}
-            </span>
-          )}
-        </button>
-      ))}
-    </div>
-  )
-}
 
 function Meta({ children }: { readonly children: ReactNode }) {
   return (
