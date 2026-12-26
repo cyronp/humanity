@@ -8,8 +8,6 @@ import {
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
@@ -74,40 +72,62 @@ export function DeleteThreadDialog({
 
   return (
     <AlertDialog open={session !== undefined} onOpenChange={(open) => !open && close()}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle className="break-words">
+      <AlertDialogContent
+        showCloseButton={false}
+        className="block bg-transparent p-0 ring-0 data-[size=default]:sm:max-w-md"
+      >
+        <div className="tray flex flex-col border p-1 smooth-20">
+          <AlertDialogTitle className="px-2.5 pt-2 text-sm leading-5 wrap-anywhere">
             Delete {title === "" ? "this thread" : `“${title}”`}
             {several && ` and its ${runs.length} runs`}?
           </AlertDialogTitle>
-          <AlertDialogDescription>
+          <AlertDialogDescription className="px-2.5 pt-0.5 pb-2 text-2sm">
             {several
-              ? `${running ? "Agents that are working stop. " : ""}Every run's conversation, terminals, notes and checkpoints are deleted for good. Their branches are kept, and their usage and decisions stay in their records.`
-              : `${running ? "Its agent is working and stops. " : ""}Its conversation, terminals, notes and checkpoints are deleted for good. Its branch is kept, and its usage and decisions stay in their records.`}
+              ? `${running ? "Agents that are working stop. " : ""}Every run's conversation, notes, terminals and checkpoints are deleted for good. Their branches stay.`
+              : `${running ? "Its agent is working and stops. " : ""}Its conversation, notes, terminals and checkpoints are deleted for good. Its branch stays.`}
           </AlertDialogDescription>
-        </AlertDialogHeader>
-        {session?.inWorktree === true && onEnd !== "keep" && (
-          <div className="flex items-center gap-2">
-            <Checkbox
-              id="delete-thread-worktree"
-              checked={removeWorktree}
-              onCheckedChange={(checked) => setRemoveChoice(checked === true)}
-            />
-            <Label htmlFor="delete-thread-worktree" className="text-sm font-normal">
-              {several
-                ? "Also delete their worktrees, with any uncommitted changes in them"
-                : "Also delete its worktree, with any uncommitted changes in it"}
-            </Label>
+          {removeWorktree && (
+            <p className="px-2.5 pb-2 text-2sm text-warning">
+              Changes that are not committed are lost.
+            </p>
+          )}
+          {error !== undefined && (
+            <p role="alert" className="px-2.5 pb-2 text-2sm text-destructive">
+              {error}
+            </p>
+          )}
+          <div className="flex items-center gap-1 pt-1">
+            <span className="flex min-w-0 flex-1 items-center gap-2 pl-2.5">
+              {session?.inWorktree === true && onEnd !== "keep" && (
+                <>
+                  <Checkbox
+                    id="delete-thread-worktree"
+                    checked={removeWorktree}
+                    onCheckedChange={(checked) => setRemoveChoice(checked === true)}
+                  />
+                  <Label
+                    htmlFor="delete-thread-worktree"
+                    className="min-w-0 text-xs font-normal text-muted-foreground"
+                  >
+                    {several ? "Delete their worktrees too" : "Delete its worktree too"}
+                  </Label>
+                </>
+              )}
+            </span>
+            <AlertDialogCancel variant="muted" size="sm" className="h-8 rounded-full px-3">
+              Cancel
+            </AlertDialogCancel>
+            <Button
+              size="sm"
+              className="h-8 rounded-full bg-destructive px-3 text-background hover:bg-destructive/85"
+              disabled={pending}
+              onClick={() => void confirm()}
+            >
+              {pending && <Spinner />}
+              Delete
+            </Button>
           </div>
-        )}
-        {error !== undefined && <p className="text-sm text-destructive">{error}</p>}
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <Button variant="destructive" disabled={pending} onClick={() => void confirm()}>
-            {pending && <Spinner />}
-            Delete thread
-          </Button>
-        </AlertDialogFooter>
+        </div>
       </AlertDialogContent>
     </AlertDialog>
   )

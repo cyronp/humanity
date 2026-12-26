@@ -1,3 +1,10 @@
+import {
+  threadActions,
+  threadActionsWorking,
+  threadActionsNoCheckpoint,
+  threadActionsManyFiles,
+  threadActionsRefused,
+} from "./threadActions.ts"
 import { compareRuns, compareRunsKept, compareRunsLong, compareRunsWorking } from "./compare.ts"
 import type { Scenario } from "../fixtures.ts"
 import { draftPersistence, protectedPath, terminalPermission } from "./approvalsAndDrafts.ts"
@@ -39,6 +46,11 @@ import {
 
 export const scenarios: Readonly<Record<string, Scenario>> = {
   ...composerScenarios,
+  "thread-actions": threadActions,
+  "thread-actions-working": threadActionsWorking,
+  "thread-actions-no-checkpoint": threadActionsNoCheckpoint,
+  "thread-actions-many-files": threadActionsManyFiles,
+  "thread-actions-refused": threadActionsRefused,
   home: homeWithThreads,
   "home-all-quiet": homeAllQuiet,
   "home-without-projects": homeWithoutProjects,

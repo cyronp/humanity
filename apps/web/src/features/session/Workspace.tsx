@@ -34,8 +34,8 @@ import {
   type SessionView,
 } from "./state.ts"
 import { ThreadRows } from "./ThreadRows.tsx"
-import { ForkDialog, type ForkTarget } from "./ForkDialog.tsx"
-import { RewindDialog } from "./RewindDialog.tsx"
+import { RewindCard } from "./RewindCard.tsx"
+import { useFork } from "./useFork.ts"
 import { budgetAtom, interruptAtom, startFreshAtom, undoRewindAtom } from "./atoms.ts"
 import { useSetupWorktree } from "./panel/useSetupWorktree.ts"
 import { CompareCard, RunFiles } from "@/features/compare/CompareCard"
@@ -132,7 +132,9 @@ export function Workspace({
     : true
 
   const [rewinding, setRewinding] = useState<ChatMessage>()
-  const [forking, setForking] = useState<ForkTarget>()
+  const fork = useFork(session)
+  const [forkError, setForkError] = useState<string>()
+  const working = session.status === "running" || session.status === "waiting_for_human"
   const [turnChangesShown, setTurnChangesShown] = useState<TurnChanges>()
   const [searching, setSearching] = useState(false)
   const [searchFocus, setSearchFocus] = useState<string>()
@@ -161,15 +163,17 @@ export function Workspace({
     (): TranscriptActions | undefined =>
       acceptsMessages(session) && session.status !== "ended"
         ? {
-            onRewind: setRewinding,
-            onFork: (turn) => setForking({ turn }),
+            onRewind: (message) =>
+              setRewinding((current) => (current?.id === message.id ? undefined : message)),
+            onFork: fork,
+            working,
             onUndoRewind: async (messageId) => {
               const exit = await undoRewind({ payload: { sessionId: session.id, messageId } })
               return failureMessage(exit)
             },
           }
         : undefined,
-    [session, undoRewind],
+    [fork, session, undoRewind, working],
   )
   const setupWorktree = useSetupWorktree(session)
   const runSetupWorktree = useRef(setupWorktree.run)
@@ -212,16 +216,23 @@ export function Workspace({
             },
           ]
     if (session.status === "ended") return compare
-    const working = session.status === "running" || session.status === "waiting_for_human"
     return [
       ...compare,
-      {
-        id: "thread.fork",
-        title: "Fork this thread",
-        group: "This thread",
-        keywords: ["branch", "copy", "duplicate"],
-        run: () => setForking({}),
-      },
+      ...(working
+        ? []
+        : [
+            {
+              id: "thread.fork",
+              title: "Fork this thread",
+              group: "This thread",
+              detail: "Into a thread and a worktree of its own",
+              keywords: ["branch", "copy", "duplicate"],
+              run: () => {
+                setForkError(undefined)
+                void fork().then(setForkError)
+              },
+            },
+          ]),
       ...(canSetupWorktree && !working
         ? [
             {
@@ -257,7 +268,7 @@ export function Workspace({
           ]
         : []),
     ]
-  }, [canSetupWorktree, interrupt, session, startFresh])
+  }, [canSetupWorktree, fork, interrupt, session, startFresh, working])
   usePaletteCommands("thread", paletteCommands)
   useThreadPalette(session, composer)
   const [dock, setDock] = useState<HTMLDivElement | null>(null)
@@ -328,7 +339,6 @@ export function Workspace({
     >
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div className="min-h-0 flex-1">
-          <ForkDialog session={session} target={forking} onClose={() => setForking(undefined)} />
           <TurnChangesDialog
             session={session}
             changes={turnChangesShown}
@@ -344,12 +354,14 @@ export function Workspace({
                 : undefined
             }
           />
-          <RewindDialog
-            session={session}
-            message={rewinding}
-            onClose={() => setRewinding(undefined)}
-            onRewound={(text) => composer.current?.replace(text)}
-          />
+          {forkError !== undefined && (
+            <p
+              role="alert"
+              className="absolute inset-x-0 top-14 z-10 px-4 text-center text-2sm text-destructive"
+            >
+              {forkError}
+            </p>
+          )}
           {searching && (
             <div className="pointer-events-none absolute inset-x-0 top-14 z-20 flex justify-center">
               <TranscriptSearch
@@ -368,6 +380,23 @@ export function Workspace({
             <MessageList
               focus={focus}
               startAtTop={startAtTop}
+              rewind={
+                rewinding === undefined
+                  ? undefined
+                  : {
+                      messageId: rewinding.id,
+                      card: (
+                        <RewindCard
+                          key={rewinding.id}
+                          session={session}
+                          message={rewinding}
+                          bottomInset={dockHeight}
+                          onClose={() => setRewinding(undefined)}
+                          onRewound={(text) => composer.current?.replace(text)}
+                        />
+                      ),
+                    }
+              }
               underPrompt={
                 groupId === undefined ? undefined : (
                   <CompareCard session={session} groupId={groupId} project={project} />

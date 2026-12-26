@@ -11,7 +11,9 @@ import { createContext, useContext } from "react"
 
 export interface TranscriptActions {
   readonly onRewind?: ((message: ChatMessage) => void) | undefined
-  readonly onFork?: ((turn: TurnEnd) => void) | undefined
+  /** Resolves to what went wrong, if anything did. */
+  readonly onFork?: ((turn: TurnEnd) => Promise<string | undefined>) | undefined
+  readonly working?: boolean | undefined
   readonly onUndoRewind?: ((messageId: string) => Promise<string | undefined>) | undefined
   readonly onShowTurnChanges?: ((changes: TurnChanges) => void) | undefined
 }

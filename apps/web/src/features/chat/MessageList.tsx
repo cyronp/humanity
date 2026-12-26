@@ -12,6 +12,7 @@ import {
 import {
   ArrowRight,
   Eye,
+  GitFork,
   History,
   Info,
   RotateCcw,
@@ -19,7 +20,11 @@ import {
   TriangleAlert,
   Undo2,
 } from "lucide-react"
+import { useAtomValue } from "@effect/atom-react"
+import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
+import { AsyncResult } from "effect/reactivity"
+import { allSessionsAtom } from "@/features/session/atoms"
 import {
   type CSSProperties,
   Fragment,
@@ -103,6 +108,7 @@ export function MessageList({
   focus,
   onFocusMissing,
   underPrompt,
+  rewind,
   startAtTop = false,
 }: {
   readonly messages: ReadonlyArray<ChatMessage>
@@ -123,6 +129,8 @@ export function MessageList({
   readonly onFocusMissing?: (() => void) | undefined
   /** Shown under the first prompt, or above everything while that prompt is not loaded. */
   readonly underPrompt?: ReactNode
+  /** Asked under a message, with that message and all after it faded. */
+  readonly rewind?: { readonly messageId: string; readonly card: ReactNode } | undefined
   readonly startAtTop?: boolean
 }) {
   const items = useMemo(() => transcriptItems(messages), [messages])
@@ -149,6 +157,8 @@ export function MessageList({
     earlier === undefined
       ? items.find((item) => item._tag === "message" && item.message.content._tag === "user")?.id
       : undefined
+  const rewindFrom =
+    rewind === undefined ? -1 : items.findIndex((item) => item.id === rewind.messageId)
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
   const [content, setContent] = useState<HTMLDivElement | null>(null)
   usePinToEndWhileSettling(viewport, content, focus === undefined && !startAtTop)
@@ -193,8 +203,9 @@ export function MessageList({
                     style={index >= items.length - EAGER_ITEMS ? EAGER_STYLE : undefined}
                     scrollAnchor={item._tag === "message" && item.message.content._tag === "user"}
                     className={cn(
-                      "rounded-lg ring-offset-4 ring-offset-background transition-shadow duration-700",
+                      "rounded-lg ring-offset-4 ring-offset-background transition-[box-shadow,opacity] duration-[700ms,150ms]",
                       item.id === highlighted && "ring-2 ring-primary/40",
+                      rewindFrom !== -1 && index >= rewindFrom && "opacity-40",
                     )}
                   >
                     {item._tag === "turn" ? (
@@ -219,6 +230,9 @@ export function MessageList({
                       />
                     )}
                   </MessageScrollerItem>
+                  {rewind !== undefined && index === rewindFrom && (
+                    <MessageScrollerItem messageId="rewind">{rewind.card}</MessageScrollerItem>
+                  )}
                   {underPrompt !== undefined && item.id === firstPrompt && (
                     <MessageScrollerItem messageId="under-prompt">
                       {underPrompt}
@@ -305,7 +319,11 @@ const TranscriptEntry = memo(function TranscriptEntry({
         />
       )
     case "notice":
-      return <Notice content={content} />
+      return content.forkedFrom !== undefined && content.level === "info" ? (
+        <ForkLine from={content.forkedFrom} detail={content.text} />
+      ) : (
+        <Notice content={content} />
+      )
     case "provider_switch":
       return (
         <ProviderSwitchLine sessionId={message.sessionId} content={content} delivered={delivered} />
@@ -476,6 +494,35 @@ function Notice({ content }: { readonly content: Content<"notice"> }) {
       {content.level === "info" ? <Info /> : <TriangleAlert />}
       <AlertDescription>{content.text}</AlertDescription>
     </Alert>
+  )
+}
+
+/** Where the copied conversation ends, with the way back to the thread it came from. */
+function ForkLine({ from, detail }: { readonly from: SessionId; readonly detail: string }) {
+  const sessions = useAtomValue(allSessionsAtom)
+  const source = AsyncResult.isSuccess(sessions)
+    ? sessions.value.find((session) => session.id === from)
+    : undefined
+  return (
+    <div role="separator" className="flex items-center gap-3 py-2 text-xs text-muted-foreground">
+      <span className="h-px min-w-4 flex-1 bg-border" />
+      <span className="flex min-w-0 items-center gap-1.5" title={detail}>
+        <GitFork className="size-3.5 shrink-0" aria-hidden />
+        <span className="shrink-0">Forked from</span>
+        {source === undefined ? (
+          <span className="truncate">a thread that is gone</span>
+        ) : (
+          <Link
+            to="/projects/$projectId/sessions/$sessionId"
+            params={{ projectId: source.projectId, sessionId: source.id }}
+            className="truncate rounded-sm font-medium text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {source.title}
+          </Link>
+        )}
+      </span>
+      <span className="h-px min-w-4 flex-1 bg-border" />
+    </div>
   )
 }
 

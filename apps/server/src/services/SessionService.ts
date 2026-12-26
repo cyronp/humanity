@@ -3848,6 +3848,7 @@ export class SessionService extends Context.Service<
         yield* addMessage(created.id, {
           _tag: "notice",
           level: filesCopied === undefined ? "info" : "warning",
+          forkedFrom: source.id,
           text:
             filesCopied === undefined
               ? `Forked from “${source.title}”, in a worktree of its own with the files as they were then. The agent gets the conversation above with your first message.`

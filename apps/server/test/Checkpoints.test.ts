@@ -356,7 +356,10 @@ describe("fork", () => {
           const copied = yield* contents(forked.id)
           assert.strictEqual(tags(copied.messages)[0], "user")
           assert.include(tags(copied.messages), "assistant")
-          assert.strictEqual(copied.messages.at(-1)?.content._tag, "notice")
+          assert.deepInclude(copied.messages.at(-1)?.content, {
+            _tag: "notice",
+            forkedFrom: source.id,
+          })
           assert.isTrue(copied.toolCalls.some((call) => call.toolName === "Write"))
 
           yield* sessions.sendMessage(forked.id, "carry on")

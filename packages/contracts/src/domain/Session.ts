@@ -171,6 +171,7 @@ export const MessageContent = Schema.Union([
   Schema.TaggedStruct("notice", {
     level: Schema.Literals(["info", "warning", "error"]),
     text: Schema.String,
+    forkedFrom: Schema.optional(SessionId),
   }),
   Schema.TaggedStruct("provider_switch", {
     from: AgentProvider,
