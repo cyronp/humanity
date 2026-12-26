@@ -36,7 +36,7 @@ export function ShelfRow({
     <div
       role={role}
       aria-label={label}
-      className="flex min-h-9 min-w-0 items-center gap-2 py-1 pr-1.5 pl-3 duration-150 animate-in fade-in-0 motion-reduce:animate-none"
+      className="flex min-h-9 min-w-0 items-center gap-2 py-1 pr-1.5 pl-3.75 duration-150 animate-in fade-in-0 motion-reduce:animate-none"
     >
       <span className={cn("flex shrink-0 [&_svg:not([class*='size-'])]:size-3.5", TONE[tone])}>
         {icon}

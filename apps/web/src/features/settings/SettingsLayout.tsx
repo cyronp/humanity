@@ -4,7 +4,7 @@ import { type ComponentType, createContext, type ReactNode, useContext } from "r
 import { Button } from "@/components/ui/button"
 import { DialogClose } from "@/components/ui/dialog"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { ResultsContext, useResults } from "./SettingsResults.tsx"
+import { ResultsContext, SETTINGS_HEADING, useResults } from "./SettingsResults.tsx"
 
 const DescriptionContext = createContext<ReactNode>(undefined)
 const GroupContext = createContext<"all" | "found" | undefined>(undefined)
@@ -28,8 +28,8 @@ export function SettingsHeader({
   readonly children?: ReactNode
 }) {
   return (
-    <div className="flex h-11 shrink-0 items-center gap-1 pr-1.5 pl-4 md:pl-6">
-      <h2 id={id} className="shrink-0 text-sm font-semibold">
+    <div className="flex h-13 shrink-0 items-center gap-2 pr-2 pl-4 md:pr-4 md:pl-6">
+      <h2 id={id} className="shrink-0 text-lg font-semibold tracking-tight">
         {title}
       </h2>
       <div className="flex min-w-0 flex-1 items-center">{children}</div>
@@ -84,13 +84,8 @@ export function SettingsScroll({
   readonly children: ReactNode
 }) {
   return (
-    <div className="min-h-0 min-w-0 flex-1 overflow-y-auto scrollbar-thin">
-      <div
-        className={cn(
-          "mx-auto flex w-full max-w-162 min-w-0 flex-col px-4 pt-3 pb-8 md:px-6",
-          className,
-        )}
-      >
+    <div className="min-h-0 min-w-0 flex-1 overflow-y-auto scroll-fade-y scrollbar-thin [--scroll-fade-size:1.5rem]">
+      <div className={cn("flex w-full min-w-0 flex-col px-4 pt-2 pb-10 md:px-6", className)}>
         {children}
       </div>
     </div>
@@ -103,7 +98,7 @@ export function SettingsPane({ children }: { readonly children: ReactNode }) {
   return (
     <SettingsScroll>
       {description !== undefined && (
-        <p className="pb-3 text-2sm text-muted-foreground">{description}</p>
+        <p className="pb-4 text-2sm text-muted-foreground">{description}</p>
       )}
       <div className="flex min-w-0 flex-col">{children}</div>
     </SettingsScroll>
@@ -120,8 +115,8 @@ export function SettingsGroup({
   const results = useResults()
   if (results === undefined) {
     return (
-      <section className={cn("flex flex-col gap-1 not-first:mt-7", HIGHLIGHT)} data-setting={title}>
-        {title !== undefined && <h3 className="text-sm font-medium">{title}</h3>}
+      <section className={cn("flex flex-col gap-1 not-first:mt-9", HIGHLIGHT)} data-setting={title}>
+        {title !== undefined && <h3 className={SETTINGS_HEADING}>{title}</h3>}
         {children}
       </section>
     )
@@ -131,11 +126,13 @@ export function SettingsGroup({
     <GroupContext.Provider value={whole ? "all" : "found"}>
       <section
         data-setting-row={whole ? "" : undefined}
-        className={cn("flex flex-col gap-1 pb-7", !whole && [FOUND, ONLY_FOUND])}
+        className={cn("flex flex-col gap-1 pb-9", !whole && [FOUND, ONLY_FOUND])}
       >
-        <h3 data-setting-title="" className="text-sm font-medium">
+        <h3 data-setting-title="" className={SETTINGS_HEADING}>
           {results.page}
-          {title !== undefined && <span className="text-muted-foreground"> · {title}</span>}
+          {title !== undefined && (
+            <span className="font-normal text-muted-foreground"> · {title}</span>
+          )}
         </h3>
         {children}
       </section>
@@ -167,8 +164,8 @@ export function SettingsSplit({
 }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <nav aria-label={label} className="mx-auto w-full max-w-162 shrink-0 px-4 pt-1 pb-2 md:px-6">
-        <ul className="-mx-1 flex flex-wrap gap-1">
+      <nav aria-label={label} className="w-full shrink-0 px-4 pt-1 pb-4 md:px-6">
+        <ul className="flex flex-wrap gap-1">
           {items.map((item) => {
             const active = item.id === selected
             return (

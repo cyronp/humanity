@@ -1,6 +1,7 @@
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
 import type { ProjectId } from "@humanity/contracts"
 import { useNavigate, useRouterState } from "@tanstack/react-router"
+import { cn } from "cn"
 import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { type ReactNode, useEffect, useRef, useState } from "react"
@@ -127,7 +128,7 @@ function Projects({
         />
       </fieldset>
       {failures.map(({ name, message }) => (
-        <InlineError key={name} className="px-2.5 pt-2">
+        <InlineError key={name} className="px-3.75 pt-2 pb-1">
           {name}: {message}
         </InlineError>
       ))}
@@ -135,7 +136,7 @@ function Projects({
         start={
           <Button
             variant="muted"
-            className="rounded-full px-3 text-2sm"
+            className="rounded-full px-3.5 text-2sm"
             disabled={adding !== undefined}
             onClick={() => openOnboarding("agents")}
           >
@@ -190,7 +191,10 @@ function Footer({
       {start}
       <div
         aria-live="polite"
-        className="min-w-0 flex-1 truncate px-2.5 text-xs text-muted-foreground"
+        className={cn(
+          "min-w-0 flex-1 truncate pr-2.5 text-xs text-muted-foreground",
+          start === undefined ? "pl-3.75" : "pl-1",
+        )}
       >
         {note}
       </div>

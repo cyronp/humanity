@@ -97,7 +97,7 @@ export function ColorThemePicker({
       : [...first, chosen]
   const hidden = COLOR_THEMES.length - shown.length
   return (
-    <div className="-mx-1 flex flex-wrap gap-1">
+    <div className="flex flex-wrap gap-1">
       <ToggleGroupPrimitive.Root
         type="single"
         aria-labelledby={labelledBy}

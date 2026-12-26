@@ -141,7 +141,7 @@ export function CommitRow({
         onToggle={session === undefined ? undefined : toggle}
       />
       {expanded && (
-        <li className="pb-1 pl-4">
+        <li className="pb-1 pl-6">
           {loaded?.state === "loading" && (
             <p className="flex items-center gap-2 px-2.5 py-2 text-2sm text-muted-foreground">
               <Spinner /> Reading the commit…

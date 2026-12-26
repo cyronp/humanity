@@ -32,7 +32,7 @@ const FIRST_PAGE = 10
 const NEXT_PAGE = 25
 
 const DIVIDER_BUTTON =
-  "w-full justify-start gap-1.5 px-2 text-xs text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent"
+  "w-full justify-start gap-1.5 px-1.75 text-xs text-muted-foreground hover:bg-transparent hover:text-foreground aria-expanded:bg-transparent dark:hover:bg-transparent"
 
 export function ThreadHistory({
   projects,
@@ -73,7 +73,7 @@ export function ThreadHistory({
   const remaining = ended.length - shown.length
 
   return (
-    <SidebarGroup className="px-1 pt-0 pb-1" {...drop.props}>
+    <SidebarGroup className="mt-auto px-1 pt-0 pb-1" {...drop.props}>
       <Button
         variant="ghost"
         size="sm"
@@ -86,10 +86,10 @@ export function ThreadHistory({
         aria-controls={listId}
         onClick={() => setOpen((current) => !current)}
       >
-        <ChevronDown className={cn("size-3.5 transition-transform", !open && "-rotate-90")} />
         Archived
         <span className="tabular-nums">{ended.length}</span>
         <span className="sr-only"> threads</span>
+        <ChevronDown className={cn("size-3.5 transition-transform", !open && "-rotate-90")} />
       </Button>
       {open && (
         <SidebarGroupContent id={listId} className="pt-1">

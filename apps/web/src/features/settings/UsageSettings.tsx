@@ -170,7 +170,7 @@ export function UsageSettings() {
         </IconButton>
       }
     >
-      <SettingsScroll className="max-w-none gap-6">
+      <SettingsScroll className="gap-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           {providers.length > 1 || provider !== undefined ? (
             <ToggleGroup

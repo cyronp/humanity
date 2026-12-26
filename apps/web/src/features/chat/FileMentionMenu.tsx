@@ -52,10 +52,10 @@ export function FileMentionMenu({
         id={ids.list}
         role="listbox"
         aria-label="Files, folders and symbols"
-        className="max-h-72 overflow-y-auto p-1.5"
+        className="max-h-72 overflow-y-auto scroll-fade-y scroll-py-4 scrollbar-thin p-1.5"
       >
         {status !== undefined && menu.entries.length === 0 ? (
-          <p className="px-2 py-1.5 text-muted-foreground" role="status">
+          <p className="px-3.75 py-2 text-2sm text-muted-foreground" role="status">
             {status}
           </p>
         ) : (
@@ -68,8 +68,8 @@ export function FileMentionMenu({
               onMouseEnter={() => menu.highlight(index)}
               onClick={() => menu.pick(option)}
               className={cn(
-                "flex cursor-default items-center gap-2 rounded-lg px-2.5 py-1.5 select-none",
-                index === menu.highlighted && "bg-accent text-accent-foreground",
+                "flex cursor-default items-center gap-2.5 px-3.75 py-1.5 select-none smooth-12",
+                index === menu.highlighted && "bg-foreground/10",
                 option.type === "symbol" &&
                   index > 0 &&
                   menu.entries[index - 1]?.type === "file" &&

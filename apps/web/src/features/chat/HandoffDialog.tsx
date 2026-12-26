@@ -100,12 +100,12 @@ export function HandoffDialog({
         </DialogHeader>
         {preview === undefined ? (
           error === undefined && (
-            <div className="well flex items-center gap-2 px-3 py-2.5 text-2sm text-muted-foreground smooth-16">
+            <div className="well flex items-center gap-2 px-3.5 py-3 text-2sm text-muted-foreground smooth-16">
               <Spinner /> Building the handoff…
             </div>
           )
         ) : preview === null ? (
-          <p className="well px-3 py-2.5 text-2sm text-muted-foreground smooth-16">
+          <p className="well px-3.5 py-3 text-2sm text-muted-foreground smooth-16">
             Nothing waits to be handed off: the agent already has it.
           </p>
         ) : (

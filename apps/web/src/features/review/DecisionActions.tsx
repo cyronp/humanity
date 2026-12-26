@@ -90,7 +90,7 @@ export function DecisionActions({
         placeholder={lineComments === 0 ? "Or say what to do instead" : "Add a note"}
         aria-label="Note for the agent, sent if you deny"
         data-decide="comment"
-        className="w-auto min-w-40 flex-1 border-0 bg-transparent px-2 focus-visible:ring-0 dark:bg-transparent"
+        className="w-auto min-w-40 flex-1 border-0 bg-transparent px-2.75 focus-visible:ring-0 dark:bg-transparent"
       />
       <div className="ml-auto flex items-center gap-1">
         <Button
@@ -141,7 +141,7 @@ export function DecisionActions({
                 <DropdownMenuItem onSelect={() => decide("allow", true)}>
                   <span className="flex min-w-0 flex-col gap-0.5">
                     <span>Always allow in this thread</span>
-                    <span className="text-2sm text-muted-foreground">
+                    <span className="text-xs text-muted-foreground">
                       Stops asking about <span className="font-mono text-xs">{toolName}</span>
                     </span>
                   </span>
@@ -150,7 +150,7 @@ export function DecisionActions({
                   <DropdownMenuItem onSelect={onAllowMatching}>
                     <span className="flex min-w-0 flex-col gap-0.5">
                       <span>Always allow in this project</span>
-                      <span className="text-2sm text-muted-foreground">
+                      <span className="text-xs text-muted-foreground">
                         Anything that matches{" "}
                         <span className="font-mono text-xs wrap-anywhere">{rulePattern}</span>
                       </span>

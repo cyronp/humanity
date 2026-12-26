@@ -83,13 +83,24 @@ const theme = EditorView.theme({
   },
   "&.cm-focused": { outline: "none" },
   ".cm-scroller": { lineHeight: "1.55" },
-  ".cm-content": { caretColor: "var(--foreground)" },
+  ".cm-content": { caretColor: "var(--foreground)", padding: "0.5rem 0" },
   ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--foreground)" },
   ".cm-gutters": {
     backgroundColor: "var(--background)",
     color: "var(--muted-foreground)",
     border: "none",
+    paddingLeft: "0.25rem",
   },
+  ".cm-fold-marker": { display: "grid", placeItems: "center", width: "1rem", height: "1.55em" },
+  ".cm-fold-marker::before": {
+    content: '""',
+    width: "0.3rem",
+    height: "0.3rem",
+    borderRight: "1.5px solid",
+    borderBottom: "1.5px solid",
+    transform: "translateY(-0.075rem) rotate(45deg)",
+  },
+  ".cm-fold-marker[data-folded]::before": { transform: "translateX(-0.075rem) rotate(-45deg)" },
   ".cm-activeLine": { backgroundColor: "color-mix(in oklab, var(--muted) 55%, transparent)" },
   ".cm-activeLineGutter": {
     backgroundColor: "transparent",
@@ -151,11 +162,19 @@ export const readOnlySlot = new Compartment()
 export const settingsSlot = new Compartment()
 export const gitSlot = new Compartment()
 
+const foldMarker = (open: boolean) => {
+  const marker = document.createElement("span")
+  marker.className = "cm-fold-marker"
+  marker.title = open ? "Fold line" : "Unfold line"
+  if (!open) marker.dataset["folded"] = ""
+  return marker
+}
+
 const setup: Extension = [
   highlightActiveLineGutter(),
   highlightSpecialChars(),
   history(),
-  foldGutter(),
+  foldGutter({ markerDOM: foldMarker }),
   drawSelection(),
   dropCursor(),
   EditorState.allowMultipleSelections.of(true),

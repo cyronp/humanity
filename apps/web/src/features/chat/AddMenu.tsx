@@ -137,8 +137,9 @@ export function AddMenu({
                   value="attach files"
                   keywords={["Attach files", "upload images pdf text documents"]}
                   onSelect={attach}
+                  className="items-start"
                 >
-                  <Paperclip className="text-muted-foreground" />
+                  <Paperclip className="mt-0.5 text-muted-foreground" />
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span>Attach files…</span>
                     <span className="text-xs text-muted-foreground">Images, PDFs or text.</span>
@@ -148,8 +149,9 @@ export function AddMenu({
                   value="add an issue"
                   keywords={["Add an issue", "github gitlab ticket bug"]}
                   onSelect={addIssue}
+                  className="items-start"
                 >
-                  <CircleDot className="text-muted-foreground" />
+                  <CircleDot className="mt-0.5 text-muted-foreground" />
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span>Add an issue…</span>
                     <span className="text-xs text-muted-foreground">
@@ -183,7 +185,7 @@ export function AddMenu({
           <button
             type="button"
             onClick={manage}
-            className="mt-1 flex h-8 shrink-0 items-center gap-2 rounded-full px-3 text-left text-2sm text-muted-foreground transition-colors outline-none hover:bg-foreground/8 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="mx-1.25 mt-1 mb-1 flex h-8 shrink-0 items-center gap-2.5 rounded-full px-2.5 text-left text-2sm text-muted-foreground transition-colors outline-none hover:bg-foreground/8 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
           >
             <Settings2 className="size-4 shrink-0" aria-hidden="true" />
             Manage MCP servers and skills…

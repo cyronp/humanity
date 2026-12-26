@@ -281,7 +281,7 @@ export function QueuedMessages({
                 key={message.id}
                 role="listitem"
                 className={cn(
-                  "flex min-h-7 min-w-0 items-center gap-2 pr-1.5 pl-3 text-xs/4.5",
+                  "flex min-h-7 min-w-0 items-center gap-2 pr-1.5 pl-3.75 text-xs/4.5",
                   dragged === message.id && "opacity-40",
                 )}
                 onDragEnter={() => {

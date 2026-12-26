@@ -158,7 +158,7 @@ export function ProjectEnvironment({ project }: { readonly project: Project }) {
             ))}
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <Button
-                variant="ghost"
+                variant="outline"
                 size="sm"
                 disabled={rows.length >= MAX_ENV_VARIABLES}
                 onClick={() =>

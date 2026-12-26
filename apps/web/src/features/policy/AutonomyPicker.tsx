@@ -115,7 +115,7 @@ export function AutonomyPicker({
           }}
         >
           <DropdownMenuGroup>
-            <DropdownMenuLabel className="px-3 pt-1.5 pb-2 text-2sm text-foreground">
+            <DropdownMenuLabel className="px-3.75 pt-2 pb-2 text-2sm text-foreground">
               Permissions
             </DropdownMenuLabel>
             <div className="well p-1 smooth-20">
@@ -142,7 +142,7 @@ export function AutonomyPicker({
           </DropdownMenuGroup>
         </DropdownMenuRadioGroup>
         {pins.error !== undefined && (
-          <InlineError className="px-1.5 py-1">
+          <InlineError className="px-3.75 pt-2 pb-1.5">
             The default was not changed: {pins.error}
           </InlineError>
         )}

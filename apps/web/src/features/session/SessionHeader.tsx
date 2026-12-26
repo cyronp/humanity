@@ -148,7 +148,7 @@ function TitleMenu({
           {time !== undefined && (
             <>
               <DropdownMenuSeparator />
-              <p className="px-1.5 py-1 text-xs text-muted-foreground">
+              <p className="px-2.5 py-1.5 text-xs text-muted-foreground">
                 Worked {formatSpan(time.workingMs)}, waited on you {formatSpan(time.waitingMs)}
               </p>
             </>

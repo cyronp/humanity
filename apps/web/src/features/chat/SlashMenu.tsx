@@ -40,10 +40,10 @@ export function SlashMenu({
         id={ids.list}
         role="listbox"
         aria-label="Skills"
-        className="max-h-80 overflow-y-auto p-1.5"
+        className="max-h-80 overflow-y-auto scroll-fade-y scroll-py-4 scrollbar-thin p-1.5"
       >
         {menu.skills.length === 0 ? (
-          <p className="px-2 py-1.5 text-muted-foreground" role="status">
+          <p className="px-3.75 py-2 text-2sm text-muted-foreground" role="status">
             No skill matches.
           </p>
         ) : (
@@ -56,8 +56,8 @@ export function SlashMenu({
               onMouseEnter={() => menu.highlight(index)}
               onClick={() => menu.pick(skill)}
               className={cn(
-                "flex cursor-default items-start gap-2.5 rounded-lg px-2.5 py-1.5 select-none",
-                index === menu.highlighted && "bg-accent text-accent-foreground",
+                "flex cursor-default items-start gap-2.5 px-3.75 py-1.75 select-none smooth-12",
+                index === menu.highlighted && "bg-foreground/10",
               )}
             >
               <Sparkles className="mt-0.5 size-4 shrink-0 text-muted-foreground" />

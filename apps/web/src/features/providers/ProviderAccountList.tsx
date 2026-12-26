@@ -5,6 +5,7 @@ import type { ReactNode } from "react"
 import { ErrorNote } from "@/components/ErrorNote"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
+import { SETTINGS_HEADING } from "@/features/settings/SettingsResults"
 import { describeCause } from "@/lib/errors"
 import { AddAccount } from "./AddAccount.tsx"
 import { CliNotice, CliVersion, useCliUpdate } from "./CliStatus.tsx"
@@ -35,9 +36,10 @@ export function ProviderAccountList<Account extends { readonly id: string }>({
   const cli = useCliUpdate(provider, onRefresh)
 
   return (
-    <section aria-label={`${name} accounts`} className="flex flex-col gap-4">
+    <section aria-label={`${name} accounts`} className="flex flex-col">
       <div className="flex flex-col">
-        <div className="flex flex-wrap items-center gap-2 border-b border-border/60 pb-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className={SETTINGS_HEADING}>Accounts</h3>
           <span className="flex min-w-0 flex-1 items-center gap-2 text-xs text-muted-foreground">
             <CliVersion update={cli} />
             {beta && <span className="text-xs text-muted-foreground">Beta</span>}
@@ -76,7 +78,9 @@ export function ProviderAccountList<Account extends { readonly id: string }>({
       </div>
 
       {refreshError !== undefined && (
-        <ErrorNote title="Could not check again" message={refreshError} />
+        <div className="pt-2">
+          <ErrorNote title="Could not check again" message={refreshError} />
+        </div>
       )}
       <ProviderOptions provider={provider}>{options}</ProviderOptions>
     </section>

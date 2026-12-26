@@ -1,6 +1,7 @@
 import { type ChecksResult, checksMessage, formatDuration } from "@humanity/contracts"
 import { cn } from "cn"
-import { CircleAlert, CircleCheck, CircleHelp, LoaderCircle, SquareTerminal } from "lucide-react"
+import { CircleAlert, CircleCheck, CircleHelp, LoaderCircle, SquareTerminal, X } from "lucide-react"
+import { IconButton } from "@/components/IconButton"
 import { Button } from "@/components/ui/button"
 import { checksLabel, type InsertBlock } from "@/features/chat/blocks"
 import { showTerminal } from "@/features/terminal/showTerminal"
@@ -73,46 +74,34 @@ export function ChecksBar({
   const failed = state._tag === "error" || tone === "failed"
   const firstTerminal =
     results === undefined ? null : ((failedResults(results)[0] ?? results[0])?.terminalId ?? null)
+  const fixable = tone === "failed" && onInsert !== undefined
   const Icon =
     state._tag === "running" ? LoaderCircle : tone === "passed" ? CircleCheck : CircleAlert
   return (
     <div
       role="status"
-      className="flex flex-col gap-1.5 border-b px-4 py-2 text-2sm **:data-[slot=button]:rounded-full"
+      className="flex flex-col gap-2 border-b border-border/60 py-2.5 pr-2 pl-3.5 text-2sm **:data-[slot=button]:rounded-full"
     >
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex min-h-6 items-start gap-2">
         <Icon
           className={cn(
-            "size-4 shrink-0",
+            "mt-1 size-4 shrink-0",
             state._tag === "running" && "animate-spin text-muted-foreground",
             tone === "passed" && "text-success",
             failed && "text-destructive",
             tone === "unsure" && "text-warning",
           )}
         />
-        <span className="min-w-0 flex-1">{checksSummary(state)}</span>
-        {firstTerminal !== null && (
-          <Button variant="ghost" size="xs" onClick={() => showTerminal(firstTerminal)}>
-            <SquareTerminal />
-            Terminal
-          </Button>
-        )}
-        {results !== undefined && tone === "failed" && onInsert !== undefined && (
-          <Button
-            size="xs"
-            title="Put the failing output in your message, to edit and send"
-            onClick={() => {
-              onInsert(checksMessage(results), checksLabel(results))
-              setChecksState(sessionId, undefined)
-            }}
-          >
-            Add to my message
-          </Button>
-        )}
+        <span className="min-w-0 flex-1 py-0.5 font-medium">{checksSummary(state)}</span>
         {state._tag !== "running" && (
-          <Button variant="ghost" size="xs" onClick={() => setChecksState(sessionId, undefined)}>
-            Dismiss
-          </Button>
+          <IconButton
+            variant="muted"
+            size="icon-xs"
+            label="Dismiss"
+            onClick={() => setChecksState(sessionId, undefined)}
+          >
+            <X />
+          </IconButton>
         )}
       </div>
       {results !== undefined && results.length > 1 && (
@@ -120,6 +109,33 @@ export function ChecksBar({
           {results.map((result) => (
             <ResultChip key={result.suite} result={result} />
           ))}
+        </div>
+      )}
+      {(firstTerminal !== null || fixable) && (
+        <div className="flex flex-wrap items-center gap-1 pl-6">
+          {results !== undefined && fixable && (
+            <Button
+              size="xs"
+              title="Put the failing output in your message, to edit and send"
+              onClick={() => {
+                onInsert?.(checksMessage(results), checksLabel(results))
+                setChecksState(sessionId, undefined)
+              }}
+            >
+              Add to my message
+            </Button>
+          )}
+          {firstTerminal !== null && (
+            <Button
+              variant="muted"
+              size="xs"
+              className={cn(!fixable && "-ml-2")}
+              onClick={() => showTerminal(firstTerminal)}
+            >
+              <SquareTerminal />
+              Terminal
+            </Button>
+          )}
         </div>
       )}
     </div>

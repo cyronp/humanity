@@ -629,7 +629,7 @@ function FooterRow({
   readonly children: ReactNode
 }) {
   return (
-    <div className="flex items-center gap-2 pr-1 pl-3 text-xs text-muted-foreground">
+    <div className="flex items-center gap-2.5 pr-1.25 pl-3.75 text-xs text-muted-foreground">
       <Icon className="size-3.5 shrink-0" />
       <span className="min-w-0 flex-1">{children}</span>
       <Button variant="muted" size="xs" onClick={onAction}>

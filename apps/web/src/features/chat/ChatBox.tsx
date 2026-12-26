@@ -153,7 +153,7 @@ export function SendMenu({
               <way.icon className="mt-0.5" />
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span>{way.label}</span>
-                <span className="text-2sm text-muted-foreground">{way.detail}</span>
+                <span className="text-xs text-muted-foreground">{way.detail}</span>
               </span>
               {way.keys !== undefined && (
                 <KbdGroup>

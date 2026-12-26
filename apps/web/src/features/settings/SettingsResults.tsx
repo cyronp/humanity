@@ -9,6 +9,8 @@ export interface ResultsScope {
   readonly labels: ReadonlySet<string>
 }
 
+export const SETTINGS_HEADING = "text-md font-semibold"
+
 export const ResultsContext = createContext<ResultsScope | undefined>(undefined)
 
 export const useResults = (): ResultsScope | undefined => useContext(ResultsContext)
@@ -22,7 +24,7 @@ export function SettingsNote({
   readonly children: ReactNode
 }) {
   if (useResults() !== undefined) return null
-  return <p className={cn("text-2sm text-muted-foreground", className)}>{children}</p>
+  return <p className={cn("pb-1.5 text-2sm text-muted-foreground", className)}>{children}</p>
 }
 
 export function SettingsPages({
@@ -36,7 +38,7 @@ export function SettingsPages({
 }) {
   return (
     <section className="flex flex-col gap-1">
-      <h3 className="text-sm font-medium">Pages</h3>
+      <h3 className={SETTINGS_HEADING}>Pages</h3>
       <ul className="-mx-2 flex flex-col">
         {sections.map((section) => {
           const Icon = icons[section]

@@ -36,8 +36,13 @@ const MARK_CLASS: Partial<Record<DiffLine["kind"], string>> = {
   remove: "bg-diff-deleted-word shadow-[inset_0_-2px_0_var(--git-deleted)]",
 }
 
-const GUTTER_BUTTON =
-  "flex h-5 w-6 items-center justify-center rounded-sm text-muted-foreground opacity-0 group-hover/row:opacity-100 hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+const LINE_ACTIONS =
+  "absolute top-0 right-1 flex h-5 rounded-md bg-popover opacity-0 ring-1 ring-border/60 group-hover/row:opacity-100 has-focus-visible:opacity-100"
+
+const LINE_ACTION =
+  "flex h-5 w-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-foreground/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+
+const MIN_DIGITS = 3
 
 const ROW_STYLES: Record<DiffLine["kind"], string> = {
   add: "bg-diff-added",
@@ -199,6 +204,10 @@ export function HunkLines({
   const texts = useMemo(() => rows.map((row) => row.text), [rows])
   const marks = useMemo(() => wordMarks(rows), [rows])
   const tokens = useHighlightedLines(texts, languageForPath(filePath))
+  const gutter = useMemo(() => {
+    const digits = rows.map((row) => String(row.newNumber ?? row.oldNumber ?? "").length)
+    return `calc(${Math.max(MIN_DIGITS, ...digits)}ch + 0.625rem)`
+  }, [rows])
 
   if (layout === "split") {
     return (
@@ -210,9 +219,14 @@ export function HunkLines({
         comments={comments}
         writing={writing}
         setWriting={setWriting}
+        gutter={gutter}
       />
     )
   }
+
+  const opens = editorRoot !== undefined || onOpenFile !== undefined
+  const acts = comments !== undefined || opens || onReference !== undefined
+  const span = acts ? 4 : 3
 
   return (
     <ScrollArea orientation="horizontal" className="@container/hunk">
@@ -224,56 +238,25 @@ export function HunkLines({
               anchor === undefined
                 ? []
                 : (comments?.list ?? []).filter((comment) => sameAnchor(comment, anchor))
-            const span =
-              4 +
-              (editorRoot === undefined && onOpenFile === undefined ? 0 : 1) +
-              (onReference === undefined ? 0 : 1) +
-              (comments === undefined ? 0 : 1)
             return (
               <Fragment key={position}>
                 <tr className={cn("group/row", ROW_STYLES[row.kind])}>
-                  {comments !== undefined && (
-                    <td className="w-6 min-w-6 p-0 align-middle select-none">
-                      {anchor !== undefined && (
-                        <button
-                          type="button"
-                          onClick={() => setWriting(anchor)}
-                          data-comment-line={row.kind}
-                          className={GUTTER_BUTTON}
-                          aria-label={`Comment on line ${anchor.line} for the agent`}
-                          title="Comment on this line for the agent"
-                        >
-                          <MessageSquarePlus className="size-3" />
-                        </button>
-                      )}
-                    </td>
-                  )}
-                  {(editorRoot !== undefined || onOpenFile !== undefined) && (
-                    <OpenLineCell
-                      root={editorRoot}
-                      filePath={filePath}
-                      line={current[position]}
-                      onOpenFile={onOpenFile}
-                    />
-                  )}
-                  {onReference !== undefined && (
-                    <ReferenceCell
-                      reference={lineReference(filePath, row)}
-                      onReference={onReference}
-                    />
-                  )}
-                  <LineNumber value={row.oldNumber} />
-                  <LineNumber value={row.newNumber} />
+                  <td
+                    style={{ width: gutter, minWidth: gutter }}
+                    className="p-0 text-right text-muted-foreground select-none"
+                  >
+                    {row.newNumber ?? row.oldNumber ?? ""}
+                  </td>
                   <td
                     className={cn(
-                      "w-5 px-1 text-center select-none",
+                      "w-6 min-w-6 p-0 text-center select-none",
                       row.kind === "add" && "text-git-added",
                       row.kind === "remove" && "text-git-deleted",
                     )}
                   >
                     {SIGN[row.kind]}
                   </td>
-                  <td className="pr-4 whitespace-pre">
+                  <td className="w-full pr-4 whitespace-pre">
                     {row.kind === "meta" ? (
                       row.text
                     ) : (
@@ -285,6 +268,38 @@ export function HunkLines({
                       />
                     )}
                   </td>
+                  {acts && (
+                    <td className="sticky right-0 p-0 select-none">
+                      <div className={LINE_ACTIONS}>
+                        {anchor !== undefined && (
+                          <button
+                            type="button"
+                            onClick={() => setWriting(anchor)}
+                            data-comment-line={row.kind}
+                            className={LINE_ACTION}
+                            aria-label={`Comment on line ${anchor.line} for the agent`}
+                            title="Comment on this line for the agent"
+                          >
+                            <MessageSquarePlus className="size-3" />
+                          </button>
+                        )}
+                        {opens && (
+                          <OpenLine
+                            root={editorRoot}
+                            filePath={filePath}
+                            line={current[position]}
+                            onOpenFile={onOpenFile}
+                          />
+                        )}
+                        {onReference !== undefined && (
+                          <ReferenceLine
+                            reference={lineReference(filePath, row)}
+                            onReference={onReference}
+                          />
+                        )}
+                      </div>
+                    </td>
+                  )}
                 </tr>
                 {comments !== undefined &&
                   attached.map((comment) => (
@@ -332,6 +347,7 @@ function SplitLines({
   comments,
   writing,
   setWriting,
+  gutter,
 }: {
   readonly rows: ReadonlyArray<DiffLine>
   readonly tokens: ReadonlyArray<ReadonlyArray<CodeToken>> | undefined
@@ -340,6 +356,7 @@ function SplitLines({
   readonly comments: LineComments | undefined
   readonly writing: CommentAnchor | undefined
   readonly setWriting: (anchor: CommentAnchor | undefined) => void
+  readonly gutter: string
 }) {
   const pairs = useMemo(() => splitRows(rows), [rows])
   const side = (position: number | undefined, which: "left" | "right") => {
@@ -347,9 +364,8 @@ function SplitLines({
     if (row === undefined || position === undefined) {
       return (
         <>
-          <td className="w-6 min-w-6 bg-muted/30 p-0" />
-          <td className="w-10 min-w-10 border-r bg-muted/30" />
-          <td className={cn("bg-muted/30", which === "left" && "border-r")} />
+          <td className="bg-muted/30 p-0" />
+          <td className={cn("bg-muted/30 p-0", which === "left" && "border-r")} />
         </>
       )
     }
@@ -361,31 +377,12 @@ function SplitLines({
         : anchorOf(filePath, row)
     return (
       <>
-        <td className={cn("w-6 min-w-6 p-0 align-top select-none", tone)}>
-          {anchor !== undefined && (
-            <button
-              type="button"
-              onClick={() => setWriting(anchor)}
-              data-comment-line={row.kind}
-              className={GUTTER_BUTTON}
-              aria-label={`Comment on line ${anchor.line} for the agent`}
-              title="Comment on this line for the agent"
-            >
-              <MessageSquarePlus className="size-3" />
-            </button>
-          )}
-        </td>
-        <td
-          className={cn(
-            "w-10 min-w-10 border-r px-2 text-right align-top text-muted-foreground select-none",
-            tone,
-          )}
-        >
+        <td className={cn("p-0 text-right align-top text-muted-foreground select-none", tone)}>
           {which === "left" ? row.oldNumber : row.newNumber}
         </td>
         <td
           className={cn(
-            "px-2 align-top break-all whitespace-pre-wrap",
+            "relative py-0 pr-3 pl-6 align-top wrap-anywhere whitespace-pre-wrap",
             tone,
             which === "left" && "border-r",
           )}
@@ -393,7 +390,7 @@ function SplitLines({
           <span
             aria-hidden
             className={cn(
-              "mr-1 select-none",
+              "absolute top-0 left-0 w-6 text-center select-none",
               row.kind === "add" && "text-git-added",
               row.kind === "remove" && "text-git-deleted",
             )}
@@ -410,6 +407,20 @@ function SplitLines({
               markClassName={MARK_CLASS[row.kind]}
             />
           )}
+          {anchor !== undefined && (
+            <div className={cn(LINE_ACTIONS, "whitespace-normal select-none")}>
+              <button
+                type="button"
+                onClick={() => setWriting(anchor)}
+                data-comment-line={row.kind}
+                className={LINE_ACTION}
+                aria-label={`Comment on line ${anchor.line} for the agent`}
+                title="Comment on this line for the agent"
+              >
+                <MessageSquarePlus className="size-3" />
+              </button>
+            </div>
+          )}
         </td>
       </>
     )
@@ -417,11 +428,9 @@ function SplitLines({
   return (
     <table className="w-full table-fixed border-collapse font-mono text-xs leading-5">
       <colgroup>
-        <col className="w-6" />
-        <col className="w-10" />
+        <col style={{ width: gutter }} />
         <col />
-        <col className="w-6" />
-        <col className="w-10" />
+        <col style={{ width: gutter }} />
         <col />
       </colgroup>
       <tbody>
@@ -448,14 +457,14 @@ function SplitLines({
               {comments !== undefined &&
                 attached.map((comment) => (
                   <tr key={comment.id}>
-                    <td colSpan={6} className="border-y bg-muted/40 px-2 py-2 font-sans">
+                    <td colSpan={4} className="border-y bg-muted/40 px-2 py-2 font-sans">
                       <CommentCard comment={comment} comments={comments} />
                     </td>
                   </tr>
                 ))}
               {comments !== undefined && editing && writing !== undefined && (
                 <tr>
-                  <td colSpan={6} className="border-y bg-muted/40 px-2 py-2 font-sans">
+                  <td colSpan={4} className="border-y bg-muted/40 px-2 py-2 font-sans">
                     <CommentEditor
                       initial=""
                       onCancel={() => setWriting(undefined)}
@@ -566,27 +575,24 @@ function CommentEditor({
   )
 }
 
-function ReferenceCell({
+function ReferenceLine({
   reference,
   onReference,
 }: {
   readonly reference: string | undefined
   readonly onReference: (reference: string) => void
 }) {
+  if (reference === undefined) return null
   return (
-    <td className="w-6 min-w-6 p-0 align-middle select-none">
-      {reference !== undefined && (
-        <button
-          type="button"
-          onClick={() => onReference(reference)}
-          className={GUTTER_BUTTON}
-          aria-label={`Reference ${reference} in your next message`}
-          title={`Reference ${reference} in your next message`}
-        >
-          <AtSign className="size-3" />
-        </button>
-      )}
-    </td>
+    <button
+      type="button"
+      onClick={() => onReference(reference)}
+      className={LINE_ACTION}
+      aria-label={`Reference ${reference} in your next message`}
+      title={`Reference ${reference} in your next message`}
+    >
+      <AtSign className="size-3" />
+    </button>
   )
 }
 
@@ -604,7 +610,7 @@ export function EditorIcon({
   )
 }
 
-function OpenLineCell({
+function OpenLine({
   root,
   filePath,
   line,
@@ -616,37 +622,29 @@ function OpenLineCell({
   readonly onOpenFile: ((line: number) => void) | undefined
 }) {
   const editor = useExternalEditor()
-  if (line === undefined) return <td className="w-6 min-w-6 p-0" />
+  if (line === undefined) return null
+  if (onOpenFile !== undefined) {
+    return (
+      <button
+        type="button"
+        onClick={() => onOpenFile(line)}
+        className={LINE_ACTION}
+        aria-label={`Open ${filePath}:${line} in Files`}
+        title={`Open ${filePath}:${line} in Files`}
+      >
+        <FileCode className="size-3" />
+      </button>
+    )
+  }
+  if (root === undefined || editor.template === undefined) return null
   return (
-    <td className="w-6 min-w-6 p-0 align-middle select-none">
-      {onOpenFile !== undefined ? (
-        <button
-          type="button"
-          onClick={() => onOpenFile(line)}
-          className={GUTTER_BUTTON}
-          aria-label={`Open ${filePath}:${line} in Files`}
-          title={`Open ${filePath}:${line} in Files`}
-        >
-          <FileCode className="size-3" />
-        </button>
-      ) : root !== undefined && editor.template !== undefined ? (
-        <a
-          href={editorUrl(editor.template, root, filePath, line)}
-          className={GUTTER_BUTTON}
-          aria-label={`Open ${filePath}:${line} in ${editor.name}`}
-          title={`Open ${filePath}:${line} in ${editor.name}`}
-        >
-          <EditorIcon vscode={editor.vscode} className="size-3" />
-        </a>
-      ) : null}
-    </td>
-  )
-}
-
-function LineNumber({ value }: { readonly value: number | undefined }) {
-  return (
-    <td className="w-10 min-w-10 border-r px-2 text-right text-muted-foreground select-none">
-      {value ?? ""}
-    </td>
+    <a
+      href={editorUrl(editor.template, root, filePath, line)}
+      className={LINE_ACTION}
+      aria-label={`Open ${filePath}:${line} in ${editor.name}`}
+      title={`Open ${filePath}:${line} in ${editor.name}`}
+    >
+      <EditorIcon vscode={editor.vscode} className="size-3" />
+    </a>
   )
 }

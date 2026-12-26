@@ -152,7 +152,7 @@ export function DecisionsSettings() {
         </span>
       }
     >
-      <SettingsScroll className="max-w-none">
+      <SettingsScroll>
         {sessionId === undefined ? (
           <Select
             value={projectId ?? ALL}

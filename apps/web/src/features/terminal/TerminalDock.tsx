@@ -288,7 +288,7 @@ export function TerminalDock({
       data-terminal-dock=""
       className="flex h-full min-h-0 min-w-0 flex-col"
     >
-      <PaneHeader className="pl-1">
+      <PaneHeader className="pl-1.25">
         <div
           role="tablist"
           aria-label="Terminals"

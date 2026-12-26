@@ -421,7 +421,7 @@ export function DiffTab({
           </AlertDialogDescription>
         </AlertDialogHeader>
         {discardError !== undefined && (
-          <p role="alert" className="px-2.5 pb-2.5 text-2sm whitespace-pre-line text-destructive">
+          <p role="alert" className="px-3.75 pb-3 text-2sm whitespace-pre-line text-destructive">
             {discardError}
           </p>
         )}
@@ -545,7 +545,7 @@ export function DiffTab({
   return (
     <div ref={container} className="flex flex-col">
       {(files.length > 0 || originals.size > 0) && (
-        <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1.5 pr-1.5 pl-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 pt-2 pr-2 pb-1 pl-3.5">
           {progress}
           {options}
         </div>
@@ -575,7 +575,7 @@ export function DiffTab({
                     review={{
                       ...reviewOf(file, at),
                       footer: states[at] !== "viewed" && (
-                        <div className="flex justify-end px-1.5 pt-1.5 pb-2">
+                        <div className="flex justify-end px-1 pt-1 pb-3">
                           <ViewedButton
                             viewed={false}
                             next={following?.filePath}
@@ -612,9 +612,9 @@ function ViewedButton({
 }) {
   return (
     <Button
-      variant="muted"
+      variant="secondary"
       size="sm"
-      className="h-8 shrink-0 rounded-full px-3 text-foreground"
+      className="shrink-0 gap-1.5 rounded-full px-3"
       aria-pressed={viewed}
       onClick={onClick}
       title={viewed ? "Mark as not viewed" : next === undefined ? undefined : `Next: ${next}`}

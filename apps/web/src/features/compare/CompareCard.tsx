@@ -129,7 +129,7 @@ export function CompareCard({
         <Button
           variant="muted"
           size="sm"
-          className="-ml-2 min-w-0 font-normal"
+          className="-ml-2.75 min-w-0 font-normal"
           aria-expanded={false}
           onClick={() => change({ unfolded: true })}
         >
@@ -152,7 +152,7 @@ export function CompareCard({
       aria-label="Compared runs"
       className="tray flex flex-col border p-1 smooth-20"
     >
-      <div className="flex min-h-8 items-center pr-1 pl-2.5">
+      <div className="flex min-h-9 items-center pr-1 pl-3.75">
         <h2 id={listId} className="min-w-0 flex-1 truncate text-2sm font-medium">
           Same prompt, {plural(runs.length, "model")}
         </h2>
@@ -193,7 +193,7 @@ export function CompareCard({
         />
       )}
       {error !== undefined && (
-        <p role="alert" className="px-2.5 pb-1.5 text-xs text-destructive">
+        <p role="alert" className="px-3.75 pt-1.5 pb-2 text-xs text-destructive">
           {error}
         </p>
       )}
@@ -316,7 +316,7 @@ function KeepFooter({
   if (!asking) {
     return (
       <Footer>
-        <span className="min-w-0 flex-1 truncate pl-2.5 text-xs text-muted-foreground">
+        <span className="min-w-0 flex-1 truncate pl-3.75 text-xs text-muted-foreground">
           {finished < runs.length
             ? `${finished} of ${runs.length} finished`
             : `Messages go to ${name}`}
@@ -334,7 +334,7 @@ function KeepFooter({
   }
   return (
     <>
-      <p className="px-2.5 pt-2 text-2sm">
+      <p className="px-3.75 pt-2.5 pb-1 text-2sm">
         Keep {name}?{" "}
         {others.length === 1
           ? "The other run stops. Its branch stays."
@@ -342,12 +342,12 @@ function KeepFooter({
         {isolated && remove && " Changes they did not commit are lost."}
       </p>
       {error !== undefined && (
-        <p role="alert" className="px-2.5 pt-1 text-xs text-destructive">
+        <p role="alert" className="px-3.75 pb-1 text-xs text-destructive">
           {error}
         </p>
       )}
       <Footer>
-        <span className="flex min-w-0 flex-1 items-center gap-2 pl-2.5">
+        <span className="flex min-w-0 flex-1 items-center gap-2 pl-3.75">
           {isolated && onEnd !== "keep" && (
             <>
               <Checkbox
@@ -420,7 +420,7 @@ function ChangedFiles({
   const { view, change } = useCompareView(groupId)
   return (
     <section aria-label="Changed files" className="tray flex flex-col border p-1 smooth-20">
-      <h2 className="flex min-h-8 items-center px-2.5 text-2sm font-medium">
+      <h2 className="flex min-h-9 items-center px-3.75 text-2sm font-medium">
         {plural(diff.files.length, "file")} changed
       </h2>
       <div className="well flex flex-col p-1 smooth-16">

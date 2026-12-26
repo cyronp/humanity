@@ -71,7 +71,7 @@ function Cheatsheet() {
       <DialogDescription className="sr-only">
         Press ? anywhere outside a text box to open this list.
       </DialogDescription>
-      <label className="flex h-10 shrink-0 items-center gap-2.5 pr-10 pl-3">
+      <label className="flex h-10 shrink-0 items-center gap-2.5 pr-10 pl-3.75">
         <Search className="size-4 shrink-0 text-muted-foreground" />
         <input
           autoFocus
@@ -83,27 +83,29 @@ function Cheatsheet() {
           spellCheck={false}
         />
       </label>
-      <div className="well min-h-0 flex-1 overflow-y-auto scrollbar-thin p-1 smooth-16">
-        {groups.length === 0 ? (
-          <p className="px-2.5 py-2 text-2sm text-muted-foreground">
-            No shortcut matches “{query}”.
-          </p>
-        ) : (
-          <div className="columns-1 gap-x-4 md:columns-2">
-            {groups.map((group) => (
-              <section key={group.category} className="break-inside-avoid pb-3">
-                <h3 className="px-2.5 pt-2 pb-1 text-xs font-medium text-muted-foreground">
-                  {group.category}
-                </h3>
-                <ul>
-                  {group.shortcuts.map((shortcut) => (
-                    <ShortcutRow key={shortcut.id} shortcut={shortcut} mac={mac} />
-                  ))}
-                </ul>
-              </section>
-            ))}
-          </div>
-        )}
+      <div className="well flex min-h-0 flex-1 flex-col overflow-hidden smooth-16">
+        <div className="min-h-0 overflow-y-auto scroll-fade-y scrollbar-thin p-1 [--scroll-fade-size:1.5rem]">
+          {groups.length === 0 ? (
+            <p className="px-2.5 py-2 text-2sm text-muted-foreground">
+              No shortcut matches “{query}”.
+            </p>
+          ) : (
+            <div className="columns-1 gap-x-4 md:columns-2">
+              {groups.map((group) => (
+                <section key={group.category} className="break-inside-avoid pb-3">
+                  <h3 className="px-2.5 pt-2 pb-1 text-xs font-medium text-muted-foreground">
+                    {group.category}
+                  </h3>
+                  <ul>
+                    {group.shortcuts.map((shortcut) => (
+                      <ShortcutRow key={shortcut.id} shortcut={shortcut} mac={mac} />
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </>
   )

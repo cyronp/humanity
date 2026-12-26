@@ -232,7 +232,9 @@ export function FileDiffView({
           )}
         </header>
         <CollapsibleContent>
-          <FileDiffBody file={file} links={links} comments={comments} review={review} />
+          <div className={cn(flat && "my-1 overflow-hidden smooth-12")}>
+            <FileDiffBody file={file} links={links} comments={comments} review={review} />
+          </div>
           {review?.footer}
         </CollapsibleContent>
       </section>
@@ -255,9 +257,9 @@ export function FileDiffBody({
   return (
     <>
       {file.binary ? (
-        <p className="p-3 text-2sm text-muted-foreground">Binary or too large to show.</p>
+        <p className="px-2.5 py-2 text-2sm text-muted-foreground">Binary or too large to show.</p>
       ) : first === undefined ? (
-        <p className="p-3 text-2sm text-muted-foreground">
+        <p className="px-2.5 py-2 text-2sm text-muted-foreground">
           No line changes (mode change or empty file).
         </p>
       ) : (
@@ -302,7 +304,7 @@ function HunkBar({
     <div
       data-diff-anchor="hunk"
       tabIndex={-1}
-      className="flex items-center justify-between gap-2 border-y bg-muted/30 px-3 py-0.5 outline-none focus-visible:bg-accent/60"
+      className="flex items-center justify-between gap-2 border-y border-border/60 bg-muted/30 pr-1 pl-2.5 py-0.5 outline-none focus-visible:bg-accent/60"
     >
       <code className="font-mono text-xs text-muted-foreground">{hunkHeader(hunk)}</code>
       <div className="flex items-center gap-1">

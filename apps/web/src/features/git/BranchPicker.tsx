@@ -133,7 +133,7 @@ export function BranchPicker({
             options={PLACES}
             value={place}
             onChange={setPlace}
-            className="px-0.5 pt-1"
+            className="px-1.25 pt-1.5 pb-1"
           />
         </Command>
       </PopoverContent>
@@ -162,9 +162,10 @@ function BranchRow({
       keywords={[branch.author, branch.subject, branch.commit]}
       onSelect={onSelect}
       data-checked={selected}
+      className="items-start [&>svg]:mt-0.5"
     >
       <Icon className="text-muted-foreground" />
-      <span className="flex min-w-0 flex-1 flex-col">
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-baseline gap-2">
           <span className="truncate font-mono text-2sm" title={branch.name}>
             {branch.name}
@@ -190,7 +191,7 @@ function BranchRow({
       </span>
       <time
         dateTime={branch.committedAt}
-        className="max-w-32 shrink-0 truncate text-xs text-muted-foreground"
+        className="max-w-32 shrink-0 truncate text-xs leading-5 text-muted-foreground"
       >
         {from}
       </time>

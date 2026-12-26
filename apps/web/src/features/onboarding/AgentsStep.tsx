@@ -180,7 +180,7 @@ function AgentRow({
   const { Icon } = PROVIDERS[provider]
   return (
     <li>
-      <div className="flex min-h-13 items-center gap-3 pr-1 pl-2.5">
+      <div className="flex min-h-13 items-center gap-3 pr-1.5 pl-2.5">
         <Icon className="size-4 shrink-0" aria-hidden="true" />
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-sm font-medium">{name}</span>

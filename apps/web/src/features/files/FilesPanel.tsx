@@ -359,7 +359,7 @@ export default function FilesPanel({
         )}
         style={beside ? { width: treeWidth ?? TREE_DEFAULT_WIDTH } : undefined}
       >
-        <PaneHeader className="pl-1">
+        <PaneHeader className="pl-0">
           <div className="relative min-w-0 flex-1">
             <Input
               ref={field}
@@ -380,7 +380,7 @@ export default function FilesPanel({
               onFocus={() => setFieldFocused(true)}
               onBlur={() => setFieldFocused(false)}
               className={cn(
-                "h-7 rounded-[10px] bg-background text-2sm md:text-2sm dark:bg-background",
+                "h-7 rounded-[10px] border-(--frame) bg-background px-3.5 text-2sm md:text-2sm dark:bg-background",
                 searching && "pr-8",
               )}
             />

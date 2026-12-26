@@ -126,7 +126,7 @@ export function SettingsDialog() {
     >
       <DialogContent
         showCloseButton={false}
-        className="flex h-[min(45rem,var(--dialog-max-height))] overflow-visible border-0 bg-transparent p-0 sm:max-w-[min(60rem,calc(100%-2rem))]"
+        className="flex h-[min(46rem,var(--dialog-max-height))] overflow-visible border-0 bg-transparent p-0 sm:max-w-[min(60rem,calc(100%-2rem))]"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus()
@@ -147,8 +147,8 @@ export function SettingsDialog() {
 
         <div className="tray flex min-h-0 min-w-0 flex-1 flex-col gap-1 border p-1 shadow-xl smooth-25 md:flex-row">
           <nav aria-label="Settings sections" className="flex shrink-0 flex-col md:min-h-0 md:w-49">
-            <label className="flex h-10 shrink-0 cursor-text items-center gap-2 px-3 text-muted-foreground">
-              <Search className="size-3.5 shrink-0" aria-hidden="true" />
+            <label className="flex h-11 shrink-0 cursor-text items-center gap-2.5 px-3 text-muted-foreground md:h-13.5">
+              <Search className="size-4 shrink-0" aria-hidden="true" />
               <input
                 ref={searchRef}
                 type="search"

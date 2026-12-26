@@ -93,7 +93,7 @@ export function AddAccountForm({
             : `Use a ${providerName} folder that is already signed in.`}
         </DialogDescription>
       </DialogHeader>
-      <div className="well settings-fields flex flex-col gap-3.5 p-2.5 smooth-16">
+      <div className="well settings-fields flex flex-col gap-4 p-3.5 smooth-16">
         {picker}
         <ToggleGroup
           type="single"

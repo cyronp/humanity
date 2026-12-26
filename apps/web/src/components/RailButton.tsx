@@ -30,7 +30,7 @@ export function RailButton({
 
 export function RailCount({ count }: { readonly count: number }) {
   return (
-    <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full border bg-background px-1 text-2xs leading-none font-medium text-foreground tabular-nums">
+    <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full border bg-background px-1 text-2xs leading-none font-medium text-foreground tabular-nums">
       {count > 99 ? "99+" : count}
     </span>
   )

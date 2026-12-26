@@ -77,6 +77,8 @@ function useConfiguredProviders() {
   return configuredProviders(PROVIDER_IDS.map((provider) => [provider, listed[provider]]))
 }
 
+const FOOTER_ROW = "h-8 w-full justify-start gap-2 px-2.5 smooth-12 [&_svg]:size-4"
+
 export function AccountSwitcher({ onNavigate }: { readonly onNavigate?: () => void }) {
   const menu = useHoverOpen()
   const { shown, reading } = useConfiguredProviders()
@@ -116,12 +118,12 @@ export function AccountSwitcher({ onNavigate }: { readonly onNavigate?: () => vo
         {...menu.hover}
       >
         <ScrollArea viewportClassName="max-h-72 scroll-fade-y">
-          <div className="flex flex-col gap-2 p-1.5">
+          <div className="flex flex-col gap-2 p-1">
             {shown.map((provider) => (
               <ProviderChoices key={provider} provider={provider} />
             ))}
             {shown.length === 0 && (
-              <p className="flex items-center gap-2 p-1.5 text-muted-foreground">
+              <p className="flex items-center gap-2 px-2.5 py-1.5 text-muted-foreground">
                 {reading ? (
                   <>
                     <Spinner />
@@ -134,11 +136,11 @@ export function AccountSwitcher({ onNavigate }: { readonly onNavigate?: () => vo
             )}
           </div>
         </ScrollArea>
-        <div className="flex flex-col gap-0.5 border-t p-1.5">
+        <div className="flex flex-col border-t p-1">
           <Button
             variant="ghost"
             size="sm"
-            className="w-full justify-start"
+            className={FOOTER_ROW}
             onClick={() => {
               menu.close()
               onNavigate?.()
@@ -151,7 +153,7 @@ export function AccountSwitcher({ onNavigate }: { readonly onNavigate?: () => vo
           <Button
             variant="ghost"
             size="sm"
-            className="w-full justify-start"
+            className={FOOTER_ROW}
             onClick={() => {
               menu.close()
               onNavigate?.()
@@ -180,7 +182,7 @@ function ProviderGroup({
     <section aria-labelledby={headingId} className="flex flex-col gap-0.5">
       <h3
         id={headingId}
-        className="flex items-center gap-1.5 px-1.5 pt-1 pb-0.5 text-xs font-medium text-muted-foreground"
+        className="flex items-center gap-1.5 px-2.5 pt-2 pb-1 text-xs font-medium text-muted-foreground"
       >
         <Icon aria-hidden="true" className="size-3.5" />
         {name}
@@ -220,7 +222,7 @@ function AccountChoices<E>({
     <ProviderGroup provider={provider}>
       {AsyncResult.match(result, {
         onInitial: () => (
-          <p className="flex items-center gap-2 p-1.5 text-muted-foreground">
+          <p className="flex items-center gap-2 px-2.5 py-1.5 text-muted-foreground">
             <Spinner />
             Reading the accounts…
           </p>
@@ -243,11 +245,11 @@ function AccountChoices<E>({
                 disabled={switching !== undefined}
                 onClick={() => void use(account)}
                 className={cn(
-                  "flex items-center gap-2.5 rounded-md px-1.5 py-1 text-left outline-none hover:bg-muted focus-visible:bg-muted disabled:opacity-60",
+                  "flex items-center gap-2.5 px-2.5 py-1.5 text-left outline-none smooth-12 hover:bg-muted focus-visible:bg-muted disabled:opacity-60",
                   account.active && value.length > 1 && "bg-muted/60",
                 )}
               >
-                <span className="flex min-w-0 flex-1 flex-col">
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="truncate font-medium">{account.name}</span>
                   <span className="truncate text-xs text-muted-foreground">{account.detail}</span>
                 </span>

@@ -341,7 +341,7 @@ export function CommitBar({
         placeholder="Commit message"
         aria-label="Commit message"
         rows={1}
-        className="well block max-h-34 min-h-9 resize-none px-3 py-2 text-2sm smooth-15! focus-visible:ring-0 md:text-2sm"
+        className="well block max-h-34 min-h-9 resize-none border-(--frame) bg-background px-3.5 py-2 text-2sm smooth-15! focus-visible:border-(--frame) focus-visible:ring-0 md:text-2sm dark:bg-background"
       />
       <div className="flex flex-wrap items-center justify-end gap-1 **:data-[slot=button]:h-8 **:data-[slot=button]:rounded-full **:data-[slot=button]:px-3">
         {writes && (
@@ -351,7 +351,7 @@ export function CommitBar({
             disabled={writing || picked.length === 0}
             onClick={() => void write()}
             title="Write a commit message from the files picked"
-            className="mr-auto text-muted-foreground"
+            className="mr-auto ml-0.75 text-muted-foreground"
           >
             {writing ? <Spinner className="size-3.5" /> : <Sparkles />}
             {writing ? "Writing…" : message.trim() === "" ? "Write it" : "Rewrite"}

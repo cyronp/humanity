@@ -245,7 +245,7 @@ export const useThreadActions = ({
               {choices.map(({ group, depth }) => (
                 <DropdownMenuItem
                   key={group.id}
-                  style={{ paddingLeft: `${0.5 + depth * 0.875}rem` }}
+                  style={{ paddingLeft: `${0.625 + depth * 0.875}rem` }}
                   onSelect={() =>
                     void forRuns(session.id, (sessionId) =>
                       moveTo({ payload: { sessionId, groupId: group.id } }),

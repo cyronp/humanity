@@ -487,7 +487,9 @@ export function EditorPane({
                   Both versions are the same.
                 </p>
               ) : (
-                <FileDiffView file={comparing.diff} flat open />
+                <div className="p-1">
+                  <FileDiffView file={comparing.diff} flat open />
+                </div>
               )}
             </ScrollArea>
           )}
@@ -595,7 +597,7 @@ function FileHeader({
   const { after, onCloseAutoFocus } = useAfterClose()
   const jump = (mode: JumpMode) => after(() => onJump(mode))
   return (
-    <PaneHeader className={cn(onBack !== undefined || onShowList !== undefined ? "pl-1" : "pl-3")}>
+    <PaneHeader className={cn((onBack !== undefined || onShowList !== undefined) && "pl-1.25")}>
       {onBack !== undefined && (
         <IconButton
           variant="ghost"

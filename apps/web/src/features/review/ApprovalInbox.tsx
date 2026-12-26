@@ -389,7 +389,7 @@ function AllowAllDialog({
             Each is allowed once, as if you clicked Allow on it.
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <ul className="well max-h-40 overflow-y-auto scrollbar-thin px-2.5 py-2 font-mono text-xs leading-5 smooth-16">
+        <ul className="well max-h-40 overflow-y-auto scrollbar-thin px-3.5 py-2.5 font-mono text-xs leading-5 smooth-16">
           {plan.allow.map((approval) => (
             <li key={approvalKey(approval)} className="truncate">
               {approvalTitle(approval)}
@@ -397,7 +397,7 @@ function AllowAllDialog({
           ))}
         </ul>
         {plan.flagged.length > 0 && (
-          <div className="px-2.5 pt-2.5 pb-1.5 text-xs">
+          <div className="px-3.75 pt-2.5 pb-1.5 text-xs">
             <p className="text-warning">Left for you to decide one by one:</p>
             <ul className="pt-0.5 leading-5 text-muted-foreground">
               {plan.flagged.map(({ approval, reason }) => (
@@ -411,7 +411,7 @@ function AllowAllDialog({
         {error !== undefined && (
           <p
             role="alert"
-            className="px-2.5 pt-2 pb-1.5 text-2sm whitespace-pre-line text-destructive"
+            className="px-3.75 pt-2 pb-1.5 text-2sm whitespace-pre-line text-destructive"
           >
             {error}
           </p>

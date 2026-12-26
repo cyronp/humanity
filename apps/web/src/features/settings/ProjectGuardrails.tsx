@@ -181,7 +181,7 @@ export function ProjectRules({ project }: { readonly project: Project }) {
           ))}
         </ul>
       )}
-      <div className="flex justify-end">
+      <div className="pt-1">
         <Button
           variant="outline"
           size="sm"

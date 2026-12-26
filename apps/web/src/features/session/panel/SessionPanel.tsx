@@ -571,7 +571,7 @@ function GitBody({
 
   return (
     <>
-      <PaneHeader ref={attachTabs} className="@container/git pl-1">
+      <PaneHeader ref={attachTabs} className="@container/git pl-1.25">
         <div className="hidden max-w-72 min-w-0 shrink-0 items-center px-3 @4xl/git:flex">
           {heading}
         </div>
@@ -592,7 +592,7 @@ function GitBody({
                 aria-controls={`${tabsId}-panel`}
                 onClick={() => setView(each)}
                 className={cn(
-                  "flex h-7 shrink-0 items-center gap-1.5 rounded-[10px] px-2 whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                  "flex h-7 shrink-0 items-center gap-1.5 rounded-[10px] px-2.5 whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
                   selected
                     ? "bg-selected font-medium text-foreground"
                     : "text-muted-foreground hover:bg-foreground/8 hover:text-foreground",

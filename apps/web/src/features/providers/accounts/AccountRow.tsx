@@ -84,7 +84,7 @@ export function AccountRow({
 
       {error !== undefined && <ErrorNote title="Could not switch accounts" message={error} />}
       {connection._tag === "Connected" && (facts.length > 0 || status.home !== null) && (
-        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-2sm">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 pl-12 text-2sm">
           {facts.map(({ label, value }) => (
             <DetailRow key={label} label={label}>
               {value}

@@ -33,7 +33,7 @@ export function TurnPageButton({ resultId }: { readonly resultId: string | undef
               They are kept in this window only.
             </DialogDescription>
           </DialogHeader>
-          <div className="well grid min-h-0 gap-3 p-3 smooth-16 sm:grid-cols-2">
+          <div className="well grid min-h-0 gap-3 p-3.5 smooth-16 sm:grid-cols-2">
             <Shot label="Before" shot={shots.before} />
             <Shot label="After" shot={shots.after} />
           </div>

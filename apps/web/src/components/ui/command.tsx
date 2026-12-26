@@ -70,7 +70,7 @@ function CommandInput({
   return (
     <div
       data-slot="command-input-wrapper"
-      className="flex h-10 shrink-0 items-center gap-2.5 px-3 pb-0.5"
+      className="flex h-10 shrink-0 items-center gap-2.5 px-3.75 pb-0.5"
     >
       <SearchIcon className="size-4 shrink-0 text-muted-foreground" />
       <CommandPrimitive.Input
@@ -91,7 +91,12 @@ function CommandList({
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.List> & { readonly well?: boolean }) {
   const list = (
-    <ScrollArea viewportClassName={cn("max-h-72 scroll-py-1 p-1", className)}>
+    <ScrollArea
+      viewportClassName={cn(
+        "max-h-72 scroll-fade-y scroll-py-6 p-1 [--scroll-fade-size:1.5rem]",
+        className,
+      )}
+    >
       <CommandPrimitive.List data-slot="command-list" className="outline-none" {...props} />
     </ScrollArea>
   )

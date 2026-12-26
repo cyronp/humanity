@@ -94,7 +94,7 @@ function LineJump({
           spellCheck={false}
         />
       </div>
-      <p className="well px-3 py-2 text-2sm text-muted-foreground smooth-20">
+      <p className="well px-3.5 py-3 text-2sm text-muted-foreground smooth-20">
         {value.trim() === ""
           ? `The file has ${lines} lines.`
           : target === undefined

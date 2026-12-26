@@ -129,7 +129,7 @@ export function OpenPullRequestPage({
 
   return (
     <>
-      <PaneHeader className="pl-1">
+      <PaneHeader className="pl-1.25">
         <IconButton variant="ghost" size="icon-sm" onClick={onBack} label="Back to Source control">
           <ChevronLeft />
         </IconButton>

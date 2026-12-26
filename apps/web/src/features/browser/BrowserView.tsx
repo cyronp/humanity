@@ -820,7 +820,7 @@ function Toolbar({
   return (
     <form
       onSubmit={submit}
-      className="flex h-10 shrink-0 items-center gap-1 pr-1.5 pl-1 **:data-[slot=button]:rounded-[10px]"
+      className="flex h-10 shrink-0 items-center gap-1 pr-1.5 pl-1.25 **:data-[slot=button]:rounded-[10px]"
     >
       {leading}
       <Input

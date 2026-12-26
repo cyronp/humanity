@@ -5,7 +5,7 @@ export function PaneHeader({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
       className={cn(
-        "flex h-10 shrink-0 items-center gap-1 pr-1.5 pl-3 text-2sm **:data-[slot=button]:rounded-[10px]",
+        "flex h-10 shrink-0 items-center gap-1 pr-1.5 pl-3.75 text-2sm **:data-[slot=button]:rounded-[10px]",
         className,
       )}
       {...props}
@@ -29,7 +29,7 @@ export function PaneFooter({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
       className={cn(
-        "flex min-h-8 shrink-0 items-center gap-2 pl-3 **:data-[slot=button]:h-8 **:data-[slot=button]:rounded-full **:data-[slot=button]:px-3",
+        "flex min-h-8 shrink-0 items-center gap-2 pl-3.75 **:data-[slot=button]:h-8 **:data-[slot=button]:rounded-full **:data-[slot=button]:px-3",
         className,
       )}
       {...props}

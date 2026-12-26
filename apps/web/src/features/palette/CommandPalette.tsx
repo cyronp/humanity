@@ -703,7 +703,7 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
           shouldFilter={false}
           className="tray flex flex-col border p-1 text-sm shadow-xl smooth-25"
         >
-          <div className="well flex min-h-15 items-center gap-2.5 px-4 smooth-20">
+          <div className="well flex min-h-15 items-center gap-2.5 px-3.5 smooth-20">
             {page !== undefined && (
               <button
                 type="button"
@@ -736,10 +736,10 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
             options={SCOPES}
             value={page === undefined ? scope : undefined}
             onChange={look}
-            className="overflow-x-auto px-0.5 pt-1.5 pb-0.5 scrollbar-thin"
+            className="overflow-x-auto px-1.25 pt-1.5 pb-0.5 scrollbar-thin"
           />
           <div ref={listArea} className="[&_[cmdk-group-heading]]:hidden">
-            <CommandList well={false} className="max-h-[min(25rem,52svh)]">
+            <CommandList well={false} className="max-h-[min(25rem,52svh)] px-1.25">
               {page === undefined ? rootContent() : pageContent(page)}
             </CommandList>
           </div>
@@ -880,7 +880,7 @@ function Outcome({
     return (
       <p
         role="status"
-        className="flex items-center gap-2 px-3.5 py-2 text-xs text-muted-foreground"
+        className="flex items-center gap-2 px-3.75 py-2 text-xs text-muted-foreground"
       >
         <Spinner className="size-3.5" /> {pending}…
       </p>
@@ -888,7 +888,7 @@ function Outcome({
   }
   if (error === undefined) return null
   return (
-    <p role="alert" className="px-3.5 py-2 text-xs wrap-anywhere text-destructive">
+    <p role="alert" className="px-3.75 py-2 text-xs wrap-anywhere text-destructive">
       {error}
     </p>
   )

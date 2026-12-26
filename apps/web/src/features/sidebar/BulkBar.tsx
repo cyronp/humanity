@@ -91,10 +91,10 @@ export function BulkBar() {
     <div
       role="toolbar"
       aria-label="Selected threads"
-      className="mx-2 mb-1 flex flex-col gap-1 bg-foreground/5 p-1.5 smooth-16 **:data-[slot=button]:rounded-full"
+      className="@container/bulk mx-2 mb-1 flex flex-col gap-1 bg-foreground/5 p-1.5 smooth-16 **:data-[slot=button]:rounded-full"
     >
       <div className="flex items-center gap-1">
-        <span className="min-w-0 flex-1 pl-2 text-xs font-medium">
+        <span className="min-w-0 flex-1 pl-2.25 text-xs font-medium">
           {selected.size} thread{selected.size === 1 ? "" : "s"} selected
         </span>
         <IconButton
@@ -106,7 +106,7 @@ export function BulkBar() {
           <X />
         </IconButton>
       </div>
-      <div className="flex flex-wrap gap-1">
+      <div className="grid justify-items-start gap-x-2 gap-y-0.5 @[14.5rem]/bulk:grid-cols-[auto_1fr]">
         <Button
           size="xs"
           variant="muted"
@@ -214,7 +214,7 @@ export function BulkBar() {
                 : "The worktree folders of these ended threads are deleted, with any uncommitted changes in them. Their branches and conversations are kept."}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <ul className="well max-h-40 overflow-y-auto scrollbar-thin px-2.5 py-2 text-2sm leading-6 smooth-16">
+          <ul className="well max-h-40 overflow-y-auto scrollbar-thin px-3.5 py-2.5 text-2sm leading-6 smooth-16">
             {(confirming === "end" ? open : cleanable).map((session) => (
               <li key={session.id} className="truncate">
                 {session.title}
@@ -222,7 +222,7 @@ export function BulkBar() {
             ))}
           </ul>
           {confirming === "end" && open.some((session) => session.inWorktree) && (
-            <div className="flex items-center gap-2 px-2.5 pt-2.5 pb-1.5">
+            <div className="flex items-center gap-2 px-3.75 pt-3 pb-2">
               <Checkbox
                 id="bulk-end-worktrees"
                 checked={removeWorktrees}
@@ -239,7 +239,7 @@ export function BulkBar() {
           {error !== undefined && (
             <p
               role="alert"
-              className="px-2.5 pt-2 pb-1.5 text-2sm whitespace-pre-line text-destructive"
+              className="px-3.75 pt-2.5 pb-2 text-2sm whitespace-pre-line text-destructive"
             >
               {error}
             </p>

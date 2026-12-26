@@ -111,13 +111,13 @@ export function PullRequestFiles({
         <Button
           variant="ghost"
           size="sm"
-          className="-ml-2 h-6 gap-1.5 px-2 text-xs font-medium text-muted-foreground"
+          className="-ml-2.25 h-6 gap-1.5 px-2 text-xs font-medium text-muted-foreground"
           aria-expanded={open}
           onClick={toggle}
         >
-          <ChevronDown className={open ? "" : "-rotate-90"} />
           Files changed
           {loaded !== undefined && <span className="font-normal">{files.length}</span>}
+          <ChevronDown className={open ? "" : "-rotate-90"} />
         </Button>
         {open && (
           <IconButton
@@ -135,7 +135,7 @@ export function PullRequestFiles({
       {posted !== undefined && <p className="text-2sm text-success">{posted}</p>}
       {error !== undefined && <p className="text-2sm text-destructive">{error}</p>}
       {live && (comments.length > 0 || (open && loaded !== undefined && !moved)) && (
-        <div className="flex flex-col gap-2 bg-foreground/5 p-2 text-2sm smooth-16 **:data-[slot=button]:rounded-full">
+        <div className="flex flex-col gap-2.5 bg-foreground/5 p-3 text-2sm smooth-16 **:data-[slot=button]:rounded-full">
           <p className="flex items-center gap-2">
             <MessageSquareText className="size-4 shrink-0 text-muted-foreground" />
             <span className="min-w-0 flex-1">

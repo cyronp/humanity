@@ -37,7 +37,8 @@ import { useAction } from "@/lib/useAction"
 const asRecord = (input: unknown): Record<string, unknown> =>
   input !== null && typeof input === "object" ? (input as Record<string, unknown>) : {}
 
-const BARE = "rounded-none border-0 bg-transparent dark:bg-transparent"
+const BARE =
+  "rounded-none border-0 bg-transparent **:data-[slot=code-block-content]:px-3.5! dark:bg-transparent"
 
 function CallPreview({ confirmation }: { readonly confirmation: PendingConfirmation }) {
   const input = asRecord(confirmation.input)
@@ -50,7 +51,7 @@ function CallPreview({ confirmation }: { readonly confirmation: PendingConfirmat
       <CodeBlockActions>
         <CodeBlockCopyButton value={text} />
       </CodeBlockActions>
-      <CodeBlockContent wrap className="px-3! break-all">
+      <CodeBlockContent wrap className="break-all">
         <span>
           {text === command && <span className="text-muted-foreground select-none">$ </span>}
           {text}
@@ -82,7 +83,7 @@ const toolLabel = (name: string, input: unknown): string | undefined => {
 
 function SecretFindings({ findings }: { readonly findings: ReadonlyArray<SecretFinding> }) {
   return (
-    <ul aria-label="Possible secrets" className="flex flex-col px-3 pb-2.5 text-xs">
+    <ul aria-label="Possible secrets" className="flex flex-col px-3.5 pb-3 text-xs">
       {findings.map((finding, index) => (
         <li
           key={`${finding.file}:${finding.line ?? ""}:${index}`}

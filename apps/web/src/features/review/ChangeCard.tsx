@@ -118,7 +118,7 @@ export function ChangeCard({
             guard={guarded ? "always-asks" : undefined}
           />
           {comments.length > 0 && (
-            <p className="px-3 pt-1 pb-1.5 text-2sm text-muted-foreground">
+            <p className="px-3.75 pt-1 pb-1.5 text-2sm text-muted-foreground">
               Line comments go to the agent if you deny. If you allow, they wait in Source control,
               under Changes.
             </p>
@@ -128,9 +128,12 @@ export function ChangeCard({
       }
     >
       {change.hunks.map((hunk, position) => (
-        <div key={hunk.index} className={cn(position > 0 && "border-t border-dashed")}>
+        <div
+          key={hunk.index}
+          className={cn("py-1.5", position > 0 && "border-t border-border/60 border-dashed")}
+        >
           {change.hunks.length > 1 && (
-            <p className="bg-muted/40 px-3 py-1 font-mono text-xs text-muted-foreground">
+            <p className="px-3.5 pt-0.5 pb-1.5 font-mono text-xs text-muted-foreground">
               {hunkHeader(hunk)}
             </p>
           )}

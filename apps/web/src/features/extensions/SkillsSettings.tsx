@@ -15,6 +15,7 @@ import { ConfirmRemove } from "@/components/ConfirmRemove"
 import { LabeledField } from "@/components/LabeledField"
 import { removeSkillAtom, saveSkillAtom } from "./atoms.ts"
 import { checkSkill, skillSlug } from "./mcpForm.ts"
+import { SETTINGS_HEADING } from "@/features/settings/SettingsResults"
 import { FORM, LIST, LIST_ROW, TAG } from "./styles.ts"
 import { useAction } from "@/lib/useAction"
 import { failureMessage } from "@/lib/errors"
@@ -89,9 +90,9 @@ export function SkillsSettings({
       ))}
 
       {personal.length > 0 && (
-        <div className="flex flex-col gap-3 pt-2">
+        <div className="flex flex-col gap-4 pt-5">
           <div className="flex flex-col gap-1">
-            <h3 className="text-sm font-medium">From your agents</h3>
+            <h3 className={SETTINGS_HEADING}>From your agents</h3>
             <p className="text-2sm text-muted-foreground">
               Found in the folders of the CLIs on this computer, read where they are. Each agent
               gets the ones it doesn't load itself, while Skills is on in Agent → Tools.
@@ -100,6 +101,7 @@ export function SkillsSettings({
           {groupByLocation(personal).map(([location, skills]) => (
             <SkillGroup
               key={`user:${location}`}
+              sub
               heading={
                 location.startsWith("~") || location.startsWith("/") ? (
                   <code className="font-mono text-xs">{location}</code>
@@ -131,13 +133,19 @@ const groupByLocation = (
 function SkillGroup({
   heading,
   skills,
+  sub = false,
 }: {
   readonly heading: ReactNode
   readonly skills: ReadonlyArray<Skill>
+  readonly sub?: boolean
 }) {
   return (
-    <div className="flex flex-col gap-2">
-      <h4 className="text-sm font-medium">{heading}</h4>
+    <div className={cn("flex flex-col gap-1", !sub && "pt-5")}>
+      {sub ? (
+        <h4 className="text-2sm font-medium text-muted-foreground">{heading}</h4>
+      ) : (
+        <h3 className={SETTINGS_HEADING}>{heading}</h3>
+      )}
       <ul className={LIST}>
         {skills.map((skill) => (
           <SkillRow key={skill.name} skill={skill} onEdit={undefined} />

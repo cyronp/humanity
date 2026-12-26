@@ -58,7 +58,11 @@ export function ProjectsStep({ projects, picks, onToggle }: Omit<ListProps, "tex
   const list = { text, onText: setText, projects, picks, onToggle }
   return (
     <>
-      <div role="group" aria-label="Where the project is" className="flex flex-wrap gap-0.5 pb-1">
+      <div
+        role="group"
+        aria-label="Where the project is"
+        className="flex flex-wrap gap-0.5 px-1 pt-1 pb-1.5"
+      >
         {PLACES.map(({ id, name, Icon }) => (
           <Button
             key={id}
@@ -289,7 +293,7 @@ function PickList({
 
   return (
     <>
-      <div className="mx-1 flex items-center gap-2 border-b pl-2.5">
+      <div className="flex items-center gap-2 border-b border-border/60 pr-1 pl-3.5">
         <Search className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
         <input
           value={text}

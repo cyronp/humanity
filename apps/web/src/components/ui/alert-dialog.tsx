@@ -64,7 +64,7 @@ function AlertDialogHeader({ className, ...props }: React.ComponentProps<"div">)
   return (
     <div
       data-slot="alert-dialog-header"
-      className={cn("flex flex-col gap-0.5 px-2.5 pt-2 pb-2.5", className)}
+      className={cn("flex flex-col gap-0.5 px-3.75 pt-2.5 pb-3", className)}
       {...props}
     />
   )

@@ -1,4 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
+import { cn } from "cn"
 import { Exit } from "effect"
 import { useState } from "react"
 import { Spinner } from "@/components/ui/spinner"
@@ -200,12 +201,7 @@ function CommentsSection({
           {comments.length === 0 ? "No comments yet." : comments.length}
         </span>
         {add !== undefined && withText.length > 0 && (
-          <Button
-            variant="ghost"
-            size="xs"
-            className="-mr-2 ml-auto text-foreground"
-            onClick={() => add(withText)}
-          >
+          <Button variant="muted" size="xs" className="-mr-2 ml-auto" onClick={() => add(withText)}>
             Add all to my message
           </Button>
         )}
@@ -256,7 +252,7 @@ function CommentEntry({
             {comment.reviewState.replaceAll("_", " ").toLowerCase()}
           </span>
         )}
-        <span className="ml-auto flex shrink-0 items-center gap-2">
+        <span className="relative ml-auto flex shrink-0 items-center gap-2">
           {when !== null && (
             <time
               dateTime={comment.createdAt}
@@ -266,28 +262,33 @@ function CommentEntry({
               {formatElapsed(now - when.getTime())}
             </time>
           )}
-          {onAdd !== undefined && (
-            <IconButton
-              variant="ghost"
-              size="icon-xs"
-              className="-my-1 opacity-0 transition-opacity group-hover/comment:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
-              label="Add this comment to my message"
-              onClick={onAdd}
-            >
-              <MessageSquarePlus />
-            </IconButton>
-          )}
-          {canReply && (
-            <IconButton
-              variant="ghost"
-              size="icon-xs"
-              className="-my-1 opacity-0 transition-opacity group-hover/comment:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
-              label={`Reply on ${site}`}
-              onClick={() => setReplying(true)}
-            >
-              <Reply />
-            </IconButton>
-          )}
+          <span
+            className={cn(
+              "absolute -inset-y-1 flex items-center gap-0.5 bg-background pl-2 opacity-0 transition-opacity group-hover/comment:opacity-100 has-focus-visible:opacity-100 pointer-coarse:static pointer-coarse:-my-1 pointer-coarse:pl-0 pointer-coarse:opacity-100",
+              comment.url === null ? "-right-1.5" : "right-4",
+            )}
+          >
+            {onAdd !== undefined && (
+              <IconButton
+                variant="ghost"
+                size="icon-xs"
+                label="Add this comment to my message"
+                onClick={onAdd}
+              >
+                <MessageSquarePlus />
+              </IconButton>
+            )}
+            {canReply && (
+              <IconButton
+                variant="ghost"
+                size="icon-xs"
+                label={`Reply on ${site}`}
+                onClick={() => setReplying(true)}
+              >
+                <Reply />
+              </IconButton>
+            )}
+          </span>
           {comment.url !== null && (
             <a
               href={comment.url}

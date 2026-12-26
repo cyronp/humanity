@@ -101,7 +101,9 @@ export function ProjectRepoConfig({ project }: { readonly project: Project }) {
         {AsyncResult.isFailure(result) ? (
           <ErrorNote title={`${REPO_CONFIG_FILE} could not be read`} message="Try again later." />
         ) : (
-          <Spinner />
+          <p className="flex items-center gap-2 py-2 text-2sm text-muted-foreground">
+            <Spinner /> Reading {REPO_CONFIG_FILE}…
+          </p>
         )}
       </SettingsGroup>
     )

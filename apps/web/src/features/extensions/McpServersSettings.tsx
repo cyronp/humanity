@@ -38,6 +38,7 @@ import {
   type TransportKind,
 } from "./mcpForm.ts"
 import { describeTransport, mcpMention, TRANSPORT_LABELS } from "./prompt.ts"
+import { SETTINGS_HEADING } from "@/features/settings/SettingsResults"
 import { FORM, LIST, LIST_ROW, TAG } from "./styles.ts"
 import { useAction } from "@/lib/useAction"
 import { failureMessage } from "@/lib/errors"
@@ -100,8 +101,8 @@ export function McpServersSettings({
       )}
 
       {repository.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <h3 className="text-sm font-medium">
+        <div className="flex flex-col gap-1 pt-5">
+          <h3 className={SETTINGS_HEADING}>
             From {repositoryName ?? "the repository"}'s{" "}
             <code className="font-mono text-xs">.mcp.json</code>
           </h3>
