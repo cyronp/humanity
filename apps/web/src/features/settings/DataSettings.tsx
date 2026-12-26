@@ -103,7 +103,7 @@ function SettingsTransfer() {
       <SettingsRows>
         <SettingsRow
           label="Export settings"
-          detail="Preferences, pinned defaults and each project's settings, as a file to import on another computer. No tokens, no environment variables, no threads."
+          detail="A file for another computer, without tokens, variables or threads"
         >
           <Button variant="outline" size="sm" disabled={busy} onClick={() => void download()}>
             <Download />
@@ -112,7 +112,7 @@ function SettingsTransfer() {
         </SettingsRow>
         <SettingsRow
           label="Import settings"
-          detail="Applies an export here. A project is matched by its folder, else by its repository; one that is not on this computer is skipped."
+          detail="Projects that are not on this computer are skipped"
         >
           <input
             ref={input}
@@ -194,7 +194,7 @@ function Backups() {
       <SettingsRows>
         <SettingsRow
           label="Back up now"
-          detail="Copies the database (projects, threads, messages, settings, the decision log), MCP servers and project environments under backups/ in the data folder. Worktrees, clones, checkpoints, accounts and tokens are not included. Humanity also backs up on its own before an update changes the database. The last 10 are kept."
+          detail="Threads, settings, MCP servers and environments, not worktrees or accounts. Keeps the last 10"
         >
           <Button
             variant="outline"

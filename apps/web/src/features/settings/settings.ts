@@ -260,6 +260,29 @@ export const matchSections = (query: string): ReadonlyArray<SettingsSection> => 
   })
 }
 
+const wordsOf = (text: string): ReadonlyArray<string> =>
+  text
+    .toLowerCase()
+    .split(/[\s,/·]+/)
+    .filter((word) => word !== "")
+
+/** The settings whose page, name or keywords hold a word starting with each word of the search. */
+export const matchSettings = (query: string): ReadonlyMap<SettingsSection, ReadonlySet<string>> => {
+  const needles = wordsOf(query)
+  const found = new Map<SettingsSection, Set<string>>()
+  if (needles.length === 0) return found
+  for (const section of SETTINGS_SECTIONS) {
+    for (const { section: owner, label, keywords = [] } of SETTINGS_INDEX) {
+      if (owner !== section) continue
+      const words = wordsOf([SECTION_INFO[section].label, label, ...keywords].join(" "))
+      if (!needles.every((needle) => words.some((word) => word.startsWith(needle)))) continue
+      const labels = found.get(section) ?? new Set()
+      found.set(section, labels.add(label))
+    }
+  }
+  return found
+}
+
 interface SettingsState {
   readonly open: boolean
   readonly section: SettingsSection
@@ -286,8 +309,13 @@ export const openSettings = (section?: SettingsSection, item?: string): void =>
 
 let focusNonce = 0
 
-export const openSetting = (section: SettingsSection, label: string): void =>
-  update((state) => ({ ...state, open: true, section, focus: { label, nonce: ++focusNonce } }))
+export const openSetting = (section: SettingsSection, label: string, item?: string): void =>
+  update((state) => ({
+    open: true,
+    section,
+    items: item === undefined ? state.items : { ...state.items, [section]: item },
+    focus: { label, nonce: ++focusNonce },
+  }))
 
 export const closeSettings = (): void =>
   update((state) => ({ ...state, open: false, focus: undefined }))

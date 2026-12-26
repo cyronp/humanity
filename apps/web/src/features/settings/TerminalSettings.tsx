@@ -63,7 +63,7 @@ const BEHAVIOR: ReadonlyArray<{
   {
     key: "rightClickPaste",
     label: "Right-click to paste",
-    detail: "Right-click pastes, or copies a selection. Shift+right-click opens the menu.",
+    detail: "Shift+right-click opens the menu",
   },
   { key: "confirmClose", label: "Ask before closing a running terminal" },
 ]
@@ -76,13 +76,13 @@ const ADVANCED: ReadonlyArray<{
   {
     key: "gpuAcceleration",
     label: "GPU rendering",
-    detail: "Draws terminals with WebGL. Turn it off if text looks garbled on your graphics card.",
+    detail: "Turn it off if text looks garbled",
   },
   {
     key: "shellIntegration",
     label: "Shell integration",
     detail:
-      "Marks each command's start and end, so tabs show what runs and the agent can wait for a command. Turn it off if it clashes with your shell's own startup files. Applies to new terminals.",
+      "Shows what runs and lets the agent wait for it. Turn it off if it clashes with your shell's startup files",
   },
 ]
 
@@ -111,7 +111,7 @@ export function TerminalSettings() {
     <SettingsFrame
       id="settings-terminal"
       title="Terminal"
-      description="The shell and scrollback apply to new terminals. How text looks applies at once."
+      description="The shell, scrollback and shell integration apply to new terminals."
     >
       <SettingsPane>
         <SettingsGroup>
@@ -119,7 +119,7 @@ export function TerminalSettings() {
             <ShellSetting value={preferences.shell} onChange={(shell) => change({ shell })} />
             <NumberSetting
               label="Scrollback"
-              detail={`Lines a terminal keeps above its screen, ${TERMINAL_SCROLLBACK.min.toLocaleString()} to ${TERMINAL_SCROLLBACK.max.toLocaleString()}.`}
+              detail={`Lines kept above the screen, ${TERMINAL_SCROLLBACK.min.toLocaleString()} to ${TERMINAL_SCROLLBACK.max.toLocaleString()}`}
               value={preferences.scrollback}
               bounds={TERMINAL_SCROLLBACK}
               step={1000}
@@ -130,20 +130,20 @@ export function TerminalSettings() {
         <SettingsGroup title="Text">
           <SettingsRows>
             <FontFamilySetting
-              detail="A font installed on this machine. Empty uses a Nerd Font when you have one, else your system's monospace font."
+              detail="Empty uses a Nerd Font when you have one"
               value={preferences.fontFamily}
               onChange={(fontFamily) => change({ fontFamily })}
             />
             <NumberSetting
               label="Font size"
-              detail={`In pixels, ${TERMINAL_FONT_SIZES.min} to ${TERMINAL_FONT_SIZES.max}.`}
+              detail={`In pixels, ${TERMINAL_FONT_SIZES.min} to ${TERMINAL_FONT_SIZES.max}`}
               value={preferences.fontSize}
               bounds={TERMINAL_FONT_SIZES}
               onChange={(fontSize) => change({ fontSize })}
             />
             <NumberSetting
               label="Line height"
-              detail={`A multiple of the font size, ${TERMINAL_LINE_HEIGHTS.min} to ${TERMINAL_LINE_HEIGHTS.max}.`}
+              detail={`Times the font size, ${TERMINAL_LINE_HEIGHTS.min} to ${TERMINAL_LINE_HEIGHTS.max}`}
               value={preferences.lineHeight}
               bounds={TERMINAL_LINE_HEIGHTS}
               step={0.1}
@@ -190,7 +190,7 @@ function ShellSetting({
     <SettingsRow
       label="Shell"
       labelId={labelId}
-      detail="The shell a new terminal starts. The + menu of the terminals opens any other."
+      detail="The + menu of the terminals opens any other"
     >
       <Select
         value={value ?? SYSTEM_DEFAULT}

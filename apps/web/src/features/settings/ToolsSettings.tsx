@@ -4,12 +4,14 @@ import {
   HUMANITY_TOOL_TOKENS,
   type ToolsPreferences,
 } from "@humanity/contracts"
+import type { ReactNode } from "react"
 import { AsyncView } from "@/components/AsyncView"
 import { ErrorNote } from "@/components/ErrorNote"
 import { HumanityClient, keys } from "@/lib/rpc"
 import { SettingsFrame, SettingsPane, SettingsRows } from "./SettingsLayout.tsx"
 import { SwitchSetting } from "./SettingsFields.tsx"
 import { useAction } from "@/lib/useAction"
+import { SettingsNote } from "./SettingsResults.tsx"
 
 const toolsPreferencesAtom = HumanityClient.query("Preferences.getTools", undefined, {
   reactivityKeys: [keys.preferences],
@@ -19,13 +21,21 @@ const setToolsPreferencesAtom = HumanityClient.mutation("Preferences.setTools")
 
 const TOOL_KEYS = Object.keys(HUMANITY_TOOL_TOKENS) as ReadonlyArray<keyof ToolsPreferences>
 
-function TokenCost({ tool }: { readonly tool: keyof ToolsPreferences }) {
+function ToolDetail({
+  tool,
+  children,
+}: {
+  readonly tool: keyof ToolsPreferences
+  readonly children: ReactNode
+}) {
   return (
-    <span className="mt-1 block text-muted-foreground tabular-nums">
-      {tool === "skills"
-        ? `Adds about ${HUMANITY_TOOL_TOKENS.skills.toLocaleString()} tokens, and ${HUMANITY_TOKENS_PER_SKILL} per skill, to every thread that gets one.`
-        : `Adds about ${HUMANITY_TOOL_TOKENS[tool].toLocaleString()} tokens to every thread.`}
-    </span>
+    <>
+      {children} ·{" "}
+      <span className="whitespace-nowrap tabular-nums">
+        {HUMANITY_TOOL_TOKENS[tool].toLocaleString()} tokens
+        {tool === "skills" && `, ${HUMANITY_TOKENS_PER_SKILL} per skill`}
+      </span>
+    </>
   )
 }
 
@@ -62,16 +72,14 @@ function ToolsView({ preferences }: { readonly preferences: ToolsPreferences }) 
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
       <SettingsRows>
         <SwitchSetting
           label="Terminals"
           detail={
-            <>
-              The agent reads and types in the terminals under the chat. When it's off, the agent
-              can't see them.
-              <TokenCost tool="terminals" />
-            </>
+            <ToolDetail tool="terminals">
+              Reads and types in the terminals under the chat
+            </ToolDetail>
           }
           checked={preferences.terminals}
           onCheckedChange={(terminals) => void change({ terminals })}
@@ -79,12 +87,9 @@ function ToolsView({ preferences }: { readonly preferences: ToolsPreferences }) 
         <SwitchSetting
           label="Browser preview tools"
           detail={
-            <>
-              The agent lists the local servers, opens one in the thread's Browser, reads its
-              console errors and failed requests, takes screenshots and inspects the page, to check
-              its own UI work. Errors, screenshots and inspecting need the desktop app.
-              <TokenCost tool="preview" />
-            </>
+            <ToolDetail tool="preview">
+              Opens local pages and checks them, fully in the desktop app
+            </ToolDetail>
           }
           checked={preferences.preview}
           onCheckedChange={(preview) => void change({ preview })}
@@ -92,12 +97,9 @@ function ToolsView({ preferences }: { readonly preferences: ToolsPreferences }) 
         <SwitchSetting
           label="Project checks and secret scan"
           detail={
-            <>
-              The agent runs the checks you set for the project (run_checks), in terminals you see,
-              and scans its changes for secrets before committing or pushing (scan_secrets). In a
-              thread that asks first, running the checks asks too.
-              <TokenCost tool="checks" />
-            </>
+            <ToolDetail tool="checks">
+              Runs the project's checks and scans changes for secrets
+            </ToolDetail>
           }
           checked={preferences.checks}
           onCheckedChange={(checks) => void change({ checks })}
@@ -105,12 +107,7 @@ function ToolsView({ preferences }: { readonly preferences: ToolsPreferences }) 
         <SwitchSetting
           label="Pull request and CI tools"
           detail={
-            <>
-              The agent reads its branch's pull request, its review comments and the logs of failed
-              CI checks on GitHub or GitLab (pr_status, pr_comments, ci_logs). It reads only; it
-              cannot comment, merge or push.
-              <TokenCost tool="forge" />
-            </>
+            <ToolDetail tool="forge">Reads reviews and failed CI checks, never writes</ToolDetail>
           }
           checked={preferences.forge}
           onCheckedChange={(forge) => void change({ forge })}
@@ -118,11 +115,9 @@ function ToolsView({ preferences }: { readonly preferences: ToolsPreferences }) 
         <SwitchSetting
           label="Visuals in the chat"
           detail={
-            <>
-              The agent shows a chart, key numbers, a comparison or a timeline in its reply when
-              that says it better than text. It sends the data and Humanity draws it.
-              <TokenCost tool="visuals" />
-            </>
+            <ToolDetail tool="visuals">
+              Draws charts, comparisons and timelines in its reply
+            </ToolDetail>
           }
           checked={preferences.visuals}
           onCheckedChange={(visuals) => void change({ visuals })}
@@ -130,11 +125,9 @@ function ToolsView({ preferences }: { readonly preferences: ToolsPreferences }) 
         <SwitchSetting
           label="Open new threads"
           detail={
-            <>
-              The agent starts another thread in the same project when you ask it to, on any
-              provider.
-              <TokenCost tool="openThread" />
-            </>
+            <ToolDetail tool="openThread">
+              Starts another thread in the project when you ask
+            </ToolDetail>
           }
           checked={preferences.openThread}
           onCheckedChange={(openThread) => void change({ openThread })}
@@ -142,22 +135,19 @@ function ToolsView({ preferences }: { readonly preferences: ToolsPreferences }) 
         <SwitchSetting
           label="Skills from your other agents"
           detail={
-            <>
-              Every agent gets the skills it doesn't load itself: Claude Code's for Codex, Codex's
-              for Claude Code, and so on, with the repository's and Humanity's own. The agent loads
-              one when a task matches it.
-              <TokenCost tool="skills" />
-            </>
+            <ToolDetail tool="skills">
+              Offers each agent the skills it doesn't load itself
+            </ToolDetail>
           }
           checked={preferences.skills}
           onCheckedChange={(skills) => void change({ skills })}
         />
       </SettingsRows>
-      <p className="text-sm text-muted-foreground">
+      <SettingsNote>
         {total === 0
           ? "With every tool off, threads get no Humanity tools at all."
           : `Together, about ${total.toLocaleString()} tokens per thread${preferences.skills ? `, plus ${HUMANITY_TOKENS_PER_SKILL} per skill` : ""}.`}
-      </p>
+      </SettingsNote>
       {error !== undefined && <ErrorNote title="Couldn't save the tool settings" message={error} />}
     </div>
   )

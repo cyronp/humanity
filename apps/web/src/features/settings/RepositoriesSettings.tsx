@@ -21,12 +21,14 @@ import { ToneDot } from "@/components/ToneDot"
 import { FETCH_INTERVALS, type FetchInterval, useUiPreferences } from "@/lib/uiPreferences"
 import { selectSettingsItem, useSettings } from "./settings.ts"
 import { SettingsFrame, SettingsRow, SettingsRows, SettingsSplit } from "./SettingsLayout.tsx"
+import { useResults } from "./SettingsResults.tsx"
 
 const SERVICES = ["github", "gitlab", "sync"] as const
 type Service = (typeof SERVICES)[number]
 
 export function RepositoriesSettings() {
   const { items } = useSettings()
+  const results = useResults() !== undefined
   const selected: Service = SERVICES.find((id) => id === items.repositories) ?? "github"
   const github = useAtomValue(githubConnectionAtom)
   const gitlab = useAtomValue(gitlabConnectionAtom)
@@ -37,42 +39,46 @@ export function RepositoriesSettings() {
       title="Repositories"
       description="Connect GitHub or GitLab to list and clone your repositories."
     >
-      <SettingsSplit
-        label="Repository services"
-        items={[
-          {
-            id: "github",
-            label: "GitHub",
-            icon: <GitHubIcon className="size-7" />,
-            status: AsyncResult.isSuccess(github) ? (
-              <Status {...summarizeGitHub(github.value)} />
-            ) : undefined,
-          },
-          {
-            id: "gitlab",
-            label: "GitLab",
-            icon: <GitLabIcon className="size-7" />,
-            status: AsyncResult.isSuccess(gitlab) ? (
-              <Status {...summarizeGitLab(gitlab.value)} />
-            ) : undefined,
-          },
-          {
-            id: "sync",
-            label: "Sync",
-            icon: <ArrowDownUp className="size-6" aria-hidden="true" />,
-          },
-        ]}
-        selected={selected}
-        onSelect={(id) => selectSettingsItem("repositories", id)}
-      >
-        {selected === "github" ? (
-          <GitHubConnect />
-        ) : selected === "gitlab" ? (
-          <GitLabConnect />
-        ) : (
-          <SyncSettings />
-        )}
-      </SettingsSplit>
+      {results ? (
+        <SyncSettings />
+      ) : (
+        <SettingsSplit
+          label="Repository services"
+          items={[
+            {
+              id: "github",
+              label: "GitHub",
+              icon: <GitHubIcon className="size-7" />,
+              status: AsyncResult.isSuccess(github) ? (
+                <Status {...summarizeGitHub(github.value)} />
+              ) : undefined,
+            },
+            {
+              id: "gitlab",
+              label: "GitLab",
+              icon: <GitLabIcon className="size-7" />,
+              status: AsyncResult.isSuccess(gitlab) ? (
+                <Status {...summarizeGitLab(gitlab.value)} />
+              ) : undefined,
+            },
+            {
+              id: "sync",
+              label: "Sync",
+              icon: <ArrowDownUp className="size-6" aria-hidden="true" />,
+            },
+          ]}
+          selected={selected}
+          onSelect={(id) => selectSettingsItem("repositories", id)}
+        >
+          {selected === "github" ? (
+            <GitHubConnect />
+          ) : selected === "gitlab" ? (
+            <GitLabConnect />
+          ) : (
+            <SyncSettings />
+          )}
+        </SettingsSplit>
+      )}
     </SettingsFrame>
   )
 }
@@ -103,7 +109,7 @@ function SyncSettings() {
       <SettingsRow
         label="Check origin in the background"
         labelId={labelId}
-        detail="How often an open thread fetches its repository, to show commits to pull. A background fetch never asks for credentials. Sync always fetches first."
+        detail="Shows commits to pull. Never asks for credentials"
       >
         <Select
           value={String(preferences.fetchMinutes)}

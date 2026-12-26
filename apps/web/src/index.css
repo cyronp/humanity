@@ -364,3 +364,74 @@
     transform: translateX(300%);
   }
 }
+/* Settings controls: rounded, filled and borderless, whatever the page they sit on. */
+.settings-fields {
+  --field: color-mix(in oklab, var(--foreground) 7%, transparent);
+  :is(
+    [data-slot="select-trigger"],
+    [data-slot="toggle-group"],
+    [data-slot="number-input"],
+    [data-slot="input"],
+    [data-slot="textarea"],
+    :is(button, a)[data-variant="outline"]
+  ) {
+    background-color: var(--field);
+    font-size: var(--text-2sm);
+    &:not(:focus-visible, :has(:focus-visible), [aria-invalid="true"]) {
+      border-color: transparent;
+    }
+  }
+  :is([data-slot="select-trigger"], :is(button, a)[data-variant="outline"]):hover {
+    background-color: color-mix(in oklab, var(--foreground) 12%, transparent);
+  }
+  :is(
+    [data-slot="select-trigger"],
+    [data-slot="toggle-group"],
+    [data-slot="number-input"],
+    [data-slot="input"]
+  ) {
+    height: 1.75rem;
+    border-radius: 9999px;
+  }
+  :is(:is(button, a)[data-variant], [data-slot="toggle-group-item"]) {
+    border-radius: 9999px;
+  }
+  [data-slot="input"] {
+    padding-inline: 0.75rem;
+  }
+  [data-slot="input"].font-mono {
+    font-size: var(--text-xs);
+  }
+  [data-slot="textarea"] {
+    border-radius: 0.75rem;
+    font-size: var(--text-xs);
+  }
+  [data-setting-row] [data-slot="select-trigger"] {
+    width: fit-content;
+    max-width: 16rem;
+  }
+  [data-slot="number-input"] {
+    width: 7rem;
+    [data-slot="button"] {
+      border-radius: 9999px;
+    }
+    [data-slot="input-group-control"] {
+      height: 100%;
+      font-size: var(--text-2sm);
+    }
+  }
+  [data-slot="toggle-group"] {
+    gap: 2px;
+  }
+  [data-slot="toggle-group-item"] {
+    height: 1.5rem;
+    font-size: var(--text-2sm);
+    &[data-state="on"] {
+      background-color: var(--background);
+      box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+    }
+  }
+}
+.dark .settings-fields [data-slot="toggle-group-item"][data-state="on"] {
+  background-color: color-mix(in oklab, var(--foreground) 16%, transparent);
+}

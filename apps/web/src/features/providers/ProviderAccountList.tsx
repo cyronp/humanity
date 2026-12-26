@@ -37,7 +37,7 @@ export function ProviderAccountList<Account extends { readonly id: string }>({
   return (
     <section aria-label={`${name} accounts`} className="flex flex-col gap-4">
       <div className="flex flex-col">
-        <div className="flex flex-wrap items-center gap-2 border-b pb-3">
+        <div className="flex flex-wrap items-center gap-2 border-b border-border/60 pb-3">
           <span className="flex min-w-0 flex-1 items-center gap-2 text-xs text-muted-foreground">
             <CliVersion update={cli} />
             {beta && <span className="rounded border px-1.5 py-0.5 text-xs">Beta</span>}
@@ -55,7 +55,7 @@ export function ProviderAccountList<Account extends { readonly id: string }>({
 
         {AsyncResult.match(result, {
           onInitial: () => (
-            <p className="flex items-center gap-2 border-b py-4 text-sm text-muted-foreground">
+            <p className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
               <Spinner />
               Checking accounts…
             </p>
@@ -66,7 +66,7 @@ export function ProviderAccountList<Account extends { readonly id: string }>({
             </div>
           ),
           onSuccess: ({ value }) => (
-            <ul className="flex flex-col divide-y border-b">
+            <ul className="flex flex-col divide-y divide-border/60">
               {value.map((account) => (
                 <li key={account.id}>{renderAccount(account)}</li>
               ))}

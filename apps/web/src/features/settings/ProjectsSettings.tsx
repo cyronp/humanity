@@ -35,7 +35,13 @@ import { ProjectEnvironment } from "./ProjectEnvironment.tsx"
 import { ProjectRules, ProjectSpendCaps } from "./ProjectGuardrails.tsx"
 import { ProjectRepoConfig } from "./ProjectRepoConfig.tsx"
 import { closeSettings, selectSettingsItem, useSettings } from "./settings.ts"
-import { SettingsFrame, SettingsPane, SettingsRow, SettingsRows } from "./SettingsLayout.tsx"
+import {
+  SettingsFrame,
+  SettingsGroup,
+  SettingsPane,
+  SettingsRow,
+  SettingsRows,
+} from "./SettingsLayout.tsx"
 
 export function ProjectsSettings() {
   const projects = useAtomValue(projectsAtom)
@@ -57,6 +63,7 @@ export function ProjectsSettings() {
     <SettingsFrame
       id="settings-projects"
       title="Projects"
+      resultsTitle={project?.name}
       item={
         project === undefined ? undefined : (
           <ProjectMenu projects={list} project={project} onAdd={addRepository} />
@@ -69,7 +76,7 @@ export function ProjectsSettings() {
         ) : (
           <AsyncView result={projects} errorTitle="Could not load projects">
             {() => (
-              <div className="flex items-center justify-between gap-3 border-y py-4 text-sm text-muted-foreground">
+              <div className="flex items-center justify-between gap-3 text-sm text-muted-foreground">
                 No projects yet.
                 <Button variant="outline" size="sm" onClick={addRepository}>
                   <Plus />
@@ -132,7 +139,7 @@ function ProjectDetail({ project }: { readonly project: Project }) {
   return (
     <div className="flex flex-col">
       <SettingsRows>
-        <dl className="divide-y text-sm">
+        <dl className="divide-y divide-border/60 text-sm">
           <ProjectName project={project} />
           <Row label="Folder">
             <span className="flex items-center gap-2">
@@ -180,14 +187,14 @@ function ProjectDetail({ project }: { readonly project: Project }) {
       <ProjectEnvironment project={project} />
       <ProjectWorktrees project={project} />
       <ProjectPullRequests project={project} />
-      <div className="mt-6">
+      <SettingsGroup>
         <SettingsRow
           label="Remove this project"
-          detail="Deletes its threads. The repository is not touched."
+          detail="Deletes its threads. The repository is not touched"
         >
           <RemoveProject project={project} />
         </SettingsRow>
-      </div>
+      </SettingsGroup>
     </div>
   )
 }
@@ -195,7 +202,7 @@ function ProjectDetail({ project }: { readonly project: Project }) {
 function Row({ label, children }: { readonly label: string; readonly children: ReactNode }) {
   return (
     <div className="flex min-h-12 items-center justify-between gap-6 py-2">
-      <dt className="shrink-0 font-medium">{label}</dt>
+      <dt className="shrink-0">{label}</dt>
       <dd className="flex min-w-0 justify-end text-right">{children}</dd>
     </div>
   )

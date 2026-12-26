@@ -49,7 +49,7 @@ export function ServiceConnect<C extends ServiceConnection, E>({
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col">
-      <div className="flex items-center gap-2 border-b pb-3">
+      <div className="flex items-center gap-2 border-b border-border/60 pb-3">
         {icon}
         <h3 id={headingId} className="text-sm font-medium">
           {name}
@@ -71,7 +71,7 @@ export function ServiceConnect<C extends ServiceConnection, E>({
 
       {AsyncResult.match(result, {
         onInitial: () => (
-          <p className="flex items-center gap-2 border-b py-4 text-sm text-muted-foreground">
+          <p className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
             <Spinner />
             Checking for a {name} login…
           </p>
@@ -82,7 +82,7 @@ export function ServiceConnect<C extends ServiceConnection, E>({
           </div>
         ),
         onSuccess: ({ value }) => (
-          <div className="divide-y border-b">
+          <div className="divide-y divide-border/60">
             {value.problem !== null && (
               <div className="py-4">
                 <ErrorNote title={problemTitle(value)} message={value.problem} />

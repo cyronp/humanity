@@ -73,7 +73,7 @@ export function AboutSettings() {
               </Button>
             </SettingsRow>
             {info !== undefined && (
-              <SettingsRow label="Daemon" detail="Listens on this computer only.">
+              <SettingsRow label="Daemon" detail="Listens on this computer only">
                 <span className="font-mono text-sm">127.0.0.1:{info.port}</span>
               </SettingsRow>
             )}
@@ -81,7 +81,7 @@ export function AboutSettings() {
         </SettingsGroup>
         <SettingsGroup title="Help">
           <SettingsRows>
-            <SettingsRow label="Introduction" detail="The tour shown on the first start.">
+            <SettingsRow label="Introduction" detail="The tour of the first start">
               <Button variant="outline" size="sm" onClick={showOnboarding}>
                 <CircleHelp />
                 Show
@@ -95,10 +95,7 @@ export function AboutSettings() {
                 </a>
               </Button>
             </SettingsRow>
-            <SettingsRow
-              label="Report an issue"
-              detail="Copy the diagnostics first and paste them in the issue. They name your OS and versions, nothing else."
-            >
+            <SettingsRow label="Report an issue" detail="Diagnostics name your OS and versions">
               <div className="flex items-center gap-2">
                 <Button variant="outline" size="sm" onClick={() => void copyDiagnostics()}>
                   {copied ? <Check /> : <Copy />}

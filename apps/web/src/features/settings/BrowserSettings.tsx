@@ -86,13 +86,13 @@ function BrowserView({ preferences }: { readonly preferences: BrowserPreferences
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col">
       <SettingsGroup>
         <SettingsRows>
           <SettingsRow
             label="Open local links in"
             labelId={linkId}
-            detail={`Where a local address clicked in a terminal or in a command's output opens. ${modKey()}-click or a middle click always opens your browser.`}
+            detail={`${modKey()}-click or a middle click always opens your browser`}
           >
             <Select
               value={preferences.linkTarget}
@@ -111,7 +111,7 @@ function BrowserView({ preferences }: { readonly preferences: BrowserPreferences
           </SettingsRow>
           <SwitchSetting
             label="Point out local addresses"
-            detail="Badges the Browser's icon when a terminal or a command prints an address you haven't opened."
+            detail="Badges the Browser when a terminal prints one you haven't opened"
             checked={preferences.offerLocalAddresses}
             onCheckedChange={(offerLocalAddresses) => void change({ offerLocalAddresses })}
           />
@@ -165,11 +165,7 @@ function BrowserView({ preferences }: { readonly preferences: BrowserPreferences
           <SettingsRow
             label="Appearance"
             labelId={appearanceId}
-            detail={
-              desktop
-                ? "The light or dark mode a page is asked to show."
-                : "The light or dark mode a page is asked to show. Needs the desktop app."
-            }
+            detail={desktop ? "The mode a page is asked to show" : "Needs the desktop app"}
           >
             <SettingsChoice
               labelledBy={appearanceId}
@@ -222,9 +218,9 @@ function BrowserData({ desktop }: { readonly desktop: boolean }) {
           detail={
             desktop
               ? cleared
-                ? "Cleared. Pages sign in again on their next load."
-                : "Signs every page of the Browser out and forgets what it cached."
-              : "Kept by the desktop app only."
+                ? "Cleared. Pages sign in again on their next load"
+                : "Clearing signs every page out"
+              : "Kept by the desktop app only"
           }
         >
           <Button variant="outline" size="sm" disabled={!desktop} onClick={() => void clearData()}>
@@ -236,10 +232,10 @@ function BrowserData({ desktop }: { readonly desktop: boolean }) {
           label="Recordings"
           detail={
             usage === undefined
-              ? "Recordings of pages, kept under ~/.humanity/recordings."
+              ? "Kept under ~/.humanity/recordings"
               : usage.files === 0
-                ? "No recordings kept."
-                : `${plural(usage.files, "file")}, ${formatBytes(usage.bytes)}, under ~/.humanity/recordings.`
+                ? "None kept"
+                : `${plural(usage.files, "file")}, ${formatBytes(usage.bytes)}, under ~/.humanity/recordings`
           }
         >
           <div className="flex items-center gap-2">

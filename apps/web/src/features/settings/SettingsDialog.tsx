@@ -16,11 +16,16 @@ import {
   SquareTerminal,
   Wrench,
 } from "lucide-react"
-import { type ComponentType, Fragment, type RefObject, useEffect, useRef, useState } from "react"
+import {
+  type ComponentType,
+  Fragment,
+  type RefObject,
+  useDeferredValue,
+  useEffect,
+  useRef,
+  useState,
+} from "react"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
-import { Kbd } from "@/components/ui/kbd"
-import { Separator } from "@/components/ui/separator"
 import { McpIcon } from "@/features/extensions/McpIcon"
 import { AboutSettings } from "./AboutSettings.tsx"
 import { DataSettings } from "./DataSettings.tsx"
@@ -38,12 +43,16 @@ import { ToolsSettings } from "./ToolsSettings.tsx"
 import {
   closeSettings,
   matchSections,
+  matchSettings,
   openSettings,
   SECTION_GROUPS,
   SECTION_INFO,
+  SETTINGS_SECTIONS,
   type SettingsSection,
   useSettings,
 } from "./settings.ts"
+import { SettingsHeader, SettingsScroll } from "./SettingsLayout.tsx"
+import { ResultsContext, SettingsPages } from "./SettingsResults.tsx"
 import { UpdatesSettings } from "./UpdatesSettings.tsx"
 
 const SECTION_VIEWS: Record<
@@ -70,9 +79,14 @@ const SECTION_VIEWS: Record<
   about: { icon: Info, View: AboutSettings },
 }
 
+const SECTION_ICONS = Object.fromEntries(
+  SETTINGS_SECTIONS.map((section) => [section, SECTION_VIEWS[section].icon]),
+) as Record<SettingsSection, (typeof SECTION_VIEWS)[SettingsSection]["icon"]>
+
 export function SettingsDialog() {
   const { open, section, focus } = useSettings()
   const [query, setQuery] = useState("")
+  const sought = useDeferredValue(query)
   const { View } = SECTION_VIEWS[section]
   const searchRef = useRef<HTMLInputElement>(null)
   const content = useRef<HTMLDivElement>(null)
@@ -83,6 +97,13 @@ export function SettingsDialog() {
     setQuery("")
   }
 
+  const show = (id: SettingsSection) => {
+    setQuery("")
+    openSettings(id)
+  }
+
+  const searching = query.trim() !== "" && sought.trim() !== ""
+
   return (
     <Dialog
       open={open}
@@ -92,7 +113,7 @@ export function SettingsDialog() {
     >
       <DialogContent
         showCloseButton={false}
-        className="flex h-[min(50rem,var(--dialog-max-height))] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(80rem,calc(100%-2rem))]"
+        className="flex h-[min(45rem,var(--dialog-max-height))] overflow-visible bg-transparent p-0 ring-0 sm:max-w-[min(60rem,calc(100%-2rem))]"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus()
@@ -111,34 +132,28 @@ export function SettingsDialog() {
         <DialogTitle className="sr-only">Settings</DialogTitle>
         <DialogDescription className="sr-only">Humanity's settings.</DialogDescription>
 
-        <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-          <nav
-            aria-label="Settings sections"
-            className="flex shrink-0 items-center gap-3 border-b p-3 md:w-60 md:flex-col md:items-stretch md:gap-2 md:overflow-y-auto md:border-r md:border-b-0"
-          >
-            <InputGroup className="hidden md:flex">
-              <InputGroupAddon>
-                <Search />
-              </InputGroupAddon>
-              <InputGroupInput
+        <div className="tray flex min-h-0 min-w-0 flex-1 flex-col gap-1 border p-1 shadow-xl smooth-25 md:flex-row">
+          <nav aria-label="Settings sections" className="flex shrink-0 flex-col md:min-h-0 md:w-49">
+            <label className="flex h-10 shrink-0 cursor-text items-center gap-2 px-3 text-muted-foreground">
+              <Search className="size-3.5 shrink-0" aria-hidden="true" />
+              <input
                 ref={searchRef}
                 type="search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search"
+                placeholder="Search settings"
                 aria-label="Search settings"
+                className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
               />
-              {query === "" && (
-                <InputGroupAddon align="inline-end">
-                  <Kbd>/</Kbd>
-                </InputGroupAddon>
-              )}
-            </InputGroup>
-            <SectionList query={query} current={section} />
+            </label>
+            <SectionList current={searching ? undefined : section} onOpen={show} />
           </nav>
 
-          <div ref={content} className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <View />
+          <div
+            ref={content}
+            className="well settings-fields flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden smooth-20"
+          >
+            {searching ? <SearchResults query={sought} onOpen={show} /> : <View />}
           </div>
         </div>
       </DialogContent>
@@ -146,35 +161,66 @@ export function SettingsDialog() {
   )
 }
 
-function SectionList({
+function SearchResults({
   query,
-  current,
+  onOpen,
 }: {
   readonly query: string
-  readonly current: SettingsSection
+  readonly onOpen: (section: SettingsSection) => void
 }) {
-  const matched = matchSections(query)
-  const groups = SECTION_GROUPS.map(({ label, sections }) => ({
-    label,
-    sections: sections.filter((id) => matched.includes(id)),
-  })).filter((group) => group.sections.length > 0)
-  if (groups.length === 0) {
-    return <p className="min-w-0 flex-1 px-2 text-2sm text-muted-foreground">No settings match.</p>
-  }
+  const found = matchSettings(query)
+  const pages = matchSections(query).filter((section) => !found.has(section))
   return (
-    <ul className="flex min-w-0 flex-1 gap-1 overflow-x-auto md:flex-none md:flex-col md:overflow-visible">
-      {groups.map(({ label, sections }, index) => (
+    <section
+      aria-labelledby="settings-results"
+      className="group/results flex min-h-0 flex-1 flex-col"
+    >
+      <SettingsHeader id="settings-results" title="Results" />
+      <SettingsScroll>
+        {[...found].map(([section, labels]) => {
+          const { View } = SECTION_VIEWS[section]
+          return (
+            <ResultsContext.Provider
+              key={section}
+              value={{ page: SECTION_INFO[section].label, labels }}
+            >
+              <View />
+            </ResultsContext.Provider>
+          )
+        })}
+        {pages.length > 0 ? (
+          <SettingsPages sections={pages} icons={SECTION_ICONS} onOpen={onOpen} />
+        ) : (
+          <p
+            role="status"
+            className="text-2sm text-muted-foreground group-has-[[data-setting-row],[aria-busy=true],[role=alert]]/results:hidden"
+          >
+            No settings match.
+          </p>
+        )}
+      </SettingsScroll>
+    </section>
+  )
+}
+
+function SectionList({
+  current,
+  onOpen,
+}: {
+  readonly current: SettingsSection | undefined
+  readonly onOpen: (section: SettingsSection) => void
+}) {
+  return (
+    <ul className="flex min-w-0 gap-1 overflow-x-auto pb-1 scrollbar-thin md:min-h-0 md:flex-1 md:flex-col md:gap-0 md:overflow-x-hidden md:overflow-y-auto md:pb-2">
+      {SECTION_GROUPS.map(({ label, sections }, index) => (
         <Fragment key={sections[0]}>
-          {index > 0 && (
-            <li role="none" className="flex shrink-0 items-center px-1 md:hidden">
-              <Separator orientation="vertical" className="h-5" />
-            </li>
-          )}
-          {index > 0 && label === undefined && <li role="none" className="hidden h-3 md:block" />}
           {label !== undefined && (
             <li
               role="none"
-              className="hidden px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground md:block"
+              className={cn(
+                "hidden px-3 pb-1 text-xs font-medium text-muted-foreground md:block",
+                index === 0 ? "pt-1" : "pt-3",
+              )}
             >
               {label}
             </li>
@@ -183,14 +229,14 @@ function SectionList({
             const { icon: Icon } = SECTION_VIEWS[id]
             const active = id === current
             return (
-              <li key={id}>
+              <li key={id} className="shrink-0">
                 <button
                   type="button"
-                  onClick={() => openSettings(id)}
+                  onClick={() => onOpen(id)}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "flex h-8 w-full items-center gap-2.5 rounded-lg px-2 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-                    active && "bg-selected font-medium text-foreground hover:bg-selected",
+                    "flex h-7.5 w-full items-center gap-2.5 px-3 text-2sm whitespace-nowrap text-muted-foreground transition-colors outline-none smooth-11 hover:bg-foreground/5 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
+                    active && "bg-foreground/10 text-foreground hover:bg-foreground/10",
                   )}
                 >
                   <Icon className="size-4 shrink-0" aria-hidden="true" />

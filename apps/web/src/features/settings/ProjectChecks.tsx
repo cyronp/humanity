@@ -18,6 +18,7 @@ import { keys } from "@/lib/rpc"
 import { useAction } from "@/lib/useAction"
 import { SettingsGroup, SettingsRows } from "./SettingsLayout.tsx"
 import { SwitchSetting } from "./SettingsFields.tsx"
+import { SettingsNote } from "./SettingsResults.tsx"
 
 const SUGGESTED: ReadonlyArray<string> = ["typecheck", "lint", "test", "build", "e2e"]
 
@@ -45,12 +46,10 @@ export function ProjectChecks({ project }: { readonly project: Project }) {
 
   return (
     <SettingsGroup title="Checks">
-      <p className="text-sm text-muted-foreground">
-        Named commands the thread runs to verify its work: Run checks in Source control, the
-        agent&apos;s run_checks tool, and after each turn when you turn that on. Each runs in a
-        terminal of the thread, as you, like a command you typed.
-      </p>
-      <div className="flex flex-col gap-1.5" role="list" aria-label="Check suites">
+      <SettingsNote>
+        Commands that verify a thread's work. Each runs in its terminal, as you.
+      </SettingsNote>
+      <div className="flex flex-col gap-1.5 py-2" role="list" aria-label="Check suites">
         {suites.length > 0 && (
           <div className="grid grid-cols-[9rem_1fr_auto_auto] items-center gap-2 px-1 text-xs text-muted-foreground">
             <span>Name</span>
@@ -67,7 +66,7 @@ export function ProjectChecks({ project }: { readonly project: Project }) {
           >
             <CommitInput
               aria-label="Suite name"
-              className="h-8 font-mono text-xs"
+              className="font-mono text-xs"
               value={suite.name}
               revertOnEscape
               onCommit={(next) => {
@@ -88,7 +87,7 @@ export function ProjectChecks({ project }: { readonly project: Project }) {
             />
             <CommitInput
               aria-label={`Command of ${suite.name}`}
-              className="h-8 font-mono text-xs"
+              className="font-mono text-xs"
               value={suite.command}
               maxLength={MAX_SUITE_COMMAND_LENGTH}
               placeholder="npm test"
@@ -134,7 +133,7 @@ export function ProjectChecks({ project }: { readonly project: Project }) {
       <SettingsRows>
         <SwitchSetting
           label="Verify after each turn"
-          detail="When a turn changes files, the suites marked After turns run on their own, and the result shows in the chat. The agent reads it with your next message."
+          detail="Runs the checks marked After turns when files changed"
           checked={project.settings.autoVerify}
           disabled={!suites.some((suite) => suite.autoRun)}
           onCheckedChange={(autoVerify) => saveSuites(suites, autoVerify)}

@@ -269,7 +269,7 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
         group: "Settings",
         detail: `Settings · ${SECTION_INFO[entry.section].label}`,
         keywords: [SECTION_INFO[entry.section].label, "settings", ...(entry.keywords ?? [])],
-        run: () => openSetting(entry.section, entry.label),
+        run: () => openSetting(entry.section, entry.label, entry.item),
       })),
     [],
   )

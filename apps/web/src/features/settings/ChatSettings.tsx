@@ -56,11 +56,7 @@ function NewThreadDefaults() {
   return (
     <div className="flex flex-col gap-4">
       <SettingsRows>
-        <SettingsRow
-          label="Model"
-          labelId={modelId}
-          detail="The model a new thread starts on. A project's own default, under Projects, comes first."
-        >
+        <SettingsRow label="Model" labelId={modelId} detail="A project can set its own">
           <ModelDefaultSelect
             value={pinned.model}
             onChange={(model) => void set({ ...pinned, model })}
@@ -90,11 +86,7 @@ function NewThreadDefaults() {
             </SelectContent>
           </Select>
         </SettingsRow>
-        <SettingsRow
-          label="Permissions"
-          labelId={autonomyId}
-          detail="A project's own default, under Projects, comes first. A thread's mode can change while it runs."
-        >
+        <SettingsRow label="Permissions" labelId={autonomyId} detail="A project can set its own">
           <Select
             value={pinned.autonomy ?? LAST}
             onValueChange={(value) =>
@@ -140,8 +132,8 @@ function ComposerSettings() {
         labelId={sendId}
         detail={
           preferences.sendKey === "enter"
-            ? "Shift+Enter starts a new line."
-            : "Enter starts a new line."
+            ? "Shift+Enter starts a new line"
+            : "Enter starts a new line"
         }
       >
         <SettingsChoice

@@ -1,7 +1,6 @@
 import { cn } from "cn"
-import { ArrowUp, type LucideIcon, Moon, Sun } from "lucide-react"
 import { ToggleGroup as ToggleGroupPrimitive } from "radix-ui"
-import type { CSSProperties } from "react"
+import { type CSSProperties, useState } from "react"
 import { COLOR_THEMES, type ColorThemeId, type ColorThemeMode, colorTheme } from "@/lib/colorThemes"
 import type { ThemeChoice } from "@/lib/theme"
 
@@ -37,9 +36,9 @@ const DIFF_ROWS = [
 ] as const
 
 const ITEM = cn(
-  "group flex min-w-0 flex-col gap-2 rounded-xl border bg-muted/40 p-1.5 pb-2 text-xs text-muted-foreground transition-colors outline-none sm:p-2 sm:text-sm",
-  "hover:border-foreground/20 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
-  "data-[state=on]:border-brand data-[state=on]:font-medium data-[state=on]:text-foreground data-[state=on]:ring-1 data-[state=on]:ring-brand",
+  "flex min-w-0 flex-col gap-1.5 p-1 pb-1.5 text-2sm text-muted-foreground transition-colors outline-none smooth-14",
+  "hover:bg-(--field) hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
+  "data-[state=on]:bg-(--field) data-[state=on]:font-medium data-[state=on]:text-foreground",
 )
 
 export function ThemePicker({
@@ -62,7 +61,7 @@ export function ThemePicker({
         const choice = CHOICES.find((candidate) => candidate.value === next)
         if (choice !== undefined) onChange(choice.value)
       }}
-      className="grid grid-cols-3 gap-2 sm:gap-3"
+      className="-mx-1 grid grid-cols-3 gap-1 sm:gap-2"
     >
       {CHOICES.map(({ value: choice, label }) => (
         <ToggleGroupPrimitive.Item key={choice} value={choice} className={ITEM}>
@@ -74,6 +73,11 @@ export function ThemePicker({
   )
 }
 
+const SHOWN_THEMES = 5
+
+const PILL =
+  "flex h-8 items-center gap-2 rounded-full px-3 text-2sm whitespace-nowrap text-muted-foreground transition-colors outline-none hover:bg-(--field) hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+
 export function ColorThemePicker({
   labelledBy,
   value,
@@ -83,59 +87,57 @@ export function ColorThemePicker({
   readonly value: ColorThemeId
   readonly onChange: (value: ColorThemeId) => void
 }) {
+  const [all, setAll] = useState(false)
+  const first = COLOR_THEMES.slice(0, SHOWN_THEMES)
+  const chosen = COLOR_THEMES.find((theme) => theme.id === value)
+  const shown = all
+    ? COLOR_THEMES
+    : chosen === undefined || first.includes(chosen)
+      ? first
+      : [...first, chosen]
+  const hidden = COLOR_THEMES.length - shown.length
   return (
-    <ToggleGroupPrimitive.Root
-      type="single"
-      aria-labelledby={labelledBy}
-      value={value}
-      onValueChange={(next) => {
-        const theme = COLOR_THEMES.find((candidate) => candidate.id === next)
-        if (theme !== undefined) onChange(theme.id)
-      }}
-      className="grid grid-cols-2 gap-2 sm:grid-cols-4"
-    >
-      {COLOR_THEMES.map((theme) => (
-        <ToggleGroupPrimitive.Item
-          key={theme.id}
-          value={theme.id}
-          title={theme.description}
-          className={cn(
-            "group flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-2.5 pt-4 text-left text-sm text-muted-foreground transition-colors outline-none",
-            "hover:border-foreground/20 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
-            "data-[state=on]:border-foreground/20 data-[state=on]:text-foreground",
-          )}
-        >
-          <span aria-hidden="true" className="flex items-center justify-center gap-4">
-            <SendSwatch mode={theme.light} icon={Sun} />
-            <SendSwatch mode={theme.dark} icon={Moon} />
-          </span>
-          <span className="truncate font-medium">{theme.label}</span>
-        </ToggleGroupPrimitive.Item>
-      ))}
-    </ToggleGroupPrimitive.Root>
-  )
-}
-
-function SendSwatch({
-  mode,
-  icon: Icon,
-}: {
-  readonly mode: ColorThemeMode
-  readonly icon: LucideIcon
-}) {
-  return (
-    <span
-      style={{ background: mode.tokens.send, color: mode.tokens["send-foreground"] }}
-      className={cn(
-        "relative grid size-10 place-items-center rounded-full shadow-sm ring-offset-3 ring-offset-card transition-shadow",
-        "group-hover:shadow-md group-data-[state=on]:ring-2 group-data-[state=on]:ring-brand",
+    <div className="-mx-1 flex flex-wrap gap-1">
+      <ToggleGroupPrimitive.Root
+        type="single"
+        aria-labelledby={labelledBy}
+        value={value}
+        onValueChange={(next) => {
+          const theme = COLOR_THEMES.find((candidate) => candidate.id === next)
+          if (theme !== undefined) onChange(theme.id)
+        }}
+        className="contents"
+      >
+        {shown.map((theme) => (
+          <ToggleGroupPrimitive.Item
+            key={theme.id}
+            value={theme.id}
+            title={theme.description}
+            className={cn(
+              PILL,
+              "pl-2 data-[state=on]:bg-(--field) data-[state=on]:font-medium data-[state=on]:text-foreground",
+            )}
+          >
+            <span
+              aria-hidden="true"
+              className="size-4 rounded-full bg-(--light) ring-1 ring-foreground/10 dark:bg-(--dark)"
+              style={
+                {
+                  "--light": theme.light.tokens.send,
+                  "--dark": theme.dark.tokens.send,
+                } as CSSProperties
+              }
+            />
+            {theme.label}
+          </ToggleGroupPrimitive.Item>
+        ))}
+      </ToggleGroupPrimitive.Root>
+      {(all || hidden > 0) && (
+        <button type="button" className={PILL} aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? "Fewer" : `${hidden} more`}
+        </button>
       )}
-    >
-      <ArrowUp className="size-5" />
-      <span className="absolute -right-1.5 -bottom-1.5 hidden size-5 place-items-center rounded-full border bg-card text-foreground group-data-[state=on]:grid">
-        <Icon className="size-3" />
-      </span>
-    </span>
+    </div>
   )
 }
 

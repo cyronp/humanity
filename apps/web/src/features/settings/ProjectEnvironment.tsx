@@ -16,6 +16,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { projectEnvironmentAtom, setProjectEnvironmentAtom } from "@/features/projects/atoms"
 import { describeCause } from "@/lib/errors"
 import { SettingsGroup, SettingsRows } from "./SettingsLayout.tsx"
+import { SettingsNote } from "./SettingsResults.tsx"
 
 interface Row {
   readonly key: number
@@ -96,12 +97,11 @@ export function ProjectEnvironment({ project }: { readonly project: Project }) {
 
   return (
     <SettingsGroup title="Environment">
+      <SettingsNote>
+        Variables for this project's agents, terminals and scripts, from the next one on. Kept in a
+        file only you can read.
+      </SettingsNote>
       <SettingsRows>
-        <p className="py-2 text-2sm text-muted-foreground">
-          Variables this project's agents, terminals, setup script and checks get, on every
-          provider, from the next thread or terminal on. They are kept in a file of their own under
-          Humanity's data folder, readable only by you, never in its database.
-        </p>
         {current === undefined ? (
           <div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
             <Spinner /> Reading the environment…

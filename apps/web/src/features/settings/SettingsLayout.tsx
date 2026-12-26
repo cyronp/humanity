@@ -4,68 +4,109 @@ import { type ComponentType, createContext, type ReactNode, useContext } from "r
 import { Button } from "@/components/ui/button"
 import { DialogClose } from "@/components/ui/dialog"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { ResultsContext, useResults } from "./SettingsResults.tsx"
 
 const DescriptionContext = createContext<ReactNode>(undefined)
+const GroupContext = createContext<"all" | "found" | undefined>(undefined)
+
+const FOUND = "not-has-[[data-setting-row]]:hidden"
+const ONLY_FOUND =
+  "[&>*:not([data-setting-row],[data-setting-title],[role=alert],:has([data-setting-row],[role=alert]))]:hidden"
+
+const HIGHLIGHT = cn(
+  "relative isolate scroll-my-6 before:pointer-events-none before:absolute before:-inset-x-3 before:inset-y-0 before:-z-10 before:bg-muted before:opacity-0 before:transition-opacity before:duration-500 before:smooth-11",
+  "data-highlight:before:opacity-100",
+)
+
+export function SettingsHeader({
+  id,
+  title,
+  children,
+}: {
+  readonly id: string
+  readonly title: string
+  readonly children?: ReactNode
+}) {
+  return (
+    <div className="flex h-11 shrink-0 items-center gap-1 pr-1.5 pl-4 md:pl-6">
+      <h2 id={id} className="shrink-0 text-sm font-semibold">
+        {title}
+      </h2>
+      <div className="flex min-w-0 flex-1 items-center">{children}</div>
+      <DialogClose asChild>
+        <Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground">
+          <XIcon />
+          <span className="sr-only">Close</span>
+        </Button>
+      </DialogClose>
+    </div>
+  )
+}
 
 export function SettingsFrame({
   id,
   title,
+  resultsTitle = title,
   description,
   item,
   children,
 }: {
   readonly id: string
   readonly title: string
+  readonly resultsTitle?: string | undefined
   readonly description?: ReactNode
   readonly item?: ReactNode
   readonly children: ReactNode
 }) {
+  const results = useResults()
+  if (results !== undefined) {
+    return (
+      <ResultsContext.Provider value={{ ...results, page: resultsTitle }}>
+        {children}
+      </ResultsContext.Provider>
+    )
+  }
   return (
     <section aria-labelledby={id} className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-12 shrink-0 items-center gap-3 border-b pr-2 pl-4 md:pl-5">
-        <div className="flex min-w-0 flex-1 items-center gap-2 text-sm">
-          <span className="text-muted-foreground">Settings</span>
-          <span className="text-muted-foreground" aria-hidden="true">
-            /
-          </span>
-          <h2
-            id={id}
-            className={cn("truncate", item === undefined ? "font-medium" : "text-muted-foreground")}
-          >
-            {title}
-          </h2>
-          {item !== undefined && (
-            <>
-              <span className="text-muted-foreground" aria-hidden="true">
-                /
-              </span>
-              {item}
-            </>
-          )}
-        </div>
-        <DialogClose asChild>
-          <Button variant="ghost" size="icon-sm">
-            <XIcon />
-            <span className="sr-only">Close</span>
-          </Button>
-        </DialogClose>
-      </div>
+      <SettingsHeader id={id} title={title}>
+        {item}
+      </SettingsHeader>
       <DescriptionContext.Provider value={description}>{children}</DescriptionContext.Provider>
     </section>
   )
 }
 
-export function SettingsPane({ children }: { readonly children: ReactNode }) {
-  const description = useContext(DescriptionContext)
+export function SettingsScroll({
+  className,
+  children,
+}: {
+  readonly className?: string
+  readonly children: ReactNode
+}) {
   return (
-    <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-6 md:px-8 md:py-8">
-        {description !== undefined && (
-          <p className="text-sm text-muted-foreground">{description}</p>
+    <div className="min-h-0 min-w-0 flex-1 overflow-y-auto scrollbar-thin">
+      <div
+        className={cn(
+          "mx-auto flex w-full max-w-162 min-w-0 flex-col px-4 pt-3 pb-8 md:px-6",
+          className,
         )}
-        <div className="flex min-w-0 flex-col">{children}</div>
+      >
+        {children}
       </div>
     </div>
+  )
+}
+
+export function SettingsPane({ children }: { readonly children: ReactNode }) {
+  const description = useContext(DescriptionContext)
+  if (useResults() !== undefined) return children
+  return (
+    <SettingsScroll>
+      {description !== undefined && (
+        <p className="pb-3 text-2sm text-muted-foreground">{description}</p>
+      )}
+      <div className="flex min-w-0 flex-col">{children}</div>
+    </SettingsScroll>
   )
 }
 
@@ -76,11 +117,29 @@ export function SettingsGroup({
   readonly title?: string
   readonly children: ReactNode
 }) {
+  const results = useResults()
+  if (results === undefined) {
+    return (
+      <section className={cn("flex flex-col gap-1 not-first:mt-7", HIGHLIGHT)} data-setting={title}>
+        {title !== undefined && <h3 className="text-sm font-medium">{title}</h3>}
+        {children}
+      </section>
+    )
+  }
+  const whole = title !== undefined && results.labels.has(title)
   return (
-    <section className="flex flex-col gap-3 not-first:mt-8" data-setting={title}>
-      {title !== undefined && <h3 className="text-base font-semibold">{title}</h3>}
-      {children}
-    </section>
+    <GroupContext.Provider value={whole ? "all" : "found"}>
+      <section
+        data-setting-row={whole ? "" : undefined}
+        className={cn("flex flex-col gap-1 pb-7", !whole && [FOUND, ONLY_FOUND])}
+      >
+        <h3 data-setting-title="" className="text-sm font-medium">
+          {results.page}
+          {title !== undefined && <span className="text-muted-foreground"> · {title}</span>}
+        </h3>
+        {children}
+      </section>
+    </GroupContext.Provider>
   )
 }
 
@@ -107,48 +166,41 @@ export function SettingsSplit({
   readonly children: ReactNode
 }) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-      <nav aria-label={label} className="shrink-0 border-b md:w-28 md:border-r md:border-b-0">
-        <ul className="flex divide-x overflow-x-auto p-2 md:h-full md:flex-col md:divide-x-0 md:divide-y md:overflow-x-visible md:overflow-y-auto">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <nav aria-label={label} className="mx-auto w-full max-w-162 shrink-0 px-4 pt-1 pb-2 md:px-6">
+        <ul className="-mx-1 flex flex-wrap gap-1">
           {items.map((item) => {
             const active = item.id === selected
             return (
-              <li
-                key={item.id}
-                className="shrink-0 px-2 first:pl-0 last:pr-0 md:px-0 md:py-2 md:first:pt-0 md:last:pb-0"
-              >
+              <li key={item.id}>
                 <Button
                   variant="ghost"
+                  size="sm"
                   onClick={() => onSelect(item.id)}
                   aria-current={active ? "true" : undefined}
-                  title={item.label}
                   className={cn(
-                    "relative size-24 flex-col gap-2 p-2 text-xs font-normal whitespace-normal",
-                    active && "bg-selected font-medium hover:bg-selected dark:hover:bg-selected",
+                    "h-8 gap-2 rounded-full px-3 font-normal text-muted-foreground [&_svg]:size-4",
+                    active &&
+                      "bg-selected font-medium text-foreground hover:bg-selected dark:hover:bg-selected",
                   )}
                 >
-                  <span className="flex size-7 shrink-0 items-center justify-center">
-                    {item.icon}
-                  </span>
-                  <span className="line-clamp-2 w-full text-center leading-tight break-words">
-                    {item.label}
-                  </span>
-                  {item.status !== undefined && (
-                    <span className="absolute top-1.5 right-1.5 flex">{item.status}</span>
-                  )}
+                  {item.icon}
+                  {item.label}
+                  {item.status}
                 </Button>
               </li>
             )
           })}
           {add !== undefined && (
-            <li className="shrink-0 px-2 last:pr-0 md:px-0 md:py-2 md:last:pb-0">
+            <li>
               <Button
                 variant="ghost"
+                size="sm"
                 onClick={add.onClick}
-                className="size-24 flex-col gap-2 border border-dashed p-2 text-xs font-normal whitespace-normal text-muted-foreground"
+                className="h-8 rounded-full px-3 font-normal text-muted-foreground"
               >
-                <Plus className="size-5" />
-                <span className="line-clamp-2 w-full text-center leading-tight">{add.label}</span>
+                <Plus />
+                {add.label}
               </Button>
             </li>
           )}
@@ -172,16 +224,21 @@ export function SettingsRow({
   readonly stacked?: boolean
   readonly children: ReactNode
 }) {
+  const results = useResults()
+  const group = useContext(GroupContext)
+  if (results !== undefined && group !== "all" && !results.labels.has(label)) return null
   return (
     <div
       data-setting={label}
+      data-setting-row=""
       className={cn(
-        "flex scroll-my-6 gap-3 py-4 transition-colors duration-500 data-highlight:bg-muted/70",
-        stacked ? "flex-col" : "flex-wrap items-center justify-between",
+        "flex gap-x-4 gap-y-2",
+        stacked ? "flex-col py-3" : "min-h-12 flex-wrap items-center justify-between py-2",
+        HIGHLIGHT,
       )}
     >
-      <div className={cn("flex min-w-0 flex-col gap-0.5", !stacked && "flex-1 basis-64")}>
-        <span id={labelId} className="text-sm font-medium">
+      <div className={cn("flex min-w-0 flex-col", !stacked && "flex-1 basis-56")}>
+        <span id={labelId} className="text-sm">
           {label}
         </span>
         {detail !== undefined && <span className="text-2sm text-muted-foreground">{detail}</span>}
@@ -192,7 +249,20 @@ export function SettingsRow({
 }
 
 export function SettingsRows({ children }: { readonly children: ReactNode }) {
-  return <div className="flex flex-col divide-y border-y">{children}</div>
+  const results = useResults()
+  const group = useContext(GroupContext)
+  if (results !== undefined && group === undefined) {
+    return (
+      <SettingsGroup>
+        <SettingsRows>{children}</SettingsRows>
+      </SettingsGroup>
+    )
+  }
+  return (
+    <div className={cn("flex flex-col divide-y divide-border/60", group === "found" && ONLY_FOUND)}>
+      {children}
+    </div>
+  )
 }
 
 export function SettingsChoice<Value extends string>({
