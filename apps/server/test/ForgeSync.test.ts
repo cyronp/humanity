@@ -111,6 +111,7 @@ const pullRequest = (state: PullRequest["state"]): PullRequest => ({
   headSha: "abc123",
   author: "octocat",
   createdAt: "2026-11-10T10:00:00Z",
+  mergedAt: null,
 })
 
 describe("nextPollDelay", () => {

@@ -46,7 +46,7 @@ const line = (status: SessionStatus, extra: Partial<ThreadTelemetry> = {}) => {
 
 const work = (files: number, commits = 0) => ({ files, additions: 12, deletions: 3, commits })
 const pullRequest = (extra: Partial<NonNullable<ThreadTelemetry["pullRequest"]>> = {}) =>
-  ({ number: 42, state: "open", ci: null, own: true, ...extra }) as const
+  ({ number: 42, state: "open", ci: null, own: true, mergesWhenReady: false, ...extra }) as const
 
 describe("threadNow", () => {
   it("names what the agent is doing, in the background too", () => {
@@ -77,6 +77,17 @@ describe("threadNow", () => {
       "review: #42 draft, checks running",
     )
     expect(line("idle", { toReview: work(0, 1) })).toBe("review: 1 commit not merged")
+  })
+
+  it("says that a pull request merges when ready, unless files are left or checks failed", () => {
+    const held = pullRequest({ mergesWhenReady: true, ci: "pending" })
+    expect(line("idle", { toReview: work(0, 2), pullRequest: held })).toBe(
+      "merging: #42 merges when ready",
+    )
+    expect(line("idle", { toReview: work(1), pullRequest: held })).toBe("review: 1 file +12 −3")
+    expect(line("idle", { pullRequest: { ...held, ci: "failing" } })).toBe(
+      "checks: Checks failed #42",
+    )
   })
 
   it("says nothing about a thread with nothing left to do", () => {

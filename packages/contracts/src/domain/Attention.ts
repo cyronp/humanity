@@ -17,6 +17,11 @@ const openPullRequest = (facts: Facts) => {
 
 const worksInBackground = (facts: Facts) => (facts?.backgroundAgents ?? 0) > 0
 
+const isLeft = (facts: Facts) => {
+  if (openPullRequest(facts)?.mergesWhenReady === true) return (facts?.toReview?.files ?? 0) > 0
+  return facts?.toReview != null || openPullRequest(facts) !== undefined
+}
+
 export const checksFailed = (thread: Thread, facts: Facts): boolean =>
   isSettled(thread) && !worksInBackground(facts) && openPullRequest(facts)?.ci === "failing"
 
@@ -26,6 +31,5 @@ export const attentionLevel = (thread: Thread, facts: Facts): AttentionLevel => 
   if (!isSettled(thread)) return "recent"
   if (worksInBackground(facts)) return "working"
   if (checksFailed(thread, facts)) return "needs-you"
-  const left = facts?.toReview != null || openPullRequest(facts) !== undefined
-  return thread.status === "idle" && left ? "review" : "recent"
+  return thread.status === "idle" && isLeft(facts) ? "review" : "recent"
 }

@@ -32,6 +32,7 @@ export const EMPTY_FEED: PullRequestFeed = {
   problem: null,
   pausedUntil: null,
   needsToken: false,
+  mergeWhenReady: null,
 }
 
 type Known = Pick<PullRequestFeed, "pullRequest" | "checks">
@@ -76,6 +77,8 @@ export class ForgeSync extends Context.Service<
   {
     readonly watch: (target: ForgeTarget) => Stream.Stream<PullRequestFeed>
     readonly follow: (target: ForgeTarget) => Effect.Effect<void, never, Scope.Scope>
+    readonly attend: (target: ForgeTarget) => Effect.Effect<void, never, Scope.Scope>
+    readonly again: (target: ForgeTarget) => Effect.Effect<void>
     readonly refresh: (target: ForgeTarget) => Effect.Effect<void>
     readonly changed: (target: ForgeTarget) => Effect.Effect<void>
     readonly opened: (target: ForgeTarget, pullRequest: PullRequest) => Effect.Effect<void>
@@ -175,6 +178,7 @@ export class ForgeSync extends Context.Service<
               problem: null,
               pausedUntil: null,
               needsToken: !authenticated,
+              mergeWhenReady: null,
             }
             const delay = entry.watchers > 0 ? nextPollDelay(feed) : nextFollowDelay(feed)
             entry.dueAt = !authenticated
@@ -262,10 +266,16 @@ export class ForgeSync extends Context.Service<
           }),
         )
 
-      const follow = (target: ForgeTarget) =>
+      const attachedAs = (as: "watchers" | "followers") => (target: ForgeTarget) =>
         Effect.gen(function* () {
           const entry = yield* entryOf(target)
-          yield* Effect.acquireRelease(attach(entry, "followers"), () => detach(entry, "followers"))
+          yield* Effect.acquireRelease(attach(entry, as), () => detach(entry, as))
+        })
+
+      const again = (target: ForgeTarget) =>
+        Effect.suspend(() => {
+          const entry = entries.get(forgeTargetKey(target))
+          return entry?.feed === undefined ? Effect.void : publish(entry, entry.feed)
         })
 
       const refresh = (target: ForgeTarget) =>
@@ -314,7 +324,9 @@ export class ForgeSync extends Context.Service<
 
       return ForgeSync.of({
         watch,
-        follow,
+        follow: attachedAs("followers"),
+        attend: attachedAs("watchers"),
+        again,
         refresh,
         changed,
         opened,

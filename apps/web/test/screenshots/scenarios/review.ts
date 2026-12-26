@@ -343,7 +343,7 @@ const comment = (overrides: Partial<PullRequestComment> & { readonly id: string 
     ...overrides,
   }) as PullRequestComment
 
-const PULL_REQUEST = {
+export const PULL_REQUEST = {
   forge: "github",
   number: 218,
   title: "Let the reports page pick its date range",
@@ -355,6 +355,7 @@ const PULL_REQUEST = {
   headSha: "51b0c3e9a1",
   author: "dev",
   createdAt: at(-120),
+  mergedAt: null,
 }
 
 const feed = {

@@ -279,6 +279,7 @@ const feed = {
     headSha: "51b0c3e9a1",
     author: "dev",
     createdAt: at(-120),
+    mergedAt: null,
   },
   comments: [
     comment({

@@ -10,10 +10,14 @@ const CI_LABEL: Readonly<Record<CiState, string>> = {
 
 type PullRequestTelemetry = NonNullable<ThreadTelemetry["pullRequest"]>
 
-const pullRequestLabel = ({ number, state, ci }: PullRequestTelemetry): string =>
-  state === "merged" || state === "closed" || ci === null
+const pullRequestLabel = ({ number, state, ci, mergesWhenReady }: PullRequestTelemetry): string =>
+  state === "merged" || state === "closed"
     ? `#${number} ${state}`
-    : `#${number} ${state}, ${CI_LABEL[ci]}`
+    : [
+        `#${number} ${state}`,
+        ...(ci === null ? [] : [CI_LABEL[ci]]),
+        ...(mergesWhenReady ? ["merges when ready"] : []),
+      ].join(", ")
 
 const ICON_TONE: Readonly<Record<CiState, string>> = {
   passing: "text-success",

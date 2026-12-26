@@ -9,6 +9,7 @@ import {
   DEFAULT_CLI_PATH_PREFERENCES,
   DEFAULT_HISTORY_PREFERENCES,
   DEFAULT_TERMINAL_PREFERENCES,
+  DEFAULT_THREAD_PREFERENCES,
   DEFAULT_TOOLS_PREFERENCES,
   DEFAULT_WRITING_PREFERENCES,
   WritingPreferences,
@@ -17,6 +18,7 @@ import {
   NO_PINS,
   PinnedDefaults,
   TerminalPreferences,
+  ThreadPreferences,
   ToolsPreferences,
   UpdatePreferences,
 } from "@humanity/contracts"
@@ -50,6 +52,8 @@ export class PreferencesService extends Context.Service<
     readonly setUpdates: (preferences: UpdatePreferences) => Effect.Effect<UpdatePreferences>
     readonly history: Effect.Effect<HistoryPreferences>
     readonly setHistory: (preferences: HistoryPreferences) => Effect.Effect<HistoryPreferences>
+    readonly threads: Effect.Effect<ThreadPreferences>
+    readonly setThreads: (preferences: ThreadPreferences) => Effect.Effect<ThreadPreferences>
     readonly terminal: Effect.Effect<TerminalPreferences>
     readonly setTerminal: (preferences: TerminalPreferences) => Effect.Effect<TerminalPreferences>
     readonly tools: Effect.Effect<ToolsPreferences>
@@ -116,6 +120,12 @@ export class PreferencesService extends Context.Service<
         DEFAULT_HISTORY_PREFERENCES,
         "history preferences",
       )
+      const threads = stored(
+        "threads",
+        ThreadPreferences,
+        DEFAULT_THREAD_PREFERENCES,
+        "thread preferences",
+      )
       const terminal = stored(
         "terminal",
         TerminalPreferences,
@@ -162,6 +172,8 @@ export class PreferencesService extends Context.Service<
         setUpdates: updates.set,
         history: history.get,
         setHistory: history.set,
+        threads: threads.get,
+        setThreads: threads.set,
         terminal: terminal.get,
         setTerminal: terminal.set,
         tools: tools.get,

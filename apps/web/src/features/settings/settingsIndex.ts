@@ -42,6 +42,11 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
   { section: "chat", label: "Model", keywords: ["default model", "new threads"] },
   { section: "chat", label: "Reasoning effort", keywords: ["thinking", "new threads"] },
   { section: "chat", label: "Permissions", keywords: ["autonomy", "mode", "auto", "ask"] },
+  {
+    section: "chat",
+    label: "Archive when the pull request merges",
+    keywords: ["merged", "auto archive", "finished", "merge request"],
+  },
   { section: "chat", label: "Send with", keywords: ["enter", "send key", "ctrl"] },
   { section: "chat", label: "Show thinking expanded" },
   { section: "chat", label: "Show tool calls expanded" },

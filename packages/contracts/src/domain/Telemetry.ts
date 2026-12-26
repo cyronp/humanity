@@ -35,6 +35,7 @@ export const ThreadTelemetry = Schema.Struct({
       state: PullRequestState,
       ci: Schema.NullOr(CiState),
       own: Schema.Boolean,
+      mergesWhenReady: Schema.Boolean,
     }),
   ),
 })

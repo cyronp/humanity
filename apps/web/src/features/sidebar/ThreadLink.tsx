@@ -17,6 +17,7 @@ import {
   FileDiff,
   GitBranch,
   GitFork,
+  GitMerge,
   MessageCircleQuestionMark,
   Network,
   PencilLine,
@@ -242,6 +243,7 @@ const NOW: Readonly<
   error: { icon: CircleAlert, tone: "destructive" },
   checks: { icon: CircleX, tone: "destructive" },
   review: { icon: FileDiff, tone: "success" },
+  merging: { icon: GitMerge, tone: "active" },
 }
 
 const MONO: ReadonlySet<NowKind> = new Set(["change", "command", "tool"])

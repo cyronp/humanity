@@ -56,7 +56,7 @@ const facts = (
 
 const changed = { toReview: { files: 1, additions: 1, deletions: 0, commits: 0 } }
 const failing = {
-  pullRequest: { number: 7, state: "open", ci: "failing", own: true },
+  pullRequest: { number: 7, state: "open", ci: "failing", own: true, mergesWhenReady: false },
 } satisfies Partial<ThreadTelemetry>
 
 const nothing = new Map<string, ThreadTelemetry>()

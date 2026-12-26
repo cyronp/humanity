@@ -236,7 +236,7 @@ const telemetry: ReadonlyArray<ThreadTelemetry> = [
       ],
     },
     toReview: { files: 4, additions: 86, deletions: 31, commits: 0 },
-    pullRequest: { number: 214, state: "draft", ci: "pending", own: true },
+    pullRequest: { number: 214, state: "draft", ci: "pending", own: true, mergesWhenReady: false },
   },
   {
     sessionId: invoices.id,
@@ -268,7 +268,7 @@ const telemetry: ReadonlyArray<ThreadTelemetry> = [
       paths: ["src/reports/ReportsPage.tsx", "src/reports/range.ts", "src/server/app.ts"],
     },
     toReview: { files: 3, additions: 58, deletions: 12, commits: 0 },
-    pullRequest: { number: 218, state: "open", ci: "failing", own: true },
+    pullRequest: { number: 218, state: "open", ci: "failing", own: true, mergesWhenReady: false },
   },
   {
     sessionId: flaky.id,
@@ -277,7 +277,7 @@ const telemetry: ReadonlyArray<ThreadTelemetry> = [
     backgroundAgents: 0,
     diff: { files: 1, additions: 6, deletions: 9, paths: ["src/components/DatePicker.test.tsx"] },
     toReview: { files: 1, additions: 6, deletions: 9, commits: 0 },
-    pullRequest: { number: 209, state: "open", ci: "passing", own: true },
+    pullRequest: { number: 209, state: "open", ci: "passing", own: true, mergesWhenReady: false },
   },
   {
     sessionId: docs.id,
@@ -286,7 +286,7 @@ const telemetry: ReadonlyArray<ThreadTelemetry> = [
     backgroundAgents: 0,
     diff: null,
     toReview: null,
-    pullRequest: { number: 77, state: "merged", ci: "passing", own: true },
+    pullRequest: { number: 77, state: "merged", ci: "passing", own: true, mergesWhenReady: false },
   },
 ]
 

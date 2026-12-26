@@ -122,6 +122,11 @@ export const describeStatus = (feed: PullRequestFeed): string => {
       (check) =>
         `  ${CHECK_MARK[check.status]} ${check.name}${check.description === null ? "" : ` (${check.description})`}`,
     ),
+    ...(feed.mergeWhenReady === null
+      ? []
+      : [
+          `The human set it to merge as soon as it is ready${feed.mergeWhenReady.waitingFor === null ? "" : ` (waiting for ${feed.mergeWhenReady.waitingFor})`}. A new commit turns that off.`,
+        ]),
     ...(feed.fetchedAt === null ? [] : [`Read from the forge at ${feed.fetchedAt}.`]),
   ].join("\n")
 }

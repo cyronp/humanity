@@ -6,6 +6,7 @@ import {
   type CommitSummary,
   type PullRequestFeed,
   DEFAULT_BROWSER_PREFERENCES,
+  DEFAULT_THREAD_PREFERENCES,
   DEFAULT_TOOLS_PREFERENCES,
   DEFAULT_WRITING_PREFERENCES,
   type DiffScope,
@@ -120,6 +121,7 @@ export const baseHandlers = (options: BaseOptions): MockHandlers => ({
     ]),
   "Preferences.getBrowser": () => value(DEFAULT_BROWSER_PREFERENCES),
   "Preferences.getPinnedDefaults": () => value(NO_PINS),
+  "Preferences.getThreads": () => value(DEFAULT_THREAD_PREFERENCES),
   "Preferences.getWriting": () => value(DEFAULT_WRITING_PREFERENCES),
   "Preferences.getTools": () => value(DEFAULT_TOOLS_PREFERENCES),
   "Extensions.list": () => value({ mcpServers: [], skills: [] }),
@@ -151,6 +153,7 @@ export const baseHandlers = (options: BaseOptions): MockHandlers => ({
       problem: null,
       pausedUntil: null,
       needsToken: false,
+      mergeWhenReady: null,
       ...options.feed,
     }),
   "PullRequests.publication": () =>

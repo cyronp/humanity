@@ -503,6 +503,7 @@ const OPENED: PullRequest = {
   headSha: "def456",
   author: "tanuki",
   createdAt: "2026-11-10T10:00:00Z",
+  mergedAt: null,
 }
 
 describe("GitLab merge requests", () => {
@@ -742,6 +743,7 @@ describe("GitLab merge requests", () => {
           headSha: "def456",
           author: "tanuki",
           createdAt: "2026-11-10T10:00:00Z",
+          mergedAt: null,
         }),
       ).pipe(Effect.provide(gitlab(client, "glpat")))
       assert.deepStrictEqual(

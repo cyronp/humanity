@@ -49,6 +49,13 @@ import {
 import { firstSetup, firstSetupNoHistory, firstSetupProjects } from "./onboarding.ts"
 import { editorSymbolAndMarkdown, shortcutsCheatsheet, workspaceFindReplace } from "./editor.ts"
 import {
+  mergeAllPassed,
+  mergeHeld,
+  mergeHeldByFailure,
+  mergeWhileChecksRun,
+  settingsChat,
+} from "./merging.ts"
+import {
   allowMatchingRule,
   budgetGuardrailBanner,
   permissionRulesAndBudgets,
@@ -103,6 +110,11 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   "changes-committed": changesCommitted,
   "changes-wide": changesWide,
   "commits-diff-and-pr-review": commitsDiffAndPrReview,
+  "merge-while-checks-run": mergeWhileChecksRun,
+  "merge-all-passed": mergeAllPassed,
+  "settings-chat": settingsChat,
+  "merge-held": mergeHeld,
+  "merge-held-by-failure": mergeHeldByFailure,
   "pr-review-verdict": prReviewVerdict,
   "rebase-conflict-helper": rebaseConflictHelper,
   "transcript-search-and-meters": transcriptSearchAndMeters,

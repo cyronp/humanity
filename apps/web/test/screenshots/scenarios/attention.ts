@@ -49,11 +49,13 @@ const agents = thread("s-agents", "Audit every use of the old API", "humanity/5d
 
 const telemetry: ReadonlyArray<ThreadTelemetry> = [
   ...common.telemetry,
-  facts(red.id, { pullRequest: { number: 231, state: "open", ci: "failing", own: true } }),
+  facts(red.id, {
+    pullRequest: { number: 231, state: "open", ci: "failing", own: true, mergesWhenReady: false },
+  }),
   facts(files.id, { toReview: { files: 3, additions: 120, deletions: 14, commits: 0 } }),
   facts(open.id, {
     toReview: { files: 0, additions: 0, deletions: 0, commits: 2 },
-    pullRequest: { number: 228, state: "open", ci: "passing", own: true },
+    pullRequest: { number: 228, state: "open", ci: "passing", own: true, mergesWhenReady: false },
   }),
   facts(commits.id, { toReview: { files: 0, additions: 0, deletions: 0, commits: 2 } }),
   facts(agents.id, { backgroundAgents: 2 }),

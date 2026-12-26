@@ -14,7 +14,6 @@ import {
   forgeTerms,
   type GitRefNotFound,
   GITLAB_DEFAULT_HOST,
-  type MergeMethod,
   type ReviewVerdict,
   type MergePullRequest,
   type NewPullRequest,
@@ -60,6 +59,7 @@ import { type GitLabError, GitLabService } from "./GitLabService.ts"
 import { type GitError, GitService, parseGitHubFullName, parseGitLabRemote } from "./GitService.ts"
 import { scanUnpushed } from "./secretScan.ts"
 import { ProjectService } from "./ProjectService.ts"
+import { MERGED_HOW, ReadyMerges } from "./ReadyMerges.ts"
 import { placeReviewComments } from "./reviewPlacement.ts"
 import type { LoggedCommit } from "./gitParsers.ts"
 import { isBusy, threadBranch } from "./sessionHelpers.ts"
@@ -152,6 +152,10 @@ export class PullRequestService extends Context.Service<
       sessionId: string,
       merge: MergePullRequest,
     ) => Effect.Effect<PullRequest, Base | GitHubError | GitLabError | PullRequestUnavailable>
+    readonly mergeWhenReady: (
+      sessionId: string,
+      merge: MergePullRequest | null,
+    ) => Effect.Effect<void, Base | GitHubError | GitLabError | PullRequestUnavailable>
     readonly setOpen: (
       sessionId: string,
       open: boolean,
@@ -213,6 +217,7 @@ export class PullRequestService extends Context.Service<
       const git = yield* GitService
       const gitlab = yield* GitLabService
       const sync = yield* ForgeSync
+      const readyMerges = yield* ReadyMerges
       const forgeOf = yield* makeForgeClients
       const lastSeen = new Map<
         string,
@@ -478,36 +483,67 @@ export class PullRequestService extends Context.Service<
         request_changes: "Requested changes on",
       }
 
-      const MERGED_HOW: Record<MergeMethod, string> = {
-        squash: "squashed",
-        merge: "with a merge commit",
-        rebase: "rebased",
-      }
+      const openToMerge = (sessionId: string, input: MergePullRequest) =>
+        Effect.gen(function* () {
+          const found = yield* current(sessionId)
+          const { remote, pullRequest } = found
+          const { noun } = forgeTerms(remote.forge)
+          if (pullRequest.state === "draft") {
+            return yield* new PullRequestUnavailable({
+              reason: `This ${noun} is a draft. Mark it ready for review before merging it.`,
+            })
+          }
+          if (pullRequest.state !== "open") return yield* notOpen(pullRequest)
+          if (input.headSha === "" || pullRequest.headSha !== input.headSha) {
+            return yield* new PullRequestUnavailable({
+              reason: `This ${noun} has new commits since you looked at it, so nothing was merged. Look at them, then merge again.`,
+            })
+          }
+          const forge = forgeOf(remote)
+          const refusal = forge.mergeRefusal(input.method)
+          if (refusal !== null) return yield* new PullRequestUnavailable({ reason: refusal })
+          return { ...found, forge }
+        })
+
+      const mergeWhenReady = Effect.fn("PullRequestService.mergeWhenReady")(function* (
+        sessionId: string,
+        input: MergePullRequest | null,
+      ) {
+        if (input === null) {
+          const { remote, branch } = yield* load(sessionId)
+          const held = targetOf(remote, branch)
+          if (held !== null) yield* readyMerges.letGo(held)
+          return
+        }
+        const { pullRequest, target, forge } = yield* openToMerge(sessionId, input)
+        if (target === null) return
+        if (!(yield* forge.hasToken)) {
+          return yield* new PullRequestUnavailable({
+            reason: `Humanity needs a ${forge.site} token to merge. Connect one in Settings → Repositories.`,
+          })
+        }
+        const comment = input.comment.trim()
+        if (comment !== "") yield* forge.comment(pullRequest, comment)
+        yield* readyMerges.hold(target, {
+          sessionId,
+          number: pullRequest.number,
+          method: input.method,
+          headSha: input.headSha,
+        })
+      })
 
       const merge = Effect.fn("PullRequestService.merge")(function* (
         sessionId: string,
         input: MergePullRequest,
       ) {
-        const { session, remote, pullRequest, target } = yield* current(sessionId)
-        const { noun } = forgeTerms(remote.forge)
-        if (pullRequest.state === "draft") {
-          return yield* new PullRequestUnavailable({
-            reason: `This ${noun} is a draft. Mark it ready for review before merging it.`,
-          })
-        }
-        if (pullRequest.state !== "open") return yield* notOpen(pullRequest)
-        if (input.headSha === "" || pullRequest.headSha !== input.headSha) {
-          return yield* new PullRequestUnavailable({
-            reason: `This ${noun} has new commits since you looked at it, so nothing was merged. Look at them, then merge again.`,
-          })
-        }
-        const forge = forgeOf(remote)
-        const refusal = forge.mergeRefusal(input.method)
-        if (refusal !== null) return yield* new PullRequestUnavailable({ reason: refusal })
+        const { session, pullRequest, target, forge } = yield* openToMerge(sessionId, input)
         const comment = input.comment.trim()
         if (comment !== "") yield* forge.comment(pullRequest, comment)
         const merged = yield* forge.merge(pullRequest, input.method)
-        if (target !== null) yield* sync.updated(target, merged)
+        if (target !== null) {
+          yield* readyMerges.letGo(target)
+          yield* sync.updated(target, merged)
+        }
         yield* sessions.tell(session.id, {
           notice: `Merged ${forge.symbol}${merged.number} into ${merged.base}, ${MERGED_HOW[input.method]}.`,
           agent: `The human merged ${forge.symbol}${merged.number} into ${merged.base}, ${MERGED_HOW[input.method]}. This branch's work is now on ${merged.base}; don't push more commits to this pull request.`,
@@ -650,12 +686,19 @@ export class PullRequestService extends Context.Service<
         return updated
       })
 
+      const withMerge = (target: ForgeTarget, feed: PullRequestFeed): PullRequestFeed => ({
+        ...feed,
+        mergeWhenReady: readyMerges.stateOf(target),
+      })
+
       const watch = (sessionId: string) =>
         Stream.unwrap(
           Effect.gen(function* () {
             const { remote, branch } = yield* load(sessionId)
             const target = targetOf(remote, branch)
-            if (target !== null) return sync.watch(target)
+            if (target !== null) {
+              return sync.watch(target).pipe(Stream.map((feed) => withMerge(target, feed)))
+            }
             const feed: PullRequestFeed = { ...EMPTY_FEED, problem: remote?.problem ?? null }
             return Stream.make(feed)
           }),
@@ -668,9 +711,10 @@ export class PullRequestService extends Context.Service<
         }).pipe(Effect.orElseSucceed(() => null))
 
       const cachedFeed = (session: Session) =>
-        Effect.map(sessionTarget(session), (target) =>
-          target === null ? undefined : sync.peek(target),
-        )
+        Effect.map(sessionTarget(session), (target) => {
+          const feed = target === null ? undefined : sync.peek(target)
+          return target === null || feed === undefined ? undefined : withMerge(target, feed)
+        })
 
       const openTarget = (session: Session) =>
         Effect.map(cachedFeed(session), (feed) => {
@@ -1186,6 +1230,7 @@ export class PullRequestService extends Context.Service<
         push,
         create,
         merge,
+        mergeWhenReady,
         files: pullRequestFiles,
         review,
         reply,

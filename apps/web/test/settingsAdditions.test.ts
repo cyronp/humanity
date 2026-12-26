@@ -96,7 +96,7 @@ describe("thread notifications", () => {
 describe("failing checks", () => {
   const thread = { title: "Fix login", status: "idle" } as const
   const pullRequest = (ci: "passing" | "pending" | "failing" | null, number = 7) =>
-    ({ number, state: "open", ci, own: true }) as const
+    ({ number, state: "open", ci, own: true, mergesWhenReady: false }) as const
   const telemetry = (ci: Parameters<typeof pullRequest>[0]): ThreadTelemetry => ({
     sessionId: SessionId.make("s"),
     pending: 0,

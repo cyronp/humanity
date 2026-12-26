@@ -34,6 +34,13 @@ export type HistoryPreferences = typeof HistoryPreferences.Type
 
 export const DEFAULT_HISTORY_PREFERENCES: HistoryPreferences = { importFromCli: true }
 
+export const ThreadPreferences = Schema.Struct({
+  archiveMergedSince: Schema.NullOr(Schema.String),
+})
+export type ThreadPreferences = typeof ThreadPreferences.Type
+
+export const DEFAULT_THREAD_PREFERENCES: ThreadPreferences = { archiveMergedSince: null }
+
 export const ToolsPreferences = Schema.Struct({
   terminals: Schema.Boolean,
   openThread: Schema.Boolean,

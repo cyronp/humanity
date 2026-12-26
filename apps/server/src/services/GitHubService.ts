@@ -190,6 +190,11 @@ const toPullRequest = (pull: typeof PullJson.Type): PullRequest => ({
   headSha: pull.head.sha,
   author: pull.user?.login ?? "ghost",
   createdAt: pull.created_at,
+  mergedAt: pull.merged_at,
+})
+
+const MergeStateJson = Schema.Struct({
+  mergeable_state: Schema.optional(Schema.NullOr(Schema.String)),
 })
 
 export const githubCheckRunStatus = (status: string, conclusion: string | null): CheckStatus => {
@@ -297,6 +302,7 @@ export class GitHubService extends Context.Service<
       fullName: string,
       number: number,
     ) => Effect.Effect<PullRequest, GitHubError>
+    readonly mergeState: (fullName: string, number: number) => Effect.Effect<string, GitHubError>
     readonly mergePullRequest: (
       fullName: string,
       number: number,
@@ -636,6 +642,15 @@ ${absolute(url)}`
           return toPullRequest(found)
         })
 
+      const mergeState = (fullName: string, number: number) =>
+        Effect.gen(function* () {
+          const token = yield* tokens.get
+          const found = yield* get(`/repos/${fullName}/pulls/${number}`, token).pipe(
+            Effect.flatMap(decode(MergeStateJson)),
+          )
+          return found.mergeable_state ?? "unknown"
+        })
+
       const mergePullRequest = (
         fullName: string,
         number: number,
@@ -920,6 +935,7 @@ ${absolute(url)}`
         findPullRequest,
         createPullRequest,
         getPullRequest,
+        mergeState,
         mergePullRequest,
         commentOnPullRequest,
         reviewPullRequest,

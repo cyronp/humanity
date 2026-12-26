@@ -306,7 +306,9 @@ describe("attention sections", () => {
     const shown = selectThreads([...threads, done, red], "", DEFAULT_THREAD_FILTER)
     const telemetry = new Map([
       facts("done", changed),
-      facts("red", { pullRequest: { number: 7, state: "open", ci: "failing", own: true } }),
+      facts("red", {
+        pullRequest: { number: 7, state: "open", ci: "failing", own: true, mergesWhenReady: false },
+      }),
     ])
     expect(sections(shown, telemetry)).toEqual([
       ["Needs you", ["b", "red"]],

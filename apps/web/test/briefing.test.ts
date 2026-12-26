@@ -45,7 +45,10 @@ const telemetry = (
     backgroundAgents: 0,
     diff: null,
     toReview: files === 0 ? null : { files, additions: files, deletions: 0, commits: 0 },
-    pullRequest: state === undefined ? null : { number: 1, state, ci: null, own: true },
+    pullRequest:
+      state === undefined
+        ? null
+        : { number: 1, state, ci: null, own: true, mergesWhenReady: false },
   },
 ]
 

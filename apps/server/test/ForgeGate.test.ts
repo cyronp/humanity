@@ -176,6 +176,7 @@ describe("revalidating with ETags", () => {
         headSha: "def456",
         author: "tanuki",
         createdAt: "2026-11-10T10:00:00Z",
+        mergedAt: null,
       }
       yield* Effect.gen(function* () {
         const service = yield* GitLabService

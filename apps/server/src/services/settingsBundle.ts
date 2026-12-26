@@ -31,6 +31,7 @@ export const exportSettings = (
         pinnedDefaults: yield* preferences.pinnedDefaults,
         updates: yield* preferences.updates,
         history: yield* preferences.history,
+        threads: yield* preferences.threads,
         terminal: yield* preferences.terminal,
         editor: yield* preferences.editor,
         browser: yield* preferences.browser,
@@ -73,6 +74,11 @@ export const importSettings = (
     yield* apply("Pinned defaults", daemon.pinnedDefaults, preferences.setPinnedDefaults)
     yield* apply("Updates", daemon.updates, preferences.setUpdates)
     yield* apply("History import", daemon.history, preferences.setHistory)
+    yield* apply("Archiving merged threads", daemon.threads, ({ archiveMergedSince }) =>
+      preferences.setThreads({
+        archiveMergedSince: archiveMergedSince === null ? null : new Date().toISOString(),
+      }),
+    )
     yield* apply("Terminal", daemon.terminal, preferences.setTerminal)
     yield* apply("Editor", daemon.editor, preferences.setEditor)
     yield* apply("Browser", daemon.browser, preferences.setBrowser)

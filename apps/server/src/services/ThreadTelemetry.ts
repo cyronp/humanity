@@ -90,6 +90,7 @@ export const pullRequestOf = (
     state: pullRequest.state,
     ci: ciStateOf((feed?.checks ?? []).map((check) => check.status)),
     own,
+    mergesWhenReady: feed?.mergeWhenReady != null,
   }
 }
 
@@ -97,7 +98,10 @@ const live = (session: Session) => session.status !== "ended" && session.archive
 
 export class ThreadTelemetry extends Context.Service<
   ThreadTelemetry,
-  { readonly watch: Stream.Stream<ReadonlyArray<Telemetry>> }
+  {
+    readonly watch: Stream.Stream<ReadonlyArray<Telemetry>>
+    readonly nothingLeft: (session: Session) => Effect.Effect<boolean>
+  }
 >()("humanity/ThreadTelemetry") {
   static readonly layer = Layer.effect(
     ThreadTelemetry,
@@ -196,6 +200,16 @@ export class ThreadTelemetry extends Context.Service<
             ),
             commits: yield* commitsOf(session),
           } satisfies Work
+        })
+
+      const nothingLeft = (session: Session) =>
+        Effect.gen(function* () {
+          if ((backgroundAgents.get(session.id) ?? 0) > 0) return false
+          const beside = (yield* repo.listAll).filter(
+            (each) => live(each) && each.worktreePath === session.worktreePath,
+          )
+          const { own, commits } = yield* workOf(session, beside.length === 1)
+          return own.files === 0 && commits === 0
         })
 
       const touchedAt = (path: string) =>
@@ -376,7 +390,7 @@ export class ThreadTelemetry extends Context.Service<
         }),
       )
 
-      return ThreadTelemetry.of({ watch })
+      return ThreadTelemetry.of({ watch, nothingLeft })
     }),
   )
 }

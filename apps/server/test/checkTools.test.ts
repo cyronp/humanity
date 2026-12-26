@@ -99,6 +99,7 @@ const feed: PullRequestFeed = {
     headSha: "abc",
     author: "dev",
     createdAt: "2026-12-14T10:00:00Z",
+    mergedAt: null,
   },
   checks: [
     {
@@ -148,6 +149,7 @@ const feed: PullRequestFeed = {
   problem: null,
   pausedUntil: null,
   needsToken: false,
+  mergeWhenReady: null,
 }
 
 describe("forge tools", () => {
@@ -157,6 +159,15 @@ describe("forge tools", () => {
     assert.include(text, "Reviews: maria: changes requested")
     assert.include(text, "Checks: 1 passed, 1 FAILED")
     assert.include(text, "  FAILED test (2 failed)")
+    assert.notInclude(text, "merge as soon as")
+  })
+
+  it("tells the agent that the human set the pull request to merge", () => {
+    const mergeWhenReady = { method: "squash", waitingFor: "2 checks to finish" } as const
+    assert.include(
+      describeStatus({ ...feed, mergeWhenReady }),
+      "The human set it to merge as soon as it is ready (waiting for 2 checks to finish). A new commit turns that off.",
+    )
   })
 
   it("lists comments as a record, with their place in the code", () => {

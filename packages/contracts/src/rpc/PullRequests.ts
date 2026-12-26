@@ -113,6 +113,10 @@ export const PullRequestsRpcs = RpcGroup.make(
     success: PullRequest,
     error: Schema.Union([...Base, ...Forge, PullRequestUnavailable]),
   }),
+  Rpc.make("PullRequests.mergeWhenReady", {
+    payload: { sessionId: SessionId, merge: Schema.NullOr(MergePullRequest) },
+    error: Schema.Union([...Base, ...Forge, PullRequestUnavailable]),
+  }),
   Rpc.make("PullRequests.setOpen", {
     payload: { sessionId: SessionId, open: Schema.Boolean },
     success: PullRequest,

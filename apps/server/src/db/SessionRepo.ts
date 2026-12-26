@@ -315,6 +315,10 @@ export class SessionRepo extends Context.Service<
     readonly renameSidebarGroup: (groupId: string, name: string) => Effect.Effect<void>
     readonly removeSidebarGroup: (group: SidebarGroup) => Effect.Effect<void>
     readonly remove: (sessionId: string) => Effect.Effect<void>
+    readonly archivedFor: (
+      sessionId: string,
+    ) => Effect.Effect<{ readonly url: string | null; readonly lastAskedAt: string | null }>
+    readonly setArchivedFor: (sessionId: string, url: string) => Effect.Effect<void>
     readonly setNotes: (sessionId: string, text: string, at: string) => Effect.Effect<SessionNotes>
     readonly importIndex: Effect.Effect<ImportIndex>
     readonly writeImported: (imported: ImportedThreadRows) => Effect.Effect<boolean>
@@ -715,6 +719,23 @@ export class SessionRepo extends Context.Service<
           yield* sql`DELETE FROM terminal_commands WHERE session_id = ${sessionId}`
           yield* sql`DELETE FROM sessions WHERE id = ${sessionId}`
         }).pipe(sql.withTransaction, Effect.orDie)
+
+      const archivedFor = (sessionId: string) =>
+        sql<{ readonly url: string | null; readonly asked: string | null }>`
+          SELECT archived_for AS url,
+            (SELECT MAX(created_at) FROM messages WHERE session_id = sessions.id AND role = 'user')
+              AS asked
+          FROM sessions WHERE id = ${sessionId}
+        `.pipe(
+          Effect.map(([row]) => ({ url: row?.url ?? null, lastAskedAt: row?.asked ?? null })),
+          Effect.orDie,
+        )
+
+      const setArchivedFor = (sessionId: string, url: string) =>
+        sql`UPDATE sessions SET archived_for = ${url} WHERE id = ${sessionId}`.pipe(
+          Effect.asVoid,
+          Effect.orDie,
+        )
 
       const getNotes = (sessionId: string) =>
         sql<{ readonly text: string; readonly updated_at: string }>`
@@ -1339,6 +1360,8 @@ export class SessionRepo extends Context.Service<
         renameSidebarGroup,
         removeSidebarGroup,
         remove,
+        archivedFor,
+        setArchivedFor,
         markTurnUnread,
         getCliCursor,
         setCliCursor,

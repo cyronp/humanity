@@ -23,6 +23,7 @@ import {
   SettingsRows,
 } from "./SettingsLayout.tsx"
 import { SwitchSetting } from "./SettingsFields.tsx"
+import { useThreadPreferences } from "./threadPreferences.ts"
 
 const LAST = "last"
 
@@ -35,6 +36,9 @@ export function ChatSettings() {
       <SettingsPane>
         <SettingsGroup title="New threads">
           <NewThreadDefaults />
+        </SettingsGroup>
+        <SettingsGroup title="Finished threads">
+          <FinishedThreadSettings />
         </SettingsGroup>
         <SettingsGroup title="Composer">
           <ComposerSettings />
@@ -113,6 +117,24 @@ function NewThreadDefaults() {
         </SettingsRow>
       </SettingsRows>
       {error !== undefined && <ErrorNote title="The default was not saved" message={error} />}
+    </div>
+  )
+}
+
+function FinishedThreadSettings() {
+  const { archivesMerged, ready, setArchivesMerged, error } = useThreadPreferences()
+  return (
+    <div className="flex flex-col gap-4">
+      <SettingsRows>
+        <SwitchSetting
+          label="Archive when the pull request merges"
+          detail="Once the agent has stopped and nothing is left uncommitted. Pinned threads stay"
+          checked={archivesMerged}
+          disabled={!ready}
+          onCheckedChange={(on) => void setArchivesMerged(on)}
+        />
+      </SettingsRows>
+      {error !== undefined && <ErrorNote title="The setting was not saved" message={error} />}
     </div>
   )
 }

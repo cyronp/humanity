@@ -56,6 +56,8 @@ import { PreferencesService } from "./services/PreferencesService.ts"
 import { ProjectService } from "./services/ProjectService.ts"
 import { PullRequestFollower } from "./services/PullRequestFollower.ts"
 import { PullRequestService } from "./services/PullRequestService.ts"
+import { MergedThreads } from "./services/MergedThreads.ts"
+import { ReadyMerges } from "./services/ReadyMerges.ts"
 import { SessionEvents } from "./services/SessionEvents.ts"
 import { SessionService } from "./services/SessionService.ts"
 import { SystemService } from "./services/SystemService.ts"
@@ -70,9 +72,11 @@ export const Services = Layer.mergeAll(
   Layer.mergeAll(
     HistoryImport.layer,
     FilesService.layer,
-    ThreadTelemetry.layer.pipe(
+    MergedThreads.layer.pipe(
+      Layer.provideMerge(ThreadTelemetry.layer),
       Layer.provideMerge(PullRequestFollower.layer),
       Layer.provideMerge(PullRequestService.layer),
+      Layer.provideMerge(ReadyMerges.layer),
     ),
     UpdateService.layer,
     PreviewFiles.layer,

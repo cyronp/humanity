@@ -11,9 +11,29 @@ const facts = (extra: Partial<Facts> = {}): Facts => ({
 })
 
 const pullRequest = (extra: Partial<NonNullable<Facts["pullRequest"]>> = {}) =>
-  ({ number: 7, state: "open", ci: null, own: true, ...extra }) as const
+  ({ number: 7, state: "open", ci: null, own: true, mergesWhenReady: false, ...extra }) as const
 
 const toReview = { files: 2, additions: 9, deletions: 1, commits: 0 }
+
+describe("a pull request that merges when ready", () => {
+  const held = pullRequest({ mergesWhenReady: true, ci: "pending" })
+
+  it("is not left to review, though its commits are not merged yet", () => {
+    const commits = { files: 0, additions: 0, deletions: 0, commits: 3 }
+    expect(attentionLevel({ status: "idle" }, facts({ pullRequest: held }))).toBe("recent")
+    expect(
+      attentionLevel({ status: "idle" }, facts({ pullRequest: held, toReview: commits })),
+    ).toBe("recent")
+  })
+
+  it("still asks for the human when files are left or its checks fail", () => {
+    expect(attentionLevel({ status: "idle" }, facts({ pullRequest: held, toReview }))).toBe(
+      "review",
+    )
+    const failing = facts({ pullRequest: { ...held, ci: "failing" } })
+    expect(attentionLevel({ status: "idle" }, failing)).toBe("needs-you")
+  })
+})
 
 describe("attentionLevel", () => {
   it("asks for the human when a thread waits, failed, or its pull request's checks failed", () => {
