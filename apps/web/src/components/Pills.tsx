@@ -1,11 +1,12 @@
 import { cn } from "cn"
+import type { ReactNode } from "react"
 
 export interface Pill<T extends string> {
   readonly value: T
   readonly label: string
   readonly hint?: string | undefined
   readonly title?: string | undefined
-  readonly tone?: string | undefined
+  readonly icon?: ReactNode
 }
 
 /** One choice of a few, on a tray. Focus stays where it was, so typing goes on. */
@@ -42,10 +43,19 @@ export function Pills<T extends string>({
           onClick={() => onChange(option.value)}
           className={cn(
             "flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-2sm text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
-            option.value === value && ["bg-foreground/10 text-foreground", option.tone],
+            option.value === value && "bg-foreground/10 text-foreground",
           )}
         >
-          {option.label}
+          {option.icon !== undefined && (
+            <span aria-hidden className="flex shrink-0">
+              {option.icon}
+            </span>
+          )}
+          <span
+            className={cn(option.icon !== undefined && option.value !== value && "max-sm:sr-only")}
+          >
+            {option.label}
+          </span>
           {option.hint !== undefined && (
             <span aria-hidden className="font-mono text-xs text-muted-foreground">
               {option.hint}

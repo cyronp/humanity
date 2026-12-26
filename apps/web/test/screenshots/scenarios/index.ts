@@ -35,7 +35,13 @@ import {
 import { agentTrace, agentTraceThinking } from "./trace.ts"
 import { chatVisuals } from "./visuals.ts"
 import { composerScenarios } from "./composer.ts"
-import { homeAllQuiet, homeWithoutProjects, homeWithThreads, threadStatuses } from "./home.ts"
+import {
+  homeAllQuiet,
+  homeWithEveryProvider,
+  homeWithoutProjects,
+  homeWithThreads,
+  threadStatuses,
+} from "./home.ts"
 import { firstSetup, firstSetupNoHistory, firstSetupProjects } from "./onboarding.ts"
 import { editorSymbolAndMarkdown, shortcutsCheatsheet, workspaceFindReplace } from "./editor.ts"
 import {
@@ -56,6 +62,7 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   "thread-actions-refused": threadActionsRefused,
   home: homeWithThreads,
   "home-all-quiet": homeAllQuiet,
+  "home-models": homeWithEveryProvider,
   "home-without-projects": homeWithoutProjects,
   "first-setup": firstSetup,
   "first-setup-projects": firstSetupProjects,

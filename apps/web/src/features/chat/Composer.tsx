@@ -110,6 +110,7 @@ export const Composer = memo(function Composer({
   const pickerQueue = useRef<Promise<void>>(Promise.resolve())
   const inOrder = (task: () => Promise<void>) => {
     pickerQueue.current = pickerQueue.current.then(task)
+    return pickerQueue.current
   }
   const focus = () => {
     const box = textarea.current

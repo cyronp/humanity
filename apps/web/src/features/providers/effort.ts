@@ -39,11 +39,15 @@ export const effortOptionsFor = (
         (option) => option.value === DEFAULT_EFFORT || efforts.includes(option.value),
       )
 
-export const effortTone = (effort: ReasoningEffort | null): string | undefined =>
-  effort === "high"
-    ? "text-info"
-    : effort === "xhigh"
-      ? "text-fuchsia-500 dark:text-fuchsia-400"
-      : effort === "max"
-        ? "text-purple-600 dark:text-purple-400"
-        : undefined
+export const effortStop = (
+  options: ReadonlyArray<EffortOption>,
+  effort: ReasoningEffort | null,
+): number => {
+  const rank = (value: EffortOption["value"]) =>
+    EFFORT_OPTIONS.findIndex((option) => option.value === value)
+  const wanted = rank(effort ?? DEFAULT_EFFORT)
+  return Math.max(
+    0,
+    options.findLastIndex((option) => rank(option.value) <= wanted),
+  )
+}
