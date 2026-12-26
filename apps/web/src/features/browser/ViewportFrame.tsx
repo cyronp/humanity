@@ -9,6 +9,7 @@ import { cn } from "cn"
 import { RotateCcwSquare } from "lucide-react"
 import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react"
 import { IconButton } from "@/components/IconButton"
+import { ResizeGrip } from "@/components/ResizeHandle"
 
 const PADDING = 16
 const READOUT = 28
@@ -138,18 +139,24 @@ export function ViewportFrame({
             <div
               aria-hidden="true"
               onPointerDown={drag("right")}
-              className="absolute top-0 -right-3 h-full w-3 cursor-col-resize"
-            />
+              className="group/resize absolute top-0 -right-3 h-full w-3 cursor-col-resize"
+            >
+              <ResizeGrip />
+            </div>
             <div
               aria-hidden="true"
               onPointerDown={drag("bottom")}
-              className="absolute -bottom-3 left-0 h-3 w-full cursor-row-resize"
-            />
+              className="group/resize absolute -bottom-3 left-0 h-3 w-full cursor-row-resize"
+            >
+              <ResizeGrip vertical />
+            </div>
             <div
               aria-hidden="true"
               onPointerDown={drag("corner")}
-              className="absolute -right-3 -bottom-3 size-4 cursor-nwse-resize rounded-sm bg-border"
-            />
+              className="group/resize absolute -right-3 -bottom-3 size-4 cursor-nwse-resize"
+            >
+              <ResizeGrip vertical className="w-4 -rotate-45 opacity-100" />
+            </div>
           </>
         )}
       </div>

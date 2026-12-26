@@ -539,7 +539,7 @@ export function WorkspaceFrame({
                 maxHeight: `calc(100% - ${ABOVE_MIN_HEIGHT}px)`,
               }}
             >
-              {terminalHandle("inset-x-5 -top-1.25", () => chat?.offsetHeight ?? 0)}
+              {terminalHandle("inset-x-5", () => chat?.offsetHeight ?? 0)}
               {terminalDock}
             </div>
           )}
@@ -587,7 +587,7 @@ export function WorkspaceFrame({
                   measure={() => dock.current?.offsetWidth ?? DOCK_MIN_WIDTH}
                   onResize={setDockWidth}
                   onReset={() => setDockWidth(null)}
-                  className="inset-y-5 -left-1.25"
+                  className="inset-y-5"
                 />
               </div>
             )}

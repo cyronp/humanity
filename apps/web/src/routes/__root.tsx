@@ -65,6 +65,7 @@ function RootLayout() {
             measure={() => width}
             onResize={setSidebarWidth}
             onReset={() => setSidebarWidth(null)}
+            className="right-[calc(1px-0.125rem)]"
           />
         }
       />

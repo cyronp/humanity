@@ -244,7 +244,7 @@ export function ToolPanel({
         measure={() => firstPane.current?.offsetWidth ?? SPLIT_MIN_WIDTH}
         onResize={setSplitWidth}
         onReset={() => setSplitWidth(null)}
-        className="inset-y-4 -right-1.5"
+        className="inset-y-4"
       />
     ) : null
   return (
