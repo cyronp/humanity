@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { windowsPath } from "../text.ts"
 import { QUESTION_TOOL } from "./Question.ts"
+import { TODO_TOOLS } from "./Todo.ts"
 
 export const ToolMode = Schema.Literals(["auto", "review", "confirm"])
 export type ToolMode = typeof ToolMode.Type
@@ -106,7 +107,7 @@ export const AUTO_TOOLS: ReadonlyArray<string> = [
   "Read",
   "Glob",
   "Grep",
-  "TodoWrite",
+  ...TODO_TOOLS,
   "Skill",
   OPEN_THREAD_TOOL,
   SKILL_TOOL,

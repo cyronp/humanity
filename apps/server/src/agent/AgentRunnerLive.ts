@@ -339,6 +339,11 @@ export const AgentRunnerLive = Layer.effect(
               return true
             }),
           interrupt: Effect.tryPromise(() => handle.interrupt()).pipe(Effect.ignore),
+          stopTask: (taskId: string) =>
+            Effect.tryPromise({
+              try: () => handle.stopTask(taskId),
+              catch: (cause) => new AgentRunError({ message: errorMessage(cause) }),
+            }),
           setModel: (model: string | undefined) =>
             Effect.tryPromise({
               try: () => handle.setModel(model),

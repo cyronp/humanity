@@ -11,6 +11,7 @@ import {
   Scope,
   Stream,
 } from "effect"
+import { randomUUID } from "node:crypto"
 import { pathToFileURL } from "node:url"
 import { type AcpConnection, AcpFailed, type AgentMessage } from "../acp/Connection.ts"
 import {
@@ -303,6 +304,7 @@ export const startAcpRun =
       let pendingInstructions: string | undefined =
         options.resume === undefined ? profile.instructionsInPrompt : undefined
       let turn: Turn | undefined
+      const planRun = randomUUID()
       let plans = 0
       let text = ""
       let thought = ""
@@ -553,7 +555,7 @@ export const startAcpRun =
               const todos = acpPlanTodos(update)
               if (todos === undefined) return
               plans += 1
-              const toolCallId = `humanity-plan-${plans}`
+              const toolCallId = `humanity-plan-${planRun}-${plans}`
               yield* flush
               yield* emit(ACP_TOOL_STARTED, {
                 toolCallId,

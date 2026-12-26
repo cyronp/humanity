@@ -31,6 +31,9 @@ export type FakeStep =
       readonly output?: string
     }
   | { readonly hang: true }
+  | { readonly wait: true }
+  | { readonly raw: Record<string, unknown> }
+  | { readonly afterwards: ReadonlyArray<FakeStep> }
 
 export type FakeScript = (prompt: string, turn: number) => ReadonlyArray<FakeStep>
 
@@ -49,6 +52,8 @@ export class FakeAgentLog extends Context.Service<
     readonly modelChanges: Ref.Ref<ReadonlyArray<string | undefined>>
     readonly effortChanges: Ref.Ref<ReadonlyArray<ReasoningEffort | undefined>>
     readonly extensionChanges: Ref.Ref<ReadonlyArray<AgentExtensions>>
+    readonly stoppedTasks: Ref.Ref<ReadonlyArray<string>>
+    readonly wakeUps: Queue.Queue<void>
   }
 >()("humanity/test/FakeAgentLog") {}
 
@@ -175,24 +180,42 @@ export const AgentRunnerFake = (script: FakeScript) =>
             ...base,
           })
 
-          const runTurn = (prompt: string) =>
-            Effect.gen(function* () {
+          const emitInit = emit({
+            type: "system",
+            subtype: "init",
+            model: "fake-model",
+            tools: ["Read", "Glob", "Grep", "Edit", "Write", "Bash", "Skill"],
+            skills: [],
+            mcp_servers: [],
+            ...base,
+          })
+
+          const runTurn = (prompt: string): Effect.Effect<void> =>
+            Effect.suspend(() => {
               turn++
-              if (turn === 1) {
-                yield* emit({
-                  type: "system",
-                  subtype: "init",
-                  model: "fake-model",
-                  tools: ["Read", "Glob", "Grep", "Edit", "Write", "Bash", "Skill"],
-                  skills: [],
-                  mcp_servers: [],
-                  ...base,
-                })
-              }
+              const steps = script(prompt, turn)
+              return Effect.andThen(turn === 1 ? emitInit : Effect.void, runSteps(steps))
+            })
+
+          const runSteps = (steps: ReadonlyArray<FakeStep>): Effect.Effect<void> =>
+            Effect.gen(function* () {
               let lastText: string | undefined
-              for (const step of script(prompt, turn)) {
+              let afterwards: ReadonlyArray<FakeStep> | undefined
+              for (const step of steps) {
                 if ("hang" in step) {
                   yield* Effect.never
+                  continue
+                }
+                if ("wait" in step) {
+                  yield* Queue.take(log.wakeUps)
+                  continue
+                }
+                if ("raw" in step) {
+                  yield* emit({ ...base, ...step.raw })
+                  continue
+                }
+                if ("afterwards" in step) {
+                  afterwards = step.afterwards
                   continue
                 }
                 if ("text" in step) {
@@ -252,6 +275,16 @@ export const AgentRunnerFake = (script: FakeScript) =>
                 usage: { input_tokens: 10, output_tokens: 5 },
                 ...base,
               })
+              if (afterwards === undefined) return
+              yield* Queue.take(log.wakeUps)
+              const [first, ...rest] = afterwards
+              if (first !== undefined && "raw" in first) {
+                yield* emit({ ...base, ...first.raw })
+                yield* emitInit
+                return yield* runSteps(rest)
+              }
+              yield* emitInit
+              yield* runSteps(afterwards)
             }).pipe(Effect.onInterrupt(() => emitInterrupted))
 
           yield* Effect.gen(function* () {
@@ -305,6 +338,20 @@ export const AgentRunnerFake = (script: FakeScript) =>
               Ref.update(log.effortChanges, (all) => [...all, effort]),
             applyExtensions: (extensions: AgentExtensions) =>
               Ref.update(log.extensionChanges, (all) => [...all, extensions]),
+            stopTask: (taskId: string) =>
+              Ref.update(log.stoppedTasks, (all) => [...all, taskId]).pipe(
+                Effect.andThen(
+                  emit({
+                    type: "system",
+                    subtype: "task_notification",
+                    task_id: taskId,
+                    status: "stopped",
+                    output_file: "",
+                    summary: "",
+                    ...base,
+                  }),
+                ),
+              ),
             contextUsage: Effect.sync(() => ({ usedTokens: turn * 20_000, maxTokens: 200_000 })),
             planUsage: Effect.succeed({
               fiveHour: { utilization: 62, resetsAt: "2099-01-01T00:00:00.000Z" },
@@ -330,6 +377,8 @@ export const AgentRunnerFake = (script: FakeScript) =>
             modelChanges: yield* Ref.make<ReadonlyArray<string | undefined>>([]),
             effortChanges: yield* Ref.make<ReadonlyArray<ReasoningEffort | undefined>>([]),
             extensionChanges: yield* Ref.make<ReadonlyArray<AgentExtensions>>([]),
+            stoppedTasks: yield* Ref.make<ReadonlyArray<string>>([]),
+            wakeUps: yield* Queue.unbounded<void>(),
           })
         }),
       ),

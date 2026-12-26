@@ -31,6 +31,7 @@ import { showTerminal } from "@/features/terminal/showTerminal"
 import { useClaimed } from "@/lib/claims"
 import { useClaimConnectionNotice, useConnectionLost } from "@/lib/connectionNotice"
 import { useAction } from "@/lib/useAction"
+import { ActivityRow } from "./ActivityRow.tsx"
 import { startFreshAtom } from "./atoms.ts"
 import { checksBarClaims, failedResults, setChecksState, useChecksState } from "./checks.ts"
 import { CliRow } from "./CliRow.tsx"
@@ -76,6 +77,7 @@ export function ThreadRows({
           <ChecksRow sessionId={session.id} onInsert={actions.insert} />
         </>
       )}
+      <ActivityRow sessionId={session.id} />
       <QueuedMessages
         sessionId={session.id}
         provider={session.provider}

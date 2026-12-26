@@ -21,6 +21,9 @@ import {
   type ThreadTimeSpent,
   timeKindOf,
   type TimeSpent,
+  TODO_TOOLS,
+  type TodoList,
+  todoListOf,
   type ToolCall,
   ToolCallStatus,
   ToolResult,
@@ -162,6 +165,7 @@ const ToolCallRow = Schema.Struct({
   tool_name: Schema.String,
   input_json: UnknownJson,
   output_json: Schema.NullOr(ToolOutputJson),
+  parent_tool_use_id: Schema.optional(Schema.NullOr(Schema.String)),
   status: ToolCallStatus,
   started_at: Schema.String,
   finished_at: Schema.NullOr(Schema.String),
@@ -177,6 +181,7 @@ const toToolCall = (row: typeof ToolCallRow.Type): ToolCall => ({
   ...(row.output_json?.structured === undefined
     ? {}
     : { structuredOutput: row.output_json.structured }),
+  ...(row.parent_tool_use_id == null ? {} : { parentToolUseId: row.parent_tool_use_id }),
   status: row.status,
   startedAt: row.started_at,
   finishedAt: row.finished_at,
@@ -355,6 +360,7 @@ export class SessionRepo extends Context.Service<
       toolUseId: string,
     ) => Effect.Effect<Option.Option<ToolCall>>
     readonly listToolCalls: (sessionId: string) => Effect.Effect<ReadonlyArray<ToolCall>>
+    readonly todos: (sessionId: string) => Effect.Effect<TodoList | null>
     readonly insertAttachment: (
       sessionId: string,
       attachment: Attachment,
@@ -429,6 +435,12 @@ export class SessionRepo extends Context.Service<
         Result: ToolCallRow,
         execute: (sessionId) =>
           sql`SELECT * FROM tool_calls WHERE session_id = ${sessionId} ORDER BY rowid`,
+      })
+      const findTodoCalls = SqlSchema.findAll({
+        Request: Schema.String,
+        Result: ToolCallRow,
+        execute: (sessionId) =>
+          sql`SELECT * FROM tool_calls WHERE session_id = ${sessionId} AND parent_tool_use_id IS NULL AND ${sql.in("tool_name", TODO_TOOLS)} ORDER BY rowid`,
       })
       const findMessagePage = SqlSchema.findAll({
         Request: Schema.Struct({
@@ -1028,6 +1040,7 @@ export class SessionRepo extends Context.Service<
             tool_name: toolCall.toolName,
             input_json: safeJson(toolCall.input),
             output_json: null,
+            parent_tool_use_id: toolCall.parentToolUseId ?? null,
             status: toolCall.status,
             started_at: toolCall.startedAt,
             finished_at: null,
@@ -1072,6 +1085,12 @@ export class SessionRepo extends Context.Service<
       const listToolCalls = (sessionId: string) =>
         findToolCalls(sessionId).pipe(
           Effect.map((rows) => rows.map(toToolCall)),
+          Effect.orDie,
+        )
+
+      const todos = (sessionId: string) =>
+        findTodoCalls(sessionId).pipe(
+          Effect.map((rows) => todoListOf(rows.map(toToolCall))),
           Effect.orDie,
         )
 
@@ -1154,6 +1173,7 @@ export class SessionRepo extends Context.Service<
                 tool_name: toolCall.toolName,
                 input_json: safeJson(toolCall.input),
                 output_json: output,
+                parent_tool_use_id: toolCall.parentToolUseId ?? null,
                 status: toolCall.status,
                 started_at: toolCall.startedAt,
                 finished_at: toolCall.finishedAt,
@@ -1241,6 +1261,7 @@ export class SessionRepo extends Context.Service<
                 tool_name: toolCall.toolName,
                 input_json: safeJson(toolCall.input),
                 output_json: output,
+                parent_tool_use_id: toolCall.parentToolUseId ?? null,
                 status: toolCall.status,
                 started_at: toolCall.startedAt,
                 finished_at: toolCall.finishedAt,
@@ -1358,6 +1379,7 @@ export class SessionRepo extends Context.Service<
         finishToolCall,
         getToolCall,
         listToolCalls,
+        todos,
         insertAttachment,
         getAttachment,
       })

@@ -34,6 +34,7 @@ import {
 } from "./review.ts"
 import { agentTrace, agentTraceThinking } from "./trace.ts"
 import { chatVisuals } from "./visuals.ts"
+import { working } from "./working.ts"
 import { composerScenarios } from "./composer.ts"
 import {
   homeAllQuiet,
@@ -53,6 +54,7 @@ import {
 
 export const scenarios: Readonly<Record<string, Scenario>> = {
   ...composerScenarios,
+  ...working,
   activity,
   "activity-refused": activityRefused,
   "thread-actions": threadActions,

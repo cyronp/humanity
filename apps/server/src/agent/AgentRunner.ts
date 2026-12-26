@@ -75,6 +75,7 @@ export interface AgentRun {
   readonly send: (message: AgentUserMessage) => Effect.Effect<void>
   readonly steer?: ((message: AgentUserMessage) => Effect.Effect<boolean>) | undefined
   readonly interrupt: Effect.Effect<void>
+  readonly stopTask?: ((taskId: string) => Effect.Effect<void, AgentRunError>) | undefined
   readonly setModel: (model: string | undefined) => Effect.Effect<void, AgentRunError>
   readonly setEffort: (effort: ReasoningEffort | undefined) => Effect.Effect<void, AgentRunError>
   readonly applyExtensions: (extensions: AgentExtensions) => Effect.Effect<void, AgentRunError>

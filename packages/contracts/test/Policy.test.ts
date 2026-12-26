@@ -25,6 +25,14 @@ describe("toolMode", () => {
     expect(AUTO_TOOLS).toContain("Read")
   })
 
+  it("lets the agent keep its to-do list in every thread, but not stop a task", () => {
+    for (const tool of ["TaskCreate", "TaskUpdate", "TaskList", "TaskGet"]) {
+      expect(applyAutonomy("ask", toolMode(tool))).toBe("auto")
+      expect(AUTO_TOOLS).toContain(tool)
+    }
+    expect(applyAutonomy("ask", toolMode("TaskStop"))).toBe("confirm")
+  })
+
   it("treats file-mutating built-ins as file changes", () => {
     expect(toolMode("Edit")).toBe("review")
     expect(toolMode("Write")).toBe("review")

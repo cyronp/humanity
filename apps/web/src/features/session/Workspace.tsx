@@ -32,6 +32,8 @@ import {
   pendingConfirmations,
   type SessionView,
 } from "./state.ts"
+import { activityOfThread } from "./activity.ts"
+import { ThreadActivityContext } from "./activityContext.ts"
 import { ThreadRows } from "./ThreadRows.tsx"
 import { showTurnChanges } from "./panel/turnChanges.ts"
 import { RewindCard } from "./RewindCard.tsx"
@@ -104,6 +106,11 @@ export function Workspace({
     <ThreadRows session={session} project={project} queued={view.queued} usage={view.usage} />
   )
 
+  const { messages: held, todos, tasks, toolCalls } = view
+  const doing = useMemo(
+    () => activityOfThread({ session, messages: held, todos, tasks, toolCalls, approvals }),
+    [session, held, todos, tasks, toolCalls, approvals],
+  )
   const activity = Object.keys(view.toolCalls).length + view.approvals.length
   const composer = useRef<ComposerHandle>(null)
   const canReference = acceptsMessages(session) && questions === undefined
@@ -451,37 +458,39 @@ export function Workspace({
         >
           <div className="max-h-[calc(100svh-3.5rem)] shrink-0 bg-[linear-gradient(to_bottom,transparent,var(--background)_1.5rem)] scrollbar-thin scrollbar-gutter-stable overflow-y-auto has-[[data-slot=file-mention-menu]]:overflow-visible has-[[data-slot=slash-menu]]:overflow-visible">
             <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 p-4 *:pointer-events-auto">
-              {(asked !== undefined && questions !== undefined) || docked ? (
-                <div className="@container/composer flex flex-col">
-                  {asked !== undefined && questions !== undefined ? (
-                    <QuestionPanel
-                      key={asked.id}
-                      confirmation={asked}
-                      questions={questions}
-                      shelf={rows}
-                    />
-                  ) : (
-                    <DockedRequests
-                      confirmations={cards}
-                      changes={changes}
-                      project={project}
-                      worktreePath={session.worktreePath}
-                      file={search.file}
-                      shelf={rows}
-                    />
-                  )}
-                </div>
-              ) : (
-                <Composer
-                  ref={composer}
-                  session={session}
-                  project={project}
-                  usage={view.usage}
-                  queued={view.queued}
-                  stopped={view.error}
-                  history={history}
-                />
-              )}
+              <ThreadActivityContext value={doing}>
+                {(asked !== undefined && questions !== undefined) || docked ? (
+                  <div className="@container/composer flex flex-col">
+                    {asked !== undefined && questions !== undefined ? (
+                      <QuestionPanel
+                        key={asked.id}
+                        confirmation={asked}
+                        questions={questions}
+                        shelf={rows}
+                      />
+                    ) : (
+                      <DockedRequests
+                        confirmations={cards}
+                        changes={changes}
+                        project={project}
+                        worktreePath={session.worktreePath}
+                        file={search.file}
+                        shelf={rows}
+                      />
+                    )}
+                  </div>
+                ) : (
+                  <Composer
+                    ref={composer}
+                    session={session}
+                    project={project}
+                    usage={view.usage}
+                    queued={view.queued}
+                    stopped={view.error}
+                    history={history}
+                  />
+                )}
+              </ThreadActivityContext>
             </div>
           </div>
         </div>

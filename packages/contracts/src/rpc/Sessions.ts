@@ -58,6 +58,7 @@ import {
   ThreadFolderMissing,
   SidebarGroupNotFound,
   SidebarGroupTooDeep,
+  TaskNotStopped,
   TurnChangesUnavailable,
 } from "../Errors.ts"
 
@@ -248,6 +249,10 @@ export const SessionsRpcs = RpcGroup.make(
   Rpc.make("Sessions.interrupt", {
     payload: { sessionId: SessionId },
     error: SessionNotFound,
+  }),
+  Rpc.make("Sessions.stopTask", {
+    payload: { sessionId: SessionId, taskId: Schema.String },
+    error: Schema.Union([SessionNotFound, TaskNotStopped]),
   }),
   Rpc.make("Sessions.end", {
     payload: { sessionId: SessionId, removeWorktree: Schema.Boolean },

@@ -6,7 +6,12 @@ import type {
   ToolPermissionRequest,
 } from "../src/agent/AgentRunner.ts"
 import { type CodexConnect, startCodexRun } from "../src/agent/CodexRunner.ts"
-import { CODEX_READY } from "../src/agent/normalizeCodex.ts"
+import {
+  CODEX_PLAN_COMPLETED,
+  CODEX_PLAN_STARTED,
+  CODEX_READY,
+  type CodexEvent,
+} from "../src/agent/normalizeCodex.ts"
 import { CodexFailed, type ServerMessage, type ServerReply } from "../src/codex/AppServer.ts"
 import { eventually } from "./sessionHelpers.ts"
 
@@ -194,6 +199,30 @@ describe("a Codex run", () => {
       assert.strictEqual(resumed?.params["threadId"], "thread-1")
       assert.strictEqual(resumed?.params["approvalPolicy"], "untrusted")
       assert.strictEqual(codex.called("thread/start").length, 0)
+    }).pipe(Effect.scoped),
+  )
+
+  it.live("passes on each change of Codex's plan as a call of its own", () =>
+    Effect.gen(function* () {
+      const codex = yield* fakeCodex
+      const run = yield* startCodexRun(codex.connect)(runOptions(allow))
+      yield* run.send({ text: "Plan it", attachments: [] })
+      yield* waitFor(codex)("turn/start")
+      const plan = [{ step: "Read", status: "inProgress" }]
+      yield* codex.notify("turn/plan/updated", { turnId: "turn-1", explanation: null, plan: [] })
+      yield* codex.notify("turn/plan/updated", { turnId: "turn-1", explanation: null, plan })
+      yield* codex.notify("turn/plan/updated", { turnId: "turn-1", explanation: null, plan })
+
+      const events = yield* run.messages.pipe(Stream.take(5), Stream.runCollect)
+      const [, ...updates] = Array.from(events) as Array<CodexEvent>
+      assert.deepStrictEqual(
+        updates.map((event) => event.method),
+        [CODEX_PLAN_STARTED, CODEX_PLAN_COMPLETED, CODEX_PLAN_STARTED, CODEX_PLAN_COMPLETED],
+      )
+      const ids = updates.map((event) => (event.params as { readonly id: string }).id)
+      assert.strictEqual(ids[0], ids[1])
+      assert.strictEqual(ids[2], ids[3])
+      assert.notStrictEqual(ids[0], ids[2])
     }).pipe(Effect.scoped),
   )
 

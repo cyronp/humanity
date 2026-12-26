@@ -14,6 +14,9 @@ import {
   TERMINAL_OPEN_TOOL,
   TERMINAL_SEND_TOOL,
   THREAD_HISTORY_TOOL_NAME,
+  isTodoTool,
+  todoListOf,
+  type TodoStatus,
   type ToolCall,
   VISUAL_NAMES,
   visualIn,
@@ -75,8 +78,7 @@ const patchPaths = (input: Record<string, unknown>): ReadonlyArray<string> => {
   })
 }
 
-const isPlanTool = (name: string, input: Record<string, unknown>) =>
-  /todo|plan/i.test(name) && (Array.isArray(input["todos"]) || Array.isArray(input["plan"]))
+const PLAN_UPDATED = "- Updated its plan"
 
 const jsonOf = (value: unknown): string => {
   try {
@@ -229,9 +231,8 @@ export const historyEntries = (
         for (const block of content.blocks) {
           if (block._tag === "text" && block.text.trim() !== "") lines.push(block.text.trim())
           if (block._tag !== "tool_use") continue
-          const input = isRecord(block.input) ? block.input : {}
-          if (isPlanTool(block.toolName, input)) {
-            lines.push("- Updated its plan")
+          if (isTodoTool(block.toolName)) {
+            if (lines.at(-1) !== PLAN_UPDATED) lines.push(PLAN_UPDATED)
             continue
           }
           lines.push(
@@ -280,24 +281,17 @@ export const historyEntries = (
   return entries
 }
 
-const planStatus = (status: unknown) =>
-  status === "completed" ? "[x]" : status === "in_progress" ? "[~]" : "[ ]"
+const PLAN_MARK: Readonly<Record<TodoStatus, string>> = {
+  completed: "[x]",
+  in_progress: "[~]",
+  pending: "[ ]",
+}
 
 export const latestPlan = (toolCalls: ReadonlyArray<ToolCall>): string | undefined => {
-  for (let index = toolCalls.length - 1; index >= 0; index--) {
-    const call = toolCalls[index]
-    if (call === undefined || !isRecord(call.input) || !isPlanTool(call.toolName, call.input)) {
-      continue
-    }
-    const items = (call.input["todos"] ?? call.input["plan"]) as ReadonlyArray<unknown>
-    const lines = items.flatMap((item) => {
-      if (!isRecord(item)) return []
-      const step = stringField(item, "content", "step", "text", "title")
-      return step === undefined ? [] : [`${planStatus(item["status"])} ${oneLine(step)}`]
-    })
-    if (lines.length > 0) return quoted(head(lines.join("\n"), PLAN_LIMIT))
-  }
-  return undefined
+  const list = todoListOf(toolCalls)
+  if (list === null) return undefined
+  const lines = list.items.map((item) => `${PLAN_MARK[item.status]} ${oneLine(item.text)}`)
+  return quoted(head(lines.join("\n"), PLAN_LIMIT))
 }
 
 const NONE_EXCLUDED: ReadonlySet<number> = new Set()

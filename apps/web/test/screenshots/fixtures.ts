@@ -7,11 +7,14 @@ import {
   type FileDiff,
   type MessageContent,
   type Project,
+  type RunningTask,
   ProjectId,
   type Session,
   type SessionEvent,
   SessionId,
+  type TodoList,
   type ToolCall,
+  type TurnChanges,
 } from "@humanity/contracts"
 import { computeHunks } from "@humanity/diff"
 import type { MockHandlers } from "./mockSocket.ts"
@@ -234,6 +237,9 @@ export const snapshot = (options: {
   readonly toolCalls?: ReadonlyArray<ToolCall>
   readonly approvals?: ReadonlyArray<Approval>
   readonly contextUsed?: number
+  readonly turnChanges?: ReadonlyArray<TurnChanges>
+  readonly todos?: TodoList
+  readonly tasks?: ReadonlyArray<RunningTask>
 }): SessionEvent => ({
   _tag: "Snapshot",
   session: options.session,
@@ -248,8 +254,10 @@ export const snapshot = (options: {
         : { usedTokens: options.contextUsed, maxTokens: 200_000 },
     plan: null,
   },
-  turnChanges: [],
+  turnChanges: options.turnChanges ?? [],
   queued: [],
+  todos: options.todos ?? null,
+  tasks: options.tasks ?? [],
 })
 
 export interface Scenario {

@@ -15,6 +15,9 @@ export const numberField = (value: unknown, key: string): number | undefined => 
   return typeof field === "number" && Number.isFinite(field) ? field : undefined
 }
 
+export const inBackground = (input: unknown): boolean =>
+  asRecord(input)["run_in_background"] === true
+
 export const describeInput = (input: unknown): string => {
   for (const key of ["command", "file_path", "notebook_path", "pattern", "url", "query", "skill"]) {
     const value = stringField(input, key)

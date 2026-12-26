@@ -59,6 +59,8 @@ export class HistoryImport extends Context.Service<
             usage: yield* repo.getUsage(sessionId),
             turnChanges: [],
             queued: [],
+            todos: yield* repo.todos(sessionId),
+            tasks: [],
           }
           yield* events.publish(sessionId, snapshot)
         })

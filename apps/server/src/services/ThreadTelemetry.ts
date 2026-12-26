@@ -47,6 +47,7 @@ export class ThreadTelemetry extends Context.Service<
       const pullRequests = yield* PullRequestService
 
       const activity = new Map<string, { readonly toolUseId: string; readonly text: string }>()
+      const backgroundAgents = new Map<string, number>()
       const diffs = new Map<string, Diff>()
       const dirty = new Set<string>()
       const changed = yield* PubSub.sliding<void>(1)
@@ -108,6 +109,7 @@ export class ThreadTelemetry extends Context.Service<
                 pending: counts.get(session.id) ?? 0,
                 activity:
                   session.status === "running" ? (activity.get(session.id)?.text ?? null) : null,
+                backgroundAgents: backgroundAgents.get(session.id) ?? 0,
                 diff: diffs.get(session.id) ?? null,
                 pullRequest: pullRequestOf(feed),
               } satisfies Telemetry
@@ -147,6 +149,16 @@ export class ThreadTelemetry extends Context.Service<
                       activity.delete(sessionId)
                     }
                     return yield* notify
+                  case "TasksChanged": {
+                    const agents = event.tasks.filter(
+                      (task) => task.kind === "agent" && task.background,
+                    ).length
+                    if (agents === (backgroundAgents.get(sessionId) ?? 0)) return
+                    if (agents === 0) backgroundAgents.delete(sessionId)
+                    else backgroundAgents.set(sessionId, agents)
+                    dirty.add(sessionId)
+                    return yield* notify
+                  }
                   case "ApprovalRequested":
                   case "ApprovalResolved":
                     return yield* notify

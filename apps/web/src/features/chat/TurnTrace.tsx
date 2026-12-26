@@ -1,5 +1,11 @@
-import type { Approval, MessageContent, ToolCall } from "@humanity/contracts"
-import { Brain, Info, Pencil, Plug, Search, Terminal, Wrench } from "lucide-react"
+import {
+  type Approval,
+  isTodoTool,
+  type MessageContent,
+  type TodoList,
+  type ToolCall,
+} from "@humanity/contracts"
+import { Brain, Info, ListTodo, Pencil, Plug, Search, Terminal, Wrench } from "lucide-react"
 import { type ReactNode, useMemo } from "react"
 import { ChangeCount } from "@/features/diff/FileDiffView"
 import { editTotals } from "@/features/tools/edits"
@@ -8,7 +14,9 @@ import { DetailSection, Line } from "@/features/tools/renderers/common"
 import { StepRow } from "@/features/tools/StepRow"
 import { ToolCallCard } from "@/features/tools/ToolCallCard"
 import { useUiPreferences } from "@/lib/uiPreferences"
+import { Checklist } from "./Checklist.tsx"
 import { Markdown } from "./Markdown.tsx"
+import { planLine, planOfSteps, withOnePlanStep } from "./plan.ts"
 import {
   isToolStep,
   type Phase,
@@ -45,11 +53,22 @@ export function TurnSteps({
   readonly steps: ReadonlyArray<Step>
   readonly context: StepContext
 }) {
-  const phases = useMemo(() => phasesOf(steps), [steps])
-  return phases.map((phase, index) => <PhaseSteps key={index} phase={phase} context={context} />)
+  const phases = useMemo(() => phasesOf(withOnePlanStep(steps)), [steps])
+  const plan = useMemo(() => planOfSteps(steps, context.toolCalls), [steps, context.toolCalls])
+  return phases.map((phase, index) => (
+    <PhaseSteps key={index} phase={phase} context={context} plan={plan} />
+  ))
 }
 
-function PhaseSteps({ phase, context }: { readonly phase: Phase; readonly context: StepContext }) {
+function PhaseSteps({
+  phase,
+  context,
+  plan,
+}: {
+  readonly phase: Phase
+  readonly context: StepContext
+  readonly plan: TodoList | undefined
+}) {
   const settled = phase.steps.filter((step) => !isNow(step, context))
   const folds = settled.filter(isToolStep).length > 1
   return (
@@ -58,6 +77,7 @@ function PhaseSteps({ phase, context }: { readonly phase: Phase; readonly contex
       <Steps
         steps={folds ? phase.steps.filter((step) => isNow(step, context)) : phase.steps}
         context={context}
+        plan={plan}
       />
     </>
   )
@@ -66,9 +86,11 @@ function PhaseSteps({ phase, context }: { readonly phase: Phase; readonly contex
 function Steps({
   steps,
   context,
+  plan,
 }: {
   readonly steps: ReadonlyArray<Step>
   readonly context: StepContext
+  readonly plan?: TodoList | undefined
 }) {
   return steps.map((step, index) => {
     switch (step._tag) {
@@ -81,6 +103,9 @@ function Steps({
       case "thinking":
         return <Thought key={index} text={step.text} />
       case "tool": {
+        if (plan !== undefined && isTodoTool(step.toolName)) {
+          return <PlanStep key={step.toolUseId} plan={plan} live={context.live} />
+        }
         const nested = context.subagents.get(step.toolUseId)
         return (
           <ToolCallCard
@@ -99,6 +124,22 @@ function Steps({
       }
     }
   })
+}
+
+function PlanStep({ plan, live }: { readonly plan: TodoList; readonly live: boolean }) {
+  return (
+    <StepRow
+      icon={<ListTodo />}
+      startOpen
+      label={
+        <Line verb="Plan">
+          <span className="truncate">{planLine(plan.items, live)}</span>
+        </Line>
+      }
+    >
+      <Checklist items={plan.items} className="text-2sm" />
+    </StepRow>
+  )
 }
 
 const GROUP_ICON: Record<PhaseKind, ReactNode> = {

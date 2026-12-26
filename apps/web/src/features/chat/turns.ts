@@ -7,6 +7,7 @@ import {
   PATCH_TOOL,
   type ReplyPart,
   isShellTool,
+  isTodoTool,
   splitReply,
   TERMINAL_TOOLS,
   THREAD_HISTORY_TOOL,
@@ -33,11 +34,26 @@ export const transcriptItems = (
   messages: ReadonlyArray<ChatMessage>,
 ): ReadonlyArray<TranscriptItem> => {
   const items: Array<TranscriptItem> = []
+  const owners = new Map<string, Array<ChatMessage>>()
   let turn: Array<ChatMessage> | undefined
   let startedAt: string | undefined
+  const own = (message: ChatMessage, owner: Array<ChatMessage>) => {
+    if (message.content._tag !== "assistant") return
+    for (const block of message.content.blocks) {
+      if (block._tag === "tool_use") owners.set(block.toolUseId, owner)
+    }
+  }
   for (const message of messages) {
     const tag = message.content._tag
     if (tag === "tool_results" || tag === "other") continue
+    if (tag === "assistant" && message.content.parentToolUseId !== null) {
+      const owner = owners.get(message.content.parentToolUseId)
+      if (owner !== undefined && owner !== turn) {
+        owner.push(message)
+        own(message, owner)
+        continue
+      }
+    }
     if (tag === "assistant" || tag === "system_init" || tag === "result") {
       if (turn === undefined) {
         turn = []
@@ -49,7 +65,11 @@ export const transcriptItems = (
         })
       }
       turn.push(message)
-      if (tag === "result") turn = undefined
+      own(message, turn)
+      if (tag === "result") {
+        turn = undefined
+        startedAt = undefined
+      }
       continue
     }
     turn = undefined
@@ -284,7 +304,7 @@ export const turnOutcome = (
   changes: TurnChanges | undefined,
   approvalOf: (tool: ToolStep) => Edit["approval"],
 ): TurnOutcome => {
-  const tools = steps.filter(isToolStep)
+  const tools = steps.filter(isToolStep).filter((tool) => !isTodoTool(tool.toolName))
   const edits = tools.filter(
     (tool) => EDIT_TOOLS.has(tool.toolName) && stateOf(tool) === "succeeded",
   )

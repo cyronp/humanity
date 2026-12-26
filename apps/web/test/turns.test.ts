@@ -75,6 +75,43 @@ describe("transcriptItems", () => {
     expect(second?._tag === "turn" && second.startedAt).toBe("2026-11-23T10:05:00.000Z")
   })
 
+  it("times a turn the agent started by itself from its own first message", () => {
+    const items = transcriptItems([
+      message("u1", { _tag: "user", text: "go" }, "2026-11-23T10:00:00.000Z"),
+      assistant("a1", [text("Started.")]),
+      result("x1"),
+      message(
+        "a2",
+        { _tag: "assistant", blocks: [text("It ended.")], parentToolUseId: null },
+        "2026-11-23T10:09:00.000Z",
+      ),
+    ])
+    const own = items.at(-1)
+    expect(own?._tag === "turn" && own.startedAt).toBe("2026-11-23T10:09:00.000Z")
+  })
+
+  it("keeps a background sub-agent's steps in the turn that started it", () => {
+    const items = transcriptItems([
+      message("u1", { _tag: "user", text: "go" }),
+      assistant("a1", [tool("agent", "Agent")]),
+      result("x1"),
+      assistant("s1", [tool("inner", "Agent")], "agent"),
+      assistant("s2", [tool("read", "Read")], "inner"),
+      message("u2", { _tag: "user", text: "and?" }),
+      assistant("a2", [text("Still going.")]),
+      assistant("s3", [tool("late", "Read")], "agent"),
+    ])
+    expect(items.map((item) => item.id)).toEqual(["u1", "a1", "u2", "a2"])
+    const [, first] = items
+    expect(first?._tag === "turn" && first.messages.map((each) => each.id)).toEqual([
+      "a1",
+      "x1",
+      "s1",
+      "s2",
+      "s3",
+    ])
+  })
+
   it("keeps a notice in its place, splitting the turn around it", () => {
     const items = transcriptItems([
       message("u1", { _tag: "user", text: "go" }),

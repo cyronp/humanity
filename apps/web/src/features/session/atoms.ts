@@ -55,6 +55,7 @@ export const attachmentAtom = Atom.family((key: string) => {
 })
 export const fetchAttachmentAtom = HumanityClient.mutation("Sessions.attachment")
 export const interruptAtom = HumanityClient.mutation("Sessions.interrupt")
+export const stopTaskAtom = HumanityClient.mutation("Sessions.stopTask")
 export const rewindPreviewAtom = HumanityClient.mutation("Sessions.rewindPreview")
 export const turnDiffAtom = HumanityClient.mutation("Sessions.turnDiff")
 export const rewindAtom = HumanityClient.mutation("Sessions.rewind")

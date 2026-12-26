@@ -6,10 +6,12 @@ import {
   type PendingConfirmation,
   type ProposedChange,
   type QueuedMessage,
+  type RunningTask,
   type Session,
   type SessionEvent,
   type SessionStatus,
   type SessionUsage,
+  type TodoList,
   type ToolCall,
   type TranscriptPage,
   type TurnChanges,
@@ -33,6 +35,8 @@ export interface SessionView {
   readonly usage: SessionUsage
   readonly turnChanges: Readonly<Record<string, TurnChanges>>
   readonly queued: ReadonlyArray<QueuedMessage>
+  readonly todos: TodoList | null
+  readonly tasks: ReadonlyArray<RunningTask>
 }
 
 const byMessageId = (changes: ReadonlyArray<TurnChanges>) =>
@@ -75,6 +79,8 @@ export const reduceSessionEvent = (
       usage: event.usage,
       turnChanges: byMessageId(event.turnChanges),
       queued: event.queued,
+      todos: event.todos,
+      tasks: event.tasks,
     }
   }
   if (view === undefined) return undefined
@@ -95,6 +101,10 @@ export const reduceSessionEvent = (
       return { ...view, usage: event.usage }
     case "QueueChanged":
       return { ...view, queued: event.queued }
+    case "TodosChanged":
+      return { ...view, todos: event.todos }
+    case "TasksChanged":
+      return { ...view, tasks: event.tasks }
     case "TurnChangesRecorded":
       return {
         ...view,

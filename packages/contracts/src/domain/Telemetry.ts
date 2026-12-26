@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { type CheckStatus, PullRequestState } from "./PullRequest.ts"
 import { SessionId } from "./Session.ts"
+import { isTodoTool } from "./Todo.ts"
 
 export const THREAD_FILES_LIMIT = 200
 
@@ -11,6 +12,7 @@ export const ThreadTelemetry = Schema.Struct({
   sessionId: SessionId,
   pending: Schema.Int,
   activity: Schema.NullOr(Schema.String),
+  backgroundAgents: Schema.Int,
   diff: Schema.NullOr(
     Schema.Struct({
       files: Schema.Int,
@@ -88,8 +90,6 @@ export const activityOf = (toolName: string, input: unknown): string => {
     case "Task":
     case "Agent":
       return "Running a sub-agent"
-    case "TodoWrite":
-      return "Planning"
     case "AskUserQuestion":
       return "Asking you"
     case "mcp__humanity__run_checks":
@@ -99,6 +99,7 @@ export const activityOf = (toolName: string, input: unknown): string => {
     case "mcp__humanity__thread_result":
       return "Waiting for a thread"
   }
+  if (isTodoTool(toolName)) return "Planning"
   if (toolName.startsWith("mcp__humanity__terminal_")) return "Using the terminal"
   if (toolName.startsWith("mcp__humanity__preview_")) return "Checking the preview"
   if (toolName.startsWith("mcp__")) {

@@ -53,6 +53,7 @@ export const SessionsHandlers = SessionsRpcs.toLayer(
       "Sessions.attachment": ({ sessionId, attachmentId }) =>
         sessions.attachment(sessionId, attachmentId),
       "Sessions.interrupt": ({ sessionId }) => sessions.interrupt(sessionId),
+      "Sessions.stopTask": ({ sessionId, taskId }) => sessions.stopTask(sessionId, taskId),
       "Sessions.refreshUsage": ({ sessionId }) => sessions.refreshUsage(sessionId),
       "Sessions.otherAccountsUsage": ({ sessionId, refresh }) =>
         sessions.otherAccountsUsage(sessionId, refresh),

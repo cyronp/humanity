@@ -6,6 +6,7 @@ const FORWARDED: ReadonlySet<SessionEvent["_tag"]> = new Set([
   "SessionUpdated",
   "ToolCallStarted",
   "ToolCallFinished",
+  "TasksChanged",
   "TurnChangesRecorded",
   "ApprovalRequested",
   "ApprovalResolved",

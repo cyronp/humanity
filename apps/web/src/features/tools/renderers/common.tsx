@@ -24,6 +24,10 @@ export function Mono({ children }: { readonly children: string }) {
   )
 }
 
+export function InBackground() {
+  return <span className="shrink-0 text-muted-foreground">in the background</span>
+}
+
 const PATH = "flex min-w-0 font-mono text-xs"
 
 function PathParts({ path }: { readonly path: string }) {

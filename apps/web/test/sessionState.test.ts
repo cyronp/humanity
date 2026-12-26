@@ -72,6 +72,8 @@ const snapshot = (overrides: Partial<Extract<SessionEvent, { _tag: "Snapshot" }>
     usage: { context: null, plan: null },
     turnChanges: [],
     queued: [],
+    todos: null,
+    tasks: [],
     ...overrides,
   }) satisfies SessionEvent
 

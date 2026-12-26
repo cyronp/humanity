@@ -108,6 +108,8 @@ import {
   NO_USAGE,
   newThreadAutonomy,
   stricterAutonomy,
+  isTodoTool,
+  TaskNotStopped,
   toolMode,
   type WorkingTreeDiff,
   type ToolCall,
@@ -136,6 +138,13 @@ import {
   type PermissionDecision,
   type ToolPermissionRequest,
 } from "../agent/AgentRunner.ts"
+import {
+  applyTasksChange,
+  NO_TASKS,
+  onlyBackground,
+  runningTasksOf,
+  type TrackedTasks,
+} from "../agent/runningTasks.ts"
 import { makeSkillTool } from "../extensions/skillTool.ts"
 import {
   decodeThreadResult,
@@ -279,6 +288,9 @@ interface ActiveRun {
   readonly repoServers: Readonly<Record<string, AgentMcpServer>>
   handoffSent: boolean
   forking: boolean
+  inTurn: boolean
+  tasks: TrackedTasks
+  endedTask: string | undefined
 }
 
 const withHumanity = (
@@ -449,6 +461,10 @@ export class SessionService extends Context.Service<
       attachmentId: string,
     ) => Effect.Effect<AttachmentContent, SessionNotFound | AttachmentNotFound>
     readonly interrupt: (sessionId: string) => Effect.Effect<void, SessionNotFound>
+    readonly stopTask: (
+      sessionId: string,
+      taskId: string,
+    ) => Effect.Effect<void, SessionNotFound | TaskNotStopped>
     readonly refreshUsage: (
       sessionId: string,
     ) => Effect.Effect<SessionUsage, SessionNotFound | PlanUsageUnavailable>
@@ -635,6 +651,7 @@ export class SessionService extends Context.Service<
       const humanEdits = new Map<string, Set<string>>()
       const humanChanges = new Map<string, Array<HumanFileChange>>()
       const turnStarts = new Map<string, { readonly commit: string; readonly folder: string }>()
+      const turnMarks = new Map<string, Deferred.Deferred<void>>()
       const setups = new Map<string, SetupState>()
       const startLock = yield* Semaphore.make(1)
 
@@ -871,6 +888,8 @@ export class SessionService extends Context.Service<
         (session: Session, state: { readonly denied: Set<string> }) =>
         (request: ToolPermissionRequest): Effect.Effect<PermissionDecision> =>
           Effect.gen(function* () {
+            const marking = turnMarks.get(session.id)
+            if (marking !== undefined) yield* Deferred.await(marking)
             const trace: DecisionTrace = { asked: false }
             const autonomy = yield* currentAutonomy(session.id)
             const sensitivePath = yield* sensitiveIn(session, request.toolName, request.input)
@@ -959,6 +978,9 @@ export class SessionService extends Context.Service<
               toolName: block.toolName,
               input: block.input,
               output: null,
+              ...(content.parentToolUseId === null
+                ? {}
+                : { parentToolUseId: content.parentToolUseId }),
               status: "running",
               startedAt: yield* now,
               finishedAt: null,
@@ -1002,8 +1024,75 @@ export class SessionService extends Context.Service<
                 _tag: "ToolCallFinished",
                 toolCall: updated.value,
               })
+              if (isTodoTool(updated.value.toolName) && updated.value.parentToolUseId == null) {
+                yield* events.publish(session.id, {
+                  _tag: "TodosChanged",
+                  todos: yield* repo.todos(session.id),
+                })
+              }
             }
           }
+        })
+
+      const setTasks = (sessionId: string, state: ActiveRun, tasks: TrackedTasks) =>
+        Effect.suspend(() => {
+          if (tasks === state.tasks) return Effect.void
+          state.tasks = tasks
+          return events.publish(sessionId, {
+            _tag: "TasksChanged",
+            tasks: runningTasksOf(tasks),
+          })
+        })
+
+      const markOwnTurnStart = (session: Session) =>
+        Effect.gen(function* () {
+          const marked = yield* Deferred.make<void>()
+          turnMarks.set(session.id, marked)
+          yield* snapshotTurnStart(session).pipe(
+            Effect.ensuring(
+              Effect.suspend(() => {
+                turnMarks.delete(session.id)
+                return Deferred.succeed(marked, undefined)
+              }),
+            ),
+          )
+        })
+
+      const snapshotTurnStart = (session: Session) =>
+        Effect.gen(function* () {
+          const latest = yield* checkpointRepo.latest(session.id)
+          const commit = yield* checkpoints.snapshot(
+            session.id,
+            session.worktreePath,
+            Option.getOrUndefined(latest)?.commit,
+          )
+          turnStarts.set(session.id, { commit, folder: session.worktreePath })
+        }).pipe(
+          Effect.catch((error) =>
+            Effect.logWarning("could not take a checkpoint", {
+              sessionId: session.id,
+              reason: error.reason,
+            }),
+          ),
+        )
+
+      const startOwnTurn = (session: Session, state: ActiveRun) =>
+        Effect.suspend(() => {
+          if (state.inTurn || !PROVIDER_TRAITS[session.provider].startsOwnTurns) return Effect.void
+          const { endedTask } = state
+          state.inTurn = true
+          state.interrupted = false
+          state.endedTask = undefined
+          return Effect.andThen(
+            endedTask === undefined
+              ? Effect.void
+              : addMessage(session.id, {
+                  _tag: "notice",
+                  level: "info",
+                  text: `“${endedTask}” ended, so the agent went on.`,
+                }),
+            setStatus(session.id, "running"),
+          )
         })
 
       const refreshUsage = (sessionId: string, state: ActiveRun, withPlan: boolean) =>
@@ -1043,7 +1132,19 @@ export class SessionService extends Context.Service<
           const normalized = PROVIDER_TRAITS[session.provider].normalize(raw)
           if (normalized._tag === "Skip") return
           if (normalized._tag === "TextDelta") {
+            yield* startOwnTurn(session, state)
             yield* events.publish(session.id, { _tag: "TextDelta", text: normalized.text })
+            return
+          }
+          if (normalized._tag === "Tasks") {
+            if (normalized.change._tag === "Ended") {
+              state.endedTask = state.tasks.get(normalized.change.id)?.title ?? state.endedTask
+            }
+            yield* setTasks(
+              session.id,
+              state,
+              applyTasksChange(state.tasks, normalized.change, yield* now),
+            )
             return
           }
           const { content } = normalized
@@ -1066,11 +1167,17 @@ export class SessionService extends Context.Service<
                 })
               }
             }
-            if (state.initSeen) return
+            if (state.initSeen) {
+              if (!state.inTurn) yield* markOwnTurnStart(session)
+              return
+            }
             state.initSeen = true
             retriedResume.delete(session.id)
           }
           if (content._tag === "other" && content.type === "user") return
+          if (content._tag === "assistant" && content.parentToolUseId === null) {
+            yield* startOwnTurn(session, state)
+          }
 
           const answered =
             (content._tag === "assistant" && content.parentToolUseId === null) ||
@@ -1098,6 +1205,8 @@ export class SessionService extends Context.Service<
           }
 
           if (content._tag === "result") {
+            state.inTurn = false
+            yield* setTasks(session.id, state, onlyBackground(state.tasks))
             yield* followBranch(session.id)
             if (state.interrupted) {
               yield* setStatus(session.id, "interrupted")
@@ -1209,6 +1318,7 @@ export class SessionService extends Context.Service<
           active.delete(sessionId)
           yield* Scope.close(state.scope, Exit.void)
           yield* approvals.expireSession(sessionId)
+          yield* setTasks(sessionId, state, NO_TASKS)
         })
 
       const ensureRun = (session: Session) =>
@@ -1360,6 +1470,9 @@ export class SessionService extends Context.Service<
               repoServers,
               handoffSent: false,
               forking: pendingFork !== null,
+              inTurn: false,
+              tasks: NO_TASKS,
+              endedTask: undefined,
             }
             const run = yield* runner
               .start({
@@ -1419,11 +1532,14 @@ export class SessionService extends Context.Service<
                   }),
               }),
               Effect.ensuring(
-                Effect.suspend(() => {
-                  if (active.get(session.id) === ready) active.delete(session.id)
-                  if (!retryResume.delete(session.id)) return Effect.void
+                Effect.gen(function* () {
+                  if (active.get(session.id) === ready) {
+                    active.delete(session.id)
+                    yield* setTasks(session.id, ready, NO_TASKS)
+                  }
+                  if (!retryResume.delete(session.id)) return
                   retriedResume.add(session.id)
-                  return resendAfterFallback(session.id).pipe(Effect.forkIn(serviceScope))
+                  yield* resendAfterFallback(session.id).pipe(Effect.forkIn(serviceScope))
                 }),
               ),
               Effect.forkIn(scope),
@@ -1533,6 +1649,7 @@ export class SessionService extends Context.Service<
           const handoff = yield* repo.getPendingHandoff(sessionId)
           const state = yield* ensureRun(session)
           state.interrupted = false
+          state.inTurn = true
           if (handoff !== null) state.handoffSent = true
           yield* setStatus(sessionId, "running")
           const mentions = last.content.mentions ?? []
@@ -1660,6 +1777,7 @@ export class SessionService extends Context.Service<
           else turnStarts.set(session.id, { commit: start, folder: session.worktreePath })
           const state = yield* ensureRun(session)
           state.interrupted = false
+          state.inTurn = true
           if (handoff !== null) state.handoffSent = true
           yield* syncExtensions(session.id, state)
           yield* setStatus(session.id, "running")
@@ -3075,6 +3193,26 @@ export class SessionService extends Context.Service<
         yield* approvals.expireSession(sessionId)
       })
 
+      const stopTask = Effect.fn("SessionService.stopTask")(function* (
+        sessionId: string,
+        taskId: string,
+      ) {
+        const session = yield* get(sessionId)
+        const state = active.get(sessionId)
+        if (state === undefined || !state.tasks.has(taskId)) return
+        const stop = state.run.stopTask
+        if (stop === undefined) {
+          return yield* new TaskNotStopped({
+            reason: `${PROVIDER_NAMES[session.provider]} cannot stop one task on its own.`,
+          })
+        }
+        yield* stop(taskId).pipe(
+          Effect.mapError(
+            (error) => new TaskNotStopped({ reason: `It could not be stopped: ${error.message}` }),
+          ),
+        )
+      })
+
       const stopThenSend = Effect.fn("SessionService.stopThenSend")(function* (
         sessionId: string,
         text: string,
@@ -3427,6 +3565,8 @@ export class SessionService extends Context.Service<
             usage: yield* repo.getUsage(sessionId),
             turnChanges: yield* checkpointRepo.listTurnChanges(sessionId),
             queued: (yield* queue.list(sessionId)).map(queuedView),
+            todos: yield* repo.todos(sessionId),
+            tasks: runningTasksOf(active.get(sessionId)?.tasks ?? NO_TASKS),
           } satisfies SessionEvent
         })
 
@@ -4041,6 +4181,7 @@ export class SessionService extends Context.Service<
         sendQueuedNow,
         attachment,
         interrupt,
+        stopTask,
         refreshUsage: refreshUsageNow,
         otherAccountsUsage,
         end,

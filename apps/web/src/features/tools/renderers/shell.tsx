@@ -2,9 +2,9 @@ import { cn } from "cn"
 import { Terminal } from "lucide-react"
 import type { ReactNode } from "react"
 import { TerminalOutput } from "../CodeBlock.tsx"
-import { bashOutput, stringField } from "../inputs.ts"
+import { bashOutput, inBackground, stringField } from "../inputs.ts"
 import { said, type ToolRenderer } from "../registry.ts"
-import { Line, Mono } from "./common.tsx"
+import { InBackground, Line, Mono } from "./common.tsx"
 
 const UNFRAMED = "rounded-none border-0 bg-transparent dark:bg-transparent"
 
@@ -37,10 +37,19 @@ export const shellRenderer: ToolRenderer = {
   Summary: ({ input, state }) => {
     const description = stringField(input, "description")
     const command = stringField(input, "command") ?? ""
+    const background = inBackground(input)
     if (description === undefined) {
       return (
-        <Line verb={said(state, { doing: "Running", done: "Ran", asked: "Run" })}>
+        <Line
+          verb={said(
+            state,
+            background
+              ? { doing: "Starting", done: "Started", asked: "Start" }
+              : { doing: "Running", done: "Ran", asked: "Run" },
+          )}
+        >
           <Mono>{command}</Mono>
+          {background && <InBackground />}
         </Line>
       )
     }
@@ -48,6 +57,7 @@ export const shellRenderer: ToolRenderer = {
       <span className="flex min-w-0 items-baseline gap-2">
         <span className="max-w-3/4 shrink-0 truncate text-foreground/75">{description}</span>
         <Mono>{command}</Mono>
+        {background && <InBackground />}
       </span>
     )
   },

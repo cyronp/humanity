@@ -42,6 +42,7 @@ const telemetry = (
     sessionId: SessionId.make(sessionId),
     pending: 0,
     activity: null,
+    backgroundAgents: 0,
     diff: { files, additions: files, deletions: 0, paths: [] },
     pullRequest: state === undefined ? null : { number: 1, state, ci: null },
   } as ThreadTelemetry,

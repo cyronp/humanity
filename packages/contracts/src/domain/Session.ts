@@ -234,6 +234,7 @@ export const ToolCall = Schema.Struct({
   input: Schema.Unknown,
   output: Schema.NullOr(ToolResult),
   structuredOutput: Schema.optional(Schema.Unknown),
+  parentToolUseId: Schema.optional(Schema.NullOr(Schema.String)),
   status: ToolCallStatus,
   startedAt: Schema.String,
   finishedAt: Schema.NullOr(Schema.String),

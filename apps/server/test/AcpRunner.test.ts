@@ -293,6 +293,29 @@ describe("an ACP run", () => {
     }),
   )
 
+  it.live("never reuses a plan update's id in a later run of the same thread", () =>
+    Effect.gen(function* () {
+      const planned = Effect.gen(function* () {
+        const agent = yield* fakeAgent()
+        const run = yield* startAcpRun(agent.connect, profile)(runOptions(allow))
+        yield* run.send({ text: "Plan it", attachments: [] })
+        yield* waitFor(agent)("session/prompt")
+        yield* agent.update("plan", {
+          entries: [{ content: "Read", priority: "medium", status: "in_progress" }],
+        })
+        const [, started, completed] = yield* take(run, 3)
+        const { toolCallId, toolName, input } = started?.params as Record<string, unknown>
+        assert.strictEqual(started?.method, ACP_TOOL_STARTED)
+        assert.strictEqual(toolName, "TodoWrite")
+        assert.deepStrictEqual(input, { todos: [{ content: "Read", status: "in_progress" }] })
+        assert.strictEqual(completed?.method, ACP_TOOL_COMPLETED)
+        assert.strictEqual((completed?.params as Record<string, unknown>)["toolCallId"], toolCallId)
+        return toolCallId
+      })
+      assert.notStrictEqual(yield* planned, yield* planned)
+    }),
+  )
+
   it.live("asks Humanity before a tool runs and allows it only once", () =>
     Effect.gen(function* () {
       const agent = yield* fakeAgent()
