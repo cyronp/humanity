@@ -74,6 +74,7 @@ const snapshot = (overrides: Partial<Extract<SessionEvent, { _tag: "Snapshot" }>
     queued: [],
     todos: null,
     tasks: [],
+    agentComments: [],
     ...overrides,
   }) satisfies SessionEvent
 
@@ -97,6 +98,24 @@ describe("reduceSessionEvent", () => {
     expect(
       fold([snapshot({ queued: [queued] }), { _tag: "QueueChanged", queued: [] }])?.queued,
     ).toEqual([])
+  })
+
+  it("replaces the agent's comments on the changes as they are left and resolved", () => {
+    const comment = {
+      id: "c1",
+      provider: "claude-code",
+      scope: "uncommitted",
+      path: "src/app.ts",
+      side: "new",
+      line: 4,
+      lineText: "const a = 1",
+      body: "Name it.",
+      createdAt: "2026-12-26T10:00:00.000Z",
+    } as const
+    const left = fold([snapshot(), { _tag: "AgentCommentsChanged", comments: [comment] }])
+    expect(left?.agentComments).toEqual([comment])
+    expect(fold([snapshot({ agentComments: [comment] })])?.agentComments).toEqual([comment])
+    expect(fold([{ _tag: "AgentCommentsChanged", comments: [] }], left)?.agentComments).toEqual([])
   })
 
   it("indexes what each turn changed by its result message, and adds new ones", () => {

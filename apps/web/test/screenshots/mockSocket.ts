@@ -8,6 +8,7 @@ export type MockReply =
       readonly _tag: "stream"
       readonly values: ReadonlyArray<unknown>
       readonly ends?: boolean
+      readonly listen?: (push: (value: unknown) => void) => void
     }
   | { readonly _tag: "pending" }
   | { readonly _tag: "failure"; readonly error: unknown }
@@ -23,6 +24,19 @@ export const endedStream = (...values: ReadonlyArray<unknown>): MockReply => ({
   values,
   ends: true,
 })
+export const pushedStream = (first: () => unknown) => {
+  const listeners = new Set<(value: unknown) => void>()
+  return {
+    handler: (): MockReply => ({
+      _tag: "stream",
+      values: [first()],
+      listen: (push) => void listeners.add(push),
+    }),
+    push: (value: unknown) => {
+      for (const listener of listeners) listener(value)
+    },
+  }
+}
 export const pending: MockReply = { _tag: "pending" }
 export const failure = (error: unknown): MockReply => ({ _tag: "failure", error })
 
@@ -166,6 +180,9 @@ export const installMockSocket = (handlers: MockHandlers): void => {
           if (said.values.length > 0) {
             this.reply({ _tag: "Chunk", requestId, values: said.values.map(encode) })
           }
+          said.listen?.((value) =>
+            this.reply({ _tag: "Chunk", requestId, values: [encode(value)] }),
+          )
           if (said.ends === true) {
             this.reply({ _tag: "Exit", requestId, exit: { _tag: "Success", value: null } })
           }

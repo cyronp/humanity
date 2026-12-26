@@ -111,6 +111,11 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
     label: "Visuals in the chat",
     keywords: ["chart", "graph", "comparison", "timeline", "show_chart"],
   },
+  {
+    section: "tools",
+    label: "Comments on the changes",
+    keywords: ["review", "code review", "comment_on_changes", "diff"],
+  },
   { section: "tools", label: "Open new threads", keywords: ["open_thread"] },
   { section: "tools", label: "Skills from your other agents", keywords: ["load_skill"] },
   {

@@ -33,6 +33,7 @@ import {
   splitDiffAndTriage,
   transcriptSearchAndMeters,
 } from "./review.ts"
+import { agentReview, agentReviewWide } from "./agentReview.ts"
 import { changesCommitted, changesScopes, changesWide } from "./diffScopes.ts"
 import { agentTrace, agentTraceThinking } from "./trace.ts"
 import { chatVisuals } from "./visuals.ts"
@@ -107,6 +108,8 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   "split-diff-and-triage": splitDiffAndTriage,
   "two-threads": twoThreads,
   "changes-scopes": changesScopes,
+  "agent-review": agentReview,
+  "agent-review-wide": agentReviewWide,
   "changes-committed": changesCommitted,
   "changes-wide": changesWide,
   "commits-diff-and-pr-review": commitsDiffAndPrReview,

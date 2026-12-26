@@ -1,8 +1,13 @@
 import type { FileDiff } from "@humanity/contracts"
 import { cn } from "cn"
-import { MessageSquareText } from "lucide-react"
 import type { ReactNode } from "react"
-import { ChangedAgain, FilePath, PickToggle, ViewedToggle } from "@/features/diff/FileDiffView"
+import {
+  ChangedAgain,
+  CommentCount,
+  FilePath,
+  PickToggle,
+  ViewedToggle,
+} from "@/features/diff/FileDiffView"
 import { FileStatusLetter } from "@/features/diff/FileStatus"
 import type { ViewState } from "@/features/diff/viewedFiles"
 
@@ -10,7 +15,7 @@ export interface ReviewListItem {
   readonly key: string
   readonly file: FileDiff
   readonly state: ViewState
-  readonly comments: number
+  readonly comments: { readonly count: number; readonly title: string } | undefined
   readonly notice?: ReactNode
   readonly picked?: boolean | undefined
 }
@@ -57,15 +62,7 @@ export function ReviewList({
           >
             <FilePath file={file} />
             {file.kind !== "modify" && <FileStatusLetter kind={file.kind} />}
-            {comments > 0 && (
-              <span
-                className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground tabular-nums"
-                title="Your comments on this file"
-              >
-                <MessageSquareText className="size-3" />
-                {comments}
-              </span>
-            )}
+            {comments !== undefined && <CommentCount {...comments} />}
             {state === "changed" && <ChangedAgain className="ml-auto" />}
           </button>
           {notice}

@@ -1,6 +1,7 @@
 import { RailButton, RailCount } from "@/components/RailButton"
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
+  type AgentComment,
   type BranchPublication,
   type PullRequest,
   type PullRequestCheck,
@@ -169,6 +170,7 @@ export function ToolPanel({
   session,
   activity,
   turns,
+  agentComments,
   tool,
   split,
   visible,
@@ -179,6 +181,7 @@ export function ToolPanel({
   readonly session: Session
   readonly activity: number
   readonly turns: TurnsByMessage
+  readonly agentComments: ReadonlyArray<AgentComment>
   readonly tool: ShelfTool
   readonly split?: ShelfTool | undefined
   readonly visible: boolean
@@ -231,6 +234,7 @@ export function ToolPanel({
           session={session}
           activity={activity}
           turns={turns}
+          agentComments={agentComments}
           onReference={onReference}
           onInsert={onCapture?.block}
           openFiles={openFiles}
@@ -299,6 +303,7 @@ function GitPanel({
   session,
   activity,
   turns,
+  agentComments,
   onReference,
   onInsert,
   openFiles,
@@ -307,6 +312,7 @@ function GitPanel({
   readonly session: Session
   readonly activity: number
   readonly turns: TurnsByMessage
+  readonly agentComments: ReadonlyArray<AgentComment>
   readonly onInsert?: InsertBlock | undefined
   readonly onReference?: ((reference: string) => void) | undefined
   readonly openFiles: ReadonlySet<string>
@@ -347,6 +353,7 @@ function GitPanel({
     session,
     activity,
     turns,
+    agentComments,
     error,
     onError: setError,
     stored: view,
@@ -411,6 +418,7 @@ interface GitBodyProps {
   readonly session: Session
   readonly activity: number
   readonly turns: TurnsByMessage
+  readonly agentComments: ReadonlyArray<AgentComment>
   readonly error: PanelError | undefined
   readonly onError: (error: PanelError | undefined) => void
   readonly stored: GitView
@@ -450,6 +458,7 @@ function GitBody({
   session,
   activity,
   turns,
+  agentComments,
   error,
   onError: setError,
   stored,
@@ -582,6 +591,7 @@ function GitBody({
       session={session}
       scope={scope}
       turns={turns}
+      agentComments={agentComments}
       activity={activity}
       onReference={onReference}
       onInsert={onInsert}

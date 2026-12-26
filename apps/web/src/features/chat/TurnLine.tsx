@@ -7,9 +7,11 @@ import { CollapsibleTrigger } from "@/components/ui/collapsible"
 import { ChangeCount } from "@/features/diff/FileDiffView"
 import { usePaneOwner } from "@/features/layout/pane"
 import { requestGitView } from "@/features/session/panel/gitViewRequest"
+import { showComment } from "@/features/session/panel/showComment"
 import { stringField } from "@/features/tools/inputs"
 import { findRenderer, isCurrent, type ToolCallProps } from "@/features/tools/registry"
 import { toolRenderers } from "@/features/tools/renderers/index"
+import { leftCount } from "@/features/tools/reviewComments"
 import { useNow } from "@/lib/elapsed"
 import { useTranscriptActions } from "./transcriptActions.ts"
 import { stateOf, type StepContext } from "./TurnTrace.tsx"
@@ -68,6 +70,7 @@ export function TurnLine({
             (tool) => stateOf(tool, context),
             changes,
             (tool) => context.approvals.get(tool.toolUseId),
+            (tool) => leftCount(context.toolCalls[tool.toolUseId]?.output?.content),
           ),
     [live, steps, changes, context],
   )
@@ -106,7 +109,23 @@ export function TurnLine({
                 {outcome.lines !== undefined && <ChangeCount {...outcome.lines} />}
               </button>
             )}
-            {outcome.files > 0 && check !== undefined && <span aria-hidden="true">·</span>}
+            {outcome.files > 0 && outcome.comments > 0 && <span aria-hidden="true">·</span>}
+            {outcome.comments > 0 && (
+              <button
+                type="button"
+                className={cn(PART, "shrink-0 cursor-pointer hover:text-foreground")}
+                title="Show them on the changes"
+                onClick={() => showComment(owner, "first")}
+              >
+                Left
+                <span className="font-medium text-foreground">
+                  {plural(outcome.comments, "comment")}
+                </span>
+              </button>
+            )}
+            {(outcome.files > 0 || outcome.comments > 0) && check !== undefined && (
+              <span aria-hidden="true">·</span>
+            )}
             {check !== undefined && (
               <button
                 type="button"

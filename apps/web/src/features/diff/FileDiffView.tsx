@@ -12,6 +12,7 @@ import {
   FileMinus,
   FilePlus,
   FileSymlink,
+  MessageSquareText,
   Undo2,
 } from "lucide-react"
 import type { DiffHunk } from "@humanity/contracts"
@@ -41,6 +42,7 @@ export interface FileReview {
   readonly layout?: DiffLayout | undefined
   readonly viewed?: boolean | undefined
   readonly changedAgain?: boolean | undefined
+  readonly comments?: { readonly count: number; readonly title: string } | undefined
   readonly footer?: ReactNode
   readonly onViewedChange?: ((viewed: boolean) => void) | undefined
   readonly picked?: boolean | undefined
@@ -84,6 +86,19 @@ export function ChangedAgain({ className }: { readonly className?: string }) {
     >
       <span aria-hidden className="size-1.5 rounded-full bg-foreground" />
       <span className="@max-md/header:sr-only">Changed again</span>
+    </span>
+  )
+}
+
+export function CommentCount({ count, title }: { readonly count: number; readonly title: string }) {
+  return (
+    <span
+      className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground tabular-nums"
+      title={title}
+    >
+      <MessageSquareText aria-hidden className="size-3" />
+      {count}
+      <span className="sr-only">{count === 1 ? "comment" : "comments"}</span>
     </span>
   )
 }
@@ -215,6 +230,7 @@ export function FileDiffView({
               )}
               <FilePath file={file} />
               {flat && file.kind !== "modify" && <FileStatusLetter kind={file.kind} />}
+              {review?.comments !== undefined && <CommentCount {...review.comments} />}
               {review?.changedAgain === true && <ChangedAgain className="ml-auto" />}
             </button>
           </CollapsibleTrigger>

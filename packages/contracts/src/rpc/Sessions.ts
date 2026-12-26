@@ -250,6 +250,10 @@ export const SessionsRpcs = RpcGroup.make(
     payload: { sessionId: SessionId },
     error: SessionNotFound,
   }),
+  Rpc.make("Sessions.dismissAgentComments", {
+    payload: { sessionId: SessionId, ids: Schema.Array(Schema.String) },
+    error: SessionNotFound,
+  }),
   Rpc.make("Sessions.stopTask", {
     payload: { sessionId: SessionId, taskId: Schema.String },
     error: Schema.Union([SessionNotFound, TaskNotStopped]),

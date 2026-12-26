@@ -362,6 +362,39 @@
 .dark .shiki-token {
   color: var(--shiki-dark);
 }
+.note-text {
+  [data-streamdown="inline-code"] {
+    padding: 0 0.25rem;
+    font-size: var(--text-xs);
+  }
+  [data-streamdown="code-block"] {
+    margin-block: 0.375rem;
+    padding: 0;
+    border-width: 0;
+    border-radius: 0.5rem;
+    background: none;
+  }
+  .relative:has(> [data-streamdown="code-block"]) {
+    margin-block: 0.375rem;
+  }
+  [data-streamdown="code-block-header"],
+  :has(> [data-streamdown="code-block-actions"]) {
+    display: none;
+  }
+  [data-streamdown="code-block-body"] {
+    padding: 0.375rem 0.5rem;
+    border-width: 0;
+    border-radius: 0.5rem;
+    background: color-mix(in oklab, var(--foreground) 6%, transparent);
+    font-size: var(--text-xs);
+    pre {
+      background: none;
+    }
+    code > span::before {
+      display: none;
+    }
+  }
+}
 @keyframes browser-loading {
   0% {
     transform: translateX(-100%);

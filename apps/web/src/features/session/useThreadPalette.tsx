@@ -34,6 +34,7 @@ import { useCheckSuites, useRunChecks } from "./ChecksButton.tsx"
 import { withSecretsCheck } from "@/features/secrets/secretsPrompt"
 import { chooseScope } from "./panel/diffScope.ts"
 import { requestGitView } from "./panel/gitViewRequest.ts"
+import { REVIEW_CHANGES } from "./panel/reviewRequest.ts"
 
 const outcomeOf = (exit: Exit.Exit<unknown, unknown>): PaletteOutcome =>
   Exit.isSuccess(exit) ? undefined : { error: describeCause(exit.cause) }
@@ -82,6 +83,17 @@ export function useThreadPalette(
           chooseScope(session.id, choice)
         },
       })),
+      ...(writable
+        ? [
+            {
+              id: "git.review",
+              title: "Ask for a review of the changes",
+              group: "Source control",
+              keywords: ["code review", "comments", "diff", "agent"],
+              run: () => composer.current?.insert({ kind: "block", text: REVIEW_CHANGES }),
+            } satisfies PaletteCommand,
+          ]
+        : []),
       {
         id: "git.copy-branch",
         title: "Copy the branch name",

@@ -5,6 +5,7 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   ListTree,
+  MessageSquareText,
   SlidersHorizontal,
 } from "lucide-react"
 import type { ReactNode } from "react"
@@ -142,12 +143,14 @@ export function DiffOptions({
   ignoreWhitespace,
   onLayoutChange,
   onIgnoreWhitespaceChange,
+  onAskReview,
   list,
 }: {
   readonly layout: DiffLayout
   readonly ignoreWhitespace: boolean
   readonly onLayoutChange: (layout: DiffLayout) => void
   readonly onIgnoreWhitespaceChange: (ignore: boolean) => void
+  readonly onAskReview?: (() => void) | undefined
   readonly list?: DiffListActions | undefined
 }) {
   return (
@@ -186,6 +189,15 @@ export function DiffOptions({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-56">
+          {onAskReview !== undefined && (
+            <>
+              <DropdownMenuItem onSelect={onAskReview}>
+                <MessageSquareText />
+                Ask for a review
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          )}
           {list !== undefined && (
             <>
               <DropdownMenuSub>

@@ -18,6 +18,7 @@ import { type Edit, editTotals } from "@/features/tools/edits"
 import { stringField } from "@/features/tools/inputs"
 import { patchFiles } from "@/features/tools/patch"
 import type { StepState } from "@/features/tools/registry"
+import { COMMENT_TOOL } from "@/features/tools/reviewComments"
 
 type Content<Tag extends MessageContent["_tag"]> = Extract<MessageContent, { _tag: Tag }>
 
@@ -284,6 +285,7 @@ export interface TurnOutcome {
   readonly lines: { readonly added: number; readonly removed: number } | undefined
   /** The last command that checks the work, such as a test run. */
   readonly check: { readonly tool: ToolStep; readonly passed: boolean } | undefined
+  readonly comments: number
   /** What to say when the turn changed no file and checked nothing. */
   readonly otherwise: string | undefined
 }
@@ -303,6 +305,7 @@ export const turnOutcome = (
   stateOf: (tool: ToolStep) => StepState,
   changes: TurnChanges | undefined,
   approvalOf: (tool: ToolStep) => Edit["approval"],
+  commentsOf: (tool: ToolStep) => number = () => 0,
 ): TurnOutcome => {
   const tools = steps.filter(isToolStep).filter((tool) => !isTodoTool(tool.toolName))
   const edits = tools.filter(
@@ -316,8 +319,12 @@ export const turnOutcome = (
       checksWork(stringField(tool.input, "command") ?? ""),
   )
   const explored = tools.filter((tool) => EXPLORE_TOOLS.has(tool.toolName))
+  const comments = tools
+    .filter((tool) => tool.toolName === COMMENT_TOOL && stateOf(tool) === "succeeded")
+    .reduce((sum, tool) => sum + commentsOf(tool), 0)
   return {
     files,
+    comments,
     lines:
       changes === undefined
         ? editTotals(edits.map((tool) => ({ ...tool, approval: approvalOf(tool) })))
@@ -327,7 +334,7 @@ export const turnOutcome = (
         ? undefined
         : { tool: checked, passed: stateOf(checked) === "succeeded" },
     otherwise:
-      files > 0 || checked !== undefined
+      files > 0 || checked !== undefined || comments > 0
         ? undefined
         : commands.length > 0
           ? `Ran ${plural(commands.length, "command")}`

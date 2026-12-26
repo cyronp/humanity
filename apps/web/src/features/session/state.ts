@@ -1,4 +1,5 @@
 import {
+  type AgentComment,
   type Approval,
   approvalKey,
   type ChatMessage,
@@ -37,6 +38,7 @@ export interface SessionView {
   readonly queued: ReadonlyArray<QueuedMessage>
   readonly todos: TodoList | null
   readonly tasks: ReadonlyArray<RunningTask>
+  readonly agentComments: ReadonlyArray<AgentComment>
 }
 
 const byMessageId = (changes: ReadonlyArray<TurnChanges>) =>
@@ -81,6 +83,7 @@ export const reduceSessionEvent = (
       queued: event.queued,
       todos: event.todos,
       tasks: event.tasks,
+      agentComments: event.agentComments,
     }
   }
   if (view === undefined) return undefined
@@ -105,6 +108,8 @@ export const reduceSessionEvent = (
       return { ...view, todos: event.todos }
     case "TasksChanged":
       return { ...view, tasks: event.tasks }
+    case "AgentCommentsChanged":
+      return { ...view, agentComments: event.comments }
     case "TurnChangesRecorded":
       return {
         ...view,

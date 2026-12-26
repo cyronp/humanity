@@ -123,6 +123,16 @@ function ToolsView({ preferences }: { readonly preferences: ToolsPreferences }) 
           onCheckedChange={(visuals) => void change({ visuals })}
         />
         <SwitchSetting
+          label="Comments on the changes"
+          detail={
+            <ToolDetail tool="review">
+              Comments on lines of the diff when you ask for a review
+            </ToolDetail>
+          }
+          checked={preferences.review}
+          onCheckedChange={(review) => void change({ review })}
+        />
+        <SwitchSetting
           label="Open new threads"
           detail={
             <ToolDetail tool="openThread">

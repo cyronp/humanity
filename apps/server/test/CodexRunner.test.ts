@@ -170,6 +170,8 @@ describe("a Codex run", () => {
               show_numbers: { approval_mode: "approve" },
               show_comparison: { approval_mode: "approve" },
               show_timeline: { approval_mode: "approve" },
+              comment_on_changes: { approval_mode: "approve" },
+              resolve_comments: { approval_mode: "approve" },
             },
           },
         },

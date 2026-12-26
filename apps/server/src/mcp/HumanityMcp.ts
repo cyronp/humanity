@@ -9,6 +9,7 @@ import {
   type ThreadControlToolName,
   isForgeToolName,
   isPreviewToolName,
+  isReviewToolName,
   isTerminalToolName,
   isVisualToolName,
   OPEN_THREAD_TOOL_NAME,
@@ -16,6 +17,7 @@ import {
   PROVIDER_NAMES,
   type PreviewToolName,
   ReasoningEffort,
+  type ReviewToolName,
   SKILL_TOOL_NAME,
   type TerminalToolName,
   THREAD_HISTORY_TOOL_NAME,
@@ -31,6 +33,7 @@ import type { ServedSkill } from "../extensions/skillCatalog.ts"
 import { PREVIEW_TOOL_DEFINITIONS, type PreviewReply } from "../preview/agentTools.ts"
 import { CHECK_TOOL_DEFINITIONS } from "../checks/agentTools.ts"
 import { THREAD_CONTROL_TOOL_DEFINITIONS } from "../agent/threadTools.ts"
+import { REVIEW_TOOL_DEFINITIONS } from "../agent/reviewTools.ts"
 import { VISUAL_TOOL_DEFINITIONS } from "../agent/visualTools.ts"
 import { FORGE_TOOL_DEFINITIONS } from "../forge/agentTools.ts"
 import { skillToolDefinition } from "../extensions/skillTool.ts"
@@ -98,6 +101,7 @@ export interface HumanityTools {
   ) => Effect.Effect<ToolText>
   readonly forge?: (tool: ForgeToolName, args: unknown) => Effect.Effect<ToolText>
   readonly visuals?: (tool: VisualToolName, args: unknown) => Effect.Effect<ToolText>
+  readonly review?: (tool: ReviewToolName, args: unknown) => Effect.Effect<ToolText>
 }
 
 const providers = AgentProvider.literals
@@ -163,6 +167,7 @@ const listTools = (
   ...(tools.checks === undefined ? [] : CHECK_TOOL_DEFINITIONS),
   ...(tools.forge === undefined ? [] : FORGE_TOOL_DEFINITIONS),
   ...(tools.visuals === undefined ? [] : VISUAL_TOOL_DEFINITIONS),
+  ...(tools.review === undefined ? [] : REVIEW_TOOL_DEFINITIONS),
   ...(tools.skills === undefined || catalog.length === 0 ? [] : [skillToolDefinition(catalog)]),
   ...(tools.history === undefined ? [] : [THREAD_HISTORY_TOOL_DEFINITION]),
 ]
@@ -225,6 +230,14 @@ const callTool = (
     if (tools.visuals === undefined) return Option.none()
     return Option.some(
       Effect.map(tools.visuals(name, params["arguments"] ?? {}), (said) =>
+        toolText(said.text, said.isError),
+      ),
+    )
+  }
+  if (typeof name === "string" && isReviewToolName(name)) {
+    if (tools.review === undefined) return Option.none()
+    return Option.some(
+      Effect.map(tools.review(name, params["arguments"] ?? {}), (said) =>
         toolText(said.text, said.isError),
       ),
     )

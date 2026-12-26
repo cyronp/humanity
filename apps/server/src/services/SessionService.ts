@@ -172,6 +172,7 @@ import {
   draftReply,
   WRITER_DENIAL,
 } from "../agent/writing.ts"
+import { AgentCommentRepo } from "../db/AgentCommentRepo.ts"
 import { QueueRepo, type QueuedRecord, queuedView } from "../db/QueueRepo.ts"
 import { UsageRepo } from "../db/UsageRepo.ts"
 import { DecisionRepo } from "../db/DecisionRepo.ts"
@@ -221,6 +222,7 @@ import {
   type ThreadControlToolName,
   unifiedDiff,
 } from "../agent/threadTools.ts"
+import { makeReviewTools } from "../agent/reviewTools.ts"
 import { showVisual } from "../agent/visualTools.ts"
 import { ForgeTools, makeForgeTools } from "../forge/agentTools.ts"
 import { scanUncommitted, scanUnpushed } from "./secretScan.ts"
@@ -467,6 +469,10 @@ export class SessionService extends Context.Service<
       attachmentId: string,
     ) => Effect.Effect<AttachmentContent, SessionNotFound | AttachmentNotFound>
     readonly interrupt: (sessionId: string) => Effect.Effect<void, SessionNotFound>
+    readonly dismissAgentComments: (
+      sessionId: string,
+      ids: ReadonlyArray<string>,
+    ) => Effect.Effect<void, SessionNotFound>
     readonly stopTask: (
       sessionId: string,
       taskId: string,
@@ -637,6 +643,7 @@ export class SessionService extends Context.Service<
       const checkpoints = yield* CheckpointStore
       const checkpointRepo = yield* CheckpointRepo
       const queue = yield* QueueRepo
+      const agentComments = yield* AgentCommentRepo
       const usageRepo = yield* UsageRepo
       const decisionLog = yield* DecisionRepo
       const serviceScope = yield* Effect.scope
@@ -1111,6 +1118,42 @@ export class SessionService extends Context.Service<
           }),
         )
 
+      const publishAgentComments = (sessionId: string) =>
+        Effect.flatMap(agentComments.list(sessionId), (comments) =>
+          events.publish(sessionId, { _tag: "AgentCommentsChanged", comments }),
+        )
+
+      const removeAgentComments = (sessionId: string, ids: ReadonlyArray<string>) =>
+        Effect.andThen(agentComments.remove(sessionId, ids), publishAgentComments(sessionId))
+
+      const reviewTools = (session: Session) =>
+        makeReviewTools({
+          folder: session.worktreePath,
+          changes: Effect.gen(function* () {
+            const uncommitted = yield* diff(session.id).pipe(Effect.mapError(String))
+            const branch = yield* Effect.option(diff(session.id, { scope: "branch" }))
+            return [
+              { scope: "uncommitted", files: uncommitted.files } as const,
+              ...Option.toArray(branch).map(({ files }) => ({ scope: "branch", files }) as const),
+            ]
+          }),
+          list: agentComments.list(session.id),
+          add: (comments) =>
+            Effect.gen(function* () {
+              const createdAt = yield* now
+              const added = comments.map((comment) => ({
+                ...comment,
+                id: randomUUID().slice(0, 8),
+                provider: session.provider,
+                createdAt,
+              }))
+              yield* agentComments.add(session.id, added)
+              yield* publishAgentComments(session.id)
+              return added
+            }),
+          remove: (ids) => (ids.length === 0 ? Effect.void : removeAgentComments(session.id, ids)),
+        })
+
       const refreshUsageNow = Effect.fn("SessionService.refreshUsage")(function* (
         sessionId: string,
       ) {
@@ -1375,6 +1418,7 @@ export class SessionService extends Context.Service<
               offered.checks ||
               offered.forge ||
               offered.visuals ||
+              offered.review ||
               skillCatalog.length > 0 ||
               history !== undefined
                 ? yield* mcp
@@ -1436,6 +1480,7 @@ export class SessionService extends Context.Service<
                         ? { forge: makeForgeTools(session.id, forgeTools.source) }
                         : {}),
                       ...(offered.visuals ? { visuals: showVisual } : {}),
+                      ...(offered.review ? { review: reviewTools(session) } : {}),
                       ...(offered.preview
                         ? {
                             preview: makePreviewTools({
@@ -3614,6 +3659,7 @@ export class SessionService extends Context.Service<
             queued: (yield* queue.list(sessionId)).map(queuedView),
             todos: yield* repo.todos(sessionId),
             tasks: runningTasksOf(active.get(sessionId)?.tasks ?? NO_TASKS),
+            agentComments: yield* agentComments.list(sessionId),
           } satisfies SessionEvent
         })
 
@@ -4229,6 +4275,8 @@ export class SessionService extends Context.Service<
         attachment,
         interrupt,
         stopTask,
+        dismissAgentComments: (sessionId, ids) =>
+          Effect.andThen(get(sessionId), removeAgentComments(sessionId, ids)),
         refreshUsage: refreshUsageNow,
         otherAccountsUsage,
         end,

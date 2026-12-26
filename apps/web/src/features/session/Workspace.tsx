@@ -328,6 +328,7 @@ export function Workspace({
           session={session}
           activity={activity}
           turns={view.turnChanges}
+          agentComments={view.agentComments}
           tool={tool}
           split={split}
           visible={visible}

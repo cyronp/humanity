@@ -1,5 +1,6 @@
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
+  type AgentComment,
   type DiffHunk,
   type DiffScope,
   type FileDiff,
@@ -31,8 +32,16 @@ import { useUiPreferences } from "@/lib/uiPreferences"
 import { DiffOptions, ScopeSwitch } from "./DiffToolbar.tsx"
 import { Button } from "@/components/ui/button"
 import {
+  commentsHere,
+  FIX_THIS,
+  placeAgentComments,
+  unanswered,
+} from "@/features/diff/agentComments"
+import { useWantedComment, wantComment } from "@/features/diff/wantedComment"
+import {
   formatReviewComments,
   madeIn,
+  type ReviewComment,
   reviewComments,
   shownIn,
   staleComments,
@@ -55,14 +64,17 @@ import { requestOpenFile } from "@/features/files/openRequest"
 import { FileOverlap, useThreadOverlaps } from "@/features/telemetry/FileOverlap"
 import {
   diffViewAtom,
+  dismissAgentCommentsAtom,
   publicationAtom,
   scopeDiffAtom,
   sessionCommitsAtom,
   sessionDiffAtom,
 } from "../atoms.ts"
 import { useCommitDraft } from "../drafts.ts"
+import { AgentCommentsNote } from "./AgentCommentsNote.tsx"
 import { CheckoutMovedNote } from "./CheckoutMovedNote.tsx"
-import { chooseScope, scopeKey, turnOf, type TurnsByMessage } from "./diffScope.ts"
+import { chooseScope, latestTurn, scopeKey, turnOf, type TurnsByMessage } from "./diffScope.ts"
+import { reviewRequest } from "./reviewRequest.ts"
 import { checkoutMoved } from "./publication.ts"
 import { ReviewList } from "./ReviewList.tsx"
 import { ReviewNote } from "./ReviewNote.tsx"
@@ -95,6 +107,7 @@ export function DiffTab({
   session,
   scope,
   turns,
+  agentComments,
   activity,
   onReference,
   open,
@@ -105,6 +118,7 @@ export function DiffTab({
   readonly session: Session
   readonly scope: DiffScope
   readonly turns: TurnsByMessage
+  readonly agentComments: ReadonlyArray<AgentComment>
   readonly activity: number
   readonly onInsert?: InsertBlock | undefined
   readonly onReference?: ((reference: string) => void) | undefined
@@ -144,19 +158,35 @@ export function DiffTab({
   const store = useMemo(() => reviewComments(session.id), [session.id])
   const writable = session.status !== "ended"
   const place = scopeKey(scope)
-  const lineComments = useMemo(
-    (): LineComments | undefined =>
-      writable
-        ? {
-            list: comments.filter((comment) => shownIn(comment, place)),
-            add: (anchor, body) => store.add(anchor, body, place),
-            update: store.update,
-            remove: store.remove,
-          }
-        : undefined,
-    [comments, place, store, writable],
-  )
   const files = AsyncResult.isSuccess(diff) ? diff.value.files : NO_FILES
+  const dismissComments = useAtomSet(dismissAgentCommentsAtom)
+  const own = useMemo(
+    () => comments.filter((comment) => shownIn(comment, place)),
+    [comments, place],
+  )
+  const placed = useMemo(
+    () => placeAgentComments(files, agentComments, place),
+    [files, agentComments, place],
+  )
+  const waiting = unanswered(placed, comments)
+  const lineComments = useMemo((): LineComments => {
+    const dismiss = (id: string) =>
+      dismissComments({ payload: { sessionId: session.id, ids: [id] } })
+    return {
+      list: writable ? own : [],
+      update: store.update,
+      remove: store.remove,
+      fromAgent: placed,
+      dismiss,
+      ...(writable
+        ? {
+            add: (anchor, body) => store.add(anchor, body, place),
+            answer: (comment, body) =>
+              store.add(comment, body, comment.scope, { id: comment.id, body: comment.body }),
+          }
+        : {}),
+    }
+  }, [dismissComments, own, place, placed, session.id, store, writable])
   const [{ excludedPaths }, setCommitDraft] = useCommitDraft(session.id)
   const pickable = committable && AsyncResult.isSuccess(publication)
   const pick = (paths: ReadonlyArray<string>, picked: boolean) =>
@@ -311,6 +341,60 @@ export function DiffTab({
     if (first !== undefined) jump(first)
   }
 
+  const [shownComment, setShownComment] = useState<string>()
+  const goTo = (target: AgentComment) => {
+    const file = files.find((each) => each.filePath === target.path)
+    if (file === undefined) return
+    setShownComment(target.id)
+    if (split) setSelected(fileKey(file))
+    else onOpenChange(fileKey(file), true)
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const card = container.current?.querySelector<HTMLElement>(
+          `[data-agent-comment="${CSS.escape(target.id)}"]`,
+        )
+        card?.focus({ preventScroll: true })
+        card?.scrollIntoView({ block: "center", behavior: "smooth" })
+      }),
+    )
+  }
+  const showNext = () => {
+    const at = waiting.findIndex((each) => each.id === shownComment)
+    const next = waiting[at + 1] ?? waiting[0]
+    if (next !== undefined) goTo(next)
+  }
+  const wanted = useWantedComment(session.id)
+  const followWanted = useEffectEvent(() => {
+    if (wanted === undefined || !AsyncResult.isSuccess(diff)) return
+    const isWanted = (each: AgentComment) =>
+      wanted === "first" || (each.path === wanted.path && each.body === wanted.body)
+    const target = waiting.find(isWanted) ?? placed.find(isWanted)
+    if (target === undefined && committable && agentComments.some(isWanted)) {
+      chooseScope(session.id, "branch")
+      return
+    }
+    wantComment(session.id, undefined)
+    if (target !== undefined) goTo(target)
+    else if (wanted !== "first") {
+      const file = files.find((each) => each.filePath === wanted.path)
+      if (file !== undefined && !split) jump(file)
+    }
+  })
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => followWanted())
+    return () => cancelAnimationFrame(frame)
+  }, [wanted, diff])
+
+  const sendComments = (more: ReadonlyArray<ReviewComment> = []) => {
+    const all = [...comments, ...more]
+    onInsert?.(formatReviewComments(all), commentsLabel(all))
+    store.clear()
+    const answered = all.flatMap((each) => (each.answers === undefined ? [] : [each.answers.id]))
+    if (answered.length > 0) {
+      dismissComments({ payload: { sessionId: session.id, ids: answered } })
+    }
+  }
+
   const comment = (root: HTMLElement) => {
     const hunk = document.activeElement?.closest('[data-diff-anchor="hunk"]')?.parentElement
     const file = openAt < 0 ? undefined : files[openAt]
@@ -372,6 +456,7 @@ export function DiffTab({
     layout: diffLayout,
     viewed: states[at] === "viewed",
     changedAgain: states[at] === "changed",
+    comments: commentsHere(file.filePath, placed, own),
     onViewedChange: (next: boolean) => mark(at, next, open.has(fileKey(file))),
     ...(pickable
       ? {
@@ -399,27 +484,50 @@ export function DiffTab({
     <FileOverlap session={session} path={file.filePath} overlaps={overlaps} />
   )
   const note = (
-    <ReviewNote
-      comments={comments.length}
-      stale={stale.size}
-      finished={finished}
-      onAdd={
-        onInsert === undefined
-          ? undefined
-          : () => {
-              onInsert(formatReviewComments(comments), commentsLabel(comments))
-              store.clear()
-            }
-      }
-      onDiscard={store.clear}
-    />
+    <>
+      <AgentCommentsNote
+        comments={waiting}
+        onShow={showNext}
+        onFixAll={
+          onInsert === undefined || !writable
+            ? undefined
+            : () =>
+                sendComments(
+                  waiting.map(({ id, body, ...anchor }) => ({
+                    ...anchor,
+                    id,
+                    body: FIX_THIS,
+                    answers: { id, body },
+                  })),
+                )
+        }
+        onDismissAll={() =>
+          dismissComments({
+            payload: { sessionId: session.id, ids: waiting.map((each) => each.id) },
+          })
+        }
+      />
+      <ReviewNote
+        comments={comments.length}
+        stale={stale.size}
+        finished={finished}
+        onAdd={onInsert === undefined ? undefined : () => sendComments()}
+        onDiscard={store.clear}
+      />
+    </>
   )
+  const request = reviewRequest(scope, latestTurn(turns)?.messageId)
   const options = (
     <DiffOptions
       layout={diffLayout}
       ignoreWhitespace={ignoreWhitespace}
       onLayoutChange={(next) => setPreferences({ diffLayout: next })}
       onIgnoreWhitespaceChange={(next) => setPreferences({ ignoreWhitespace: next })}
+      onAskReview={
+        onInsert === undefined || !writable || request === undefined
+          ? undefined
+          : () => onInsert(request)
+      }
       list={
         split
           ? undefined
@@ -517,9 +625,7 @@ export function DiffTab({
                 key: fileKey(file),
                 file,
                 state: states[at] ?? "unviewed",
-                comments: comments.filter(
-                  (each) => each.path === file.filePath && shownIn(each, place),
-                ).length,
+                comments: commentsHere(file.filePath, placed, own),
                 notice: overlapOf(file),
                 picked: !excludedPaths.includes(file.filePath),
               }))}
@@ -550,7 +656,7 @@ export function DiffTab({
             )}
           </p>
         </div>
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 flex-1 flex-col [--comment-inset:--spacing(3.5)]">
           <header className="flex h-10 shrink-0 items-center gap-2 border-b pr-1.5 pl-3.5">
             {current !== undefined && (
               <>

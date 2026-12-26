@@ -12,6 +12,7 @@ import {
   stricterAutonomy,
   parseThreadHref,
   ProjectId,
+  REVIEW_TOOLS,
   SessionId,
   threadHref,
   toolMode,
@@ -31,6 +32,14 @@ describe("toolMode", () => {
       expect(AUTO_TOOLS).toContain(tool)
     }
     expect(applyAutonomy("ask", toolMode("TaskStop"))).toBe("confirm")
+  })
+
+  it("lets the agent comment on the changes in every thread, since nothing leaves Humanity", () => {
+    for (const tool of REVIEW_TOOLS) expect(applyAutonomy("ask", toolMode(tool))).toBe("auto")
+    expect(REVIEW_TOOLS).toEqual([
+      "mcp__humanity__comment_on_changes",
+      "mcp__humanity__resolve_comments",
+    ])
   })
 
   it("treats file-mutating built-ins as file changes", () => {

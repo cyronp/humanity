@@ -78,6 +78,21 @@ const patchPaths = (input: Record<string, unknown>): ReadonlyArray<string> => {
   })
 }
 
+const commentsText = (input: Record<string, unknown>): string => {
+  const comments = input["comments"]
+  if (!Array.isArray(comments)) return ""
+  return comments
+    .flatMap((comment: unknown) => {
+      if (!isRecord(comment)) return []
+      const path = stringField(comment, "path")
+      const body = stringField(comment, "body")
+      return path === undefined || body === undefined
+        ? []
+        : [`${path}:${String(comment["line"])} "${body}"`]
+    })
+    .join("; ")
+}
+
 const PLAN_UPDATED = "- Updated its plan"
 
 const jsonOf = (value: unknown): string => {
@@ -136,6 +151,10 @@ export const describeCall = (name: string, input: unknown): string => {
       return "Read the pull request's comments"
     case "mcp__humanity__ci_logs":
       return `Read the CI log${stringField(fields, "check_name") === undefined ? "" : ` of ${stringField(fields, "check_name")}`}`
+    case "mcp__humanity__comment_on_changes":
+      return `Left comments on the changes: ${head(oneLine(commentsText(fields)), VISUAL_EXCERPT)}`
+    case "mcp__humanity__resolve_comments":
+      return "Resolved comments it left on the changes"
     case "mcp__humanity__thread_list":
       return "Listed the threads it opened"
     case "mcp__humanity__thread_send":

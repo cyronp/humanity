@@ -14,21 +14,37 @@ export interface CommentAnchor {
   readonly lineText: string
 }
 
+export interface AnsweredComment {
+  readonly id: string
+  readonly body: string
+}
+
 export interface ReviewComment extends CommentAnchor {
   readonly id: string
   readonly body: string
   readonly scope?: string | undefined
+  readonly answers?: AnsweredComment | undefined
 }
 
 const UNCOMMITTED = "uncommitted"
 
-const scopeOf = (comment: ReviewComment): string => comment.scope ?? UNCOMMITTED
+type Scoped = Pick<ReviewComment, "side" | "scope">
 
-const endsAtTheFiles = (scope: string) => scope === UNCOMMITTED || scope === "branch"
+const scopeOf = (comment: Scoped): string => comment.scope ?? UNCOMMITTED
+
+export const endsAtTheFiles = (scope: string): boolean =>
+  scope === UNCOMMITTED || scope === "branch"
 
 const QUOTE_LIMIT = 200
+const ANSWERED_LIMIT = 1_000
 
 const storageKey = (sessionId: string) => `humanity.reviewComments.${sessionId}`
+
+const isAnswered = (value: unknown): value is AnsweredComment => {
+  if (typeof value !== "object" || value === null) return false
+  const fields = value as Record<string, unknown>
+  return typeof fields["id"] === "string" && typeof fields["body"] === "string"
+}
 
 const isComment = (value: unknown): value is ReviewComment => {
   if (typeof value !== "object" || value === null) return false
@@ -40,7 +56,8 @@ const isComment = (value: unknown): value is ReviewComment => {
     typeof fields["line"] === "number" &&
     typeof fields["lineText"] === "string" &&
     typeof fields["body"] === "string" &&
-    (fields["scope"] === undefined || typeof fields["scope"] === "string")
+    (fields["scope"] === undefined || typeof fields["scope"] === "string") &&
+    (fields["answers"] === undefined || isAnswered(fields["answers"]))
   )
 }
 
@@ -70,14 +87,23 @@ const set = (sessionId: string, next: ReadonlyArray<ReviewComment>) =>
 export const pendingChangeKey = (changeId: string) => `change-${changeId}`
 
 export const reviewComments = (sessionId: string) => ({
-  add: (anchor: CommentAnchor, body: string, scope: string = UNCOMMITTED) =>
+  add: (
+    { path, side, line, lineText }: CommentAnchor,
+    body: string,
+    scope: string = UNCOMMITTED,
+    answers?: AnsweredComment,
+  ) =>
     set(sessionId, [
       ...current(sessionId),
       {
-        ...anchor,
+        path,
+        side,
+        line,
+        lineText,
         id: crypto.randomUUID(),
         body,
         ...(scope === UNCOMMITTED ? {} : { scope }),
+        ...(answers === undefined ? {} : { answers }),
       },
     ]),
   addAll: (comments: ReadonlyArray<ReviewComment>) =>
@@ -101,18 +127,18 @@ export const reviewComments = (sessionId: string) => ({
 export const useReviewComments = (sessionId: string): ReadonlyArray<ReviewComment> =>
   useAtomValue(commentsAtom(sessionId))
 
-export const madeIn = (comment: ReviewComment, scope: string): boolean => scopeOf(comment) === scope
+export const madeIn = (comment: Scoped, scope: string): boolean => scopeOf(comment) === scope
 
-export const shownIn = (comment: ReviewComment, scope: string): boolean =>
+export const shownIn = (comment: Scoped, scope: string): boolean =>
   madeIn(comment, scope) ||
   (comment.side === "new" && endsAtTheFiles(scope) && endsAtTheFiles(scopeOf(comment)))
 
 export const sameAnchor = (comment: CommentAnchor, anchor: CommentAnchor): boolean =>
   comment.path === anchor.path && comment.side === anchor.side && comment.line === anchor.line
 
-const quote = (text: string) => {
+const quote = (text: string, limit = QUOTE_LIMIT) => {
   const line = text.replace(/\s+$/, "")
-  return line.length > QUOTE_LIMIT ? `${line.slice(0, QUOTE_LIMIT)}…` : line
+  return line.length > limit ? `${line.slice(0, limit)}…` : line
 }
 
 const sortKey = (comment: ReviewComment) =>
@@ -137,6 +163,9 @@ export const formatReviewComments = (
     [
       `${comment.path}, ${comment.side === "old" ? "removed line" : "line"} ${comment.line}:`,
       `> ${quote(comment.lineText)}`,
+      ...(comment.answers === undefined
+        ? []
+        : [`You commented: "${quote(comment.answers.body.replace(/\s+/g, " "), ANSWERED_LIMIT)}"`]),
       comment.body.trim(),
     ].join("\n"),
   )

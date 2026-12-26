@@ -103,6 +103,14 @@ export const VISUAL_TOOLS: ReadonlyArray<string> = VISUAL_TOOL_NAMES.map(humanit
 export const isVisualToolName = (name: string): name is VisualToolName =>
   VISUAL_TOOL_NAMES.some((each) => each === name)
 
+export const REVIEW_TOOL_NAMES = ["comment_on_changes", "resolve_comments"] as const
+export type ReviewToolName = (typeof REVIEW_TOOL_NAMES)[number]
+
+export const REVIEW_TOOLS: ReadonlyArray<string> = REVIEW_TOOL_NAMES.map(humanityTool)
+
+export const isReviewToolName = (name: string): name is ReviewToolName =>
+  REVIEW_TOOL_NAMES.some((each) => each === name)
+
 export const AUTO_TOOLS: ReadonlyArray<string> = [
   "Read",
   "Glob",
@@ -119,6 +127,7 @@ export const AUTO_TOOLS: ReadonlyArray<string> = [
   ...CHECK_TOOLS,
   ...FORGE_TOOLS,
   ...VISUAL_TOOLS,
+  ...REVIEW_TOOLS,
 ]
 
 export const SHELL_TOOL = "Bash"

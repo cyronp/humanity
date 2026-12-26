@@ -325,12 +325,14 @@ describe("turnOutcome", () => {
     steps: Parameters<typeof turnOutcome>[0],
     failed: ReadonlyArray<string> = [],
     changes?: Parameters<typeof turnOutcome>[2],
+    comments: Readonly<Record<string, number>> = {},
   ) =>
     turnOutcome(
       steps,
       (tool) => (failed.includes(tool.toolUseId) ? "failed" : "succeeded"),
       changes,
       () => undefined,
+      (tool) => comments[tool.toolUseId] ?? 0,
     )
 
   it("counts each edited file once and leaves out edits that did not happen", () => {
@@ -351,6 +353,16 @@ describe("turnOutcome", () => {
     const steps = [run("r1", "npm test"), run("r2", "npm run lint"), run("r3", "git status")]
     expect(outcome(steps).check).toMatchObject({ tool: { toolUseId: "r2" }, passed: true })
     expect(outcome(steps, ["r2"]).check?.passed).toBe(false)
+  })
+
+  it("adds up the comments left on the changes, and leaves out calls that failed", () => {
+    const review = (id: string) => step(id, "mcp__humanity__comment_on_changes", {})
+    const steps = [run("r1", "git diff"), review("c1"), review("c2"), review("c3")]
+    expect(outcome(steps, ["c3"], undefined, { c1: 2, c2: 1, c3: 5 })).toMatchObject({
+      comments: 3,
+      otherwise: undefined,
+    })
+    expect(outcome(steps).otherwise).toBe("Ran 1 command")
   })
 
   it("says what else the agent did when it changed and checked nothing", () => {

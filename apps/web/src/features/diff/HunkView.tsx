@@ -1,4 +1,4 @@
-import type { DiffHunk } from "@humanity/contracts"
+import type { AgentComment, DiffHunk } from "@humanity/contracts"
 import {
   currentLineNumbers,
   type DiffLine,
@@ -11,6 +11,7 @@ import {
 import { cn } from "cn"
 import {
   AtSign,
+  CornerDownRight,
   FileCode,
   MessageSquarePlus,
   Pencil,
@@ -23,8 +24,11 @@ import { type CodeToken, languageForPath, useHighlightedLines } from "@/lib/high
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { editorUrl } from "@/lib/editor"
+import { Markdown } from "@/features/chat/Markdown"
 import { useExternalEditor } from "@/features/files/useExternalEditor"
+import { ProviderIcon } from "@/features/providers/ProviderIcon"
 import { type CodeMark, CodeLine } from "@/components/CodeLine"
+import { FIX_THIS } from "./agentComments.ts"
 import { type CommentAnchor, type ReviewComment, sameAnchor } from "./reviewComments.ts"
 import { VsCodeIcon } from "./VsCodeIcon.tsx"
 import { wordMarks } from "./wordMarks.ts"
@@ -111,9 +115,12 @@ export function HunkView({
 
 export interface LineComments {
   readonly list: ReadonlyArray<ReviewComment>
-  readonly add: (anchor: CommentAnchor, body: string) => void
+  readonly add?: ((anchor: CommentAnchor, body: string) => void) | undefined
   readonly update: (id: string, body: string) => void
   readonly remove: (id: string) => void
+  readonly fromAgent?: ReadonlyArray<AgentComment> | undefined
+  readonly answer?: ((comment: AgentComment, body: string) => void) | undefined
+  readonly dismiss?: ((id: string) => void) | undefined
 }
 
 interface HunkLinkProps {
@@ -187,7 +194,9 @@ export function HunkButtons({
   )
 }
 
-const PINNED_TO_VIEW = "sticky left-0 w-[100cqw] px-2"
+const COMMENT_INSET = "px-[var(--comment-inset,--spacing(2.5))]"
+
+const PINNED_TO_VIEW = cn("sticky left-0 w-[100cqw]", COMMENT_INSET)
 
 export function HunkLines({
   hunk,
@@ -225,7 +234,8 @@ export function HunkLines({
   }
 
   const opens = editorRoot !== undefined || onOpenFile !== undefined
-  const acts = comments !== undefined || opens || onReference !== undefined
+  const writes = comments?.add !== undefined
+  const acts = writes || opens || onReference !== undefined
   const span = acts ? 4 : 3
 
   return (
@@ -234,10 +244,6 @@ export function HunkLines({
         <tbody>
           {rows.map((row, position) => {
             const anchor = comments === undefined ? undefined : anchorOf(filePath, row)
-            const attached =
-              anchor === undefined
-                ? []
-                : (comments?.list ?? []).filter((comment) => sameAnchor(comment, anchor))
             return (
               <Fragment key={position}>
                 <tr className={cn("group/row", ROW_STYLES[row.kind])}>
@@ -271,7 +277,7 @@ export function HunkLines({
                   {acts && (
                     <td className="sticky right-0 p-0 select-none">
                       <div className={LINE_ACTIONS}>
-                        {anchor !== undefined && (
+                        {writes && anchor !== undefined && (
                           <button
                             type="button"
                             onClick={() => setWriting(anchor)}
@@ -301,35 +307,16 @@ export function HunkLines({
                     </td>
                   )}
                 </tr>
-                {comments !== undefined &&
-                  attached.map((comment) => (
-                    <tr key={comment.id}>
-                      <td colSpan={span} className="border-y bg-muted/40 py-2 font-sans">
-                        <div className={PINNED_TO_VIEW}>
-                          <CommentCard comment={comment} comments={comments} />
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                {comments !== undefined &&
-                  anchor !== undefined &&
-                  writing !== undefined &&
-                  sameAnchor(writing, anchor) && (
-                    <tr>
-                      <td colSpan={span} className="border-y bg-muted/40 py-2 font-sans">
-                        <div className={PINNED_TO_VIEW}>
-                          <CommentEditor
-                            initial=""
-                            onCancel={() => setWriting(undefined)}
-                            onSave={(body) => {
-                              comments.add(anchor, body)
-                              setWriting(undefined)
-                            }}
-                          />
-                        </div>
-                      </td>
-                    </tr>
-                  )}
+                {comments !== undefined && anchor !== undefined && (
+                  <CommentRows
+                    comments={comments}
+                    anchors={[anchor]}
+                    writing={writing}
+                    onWritten={() => setWriting(undefined)}
+                    span={span}
+                    className={PINNED_TO_VIEW}
+                  />
+                )}
               </Fragment>
             )
           })}
@@ -407,7 +394,7 @@ function SplitLines({
               markClassName={MARK_CLASS[row.kind]}
             />
           )}
-          {anchor !== undefined && (
+          {comments?.add !== undefined && anchor !== undefined && (
             <div className={cn(LINE_ACTIONS, "whitespace-normal select-none")}>
               <button
                 type="button"
@@ -440,47 +427,169 @@ function SplitLines({
             const anchor = row === undefined ? undefined : anchorOf(filePath, row)
             return anchor === undefined ? [] : [anchor]
           })
-          const attached =
-            comments === undefined
-              ? []
-              : comments.list.filter((comment) =>
-                  anchors.some((anchor) => sameAnchor(comment, anchor)),
-                )
-          const editing =
-            writing !== undefined && anchors.some((anchor) => sameAnchor(writing, anchor))
           return (
             <Fragment key={index}>
               <tr className="group/row">
                 {side(left, "left")}
                 {side(right, "right")}
               </tr>
-              {comments !== undefined &&
-                attached.map((comment) => (
-                  <tr key={comment.id}>
-                    <td colSpan={4} className="border-y bg-muted/40 px-2 py-2 font-sans">
-                      <CommentCard comment={comment} comments={comments} />
-                    </td>
-                  </tr>
-                ))}
-              {comments !== undefined && editing && writing !== undefined && (
-                <tr>
-                  <td colSpan={4} className="border-y bg-muted/40 px-2 py-2 font-sans">
-                    <CommentEditor
-                      initial=""
-                      onCancel={() => setWriting(undefined)}
-                      onSave={(body) => {
-                        comments.add(writing, body)
-                        setWriting(undefined)
-                      }}
-                    />
-                  </td>
-                </tr>
+              {comments !== undefined && (
+                <CommentRows
+                  comments={comments}
+                  anchors={anchors}
+                  writing={writing}
+                  onWritten={() => setWriting(undefined)}
+                  span={4}
+                  className={COMMENT_INSET}
+                />
               )}
             </Fragment>
           )
         })}
       </tbody>
     </table>
+  )
+}
+
+function CommentRows({
+  comments,
+  anchors,
+  writing,
+  onWritten,
+  span,
+  className,
+}: {
+  readonly comments: LineComments
+  readonly anchors: ReadonlyArray<CommentAnchor>
+  readonly writing: CommentAnchor | undefined
+  readonly onWritten: () => void
+  readonly span: number
+  readonly className: string
+}) {
+  const isHere = (anchor: CommentAnchor) => anchors.some((each) => sameAnchor(anchor, each))
+  const said = (comments.fromAgent ?? []).filter(isHere)
+  const own = comments.list.filter(isHere)
+  const answersTo = (id: string) => own.filter((comment) => comment.answers?.id === id)
+  const loose = own.filter((comment) => !said.some((each) => each.id === comment.answers?.id))
+  const row = (key: string, content: ReactNode) => (
+    <tr key={key}>
+      <td colSpan={span} className="border-y bg-muted/40 py-2 font-sans">
+        <div className={className}>{content}</div>
+      </td>
+    </tr>
+  )
+  const ownRow = (comment: ReviewComment) =>
+    row(comment.id, <CommentCard comment={comment} comments={comments} />)
+  return (
+    <>
+      {said.flatMap((comment) => {
+        const answers = answersTo(comment.id)
+        return [
+          row(
+            comment.id,
+            <AgentCommentCard
+              comment={comment}
+              comments={comments}
+              answered={answers.length > 0}
+            />,
+          ),
+          ...answers.map(ownRow),
+        ]
+      })}
+      {loose.map(ownRow)}
+      {comments.add !== undefined &&
+        writing !== undefined &&
+        isHere(writing) &&
+        row(
+          "writing",
+          <CommentEditor
+            initial=""
+            onCancel={onWritten}
+            onSave={(body) => {
+              comments.add?.(writing, body)
+              onWritten()
+            }}
+          />,
+        )}
+    </>
+  )
+}
+
+const CARD_ICON = "flex h-5 shrink-0 items-center"
+
+function AgentCommentCard({
+  comment,
+  comments: { answer, dismiss },
+  answered,
+}: {
+  readonly comment: AgentComment
+  readonly comments: LineComments
+  readonly answered: boolean
+}) {
+  const [replying, setReplying] = useState(false)
+  return (
+    <div
+      data-agent-comment={comment.id}
+      tabIndex={-1}
+      className="flex items-start gap-2 outline-none"
+    >
+      <span className={CARD_ICON}>
+        <ProviderIcon provider={comment.provider} className="size-3.5" />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <Markdown text={comment.body} size="note" />
+        {replying && answer !== undefined ? (
+          <CommentEditor
+            initial=""
+            placeholder="Answer it, or say what to do instead"
+            onCancel={() => setReplying(false)}
+            onSave={(body) => {
+              answer(comment, body)
+              setReplying(false)
+            }}
+          />
+        ) : (
+          !answered && (
+            <div className="-ml-2 flex items-center gap-0.5">
+              {answer !== undefined && (
+                <>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    className="text-foreground"
+                    onClick={() => answer(comment, FIX_THIS)}
+                    title="Ask the agent to fix it, with your next message"
+                  >
+                    Fix this
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    className="text-muted-foreground"
+                    onClick={() => setReplying(true)}
+                  >
+                    Reply
+                  </Button>
+                </>
+              )}
+              {dismiss !== undefined && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  className="text-muted-foreground"
+                  onClick={() => dismiss(comment.id)}
+                >
+                  Dismiss
+                </Button>
+              )}
+            </div>
+          )
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -506,6 +615,11 @@ function CommentCard({
   }
   return (
     <div className="flex items-start gap-2 text-2sm">
+      {comment.answers !== undefined && (
+        <span className={CARD_ICON}>
+          <CornerDownRight aria-label="Your answer" className="size-3.5 text-muted-foreground" />
+        </span>
+      )}
       <p className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere">{comment.body}</p>
       <Button
         type="button"
@@ -533,10 +647,12 @@ function CommentCard({
 
 function CommentEditor({
   initial,
+  placeholder = "What should the agent do about this line?",
   onSave,
   onCancel,
 }: {
   readonly initial: string
+  readonly placeholder?: string
   readonly onSave: (body: string) => void
   readonly onCancel: () => void
 }) {
@@ -560,7 +676,7 @@ function CommentEditor({
             onCancel()
           }
         }}
-        placeholder="What should the agent do about this line?"
+        placeholder={placeholder}
         className="min-h-16"
       />
       <div className="flex justify-end gap-2">

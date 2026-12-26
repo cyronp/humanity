@@ -47,6 +47,7 @@ import confirmationSecrets from "./migrations/0041_confirmation_secrets.ts"
 import queueOrder from "./migrations/0042_queue_order.ts"
 import toolCallParent from "./migrations/0043_tool_call_parent.ts"
 import readyMerges from "./migrations/0044_ready_merges.ts"
+import agentComments from "./migrations/0045_agent_comments.ts"
 
 const migrations = {
   "0001_initial": initial,
@@ -93,6 +94,7 @@ const migrations = {
   "0042_queue_order": queueOrder,
   "0043_tool_call_parent": toolCallParent,
   "0044_ready_merges": readyMerges,
+  "0045_agent_comments": agentComments,
 }
 
 const LATEST_MIGRATION = Math.max(

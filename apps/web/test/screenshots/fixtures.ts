@@ -1,4 +1,5 @@
 import {
+  type AgentComment,
   type Approval,
   ChangeId,
   type ChatMessage,
@@ -241,6 +242,7 @@ export const snapshot = (options: {
   readonly turnChanges?: ReadonlyArray<TurnChanges>
   readonly todos?: TodoList
   readonly tasks?: ReadonlyArray<RunningTask>
+  readonly agentComments?: ReadonlyArray<AgentComment>
 }): SessionEvent => ({
   _tag: "Snapshot",
   session: options.session,
@@ -259,6 +261,7 @@ export const snapshot = (options: {
   queued: [],
   todos: options.todos ?? null,
   tasks: options.tasks ?? [],
+  agentComments: options.agentComments ?? [],
 })
 
 export interface Scenario {
