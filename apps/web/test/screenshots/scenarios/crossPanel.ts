@@ -396,6 +396,8 @@ export const codeblockRunAndNotes: Scenario = {
       ...terminalHandlers,
       "Sessions.notes": () => value({ text: NOTES, updatedAt: at(-15) }),
       "Sessions.setNotes": () => value(undefined),
+      "Sessions.timeSpent": () =>
+        value({ workingMs: 14 * 60_000, waitingMs: 3 * 60_000, idleMs: 22 * 60_000 }),
     },
   }),
 }

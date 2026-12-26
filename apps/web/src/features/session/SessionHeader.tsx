@@ -1,66 +1,156 @@
-import type { Project, Session } from "@humanity/contracts"
-import { Columns3 } from "lucide-react"
+import { useAtomSet } from "@effect/atom-react"
+import { formatSpan, type Session, type TimeSpent } from "@humanity/contracts"
+import { Exit } from "effect"
+import { ChevronDown, Columns3, Copy, GitFork } from "lucide-react"
+import { type ReactNode, useState } from "react"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { useSidebar } from "@/components/ui/sidebar"
 import { openCompare } from "@/features/compare/compare"
-import type { ReactNode } from "react"
-import { Button } from "@/components/ui/button"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { AppHeader } from "@/features/layout/AppHeader"
-import { ProjectBreadcrumb } from "@/features/layout/ProjectBreadcrumb"
-import { ThreadStatus } from "@/features/session/ThreadStatus"
-import { OverlapBadge } from "@/features/telemetry/OverlapBadge"
-import { TimeSpentTooltip } from "./TimeSpentTooltip.tsx"
+import { useThreadActions } from "@/features/sidebar/ThreadMenu"
+import { ThreadTitleInput } from "@/features/sidebar/ThreadRename"
+import { useAfterClose } from "@/lib/afterClose"
+import { copyToClipboard, useCopy } from "@/lib/clipboard"
+import { describeCause } from "@/lib/errors"
+import { renameSessionAtom, timeSpentAtom } from "./atoms.ts"
 
+/**
+ * Only the title: the sidebar and the messages already show the rest. The branch joins it while
+ * the sidebar is folded, when nothing else on the screen names it.
+ */
 export function SessionHeader({
-  project,
   session,
   actions,
 }: {
-  readonly project: Project
   readonly session: Session
   readonly actions?: ReactNode
 }) {
+  const { isFloating, state } = useSidebar()
+  const [renaming, setRenaming] = useState(false)
+  const [error, setError] = useState<string>()
+  const rename = useAtomSet(renameSessionAtom, { mode: "promiseExit" })
+  const sidebarFolded = isFloating || state === "collapsed"
+
+  const saveTitle = (title: string | undefined) => {
+    setRenaming(false)
+    setError(undefined)
+    if (title === undefined || title === session.title) return
+    void rename({ payload: { sessionId: session.id, title } }).then((exit) =>
+      setError(Exit.isFailure(exit) ? describeCause(exit.cause) : undefined),
+    )
+  }
+
   return (
-    <AppHeader
-      actions={
-        <>
-          {session.groupId != null && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="muted"
-                  size="icon"
-                  aria-label="Compare runs"
-                  onClick={() => openCompare(session.groupId ?? "")}
-                >
-                  <Columns3 />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Compare runs</TooltipContent>
-            </Tooltip>
-          )}
-          {actions}
-        </>
-      }
-    >
-      <ProjectBreadcrumb
-        project={project}
-        page={session.title}
-        status={
-          <span className="flex shrink-0 items-center gap-2">
-            <TimeSpentTooltip sessionId={session.id}>
-              <span className="text-xs text-muted-foreground">
-                <span className="max-sm:hidden">
-                  <ThreadStatus status={session.status} />
-                </span>
-                <span className="sm:hidden">
-                  <ThreadStatus status={session.status} iconOnly />
-                </span>
-              </span>
-            </TimeSpentTooltip>
-            <OverlapBadge session={session} />
-          </span>
-        }
-      />
+    <AppHeader actions={actions}>
+      <div className="@container flex min-w-0 items-center gap-2">
+        {renaming ? (
+          <ThreadTitleInput
+            initial={session.title}
+            onDone={saveTitle}
+            className="h-7 w-90 max-w-full"
+          />
+        ) : (
+          <TitleMenu session={session} onRename={() => setRenaming(true)} />
+        )}
+        {sidebarFolded && session.branch !== "" && <BranchName branch={session.branch} />}
+        {error !== undefined && (
+          <p role="alert" className="min-w-0 truncate text-xs text-destructive" title={error}>
+            {error}
+          </p>
+        )}
+      </div>
     </AppHeader>
+  )
+}
+
+function BranchName({ branch }: { readonly branch: string }) {
+  const { copied, copy } = useCopy()
+  return (
+    <button
+      type="button"
+      onClick={() => void copy(branch)}
+      title={`Copy the branch name: ${branch}`}
+      className="flex h-7 min-w-0 shrink-[4] items-center gap-1.5 rounded-lg px-1.5 text-muted-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring @max-md:hidden"
+    >
+      <GitFork className="size-3 shrink-0" aria-hidden />
+      <span className="sr-only">Branch </span>
+      <span className="truncate font-mono text-xs" aria-live="polite">
+        {copied ? "Copied" : branch}
+      </span>
+    </button>
+  )
+}
+
+function TitleMenu({
+  session,
+  onRename,
+}: {
+  readonly session: Session
+  readonly onRename: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [time, setTime] = useState<TimeSpent>()
+  const loadTime = useAtomSet(timeSpentAtom, { mode: "promiseExit" })
+  const { after, onCloseAutoFocus } = useAfterClose()
+  const thread = useThreadActions({ afterClose: after, onRename })
+
+  const changeOpen = (next: boolean) => {
+    setOpen(next)
+    if (!next) return
+    thread.clearError()
+    void loadTime({ payload: { sessionId: session.id } }).then((exit) => {
+      if (Exit.isSuccess(exit)) setTime(exit.value)
+    })
+  }
+
+  return (
+    <>
+      <DropdownMenu open={open} onOpenChange={changeOpen}>
+        <h1 className="flex min-w-0">
+          <DropdownMenuTrigger
+            title={session.title}
+            className="-ml-1.5 flex h-7 min-w-0 items-center gap-1 rounded-lg px-1.5 text-sm font-semibold outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-accent"
+          >
+            <span className="truncate">{session.title}</span>
+            <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          </DropdownMenuTrigger>
+        </h1>
+        <DropdownMenuContent
+          align="start"
+          className="min-w-52"
+          onCloseAutoFocus={onCloseAutoFocus}
+          onKeyDown={(event) => thread.onKeyDown(event, session, () => setOpen(false))}
+        >
+          {session.branch !== "" && (
+            <DropdownMenuItem onSelect={() => void copyToClipboard(session.branch)}>
+              <Copy />
+              Copy branch name
+            </DropdownMenuItem>
+          )}
+          {session.groupId != null && (
+            <DropdownMenuItem onSelect={() => after(() => openCompare(session.groupId ?? ""))}>
+              <Columns3 />
+              Compare runs
+            </DropdownMenuItem>
+          )}
+          {thread.items(session)}
+          {time !== undefined && (
+            <>
+              <DropdownMenuSeparator />
+              <p className="px-1.5 py-1 text-xs text-muted-foreground">
+                Worked {formatSpan(time.workingMs)}, waited on you {formatSpan(time.waitingMs)}
+              </p>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {thread.dialogs}
+    </>
   )
 }

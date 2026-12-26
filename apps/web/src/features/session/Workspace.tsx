@@ -288,7 +288,7 @@ export function Workspace({
         unavailable: session.status === "ended" ? "This thread has ended." : undefined,
         files: terminalFiles,
       }}
-      header={(actions) => <SessionHeader project={project} session={session} actions={actions} />}
+      header={(actions) => <SessionHeader session={session} actions={actions} />}
       rail={(shelf, onSelect, onSplit) => (
         <ToolRail
           session={session}

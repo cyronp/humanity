@@ -8,12 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { allSessionsAtom } from "@/features/session/atoms"
 import { requestOpenFile } from "@/features/files/openRequest"
 import { useAllTelemetry } from "./atoms.ts"
-import {
-  fileOverlapSummary,
-  overlapSummary,
-  type ThreadOverlap,
-  threadOverlaps,
-} from "./overlaps.ts"
+import { fileOverlapSummary, type ThreadOverlap, threadOverlaps } from "./overlaps.ts"
 
 export const useThreadOverlaps = (session: Session) => {
   const sessions = useAtomValue(allSessionsAtom)
@@ -21,25 +16,6 @@ export const useThreadOverlaps = (session: Session) => {
   return useMemo(
     () => threadOverlaps(session, AsyncResult.isSuccess(sessions) ? sessions.value : [], telemetry),
     [session, sessions, telemetry],
-  )
-}
-
-export function OverlapBadge({ session }: { readonly session: Session }) {
-  const overlaps = useThreadOverlaps(session)
-  if (overlaps.length === 0) return null
-  const summary = overlapSummary(overlaps)
-  return (
-    <OverlapPopover session={session} overlaps={overlaps}>
-      <button
-        type="button"
-        className="flex h-6 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-xs font-medium text-warning hover:bg-warning/10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-        aria-label={summary}
-        title={summary}
-      >
-        <TriangleAlert className="size-3.5 shrink-0" />
-        {new Set(overlaps.flatMap((overlap) => overlap.files)).size}
-      </button>
-    </OverlapPopover>
   )
 }
 

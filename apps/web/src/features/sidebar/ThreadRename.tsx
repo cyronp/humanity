@@ -1,5 +1,6 @@
 import { useAtom, useAtomSet } from "@effect/atom-react"
 import { MAX_THREAD_TITLE, type Session } from "@humanity/contracts"
+import { cn } from "cn"
 import { Exit } from "effect"
 import { type ReactNode, useRef, useState } from "react"
 import { renameSessionAtom } from "@/features/session/atoms"
@@ -43,12 +44,14 @@ export function RenamableThread({
   )
 }
 
-function ThreadTitleInput({
+export function ThreadTitleInput({
   initial,
   onDone,
+  className,
 }: {
   readonly initial: string
   readonly onDone: (title: string | undefined) => void
+  readonly className?: string
 }) {
   const done = useRef(false)
   const finish = (title: string | undefined) => {
@@ -58,7 +61,12 @@ function ThreadTitleInput({
     onDone(trimmed === undefined || trimmed === "" ? undefined : trimmed)
   }
   return (
-    <div className="flex h-8 items-center rounded-md border border-ring bg-background px-2">
+    <div
+      className={cn(
+        "flex h-8 items-center rounded-md border border-ring bg-background px-2",
+        className,
+      )}
+    >
       <input
         autoFocus
         aria-label="Thread name"

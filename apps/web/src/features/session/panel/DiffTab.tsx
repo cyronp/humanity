@@ -44,7 +44,7 @@ import {
 import { PanelEmpty } from "@/components/PanelEmpty"
 import { commentsLabel, type InsertBlock } from "@/features/chat/blocks"
 import { requestOpenFile } from "@/features/files/openRequest"
-import { FileOverlap, useThreadOverlaps } from "@/features/telemetry/OverlapBadge"
+import { FileOverlap, useThreadOverlaps } from "@/features/telemetry/FileOverlap"
 import { publicationAtom, sessionDiffAtom, sessionDiffViewAtom } from "../atoms.ts"
 import { useCommitDraft } from "../drafts.ts"
 import { CheckoutMovedNote } from "./CheckoutMovedNote.tsx"

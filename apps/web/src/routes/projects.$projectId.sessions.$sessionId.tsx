@@ -8,7 +8,6 @@ import { AsyncView } from "@/components/AsyncView"
 import { ErrorNote } from "@/components/ErrorNote"
 import { Skeleton } from "@/components/ui/skeleton"
 import { AppHeader } from "@/features/layout/AppHeader"
-import { ProjectBreadcrumb } from "@/features/layout/ProjectBreadcrumb"
 import { WorkspaceFrame } from "@/features/layout/WorkspaceFrame"
 import { useProject } from "@/features/projects/useProject"
 import { sessionViewAtom } from "@/features/session/atoms"
@@ -87,11 +86,7 @@ function LiveSession({
   return (
     <WorkspaceFrame
       terminals={failed ? undefined : { owner: terminalOwner, unavailable: "Opening the thread…" }}
-      header={(actions) => (
-        <AppHeader actions={actions}>
-          <ProjectBreadcrumb project={project} />
-        </AppHeader>
-      )}
+      header={(actions) => <AppHeader actions={actions}>{null}</AppHeader>}
     >
       {AsyncResult.isFailure(result) ? (
         <div className="min-h-0 flex-1 p-6 pt-14">
