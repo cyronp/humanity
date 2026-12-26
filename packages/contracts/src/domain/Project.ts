@@ -147,6 +147,13 @@ export const FolderEntry = Schema.Struct({
 })
 export type FolderEntry = typeof FolderEntry.Type
 
+export const RecentFolder = Schema.Struct({
+  name: Schema.String,
+  path: Schema.String,
+  usedAt: Schema.String,
+})
+export type RecentFolder = typeof RecentFolder.Type
+
 export const ProjectIcon = Schema.Struct({
   mimeType: Schema.String,
   base64: Schema.String,

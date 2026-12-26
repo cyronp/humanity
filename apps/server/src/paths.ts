@@ -1,9 +1,15 @@
-import { isAbsolute, join, relative, resolve } from "node:path"
+import { isAbsolute, join, relative, resolve, sep } from "node:path"
 
 export const expandHome = (path: string, home: string): string => {
   if (path === "~") return home
   if (path.startsWith("~/") || path.startsWith("~\\")) return join(home, path.slice(2))
   return path
+}
+
+export const shortenHome = (path: string, home: string): string => {
+  const inside = relative(home, path)
+  if (inside === "") return "~"
+  return inside.split(sep)[0] === ".." || isAbsolute(inside) ? path : `~${sep}${inside}`
 }
 
 export const isSamePath = (

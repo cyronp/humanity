@@ -27,6 +27,7 @@ import { agentTrace, agentTraceThinking } from "./trace.ts"
 import { chatVisuals } from "./visuals.ts"
 import { composerScenarios } from "./composer.ts"
 import { homeAllQuiet, homeWithoutProjects, homeWithThreads, threadStatuses } from "./home.ts"
+import { firstSetup, firstSetupNoHistory, firstSetupProjects } from "./onboarding.ts"
 import { editorSymbolAndMarkdown, shortcutsCheatsheet, workspaceFindReplace } from "./editor.ts"
 import {
   allowMatchingRule,
@@ -40,6 +41,9 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   home: homeWithThreads,
   "home-all-quiet": homeAllQuiet,
   "home-without-projects": homeWithoutProjects,
+  "first-setup": firstSetup,
+  "first-setup-projects": firstSetupProjects,
+  "first-setup-no-history": firstSetupNoHistory,
   "agent-trace": agentTrace,
   "agent-trace-thinking": agentTraceThinking,
   "chat-visuals": chatVisuals,

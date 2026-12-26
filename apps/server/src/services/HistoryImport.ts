@@ -2,6 +2,7 @@ import {
   DEFAULT_AUTONOMY,
   type Project,
   type ProjectNotFound,
+  type RecentFolder,
   type Session,
   type SessionEvent,
   SessionId,
@@ -28,6 +29,7 @@ export class HistoryImport extends Context.Service<
   {
     readonly syncProject: (projectId: string) => Effect.Effect<number, ProjectNotFound>
     readonly syncAll: Effect.Effect<void>
+    readonly recentFolders: Effect.Effect<ReadonlyArray<RecentFolder>>
     readonly syncInBackground: (projectId: string) => Effect.Effect<void>
     readonly syncAllInBackground: Effect.Effect<void>
   }
@@ -150,12 +152,25 @@ export class HistoryImport extends Context.Service<
         }
       })
 
+      const recentFolders = history.folders.pipe(
+        Effect.flatMap(projects.addableFolders),
+        Effect.catchTag("ClaudeHistoryUnavailable", (error) =>
+          Effect.as(Effect.logWarning(`Could not read Claude Code's history: ${error.reason}`), []),
+        ),
+      )
+
       const syncInBackground = (projectId: string) =>
         syncProject(projectId).pipe(Effect.ignore, Effect.forkIn(scope), Effect.asVoid)
 
       const syncAllInBackground = syncAll.pipe(Effect.forkIn(scope), Effect.asVoid)
 
-      return HistoryImport.of({ syncProject, syncAll, syncInBackground, syncAllInBackground })
+      return HistoryImport.of({
+        syncProject,
+        syncAll,
+        recentFolders,
+        syncInBackground,
+        syncAllInBackground,
+      })
     }),
   )
 

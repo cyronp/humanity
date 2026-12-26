@@ -14,7 +14,8 @@ import { UsageDialog } from "@/features/usage/UsageDialog"
 import { DecisionsDialog } from "@/features/decisions/DecisionsDialog"
 import { SecretsDialog } from "@/features/secrets/SecretsDialog"
 import { CompareDialog } from "@/features/compare/CompareDialog"
-import { OnboardingDialog } from "@/features/onboarding/OnboardingDialog"
+import { Onboarding } from "@/features/onboarding/Onboarding"
+import { useOnboarding } from "@/features/onboarding/onboarding"
 import { AddRepositoryDialog } from "@/features/projects/AddRepositoryDialog"
 import { SettingsDialog } from "@/features/settings/SettingsDialog"
 import { AppSidebar } from "@/features/sidebar/AppSidebar"
@@ -43,6 +44,7 @@ export const Route = createRootRoute({
 })
 
 function RootLayout() {
+  const onboarding = useOnboarding()
   const [sidebarWidth, setSidebarWidth] = useStoredWidth("humanity.sidebarWidth")
   const width = Math.max(SIDEBAR_MIN_WIDTH, sidebarWidth ?? SIDEBAR_DEFAULT_WIDTH)
   return (
@@ -75,11 +77,10 @@ function RootLayout() {
             className="min-h-0 flex-1"
             viewportClassName="[&>div]:flex! [&>div]:h-full [&>div]:flex-col"
           >
-            <Outlet />
+            {onboarding.open ? <Onboarding step={onboarding.step} /> : <Outlet />}
           </ScrollArea>
         </AppHeaderHost>
       </SidebarInset>
-      <OnboardingDialog />
       <SettingsDialog />
       <NotificationWatcher />
       <UnreadWatcher />

@@ -3,7 +3,7 @@ import { DEFAULT_PROJECT_SETTINGS } from "@humanity/contracts"
 import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
 import { existsSync, mkdirSync, writeFileSync } from "node:fs"
-import { join, sep } from "node:path"
+import { basename, join, sep } from "node:path"
 import { GitService } from "../src/services/GitService.ts"
 import { ProjectService } from "../src/services/ProjectService.ts"
 import { baseLayer, git, tempDir, tempRepo } from "./helpers.ts"
@@ -124,6 +124,36 @@ describe("ProjectService", () => {
         ])
         assert.strictEqual((yield* projects.listFolders(folder, "")).length, 3)
         assert.deepStrictEqual(yield* projects.listFolders(join(root, "nope") + sep, ""), [])
+      }).pipe(Effect.provide(services(home)))
+    }),
+  )
+
+  it.live("offers the repositories used lately that are not projects yet, newest first", () =>
+    Effect.gen(function* () {
+      const home = yield* tempDir()
+      const [added, older, newer] = [yield* tempRepo(), yield* tempRepo(), yield* tempRepo()]
+      const plain = yield* tempDir()
+      const inside = join(older, "src")
+      mkdirSync(inside)
+
+      yield* Effect.gen(function* () {
+        const projects = yield* ProjectService
+        yield* projects.addLocal(added)
+        const folders = yield* projects.addableFolders([
+          { path: older, lastUsed: 1000 },
+          { path: added, lastUsed: 5000 },
+          { path: plain, lastUsed: 4000 },
+          { path: join(plain, "gone"), lastUsed: 4500 },
+          { path: inside, lastUsed: 2000 },
+          { path: newer, lastUsed: 3000 },
+        ])
+        assert.deepStrictEqual(
+          folders.map(({ name, usedAt }) => [name, Date.parse(usedAt)]),
+          [
+            [basename(newer), 3000],
+            [basename(older), 2000],
+          ],
+        )
       }).pipe(Effect.provide(services(home)))
     }),
   )

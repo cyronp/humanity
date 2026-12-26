@@ -81,7 +81,7 @@ export function AboutSettings() {
         </SettingsGroup>
         <SettingsGroup title="Help">
           <SettingsRows>
-            <SettingsRow label="Introduction" detail="The tour of the first start">
+            <SettingsRow label="Introduction" detail="The setup of the first start">
               <Button variant="outline" size="sm" onClick={showOnboarding}>
                 <CircleHelp />
                 Show

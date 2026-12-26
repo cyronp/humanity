@@ -9,6 +9,10 @@ export const projectsAtom = HumanityClient.query("Projects.list", undefined, {
   reactivityKeys: [keys.projects],
 })
 
+export const recentFoldersAtom = HumanityClient.query("Projects.recentFolders", undefined, {
+  reactivityKeys: [keys.projects],
+})
+
 export const addLocalProjectAtom = HumanityClient.mutation("Projects.addLocal")
 
 export const removeProjectAtom = HumanityClient.mutation("Projects.remove")

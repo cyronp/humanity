@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest"
-import { join } from "node:path"
-import { expandHome, isSamePath } from "../src/paths.ts"
+import { join, resolve } from "node:path"
+import { expandHome, isSamePath, shortenHome } from "../src/paths.ts"
+
+describe("shortenHome", () => {
+  it("writes a path in the home folder with a tilde, and leaves any other", () => {
+    const home = resolve("/home/me")
+    expect(shortenHome(join(home, "code", "app"), home)).toBe(join("~", "code", "app"))
+    expect(shortenHome(home, home)).toBe("~")
+    expect(shortenHome(resolve("/home/me-too/app"), home)).toBe(resolve("/home/me-too/app"))
+    expect(expandHome(shortenHome(join(home, "..app"), home), home)).toBe(join(home, "..app"))
+  })
+})
 
 describe("expandHome", () => {
   it("starts ~ paths at the home directory", () => {

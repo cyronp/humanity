@@ -4,7 +4,11 @@ import { RpcSchema } from "effect/rpc"
 
 export type MockReply =
   | { readonly _tag: "value"; readonly value: unknown }
-  | { readonly _tag: "stream"; readonly values: ReadonlyArray<unknown> }
+  | {
+      readonly _tag: "stream"
+      readonly values: ReadonlyArray<unknown>
+      readonly ends?: boolean
+    }
   | { readonly _tag: "pending" }
   | { readonly _tag: "failure"; readonly error: unknown }
 
@@ -14,6 +18,11 @@ export type MockHandlers = Readonly<Record<string, MockHandler>>
 
 export const value = (value: unknown): MockReply => ({ _tag: "value", value })
 export const stream = (...values: ReadonlyArray<unknown>): MockReply => ({ _tag: "stream", values })
+export const endedStream = (...values: ReadonlyArray<unknown>): MockReply => ({
+  _tag: "stream",
+  values,
+  ends: true,
+})
 export const pending: MockReply = { _tag: "pending" }
 export const failure = (error: unknown): MockReply => ({ _tag: "failure", error })
 
@@ -150,12 +159,15 @@ export const installMockSocket = (handlers: MockHandlers): void => {
           this.reply({
             _tag: "Exit",
             requestId,
-            exit: { _tag: "Success", value: encode(said.value) },
+            exit: { _tag: "Success", value: encode(said.value) ?? null },
           })
           return
         case "stream":
           if (said.values.length > 0) {
             this.reply({ _tag: "Chunk", requestId, values: said.values.map(encode) })
+          }
+          if (said.ends === true) {
+            this.reply({ _tag: "Exit", requestId, exit: { _tag: "Success", value: null } })
           }
           return
       }
