@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { parseStep } from "@/features/onboarding/onboarding"
+import { parseStep } from "@/features/onboarding/state"
 import {
   clonePick,
   computerRows,

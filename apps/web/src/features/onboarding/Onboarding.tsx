@@ -15,7 +15,7 @@ import { useProviderStatuses } from "@/features/providers/useProviderModels"
 import { describeCause } from "@/lib/errors"
 import { keys } from "@/lib/rpc"
 import { AgentsStep } from "./AgentsStep.tsx"
-import { closeOnboarding, type OnboardingStep, openOnboarding } from "./onboarding.ts"
+import { closeOnboarding, type OnboardingStep, openOnboarding } from "./state.ts"
 import { type Pick, togglePick } from "./picks.ts"
 import { ProjectsStep } from "./ProjectsStep.tsx"
 

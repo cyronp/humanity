@@ -12,7 +12,7 @@ import { CommandPalette, type MessageSearch } from "@/features/palette/CommandPa
 import { MessageResults } from "@/features/palette/MessageResults"
 import { SecretsDialog } from "@/features/secrets/SecretsDialog"
 import { Onboarding } from "@/features/onboarding/Onboarding"
-import { useOnboarding } from "@/features/onboarding/onboarding"
+import { useOnboarding } from "@/features/onboarding/state"
 import { AddRepositoryDialog } from "@/features/projects/AddRepositoryDialog"
 import { SettingsDialog } from "@/features/settings/SettingsDialog"
 import { AppSidebar } from "@/features/sidebar/AppSidebar"
