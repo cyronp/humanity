@@ -1,4 +1,4 @@
-import type { ChatMessage, CommitSummary } from "@humanity/contracts"
+import { type ChatMessage, type CommitSummary, threadHref } from "@humanity/contracts"
 import { type ComponentProps, createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { type defaultComponents, defaultRemarkPlugins, Streamdown } from "streamdown"
@@ -185,6 +185,11 @@ describe("links in the agent's markdown", () => {
     expect(file?.startsWith(FILE_LINK)).toBe(true)
     expect(fileLinkTarget(file ?? "")).toBe("src/app.ts#L4")
     expect(web).toBe("https://example.com/")
+  })
+
+  it("leaves a link to a thread as it is", () => {
+    const thread = threadHref("p-acme", "s-range")
+    expect(hrefs(`I opened [Add a date range](${thread}).`)).toEqual([thread])
   })
 
   it("hands inline code, and only inline code, to its own component", () => {
