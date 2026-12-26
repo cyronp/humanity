@@ -1,3 +1,4 @@
+import { activity, activityRefused } from "./activity.ts"
 import {
   threadActions,
   threadActionsWorking,
@@ -46,6 +47,8 @@ import {
 
 export const scenarios: Readonly<Record<string, Scenario>> = {
   ...composerScenarios,
+  activity,
+  "activity-refused": activityRefused,
   "thread-actions": threadActions,
   "thread-actions-working": threadActionsWorking,
   "thread-actions-no-checkpoint": threadActionsNoCheckpoint,

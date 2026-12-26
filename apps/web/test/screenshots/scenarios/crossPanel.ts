@@ -221,7 +221,7 @@ const PAGE_AFTER = [
   "}",
 ].join("\n")
 
-const turnFiles = [
+export const turnFiles = [
   fileDiff("src/reports/range.ts", RANGE_BEFORE, RANGE_AFTER),
   fileDiff("src/reports/ReportsPage.tsx", PAGE_BEFORE, PAGE_AFTER),
 ]

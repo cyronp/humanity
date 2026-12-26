@@ -274,13 +274,15 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
           })),
         },
       },
-      ...SETTINGS_SECTIONS.map((section): PaletteCommand => ({
-        id: `settings.${section}`,
-        title: `Settings: ${SECTION_INFO[section].label}`,
-        group: "Settings",
-        keywords: [...SECTION_INFO[section].keywords],
-        run: () => openSettings(section),
-      })),
+      ...SETTINGS_SECTIONS.filter((section) => section !== "usage" && section !== "decisions").map(
+        (section): PaletteCommand => ({
+          id: `settings.${section}`,
+          title: `Settings: ${SECTION_INFO[section].label}`,
+          group: "Settings",
+          keywords: [...SECTION_INFO[section].keywords],
+          run: () => openSettings(section),
+        }),
+      ),
     ],
     [chooseColorTheme, chooseScheme, colorTheme, navigate, scheme],
   )

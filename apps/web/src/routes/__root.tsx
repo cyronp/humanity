@@ -10,8 +10,6 @@ import { NotificationWatcher } from "@/features/notifications/NotificationWatche
 import { UnreadWatcher } from "@/features/sidebar/UnreadWatcher"
 import { CommandPalette, type MessageSearch } from "@/features/palette/CommandPalette"
 import { MessageResults } from "@/features/palette/MessageResults"
-import { UsageDialog } from "@/features/usage/UsageDialog"
-import { DecisionsDialog } from "@/features/decisions/DecisionsDialog"
 import { SecretsDialog } from "@/features/secrets/SecretsDialog"
 import { Onboarding } from "@/features/onboarding/Onboarding"
 import { useOnboarding } from "@/features/onboarding/onboarding"
@@ -90,8 +88,6 @@ function RootLayout() {
       <ThreadNumberShortcuts />
       <AddRepositoryDialog />
       <CommandPalette messages={MESSAGE_SEARCH} />
-      <UsageDialog />
-      <DecisionsDialog />
       <SecretsDialog />
     </SidebarProvider>
   )

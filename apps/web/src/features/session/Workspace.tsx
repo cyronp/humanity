@@ -19,7 +19,6 @@ import { Spinner } from "@/components/ui/spinner"
 import { useBrowser } from "@/features/browser/useBrowser"
 import { Composer, type ComposerHandle } from "@/features/chat/Composer"
 import { MessageList } from "@/features/chat/MessageList"
-import { TurnChangesDialog } from "@/features/chat/TurnChangesDialog"
 import { ChatThreadProvider } from "@/features/chat/RichLinks"
 import { WorkspaceFrame } from "@/features/layout/WorkspaceFrame"
 import { QuestionPanel } from "@/features/questions/QuestionPanel"
@@ -34,6 +33,7 @@ import {
   type SessionView,
 } from "./state.ts"
 import { ThreadRows } from "./ThreadRows.tsx"
+import { showTurnChanges } from "./panel/turnChanges.ts"
 import { RewindCard } from "./RewindCard.tsx"
 import { useFork } from "./useFork.ts"
 import { budgetAtom, interruptAtom, startFreshAtom, undoRewindAtom } from "./atoms.ts"
@@ -135,7 +135,10 @@ export function Workspace({
   const fork = useFork(session)
   const [forkError, setForkError] = useState<string>()
   const working = session.status === "running" || session.status === "waiting_for_human"
-  const [turnChangesShown, setTurnChangesShown] = useState<TurnChanges>()
+  const showTurn = useCallback(
+    (changes: TurnChanges) => showTurnChanges(session.id, changes),
+    [session.id],
+  )
   const [searching, setSearching] = useState(false)
   const [searchFocus, setSearchFocus] = useState<string>()
   const focus = searchFocus ?? search.message
@@ -339,21 +342,6 @@ export function Workspace({
     >
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div className="min-h-0 flex-1">
-          <TurnChangesDialog
-            session={session}
-            changes={turnChangesShown}
-            onClose={() => setTurnChangesShown(undefined)}
-            onReference={
-              canReference
-                ? (reference) => composer.current?.insert({ kind: "reference", reference })
-                : undefined
-            }
-            onInsert={
-              canReference
-                ? (text, label) => composer.current?.insert({ kind: "block", text, label })
-                : undefined
-            }
-          />
           {forkError !== undefined && (
             <p
               role="alert"
@@ -409,7 +397,7 @@ export function Workspace({
               }
               actions={transcriptActions}
               turnChanges={view.turnChanges}
-              onShowTurnChanges={setTurnChangesShown}
+              onShowTurnChanges={showTurn}
               bottomInset={dockHeight}
               topInset={searching ? SEARCH_TOP_INSET : undefined}
               messages={messages}

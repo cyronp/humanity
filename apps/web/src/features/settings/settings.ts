@@ -4,6 +4,8 @@ import { registry } from "@/lib/registry"
 import { SETTINGS_INDEX } from "./settingsIndex.ts"
 
 export const SETTINGS_SECTIONS = [
+  "usage",
+  "decisions",
   "general",
   "chat",
   "editor",
@@ -26,6 +28,7 @@ export const SECTION_GROUPS: ReadonlyArray<{
   readonly label?: string
   readonly sections: ReadonlyArray<SettingsSection>
 }> = [
+  { label: "Activity", sections: ["usage", "decisions"] },
   { label: "App", sections: ["general", "chat", "editor", "terminal", "browser"] },
   { label: "Agent", sections: ["providers", "tools", "mcp", "skills"] },
   { label: "Workspace", sections: ["projects", "repositories", "commits"] },
@@ -39,6 +42,14 @@ export const SECTION_INFO: Record<
     readonly keywords: ReadonlyArray<string>
   }
 > = {
+  usage: {
+    label: "Usage",
+    keywords: ["tokens", "cost", "spend", "plan limits", "dashboard"],
+  },
+  decisions: {
+    label: "Decisions",
+    keywords: ["audit", "log", "history", "allowed", "denied", "export csv"],
+  },
   general: {
     label: "General",
     keywords: [

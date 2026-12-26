@@ -70,6 +70,8 @@ import {
 } from "./shelf.ts"
 import { usePullRequest, usePullRequestFeed } from "./usePullRequestFeed.ts"
 import { onGitViewRequest } from "./gitViewRequest.ts"
+import { TurnChangesPane } from "./TurnChangesPane.tsx"
+import { hideTurnChanges, useShownTurn } from "./turnChanges.ts"
 
 const FilesPanel = lazy(() => import("@/features/files/FilesPanel"))
 const NotesPanel = lazy(() => import("@/features/notes/NotesPanel"))
@@ -320,7 +322,15 @@ function GitPanel({
   const [opening, setOpening] = useState(false)
   const [error, setError] = useState<PanelError>()
   const [view, setView] = useState<GitView>(readStoredGitView)
-  useEffect(() => onGitViewRequest(setView), [])
+  useEffect(
+    () =>
+      onGitViewRequest((next) => {
+        hideTurnChanges()
+        setView(next)
+      }),
+    [],
+  )
+  const turn = useShownTurn(session.id)
   const body = {
     session,
     error,
@@ -354,6 +364,18 @@ function GitPanel({
         )}
       </>
     ),
+  }
+
+  if (turn !== undefined) {
+    return (
+      <TurnChangesPane
+        key={turn.messageId}
+        session={session}
+        changes={turn}
+        onReference={onReference}
+        onInsert={onInsert}
+      />
+    )
   }
 
   if (opening && branch?.forge != null && branch.branch !== null) {

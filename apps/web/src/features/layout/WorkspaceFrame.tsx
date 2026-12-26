@@ -27,6 +27,7 @@ import {
   setBrowserDefaults,
   setLinkTarget,
 } from "@/features/browser/browser"
+import { onTurnChangesShown } from "@/features/session/panel/turnChanges"
 import { onOpenFileRequest } from "@/features/files/openRequest"
 import type { TerminalFileOpener } from "@/features/terminal/TerminalView"
 import { ServerResults } from "@/features/browser/ServerResults"
@@ -212,6 +213,19 @@ export function WorkspaceFrame({
         setRailShown(true)
         setShelfState((current) => {
           const next = openTool(current, "files")
+          storeShelf(next)
+          return next
+        })
+      }),
+    [setRailShown],
+  )
+
+  useEffect(
+    () =>
+      onTurnChangesShown(() => {
+        setRailShown(true)
+        setShelfState((current) => {
+          const next = openTool(current, "git")
           storeShelf(next)
           return next
         })

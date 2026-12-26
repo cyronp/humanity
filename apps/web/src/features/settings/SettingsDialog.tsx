@@ -1,6 +1,7 @@
 import { cn } from "cn"
 import {
   Blocks,
+  ChartColumn,
   FileCode,
   FolderCog,
   GitCommitHorizontal,
@@ -11,6 +12,7 @@ import {
   MessageSquare,
   Plug,
   RefreshCw,
+  ScrollText,
   Search,
   SlidersHorizontal,
   SquareTerminal,
@@ -19,6 +21,8 @@ import {
 import {
   type ComponentType,
   Fragment,
+  lazy,
+  Suspense,
   type RefObject,
   useDeferredValue,
   useEffect,
@@ -28,6 +32,8 @@ import {
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { McpIcon } from "@/features/extensions/McpIcon"
 import { AboutSettings } from "./AboutSettings.tsx"
+import { showDecisionsOf } from "@/features/decisions/decisions"
+import { DecisionsSettings } from "./DecisionsSettings.tsx"
 import { DataSettings } from "./DataSettings.tsx"
 import { ChatSettings } from "./ChatSettings.tsx"
 import { McpSettings, SkillSettings } from "./ExtensionsSettings.tsx"
@@ -55,6 +61,10 @@ import { SettingsHeader, SettingsScroll } from "./SettingsLayout.tsx"
 import { ResultsContext, SettingsPages } from "./SettingsResults.tsx"
 import { UpdatesSettings } from "./UpdatesSettings.tsx"
 
+const UsageSettings = lazy(() =>
+  import("./UsageSettings.tsx").then((module) => ({ default: module.UsageSettings })),
+)
+
 const SECTION_VIEWS: Record<
   SettingsSection,
   {
@@ -62,6 +72,8 @@ const SECTION_VIEWS: Record<
     readonly View: ComponentType
   }
 > = {
+  usage: { icon: ChartColumn, View: UsageSettings },
+  decisions: { icon: ScrollText, View: DecisionsSettings },
   general: { icon: SlidersHorizontal, View: GeneralSettings },
   chat: { icon: MessageSquare, View: ChatSettings },
   editor: { icon: FileCode, View: EditorSettings },
@@ -99,6 +111,7 @@ export function SettingsDialog() {
 
   const show = (id: SettingsSection) => {
     setQuery("")
+    showDecisionsOf({})
     openSettings(id)
   }
 
@@ -153,7 +166,9 @@ export function SettingsDialog() {
             ref={content}
             className="well settings-fields flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden smooth-20"
           >
-            {searching ? <SearchResults query={sought} onOpen={show} /> : <View />}
+            <Suspense fallback={null}>
+              {searching ? <SearchResults query={sought} onOpen={show} /> : <View />}
+            </Suspense>
           </div>
         </div>
       </DialogContent>
