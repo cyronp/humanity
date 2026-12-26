@@ -1,6 +1,5 @@
 import { Trash2 } from "lucide-react"
 import { type ReactElement, type ReactNode, useState } from "react"
-import { ErrorNote } from "@/components/ErrorNote"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -77,7 +76,11 @@ export function ConfirmRemove({
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
-        {error !== undefined && <ErrorNote title={errorTitle} message={error} />}
+        {error !== undefined && (
+          <p role="alert" className="px-2.5 pb-2.5 text-2sm whitespace-pre-wrap text-destructive">
+            {errorTitle}. {error}
+          </p>
+        )}
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
           <Button variant="destructive" onClick={() => void confirm()} disabled={removing}>

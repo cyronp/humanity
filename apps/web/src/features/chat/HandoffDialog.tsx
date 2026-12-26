@@ -15,7 +15,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Spinner } from "@/components/ui/spinner"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { handoffPreviewAtom, trimHandoffAtom } from "@/features/session/atoms"
 import { describeCause } from "@/lib/errors"
 import { changedExclusions, excludedOf, toggledExclusion } from "./handoffTrim.ts"
@@ -31,9 +31,9 @@ const KIND: Record<
 }
 
 const WEIGHT_CLASS: Record<HandoffWeight, string> = {
-  light: "bg-success/10 text-success",
-  medium: "bg-warning/10 text-warning",
-  heavy: "bg-destructive/10 text-destructive",
+  light: "text-muted-foreground",
+  medium: "text-warning",
+  heavy: "text-destructive",
 }
 
 const SPEAKER = /^(Human|Agent \([^)]*\)|Humanity): /
@@ -90,7 +90,7 @@ export function HandoffDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-2xl">
+      <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Context for {target}</DialogTitle>
           <DialogDescription>
@@ -100,12 +100,12 @@ export function HandoffDialog({
         </DialogHeader>
         {preview === undefined ? (
           error === undefined && (
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <div className="well flex items-center gap-2 px-3 py-2.5 text-2sm text-muted-foreground smooth-16">
               <Spinner /> Building the handoff…
             </div>
           )
         ) : preview === null ? (
-          <p className="text-sm text-muted-foreground">
+          <p className="well px-3 py-2.5 text-2sm text-muted-foreground smooth-16">
             Nothing waits to be handed off: the agent already has it.
           </p>
         ) : (
@@ -115,9 +115,13 @@ export function HandoffDialog({
             onToggle={(index) => setExcluded((current) => toggledExclusion(current, index))}
           />
         )}
-        {error !== undefined && <p className="text-sm text-destructive">{error}</p>}
+        {error !== undefined && (
+          <p role="alert" className="px-2.5 pt-2 pb-1 text-2sm text-destructive">
+            {error}
+          </p>
+        )}
         <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="muted" onClick={onClose}>
             Close
           </Button>
           {preview?.editable === true && (
@@ -141,54 +145,58 @@ function HandoffBody({
   readonly excluded: ReadonlySet<number>
   readonly onToggle: (index: number) => void
 }) {
+  const [view, setView] = useState<"entries" | "text">(preview.editable ? "entries" : "text")
   const summary = [
     `${preview.included} in full`,
     ...(preview.omitted > 0 ? [`${preview.omitted} for the agent to read when it needs them`] : []),
     ...(preview.cut > 0 ? [`${preview.cut} left out by you`] : []),
   ].join(" · ")
   return (
-    <Tabs defaultValue={preview.editable ? "entries" : "text"} className="min-h-0 flex-1">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <>
+      <div className="settings-fields flex flex-wrap items-center justify-between gap-2 pr-2.5 pb-2 pl-1.5">
         {preview.editable ? (
-          <TabsList>
-            <TabsTrigger value="entries">Entries</TabsTrigger>
-            <TabsTrigger value="text">As the agent reads it</TabsTrigger>
-          </TabsList>
+          <ToggleGroup
+            type="single"
+            aria-label="Show"
+            value={view}
+            onValueChange={(value) =>
+              value !== "" && setView(value === "text" ? "text" : "entries")
+            }
+          >
+            <ToggleGroupItem value="entries">Entries</ToggleGroupItem>
+            <ToggleGroupItem value="text">As the agent reads it</ToggleGroupItem>
+          </ToggleGroup>
         ) : (
-          <span className="text-xs text-muted-foreground">
+          <span className="pl-1 text-xs text-muted-foreground">
             This handoff came from a rewind or a fork, so it can be read but not changed.
           </span>
         )}
-        <span className="flex items-center gap-2 text-xs text-muted-foreground">
-          {preview.editable && summary}
-          <span
-            className={cn(
-              "rounded px-1.5 py-0.5 font-medium tabular-nums",
-              WEIGHT_CLASS[handoffWeight(preview.tokens)],
-            )}
-          >
-            ~{formatTokens(preview.tokens)} tokens
-          </span>
+        <span
+          className={cn("text-xs tabular-nums", WEIGHT_CLASS[handoffWeight(preview.tokens)])}
+          title={preview.editable ? summary : undefined}
+        >
+          ~{formatTokens(preview.tokens)} tokens
         </span>
       </div>
-      <TabsContent value="entries" className="min-h-0 overflow-y-auto">
-        <ul className="flex flex-col divide-y rounded-md border">
-          {preview.entries.map((entry) => (
-            <HandoffEntryRow
-              key={entry.index}
-              entry={entry}
-              included={!excluded.has(entry.index)}
-              onToggle={() => onToggle(entry.index)}
-            />
-          ))}
-        </ul>
-      </TabsContent>
-      <TabsContent value="text" className="min-h-0 overflow-y-auto">
-        <pre className="rounded-md border bg-muted/40 p-3 font-mono text-xs whitespace-pre-wrap wrap-anywhere">
-          {preview.text}
-        </pre>
-      </TabsContent>
-    </Tabs>
+      <div className="well min-h-0 flex-1 overflow-y-auto scrollbar-thin p-1 smooth-16">
+        {view === "entries" ? (
+          <ul>
+            {preview.entries.map((entry) => (
+              <HandoffEntryRow
+                key={entry.index}
+                entry={entry}
+                included={!excluded.has(entry.index)}
+                onToggle={() => onToggle(entry.index)}
+              />
+            ))}
+          </ul>
+        ) : (
+          <pre className="px-2.5 py-2 font-mono text-xs whitespace-pre-wrap wrap-anywhere">
+            {preview.text}
+          </pre>
+        )}
+      </div>
+    </>
   )
 }
 
@@ -204,7 +212,7 @@ function HandoffEntryRow({
   const kind = KIND[entry.kind]
   const id = `handoff-entry-${entry.index}`
   return (
-    <li className="flex items-start gap-3 px-3 py-2">
+    <li className="flex items-start gap-2.5 px-2.5 py-2">
       <Checkbox id={id} checked={included} onCheckedChange={onToggle} className="mt-0.5" />
       <label htmlFor={id} className="flex min-w-0 flex-1 cursor-pointer flex-col gap-0.5">
         <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -218,7 +226,7 @@ function HandoffEntryRow({
         </span>
         <span
           className={cn(
-            "line-clamp-3 text-sm whitespace-pre-wrap wrap-anywhere",
+            "line-clamp-3 text-2sm whitespace-pre-wrap wrap-anywhere",
             !included && "text-muted-foreground line-through",
           )}
         >

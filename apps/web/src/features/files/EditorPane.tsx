@@ -443,7 +443,7 @@ export function EditorPane({
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <Button
-              variant="outline"
+              variant="muted"
               onClick={() => {
                 if (closing !== undefined) workspace.close(closing)
                 setClosing(undefined)
@@ -481,9 +481,11 @@ export function EditorPane({
             </DialogDescription>
           </DialogHeader>
           {comparing !== undefined && (
-            <ScrollArea className="min-h-0 flex-1 rounded-md border">
+            <ScrollArea className="well min-h-0 flex-1 overflow-hidden smooth-16">
               {comparing.diff.hunks.length === 0 ? (
-                <p className="p-4 text-sm text-muted-foreground">Both versions are the same.</p>
+                <p className="px-3.5 py-3 text-2sm text-muted-foreground">
+                  Both versions are the same.
+                </p>
               ) : (
                 <FileDiffView file={comparing.diff} flat open />
               )}

@@ -33,7 +33,7 @@ export function TurnPageButton({ resultId }: { readonly resultId: string | undef
               They are kept in this window only.
             </DialogDescription>
           </DialogHeader>
-          <div className="grid min-h-0 gap-4 sm:grid-cols-2">
+          <div className="well grid min-h-0 gap-3 p-3 smooth-16 sm:grid-cols-2">
             <Shot label="Before" shot={shots.before} />
             <Shot label="After" shot={shots.after} />
           </div>
@@ -53,7 +53,7 @@ function Shot({ label, shot }: { readonly label: string; readonly shot: PageShot
       <img
         src={shot.image}
         alt={`The page ${label.toLowerCase()} this turn`}
-        className="max-h-[60vh] w-full rounded-md border object-contain object-top"
+        className="max-h-[60vh] w-full rounded-lg border object-contain object-top"
       />
     </figure>
   )

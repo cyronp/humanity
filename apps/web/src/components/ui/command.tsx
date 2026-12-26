@@ -15,7 +15,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { SearchIcon, CheckIcon } from "lucide-react"
 
 /** The outer layer of a floating search window or menu. The search sits on it, the list in a well. */
-const COMMAND_SURFACE = "tray gap-0 border p-1 shadow-xl ring-0 smooth-25!"
+const COMMAND_SURFACE = "tray gap-0 border p-1 shadow-xl ring-0 smooth-25"
 
 function Command({ className, ...props }: React.ComponentProps<typeof CommandPrimitive>) {
   return (

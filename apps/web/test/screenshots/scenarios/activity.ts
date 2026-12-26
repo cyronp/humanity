@@ -12,7 +12,7 @@ import {
 } from "../fixtures.ts"
 import { failure, value } from "../mockSocket.ts"
 import { baseHandlers } from "./base.ts"
-import { turnFiles } from "./crossPanel.ts"
+import { FILES, turnFiles } from "./crossPanel.ts"
 
 const ACME = "p-acme"
 const DAY = 24 * 60
@@ -156,6 +156,66 @@ const decisions = [
   }),
 ]
 
+const handoff = {
+  text: "Human: Let the reports page pick its date range.\n\nAgent (Claude): The reports page now has a range picker.",
+  tokens: 6_400,
+  included: 3,
+  omitted: 1,
+  cut: 0,
+  editable: true,
+  entries: [
+    {
+      index: 1,
+      kind: "human",
+      state: "included",
+      text: "Human: Let the reports page pick its date range. Keep it under 90 days.",
+    },
+    {
+      index: 2,
+      kind: "agent",
+      state: "omitted",
+      text: "Agent (Claude): I read the reports page, its loader and the chart. The range is fixed at 30 days in two places.",
+    },
+    { index: 3, kind: "event", state: "included", text: "Humanity: 2 files changed, +4 −3." },
+    {
+      index: 4,
+      kind: "agent",
+      state: "included",
+      text: "Agent (Claude): The reports page now has a range picker.",
+    },
+  ],
+}
+
+const history = [
+  {
+    command: "npm run test -- src/reports",
+    runs: 12,
+    lastRunAt: at(-4),
+    lastExitCode: 1,
+    cwd: "/",
+    sessionId: null,
+    sessionTitle: titles[0]!,
+  },
+  {
+    command: "git log --oneline -20",
+    runs: 3,
+    lastRunAt: at(-90),
+    lastExitCode: 0,
+    cwd: "/",
+    sessionId: null,
+    sessionTitle: null,
+  },
+  {
+    command: "npx vite --port 5179 --host 127.0.0.1 --strictPort",
+    runs: 1,
+    lastRunAt: at(-DAY),
+    lastExitCode: 0,
+    cwd: "/",
+    sessionId: null,
+    sessionTitle: null,
+  },
+]
+
 const first = threads[0]!
 const result = turnResult(first.id, -10)
 
@@ -167,6 +227,7 @@ const scenario = (refused: boolean): Scenario => ({
   handlers: baseHandlers({
     projects: [project({ id: ACME, name: "acme-web" }), project({ id: "p-docs", name: "docs" })],
     sessions: threads,
+    files: FILES,
     diffs: { [first.id]: turnFiles },
     publication: { branch: first.branch ?? "main", upstream: null, uncommitted: 2 },
     views: {
@@ -198,6 +259,8 @@ const scenario = (refused: boolean): Scenario => ({
               (payload.projectId === undefined || record.projectId === payload.projectId),
           ),
         ),
+      "Sessions.handoffPreview": () => value(handoff),
+      "Terminals.history": () => value(history),
       "Sessions.turnDiff": () => value(turnFiles),
       "Sessions.commit": (payload: { readonly allowSecrets?: boolean }) =>
         payload.allowSecrets === true

@@ -99,7 +99,7 @@ export function ApprovalInbox() {
       <DialogContent
         showCloseButton={false}
         overlayClassName="bg-background/80 supports-backdrop-filter:backdrop-blur-sm"
-        className="top-[calc(var(--titlebar-height)+10svh)] block max-h-[calc(90svh-var(--titlebar-height))] translate-y-0 bg-transparent p-1 pb-3 ring-0 scrollbar-thin sm:max-w-162"
+        className="top-[calc(var(--titlebar-height)+10svh)] block max-h-[calc(90svh-var(--titlebar-height))] translate-y-0 border-0 bg-transparent p-1 pb-3 scrollbar-thin sm:max-w-162"
         onEscapeKeyDown={(event) => {
           if (isTyping(event.target)) event.preventDefault()
         }}
@@ -381,7 +381,7 @@ function AllowAllDialog({
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle className="pr-6">
+          <AlertDialogTitle>
             Allow {plan.allow.length} request{plan.allow.length === 1 ? "" : "s"} in “
             {thread.session.title}”?
           </AlertDialogTitle>
@@ -389,7 +389,7 @@ function AllowAllDialog({
             Each is allowed once, as if you clicked Allow on it.
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <ul className="max-h-40 overflow-y-auto font-mono text-xs">
+        <ul className="well max-h-40 overflow-y-auto scrollbar-thin px-2.5 py-2 font-mono text-xs leading-5 smooth-16">
           {plan.allow.map((approval) => (
             <li key={approvalKey(approval)} className="truncate">
               {approvalTitle(approval)}
@@ -397,9 +397,9 @@ function AllowAllDialog({
           ))}
         </ul>
         {plan.flagged.length > 0 && (
-          <div className="well p-2.5 text-sm smooth-12">
-            <p className="font-medium">Left for you to decide one by one:</p>
-            <ul className="mt-1 text-xs">
+          <div className="px-2.5 pt-2.5 pb-1.5 text-xs">
+            <p className="text-warning">Left for you to decide one by one:</p>
+            <ul className="pt-0.5 leading-5 text-muted-foreground">
               {plan.flagged.map(({ approval, reason }) => (
                 <li key={approvalKey(approval)} className="truncate">
                   <span className="font-mono">{approvalTitle(approval)}</span>: {FLAG_TEXT[reason]}
@@ -409,7 +409,12 @@ function AllowAllDialog({
           </div>
         )}
         {error !== undefined && (
-          <p className="text-sm whitespace-pre-line text-destructive">{error}</p>
+          <p
+            role="alert"
+            className="px-2.5 pt-2 pb-1.5 text-2sm whitespace-pre-line text-destructive"
+          >
+            {error}
+          </p>
         )}
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>

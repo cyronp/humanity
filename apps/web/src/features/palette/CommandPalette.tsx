@@ -685,7 +685,7 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
     <Dialog open={open} onOpenChange={(next) => (next ? show() : close())}>
       <DialogContent
         showCloseButton={false}
-        className="top-[12svh] block translate-y-0 overflow-visible bg-transparent p-0 ring-0 sm:max-w-160"
+        className="top-[12svh] block translate-y-0 overflow-visible border-0 bg-transparent p-0 sm:max-w-160"
         onEscapeKeyDown={(event) => {
           if (pages.length === 0) return
           event.preventDefault()

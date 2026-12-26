@@ -406,7 +406,7 @@ export function DiffTab({
     >
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle className="break-words">
+          <AlertDialogTitle>
             {discarding?.hunk === undefined
               ? `Discard the changes to ${discarding?.file.filePath ?? "this file"}?`
               : `Discard hunk ${hunkHeader(discarding.hunk)}?`}
@@ -420,7 +420,11 @@ export function DiffTab({
             Git cannot bring them back; Rewind restores only what a checkpoint held.
           </AlertDialogDescription>
         </AlertDialogHeader>
-        {discardError !== undefined && <p className="text-sm text-destructive">{discardError}</p>}
+        {discardError !== undefined && (
+          <p role="alert" className="px-2.5 pb-2.5 text-2sm whitespace-pre-line text-destructive">
+            {discardError}
+          </p>
+        )}
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
           <Button

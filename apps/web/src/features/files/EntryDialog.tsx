@@ -154,26 +154,32 @@ function EntryForm({
         </DialogDescription>
       </DialogHeader>
       {action.kind !== "delete" && (
-        <Input
-          autoFocus
-          value={value}
-          onChange={(event) => setValue(event.target.value)}
-          aria-label={action.kind === "new" ? `Path of the new ${entry}` : "New path"}
-          className="font-mono text-sm"
-          spellCheck={false}
-        />
+        <div className="well p-1 smooth-16">
+          <Input
+            autoFocus
+            value={value}
+            onChange={(event) => setValue(event.target.value)}
+            aria-label={action.kind === "new" ? `Path of the new ${entry}` : "New path"}
+            className="border-0 bg-transparent px-1.5 font-mono text-xs focus-visible:ring-0 md:text-xs dark:bg-transparent"
+            spellCheck={false}
+          />
+        </div>
       )}
       {edited && (
-        <p className="text-sm text-warning">
+        <p className="px-2.5 pb-2 text-2sm text-warning first-of-type:pt-2">
           It has unsaved edits in the editor. Save or close them first.
         </p>
       )}
       {problem !== undefined && value.trim() !== "" && (
-        <p className="text-sm text-muted-foreground">{problem}</p>
+        <p className="px-2.5 pt-2 pb-1 text-2sm text-muted-foreground">{problem}</p>
       )}
-      {error !== undefined && <p className="text-sm text-destructive">{error}</p>}
+      {error !== undefined && (
+        <p role="alert" className="px-2.5 py-2 text-2sm text-destructive">
+          {error}
+        </p>
+      )}
       <DialogFooter>
-        <Button type="button" variant="ghost" onClick={onClose}>
+        <Button type="button" variant="muted" onClick={onClose}>
           Cancel
         </Button>
         <Button

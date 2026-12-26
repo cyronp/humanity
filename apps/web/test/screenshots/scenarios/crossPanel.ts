@@ -24,7 +24,7 @@ import { ACME, backgroundThreads, projects } from "./world.ts"
 
 const WORKTREE = "C:/Users/dev/.humanity/worktrees/p-acme/s-range"
 
-const FILES = [
+export const FILES = [
   "package.json",
   "src/reports/ReportsPage.tsx",
   "src/reports/range.ts",

@@ -84,9 +84,9 @@ export function CommandHistoryDialog({
   return (
     <Dialog open={open} onOpenChange={change}>
       <DialogContent className={cn("sm:max-w-2xl", COMMAND_SURFACE)}>
-        <DialogHeader className="px-3 pt-2.5 pr-10 pb-1">
+        <DialogHeader className="px-3 pt-2.5 pb-1">
           <DialogTitle className="flex items-center gap-2">
-            <History className="size-4" />
+            <History className="size-4 text-muted-foreground" />
             Command history
           </DialogTitle>
           <DialogDescription>

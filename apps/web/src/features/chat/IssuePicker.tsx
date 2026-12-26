@@ -97,9 +97,9 @@ export function IssuePicker({
   return (
     <Dialog open={open} onOpenChange={change}>
       <DialogContent className={cn("sm:max-w-xl", COMMAND_SURFACE)}>
-        <DialogHeader className="px-3 pt-2.5 pr-10 pb-1">
+        <DialogHeader className="px-3 pt-2.5 pb-1">
           <DialogTitle className="flex items-center gap-2">
-            <CircleDot className="size-4" />
+            <CircleDot className="size-4 text-muted-foreground" />
             Add an issue
           </DialogTitle>
           <DialogDescription>

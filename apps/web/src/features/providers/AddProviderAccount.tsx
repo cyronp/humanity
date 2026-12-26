@@ -24,8 +24,10 @@ export function AddProviderAccount({
   const [provider, setProvider] = useState(initial)
 
   const picker = (
-    <Field className="gap-2">
-      <FieldLabel htmlFor={pickerId}>Provider</FieldLabel>
+    <Field className="gap-1.5">
+      <FieldLabel className="text-xs text-muted-foreground" htmlFor={pickerId}>
+        Provider
+      </FieldLabel>
       <Select
         value={provider}
         onValueChange={(value) => setProvider(PROVIDER_IDS.find((id) => id === value) ?? provider)}

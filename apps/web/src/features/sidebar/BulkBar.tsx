@@ -214,27 +214,35 @@ export function BulkBar() {
                 : "The worktree folders of these ended threads are deleted, with any uncommitted changes in them. Their branches and conversations are kept."}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <ul className="max-h-40 overflow-y-auto text-sm">
+          <ul className="well max-h-40 overflow-y-auto scrollbar-thin px-2.5 py-2 text-2sm leading-6 smooth-16">
             {(confirming === "end" ? open : cleanable).map((session) => (
               <li key={session.id} className="truncate">
-                · {session.title}
+                {session.title}
               </li>
             ))}
           </ul>
           {confirming === "end" && open.some((session) => session.inWorktree) && (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 px-2.5 pt-2.5 pb-1.5">
               <Checkbox
                 id="bulk-end-worktrees"
                 checked={removeWorktrees}
                 onCheckedChange={(checked) => setRemoveWorktrees(checked === true)}
               />
-              <Label htmlFor="bulk-end-worktrees" className="text-sm font-normal">
+              <Label
+                htmlFor="bulk-end-worktrees"
+                className="text-xs font-normal text-muted-foreground"
+              >
                 Also delete their worktrees, with any uncommitted changes in them
               </Label>
             </div>
           )}
           {error !== undefined && (
-            <p className="text-sm whitespace-pre-line text-destructive">{error}</p>
+            <p
+              role="alert"
+              className="px-2.5 pt-2 pb-1.5 text-2sm whitespace-pre-line text-destructive"
+            >
+              {error}
+            </p>
           )}
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>

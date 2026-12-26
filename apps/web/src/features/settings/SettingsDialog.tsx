@@ -126,7 +126,7 @@ export function SettingsDialog() {
     >
       <DialogContent
         showCloseButton={false}
-        className="flex h-[min(45rem,var(--dialog-max-height))] overflow-visible bg-transparent p-0 ring-0 sm:max-w-[min(60rem,calc(100%-2rem))]"
+        className="flex h-[min(45rem,var(--dialog-max-height))] overflow-visible border-0 bg-transparent p-0 sm:max-w-[min(60rem,calc(100%-2rem))]"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus()

@@ -1,10 +1,10 @@
 import { Plus } from "lucide-react"
 import { type FormEvent, type ReactNode, useId, useState } from "react"
-import { ErrorNote } from "@/components/ErrorNote"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -13,7 +13,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { PROVIDERS, type ProviderId } from "./ProviderIcon.tsx"
 
 const FOLDERS: Record<ProviderId, { readonly variable: string; readonly example: string }> = {
@@ -81,7 +81,7 @@ export function AddAccountForm({
   const incomplete = name.trim() === "" || (source === "folder" && folder.trim() === "")
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
+    <form onSubmit={(event) => void submit(event)} className="contents">
       <DialogHeader>
         <DialogTitle className="flex items-center gap-2">
           <Icon className="size-4" aria-hidden="true" />
@@ -93,50 +93,71 @@ export function AddAccountForm({
             : `Use a ${providerName} folder that is already signed in.`}
         </DialogDescription>
       </DialogHeader>
-      {picker}
-      <Tabs
-        value={source}
-        onValueChange={(value) => {
-          setSource(value === "folder" ? "folder" : "new")
-          setError(undefined)
-        }}
-      >
-        <TabsList className="w-full">
-          <TabsTrigger value="new">New login</TabsTrigger>
-          <TabsTrigger value="folder">Existing folder</TabsTrigger>
-        </TabsList>
-      </Tabs>
-      <Field className="gap-2">
-        <FieldLabel htmlFor={nameId}>Name</FieldLabel>
-        <Input
-          id={nameId}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          placeholder={source === "new" ? "Work" : "Personal"}
-          maxLength={60}
-          autoComplete="off"
-          autoFocus
-        />
-      </Field>
-      {source === "folder" && (
-        <Field className="gap-2">
-          <FieldLabel htmlFor={folderId}>{providerName} folder</FieldLabel>
+      <div className="well settings-fields flex flex-col gap-3.5 p-2.5 smooth-16">
+        {picker}
+        <ToggleGroup
+          type="single"
+          aria-label="Kind of account"
+          className="w-full"
+          value={source}
+          onValueChange={(value) => {
+            if (value === "") return
+            setSource(value === "folder" ? "folder" : "new")
+            setError(undefined)
+          }}
+        >
+          <ToggleGroupItem value="new" className="flex-1">
+            New login
+          </ToggleGroupItem>
+          <ToggleGroupItem value="folder" className="flex-1">
+            Existing folder
+          </ToggleGroupItem>
+        </ToggleGroup>
+        <Field className="gap-1.5">
+          <FieldLabel className="text-xs text-muted-foreground" htmlFor={nameId}>
+            Name
+          </FieldLabel>
           <Input
-            id={folderId}
-            value={folder}
-            onChange={(event) => setFolder(event.target.value)}
-            placeholder={example}
+            id={nameId}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder={source === "new" ? "Work" : "Personal"}
+            maxLength={60}
             autoComplete="off"
-            spellCheck={false}
-            className="font-mono"
+            autoFocus
           />
-          <FieldDescription>
-            What you would set <code>{variable}</code> to.
-          </FieldDescription>
         </Field>
-      )}
-      {error !== undefined && <ErrorNote title="Could not add the account" message={error} />}
+        {source === "folder" && (
+          <Field className="gap-1.5">
+            <FieldLabel className="text-xs text-muted-foreground" htmlFor={folderId}>
+              {providerName} folder
+            </FieldLabel>
+            <Input
+              id={folderId}
+              value={folder}
+              onChange={(event) => setFolder(event.target.value)}
+              placeholder={example}
+              autoComplete="off"
+              spellCheck={false}
+              className="font-mono"
+            />
+            <FieldDescription className="text-xs">
+              What you would set <code>{variable}</code> to.
+            </FieldDescription>
+          </Field>
+        )}
+        {error !== undefined && (
+          <p role="alert" className="text-2sm whitespace-pre-wrap text-destructive">
+            Could not add the account. {error}
+          </p>
+        )}
+      </div>
       <DialogFooter>
+        <DialogClose asChild>
+          <Button type="button" variant="muted">
+            Cancel
+          </Button>
+        </DialogClose>
         <Button type="submit" disabled={adding || incomplete}>
           Add account
         </Button>
