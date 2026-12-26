@@ -21,11 +21,20 @@ export const ThreadTelemetry = Schema.Struct({
       paths: Schema.Array(Schema.String),
     }),
   ),
+  toReview: Schema.NullOr(
+    Schema.Struct({
+      files: Schema.Int,
+      additions: Schema.Int,
+      deletions: Schema.Int,
+      commits: Schema.Int,
+    }),
+  ),
   pullRequest: Schema.NullOr(
     Schema.Struct({
       number: Schema.Int,
       state: PullRequestState,
       ci: Schema.NullOr(CiState),
+      own: Schema.Boolean,
     }),
   ),
 })

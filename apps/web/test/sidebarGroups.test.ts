@@ -6,6 +6,7 @@ import {
   SessionId,
   type SessionStatus,
   type SidebarGroup,
+  type ThreadTelemetry,
 } from "@humanity/contracts"
 import { describe, expect, it } from "vitest"
 import {
@@ -68,6 +69,8 @@ const group = (id: string, parentId: string | null, position: number): SidebarGr
   createdAt: "2026-12-01T00:00:00.000Z",
 })
 
+const nothing = new Map<string, ThreadTelemetry>()
+
 const groups = [
   group("personal", null, 1),
   group("work", null, 0),
@@ -86,23 +89,23 @@ const threads = [
 
 describe("groupThreads", () => {
   it("nests groups by position and counts every level", () => {
-    const { groups: nodes, ungrouped } = groupThreads(threads, groups, true)
+    const { groups: nodes, ungrouped } = groupThreads(threads, groups, true, nothing)
     expect(nodes.map((node) => node.group.id)).toEqual(["work", "personal", "empty"])
     const [work] = nodes
     expect(work?.groups.map((node) => [node.group.id, node.depth])).toEqual([["acme", 1]])
-    expect(work).toMatchObject({ count: 3, waiting: 1, stopped: 1 })
+    expect(work).toMatchObject({ count: 3, waiting: 1, stopped: 1, failing: 0 })
     expect(ungrouped.map((each) => each.session.id)).toEqual(["d", "e"])
   })
 
   it("hides groups with nothing that matches while narrowed", () => {
-    const { groups: nodes } = groupThreads(threads.slice(0, 1), groups, false)
+    const { groups: nodes } = groupThreads(threads.slice(0, 1), groups, false, nothing)
     expect(nodes.map((node) => node.group.id)).toEqual(["work"])
   })
 })
 
 describe("sidebarLayout", () => {
   it("puts pinned threads first and the ungrouped last, without a heading", () => {
-    const layout = sidebarLayout(threads, "none", groups, true)
+    const layout = sidebarLayout(threads, "none", groups, true, nothing)
     expect(layout.head.map((section) => section.label)).toEqual(["Pinned"])
     expect(layout.tail).toEqual([
       { key: "ungrouped", label: undefined, threads: [threads[3], threads[4]] },
@@ -119,7 +122,7 @@ describe("sidebarLayout", () => {
 
   it("lifts ungrouped threads that need the human above their groups", () => {
     const asking = thread("g", "2026-12-10T04:00:00.000Z", { status: "waiting_for_human" })
-    const layout = sidebarLayout([...threads, asking], "attention", groups, true)
+    const layout = sidebarLayout([...threads, asking], "attention", groups, true, nothing)
     expect(layout.head.map((section) => section.label)).toEqual(["Pinned", "Needs you"])
     expect(layout.head[1]?.threads).toEqual([asking])
     expect(layout.groups?.map((node) => node.group.id)).toEqual(["work", "personal", "empty"])
@@ -129,7 +132,7 @@ describe("sidebarLayout", () => {
   })
 
   it("leaves the human's groups out when grouped by project", () => {
-    expect(sidebarLayout(threads, "project", groups, true).groups).toBeUndefined()
+    expect(sidebarLayout(threads, "project", groups, true, nothing).groups).toBeUndefined()
   })
 })
 
@@ -137,7 +140,7 @@ describe("numberedThreads with groups", () => {
   it("follows the group tree and skips closed groups", () => {
     const filter = { ...DEFAULT_THREAD_FILTER }
     expect(
-      numberedThreads(threads, filter, groups, new Set(["work"])).map((each) => each.id),
+      numberedThreads(threads, filter, nothing, groups, new Set(["work"])).map((each) => each.id),
     ).toEqual(["f", "c", "d", "e"])
   })
 })

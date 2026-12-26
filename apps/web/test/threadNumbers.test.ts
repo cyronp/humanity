@@ -92,11 +92,9 @@ describe("numberedThreads", () => {
       session("child", "2026-11-10T13:00:00.000Z", { parentId: "old" }),
       session("gone", "2026-11-10T14:00:00.000Z", { status: "ended" }),
     ].map(thread)
-    expect(numberedThreads(threads, DEFAULT_THREAD_FILTER).map((each) => each.id)).toEqual([
-      "new",
-      "old",
-      "child",
-    ])
+    expect(
+      numberedThreads(threads, DEFAULT_THREAD_FILTER, new Map()).map((each) => each.id),
+    ).toEqual(["new", "old", "child"])
   })
 })
 

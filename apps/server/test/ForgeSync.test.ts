@@ -1,9 +1,14 @@
 import { assert, describe, expect, it } from "@effect/vitest"
 import type { PullRequest, PullRequestCheck, PullRequestFeed } from "@humanity/contracts"
-import { Effect, Fiber, Layer, Stream } from "effect"
+import { Effect, Exit, Fiber, Layer, Scope, Stream } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { TestClock } from "effect/testing"
-import { ForgeSync, type ForgeTarget, nextPollDelay } from "../src/services/ForgeSync.ts"
+import {
+  ForgeSync,
+  type ForgeTarget,
+  nextFollowDelay,
+  nextPollDelay,
+} from "../src/services/ForgeSync.ts"
 import { GitHubService } from "../src/services/GitHubService.ts"
 import { GitHubToken } from "../src/services/GitHubToken.ts"
 import { offlineGitLab } from "./helpers.ts"
@@ -126,7 +131,55 @@ describe("nextPollDelay", () => {
   })
 })
 
+describe("nextFollowDelay", () => {
+  it("looks less often at a thread that is not open, unless its checks are running", () => {
+    const quietly = 5 * 60_000
+    expect(nextFollowDelay({ pullRequest: null, checks: [] })).toBe(quietly)
+    expect(nextFollowDelay({ pullRequest: pullRequest("open"), checks: [check("failure")] })).toBe(
+      quietly,
+    )
+    expect(nextFollowDelay({ pullRequest: pullRequest("open"), checks: [check("running")] })).toBe(
+      60_000,
+    )
+    expect(nextFollowDelay({ pullRequest: pullRequest("closed"), checks: [] })).toBe(900_000)
+    expect(nextFollowDelay({ pullRequest: pullRequest("merged"), checks: [] })).toBeNull()
+  })
+})
+
 describe("ForgeSync", () => {
+  it.effect("follows a branch nobody has open, and hurries once someone opens it", () =>
+    Effect.gen(function* () {
+      const { client, requests } = fakeGitHub((url) => quiet(url, [pull()]))
+      yield* Effect.gen(function* () {
+        const sync = yield* ForgeSync
+        const own = yield* Scope.make()
+        yield* sync.follow(target).pipe(Scope.provide(own))
+        yield* settle
+        assert.lengthOf(requests, ONE_LOOK)
+        assert.strictEqual(sync.peek(target)?.pullRequest?.number, 7)
+
+        yield* pass("2 minutes")
+        assert.lengthOf(requests, ONE_LOOK)
+        const { fiber } = yield* watching
+        assert.lengthOf(requests, ONE_LOOK * 2)
+        yield* pass("61 seconds")
+        assert.lengthOf(requests, ONE_LOOK * 3)
+
+        yield* Fiber.interrupt(fiber)
+        yield* pass("61 seconds")
+        assert.lengthOf(requests, ONE_LOOK * 4)
+        yield* pass("4 minutes")
+        assert.lengthOf(requests, ONE_LOOK * 4)
+        yield* pass("61 seconds")
+        assert.lengthOf(requests, ONE_LOOK * 5)
+
+        yield* Scope.close(own, Exit.void)
+        yield* pass("30 minutes")
+        assert.lengthOf(requests, ONE_LOOK * 5)
+      }).pipe(Effect.provide(services(client)))
+    }),
+  )
+
   it.effect("asks the forge once for everyone watching a branch, then once a minute", () =>
     Effect.gen(function* () {
       const { client, requests } = fakeGitHub((url) => quiet(url, [pull()]))

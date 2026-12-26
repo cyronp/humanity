@@ -375,6 +375,23 @@ describe("GitService commits and pushes", () => {
             git(repo, "rev-list", "main..feat/log").trim().split("\n"),
           )
           assert.deepStrictEqual(yield* service.commitsNotIn(repo, "main", "feat/log", 10), [])
+          const ahead = git(repo, "rev-list", "main..feat/log").trim().split("\n")
+          assert.strictEqual(
+            yield* service.countCommits(repo, "refs/heads/feat/log", ["main"]),
+            ahead.length,
+          )
+          assert.strictEqual(
+            yield* service.countCommits(repo, "refs/heads/feat/log", ["main", ahead[1] ?? ""]),
+            1,
+          )
+          assert.strictEqual(yield* service.countCommits(repo, "main", ["feat/log"]), 0)
+          assert.deepStrictEqual(yield* service.pushedBranches(repo, []), new Set())
+          assert.deepStrictEqual(yield* service.pushedBranches(repo, ["feat/log"]), new Set())
+          git(repo, "update-ref", "refs/remotes/origin/feat/log", "refs/heads/feat/log")
+          assert.deepStrictEqual(
+            yield* service.pushedBranches(repo, ["feat/log", "main"]),
+            new Set(["feat/log"]),
+          )
           assert.deepStrictEqual(
             (yield* service.diffRange(repo, "main", "refs/heads/feat/log")).map(
               ({ filePath, kind, hunks }) => ({ filePath, kind, lines: hunks[0]?.lines }),

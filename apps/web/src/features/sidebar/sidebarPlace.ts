@@ -1,7 +1,7 @@
 import type { Project, Session } from "@humanity/contracts"
-import { needsYou } from "@/features/attention/nextThread"
+import { needsYou, type TelemetryById } from "@/features/attention/nextThread"
 import { readStoredJson, writeStoredJson } from "@/lib/storage"
-import { DEFAULT_THREAD_FILTER, type ThreadFilter } from "./threadFilter.ts"
+import { DEFAULT_THREAD_FILTER, type Thread, type ThreadFilter } from "./threadFilter.ts"
 
 export type SidebarPlace =
   | { readonly kind: "all" }
@@ -29,10 +29,24 @@ export const placeFilter = (filter: ThreadFilter, place: SidebarPlace): ThreadFi
     ? filter
     : place.kind === "project"
       ? { ...filter, projectIds: [place.projectId] }
-      : { ...DEFAULT_THREAD_FILTER, statuses: ["waiting_for_human", "error"] }
+      : DEFAULT_THREAD_FILTER
 
-export const projectsNeedingYou = (sessions: ReadonlyArray<Session>): ReadonlySet<string> =>
-  new Set(sessions.filter(needsYou).map((session) => session.projectId))
+export const threadsInPlace = (
+  threads: ReadonlyArray<Thread>,
+  place: SidebarPlace,
+  telemetry: TelemetryById,
+): ReadonlyArray<Thread> =>
+  place.kind === "needs-you"
+    ? threads.filter(({ session }) => needsYou(session, telemetry))
+    : threads
+
+export const projectsNeedingYou = (
+  sessions: ReadonlyArray<Session>,
+  telemetry: TelemetryById,
+): ReadonlySet<string> =>
+  new Set(
+    sessions.filter((session) => needsYou(session, telemetry)).map((session) => session.projectId),
+  )
 
 const STORAGE_KEY = "humanity.sidebar.place"
 

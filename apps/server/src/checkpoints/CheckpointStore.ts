@@ -107,6 +107,12 @@ export class CheckpointStore extends Context.Service<
       from: string,
       to: string,
     ) => Effect.Effect<ReadonlyArray<FileDiff>, CheckpointFailed>
+    readonly changedPaths: (
+      sessionId: string,
+      folder: string,
+      from: string,
+      to: string,
+    ) => Effect.Effect<ReadonlyArray<string>, CheckpointFailed>
     readonly remove: (sessionId: string) => Effect.Effect<void>
   }
 >()("humanity/CheckpointStore") {
@@ -311,6 +317,14 @@ export class CheckpointStore extends Context.Service<
       const remove = (sessionId: string) =>
         fs.remove(shadowDir(sessionId), { recursive: true, force: true }).pipe(Effect.ignore)
 
+      const changedPaths = (sessionId: string, folder: string, from: string, to: string) =>
+        from === to
+          ? Effect.succeed([])
+          : Effect.map(
+              run(sessionId, folder, ["diff", "--name-only", "--no-renames", "-z", from, to, "--"]),
+              (out) => out.split("\0").filter((path) => path !== ""),
+            )
+
       const fileDiffs = (sessionId: string, folder: string, from: string, to: string) =>
         from === to
           ? Effect.succeed([])
@@ -333,6 +347,7 @@ export class CheckpointStore extends Context.Service<
         restore,
         materialize,
         fileDiffs,
+        changedPaths,
         remove,
       })
     }),

@@ -1,13 +1,16 @@
+import { type Session, SessionId, type SessionStatus } from "@humanity/contracts"
 import { describe, expect, it } from "vitest"
 import {
   ALL_THREADS,
   knownPlace,
   NEEDS_YOU,
   placeFilter,
+  projectsNeedingYou,
   samePlace,
   type SidebarPlace,
+  threadsInPlace,
 } from "@/features/sidebar/sidebarPlace"
-import { DEFAULT_THREAD_FILTER } from "@/features/sidebar/threadFilter"
+import { DEFAULT_THREAD_FILTER, type Thread } from "@/features/sidebar/threadFilter"
 
 const project: SidebarPlace = { kind: "project", projectId: "p1" }
 
@@ -38,8 +41,41 @@ describe("placeFilter", () => {
   })
 
   it("lists all that needs you, whatever the filter hides", () => {
-    const placed = placeFilter({ ...filter, statuses: ["idle"] }, NEEDS_YOU)
-    expect(placed.projectIds).toEqual([])
-    expect(placed.statuses).toEqual(["waiting_for_human", "error"])
+    expect(placeFilter({ ...filter, statuses: ["idle"] }, NEEDS_YOU)).toBe(DEFAULT_THREAD_FILTER)
+  })
+})
+
+describe("threadsInPlace", () => {
+  const thread = (id: string, projectId: string, status: SessionStatus) =>
+    ({ session: { id: SessionId.make(id), projectId, status } }) as unknown as Thread
+  const threads = [
+    thread("asks", "p1", "waiting_for_human"),
+    thread("red", "p2", "idle"),
+    thread("done", "p3", "idle"),
+  ]
+  const telemetry = new Map([
+    [
+      "red",
+      {
+        sessionId: SessionId.make("red"),
+        pending: 0,
+        activity: null,
+        backgroundAgents: 0,
+        diff: null,
+        toReview: null,
+        pullRequest: { number: 7, state: "open", ci: "failing", own: true },
+      } as const,
+    ],
+  ])
+  const ids = (found: ReadonlyArray<Thread>) => found.map(({ session }) => session.id)
+
+  it("keeps the threads that ask, stopped or have failing checks in Needs you", () => {
+    expect(ids(threadsInPlace(threads, NEEDS_YOU, telemetry))).toEqual(["asks", "red"])
+    expect(threadsInPlace(threads, ALL_THREADS, telemetry)).toBe(threads)
+  })
+
+  it("marks the projects they belong to", () => {
+    const sessions = threads.map(({ session }) => session) as ReadonlyArray<Session>
+    expect(projectsNeedingYou(sessions, telemetry)).toEqual(new Set(["p1", "p2"]))
   })
 })

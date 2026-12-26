@@ -118,7 +118,10 @@ function AppearanceSettings() {
   )
 }
 
-type NotifyKey = keyof Pick<UiPreferences, "notifyWaiting" | "notifyFinished" | "notifyFailed">
+type NotifyKey = keyof Pick<
+  UiPreferences,
+  "notifyWaiting" | "notifyFinished" | "notifyFailed" | "notifyChecks"
+>
 
 const NOTIFY_ROWS: ReadonlyArray<{
   readonly key: NotifyKey
@@ -132,6 +135,7 @@ const NOTIFY_ROWS: ReadonlyArray<{
   },
   { key: "notifyFinished", label: "When a thread finishes" },
   { key: "notifyFailed", label: "When a thread stops on an error" },
+  { key: "notifyChecks", label: "When checks fail on a pull request" },
 ]
 
 const describePermission = (permission: ReturnType<typeof notificationPermission>) =>

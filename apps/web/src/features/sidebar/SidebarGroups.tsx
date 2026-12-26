@@ -191,6 +191,9 @@ function GroupBlock({
             {!open && node.stopped > 0 && (
               <span className="shrink-0 text-xs text-destructive">{node.stopped} stopped</span>
             )}
+            {!open && node.failing > 0 && (
+              <span className="shrink-0 text-xs text-destructive">{node.failing} failing</span>
+            )}
           </button>
           <span
             aria-label={`${node.count} ${node.count === 1 ? "thread" : "threads"}`}

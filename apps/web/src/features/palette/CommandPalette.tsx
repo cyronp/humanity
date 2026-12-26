@@ -36,6 +36,7 @@ import {
 } from "@/features/settings/settings"
 import { SETTINGS_INDEX } from "@/features/settings/settingsIndex"
 import { ThreadStatus } from "@/features/session/ThreadStatus"
+import { useAllTelemetry } from "@/features/telemetry/atoms"
 import { insideTerminal, isMac, shortcutLabel } from "@/lib/shortcuts"
 import { openUsage } from "@/features/usage/usage"
 import { openDecisions } from "@/features/decisions/decisions"
@@ -123,6 +124,7 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
   const registered = useRegisteredCommands()
   const sources = usePaletteSources()
   const sessions = useAtomValue(allSessionsAtom)
+  const telemetry = useAllTelemetry()
   const projects = useAtomValue(projectsAtom)
   const end = useAtomSet(endSessionAtom, { mode: "promiseExit" })
   const pin = useAtomSet(setPinnedAtom, { mode: "promiseExit" })
@@ -513,11 +515,16 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
         )
     }
     const live = matching.filter(({ session }) => session.status !== "ended")
-    const queue = threadsNeedingYou(live.map(({ session }) => session)).map(({ id }) => id)
-    const rest = live.filter(({ session }) => !needsYou(session) && session.status !== "running")
+    const queue = threadsNeedingYou(
+      live.map(({ session }) => session),
+      telemetry,
+    ).map(({ id }) => id)
+    const rest = live.filter(
+      ({ session }) => !needsYou(session, telemetry) && session.status !== "running",
+    )
     return [
       ...live
-        .filter(({ session }) => needsYou(session))
+        .filter(({ session }) => needsYou(session, telemetry))
         .toSorted((a, b) => queue.indexOf(a.session.id) - queue.indexOf(b.session.id)),
       ...live.filter(({ session }) => session.status === "running"),
       ...rankedByUse(rest, ({ session }) => session.id, visits, openedAt).slice(0, THREAD_LIMIT),
@@ -566,7 +573,7 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
     if (mode === "actions") {
       return orderGroups(groupCommands(commands)).flatMap(([, items]) => items.map(asCommand))
     }
-    const waiting = orderedThreads.filter(({ session }) => needsYou(session)).length
+    const waiting = orderedThreads.filter(({ session }) => needsYou(session, telemetry)).length
     return [
       ...orderedThreads
         .slice(0, Math.min(START_THREADS, Math.max(START_FEWEST, waiting)))

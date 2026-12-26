@@ -1,6 +1,9 @@
-import type { Session, ThreadTelemetry } from "@humanity/contracts"
-import { threadsNeedingYou } from "@/features/attention/nextThread"
-import { isArchived } from "@/features/sidebar/threadFilter"
+import { attentionLevel, type Session } from "@humanity/contracts"
+import {
+  type TelemetryById,
+  threadsNeedingYou,
+  threadsToReview,
+} from "@/features/attention/nextThread"
 
 export interface Briefing {
   readonly needsYou: ReadonlyArray<Session>
@@ -8,30 +11,13 @@ export interface Briefing {
   readonly ready: ReadonlyArray<Session>
 }
 
-const newestFirst = (a: Session, b: Session) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
-
-const unreadFirst = (a: Session, b: Session) =>
-  Number(b.unreadAt != null) - Number(a.unreadAt != null)
-
-const hasWorkToReview = (telemetry: ThreadTelemetry | undefined): boolean => {
-  if (telemetry === undefined) return false
-  const { pullRequest, diff } = telemetry
-  if (pullRequest != null) return pullRequest.state === "open" || pullRequest.state === "draft"
-  return (diff?.files ?? 0) > 0
-}
-
 export const briefingOf = (
   sessions: ReadonlyArray<Session>,
-  telemetry: ReadonlyMap<string, ThreadTelemetry>,
+  telemetry: TelemetryById,
 ): Briefing => ({
-  needsYou: threadsNeedingYou(sessions),
-  working: sessions.filter((session) => session.status === "running").toSorted(newestFirst),
-  ready: sessions
-    .filter(
-      (session) =>
-        session.status === "idle" &&
-        !isArchived(session) &&
-        hasWorkToReview(telemetry.get(session.id)),
-    )
-    .toSorted((a, b) => unreadFirst(a, b) || newestFirst(a, b)),
+  needsYou: threadsNeedingYou(sessions, telemetry),
+  working: sessions
+    .filter((session) => attentionLevel(session, telemetry.get(session.id)) === "working")
+    .toSorted((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)),
+  ready: threadsToReview(sessions, telemetry),
 })

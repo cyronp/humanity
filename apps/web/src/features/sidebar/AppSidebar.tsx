@@ -20,6 +20,7 @@ import {
 import { projectsAtom } from "@/features/projects/atoms"
 import { foldRunsBy } from "@/features/compare/runs"
 import { allSessionsAtom } from "@/features/session/atoms"
+import { useAllTelemetry } from "@/features/telemetry/atoms"
 import { ArchiveThreadButton } from "./ArchiveThreadButton.tsx"
 import { BulkBar } from "./BulkBar.tsx"
 import { InboxButton } from "@/features/review/ApprovalInbox"
@@ -30,6 +31,7 @@ import {
   samePlace,
   type SidebarPlace,
   storePlace,
+  threadsInPlace,
 } from "./sidebarPlace.ts"
 import { SidebarRail } from "./SidebarRail.tsx"
 import { SidebarGroupTree } from "./SidebarGroups.tsx"
@@ -49,6 +51,7 @@ import {
   matchesQuery,
   type MessageMatches,
   NEEDS_YOU_KEY,
+  REVIEW_KEY,
   selectThreads,
   storeFilter,
   type ThreadFilter,
@@ -62,7 +65,7 @@ const EMPTY_PLACE: Readonly<Record<SidebarPlace["kind"], string>> = {
   project: "No threads in this project yet.",
 }
 
-const COUNTED: ReadonlySet<string> = new Set([NEEDS_YOU_KEY, WORKING_KEY])
+const COUNTED: ReadonlySet<string> = new Set([NEEDS_YOU_KEY, REVIEW_KEY, WORKING_KEY])
 
 export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode }) {
   const { open, setOpen, setOpenFloating, isFloating, state } = useSidebar()
@@ -205,6 +208,7 @@ function Conversations({
   const dropError = useAtomValue(dropErrorAtom)
   const { sessionId: activeId } = useParams({ strict: false })
   const menu = useThreadMenu()
+  const telemetry = useAllTelemetry()
 
   const byId = useMemo(
     () => new Map(projects.map((project) => [project.id, project] as const)),
@@ -229,7 +233,10 @@ function Conversations({
     const project = byId.get(session.projectId)
     return project === undefined ? [] : [{ session, project }]
   })
-  const shown = foldRunsBy(selectThreads(all, query, filter, messages), (thread) => thread.session)
+  const shown = foldRunsBy(
+    selectThreads(threadsInPlace(all, place, telemetry), query, filter, messages),
+    (thread) => thread.session,
+  )
   const narrowed = query.trim() !== "" || filtered
   const groups = AsyncResult.isSuccess(groupsResult) ? groupsResult.value : []
   const layout = sidebarLayout(
@@ -239,6 +246,7 @@ function Conversations({
       ? groups
       : undefined,
     !narrowed && place.kind === "all",
+    telemetry,
   )
   const showsGroups =
     layout.groups !== undefined && (layout.groups.length > 0 || naming !== undefined)

@@ -4,9 +4,10 @@ import { AsyncResult } from "effect/reactivity"
 import { useEffect, useMemo, useRef } from "react"
 import { projectsAtom } from "@/features/projects/atoms"
 import { allSessionsAtom } from "@/features/session/atoms"
+import { useAllTelemetry } from "@/features/telemetry/atoms"
 import { insideTerminal, isMac } from "@/lib/shortcuts"
 import { closedGroupsAtom, sidebarGroupsAtom, sidebarPlaceAtom, threadFilterAtom } from "./atoms.ts"
-import { knownPlace, placeFilter } from "./sidebarPlace.ts"
+import { knownPlace, placeFilter, threadsInPlace } from "./sidebarPlace.ts"
 import { numberedThreads, threadAtNumber, threadNumberOf } from "./threadNumbers.ts"
 
 export function ThreadNumberShortcuts() {
@@ -16,6 +17,7 @@ export function ThreadNumberShortcuts() {
   const storedPlace = useAtomValue(sidebarPlaceAtom)
   const groupsResult = useAtomValue(sidebarGroupsAtom)
   const closed = useAtomValue(closedGroupsAtom)
+  const telemetry = useAllTelemetry()
   const navigate = useNavigate()
 
   const threads = useMemo(() => {
@@ -28,8 +30,14 @@ export function ThreadNumberShortcuts() {
     const place = knownPlace(storedPlace, projects.value)
     const groups =
       place.kind !== "needs-you" && AsyncResult.isSuccess(groupsResult) ? groupsResult.value : []
-    return numberedThreads(all, placeFilter(filter, place), groups, closed)
-  }, [sessions, projects, filter, storedPlace, groupsResult, closed])
+    return numberedThreads(
+      threadsInPlace(all, place, telemetry),
+      placeFilter(filter, place),
+      telemetry,
+      groups,
+      closed,
+    )
+  }, [sessions, projects, filter, storedPlace, groupsResult, closed, telemetry])
 
   const latest = useRef(threads)
   useEffect(() => {

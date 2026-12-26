@@ -43,9 +43,10 @@ const telemetry = (
     pending: 0,
     activity: null,
     backgroundAgents: 0,
-    diff: { files, additions: files, deletions: 0, paths: [] },
-    pullRequest: state === undefined ? null : { number: 1, state, ci: null },
-  } as ThreadTelemetry,
+    diff: null,
+    toReview: files === 0 ? null : { files, additions: files, deletions: 0, commits: 0 },
+    pullRequest: state === undefined ? null : { number: 1, state, ci: null, own: true },
+  },
 ]
 
 const ids = (sessions: ReadonlyArray<Session>) => sessions.map((each) => each.id)
@@ -78,7 +79,7 @@ describe("briefingOf", () => {
         telemetry("changed", 2),
         telemetry("unread", 1),
         telemetry("draft", 0, "draft"),
-        telemetry("merged", 3, "merged"),
+        telemetry("merged", 0, "merged"),
         telemetry("shelved", 3),
       ]),
     )

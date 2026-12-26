@@ -33,6 +33,11 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
   { section: "general", label: "When a thread waits for you", keywords: ["notifications"] },
   { section: "general", label: "When a thread finishes", keywords: ["notifications"] },
   { section: "general", label: "When a thread stops on an error", keywords: ["notifications"] },
+  {
+    section: "general",
+    label: "When checks fail on a pull request",
+    keywords: ["notifications", "ci"],
+  },
   { section: "general", label: "Play a sound", keywords: ["chime", "notifications"] },
   { section: "chat", label: "Model", keywords: ["default model", "new threads"] },
   { section: "chat", label: "Reasoning effort", keywords: ["thinking", "new threads"] },

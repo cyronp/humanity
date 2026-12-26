@@ -54,6 +54,7 @@ import { CliTranscripts } from "./services/CliTranscripts.ts"
 import { HistoryImport } from "./services/HistoryImport.ts"
 import { PreferencesService } from "./services/PreferencesService.ts"
 import { ProjectService } from "./services/ProjectService.ts"
+import { PullRequestFollower } from "./services/PullRequestFollower.ts"
 import { PullRequestService } from "./services/PullRequestService.ts"
 import { SessionEvents } from "./services/SessionEvents.ts"
 import { SessionService } from "./services/SessionService.ts"
@@ -69,7 +70,10 @@ export const Services = Layer.mergeAll(
   Layer.mergeAll(
     HistoryImport.layer,
     FilesService.layer,
-    ThreadTelemetry.layer.pipe(Layer.provideMerge(PullRequestService.layer)),
+    ThreadTelemetry.layer.pipe(
+      Layer.provideMerge(PullRequestFollower.layer),
+      Layer.provideMerge(PullRequestService.layer),
+    ),
     UpdateService.layer,
     PreviewFiles.layer,
     SystemService.layer,

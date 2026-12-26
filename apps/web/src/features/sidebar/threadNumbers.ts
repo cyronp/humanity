@@ -1,4 +1,5 @@
 import type { Session, SidebarGroup } from "@humanity/contracts"
+import type { TelemetryById } from "@/features/attention/nextThread"
 import { modPressed, type ShortcutKey } from "@/lib/shortcuts"
 import { foldRunsBy } from "@/features/compare/runs"
 import { layoutThreads, sidebarLayout } from "./sidebarGroups.ts"
@@ -19,6 +20,7 @@ export const threadNumberOf = (event: NumberKey, mac: boolean): number | undefin
 export const numberedThreads = (
   threads: ReadonlyArray<Thread>,
   filter: ThreadFilter,
+  telemetry: TelemetryById,
   groups: ReadonlyArray<SidebarGroup> = [],
   closed: ReadonlySet<string> = new Set(),
 ): ReadonlyArray<Session> =>
@@ -28,6 +30,7 @@ export const numberedThreads = (
       filter.groupBy,
       groups.length === 0 ? undefined : groups,
       true,
+      telemetry,
     ),
     closed,
   ).map((node) => node.thread.session)

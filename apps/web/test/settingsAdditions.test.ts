@@ -1,9 +1,9 @@
-import { FILL_VIEWPORT } from "@humanity/contracts"
+import { FILL_VIEWPORT, SessionId, type ThreadTelemetry } from "@humanity/contracts"
 import { describe, expect, it } from "vitest"
 import { formatNumber, parseNumber, stepNumber } from "@/components/ui/number-input"
 import { browserDefaultsOf } from "@/features/browser/browser"
 import { isSendKey } from "@/features/chat/ChatBox"
-import { notificationFor } from "@/features/notifications/notify"
+import { checksNotificationFor, notificationFor } from "@/features/notifications/notify"
 import { mergeOptions, preferMergeMethod } from "@/features/session/panel/publication"
 import { diagnosticsText } from "@/features/system/diagnostics"
 import { formatBytes } from "@/features/system/atoms"
@@ -90,6 +90,49 @@ describe("thread notifications", () => {
     expect(notificationFor("waiting_for_human", thread("idle"), all)).toBeUndefined()
     expect(notificationFor("running", thread("waiting_for_human"), none)).toBeUndefined()
     expect(notificationFor("ended", thread("error"), all)).toBeUndefined()
+  })
+})
+
+describe("failing checks", () => {
+  const thread = { title: "Fix login", status: "idle" } as const
+  const pullRequest = (ci: "passing" | "pending" | "failing" | null, number = 7) =>
+    ({ number, state: "open", ci, own: true }) as const
+  const telemetry = (ci: Parameters<typeof pullRequest>[0]): ThreadTelemetry => ({
+    sessionId: SessionId.make("s"),
+    pending: 0,
+    activity: null,
+    backgroundAgents: 0,
+    diff: null,
+    toReview: null,
+    pullRequest: pullRequest(ci),
+  })
+  const on = { notifyChecks: true }
+
+  it("are told once, when the checks of a known pull request turn red", () => {
+    expect(checksNotificationFor(pullRequest("pending"), thread, telemetry("failing"), on)).toEqual(
+      {
+        kind: "checks",
+        title: "Checks failed",
+        body: "“Fix login” has failing checks on #7.",
+      },
+    )
+    expect(
+      checksNotificationFor(pullRequest("failing"), thread, telemetry("failing"), on),
+    ).toBeUndefined()
+    expect(checksNotificationFor(null, thread, telemetry("failing"), on)).toBeUndefined()
+    expect(
+      checksNotificationFor(pullRequest("pending", 6), thread, telemetry("failing"), on),
+    ).toBeUndefined()
+  })
+
+  it("stay quiet while the agent works, when turned off and when they pass", () => {
+    const busy = { ...thread, status: "running" } as const
+    const before = pullRequest("pending")
+    expect(checksNotificationFor(before, busy, telemetry("failing"), on)).toBeUndefined()
+    expect(
+      checksNotificationFor(before, thread, telemetry("failing"), { notifyChecks: false }),
+    ).toBeUndefined()
+    expect(checksNotificationFor(before, thread, telemetry("passing"), on)).toBeUndefined()
   })
 })
 

@@ -18,6 +18,7 @@ import { type ForgeRepo, makeForgeClients } from "./forgeClient.ts"
 export type ForgeTarget = ForgeRepo & { readonly branch: string }
 
 const OPEN_POLL_MS = 60_000
+const FOLLOW_POLL_MS = 5 * 60_000
 const SLOW_POLL_MS = 15 * 60_000
 const SETTLE_POLL_MS = 15_000
 const MIN_SPACING_MS = 5_000
@@ -33,16 +34,21 @@ export const EMPTY_FEED: PullRequestFeed = {
   needsToken: false,
 }
 
-export const nextPollDelay = (feed: Pick<PullRequestFeed, "pullRequest" | "checks">) => {
+type Known = Pick<PullRequestFeed, "pullRequest" | "checks">
+
+const checksRunning = (feed: Known) =>
+  feed.checks.some((check) => check.status === "queued" || check.status === "running")
+
+export const nextPollDelay = (feed: Known) => {
   const state = feed.pullRequest?.state
   if (state === "closed") return SLOW_POLL_MS
-  if (state === "merged") {
-    const running = feed.checks.some(
-      (check) => check.status === "queued" || check.status === "running",
-    )
-    return running ? OPEN_POLL_MS : null
-  }
+  if (state === "merged") return checksRunning(feed) ? OPEN_POLL_MS : null
   return OPEN_POLL_MS
+}
+
+export const nextFollowDelay = (feed: Known) => {
+  const watched = nextPollDelay(feed)
+  return watched === OPEN_POLL_MS && !checksRunning(feed) ? FOLLOW_POLL_MS : watched
 }
 
 interface Entry {
@@ -51,6 +57,7 @@ interface Entry {
   readonly wakes: Queue.Queue<void>
   feed: PullRequestFeed | undefined
   watchers: number
+  followers: number
   poller: Fiber.Fiber<unknown> | undefined
   dueAt: number | null
   lastAskedAt: number
@@ -59,7 +66,7 @@ interface Entry {
   settling: boolean
 }
 
-const keyOf = (target: ForgeTarget) =>
+export const forgeTargetKey = (target: ForgeTarget) =>
   target.forge === "github"
     ? `github\n${target.fullName.toLowerCase()}\n${target.branch}`
     : `gitlab\n${target.host.toLowerCase()}\n${target.fullPath.toLowerCase()}\n${target.branch}`
@@ -68,6 +75,7 @@ export class ForgeSync extends Context.Service<
   ForgeSync,
   {
     readonly watch: (target: ForgeTarget) => Stream.Stream<PullRequestFeed>
+    readonly follow: (target: ForgeTarget) => Effect.Effect<void, never, Scope.Scope>
     readonly refresh: (target: ForgeTarget) => Effect.Effect<void>
     readonly changed: (target: ForgeTarget) => Effect.Effect<void>
     readonly opened: (target: ForgeTarget, pullRequest: PullRequest) => Effect.Effect<void>
@@ -83,11 +91,11 @@ export class ForgeSync extends Context.Service<
       const scope = yield* Effect.scope
       const entries = new Map<string, Entry>()
       const feedsChanged = yield* PubSub.sliding<void>(1)
-      const peek = (target: ForgeTarget) => entries.get(keyOf(target))?.feed
+      const peek = (target: ForgeTarget) => entries.get(forgeTargetKey(target))?.feed
 
       const entryOf = (target: ForgeTarget) =>
         Effect.gen(function* () {
-          const key = keyOf(target)
+          const key = forgeTargetKey(target)
           const existing = entries.get(key)
           if (existing !== undefined) return existing
           const hub = yield* PubSub.unbounded<PullRequestFeed>()
@@ -100,6 +108,7 @@ export class ForgeSync extends Context.Service<
             wakes,
             feed: undefined,
             watchers: 0,
+            followers: 0,
             poller: undefined,
             dueAt: 0,
             lastAskedAt: 0,
@@ -167,7 +176,7 @@ export class ForgeSync extends Context.Service<
               pausedUntil: null,
               needsToken: !authenticated,
             }
-            const delay = nextPollDelay(feed)
+            const delay = entry.watchers > 0 ? nextPollDelay(feed) : nextFollowDelay(feed)
             entry.dueAt = !authenticated
               ? now + TOKEN_RECHECK_MS
               : settling
@@ -212,18 +221,29 @@ export class ForgeSync extends Context.Service<
           }
         })
 
-      const attach = (entry: Entry) =>
+      const hurry = (entry: Entry, dueAt: number) =>
+        Effect.suspend(() => {
+          entry.dueAt = entry.dueAt === null ? dueAt : Math.min(entry.dueAt, dueAt)
+          return Queue.offer(entry.wakes, undefined)
+        }).pipe(Effect.asVoid)
+
+      const attach = (entry: Entry, as: "watchers" | "followers") =>
         Effect.gen(function* () {
-          entry.watchers += 1
+          entry[as] += 1
           if (entry.poller === undefined) {
             entry.poller = yield* Effect.forkIn(poll(entry), scope)
+          } else if (as === "watchers" && entry.feed !== undefined && entry.dueAt !== null) {
+            const delay = nextPollDelay(entry.feed)
+            if (delay !== null) yield* hurry(entry, entry.lastAskedAt + delay)
           }
         })
 
-      const detach = (entry: Entry) =>
+      const detach = (entry: Entry, as: "watchers" | "followers") =>
         Effect.suspend(() => {
-          entry.watchers -= 1
-          if (entry.watchers > 0 || entry.poller === undefined) return Effect.void
+          entry[as] -= 1
+          if (entry.watchers + entry.followers > 0 || entry.poller === undefined) {
+            return Effect.void
+          }
           const poller = entry.poller
           entry.poller = undefined
           return Fiber.interrupt(poller)
@@ -234,7 +254,7 @@ export class ForgeSync extends Context.Service<
           Effect.gen(function* () {
             const entry = yield* entryOf(target)
             const subscription = yield* PubSub.subscribe(entry.hub)
-            yield* Effect.acquireRelease(attach(entry), () => detach(entry))
+            yield* Effect.acquireRelease(attach(entry, "watchers"), () => detach(entry, "watchers"))
             const updates = Stream.fromSubscription(subscription)
             return entry.feed === undefined
               ? updates
@@ -242,11 +262,11 @@ export class ForgeSync extends Context.Service<
           }),
         )
 
-      const hurry = (entry: Entry, dueAt: number) =>
-        Effect.suspend(() => {
-          entry.dueAt = entry.dueAt === null ? dueAt : Math.min(entry.dueAt, dueAt)
-          return Queue.offer(entry.wakes, undefined)
-        }).pipe(Effect.asVoid)
+      const follow = (target: ForgeTarget) =>
+        Effect.gen(function* () {
+          const entry = yield* entryOf(target)
+          yield* Effect.acquireRelease(attach(entry, "followers"), () => detach(entry, "followers"))
+        })
 
       const refresh = (target: ForgeTarget) =>
         Effect.gen(function* () {
@@ -294,6 +314,7 @@ export class ForgeSync extends Context.Service<
 
       return ForgeSync.of({
         watch,
+        follow,
         refresh,
         changed,
         opened,

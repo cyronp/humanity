@@ -188,7 +188,8 @@ export class PullRequestService extends Context.Service<
       name: string,
     ) => Effect.Effect<CheckLog, Base | GitHubError | GitLabError | PullRequestUnavailable>
     readonly watch: (sessionId: string) => Stream.Stream<PullRequestFeed, Base>
-    readonly cachedFeed: (sessionId: string) => Effect.Effect<PullRequestFeed | undefined>
+    readonly target: (session: Session) => Effect.Effect<ForgeTarget | null>
+    readonly cachedFeed: (session: Session) => Effect.Effect<PullRequestFeed | undefined>
     readonly subscribeFeeds: Effect.Effect<PubSub.Subscription<void>, never, Scope.Scope>
     readonly refresh: (sessionId: string) => Effect.Effect<void, Base>
     readonly syncStatus: (sessionId: string, fetch: boolean) => Effect.Effect<SyncStatus, Base>
@@ -654,13 +655,16 @@ export class PullRequestService extends Context.Service<
           }),
         )
 
-      const cachedFeed = (sessionId: string) =>
+      const sessionTarget = (session: Session) =>
         Effect.gen(function* () {
-          const session = yield* sessions.get(sessionId)
           const project = yield* projects.get(session.projectId)
-          const target = targetOf(yield* remoteOf(project), threadBranch(session))
-          return target === null ? undefined : sync.peek(target)
-        }).pipe(Effect.orElseSucceed(() => undefined))
+          return targetOf(yield* remoteOf(project), threadBranch(session))
+        }).pipe(Effect.orElseSucceed(() => null))
+
+      const cachedFeed = (session: Session) =>
+        Effect.map(sessionTarget(session), (target) =>
+          target === null ? undefined : sync.peek(target),
+        )
 
       const refresh = Effect.fn("PullRequestService.refresh")(function* (sessionId: string) {
         const { remote, branch } = yield* load(sessionId)
@@ -1144,6 +1148,7 @@ export class PullRequestService extends Context.Service<
       })
 
       return PullRequestService.of({
+        target: sessionTarget,
         cachedFeed,
         subscribeFeeds: sync.subscribeFeeds,
         writeDescription,

@@ -9,6 +9,7 @@ import { threadsNeedingYou } from "@/features/attention/nextThread"
 import { ProjectIcon } from "@/features/projects/ProjectIcon"
 import { AccountSwitcher } from "@/features/providers/AccountSwitcher"
 import { openSettings } from "@/features/settings/settings"
+import { useAllTelemetry } from "@/features/telemetry/atoms"
 import { shortcutLabel } from "@/lib/shortcuts"
 import {
   ALL_THREADS,
@@ -38,8 +39,9 @@ export function SidebarRail({
     onNavigate()
     void navigate({ to: "/" })
   }
-  const waiting = threadsNeedingYou(foldRuns(sessions)).length
-  const waitingProjects = projectsNeedingYou(sessions)
+  const telemetry = useAllTelemetry()
+  const waiting = threadsNeedingYou(foldRuns(sessions), telemetry).length
+  const waitingProjects = projectsNeedingYou(sessions, telemetry)
   const placeButton = (target: SidebarPlace, name: string, label: string, children: ReactNode) => (
     <RailButton
       side="right"

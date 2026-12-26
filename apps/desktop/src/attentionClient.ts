@@ -29,7 +29,7 @@ export const watchAttention = (options: {
   const session = Effect.gen(function* () {
     const client = yield* RpcClient.make(SessionsRpcs, { flatten: true })
     yield* client("Sessions.watchAll", undefined).pipe(
-      Stream.map(attentionOf),
+      Stream.zipLatestWith(client("Sessions.watchTelemetry", undefined), attentionOf),
       Stream.runForEach(publish),
     )
   }).pipe(Effect.scoped, Effect.provide(protocol))

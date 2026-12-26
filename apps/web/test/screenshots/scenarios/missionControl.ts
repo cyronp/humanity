@@ -234,7 +234,8 @@ const telemetry: ReadonlyArray<ThreadTelemetry> = [
         "src/reports/queries.ts",
       ],
     },
-    pullRequest: { number: 214, state: "draft", ci: "pending" },
+    toReview: { files: 4, additions: 86, deletions: 31, commits: 0 },
+    pullRequest: { number: 214, state: "draft", ci: "pending", own: true },
   },
   {
     sessionId: invoices.id,
@@ -242,6 +243,7 @@ const telemetry: ReadonlyArray<ThreadTelemetry> = [
     activity: null,
     backgroundAgents: 0,
     diff: { files: 2, additions: 41, deletions: 3, paths: ["src/invoices/csv.ts"] },
+    toReview: { files: 2, additions: 41, deletions: 3, commits: 0 },
     pullRequest: null,
   },
   {
@@ -250,6 +252,7 @@ const telemetry: ReadonlyArray<ThreadTelemetry> = [
     activity: null,
     backgroundAgents: 0,
     diff: null,
+    toReview: null,
     pullRequest: null,
   },
   {
@@ -263,7 +266,8 @@ const telemetry: ReadonlyArray<ThreadTelemetry> = [
       deletions: 12,
       paths: ["src/reports/ReportsPage.tsx", "src/reports/range.ts", "src/server/app.ts"],
     },
-    pullRequest: { number: 218, state: "open", ci: "failing" },
+    toReview: { files: 3, additions: 58, deletions: 12, commits: 0 },
+    pullRequest: { number: 218, state: "open", ci: "failing", own: true },
   },
   {
     sessionId: flaky.id,
@@ -271,7 +275,8 @@ const telemetry: ReadonlyArray<ThreadTelemetry> = [
     activity: null,
     backgroundAgents: 0,
     diff: { files: 1, additions: 6, deletions: 9, paths: ["src/components/DatePicker.test.tsx"] },
-    pullRequest: { number: 209, state: "open", ci: "passing" },
+    toReview: { files: 1, additions: 6, deletions: 9, commits: 0 },
+    pullRequest: { number: 209, state: "open", ci: "passing", own: true },
   },
   {
     sessionId: docs.id,
@@ -279,7 +284,8 @@ const telemetry: ReadonlyArray<ThreadTelemetry> = [
     activity: null,
     backgroundAgents: 0,
     diff: null,
-    pullRequest: { number: 77, state: "merged", ci: "passing" },
+    toReview: null,
+    pullRequest: { number: 77, state: "merged", ci: "passing", own: true },
   },
 ]
 

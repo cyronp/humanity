@@ -4,6 +4,7 @@ import {
   FIELD,
   parseBlamePorcelain,
   parseBranches,
+  parsePushedBranches,
   parseLog,
   parseStatus,
   parseWorktrees,
@@ -97,6 +98,28 @@ describe("parseStatus", () => {
       { path: "conflicted file.ts", kind: "conflicted", staged: false, unstaged: true },
       { path: "untracked dir/file.ts", kind: "untracked", staged: false, unstaged: true },
     ])
+  })
+})
+
+describe("parsePushedBranches", () => {
+  it("knows a branch was pushed by its copy on origin or by an upstream of its own name", () => {
+    const output = [
+      "refs/heads/feat/pushed\t",
+      "refs/remotes/origin/feat/pushed\t",
+      "refs/heads/feat/merged\trefs/remotes/origin/feat/merged",
+      "refs/heads/feat/local\t",
+      "refs/heads/feat/fresh\trefs/remotes/origin/main",
+      "",
+    ].join("\n")
+    expect(
+      parsePushedBranches(output, [
+        "feat/pushed",
+        "feat/merged",
+        "feat/local",
+        "feat/fresh",
+        "feat/gone",
+      ]),
+    ).toEqual(new Set(["feat/pushed", "feat/merged"]))
   })
 })
 

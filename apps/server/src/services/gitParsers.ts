@@ -105,6 +105,31 @@ export const parseBranches = (output: string): Array<Branch> =>
       ]
     })
 
+const tracksItsOwnName = (branch: string, upstream: string | undefined) =>
+  upstream?.replace(/^refs\/remotes\/[^/]+\//, "") === branch
+
+export const parsePushedBranches = (
+  output: string,
+  branches: ReadonlyArray<string>,
+): ReadonlySet<string> => {
+  const refs = new Map(
+    output
+      .split("\n")
+      .filter((line) => line !== "")
+      .map((line) => {
+        const [name = "", upstream = ""] = line.split("\t")
+        return [name, upstream] as const
+      }),
+  )
+  return new Set(
+    branches.filter(
+      (branch) =>
+        refs.has(`refs/remotes/origin/${branch}`) ||
+        tracksItsOwnName(branch, refs.get(`refs/heads/${branch}`)),
+    ),
+  )
+}
+
 const kindFromCodes = (index: string, worktree: string): StatusEntryKind => {
   const codes = index + worktree
   if (codes.includes("R")) return "renamed"
