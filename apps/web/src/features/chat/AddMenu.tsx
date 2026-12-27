@@ -7,7 +7,8 @@ import { useRef, useState } from "react"
 import { InlineError } from "@/components/InlineError"
 import { Badge } from "@/components/ui/badge"
 import {
-  COMMAND_SURFACE,
+  MENU_FOOTER,
+  MENU_SURFACE,
   Command,
   CommandEmpty,
   CommandGroup,
@@ -121,7 +122,7 @@ export function AddMenu({
           collisionPadding={8}
           className={cn(
             "w-110 max-w-[min(calc(100vw-1rem),var(--radix-popover-content-available-width))]",
-            COMMAND_SURFACE,
+            MENU_SURFACE,
           )}
           onCloseAutoFocus={(event) => {
             if (!picked.current) return
@@ -131,7 +132,10 @@ export function AddMenu({
         >
           <Command filter={filter}>
             <CommandInput placeholder="Search skills and MCP servers…" />
-            <CommandList className="max-h-[min(20rem,calc(var(--radix-popover-content-available-height)-6rem))]">
+            <CommandList
+              well={false}
+              className="px-0 max-h-[min(20rem,calc(var(--radix-popover-content-available-height)-6rem))]"
+            >
               <CommandGroup>
                 <CommandItem
                   value="attach files"
@@ -182,14 +186,16 @@ export function AddMenu({
               })}
             </CommandList>
           </Command>
-          <button
-            type="button"
-            onClick={manage}
-            className="mx-1.25 mt-1 mb-1 flex h-8 shrink-0 items-center gap-2.5 rounded-full px-2.5 text-left text-2sm text-muted-foreground transition-colors outline-none hover:bg-foreground/8 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
-          >
-            <Settings2 className="size-4 shrink-0" aria-hidden="true" />
-            Manage MCP servers and skills…
-          </button>
+          <div className={MENU_FOOTER}>
+            <button
+              type="button"
+              onClick={manage}
+              className="flex h-8 w-full shrink-0 items-center gap-2.5 rounded-xl px-2.5 text-left text-2sm text-muted-foreground transition-colors outline-none hover:bg-foreground/8 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              <Settings2 className="size-4 shrink-0" aria-hidden="true" />
+              Manage MCP servers and skills…
+            </button>
+          </div>
         </PopoverContent>
       </Popover>
       <IssuePicker

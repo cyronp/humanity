@@ -17,6 +17,10 @@ import { SearchIcon, CheckIcon } from "lucide-react"
 /** The outer layer of a floating search window or menu. The search sits on it, the list in a well. */
 const COMMAND_SURFACE = "tray gap-0 border p-1 shadow-xl ring-0 smooth-25"
 
+const MENU_SURFACE = "gap-0 p-1 dark:border-border/50 **:data-[slot=command-input-wrapper]:px-2.5"
+
+const MENU_FOOTER = "-mx-1 mt-1 border-t border-border/50 px-1 pt-1"
+
 function Command({ className, ...props }: React.ComponentProps<typeof CommandPrimitive>) {
   return (
     <CommandPrimitive
@@ -170,6 +174,8 @@ function CommandShortcut({ className, ...props }: React.ComponentProps<"span">) 
 
 export {
   COMMAND_SURFACE,
+  MENU_FOOTER,
+  MENU_SURFACE,
   Command,
   CommandDialog,
   CommandInput,

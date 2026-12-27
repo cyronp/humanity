@@ -7,7 +7,8 @@ import { cn } from "cn"
 import { InlineError } from "@/components/InlineError"
 import { Pills } from "@/components/Pills"
 import {
-  COMMAND_SURFACE,
+  MENU_FOOTER,
+  MENU_SURFACE,
   Command,
   CommandEmpty,
   CommandGroup,
@@ -100,12 +101,15 @@ export function BranchPicker({
         aria-label="Choose a branch"
         className={cn(
           "w-110 max-w-[min(calc(100vw-1rem),var(--radix-popover-content-available-width))]",
-          COMMAND_SURFACE,
+          MENU_SURFACE,
         )}
       >
         <Command defaultValue={value}>
           <CommandInput placeholder="Choose a branch" />
-          <CommandList className="max-h-[min(20rem,calc(var(--radix-popover-content-available-height)-6rem))]">
+          <CommandList
+            well={false}
+            className="px-0 max-h-[min(20rem,calc(var(--radix-popover-content-available-height)-6rem))]"
+          >
             {AsyncResult.isSuccess(branches) ? (
               <>
                 <CommandEmpty>No branch matches.</CommandEmpty>
@@ -133,7 +137,7 @@ export function BranchPicker({
             options={PLACES}
             value={place}
             onChange={setPlace}
-            className="px-1.25 pt-1.5 pb-1"
+            className={MENU_FOOTER}
           />
         </Command>
       </PopoverContent>

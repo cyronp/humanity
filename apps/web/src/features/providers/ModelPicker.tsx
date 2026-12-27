@@ -2,10 +2,11 @@ import { useAtomValue } from "@effect/atom-react"
 import { cn } from "cn"
 import { DEFAULT_ACCOUNT, type ReasoningEffort } from "@humanity/contracts"
 import { AsyncResult } from "effect/reactivity"
-import { Check, ChevronRight, Pin, Star, TriangleAlert } from "lucide-react"
+import { Check, ChevronDown, ChevronRight, Pin, Star, TriangleAlert } from "lucide-react"
 import { type CSSProperties, type KeyboardEvent, type ReactNode, useRef, useState } from "react"
 import {
-  COMMAND_SURFACE,
+  MENU_FOOTER,
+  MENU_SURFACE,
   Command,
   CommandEmpty,
   CommandGroup,
@@ -357,6 +358,7 @@ function PickerBody({
                   {effortLabel(effort)}
                 </span>
               )}
+              <ChevronDown className="shrink-0" />
             </InputGroupButton>
           </TooltipTrigger>
         </PopoverTrigger>
@@ -382,7 +384,11 @@ function PickerBody({
         style={{ "--list": `${Math.max(...tabs.map(listHeight)) + 0.5}rem` } as CSSProperties}
         className={cn(
           "w-124 max-w-[min(calc(100vw-1rem),var(--radix-popover-content-available-width))]",
-          COMMAND_SURFACE,
+          "translate-y-[max(0px,calc(var(--chrome)+7rem-var(--radix-popover-content-available-height)))]",
+          compare === undefined
+            ? "[--chrome:10rem]"
+            : "[--chrome:11.75rem] max-sm:[--chrome:12.75rem]",
+          MENU_SURFACE,
         )}
       >
         <Command
@@ -405,15 +411,14 @@ function PickerBody({
               options={tabs.map(tabPill)}
               value={searching ? undefined : tab}
               onChange={showTab}
-              className="flex-wrap px-1.25 pb-1.5"
+              className="flex-wrap pb-1"
             />
           )}
           <CommandList
             key={searching ? "search" : tab}
+            well={false}
             className={cn(
-              compare === undefined
-                ? "[--chrome:10rem]"
-                : "[--chrome:11.75rem] max-sm:[--chrome:12.75rem]",
+              "px-0",
               tabs.length > 1
                 ? "h-[max(7rem,min(var(--list),calc(var(--radix-popover-content-available-height)-var(--chrome))))] max-h-none"
                 : "max-h-[max(7rem,min(20rem,calc(var(--radix-popover-content-available-height)-var(--chrome))))]",
@@ -479,7 +484,7 @@ function PickerBody({
         </Command>
         <Reasoning model={current} effort={effort} onPick={onEffortChange} />
         {compare !== undefined && (
-          <p className="px-3.75 pt-1 pb-2 text-xs text-muted-foreground" aria-live="polite">
+          <p className="px-2.5 pt-1 pb-1.5 text-xs text-muted-foreground" aria-live="polite">
             {others.length === 0
               ? "Shift+click to run this prompt on several models and compare them."
               : `${others.length + 1} models, each in a worktree of its own. Shift+click adds or removes one, up to ${compare.max}.`}
@@ -560,14 +565,16 @@ function Reasoning({
 
   if (model?.efforts?.length === 0) {
     return (
-      <p className="flex h-9 items-center justify-between px-3.75 text-2sm text-muted-foreground">
-        <span>Reasoning</span>
-        <span>Not offered</span>
-      </p>
+      <div className={MENU_FOOTER}>
+        <p className="flex h-8 items-center justify-between px-2.5 text-2sm text-muted-foreground">
+          <span>Reasoning</span>
+          <span>Not offered</span>
+        </p>
+      </div>
     )
   }
   return (
-    <div className="flex flex-col gap-1 px-1.25 pt-2 pb-1">
+    <div className={cn(MENU_FOOTER, "flex flex-col gap-1 pt-1.5 pb-1")}>
       <div className="flex h-6 items-center gap-2 pr-1.5 pl-2.5 text-2sm">
         <span className="text-muted-foreground">Reasoning</span>
         <span className="font-medium">{label}</span>
