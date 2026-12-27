@@ -1,4 +1,5 @@
 import type { ReactNode } from "react"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { Tray, TrayHeader, TrayWell } from "./Tray.tsx"
 
 export function DecisionCard({
@@ -38,7 +39,7 @@ export function DecisionCard({
       <section role="alertdialog" aria-label={label} className="flex min-w-0 flex-col" {...rest}>
         {header}
         <TrayWell>
-          <div className="max-h-[min(20rem,40svh)] overflow-y-auto scrollbar-thin">{children}</div>
+          <ScrollArea viewportClassName="max-h-[min(20rem,40svh)]">{children}</ScrollArea>
         </TrayWell>
         {footer}
       </section>

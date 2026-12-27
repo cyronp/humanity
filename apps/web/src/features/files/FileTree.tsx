@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { FILE_STATUS, fileNameClass } from "@/features/diff/FileStatus"
 import { PanelEmpty } from "@/components/PanelEmpty"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { type EntryAction, parentOf } from "./entries.ts"
 import { FileIcon } from "./FileIcon.tsx"
 import { useEffect, useMemo, useRef } from "react"
@@ -124,33 +125,32 @@ export function FileTree({
   }
 
   return (
-    <div
-      {...container}
-      ref={(element) => {
-        scroller.current = element
-        container.ref(element)
-      }}
-      className="min-h-0 flex-1 overflow-auto py-1 outline-none scrollbar-thin"
+    <ScrollArea
+      className="min-h-0 flex-1"
+      viewportClassName="py-1"
+      viewportProps={{ ref: scroller }}
     >
-      <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
-        {virtualizer.getVirtualItems().map((row) => {
-          const item = items[row.index]
-          if (item === undefined) return null
-          return (
-            <TreeRow
-              key={item.getKey()}
-              item={item}
-              top={row.start}
-              active={item.getId() === active}
-              changes={changes}
-              icons={icons}
-              onAction={onAction}
-              menu={menu}
-            />
-          )
-        })}
+      <div {...container} className="outline-none">
+        <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
+          {virtualizer.getVirtualItems().map((row) => {
+            const item = items[row.index]
+            if (item === undefined) return null
+            return (
+              <TreeRow
+                key={item.getKey()}
+                item={item}
+                top={row.start}
+                active={item.getId() === active}
+                changes={changes}
+                icons={icons}
+                onAction={onAction}
+                menu={menu}
+              />
+            )
+          })}
+        </div>
       </div>
-    </div>
+    </ScrollArea>
   )
 }
 

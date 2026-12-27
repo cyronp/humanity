@@ -11,6 +11,7 @@ import { type ReactNode, useState } from "react"
 import { PixelLoader } from "@/components/brand/PixelLoader"
 import { IconButton } from "@/components/IconButton"
 import { Spinner } from "@/components/ui/spinner"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { Checklist } from "@/features/chat/Checklist"
 import { ShelfError, ShelfRow } from "@/features/chat/ComposerShelf"
 import { formatWorked } from "@/features/chat/turns"
@@ -105,7 +106,7 @@ function LiveActivity({
           )}
         </ShelfRow>
         {open && only === undefined && (
-          <div className="flex max-h-72 scroll-fade-y scrollbar-thin flex-col overflow-y-auto pb-1.5">
+          <ScrollArea viewportClassName="max-h-72 scroll-fade-y pb-1.5 [&>div]:flex! [&>div]:flex-col">
             {plan !== undefined && (
               <Checklist items={plan.items} className="pr-3.75 pl-3.75 text-xs/4.5" />
             )}
@@ -137,7 +138,7 @@ function LiveActivity({
                 ))}
               </ul>
             )}
-          </div>
+          </ScrollArea>
         )}
       </div>
       <ShelfError

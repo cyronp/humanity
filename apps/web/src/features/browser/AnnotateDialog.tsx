@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { ScrollArea } from "@/components/ui/scroll-area"
 
 type Tool = "pen" | "arrow" | "box" | "text"
 
@@ -270,34 +271,39 @@ export function AnnotateDialog({
             </Button>
           </div>
         </div>
-        <div className="relative min-h-0 flex-1 overflow-auto well smooth-16">
-          <canvas
-            ref={canvas}
-            onPointerDown={down}
-            onPointerMove={move}
-            onPointerUp={up}
-            onPointerCancel={up}
-            className={cn("block max-w-full", tool === "text" ? "cursor-text" : "cursor-crosshair")}
-          />
-          {typing !== undefined && (
-            <input
-              autoFocus
-              value={typing.text}
-              onChange={(event) => setTyping({ ...typing, text: event.target.value })}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") commitText()
-                if (event.key === "Escape") {
-                  event.stopPropagation()
-                  setTyping(undefined)
-                }
-              }}
-              onBlur={commitText}
-              placeholder="Type, then Enter"
-              className="absolute rounded-lg border bg-background px-1 text-sm outline-none"
-              style={{ left: typing.screen.x, top: typing.screen.y - 14, color }}
+        <ScrollArea orientation="both" className="well min-h-0 flex-1 smooth-16">
+          <div className="relative">
+            <canvas
+              ref={canvas}
+              onPointerDown={down}
+              onPointerMove={move}
+              onPointerUp={up}
+              onPointerCancel={up}
+              className={cn(
+                "block max-w-full",
+                tool === "text" ? "cursor-text" : "cursor-crosshair",
+              )}
             />
-          )}
-        </div>
+            {typing !== undefined && (
+              <input
+                autoFocus
+                value={typing.text}
+                onChange={(event) => setTyping({ ...typing, text: event.target.value })}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") commitText()
+                  if (event.key === "Escape") {
+                    event.stopPropagation()
+                    setTyping(undefined)
+                  }
+                }}
+                onBlur={commitText}
+                placeholder="Type, then Enter"
+                className="absolute rounded-lg border bg-background px-1 text-sm outline-none"
+                style={{ left: typing.screen.x, top: typing.screen.y - 14, color }}
+              />
+            )}
+          </div>
+        </ScrollArea>
         <DialogFooter>
           <Button variant="muted" onClick={onClose}>
             Cancel

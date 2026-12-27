@@ -13,6 +13,7 @@ import { ErrorNote } from "@/components/ErrorNote"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { repoConfigAtom, trustRepoConfigAtom } from "@/features/projects/atoms"
 import { keys } from "@/lib/rpc"
 import { useAction } from "@/lib/useAction"
@@ -162,9 +163,11 @@ export function ProjectRepoConfig({ project }: { readonly project: Project }) {
                 {scripts.map((script) => (
                   <div key={script.label} className="flex flex-col gap-1">
                     <span className="font-mono text-xs text-muted-foreground">{script.label}</span>
-                    <pre className="overflow-x-auto rounded-xl bg-foreground/5 px-3 py-2 font-mono text-xs whitespace-pre-wrap">
-                      {script.text}
-                    </pre>
+                    <ScrollArea orientation="horizontal" className="rounded-xl bg-foreground/5">
+                      <pre className="px-3 py-2 font-mono text-xs whitespace-pre-wrap">
+                        {script.text}
+                      </pre>
+                    </ScrollArea>
                   </div>
                 ))}
               </div>

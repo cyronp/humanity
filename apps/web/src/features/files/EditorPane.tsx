@@ -342,20 +342,19 @@ export function EditorPane({
             )}
           </div>
           {preview !== undefined ? (
-            <div
-              className={cn(
-                "absolute inset-y-0 right-0 overflow-auto",
-                split ? "left-1/2" : "left-0",
-              )}
+            <ScrollArea
+              orientation="both"
+              className={cn("absolute inset-y-0 right-0", split ? "left-1/2" : "left-0")}
+              viewportClassName="[&>div]:flex! [&>div]:min-h-full [&>div]:flex-col"
             >
               <Suspense
                 fallback={<Loader2 className="m-6 size-5 animate-spin text-muted-foreground" />}
               >
                 <FilePreview kind={preview.kind} text={preview.text} session={session} />
               </Suspense>
-            </div>
+            </ScrollArea>
           ) : doc?.view.kind === "image" ? (
-            <div className="absolute inset-0 flex items-center justify-center overflow-auto bg-[repeating-conic-gradient(var(--muted)_0_25%,transparent_0_50%)] bg-[length:16px_16px] p-6">
+            <div className="absolute inset-0 flex items-center justify-center overflow-hidden bg-[repeating-conic-gradient(var(--muted)_0_25%,transparent_0_50%)] bg-[length:16px_16px] p-6">
               <img
                 src={doc.view.src}
                 alt={doc.path}

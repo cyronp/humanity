@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/dialog"
 import { Kbd } from "@/components/ui/kbd"
 import { Spinner } from "@/components/ui/spinner"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { type PaletteCommand, usePaletteCommands } from "@/features/palette/registry"
 import { ProjectIcon } from "@/features/projects/ProjectIcon"
 import { projectsAtom } from "@/features/projects/atoms"
@@ -407,13 +408,15 @@ function AllowAllDialog({
             Each is allowed once, as if you clicked Allow on it.
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <ul className="well max-h-40 overflow-y-auto scrollbar-thin px-3.5 py-2.5 font-mono text-xs leading-5 smooth-16">
-          {plan.allow.map((approval) => (
-            <li key={approvalKey(approval)} className="truncate">
-              {approvalTitle(approval)}
-            </li>
-          ))}
-        </ul>
+        <ScrollArea className="well smooth-16" viewportClassName="max-h-40">
+          <ul className="px-3.5 py-2.5 font-mono text-xs leading-5">
+            {plan.allow.map((approval) => (
+              <li key={approvalKey(approval)} className="truncate">
+                {approvalTitle(approval)}
+              </li>
+            ))}
+          </ul>
+        </ScrollArea>
         {plan.flagged.length > 0 && (
           <div className="px-3.75 pt-2.5 pb-1.5 text-xs">
             <p className="text-warning">Left for you to decide one by one:</p>

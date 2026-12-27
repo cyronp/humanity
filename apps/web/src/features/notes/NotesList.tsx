@@ -2,6 +2,7 @@ import { cn } from "cn"
 import { Plus } from "lucide-react"
 import { type KeyboardEvent, useRef, useState } from "react"
 import { Checkbox } from "@/components/ui/checkbox"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { Markdown } from "@/features/chat/Markdown"
 import {
   addTasks,
@@ -157,7 +158,7 @@ export function NotesList({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-1 scrollbar-thin">
+    <ScrollArea className="min-h-0 flex-1" viewportClassName="p-1 [&>div]:flex! [&>div]:flex-col">
       {noteSegments(before).map((segment) => row(segment, 0))}
       {prose !== undefined && (
         <div className={ROW}>
@@ -204,6 +205,6 @@ export function NotesList({
           }}
         />
       </label>
-    </div>
+    </ScrollArea>
   )
 }

@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dialog"
 import { Spinner } from "@/components/ui/spinner"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { handoffPreviewAtom, trimHandoffAtom } from "@/features/session/atoms"
 import { describeCause } from "@/lib/errors"
 import { changedExclusions, excludedOf, toggledExclusion } from "./handoffTrim.ts"
@@ -178,7 +179,7 @@ function HandoffBody({
           ~{formatTokens(preview.tokens)} tokens
         </span>
       </div>
-      <div className="well min-h-0 flex-1 overflow-y-auto scrollbar-thin p-1 smooth-16">
+      <ScrollArea className="well min-h-0 flex-1 smooth-16" viewportClassName="p-1">
         {view === "entries" ? (
           <ul>
             {preview.entries.map((entry) => (
@@ -195,7 +196,7 @@ function HandoffBody({
             {preview.text}
           </pre>
         )}
-      </div>
+      </ScrollArea>
     </>
   )
 }

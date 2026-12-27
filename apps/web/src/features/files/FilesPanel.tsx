@@ -38,6 +38,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { sessionDiffAtom } from "@/features/session/atoms"
 import { PaneHeader, PaneWell } from "@/features/session/panel/Pane"
 import { useStoredFlag } from "@/features/terminal/dock"
@@ -515,14 +516,11 @@ export default function FilesPanel({
               {nameRows.length > 0 && (
                 <section className="flex max-h-[30%] shrink-0 flex-col">
                   <SectionLabel>Open now</SectionLabel>
-                  <div
-                    id={namesId}
-                    role="listbox"
-                    aria-label="Open now"
-                    className="min-h-0 overflow-y-auto px-1 scrollbar-thin"
-                  >
-                    {nameRows}
-                  </div>
+                  <ScrollArea className="min-h-0">
+                    <div id={namesId} role="listbox" aria-label="Open now" className="px-1">
+                      {nameRows}
+                    </div>
+                  </ScrollArea>
                 </section>
               )}
               {(changes.files.size > 0 || nameRows.length > 0) && (

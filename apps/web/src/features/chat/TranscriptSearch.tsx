@@ -123,7 +123,7 @@ export function TranscriptSearch({
               <ListTree />
             </IconButton>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="max-h-96 w-96 overflow-y-auto">
+          <DropdownMenuContent align="end" className="max-h-96 w-96">
             <DropdownMenuLabel className="text-xs text-muted-foreground">
               {outline.length === 1 ? "1 turn" : `${outline.length} turns`}
               {hasEarlier ? " loaded" : ""}

@@ -19,6 +19,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Pills } from "@/components/Pills"
 import { Kbd } from "@/components/ui/kbd"
 import { Spinner } from "@/components/ui/spinner"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { openAddRepository } from "@/features/projects/addRepository"
 import { projectsAtom } from "@/features/projects/atoms"
 import { ProjectIcon } from "@/features/projects/ProjectIcon"
@@ -763,13 +764,14 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
               className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground disabled:opacity-50"
             />
           </div>
-          <Pills
-            label="Search in"
-            options={SCOPES}
-            value={page === undefined ? scope : undefined}
-            onChange={look}
-            className="overflow-x-auto px-1.25 pt-1.5 pb-0.5 scrollbar-thin"
-          />
+          <ScrollArea orientation="horizontal" viewportClassName="px-1.25 pt-1.5 pb-0.5">
+            <Pills
+              label="Search in"
+              options={SCOPES}
+              value={page === undefined ? scope : undefined}
+              onChange={look}
+            />
+          </ScrollArea>
           <div ref={listArea} className="[&_[cmdk-group-heading]]:hidden">
             <CommandList well={false} className="max-h-[min(25rem,52svh)] px-1.25">
               {page === undefined ? rootContent() : pageContent(page)}

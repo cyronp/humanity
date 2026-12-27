@@ -12,6 +12,7 @@ import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import type { InsertBlock } from "@/features/chat/blocks"
 import { cn } from "cn"
 
@@ -61,9 +62,11 @@ function IssueDetails({ issue }: { readonly issue: PageIssue }) {
   if (issue.kind === "console") {
     return (
       <div className="flex flex-col gap-1 pb-2 pl-11 pr-3">
-        <pre className="max-h-48 overflow-auto rounded-md bg-muted/60 p-2 font-mono text-xs whitespace-pre-wrap text-foreground scrollbar-thin">
-          {issue.message}
-        </pre>
+        <ScrollArea className="rounded-md bg-muted/60" viewportClassName="max-h-48">
+          <pre className="p-2 font-mono text-xs wrap-anywhere whitespace-pre-wrap text-foreground">
+            {issue.message}
+          </pre>
+        </ScrollArea>
         {issue.source !== "" && (
           <span className="truncate font-mono text-xs text-muted-foreground">
             {issue.source}
@@ -219,51 +222,53 @@ export function IssuesDrawer({
               </Button>
             )}
           </div>
-          <ul className="min-h-0 flex-1 overflow-y-auto pb-1 scrollbar-thin">
-            {shown.length === 0 && (
-              <li className="px-3 py-3 text-xs text-muted-foreground">Nothing of this kind.</li>
-            )}
-            {shown.map((issue) => {
-              const isOpen = expanded.has(issue.id)
-              return (
-                <li key={issue.id} className="text-xs">
-                  <div className="flex items-center gap-2 px-3 py-1.5">
-                    <Checkbox
-                      className={SMALL_CHECKBOX}
-                      aria-label={`Select ${issueHeadline(issue)}`}
-                      checked={selected.has(issue.id)}
-                      onCheckedChange={() => setSelected((current) => toggle(current, issue.id))}
-                    />
-                    <button
-                      type="button"
-                      className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                      aria-expanded={isOpen}
-                      onClick={() => setExpanded((current) => toggle(current, issue.id))}
-                    >
-                      {isOpen ? (
-                        <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
-                      ) : (
-                        <ChevronRight className="size-3 shrink-0 text-muted-foreground" />
-                      )}
-                      <IssueBadge issue={issue} />
-                      <span className="min-w-0 flex-1 truncate font-mono text-xs">
-                        {issue.kind === "console"
-                          ? issueHeadline(issue)
-                          : `${issue.method} ${issue.url}`}
-                      </span>
-                      <time
-                        dateTime={issue.at}
-                        className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground"
+          <ScrollArea className="min-h-0 flex-1">
+            <ul className="pb-1">
+              {shown.length === 0 && (
+                <li className="px-3 py-3 text-xs text-muted-foreground">Nothing of this kind.</li>
+              )}
+              {shown.map((issue) => {
+                const isOpen = expanded.has(issue.id)
+                return (
+                  <li key={issue.id} className="text-xs">
+                    <div className="flex items-center gap-2 px-3 py-1.5">
+                      <Checkbox
+                        className={SMALL_CHECKBOX}
+                        aria-label={`Select ${issueHeadline(issue)}`}
+                        checked={selected.has(issue.id)}
+                        onCheckedChange={() => setSelected((current) => toggle(current, issue.id))}
+                      />
+                      <button
+                        type="button"
+                        className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                        aria-expanded={isOpen}
+                        onClick={() => setExpanded((current) => toggle(current, issue.id))}
                       >
-                        {new Date(issue.at).toLocaleTimeString([], { hour12: false })}
-                      </time>
-                    </button>
-                  </div>
-                  {isOpen && <IssueDetails issue={issue} />}
-                </li>
-              )
-            })}
-          </ul>
+                        {isOpen ? (
+                          <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
+                        ) : (
+                          <ChevronRight className="size-3 shrink-0 text-muted-foreground" />
+                        )}
+                        <IssueBadge issue={issue} />
+                        <span className="min-w-0 flex-1 truncate font-mono text-xs">
+                          {issue.kind === "console"
+                            ? issueHeadline(issue)
+                            : `${issue.method} ${issue.url}`}
+                        </span>
+                        <time
+                          dateTime={issue.at}
+                          className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground"
+                        >
+                          {new Date(issue.at).toLocaleTimeString([], { hour12: false })}
+                        </time>
+                      </button>
+                    </div>
+                    {isOpen && <IssueDetails issue={issue} />}
+                  </li>
+                )
+              })}
+            </ul>
+          </ScrollArea>
         </>
       )}
     </section>

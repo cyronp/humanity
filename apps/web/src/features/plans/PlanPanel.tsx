@@ -11,6 +11,7 @@ import { type KeyboardEvent, type ReactNode, useState } from "react"
 import { ErrorNote } from "@/components/ErrorNote"
 import { Button } from "@/components/ui/button"
 import { InputGroupTextarea } from "@/components/ui/input-group"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { sendKeyPressed } from "@/features/chat/ChatBox"
 import { Markdown } from "@/features/chat/Markdown"
 import { AutonomyPicker } from "@/features/policy/AutonomyPicker"
@@ -80,14 +81,13 @@ export function PlanPanel({
           <TrayHeader title="Start on this plan?" />
           <TrayWell className="flex flex-col">
             {!readsAbove && (
-              <div
-                tabIndex={0}
-                aria-label="The plan"
-                className="max-h-[min(32rem,45svh)] scroll-fade-y scrollbar-thin overflow-y-auto px-3.5 py-3.5 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+              <ScrollArea
+                viewportClassName="max-h-[min(32rem,45svh)] scroll-fade-y px-3.5 py-3.5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                viewportProps={{ tabIndex: 0, "aria-label": "The plan" }}
               >
                 <p className="pb-2 text-lg leading-6 font-medium text-balance">{plan.title}</p>
                 <Markdown text={plan.body} size="plan" />
-              </div>
+              </ScrollArea>
             )}
             <div className={cn("flex", !readsAbove && "border-t border-border/60")}>
               <InputGroupTextarea

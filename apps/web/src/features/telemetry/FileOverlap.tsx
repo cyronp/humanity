@@ -4,6 +4,7 @@ import { AsyncResult } from "effect/reactivity"
 import { GitFork, TriangleAlert } from "lucide-react"
 import { type ReactNode, useMemo } from "react"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { allSessionsAtom } from "@/features/session/atoms"
 import { requestOpenFile } from "@/features/files/openRequest"
 import { ThreadAnchor } from "@/features/panes/ThreadAnchor"
@@ -66,37 +67,39 @@ function OverlapPopover({
             Their uncommitted changes touch the same files; merging both may conflict.
           </p>
         </div>
-        <div className="flex max-h-80 flex-col divide-y overflow-y-auto">
-          {overlaps.map(({ session: other, files }) => (
-            <div key={other.id} className="flex flex-col gap-1 px-3 py-2">
-              <ThreadAnchor
-                thread={other}
-                title="Alt+click to open beside"
-                className="flex min-w-0 items-center gap-1.5 text-2sm font-medium text-file-ref hover:underline"
-              >
-                <span className="truncate">{other.title}</span>
-              </ThreadAnchor>
-              <span className="flex min-w-0 items-center gap-1 font-mono text-xs text-muted-foreground">
-                <GitFork className="size-3 shrink-0" />
-                <span className="truncate">{other.branch}</span>
-              </span>
-              <ul className="flex flex-col">
-                {files.map((file) => (
-                  <li key={file}>
-                    <button
-                      type="button"
-                      onClick={() => requestOpenFile(session.id, file)}
-                      title={`Open ${file} in Files`}
-                      className="max-w-full truncate font-mono text-xs hover:underline"
-                    >
-                      {file}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
+        <ScrollArea viewportClassName="max-h-80">
+          <div className="flex flex-col divide-y">
+            {overlaps.map(({ session: other, files }) => (
+              <div key={other.id} className="flex flex-col gap-1 px-3 py-2">
+                <ThreadAnchor
+                  thread={other}
+                  title="Alt+click to open beside"
+                  className="flex min-w-0 items-center gap-1.5 text-2sm font-medium text-file-ref hover:underline"
+                >
+                  <span className="truncate">{other.title}</span>
+                </ThreadAnchor>
+                <span className="flex min-w-0 items-center gap-1 font-mono text-xs text-muted-foreground">
+                  <GitFork className="size-3 shrink-0" />
+                  <span className="truncate">{other.branch}</span>
+                </span>
+                <ul className="flex flex-col">
+                  {files.map((file) => (
+                    <li key={file}>
+                      <button
+                        type="button"
+                        onClick={() => requestOpenFile(session.id, file)}
+                        title={`Open ${file} in Files`}
+                        className="max-w-full truncate font-mono text-xs hover:underline"
+                      >
+                        {file}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </ScrollArea>
       </PopoverContent>
     </Popover>
   )

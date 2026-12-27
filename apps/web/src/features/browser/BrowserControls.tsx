@@ -65,7 +65,7 @@ export function DeviceMenu({
           {device?.label ?? (viewport._tag === "fill" ? "The panel's" : "Free")}
         </span>
       </DropdownMenuSubTrigger>
-      <DropdownMenuSubContent className="max-h-96 w-56 overflow-y-auto">
+      <DropdownMenuSubContent className="max-h-96 w-56">
         <DropdownMenuRadioGroup value={viewportKey(viewport)} onValueChange={select}>
           <DropdownMenuRadioItem value="fill">Fill the panel</DropdownMenuRadioItem>
           <DropdownMenuRadioItem value="free">Free size</DropdownMenuRadioItem>

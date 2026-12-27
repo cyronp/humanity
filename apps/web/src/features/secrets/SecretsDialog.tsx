@@ -9,6 +9,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { answerSecretsPrompt, useSecretsPrompt } from "./secretsPrompt.ts"
 
 export function SecretsDialog() {
@@ -33,24 +34,26 @@ export function SecretsDialog() {
               : "Nothing was committed. Take it out, or leave the file out, unless you are sure."}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <ul className="well max-h-72 overflow-y-auto scrollbar-thin p-1 text-xs smooth-16">
-          {prompt?.findings.map((finding, index) => {
-            const place = `${finding.file}${finding.line === null ? "" : `:${finding.line}`}`
-            return (
-              <li key={`${place}:${index}`} className="px-2.5 py-1.5">
-                <p className="flex gap-3">
-                  <span className="min-w-0 flex-1 truncate font-mono" title={place}>
-                    {place}
-                  </span>
-                  <span className="shrink-0 text-muted-foreground">{finding.kind}</span>
-                </p>
-                {finding.excerpt !== "" && (
-                  <code className="block truncate font-mono text-warning">{finding.excerpt}</code>
-                )}
-              </li>
-            )
-          })}
-        </ul>
+        <ScrollArea className="well smooth-16" viewportClassName="max-h-72">
+          <ul className="p-1 text-xs">
+            {prompt?.findings.map((finding, index) => {
+              const place = `${finding.file}${finding.line === null ? "" : `:${finding.line}`}`
+              return (
+                <li key={`${place}:${index}`} className="px-2.5 py-1.5">
+                  <p className="flex gap-3">
+                    <span className="min-w-0 flex-1 truncate font-mono" title={place}>
+                      {place}
+                    </span>
+                    <span className="shrink-0 text-muted-foreground">{finding.kind}</span>
+                  </p>
+                  {finding.excerpt !== "" && (
+                    <code className="block truncate font-mono text-warning">{finding.excerpt}</code>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        </ScrollArea>
         <AlertDialogFooter>
           <Button
             variant="muted"

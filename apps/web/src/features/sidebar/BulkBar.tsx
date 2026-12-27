@@ -25,6 +25,7 @@ import {
 import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
 import { IconButton } from "@/components/IconButton"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { runsOf } from "@/features/compare/runs"
 import { allSessionsAtom, endSessionAtom, setArchivedAtom } from "@/features/session/atoms"
 import { describeCause } from "@/lib/errors"
@@ -127,7 +128,7 @@ export function BulkBar() {
               Move to group
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="max-h-80 overflow-y-auto">
+          <DropdownMenuContent align="start" className="max-h-80">
             {choices.length === 0 && (
               <DropdownMenuItem disabled>
                 No groups yet: make one from a thread's menu
@@ -214,13 +215,15 @@ export function BulkBar() {
                 : "The worktree folders of these ended threads are deleted, with any uncommitted changes in them. Their branches and conversations are kept."}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <ul className="well max-h-40 overflow-y-auto scrollbar-thin px-3.5 py-2.5 text-2sm leading-6 smooth-16">
-            {(confirming === "end" ? open : cleanable).map((session) => (
-              <li key={session.id} className="truncate">
-                {session.title}
-              </li>
-            ))}
-          </ul>
+          <ScrollArea className="well smooth-16" viewportClassName="max-h-40">
+            <ul className="px-3.5 py-2.5 text-2sm leading-6">
+              {(confirming === "end" ? open : cleanable).map((session) => (
+                <li key={session.id} className="truncate">
+                  {session.title}
+                </li>
+              ))}
+            </ul>
+          </ScrollArea>
           {confirming === "end" && open.some((session) => session.inWorktree) && (
             <div className="flex items-center gap-2 px-3.75 pt-3 pb-2">
               <Checkbox

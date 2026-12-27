@@ -3,6 +3,7 @@ import { ChevronRight } from "lucide-react"
 import type { ReactNode } from "react"
 import { FILE_STATUS } from "@/features/diff/FileStatus"
 import { useStoredFlag } from "@/features/terminal/dock"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { type ChangeKind, nameOf } from "./tree.ts"
 
 const FILE_ROW =
@@ -79,7 +80,7 @@ export function ChangedFiles({
         <ChevronRight className={cn("size-3 transition-transform", shown && "rotate-90")} />
       </button>
       {shown && (
-        <div className="min-h-0 overflow-y-auto px-1 scrollbar-thin">
+        <ScrollArea className="min-h-0" viewportClassName="px-1">
           {[...files].map(([path, kind]) => (
             <FileRow
               key={path}
@@ -89,7 +90,7 @@ export function ChangedFiles({
               onOpen={() => onOpen(path)}
             />
           ))}
-        </div>
+        </ScrollArea>
       )}
     </section>
   )

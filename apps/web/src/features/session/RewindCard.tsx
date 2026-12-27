@@ -11,6 +11,7 @@ import { Exit } from "effect"
 import { useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { describeCause } from "@/lib/errors"
 import { rewindAtom, rewindPreviewAtom } from "./atoms.ts"
 
@@ -181,25 +182,24 @@ const filesStay = (preview: RewindPreview): string =>
 function RestoredFiles({ preview }: { readonly preview: RewindPreview }) {
   const more = preview.changed - preview.changes.length
   return (
-    <ul
-      aria-label="Files that go back"
-      className="well max-h-48 overflow-y-auto scrollbar-thin p-1 smooth-16"
-    >
-      {preview.changes.map((change) => (
-        <li key={change.path} className="flex min-h-8 items-center gap-3 px-2.5">
-          <span className="min-w-0 flex-1 truncate font-mono text-xs" title={change.path}>
-            {change.path}
-          </span>
-          <span className={cn("shrink-0 text-xs", CHANGE_LABEL[change.since].tone)}>
-            {CHANGE_LABEL[change.since].word}
-          </span>
-        </li>
-      ))}
-      {more > 0 && (
-        <li className="flex min-h-8 items-center px-2.5 text-xs text-muted-foreground">
-          and {more} more
-        </li>
-      )}
-    </ul>
+    <ScrollArea className="well smooth-16" viewportClassName="max-h-48">
+      <ul aria-label="Files that go back" className="p-1">
+        {preview.changes.map((change) => (
+          <li key={change.path} className="flex min-h-8 items-center gap-3 px-2.5">
+            <span className="min-w-0 flex-1 truncate font-mono text-xs" title={change.path}>
+              {change.path}
+            </span>
+            <span className={cn("shrink-0 text-xs", CHANGE_LABEL[change.since].tone)}>
+              {CHANGE_LABEL[change.since].word}
+            </span>
+          </li>
+        ))}
+        {more > 0 && (
+          <li className="flex min-h-8 items-center px-2.5 text-xs text-muted-foreground">
+            and {more} more
+          </li>
+        )}
+      </ul>
+    </ScrollArea>
   )
 }

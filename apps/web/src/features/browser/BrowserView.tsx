@@ -36,6 +36,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty"
 import { Input } from "@/components/ui/input"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { daemonAddress } from "@/lib/connection"
 import { probeAtom } from "./atoms.ts"
 import { registerPreviewExecutor } from "./agentBridge.ts"
@@ -886,42 +887,47 @@ function Offers({
   readonly onOpen: (url: string) => void
 }) {
   return (
-    <Empty className="min-h-0 flex-1 overflow-y-auto">
-      <EmptyHeader>
-        <EmptyMedia variant="icon">
-          <Globe />
-        </EmptyMedia>
-        <EmptyTitle>Preview a local app</EmptyTitle>
-        <EmptyDescription>
-          {offers.length === 0 && servers.length === 0
-            ? "Type an address above, such as localhost:3000. Servers your terminals start, and addresses the agent's commands print, show up here."
-            : "Pick a running server or an address the terminals and the agent's commands printed."}
-        </EmptyDescription>
-      </EmptyHeader>
-      <EmptyContent className="max-w-md">
-        <ServerList servers={servers} terminalNames={terminalNames} onOpen={onOpen} />
-      </EmptyContent>
-      {offers.length > 0 && (
+    <ScrollArea
+      className="min-h-0 flex-1"
+      viewportClassName="[&>div]:flex! [&>div]:min-h-full [&>div]:flex-col"
+    >
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <Globe />
+          </EmptyMedia>
+          <EmptyTitle>Preview a local app</EmptyTitle>
+          <EmptyDescription>
+            {offers.length === 0 && servers.length === 0
+              ? "Type an address above, such as localhost:3000. Servers your terminals start, and addresses the agent's commands print, show up here."
+              : "Pick a running server or an address the terminals and the agent's commands printed."}
+          </EmptyDescription>
+        </EmptyHeader>
         <EmptyContent className="max-w-md">
-          <h3 className="w-full text-left text-xs font-medium text-muted-foreground">
-            Printed addresses
-          </h3>
-          <ul className="flex w-full flex-col gap-1">
-            {offers.map((offer) => (
-              <li key={offer.url}>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="w-full justify-start font-mono text-xs"
-                  onClick={() => onOpen(offer.url)}
-                >
-                  <span className="truncate">{offer.url}</span>
-                </Button>
-              </li>
-            ))}
-          </ul>
+          <ServerList servers={servers} terminalNames={terminalNames} onOpen={onOpen} />
         </EmptyContent>
-      )}
-    </Empty>
+        {offers.length > 0 && (
+          <EmptyContent className="max-w-md">
+            <h3 className="w-full text-left text-xs font-medium text-muted-foreground">
+              Printed addresses
+            </h3>
+            <ul className="flex w-full flex-col gap-1">
+              {offers.map((offer) => (
+                <li key={offer.url}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="w-full justify-start font-mono text-xs"
+                    onClick={() => onOpen(offer.url)}
+                  >
+                    <span className="truncate">{offer.url}</span>
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </EmptyContent>
+        )}
+      </Empty>
+    </ScrollArea>
   )
 }

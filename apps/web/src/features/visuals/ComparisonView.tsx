@@ -1,6 +1,7 @@
 import type { ComparisonVisual } from "@humanity/contracts"
 import { cn } from "cn"
 import { Check, CircleCheck, X } from "lucide-react"
+import { ScrollArea } from "@/components/ui/scroll-area"
 
 const LABEL_WIDTH = 8.5
 const OPTION_WIDTH = 8
@@ -22,11 +23,11 @@ export function ComparisonView({ visual }: { readonly visual: ComparisonVisual }
   const picked = (option: string | undefined) => option !== undefined && option === recommended
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <div
-        role="region"
-        aria-label={title}
-        tabIndex={0}
-        className="scroll-fade-x scrollbar-thin overflow-x-auto rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      <ScrollArea
+        orientation="horizontal"
+        className="rounded-md"
+        viewportClassName="scroll-fade-x"
+        viewportProps={{ role: "region", "aria-label": title, tabIndex: 0 }}
       >
         <table
           className="w-full table-fixed border-separate border-spacing-0 text-2sm"
@@ -103,7 +104,7 @@ export function ComparisonView({ visual }: { readonly visual: ComparisonVisual }
             ))}
           </tbody>
         </table>
-      </div>
+      </ScrollArea>
       {reason != null && (
         <p className="text-2sm text-pretty">
           {recommended != null && <span className="font-medium">{recommended}: </span>}

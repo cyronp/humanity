@@ -19,6 +19,7 @@ import { ErrorNote } from "@/components/ErrorNote"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { AddMenu } from "@/features/chat/AddMenu"
 import { KeyHint, SendButton } from "@/features/chat/ChatBox"
 import { ShelfError, ShelfRow } from "@/features/chat/ComposerShelf"
@@ -97,11 +98,14 @@ export function NewChat({
       terminals={terminalOwner === undefined ? undefined : { owner: terminalOwner }}
       header={(actions) => <AppHeader actions={actions}>{null}</AppHeader>}
     >
-      <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <ScrollArea
+        className="min-h-0 flex-1"
+        viewportClassName="[&>div]:flex! [&>div]:min-h-full [&>div]:flex-col"
+      >
         {loaded && project === undefined ? (
           <NoProjects />
         ) : (
-          <div className="flex min-h-full shrink-0 flex-col items-center px-4">
+          <div className="flex shrink-0 grow flex-col items-center px-4">
             <div className="flex max-w-full grow basis-0 flex-col items-center justify-end pt-13">
               <LivingMark
                 size={MARK_SIZE}
@@ -145,7 +149,7 @@ export function NewChat({
             })}
           </div>
         )}
-      </div>
+      </ScrollArea>
     </WorkspaceFrame>
   )
 }

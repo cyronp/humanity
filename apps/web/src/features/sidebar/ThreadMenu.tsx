@@ -261,7 +261,7 @@ export const useThreadActions = ({
               <FolderInput />
               Move to group
             </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="max-h-80 overflow-y-auto">
+            <DropdownMenuSubContent className="max-h-80">
               <DropdownMenuItem
                 onSelect={() => {
                   if (!showsOwnGroups(filter.groupBy)) {

@@ -200,7 +200,7 @@ export function DiffOptions({
                   <ListTree />
                   Go to a file
                 </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="max-h-80 w-80 overflow-y-auto">
+                <DropdownMenuSubContent className="max-h-80 w-80">
                   {list.files.map((file) => (
                     <DropdownMenuItem
                       key={`${file.kind}:${file.filePath}`}

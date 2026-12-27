@@ -29,6 +29,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import type { BlockKind, DraftBlock } from "./blocks.ts"
 
 const ICON: Readonly<Record<BlockKind, LucideIcon>> = {
@@ -89,9 +90,11 @@ export function BlockChip({
           <PopoverHeader>
             <PopoverTitle>{block.title}</PopoverTitle>
           </PopoverHeader>
-          <pre className="max-h-64 scrollbar-thin overflow-auto well p-2.5 smooth-12 font-mono text-xs whitespace-pre-wrap">
-            {block.text}
-          </pre>
+          <ScrollArea className="well smooth-12" viewportClassName="max-h-64">
+            <pre className="p-2.5 font-mono text-xs wrap-anywhere whitespace-pre-wrap">
+              {block.text}
+            </pre>
+          </ScrollArea>
           <Button
             type="button"
             size="sm"

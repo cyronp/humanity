@@ -2,6 +2,7 @@ import type { FileEntry, SymbolEntry } from "@humanity/contracts"
 import { cn } from "cn"
 import { Braces } from "lucide-react"
 import { useEffect } from "react"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { type MentionOption, mentionOptionKey } from "./fileMention.ts"
 import { FileTypeIcon } from "./FileTypeIcon.tsx"
 import type { FileMentionMenuState } from "./useFileMention.ts"
@@ -48,43 +49,40 @@ export function FileMentionMenu({
       onMouseDown={(event) => event.preventDefault()}
       className="absolute inset-x-0 bottom-[calc(100%-1.75rem)] overflow-hidden rounded-t-[25px] border border-b-0 border-border/60 bg-card pb-7 text-sm text-card-foreground shadow-md"
     >
-      <div
-        id={ids.list}
-        role="listbox"
-        aria-label="Files, folders and symbols"
-        className="max-h-72 overflow-y-auto scroll-fade-y scroll-py-4 scrollbar-thin p-1.5"
-      >
-        {status !== undefined && menu.entries.length === 0 ? (
-          <p className="px-3.75 py-2 text-2sm text-muted-foreground" role="status">
-            {status}
-          </p>
-        ) : (
-          menu.entries.map((option, index) => (
-            <div
-              key={mentionOptionKey(option)}
-              id={ids.option(index)}
-              role="option"
-              aria-selected={index === menu.highlighted}
-              onMouseEnter={() => menu.highlight(index)}
-              onClick={() => menu.pick(option)}
-              className={cn(
-                "flex cursor-default items-center gap-2.5 px-3.75 py-1.5 select-none smooth-12",
-                index === menu.highlighted && "bg-foreground/10",
-                option.type === "symbol" &&
-                  index > 0 &&
-                  menu.entries[index - 1]?.type === "file" &&
-                  "mt-1",
-              )}
-            >
-              {option.type === "file" ? (
-                <FileRow entry={option.entry} />
-              ) : (
-                <SymbolRow symbol={option.symbol} />
-              )}
-            </div>
-          ))
-        )}
-      </div>
+      <ScrollArea viewportClassName="max-h-72 scroll-fade-y scroll-py-4">
+        <div id={ids.list} role="listbox" aria-label="Files, folders and symbols" className="p-1.5">
+          {status !== undefined && menu.entries.length === 0 ? (
+            <p className="px-3.75 py-2 text-2sm text-muted-foreground" role="status">
+              {status}
+            </p>
+          ) : (
+            menu.entries.map((option, index) => (
+              <div
+                key={mentionOptionKey(option)}
+                id={ids.option(index)}
+                role="option"
+                aria-selected={index === menu.highlighted}
+                onMouseEnter={() => menu.highlight(index)}
+                onClick={() => menu.pick(option)}
+                className={cn(
+                  "flex cursor-default items-center gap-2.5 px-3.75 py-1.5 select-none smooth-12",
+                  index === menu.highlighted && "bg-foreground/10",
+                  option.type === "symbol" &&
+                    index > 0 &&
+                    menu.entries[index - 1]?.type === "file" &&
+                    "mt-1",
+                )}
+              >
+                {option.type === "file" ? (
+                  <FileRow entry={option.entry} />
+                ) : (
+                  <SymbolRow symbol={option.symbol} />
+                )}
+              </div>
+            ))
+          )}
+        </div>
+      </ScrollArea>
     </div>
   )
 }

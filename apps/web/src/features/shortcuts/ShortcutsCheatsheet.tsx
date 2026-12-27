@@ -2,6 +2,7 @@ import { Keyboard, Search } from "lucide-react"
 import { Fragment, useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { type PaletteCommand, usePaletteCommands } from "@/features/palette/registry"
 import {
   isMac,
@@ -84,7 +85,10 @@ function Cheatsheet() {
         />
       </label>
       <div className="well flex min-h-0 flex-1 flex-col overflow-hidden smooth-16">
-        <div className="min-h-0 overflow-y-auto scroll-fade-y scrollbar-thin p-1 [--scroll-fade-size:1.5rem]">
+        <ScrollArea
+          className="min-h-0"
+          viewportClassName="scroll-fade-y p-1 [--scroll-fade-size:1.5rem]"
+        >
           {groups.length === 0 ? (
             <p className="px-2.5 py-2 text-2sm text-muted-foreground">
               No shortcut matches “{query}”.
@@ -105,7 +109,7 @@ function Cheatsheet() {
               ))}
             </div>
           )}
-        </div>
+        </ScrollArea>
       </div>
     </>
   )

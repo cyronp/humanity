@@ -32,6 +32,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { Toggle } from "@/components/ui/toggle"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { describeCause } from "@/lib/errors"
 import { replaceInFilesAtom, searchFilesAtom } from "./atoms.ts"
 import { SectionLabel } from "./ChangedFiles.tsx"
@@ -315,7 +316,7 @@ export function FileSearch({
           onDismiss={() => setReplaced(undefined)}
         />
       )}
-      <div className="min-h-0 flex-1 overflow-auto py-1 text-2sm scrollbar-thin">
+      <ScrollArea className="min-h-0 flex-1 text-2sm" viewportClassName="py-1">
         {names}
         {query === "" || shown === undefined ? null : shown.error !== undefined ? (
           <p className="px-3.5 py-2 text-destructive">{shown.error}</p>
@@ -440,7 +441,7 @@ export function FileSearch({
             })}
           </>
         )}
-      </div>
+      </ScrollArea>
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogContent>
           <AlertDialogHeader>

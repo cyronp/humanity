@@ -1,6 +1,7 @@
 import { cn } from "cn"
 import { Terminal } from "lucide-react"
 import type { ReactNode } from "react"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { TerminalOutput } from "../CodeBlock.tsx"
 import { bashOutput, inBackground, stringField } from "../inputs.ts"
 import { said, type ToolRenderer } from "../registry.ts"
@@ -21,10 +22,12 @@ export function CommandPanel({
     <div
       className={cn("well divide-y overflow-hidden smooth-12", failed && "border-destructive/40")}
     >
-      <pre className="max-h-48 overflow-auto px-2.5 py-2 font-mono leading-5 break-all whitespace-pre-wrap">
-        <span className="text-muted-foreground select-none">$ </span>
-        {command}
-      </pre>
+      <ScrollArea viewportClassName="max-h-48">
+        <pre className="px-2.5 py-2 font-mono leading-5 break-all whitespace-pre-wrap">
+          <span className="text-muted-foreground select-none">$ </span>
+          {command}
+        </pre>
+      </ScrollArea>
       {children}
     </div>
   )

@@ -30,6 +30,7 @@ import {
   useState,
 } from "react"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { McpIcon } from "@/features/extensions/McpIcon"
 import { AboutSettings } from "./AboutSettings.tsx"
 import { showDecisionsOf } from "@/features/decisions/decisions"
@@ -226,43 +227,49 @@ function SectionList({
   readonly onOpen: (section: SettingsSection) => void
 }) {
   return (
-    <ul className="flex min-w-0 gap-1 overflow-x-auto pb-1 scrollbar-thin md:min-h-0 md:flex-1 md:flex-col md:gap-0 md:overflow-x-hidden md:overflow-y-auto md:pb-2">
-      {SECTION_GROUPS.map(({ label, sections }, index) => (
-        <Fragment key={sections[0]}>
-          {label !== undefined && (
-            <li
-              role="none"
-              className={cn(
-                "hidden px-3 pb-1 text-xs font-medium text-muted-foreground md:block",
-                index === 0 ? "pt-1" : "pt-3",
-              )}
-            >
-              {label}
-            </li>
-          )}
-          {sections.map((id) => {
-            const { icon: Icon } = SECTION_VIEWS[id]
-            const active = id === current
-            return (
-              <li key={id} className="shrink-0">
-                <button
-                  type="button"
-                  onClick={() => onOpen(id)}
-                  aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "flex h-7.5 w-full items-center gap-2.5 px-3 text-2sm whitespace-nowrap text-muted-foreground transition-colors outline-none smooth-11 hover:bg-foreground/5 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
-                    active && "bg-foreground/10 text-foreground hover:bg-foreground/10",
-                  )}
-                >
-                  <Icon className="size-4 shrink-0" aria-hidden="true" />
-                  {SECTION_INFO[id].label}
-                </button>
+    <ScrollArea
+      orientation="both"
+      className="min-w-0 md:min-h-0 md:flex-1"
+      viewportClassName="pb-1 md:pb-2"
+    >
+      <ul className="flex gap-1 md:flex-col md:gap-0">
+        {SECTION_GROUPS.map(({ label, sections }, index) => (
+          <Fragment key={sections[0]}>
+            {label !== undefined && (
+              <li
+                role="none"
+                className={cn(
+                  "hidden px-3 pb-1 text-xs font-medium text-muted-foreground md:block",
+                  index === 0 ? "pt-1" : "pt-3",
+                )}
+              >
+                {label}
               </li>
-            )
-          })}
-        </Fragment>
-      ))}
-    </ul>
+            )}
+            {sections.map((id) => {
+              const { icon: Icon } = SECTION_VIEWS[id]
+              const active = id === current
+              return (
+                <li key={id} className="shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onOpen(id)}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "flex h-7.5 w-full items-center gap-2.5 px-3 text-2sm whitespace-nowrap text-muted-foreground transition-colors outline-none smooth-11 hover:bg-foreground/5 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
+                      active && "bg-foreground/10 text-foreground hover:bg-foreground/10",
+                    )}
+                  >
+                    <Icon className="size-4 shrink-0" aria-hidden="true" />
+                    {SECTION_INFO[id].label}
+                  </button>
+                </li>
+              )
+            })}
+          </Fragment>
+        ))}
+      </ul>
+    </ScrollArea>
   )
 }
 

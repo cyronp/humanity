@@ -4,6 +4,7 @@ import { type ComponentType, createContext, type ReactNode, useContext } from "r
 import { Button } from "@/components/ui/button"
 import { DialogClose } from "@/components/ui/dialog"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { ResultsContext, SETTINGS_HEADING, useResults } from "./SettingsResults.tsx"
 
 const DescriptionContext = createContext<ReactNode>(undefined)
@@ -84,11 +85,14 @@ export function SettingsScroll({
   readonly children: ReactNode
 }) {
   return (
-    <div className="min-h-0 min-w-0 flex-1 overflow-y-auto scroll-fade-y scrollbar-thin [--scroll-fade-size:1.5rem]">
+    <ScrollArea
+      className="min-h-0 min-w-0 flex-1"
+      viewportClassName="scroll-fade-y [--scroll-fade-size:1.5rem]"
+    >
       <div className={cn("flex w-full min-w-0 flex-col px-4 pt-2 pb-10 md:px-6", className)}>
         {children}
       </div>
-    </div>
+    </ScrollArea>
   )
 }
 

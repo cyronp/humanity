@@ -2,6 +2,7 @@ import { conflictsPrompt, type RebaseConflicts } from "@humanity/contracts"
 import { Cause, Exit, Predicate } from "effect"
 import { FileWarning, Sparkles } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { requestOpenFile } from "@/features/files/openRequest"
 import { sendToComposer } from "@/features/chat/composerBus"
 
@@ -37,24 +38,26 @@ export function SyncConflicts({
           </p>
         </div>
       </div>
-      <ul className="flex max-h-40 flex-col overflow-y-auto scrollbar-thin well p-1 smooth-12">
-        {conflicts.files.map((file) => (
-          <li key={file}>
-            <button
-              type="button"
-              onClick={() => {
-                requestOpenFile(sessionId, file)
-                onDone()
-              }}
-              className="w-full truncate rounded-lg px-2 py-1 text-left font-mono text-xs hover:bg-foreground/8"
-              title={`Open ${file}`}
-              dir="rtl"
-            >
-              <bdi>{file}</bdi>
-            </button>
-          </li>
-        ))}
-      </ul>
+      <ScrollArea className="well smooth-12" viewportClassName="max-h-40">
+        <ul className="flex flex-col p-1">
+          {conflicts.files.map((file) => (
+            <li key={file}>
+              <button
+                type="button"
+                onClick={() => {
+                  requestOpenFile(sessionId, file)
+                  onDone()
+                }}
+                className="w-full truncate rounded-lg px-2 py-1 text-left font-mono text-xs hover:bg-foreground/8"
+                title={`Open ${file}`}
+                dir="rtl"
+              >
+                <bdi>{file}</bdi>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </ScrollArea>
       <Button
         size="sm"
         className="h-8 self-end rounded-full px-3"
