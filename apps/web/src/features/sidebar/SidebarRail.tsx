@@ -54,7 +54,7 @@ export function SidebarRail({
     </RailButton>
   )
   return (
-    <div className="flex w-10 shrink-0 flex-col items-center gap-1 p-1">
+    <div className="flex w-12 shrink-0 flex-col items-center gap-1 p-2">
       <button
         type="button"
         aria-label="Humanity, home"

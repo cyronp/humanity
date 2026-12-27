@@ -7,7 +7,10 @@ import {
   useState,
 } from "react"
 import { createPortal } from "react-dom"
-import { SidebarTrigger, useSidebar } from "@/components/ui/sidebar"
+import { PanelLeft } from "lucide-react"
+import { IconButton } from "@/components/IconButton"
+import { useSidebar } from "@/components/ui/sidebar"
+import { shortcutLabel } from "@/lib/shortcuts"
 
 const HeaderSlot = createContext<HTMLElement | null>(null)
 const HeaderInsetEnd = createContext<(pixels: number) => void>(() => undefined)
@@ -27,7 +30,6 @@ export function AppHeaderHost({
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   const [insetEnd, setInsetEnd] = useState(0)
   const [innerHosts, setInnerHosts] = useState(0)
-  const { isFloating } = useSidebar()
   const count = useCallback((step: 1 | -1) => setInnerHosts((hosts) => hosts + step), [])
   const countInOuter = useContext(CountInnerHosts)
   useLayoutEffect(() => {
@@ -52,13 +54,31 @@ export function AppHeaderHost({
             className="titlebar pointer-events-auto relative flex h-12 items-center gap-2 px-3"
             style={last ? { paddingRight: "calc(var(--titlebar-controls) + 0.75rem)" } : undefined}
           >
-            {first && isFloating && <SidebarTrigger />}
+            {first && <ThreadsToggle />}
             <div ref={setSlot} className="flex min-w-0 flex-1 items-center gap-2" />
             {end}
           </div>
         </header>
       )}
     </HeaderSlot.Provider>
+  )
+}
+
+function ThreadsToggle() {
+  const { open, isFloating, toggleSidebar } = useSidebar()
+  const label = open && !isFloating ? "Hide threads" : "Show threads"
+  return (
+    <IconButton
+      variant="ghost"
+      size="icon-sm"
+      side="bottom"
+      label={label}
+      tooltip={`${label} (${shortcutLabel("sidebar.toggle")})`}
+      className="text-muted-foreground"
+      onClick={toggleSidebar}
+    >
+      <PanelLeft />
+    </IconButton>
   )
 }
 

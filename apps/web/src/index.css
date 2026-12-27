@@ -317,6 +317,10 @@
     --tray: var(--popover);
     --frame: color-mix(in oklab, var(--border) 50%, transparent);
   }
+  .dark[data-color-theme="default"] .tray[data-sidebar="sidebar"] {
+    --tray: var(--sidebar);
+    --frame: color-mix(in oklab, var(--border) 65%, transparent);
+  }
   .well {
     border-width: 1px;
     background-color: var(--background);

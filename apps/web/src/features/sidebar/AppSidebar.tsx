@@ -102,7 +102,7 @@ export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode
         : "All threads"
   return (
     <Sidebar collapsible="icon">
-      <div className="flex min-h-0 flex-1 gap-1">
+      <div className="flex min-h-0 flex-1">
         <SidebarRail
           place={place}
           open={listed}
@@ -113,11 +113,11 @@ export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode
         />
         <div
           className={cn(
-            "well flex min-w-0 flex-1 flex-col overflow-hidden smooth-15",
+            "well flex min-w-0 flex-1 flex-col overflow-hidden border-0 border-l",
             !listed && "hidden",
           )}
         >
-          <div className="titlebar flex h-10 shrink-0 items-center gap-1 pr-1 pl-3">
+          <div className="titlebar flex h-12 shrink-0 items-center gap-1 pr-2 pl-3">
             <h2 className="min-w-0 flex-1 truncate text-sm font-medium">{title}</h2>
             {place.kind === "needs-you" ? (
               <InboxButton />
