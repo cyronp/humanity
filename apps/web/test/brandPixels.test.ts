@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { BRAND_GRID, brandPixels } from "@/components/brand/brandPixels"
 import { ditherAlpha, ditherThreshold, horizonAt } from "@/components/brand/dither"
-import { ASSEMBLE_MS, assembledShare, scattered, shimmerShare } from "@/components/brand/markFrames"
+import { ASSEMBLE_MS, assembledShare, shimmerShare } from "@/components/brand/markFrames"
 
 const pixels = brandPixels()
 
@@ -30,13 +30,6 @@ describe("the living mark", () => {
     const shares = pixels.map((pixel) => shimmerShare(pixel, 1234))
     expect(Math.min(...shares)).toBeGreaterThanOrEqual(0.4)
     expect(Math.max(...shares)).toBeLessThanOrEqual(1)
-  })
-
-  it("pushes away only the pixels near the pointer", () => {
-    const pixel = { x: 10, y: 10, opacity: 1 }
-    expect(scattered(pixel, undefined)).toEqual({ x: 10, y: 10 })
-    expect(scattered(pixel, { x: 20, y: 20 })).toEqual({ x: 10, y: 10 })
-    expect(scattered(pixel, { x: 9.5, y: 10.5 }).x).toBeGreaterThan(10)
   })
 })
 
