@@ -376,8 +376,8 @@ export function PromptBox({
           }}
           aria-label={label}
         />
+        <ChatBoxFooter>{footer}</ChatBoxFooter>
       </ChatBoxWell>
-      <ChatBoxFooter>{footer}</ChatBoxFooter>
     </ChatBox>
   )
 }

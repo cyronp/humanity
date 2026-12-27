@@ -473,7 +473,7 @@ export function Workspace({
           className="pointer-events-none absolute inset-x-0 bottom-0 flex max-h-[calc(100%-3.5rem)] flex-col"
         >
           <div className="max-h-[calc(100svh-3.5rem)] shrink-0 bg-[linear-gradient(to_bottom,transparent,var(--background)_1.5rem)] scrollbar-thin scrollbar-gutter-stable overflow-y-auto has-[[data-slot=file-mention-menu]]:overflow-visible has-[[data-slot=slash-menu]]:overflow-visible">
-            <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 p-4 *:pointer-events-auto">
+            <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 p-4 *:pointer-events-auto">
               <ThreadActivityContext value={doing}>
                 {(asked !== undefined && questions !== undefined) ||
                 proposed !== undefined ||

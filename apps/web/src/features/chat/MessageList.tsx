@@ -179,7 +179,7 @@ export function MessageList({
               ref={setContent}
               aria-label="Conversation"
               aria-busy={draft !== "" || working}
-              className="mx-auto w-full max-w-2xl gap-4 px-4 pt-16"
+              className="mx-auto w-full max-w-3xl gap-4 px-4 pt-16"
               style={{
                 paddingBottom: bottomInset + END_GAP,
                 ...(topInset === undefined ? {} : { paddingTop: topInset }),

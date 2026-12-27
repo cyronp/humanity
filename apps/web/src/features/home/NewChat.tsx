@@ -12,7 +12,7 @@ import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { COMPARE_RUNS } from "@humanity/contracts"
 import { Columns3, FolderPlus, RotateCcw } from "lucide-react"
-import { type FormEvent, useEffect, useMemo, useState } from "react"
+import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from "react"
 import { DitherHorizon } from "@/components/brand/DitherHorizon"
 import { LivingMark } from "@/components/brand/LivingMark"
 import { ErrorNote } from "@/components/ErrorNote"
@@ -97,31 +97,41 @@ export function NewChat({
       terminals={terminalOwner === undefined ? undefined : { owner: terminalOwner }}
       header={(actions) => <AppHeader actions={actions}>{null}</AppHeader>}
     >
-      <div className="@container-size relative flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">
         {loaded && project === undefined ? (
           <NoProjects />
         ) : (
-          <div className="flex flex-col items-center px-4 pt-[clamp(1.5rem,26cqh,20rem)] pb-10">
-            <LivingMark
-              size={MARK_SIZE}
-              working={recent.some((session) => session.status === "running")}
-            />
-            <h1 className="mt-5 mb-6 flex max-w-full flex-wrap items-center justify-center text-center text-2xl font-semibold tracking-tight">
-              What should we work on{project === undefined ? "?" : " in"}
-              {project !== undefined && (
-                <ProjectSwitcher
-                  current={project}
-                  iconClassName="size-6"
-                  className="ml-1 h-10 max-w-80 rounded-xl text-2xl font-semibold tracking-tight"
-                />
-              )}
-            </h1>
+          <div className="flex min-h-full shrink-0 flex-col items-center px-4">
+            <div className="flex max-w-full grow basis-0 flex-col items-center justify-end pt-13">
+              <LivingMark
+                size={MARK_SIZE}
+                working={recent.some((session) => session.status === "running")}
+              />
+              <h1 className="mt-5 mb-6 flex max-w-full flex-wrap items-center justify-center text-center text-2xl font-semibold tracking-tight">
+                What should we work on{project === undefined ? "?" : " in"}
+                {project !== undefined && (
+                  <ProjectSwitcher
+                    current={project}
+                    iconClassName="size-6"
+                    className="ml-1 h-10 max-w-80 rounded-xl text-2xl font-semibold tracking-tight"
+                  />
+                )}
+              </h1>
+            </div>
             {AsyncResult.match(projects, {
-              onInitial: () => <Skeleton className="h-32 w-full max-w-2xl rounded-2xl" />,
+              onInitial: () => (
+                <>
+                  <Skeleton className="h-32 w-full max-w-184 rounded-2xl" />
+                  <UnderComposer />
+                </>
+              ),
               onFailure: ({ cause }) => (
-                <div className="w-full max-w-2xl">
-                  <ErrorNote title="Could not load projects" message={describeCause(cause)} />
-                </div>
+                <>
+                  <div className="w-full max-w-184">
+                    <ErrorNote title="Could not load projects" message={describeCause(cause)} />
+                  </div>
+                  <UnderComposer />
+                </>
               ),
               onSuccess: () =>
                 project === undefined ? null : (
@@ -133,7 +143,6 @@ export function NewChat({
                   />
                 ),
             })}
-            <HomePulse />
           </div>
         )}
       </div>
@@ -143,6 +152,15 @@ export function NewChat({
 
 const lastPrompted = (sessions: ReadonlyArray<Session>): ProjectId | undefined =>
   sessions[0]?.projectId
+
+function UnderComposer({ children }: { readonly children?: ReactNode }) {
+  return (
+    <div className="flex max-w-full grow basis-0 flex-col items-center pt-3 pb-10">
+      {children}
+      <HomePulse />
+    </div>
+  )
+}
 
 function NoProjects() {
   return (
@@ -277,104 +295,108 @@ function NewChatForm({
   }
 
   return (
-    <form onSubmit={submit} className="flex w-full max-w-2xl flex-col gap-3">
-      <PromptBox
-        draft={draft}
-        disabled={false}
-        sending={pending}
-        shelf={
-          <>
-            {extra.length > 0 && !pending && (
-              <ShelfRow
-                icon={<Columns3 />}
-                title={`${extra.length + 1} runs to compare,`}
-                detail="each in a worktree of its own."
-              />
-            )}
-            {pending && (
-              <ShelfRow
-                icon={<Spinner className="size-3.5" aria-hidden="true" />}
-                title={
-                  extra.length > 0
-                    ? `Starting ${extra.length + 1} runs…`
-                    : chosen === undefined || chosen === current
-                      ? "Starting the thread…"
-                      : `Switching your checkout to ${chosen}…`
-                }
-                detail={extra.length > 0 ? "Each gets a worktree of its own." : undefined}
-              />
-            )}
-            <ShelfError
-              title="The thread was not started."
-              message={error}
-              onDismiss={() => setError(undefined)}
-            >
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                disabled={blocked}
-                onClick={() => void submit()}
+    <>
+      <form onSubmit={submit} className="w-full max-w-184">
+        <PromptBox
+          draft={draft}
+          disabled={false}
+          sending={pending}
+          shelf={
+            <>
+              {extra.length > 0 && !pending && (
+                <ShelfRow
+                  icon={<Columns3 />}
+                  title={`${extra.length + 1} runs to compare,`}
+                  detail="each in a worktree of its own."
+                />
+              )}
+              {pending && (
+                <ShelfRow
+                  icon={<Spinner className="size-3.5" aria-hidden="true" />}
+                  title={
+                    extra.length > 0
+                      ? `Starting ${extra.length + 1} runs…`
+                      : chosen === undefined || chosen === current
+                        ? "Starting the thread…"
+                        : `Switching your checkout to ${chosen}…`
+                  }
+                  detail={extra.length > 0 ? "Each gets a worktree of its own." : undefined}
+                />
+              )}
+              <ShelfError
+                title="The thread was not started."
+                message={error}
+                onDismiss={() => setError(undefined)}
               >
-                <RotateCcw />
-                Try again
-              </Button>
-            </ShelfError>
-          </>
-        }
-        onSubmit={() => void submit()}
-        placeholder="Ask anything. / skills, @ files."
-        label="First message to the agent"
-        autoFocus
-        minHeight={80}
-        className="max-h-72"
-        footer={
-          <>
-            <AddMenu
-              projectId={project.id}
-              onFiles={(picked) => void files.add(picked)}
-              onInsert={insert}
-              disabled={pending}
-            />
-            <BranchPicker
-              project={project}
-              value={shownBranch}
-              onChange={(name) => setChosenBranch({ projectId: project.id, name })}
-              disabled={pending}
-            />
-            <AutonomyPicker
-              value={autonomy}
-              projectId={project.id}
-              onChange={setAutonomy}
-              disabled={pending}
-            />
-            <div className="ml-auto flex min-w-0 items-center gap-1">
-              <ModelPicker
-                provider={provider}
-                value={model}
-                onChange={setModel}
-                effort={effort}
-                onEffortChange={setEffort}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  disabled={blocked}
+                  onClick={() => void submit()}
+                >
+                  <RotateCcw />
+                  Try again
+                </Button>
+              </ShelfError>
+            </>
+          }
+          onSubmit={() => void submit()}
+          placeholder="Ask anything. / skills, @ files."
+          label="First message to the agent"
+          autoFocus
+          minHeight={80}
+          className="max-h-72"
+          footer={
+            <>
+              <AddMenu
+                projectId={project.id}
+                onFiles={(picked) => void files.add(picked)}
+                onInsert={insert}
                 disabled={pending}
-                compare={{ others: extra, max: COMPARE_RUNS.max, onOthersChange: setExtra }}
               />
-              <SendButton
-                ready={!blocked}
-                disabled={blocked}
-                sending={pending}
-                label={
-                  pending
-                    ? "Creating the thread"
-                    : extra.length > 0
-                      ? `Start ${extra.length + 1} runs to compare`
-                      : "Start the thread"
-                }
+              <BranchPicker
+                project={project}
+                value={shownBranch}
+                onChange={(name) => setChosenBranch({ projectId: project.id, name })}
+                disabled={pending}
               />
-            </div>
-          </>
-        }
-      />
-      {!pending && <KeyHint typing={prompt !== ""} className="flex justify-center" />}
-    </form>
+              <AutonomyPicker
+                value={autonomy}
+                projectId={project.id}
+                onChange={setAutonomy}
+                disabled={pending}
+              />
+              <div className="ml-auto flex min-w-0 items-center gap-1">
+                <ModelPicker
+                  provider={provider}
+                  value={model}
+                  onChange={setModel}
+                  effort={effort}
+                  onEffortChange={setEffort}
+                  disabled={pending}
+                  compare={{ others: extra, max: COMPARE_RUNS.max, onOthersChange: setExtra }}
+                />
+                <SendButton
+                  ready={!blocked}
+                  disabled={blocked}
+                  sending={pending}
+                  label={
+                    pending
+                      ? "Creating the thread"
+                      : extra.length > 0
+                        ? `Start ${extra.length + 1} runs to compare`
+                        : "Start the thread"
+                  }
+                />
+              </div>
+            </>
+          }
+        />
+      </form>
+      <UnderComposer>
+        {!pending && <KeyHint typing={prompt !== ""} className="flex justify-center" />}
+      </UnderComposer>
+    </>
   )
 }

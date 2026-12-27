@@ -348,7 +348,7 @@ export const Composer = memo(function Composer({
           </>
         }
         label="Message to the agent"
-        minHeight={64}
+        minHeight={80}
         className="max-h-60"
         footer={
           <>

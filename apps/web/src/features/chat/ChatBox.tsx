@@ -33,8 +33,9 @@ export function ChatBox({
         <InputGroup
           aria-busy={sending || undefined}
           className={cn(
-            "tray z-10 smooth-25! border-(--frame) p-1 shadow-sm",
-            "bg-muted has-disabled:bg-muted dark:bg-muted dark:has-disabled:bg-muted",
+            "tray z-10 h-auto flex-col smooth-25! border-(--frame) shadow-sm",
+            "dark:[--frame:var(--muted)] dark:[--tray:var(--muted)]",
+            "bg-(--tray) has-disabled:bg-(--tray) dark:bg-(--tray) dark:has-disabled:bg-(--tray)",
             "has-disabled:opacity-100 has-[[data-slot=input-group-control]:disabled]:opacity-50",
             "has-[[data-slot=input-group-control]:focus-visible]:border-(--frame) has-[[data-slot=input-group-control]:focus-visible]:ring-0",
             "*:transition-opacity aria-busy:*:opacity-60 aria-busy:*:delay-200",
@@ -44,7 +45,7 @@ export function ChatBox({
         >
           <div
             data-slot="composer-rows"
-            className="flex w-full flex-col divide-y divide-border/60 pb-1 empty:hidden"
+            className="flex w-full flex-col divide-y divide-border/60 px-0.5 empty:hidden"
           >
             {shelf}
           </div>
@@ -57,13 +58,19 @@ export function ChatBox({
 
 export function ChatBoxWell({ children }: { readonly children: ReactNode }) {
   return (
-    <div className="well flex w-full min-w-0 flex-col overflow-hidden smooth-20">{children}</div>
+    <div className="flex w-full min-w-0 flex-col overflow-hidden border-(--frame) bg-background smooth-24 dark:bg-popover [[data-slot=composer-rows]:not(:empty)~&]:border-t">
+      {children}
+    </div>
   )
 }
 
 export function ChatBoxFooter({ className, ...props }: ComponentProps<typeof InputGroupAddon>) {
   return (
-    <InputGroupAddon align="block-end" className={cn("min-w-0 gap-1 p-1", className)} {...props} />
+    <InputGroupAddon
+      align="block-end"
+      className={cn("min-w-0 gap-1 p-2 pt-1", className)}
+      {...props}
+    />
   )
 }
 
