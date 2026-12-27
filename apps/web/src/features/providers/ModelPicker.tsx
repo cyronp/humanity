@@ -13,6 +13,7 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
+  MenuDivider,
 } from "@/components/ui/command"
 import { InlineError } from "@/components/InlineError"
 import { type Pill, Pills } from "@/components/Pills"
@@ -317,7 +318,6 @@ function PickerBody({
         model={model}
         selected={isSelected(model) || isOther(model)}
         favorite={isFavorite(model)}
-        showProvider={tab === STARRED && !searching}
         shortcut={searching || index >= 9 ? undefined : `${SHORTCUT_PREFIX}${index + 1}`}
         onSelect={() => choose(model, additive.current)}
         onToggleFavorite={() => toggleFavorite(modelKey(model))}
@@ -386,8 +386,8 @@ function PickerBody({
           "w-124 max-w-[min(calc(100vw-1rem),var(--radix-popover-content-available-width))]",
           "translate-y-[max(0px,calc(var(--chrome)+7rem-var(--radix-popover-content-available-height)))]",
           compare === undefined
-            ? "[--chrome:10rem]"
-            : "[--chrome:11.75rem] max-sm:[--chrome:12.75rem]",
+            ? "[--chrome:10.75rem]"
+            : "[--chrome:12.5rem] max-sm:[--chrome:13.5rem]",
           MENU_SURFACE,
         )}
       >
@@ -405,14 +405,18 @@ function PickerBody({
             onValueChange={setSearch}
             placeholder={providers.length > 1 ? "Search all models" : "Search models"}
           />
+          <MenuDivider />
           {tabs.length > 1 && (
-            <Pills
-              label="Provider"
-              options={tabs.map(tabPill)}
-              value={searching ? undefined : tab}
-              onChange={showTab}
-              className="flex-wrap pb-1"
-            />
+            <>
+              <Pills
+                label="Provider"
+                options={tabs.map(tabPill)}
+                value={searching ? undefined : tab}
+                onChange={showTab}
+                className="flex-wrap py-1.5"
+              />
+              <MenuDivider />
+            </>
           )}
           <CommandList
             key={searching ? "search" : tab}
@@ -676,7 +680,6 @@ function ModelRow({
   model,
   selected,
   favorite,
-  showProvider,
   shortcut,
   onSelect,
   onToggleFavorite,
@@ -684,7 +687,6 @@ function ModelRow({
   readonly model: PickerModel
   readonly selected: boolean
   readonly favorite: boolean
-  readonly showProvider: boolean
   readonly shortcut: string | undefined
   readonly onSelect: () => void
   readonly onToggleFavorite: () => void
@@ -698,7 +700,7 @@ function ModelRow({
       className="group/model pr-1.5"
     >
       <span className="flex min-w-0 flex-1 items-center gap-2.5">
-        {showProvider && <ProviderIcon provider={model.provider} className="size-4 shrink-0" />}
+        <ProviderIcon provider={model.provider} className="size-4 shrink-0" />
         <span className="shrink-0">{model.displayName}</span>
         <span className="min-w-0 truncate text-xs text-muted-foreground">{model.description}</span>
       </span>

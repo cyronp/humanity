@@ -15,6 +15,8 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
+  CommandSeparator,
+  MenuDivider,
 } from "@/components/ui/command"
 import { InputGroupButton } from "@/components/ui/input-group"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -132,59 +134,63 @@ export function AddMenu({
         >
           <Command filter={filter}>
             <CommandInput placeholder="Search skills and MCP servers…" />
-            <CommandList
-              well={false}
-              className="px-0 max-h-[min(20rem,calc(var(--radix-popover-content-available-height)-6rem))]"
-            >
-              <CommandGroup>
-                <CommandItem
-                  value="attach files"
-                  keywords={["Attach files", "upload images pdf text documents"]}
-                  onSelect={attach}
-                  className="items-start"
-                >
-                  <Paperclip className="mt-0.5 text-muted-foreground" />
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span>Attach files…</span>
-                    <span className="text-xs text-muted-foreground">Images, PDFs or text.</span>
-                  </span>
-                </CommandItem>
-                <CommandItem
-                  value="add an issue"
-                  keywords={["Add an issue", "github gitlab ticket bug"]}
-                  onSelect={addIssue}
-                  className="items-start"
-                >
-                  <CircleDot className="mt-0.5 text-muted-foreground" />
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span>Add an issue…</span>
-                    <span className="text-xs text-muted-foreground">
-                      An open issue of this repository, with its comments.
+            <MenuDivider />
+            <div className="-mx-1">
+              <CommandList
+                well={false}
+                className="max-h-[min(20rem,calc(var(--radix-popover-content-available-height)-6rem))]"
+              >
+                <CommandGroup>
+                  <CommandItem
+                    value="attach files"
+                    keywords={["Attach files", "upload images pdf text documents"]}
+                    onSelect={attach}
+                    className="items-start"
+                  >
+                    <Paperclip className="mt-0.5 text-muted-foreground" />
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span>Attach files…</span>
+                      <span className="text-xs text-muted-foreground">Images, PDFs or text.</span>
                     </span>
-                  </span>
-                </CommandItem>
-              </CommandGroup>
-              {AsyncResult.match(result, {
-                onInitial: () => (
-                  <div className="flex flex-col gap-2 p-3" aria-busy="true">
-                    <Skeleton className="h-8 w-full" />
-                    <Skeleton className="h-8 w-full" />
-                  </div>
-                ),
-                onFailure: ({ cause }) => (
-                  <InlineError className="px-2.5 py-2 text-2sm">
-                    Could not load them: {describeCause(cause)}
-                  </InlineError>
-                ),
-                onSuccess: ({ value }) => (
-                  <Entries
-                    skills={value.skills}
-                    servers={usableServers(value.mcpServers)}
-                    onPick={pick}
-                  />
-                ),
-              })}
-            </CommandList>
+                  </CommandItem>
+                  <CommandItem
+                    value="add an issue"
+                    keywords={["Add an issue", "github gitlab ticket bug"]}
+                    onSelect={addIssue}
+                    className="items-start"
+                  >
+                    <CircleDot className="mt-0.5 text-muted-foreground" />
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span>Add an issue…</span>
+                      <span className="text-xs text-muted-foreground">
+                        An open issue of this repository, with its comments.
+                      </span>
+                    </span>
+                  </CommandItem>
+                </CommandGroup>
+                <CommandSeparator />
+                {AsyncResult.match(result, {
+                  onInitial: () => (
+                    <div className="flex flex-col gap-2 p-3" aria-busy="true">
+                      <Skeleton className="h-8 w-full" />
+                      <Skeleton className="h-8 w-full" />
+                    </div>
+                  ),
+                  onFailure: ({ cause }) => (
+                    <InlineError className="px-2.5 py-2 text-2sm">
+                      Could not load them: {describeCause(cause)}
+                    </InlineError>
+                  ),
+                  onSuccess: ({ value }) => (
+                    <Entries
+                      skills={value.skills}
+                      servers={usableServers(value.mcpServers)}
+                      onPick={pick}
+                    />
+                  ),
+                })}
+              </CommandList>
+            </div>
           </Command>
           <div className={MENU_FOOTER}>
             <button
@@ -252,6 +258,7 @@ function Entries({
           ))}
         </CommandGroup>
       )}
+      {skills.length > 0 && servers.length > 0 && <CommandSeparator />}
       {servers.length > 0 && (
         <CommandGroup heading="MCP servers">
           {servers.map((server) => (

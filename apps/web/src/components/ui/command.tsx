@@ -159,6 +159,23 @@ function CommandItem({
   )
 }
 
+function MenuDivider() {
+  return <div aria-hidden="true" className="-mx-1 h-px shrink-0 bg-border/50" />
+}
+
+function CommandSeparator({
+  className,
+  ...props
+}: React.ComponentProps<typeof CommandPrimitive.Separator>) {
+  return (
+    <CommandPrimitive.Separator
+      data-slot="command-separator"
+      className={cn("-mx-1 my-1 h-px bg-border/50", className)}
+      {...props}
+    />
+  )
+}
+
 function CommandShortcut({ className, ...props }: React.ComponentProps<"span">) {
   return (
     <span
@@ -183,5 +200,7 @@ export {
   CommandEmpty,
   CommandGroup,
   CommandItem,
+  CommandSeparator,
   CommandShortcut,
+  MenuDivider,
 }
