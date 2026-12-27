@@ -11,20 +11,14 @@ import {
   type Rgb,
   rgbToOklch,
 } from "./oklch.ts"
-import { type Hues, type ModeRecipe, THEME_RECIPES, type ThemeRecipe } from "./themeRecipes.ts"
-
-const SURFACES = [
-  "background",
-  "card",
-  "popover",
-  "secondary",
-  "muted",
-  "accent",
-  "selected",
-  "sidebar",
-  "sidebar-accent",
-  "sidebar-selected",
-] as const
+import {
+  type Hues,
+  type ModeRecipe,
+  type Surface,
+  SURFACES,
+  THEME_RECIPES,
+  type ThemeRecipe,
+} from "./themeRecipes.ts"
 
 const COLORS = [
   "chat",
@@ -117,7 +111,7 @@ interface Layer {
 }
 
 interface Palette {
-  readonly surfaces: Readonly<Record<(typeof SURFACES)[number], Oklch>>
+  readonly surfaces: Readonly<Record<Surface, Oklch>>
   readonly colors: Readonly<Record<(typeof COLORS)[number], Oklch>>
   readonly layers: Readonly<Record<(typeof LAYERS)[number], Layer>>
 }
@@ -264,7 +258,7 @@ const paletteOf = (theme: ThemeRecipe, mode: Mode): Palette => {
   const { canvas, tint, accent, hue = canvas.h } = recipe
   const dark = mode === "dark"
   const tone = (l: number, chroma: number) => lch(l, tint * chroma, hue)
-  const surfaces = surfacesOf(recipe, mode)
+  const surfaces = { ...surfacesOf(recipe, mode), ...recipe.surfaces }
   const rows = SURFACES.map((name) => oklchToRgb(surfaces[name]))
   const pages = (["background", "card", "sidebar", "muted"] as const).map((name) =>
     oklchToRgb(surfaces[name]),

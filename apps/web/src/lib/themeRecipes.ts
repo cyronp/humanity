@@ -11,11 +11,27 @@ export interface Hues {
   readonly purple: Oklch
 }
 
+export const SURFACES = [
+  "background",
+  "card",
+  "popover",
+  "secondary",
+  "muted",
+  "accent",
+  "selected",
+  "sidebar",
+  "sidebar-accent",
+  "sidebar-selected",
+] as const
+
+export type Surface = (typeof SURFACES)[number]
+
 export interface ModeRecipe {
   readonly canvas: Oklch
   readonly tint: number
   readonly hue?: number
   readonly contrast?: number
+  readonly surfaces?: Partial<Readonly<Record<Surface, Oklch>>>
   readonly ink?: Oklch
   readonly quiet?: Oklch
   readonly accent: Oklch
@@ -64,7 +80,7 @@ export const THEME_RECIPES = [
   {
     id: "default",
     label: "Default",
-    description: "Neutral blacks and white, with David's blue.",
+    description: "Black and white, with David's blue.",
     primary: "ink",
     light: {
       canvas: lch(1, 0, 0),
@@ -74,8 +90,22 @@ export const THEME_RECIPES = [
       code: "github-light-default",
     },
     dark: {
-      canvas: lch(0.182, 0, 0),
+      canvas: lch(0, 0, 0),
       tint: 0,
+      contrast: 0.85,
+      surfaces: {
+        card: grey("#0c0c0c", 0),
+        popover: grey("#0f0f0f", 0),
+        muted: grey("#191919", 0),
+        accent: grey("#1f1f1f", 0),
+        secondary: grey("#1f1f1f", 0),
+        selected: grey("#262626", 0),
+        sidebar: lch(0, 0, 0),
+        "sidebar-accent": grey("#141414", 0),
+        "sidebar-selected": grey("#262626", 0),
+      },
+      ink: lch(0.925, 0, 0),
+      quiet: lch(0.735, 0, 0),
       accent: lch(0.714, 0.143, 254.6),
       send: lch(0.57, 0.2, 262),
       mark: lch(0.623, 0.188, 259.8),
