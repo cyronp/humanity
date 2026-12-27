@@ -597,7 +597,7 @@ function FileHeader({
   const { after, onCloseAutoFocus } = useAfterClose()
   const jump = (mode: JumpMode) => after(() => onJump(mode))
   return (
-    <PaneHeader className={cn((onBack !== undefined || onShowList !== undefined) && "pl-1.25")}>
+    <PaneHeader className={cn((onBack !== undefined || onShowList !== undefined) && "pl-1")}>
       {onBack !== undefined && (
         <IconButton
           variant="ghost"

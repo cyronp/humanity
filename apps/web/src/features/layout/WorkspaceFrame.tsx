@@ -91,10 +91,8 @@ const SHELF_KEYWORDS: Readonly<Record<ShelfTool, ReadonlyArray<string>>> = {
 const DOCK_WIDTH = "clamp(480px, 40%, 640px)"
 const DOCK_WIDE_WIDTH = "max(684px, 55%)"
 const DOCK_MIN_WIDTH = 320
-const DOCK_MARGIN = 8
 const BESIDE_MIN_WIDTH = 768
 const CHAT_MIN_WIDTH = 440
-const TERMINAL_GAP = 8
 const SHELF_SLIDE_MS = 120
 
 export interface PanelProps {
@@ -469,15 +467,15 @@ export function WorkspaceFrame({
     const end = dock.current
     if (row === null || end === null) return
     const running = end.getAnimations()
-    const width = end.offsetWidth + DOCK_MARGIN
+    const width = end.offsetWidth
     const from = running.length > 0 ? parseFloat(getComputedStyle(end).marginRight) : null
     running.forEach((animation) => animation.cancel())
     const instant =
       end.offsetWidth === 0 || prefersReducedMotion() || (chat !== null && chat.offsetWidth === 0)
     if (railShown && instant) return
-    const hidden = DOCK_MARGIN - width
-    const origin = from ?? (railShown ? hidden : DOCK_MARGIN)
-    const target = railShown ? DOCK_MARGIN : hidden
+    const hidden = -width
+    const origin = from ?? (railShown ? hidden : 0)
+    const target = railShown ? 0 : hidden
     row.style.overflow = "hidden"
     const animation = end.animate(
       [{ marginRight: `${origin}px` }, { marginRight: `${target}px` }],
@@ -553,14 +551,17 @@ export function WorkspaceFrame({
             {terminalShown && place === "bottom" && (
               <div
                 ref={terminalArea}
-                className="tray relative mx-2 mb-2 shrink-0 border p-1 smooth-20"
+                className={cn(
+                  "panel relative shrink-0 border-t",
+                  shelfMounted && !dockOpen && "border-r",
+                )}
                 style={{
                   height: terminalHeight ?? DOCK_DEFAULT_HEIGHT,
                   minHeight: DOCK_MIN_HEIGHT,
                   maxHeight: `calc(100% - ${ABOVE_MIN_HEIGHT}px)`,
                 }}
               >
-                {terminalHandle("inset-x-5", () => chat?.offsetHeight ?? 0)}
+                {terminalHandle("inset-x-0 -top-1", () => chat?.offsetHeight ?? 0)}
                 {terminalDock}
               </div>
             )}
@@ -573,14 +574,14 @@ export function WorkspaceFrame({
                 !dockMounted
                   ? "contents"
                   : cn(
-                      "tray relative mt-12 mr-2 mb-2 flex min-h-0 border p-1 smooth-20",
+                      "relative flex min-h-0",
                       !dockOpen
                         ? "shrink-0 self-start"
                         : maximized
-                          ? "ml-2 min-w-0 flex-1"
+                          ? "min-w-0 flex-1"
                           : cn(
                               "w-(--dock-width) max-w-[calc(100%-28rem)] min-w-80 shrink-0",
-                              "@max-[768px]/frame:absolute @max-[768px]/frame:top-12 @max-[768px]/frame:right-2 @max-[768px]/frame:bottom-2 @max-[768px]/frame:z-30 @max-[768px]/frame:m-0 @max-[768px]/frame:w-[min(calc(100%-1rem),28rem)] @max-[768px]/frame:max-w-none @max-[768px]/frame:min-w-0 @max-[768px]/frame:shadow-lg",
+                              "@max-[768px]/frame:absolute @max-[768px]/frame:top-12 @max-[768px]/frame:right-0 @max-[768px]/frame:bottom-0 @max-[768px]/frame:z-30 @max-[768px]/frame:w-[min(calc(100%-1rem),28rem)] @max-[768px]/frame:max-w-none @max-[768px]/frame:min-w-0 @max-[768px]/frame:bg-background @max-[768px]/frame:shadow-lg",
                             ),
                     )
               }
@@ -604,17 +605,24 @@ export function WorkspaceFrame({
                     label="Resize the tools"
                     value={dockWidth ?? undefined}
                     min={DOCK_MIN_WIDTH}
-                    max={() => (rowWidth ?? 0) - DOCK_MARGIN - CHAT_MIN_WIDTH}
+                    max={() => (rowWidth ?? 0) - CHAT_MIN_WIDTH}
                     measure={() => dock.current?.offsetWidth ?? DOCK_MIN_WIDTH}
                     onResize={setDockWidth}
                     onReset={() => setDockWidth(null)}
-                    className="inset-y-5"
+                    className="top-12"
                   />
                 </div>
               )}
               <div
                 ref={dockColumn}
-                className={dockOpen ? "flex min-h-0 min-w-0 flex-1 flex-col" : "contents"}
+                className={
+                  dockOpen
+                    ? cn(
+                        "panel mt-12 flex min-h-0 min-w-0 flex-1 flex-col border-t border-r",
+                        !maximized && "border-l @max-[768px]/frame:mt-0",
+                      )
+                    : "contents"
+                }
               >
                 {hasPanel && (
                   <div
@@ -632,21 +640,24 @@ export function WorkspaceFrame({
                 {terminalInDock && (
                   <div
                     ref={terminalArea}
-                    className={cn("relative", panelOpen ? "mt-2 shrink-0" : "min-h-0 flex-1")}
+                    className={cn(
+                      "relative",
+                      panelOpen ? "shrink-0 border-t border-(--frame)" : "min-h-0 flex-1",
+                    )}
                     style={
                       panelOpen
                         ? {
                             height: terminalHeight ?? DOCK_DEFAULT_HEIGHT,
                             minHeight: DOCK_MIN_HEIGHT,
-                            maxHeight: `calc(100% - ${ABOVE_MIN_HEIGHT + TERMINAL_GAP}px)`,
+                            maxHeight: `calc(100% - ${ABOVE_MIN_HEIGHT}px)`,
                           }
                         : undefined
                     }
                   >
                     {panelOpen &&
                       terminalHandle(
-                        "inset-x-4 -top-2",
-                        () => (dockColumn.current?.offsetHeight ?? 0) - TERMINAL_GAP,
+                        "inset-x-0 -top-1",
+                        () => dockColumn.current?.offsetHeight ?? 0,
                       )}
                     {terminalDock}
                   </div>
@@ -659,8 +670,9 @@ export function WorkspaceFrame({
                   role="group"
                   aria-label="Choose a tool"
                   className={cn(
-                    "flex shrink-0 flex-col gap-1 py-1 pr-1",
-                    dockOpen ? "pl-2" : "pl-1",
+                    "tray mt-12 mr-2 flex shrink-0 flex-col gap-1 self-start border p-2 smooth-20",
+                    dockOpen && "ml-2",
+                    dockOpen && !maximized && "@max-[768px]/frame:mt-0",
                   )}
                 >
                   {rail?.(
@@ -834,7 +846,7 @@ function MaximizeButton({
       label={maximized ? "Restore the tools" : "Maximize the tools"}
       aria-pressed={maximized}
       onClick={onToggle}
-      className="mt-auto h-7 text-muted-foreground smooth-11! [&_svg]:size-4"
+      className="h-7 text-muted-foreground smooth-11! [&_svg]:size-4"
       tooltip={maximized ? "Restore the tools beside the chat" : "Maximize the tools"}
       side="left"
     >

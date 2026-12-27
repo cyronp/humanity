@@ -354,12 +354,12 @@ export default function FilesPanel({
         ref={treeColumn}
         className={cn(
           "relative flex min-h-0 flex-col",
-          beside ? "mr-1 shrink-0" : "min-w-0 flex-1",
+          beside ? "shrink-0 border-r border-(--frame)" : "min-w-0 flex-1",
           !listVisible && "hidden",
         )}
         style={beside ? { width: treeWidth ?? TREE_DEFAULT_WIDTH } : undefined}
       >
-        <PaneHeader className="pl-0">
+        <PaneHeader className="pl-1.5">
           <div className="relative min-w-0 flex-1">
             <Input
               ref={field}
@@ -382,7 +382,7 @@ export default function FilesPanel({
               onFocus={() => setFieldFocused(true)}
               onBlur={() => setFieldFocused(false)}
               className={cn(
-                "h-7 rounded-[10px] border-(--frame) bg-background px-3.5 text-2sm md:text-2sm dark:bg-background",
+                "h-7 rounded-[10px] border-transparent bg-muted px-2 text-2sm md:text-2sm dark:bg-popover",
                 searching && "pr-8",
               )}
             />
@@ -548,6 +548,7 @@ export default function FilesPanel({
             measure={() => treeColumn.current?.offsetWidth ?? TREE_DEFAULT_WIDTH}
             onResize={setTreeWidth}
             onReset={() => setTreeWidth(null)}
+            className="-right-1"
           />
         )}
       </div>

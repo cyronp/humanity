@@ -321,6 +321,14 @@
     --tray: var(--sidebar);
     --frame: color-mix(in oklab, var(--border) 65%, transparent);
   }
+  .panel {
+    --frame: var(--border);
+    border-color: var(--frame);
+    background-color: var(--background);
+  }
+  .dark .panel {
+    --frame: color-mix(in oklab, var(--border) 65%, transparent);
+  }
   .well {
     border-width: 1px;
     background-color: var(--background);
@@ -329,7 +337,7 @@
     border-color: var(--frame);
   }
 }
-.tray
+:is(.tray, .panel)
   :is([data-variant="ghost"], [data-variant="muted"]):is(:hover, [aria-expanded="true"]):not(
     [aria-pressed="true"],
     .well *

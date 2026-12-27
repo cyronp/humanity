@@ -820,7 +820,7 @@ function Toolbar({
   return (
     <form
       onSubmit={submit}
-      className="flex h-10 shrink-0 items-center gap-1 pr-1.5 pl-1.25 **:data-[slot=button]:rounded-[10px]"
+      className="flex h-10 shrink-0 items-center gap-1 pr-1.5 pl-1 **:data-[slot=button]:rounded-[10px]"
     >
       {leading}
       <Input
@@ -833,7 +833,7 @@ function Toolbar({
         aria-invalid={error}
         spellCheck={false}
         autoComplete="off"
-        className="h-7 min-w-0 flex-1 rounded-[10px] bg-background font-mono text-xs md:text-xs dark:bg-background"
+        className="h-7 min-w-0 flex-1 rounded-[10px] border-transparent bg-muted font-mono text-xs md:text-xs dark:bg-popover"
       />
       <datalist id={listId}>
         {suggestions.map((suggestion) => (

@@ -129,7 +129,7 @@ export function OpenPullRequestPage({
 
   return (
     <>
-      <PaneHeader className="pl-1.25">
+      <PaneHeader className="pl-1">
         <IconButton variant="ghost" size="icon-sm" onClick={onBack} label="Back to Source control">
           <ChevronLeft />
         </IconButton>
@@ -213,7 +213,7 @@ export function OpenPullRequestPage({
           </div>
         </ScrollArea>
       </PaneWell>
-      <PaneFooter className="mt-1">
+      <PaneFooter>
         <label className="flex items-center gap-2 text-2sm">
           <Checkbox checked={draft} onCheckedChange={(next) => setDraft(next === true)} />
           Draft

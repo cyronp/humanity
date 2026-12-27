@@ -216,6 +216,8 @@ export function ToolPanel({
     cn(
       "relative flex min-h-0 min-w-0 flex-1 flex-col",
       index === 0 && sized && "@[35.25rem]/tools:flex-[0_0_var(--split)]",
+      index === 1 &&
+        "border-t border-(--frame) @[35.25rem]/tools:border-t-0 @[35.25rem]/tools:border-l",
     )
   const content = (pane: ShelfTool) => (
     <>
@@ -254,15 +256,12 @@ export function ToolPanel({
         measure={() => firstPane.current?.offsetWidth ?? SPLIT_MIN_WIDTH}
         onResize={setSplitWidth}
         onReset={() => setSplitWidth(null)}
-        className="inset-y-4 hidden @[35.25rem]/tools:block"
+        className="-right-1 hidden @[35.25rem]/tools:block"
       />
     ) : null
   return (
     <div className="@container/tools flex min-h-0 flex-1">
-      <div
-        ref={row}
-        className="flex min-h-0 min-w-0 flex-1 flex-col gap-1 @[35.25rem]/tools:flex-row"
-      >
+      <div ref={row} className="flex min-h-0 min-w-0 flex-1 flex-col @[35.25rem]/tools:flex-row">
         {visible &&
           panes.map((pane, index) =>
             pane === "browser" ? null : (
@@ -545,7 +544,7 @@ function GitBody({
       : footerNote({ action, publication, changed: files.length, feed })
 
   const footer = publication !== undefined && (action !== null || (note?.text ?? "") !== "") && (
-    <div className="shrink-0 pt-1">
+    <div className="shrink-0">
       {action?.kind === "commit" ? (
         <CommitBar
           session={session}
@@ -603,7 +602,7 @@ function GitBody({
 
   return (
     <>
-      <PaneHeader ref={attachTabs} className="@container/git pl-1.25">
+      <PaneHeader ref={attachTabs} className="@container/git pl-1">
         <div className="hidden max-w-72 min-w-0 shrink-0 items-center px-3 @4xl/git:flex">
           {heading}
         </div>

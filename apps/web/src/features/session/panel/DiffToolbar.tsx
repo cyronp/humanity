@@ -1,5 +1,4 @@
 import { type DiffScope, type FileDiff, plural, type TurnChanges } from "@humanity/contracts"
-import { cn } from "cn"
 import {
   ChevronDown,
   ChevronsDownUp,
@@ -10,7 +9,6 @@ import {
 } from "lucide-react"
 import type { ReactNode } from "react"
 import { Button } from "@/components/ui/button"
-import { COMMAND_SURFACE } from "@/components/ui/command"
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -101,23 +99,20 @@ export function ScopeSwitch({
           <ChevronDown className="size-3.5 text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className={cn("w-72", COMMAND_SURFACE)}>
-        <DropdownMenuLabel className="px-3.75 pt-2 pb-2 text-2sm text-foreground">
-          Changes to show
-        </DropdownMenuLabel>
+      <DropdownMenuContent align="start" className="w-72 dark:border-border/50">
+        <DropdownMenuLabel>Changes to show</DropdownMenuLabel>
         <DropdownMenuRadioGroup
           value={value}
           onValueChange={(next) => {
             if (next === "uncommitted" || next === "branch" || next === "last-turn") onChoose(next)
           }}
-          className="well p-1 smooth-20"
         >
           {options.map((option) => (
             <DropdownMenuRadioItem
               key={option.value}
               value={option.value}
               disabled={option.disabled}
-              className="rounded-xl px-2.5"
+              className="pr-9 *:data-[slot=dropdown-menu-radio-item-indicator]:right-2.5"
             >
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span>{SCOPE_LABELS[option.value]}</span>

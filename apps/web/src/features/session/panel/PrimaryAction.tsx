@@ -338,8 +338,12 @@ export function CommitBar({
   }
 
   return (
-    <div className="flex shrink-0 flex-col gap-1">
-      {error !== undefined && <ErrorNote title={error.title} message={error.message} />}
+    <div className="flex shrink-0 flex-col border-t border-(--frame)">
+      {error !== undefined && (
+        <div className="p-3 pb-0">
+          <ErrorNote title={error.title} message={error.message} />
+        </div>
+      )}
       <Textarea
         data-commit-message
         value={message}
@@ -353,9 +357,9 @@ export function CommitBar({
         placeholder="Commit message"
         aria-label="Commit message"
         rows={1}
-        className="well block max-h-34 min-h-9 resize-none border-(--frame) bg-background px-3.5 py-2 text-2sm smooth-15! focus-visible:border-(--frame) focus-visible:ring-0 md:text-2sm dark:bg-background"
+        className="block max-h-34 min-h-10 resize-none rounded-none border-0 bg-transparent px-3.5 pt-3 pb-1.5 text-2sm shadow-none focus-visible:ring-0 md:text-2sm dark:bg-transparent"
       />
-      <div className="flex flex-wrap items-center justify-end gap-1 **:data-[slot=button]:h-8 **:data-[slot=button]:rounded-full **:data-[slot=button]:px-3">
+      <div className="flex flex-wrap items-center justify-end gap-1 p-1.5 pt-0 **:data-[slot=button]:h-8 **:data-[slot=button]:rounded-full **:data-[slot=button]:px-3">
         {writes && (
           <Button
             variant="ghost"
@@ -363,7 +367,7 @@ export function CommitBar({
             disabled={writing || picked.length === 0}
             onClick={() => void write()}
             title="Write a commit message from the files picked"
-            className="mr-auto ml-0.75 text-muted-foreground"
+            className="mr-auto -ml-1 text-muted-foreground"
           >
             {writing ? <Spinner className="size-3.5" /> : <Sparkles />}
             {writing ? "Writing…" : message.trim() === "" ? "Write it" : "Rewrite"}
