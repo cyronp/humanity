@@ -1,5 +1,5 @@
-import { isCopiedFilePattern } from "@humanity/contracts"
-import { Effect } from "effect"
+import { GitCommandFailed, isCopiedFilePattern } from "@humanity/contracts"
+import { Effect, type FileSystem, Schedule } from "effect"
 import { ChildProcess, type ChildProcessSpawner } from "effect/process"
 import { createHash } from "node:crypto"
 import { copyFile, lstat, mkdir, readdir, realpath } from "node:fs/promises"
@@ -10,6 +10,8 @@ import { runProcess } from "../process.ts"
 export const MAX_COPIED_BYTES = 5 * 1024 * 1024
 
 export const TEARDOWN_TIMEOUT_MS = 120_000
+
+const UNTIL_FREE = { schedule: Schedule.spaced("100 millis"), times: 50 }
 
 export const PORT_OFFSET_SLOTS = 100
 
@@ -135,4 +137,17 @@ export const runTeardown = (
           : { ok: false as const, detail: `it exited with code ${ran.value.exitCode}` },
     ),
     Effect.catch((error) => Effect.succeed({ ok: false as const, detail: String(error) })),
+  )
+
+export const removeOnceFree = (fs: FileSystem.FileSystem, folder: string) =>
+  fs.remove(folder, { recursive: true, force: true }).pipe(
+    Effect.retry(UNTIL_FREE),
+    Effect.mapError(
+      (error) =>
+        new GitCommandFailed({
+          args: ["worktree", "remove", "--force", "--", folder],
+          exitCode: 1,
+          stderr: error.message,
+        }),
+    ),
   )

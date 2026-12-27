@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Exit, Ref } from "effect"
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { FakeAgentLog, type FakeScript } from "../src/agent/AgentRunnerFake.ts"
 import { PreferencesService } from "../src/services/PreferencesService.ts"
@@ -9,6 +9,7 @@ import { exportSettings, importSettings } from "../src/services/settingsBundle.t
 import { backUp, backupState, setPendingRestore } from "../src/services/backups.ts"
 import { ServerConfig } from "../src/ServerConfig.ts"
 import { SessionService } from "../src/services/SessionService.ts"
+import { git } from "./helpers.ts"
 import { addProject, services, setup, waitForStatus } from "./sessionHelpers.ts"
 
 const script: FakeScript = () => [{ text: "Done." }]
@@ -152,6 +153,51 @@ describe("organizing threads", () => {
         yield* sessions.end(kept.id, { removeWorktree: false })
         yield* sessions.remove(kept.id, { removeWorktree: true })
         assert.lengthOf(yield* sessions.list(project.id), 0)
+      }).pipe(Effect.provide(services(home, script)))
+    }),
+  )
+
+  it.live("deletes a thread whose folder git had only half removed", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const project = yield* addProject(repo)
+        const thread = yield* sessions.create({ projectId: project.id, prompt: "hello" })
+        yield* waitForStatus(thread.id, "idle")
+        const { worktreePath } = yield* sessions.setupWorktree(thread.id)
+        rmSync(worktreePath, { recursive: true, maxRetries: 20, retryDelay: 100 })
+        git(repo, "worktree", "prune")
+        mkdirSync(worktreePath)
+        writeFileSync(join(worktreePath, "left.txt"), "left")
+
+        yield* sessions.remove(thread.id, { removeWorktree: true })
+        assert.isFalse(existsSync(worktreePath))
+        assert.lengthOf(yield* sessions.list(project.id), 0)
+      }).pipe(Effect.provide(services(home, script)))
+    }),
+  )
+
+  it.live("keeps a thread's folder that is whole but unknown to git", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const project = yield* addProject(repo)
+        const thread = yield* sessions.create({ projectId: project.id, prompt: "hello" })
+        yield* waitForStatus(thread.id, "idle")
+        const { worktreePath } = yield* sessions.setupWorktree(thread.id)
+        writeFileSync(join(worktreePath, "work.txt"), "work")
+        rmSync(join(repo, ".git", "worktrees"), {
+          recursive: true,
+          maxRetries: 20,
+          retryDelay: 100,
+        })
+
+        const refused = yield* Effect.exit(sessions.remove(thread.id, { removeWorktree: true }))
+        assert.isTrue(Exit.isFailure(refused))
+        assert.strictEqual(readFileSync(join(worktreePath, "work.txt"), "utf8"), "work")
+        assert.lengthOf(yield* sessions.list(project.id), 1)
       }).pipe(Effect.provide(services(home, script)))
     }),
   )

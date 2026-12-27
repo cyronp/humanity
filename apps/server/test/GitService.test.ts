@@ -1,6 +1,8 @@
 import { NodeServices } from "@effect/platform-node"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Layer } from "effect"
+import { spawn } from "node:child_process"
+import { once } from "node:events"
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { GitService } from "../src/services/GitService.ts"
@@ -248,6 +250,42 @@ describe("GitService", () => {
           )
         }),
       )
+    }),
+  )
+
+  it.live("removes a worktree that a program is still working in for a moment", () =>
+    Effect.gen(function* () {
+      const repo = yield* tempRepo()
+      const home = yield* tempDir()
+      const worktree = join(home, "wt")
+
+      yield* withGit((service) =>
+        Effect.gen(function* () {
+          yield* service.worktreeAdd(repo, { path: worktree, branch: "session", base: "main" })
+          const program = spawn(
+            process.execPath,
+            ["-e", "console.log('started'); setTimeout(() => {}, 700)"],
+            { cwd: worktree },
+          )
+          yield* Effect.promise(() => once(program.stdout, "data"))
+
+          yield* service.worktreeRemove(repo, worktree)
+          assert.isFalse(existsSync(worktree))
+          assert.strictEqual((yield* service.worktreeList(repo)).length, 1)
+        }),
+      )
+    }),
+  )
+
+  it.live("leaves a folder alone when git never knew it as a worktree", () =>
+    Effect.gen(function* () {
+      const repo = yield* tempRepo()
+      const folder = yield* tempDir()
+      writeFileSync(join(folder, "mine.txt"), "keep")
+
+      const refused = yield* withGit((service) => Effect.flip(service.worktreeRemove(repo, folder)))
+      assert.strictEqual(refused._tag, "GitCommandFailed")
+      assert.strictEqual(readFileSync(join(folder, "mine.txt"), "utf8"), "keep")
     }),
   )
 

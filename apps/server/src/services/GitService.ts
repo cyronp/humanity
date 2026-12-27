@@ -27,6 +27,7 @@ import {
   type Worktree,
 } from "./gitParsers.ts"
 import { parseFileList } from "./fileSearch.ts"
+import { removeOnceFree } from "./worktreeLifecycle.ts"
 import { runProcess } from "../process.ts"
 
 export type GitError = GitCommandFailed | GitNotARepository | GitNotInstalled
@@ -48,6 +49,8 @@ export interface GitResult {
 }
 
 const MAX_UNTRACKED_DIFF_BYTES = 512 * 1024
+
+const FOLDER_IN_USE = /failed to delete/
 
 const STABLE_OUTPUT = ["-c", "core.quotepath=false", "-c", "color.ui=never"]
 
@@ -405,7 +408,11 @@ export class GitService extends Context.Service<
         cwd: string,
         path: string,
       ) {
-        yield* exec(cwd, ["worktree", "remove", "--force", "--", path])
+        yield* exec(cwd, ["worktree", "remove", "--force", "--", path]).pipe(
+          Effect.catchTag("GitCommandFailed", (error) =>
+            FOLDER_IN_USE.test(error.stderr) ? removeOnceFree(fs, path) : Effect.fail(error),
+          ),
+        )
         yield* exec(cwd, ["worktree", "prune"])
       })
 

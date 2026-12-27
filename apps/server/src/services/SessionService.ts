@@ -233,7 +233,7 @@ import { showVisual } from "../agent/visualTools.ts"
 import { ForgeTools, makeForgeTools } from "../forge/agentTools.ts"
 import { scanUncommitted, scanUnpushed } from "./secretScan.ts"
 import { ChildProcessSpawner } from "effect/process"
-import { copyIgnoredFiles, lifecycleEnv, runTeardown } from "./worktreeLifecycle.ts"
+import { copyIgnoredFiles, lifecycleEnv, removeOnceFree, runTeardown } from "./worktreeLifecycle.ts"
 
 const copiedNote = (result: { readonly copied: ReadonlyArray<string> }) =>
   result.copied.length === 0
@@ -3355,6 +3355,21 @@ export class SessionService extends Context.Service<
           }
         })
 
+      const dropWorktree = (session: Session) =>
+        Effect.gen(function* () {
+          const folder = session.worktreePath
+          const onDisk = yield* fs.exists(folder).pipe(Effect.orElseSucceed(() => false))
+          if (!onDisk || !isInsideDir(config.worktreesDir, folder)) return
+          const project = yield* projects.get(session.projectId).pipe(Effect.option)
+          if (Option.isNone(project)) return
+          const known = yield* fs
+            .exists(join(folder, ".git"))
+            .pipe(Effect.orElseSucceed(() => true))
+          if (!known) return yield* removeOnceFree(fs, folder)
+          yield* tearDown(session, project.value)
+          yield* git.worktreeRemove(project.value.localPath, folder)
+        })
+
       const end = Effect.fn("SessionService.end")(function* (
         sessionId: string,
         options: { readonly removeWorktree: boolean },
@@ -3363,17 +3378,7 @@ export class SessionService extends Context.Service<
         yield* stopRun(sessionId)
         yield* cliHandover.forget(sessionId)
         yield* terminals.closeOwner({ _tag: "Session", sessionId: session.id })
-        const worktreeOnDisk =
-          options.removeWorktree &&
-          isInsideDir(config.worktreesDir, session.worktreePath) &&
-          (yield* fs.exists(session.worktreePath).pipe(Effect.orElseSucceed(() => false)))
-        if (worktreeOnDisk) {
-          const project = yield* projects.get(session.projectId).pipe(Effect.option)
-          if (Option.isSome(project)) {
-            yield* tearDown(session, project.value)
-            yield* git.worktreeRemove(project.value.localPath, session.worktreePath)
-          }
-        }
+        if (options.removeWorktree) yield* dropWorktree(session)
         yield* checkpoints.remove(sessionId)
         if (session.status !== "ended") yield* setStatus(sessionId, "ended")
         return yield* get(sessionId)
@@ -3387,17 +3392,7 @@ export class SessionService extends Context.Service<
         yield* stopRun(sessionId)
         yield* cliHandover.forget(sessionId)
         yield* terminals.closeOwner({ _tag: "Session", sessionId: session.id })
-        const worktreeOnDisk =
-          options.removeWorktree &&
-          isInsideDir(config.worktreesDir, session.worktreePath) &&
-          (yield* fs.exists(session.worktreePath).pipe(Effect.orElseSucceed(() => false)))
-        if (worktreeOnDisk) {
-          const project = yield* projects.get(session.projectId).pipe(Effect.option)
-          if (Option.isSome(project)) {
-            yield* tearDown(session, project.value)
-            yield* git.worktreeRemove(project.value.localPath, session.worktreePath)
-          }
-        }
+        if (options.removeWorktree) yield* dropWorktree(session)
         yield* checkpoints.remove(sessionId)
         if (session.status !== "ended") {
           yield* repo.update(sessionId, { status: "ended", updatedAt: yield* now })
