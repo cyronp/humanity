@@ -20,13 +20,13 @@ import { useBrowser } from "@/features/browser/useBrowser"
 import { Composer, type ComposerHandle } from "@/features/chat/Composer"
 import { MessageList } from "@/features/chat/MessageList"
 import { ChatThreadProvider } from "@/features/chat/RichLinks"
+import { AppHeader } from "@/features/layout/AppHeader"
 import { WorkspaceFrame } from "@/features/layout/WorkspaceFrame"
 import { PlanPanel } from "@/features/plans/PlanPanel"
 import { plansIn, shownPlan, waitingPlan } from "@/features/plans/plans"
 import { QuestionPanel } from "@/features/questions/QuestionPanel"
 import { DockedRequests } from "@/features/review/DockedRequests"
 import { ToolPanel, ToolRail } from "./panel/SessionPanel.tsx"
-import { SessionHeader } from "./SessionHeader.tsx"
 import { StoppedNote } from "./StoppedNote.tsx"
 import {
   approvalsByToolUse,
@@ -326,7 +326,11 @@ export function Workspace({
         unavailable: session.status === "ended" ? "This thread has ended." : undefined,
         files: terminalFiles,
       }}
-      header={(actions) => <SessionHeader session={session} actions={actions} />}
+      header={(actions) => (
+        <AppHeader actions={actions}>
+          <h1 className="sr-only">{session.title}</h1>
+        </AppHeader>
+      )}
       rail={(shelf, onSelect, onSplit) => (
         <ToolRail
           session={session}

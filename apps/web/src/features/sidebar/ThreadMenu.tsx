@@ -1,5 +1,11 @@
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
-import { CLI_RESUME_ARGS, PROVIDER_NAMES, type Session } from "@humanity/contracts"
+import {
+  CLI_RESUME_ARGS,
+  formatSpan,
+  PROVIDER_NAMES,
+  type Session,
+  type TimeSpent,
+} from "@humanity/contracts"
 import { useNavigate } from "@tanstack/react-router"
 import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -10,6 +16,8 @@ import {
   CircleDot,
   Circle,
   Columns2,
+  Columns3,
+  Copy,
   FolderInput,
   Pencil,
   Pin,
@@ -37,12 +45,15 @@ import {
   setArchivedAtom,
   setPinnedAtom,
   setUnreadAtom,
+  timeSpentAtom,
 } from "@/features/session/atoms"
+import { showCompare } from "@/features/compare/compare"
 import { forRuns } from "@/features/compare/useRuns"
 import { roomForTwo, useOpenBeside } from "@/features/panes/openBeside"
 import { useShownThreads } from "@/features/panes/shownThreads"
 import { ProviderIcon } from "@/features/providers/ProviderIcon"
 import { openTerminalDock, showTerminal } from "@/features/terminal/showTerminal"
+import { copyToClipboard } from "@/lib/clipboard"
 import { describeCause } from "@/lib/errors"
 import { isMac, shortcutLabel } from "@/lib/shortcuts"
 import {
@@ -164,6 +175,20 @@ export const useThreadActions = ({
 
   const items = (session: Session): ReactNode => (
     <>
+      {session.branch !== "" && (
+        <DropdownMenuItem onSelect={() => void copyToClipboard(session.branch)}>
+          <Copy />
+          Copy branch name
+        </DropdownMenuItem>
+      )}
+      {session.groupId != null && (
+        <DropdownMenuItem
+          onSelect={() => afterClose(() => showCompare(session.groupId ?? "", session.id))}
+        >
+          <Columns3 />
+          Compare runs
+        </DropdownMenuItem>
+      )}
       {shownThreads.length > 0 && !shownThreads.includes(session.id) && roomForTwo() && (
         <DropdownMenuItem onSelect={() => openBeside(session)}>
           <Columns2 />
@@ -325,6 +350,8 @@ export const useThreadMenu = (): {
   readonly element: ReactNode
 } => {
   const [menu, setMenu] = useState<MenuState>()
+  const [time, setTime] = useState<{ readonly sessionId: string; readonly spent: TimeSpent }>()
+  const loadTime = useAtomSet(timeSpentAtom, { mode: "promiseExit" })
   const setRenaming = useAtomSet(threadRenamingAtom)
   const actions = useThreadActions({
     afterClose: afterMenuCloses,
@@ -335,6 +362,9 @@ export const useThreadMenu = (): {
     event.preventDefault()
     actions.clearError()
     setMenu({ x: event.clientX, y: event.clientY, session })
+    void loadTime({ payload: { sessionId: session.id } }).then((exit) => {
+      if (Exit.isSuccess(exit)) setTime({ sessionId: session.id, spent: exit.value })
+    })
   }
 
   const element = (
@@ -355,6 +385,15 @@ export const useThreadMenu = (): {
             onKeyDown={(event) => actions.onKeyDown(event, menu.session, () => setMenu(undefined))}
           >
             {actions.items(menu.session)}
+            {time?.sessionId === menu.session.id && (
+              <>
+                <DropdownMenuSeparator />
+                <p className="px-2.5 py-1.5 text-xs text-muted-foreground">
+                  Worked {formatSpan(time.spent.workingMs)}, waited on you{" "}
+                  {formatSpan(time.spent.waitingMs)}
+                </p>
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       )}
