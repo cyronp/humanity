@@ -113,6 +113,12 @@ const keyOf = (tool: ShelfTool): string | undefined => {
 
 const shelves = shelfMemory(() => window.matchMedia("(min-width: 1024px)").matches)
 
+const roomAbove = (row: HTMLElement | null | undefined) => {
+  if (row == null) return 0
+  const kept = parseFloat(getComputedStyle(row).minHeight) || 0
+  return (row.parentElement?.offsetHeight ?? 0) - Math.max(0, kept - ABOVE_MIN_HEIGHT)
+}
+
 export function WorkspaceFrame({
   terminals,
   header,
@@ -539,7 +545,8 @@ export function WorkspaceFrame({
         <div
           ref={dockRow}
           className={cn(
-            "relative flex min-h-0 flex-1",
+            "relative flex flex-1",
+            shelfMounted ? "min-h-72" : "min-h-0",
             dockOpen && !maximized && "@max-[768px]/frame:pr-14.5",
           )}
         >
@@ -548,23 +555,6 @@ export function WorkspaceFrame({
             className={cn("flex min-w-0 flex-1 flex-col", maximized && "hidden")}
           >
             {children}
-            {terminalShown && place === "bottom" && (
-              <div
-                ref={terminalArea}
-                className={cn(
-                  "panel relative shrink-0 border-t",
-                  shelfMounted && !dockOpen && "border-r",
-                )}
-                style={{
-                  height: terminalHeight ?? DOCK_DEFAULT_HEIGHT,
-                  minHeight: DOCK_MIN_HEIGHT,
-                  maxHeight: `calc(100% - ${ABOVE_MIN_HEIGHT}px)`,
-                }}
-              >
-                {terminalHandle("inset-x-0 -top-1", () => chat?.offsetHeight ?? 0)}
-                {terminalDock}
-              </div>
-            )}
           </div>
           {(hasPanel || dockMounted) && (
             <aside
@@ -700,6 +690,20 @@ export function WorkspaceFrame({
             </aside>
           )}
         </div>
+        {terminalShown && place === "bottom" && (
+          <div
+            ref={terminalArea}
+            className={cn("panel relative border-t", maximized && "hidden")}
+            style={{
+              height: terminalHeight ?? DOCK_DEFAULT_HEIGHT,
+              minHeight: DOCK_MIN_HEIGHT,
+              maxHeight: `calc(100% - ${ABOVE_MIN_HEIGHT}px)`,
+            }}
+          >
+            {terminalHandle("inset-x-0 -top-1", () => roomAbove(chat?.parentElement))}
+            {terminalDock}
+          </div>
+        )}
       </div>
     </PaneOwner>
   )
