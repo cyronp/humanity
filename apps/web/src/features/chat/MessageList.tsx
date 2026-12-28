@@ -63,6 +63,7 @@ import { FileReferenceText } from "./FileReferenceText.tsx"
 import { HandoffDialog } from "./HandoffDialog.tsx"
 import { Markdown } from "./Markdown.tsx"
 import { PlanInView } from "./PlanInView.tsx"
+import { PromptIndex } from "./PromptIndex.tsx"
 import {
   type TranscriptActions,
   TranscriptActionsContext,
@@ -279,6 +280,13 @@ export function MessageList({
             </MessageScrollerContent>
           </MessageScrollerViewport>
           <MessageScrollerButton style={{ bottom: bottomInset + END_GAP }} />
+          <PromptIndex
+            viewport={viewport}
+            items={items}
+            working={working}
+            earlier={earlier}
+            bottomInset={bottomInset}
+          />
         </MessageScroller>
       </MessageScrollerProvider>
     </TranscriptActionsContext>
