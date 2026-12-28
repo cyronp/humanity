@@ -3,8 +3,9 @@ import { isNoProject, NO_PROJECT, type Project, type Session } from "@humanity/c
 import { useParams } from "@tanstack/react-router"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
-import { Search } from "lucide-react"
-import { type MouseEvent, type ReactNode, useEffect, useMemo, useState } from "react"
+import { Search, X } from "lucide-react"
+import { type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react"
+import { IconButton } from "@/components/IconButton"
 import { Button } from "@/components/ui/button"
 import {
   Sidebar,
@@ -81,6 +82,7 @@ export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode
     AsyncResult.isSuccess(sessions) &&
     sessions.value.some((session) => isNoProject(session.projectId))
   const [query, setQuery] = useState("")
+  const searchInput = useRef<HTMLInputElement>(null)
   const messages = useMessageMatches(query)
   const [filter, setFilterState] = useAtom(threadFilterAtom)
   const setFilter = (next: ThreadFilter) => {
@@ -126,20 +128,12 @@ export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode
         >
           <div className="titlebar flex h-12 shrink-0 items-center gap-1 pr-2 pl-3">
             <h2 className="min-w-0 flex-1 truncate text-sm font-medium">{title}</h2>
-            {place.kind === "needs-you" ? (
-              <InboxButton />
-            ) : (
-              <ThreadFilterMenu
-                filter={filter}
-                onChange={setFilter}
-                projects={anyWithoutProject ? threadProjects : projects}
-                oneProject={place.kind === "project"}
-              />
-            )}
+            {place.kind === "needs-you" && <InboxButton />}
           </div>
-          <div className="relative shrink-0 px-1 pb-1">
-            <Search className="pointer-events-none absolute top-2 left-3 size-4 text-muted-foreground" />
+          <div className="flex shrink-0 items-center gap-1 pr-2 pb-1 pl-3">
+            <Search className="pointer-events-none size-4 shrink-0 text-muted-foreground" />
             <SidebarInput
+              ref={searchInput}
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
@@ -151,8 +145,30 @@ export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode
               }}
               placeholder="Search"
               aria-label="Search"
-              className="border-0 bg-transparent pl-8 shadow-none focus-visible:ring-0 dark:bg-transparent"
+              className="min-w-0 flex-1 border-0 bg-transparent px-1 shadow-none focus-visible:ring-0 dark:bg-transparent [&::-webkit-search-cancel-button]:hidden"
             />
+            {query !== "" && (
+              <IconButton
+                variant="muted"
+                size="icon-sm"
+                label="Clear search"
+                className="shrink-0 hover:bg-sidebar-accent"
+                onClick={() => {
+                  setQuery("")
+                  searchInput.current?.focus()
+                }}
+              >
+                <X />
+              </IconButton>
+            )}
+            {place.kind !== "needs-you" && (
+              <ThreadFilterMenu
+                filter={filter}
+                onChange={setFilter}
+                projects={anyWithoutProject ? threadProjects : projects}
+                oneProject={place.kind === "project"}
+              />
+            )}
           </div>
           <SidebarContent viewportClassName="scroll-fade-y">
             <SidebarGroup className="px-1 py-1">
