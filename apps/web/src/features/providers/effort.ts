@@ -25,6 +25,17 @@ export const EFFORT_OPTIONS: ReadonlyArray<EffortOption> = [
   },
 ]
 
+const EFFORT_FILLS: Readonly<Record<EffortOption["value"], string>> = {
+  default: "bg-effort-low",
+  low: "bg-effort-low",
+  medium: "bg-effort-medium",
+  high: "bg-effort-high",
+  xhigh: "bg-effort-xhigh",
+  max: "bg-effort-max deep-glow",
+}
+
+export const effortFill = (effort: EffortOption["value"]): string => EFFORT_FILLS[effort]
+
 export const effortLabel = (effort: ReasoningEffort | null): string =>
   EFFORT_OPTIONS.find((option) => option.value === (effort ?? DEFAULT_EFFORT))?.label ??
   effort ??

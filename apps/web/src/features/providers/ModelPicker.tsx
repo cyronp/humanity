@@ -32,7 +32,7 @@ import { isMac, shortcutLabel } from "@/lib/shortcuts"
 import { readStoredJson, writeStoredJson } from "@/lib/storage"
 import { useReturnFocus } from "@/lib/useReturnFocus"
 import { insideEditor, useShortcut } from "@/lib/useShortcut"
-import { DEFAULT_EFFORT, effortLabel, effortOptionsFor, effortStop } from "./effort.ts"
+import { DEFAULT_EFFORT, effortFill, effortLabel, effortOptionsFor, effortStop } from "./effort.ts"
 import {
   DEFAULT_MODEL,
   type ModelChoice,
@@ -607,6 +607,7 @@ function Reasoning({
         value={stop}
         stops={options.length}
         valueText={label}
+        fillClassName={effortFill(shown)}
         onPointerDown={() => {
           move.current += 1
         }}

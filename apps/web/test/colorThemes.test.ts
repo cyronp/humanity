@@ -149,6 +149,15 @@ describe.each(MODES)("the $name theme", ({ mode, color }) => {
     expect(pairs.filter(({ ratio }) => ratio < 4.5)).toEqual([])
   })
 
+  it("gives each reasoning level its own fill, dark enough for the white knob", () => {
+    const fills = (
+      ["effort-low", "effort-medium", "effort-high", "effort-xhigh", "effort-max"] as const
+    ).map(color)
+    const white = parseColor("#ffffff")
+    expect(fills.filter((fill) => contrast(white, fill) < 3)).toEqual([])
+    expect(new Set(fills.map((fill) => JSON.stringify(fill))).size).toBe(fills.length)
+  })
+
   it("steps from rest to hover to selected, away from the canvas", () => {
     const direction = mode === "light" ? -1 : 1
     for (const steps of [

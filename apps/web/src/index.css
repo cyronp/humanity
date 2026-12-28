@@ -90,6 +90,11 @@
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
+  --color-effort-low: var(--effort-low);
+  --color-effort-medium: var(--effort-medium);
+  --color-effort-high: var(--effort-high);
+  --color-effort-xhigh: var(--effort-xhigh);
+  --color-effort-max: var(--effort-max);
   --color-send: var(--send);
   --color-send-foreground: var(--send-foreground);
   --color-popover-foreground: var(--popover-foreground);
@@ -159,6 +164,11 @@
   --warning-foreground: oklch(1 0 0);
   --info: oklch(0.546 0.215 262.9);
   --paused: oklch(0.515 0.22 297);
+  --effort-low: oklch(0.645 0.17 152);
+  --effort-medium: oklch(0.659 0.14 240);
+  --effort-high: oklch(0.682 0.17 299);
+  --effort-xhigh: oklch(0.675 0.14 60);
+  --effort-max: oklch(0.27 0.12 264);
   --sidebar-foreground: oklch(0.205 0 0);
   --sidebar-primary: oklch(0.205 0 0);
   --sidebar-primary-foreground: oklch(1 0 0);
@@ -236,6 +246,11 @@
   --warning-foreground: oklch(0.16 0.02 70);
   --info: oklch(0.714 0.143 254.6);
   --paused: oklch(0.722 0.17 299);
+  --effort-low: oklch(0.645 0.17 152);
+  --effort-medium: oklch(0.659 0.14 240);
+  --effort-high: oklch(0.682 0.17 299);
+  --effort-xhigh: oklch(0.675 0.14 60);
+  --effort-max: oklch(0.27 0.12 264);
   --sidebar-foreground: oklch(0.925 0 0);
   --sidebar-primary: oklch(0.925 0 0);
   --sidebar-primary-foreground: oklch(0.145 0 0);
@@ -485,4 +500,71 @@
 }
 .dark .settings-fields [data-slot="toggle-group-item"][data-state="on"] {
   background-color: color-mix(in oklab, var(--foreground) 16%, transparent);
+}
+.deep-glow {
+  overflow: hidden;
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    left: 0;
+    pointer-events: none;
+  }
+  &::before {
+    width: 200%;
+    background-image:
+      radial-gradient(32% 50% at center, oklch(0.55 0.2 260 / 75%), transparent),
+      radial-gradient(38% 50% at center, oklch(0.45 0.18 280 / 55%), transparent),
+      radial-gradient(16% 50% at center, oklch(0.62 0.14 240 / 35%), transparent);
+    background-repeat: repeat-x;
+    background-size: 50% 240%;
+    background-position:
+      0 40%,
+      18rem 90%,
+      9rem 0%;
+    animation:
+      deep-glow-in 500ms ease-out,
+      deep-glow-drift 9s linear infinite;
+  }
+  &::after {
+    width: calc(100% + 11rem);
+    background-image:
+      radial-gradient(circle at 12% 28%, rgb(255 255 255 / 0.95) 0.75px, transparent 1.4px),
+      radial-gradient(circle at 31% 74%, rgb(255 255 255 / 0.7) 0.65px, transparent 1.3px),
+      radial-gradient(circle at 47% 18%, rgb(190 215 255 / 0.9) 0.85px, transparent 1.5px),
+      radial-gradient(circle at 63% 62%, rgb(255 255 255 / 0.9) 0.65px, transparent 1.3px),
+      radial-gradient(circle at 78% 34%, rgb(190 215 255 / 0.75) 0.75px, transparent 1.4px),
+      radial-gradient(circle at 91% 82%, rgb(255 255 255 / 0.85) 0.75px, transparent 1.4px);
+    background-size: 11rem 100%;
+    animation:
+      deep-glow-stars 14s linear infinite,
+      deep-glow-twinkle 2.4s ease-in-out infinite alternate;
+  }
+}
+@keyframes deep-glow-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes deep-glow-drift {
+  from {
+    transform: translateX(-50%);
+  }
+}
+@keyframes deep-glow-stars {
+  from {
+    transform: translateX(-11rem);
+  }
+}
+@keyframes deep-glow-twinkle {
+  from {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .deep-glow::before,
+  .deep-glow::after {
+    animation: none;
+  }
 }

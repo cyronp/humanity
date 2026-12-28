@@ -7,6 +7,7 @@ function StopSlider({
   value,
   stops,
   valueText,
+  fillClassName = "bg-send",
   onValueChange,
   onValueCommit,
   "aria-label": label,
@@ -18,6 +19,7 @@ function StopSlider({
   value: number
   stops: number
   valueText: string
+  fillClassName?: string
   onValueChange: (value: number) => void
   onValueCommit: (value: number) => void
 }) {
@@ -50,7 +52,8 @@ function StopSlider({
           data-slot="slider-fill"
           style={{ width: `calc(1.75rem + (100% - 1.75rem) * ${value / last})` }}
           className={cn(
-            "absolute inset-y-0 left-0 rounded-full bg-send transition-[width,opacity] motion-reduce:transition-none",
+            "absolute inset-y-0 left-0 rounded-full transition-[width,opacity,background-color] motion-reduce:transition-none",
+            fillClassName,
             value === 0 && "opacity-0",
           )}
         />
@@ -62,7 +65,7 @@ function StopSlider({
               style={{ left: `${(stop / last) * 100}%` }}
               className={cn(
                 "absolute top-1/2 size-1 -translate-1/2 rounded-full transition-colors",
-                stop < value ? "bg-send-foreground/60" : "bg-foreground/35",
+                stop < value ? "bg-white/70" : "bg-foreground/35",
               )}
             />
           ))}
