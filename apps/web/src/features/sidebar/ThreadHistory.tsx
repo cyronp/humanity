@@ -73,7 +73,7 @@ export function ThreadHistory({
   const remaining = ended.length - shown.length
 
   return (
-    <SidebarGroup className="mt-auto px-1 pt-0 pb-1" {...drop.props}>
+    <SidebarGroup className="mt-auto px-2 pt-0 pb-1" {...drop.props}>
       <Button
         variant="ghost"
         size="sm"

@@ -4,7 +4,7 @@ import { useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
 import { Exit } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
-import { ArrowUpRight, ChevronLeft, ChevronRight, GitBranch, GitFork, X } from "lucide-react"
+import { ArrowUpRight, ChevronLeft, ChevronRight, GitBranch, GitFork, Inbox, X } from "lucide-react"
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react"
 import {
   AlertDialog,
@@ -457,12 +457,13 @@ export function InboxButton() {
     <Button
       variant="muted"
       size="sm"
-      className="shrink-0 px-2"
+      className="shrink-0 gap-1.5 px-2 text-xs tabular-nums"
       aria-label={`Approval inbox: ${count} waiting`}
       title={`Approval inbox (${modShortcut("Shift+A")})`}
       onClick={() => setOpen(true)}
     >
-      Review all
+      <Inbox />
+      {count > 99 ? "99+" : count}
     </Button>
   )
 }

@@ -21,9 +21,9 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { ResizeHandle } from "@/components/ResizeHandle"
 import { useStoredWidth } from "@/lib/resize"
 
-const SIDEBAR_DEFAULT_WIDTH = 340
-const SIDEBAR_MIN_WIDTH = 282
-const SIDEBAR_MAX_WIDTH = 562
+const SIDEBAR_DEFAULT_WIDTH = 304
+const SIDEBAR_MIN_WIDTH = 256
+const SIDEBAR_MAX_WIDTH = 520
 const SIDEBAR_MAX_SHARE = 0.4
 
 const MESSAGE_SEARCH: MessageSearch = { Results: MessageResults }

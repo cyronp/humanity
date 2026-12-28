@@ -2,13 +2,12 @@ import { useAtomValue } from "@effect/atom-react"
 import { useNavigate, useParams } from "@tanstack/react-router"
 import { AsyncResult } from "effect/reactivity"
 import { useEffect, useMemo, useRef } from "react"
-import { projectsAtom, threadProjectsAtom } from "@/features/projects/atoms"
+import { threadProjectsAtom } from "@/features/projects/atoms"
 import { allSessionsAtom } from "@/features/session/atoms"
 import { useAllTelemetry } from "@/features/telemetry/atoms"
 import { insideTerminal, isMac } from "@/lib/shortcuts"
 import { insideEditor, useShortcut } from "@/lib/useShortcut"
-import { closedGroupsAtom, sidebarGroupsAtom, sidebarPlaceAtom, threadFilterAtom } from "./atoms.ts"
-import { knownPlace, placeFilter, threadsInPlace } from "./sidebarPlace.ts"
+import { closedGroupsAtom, sidebarGroupsAtom, threadFilterAtom } from "./atoms.ts"
 import { numberedThreads, threadAtNumber, threadNumberOf, threadStep } from "./threadNumbers.ts"
 
 const insidePopup = (target: EventTarget | null): boolean =>
@@ -18,10 +17,8 @@ const insidePopup = (target: EventTarget | null): boolean =>
 
 export function ThreadNumberShortcuts() {
   const sessions = useAtomValue(allSessionsAtom)
-  const projects = useAtomValue(projectsAtom)
   const threadProjects = useAtomValue(threadProjectsAtom)
   const filter = useAtomValue(threadFilterAtom)
-  const storedPlace = useAtomValue(sidebarPlaceAtom)
   const groupsResult = useAtomValue(sidebarGroupsAtom)
   const closed = useAtomValue(closedGroupsAtom)
   const telemetry = useAllTelemetry()
@@ -32,11 +29,7 @@ export function ThreadNumberShortcuts() {
     : undefined
 
   const threads = useMemo(() => {
-    if (
-      !AsyncResult.isSuccess(sessions) ||
-      !AsyncResult.isSuccess(projects) ||
-      !AsyncResult.isSuccess(threadProjects)
-    ) {
+    if (!AsyncResult.isSuccess(sessions) || !AsyncResult.isSuccess(threadProjects)) {
       return []
     }
     const byId = new Map(threadProjects.value.map((project) => [project.id, project] as const))
@@ -44,17 +37,9 @@ export function ThreadNumberShortcuts() {
       const project = byId.get(session.projectId)
       return project === undefined ? [] : [{ session, project }]
     })
-    const place = knownPlace(storedPlace, projects.value)
-    const groups =
-      place.kind !== "needs-you" && AsyncResult.isSuccess(groupsResult) ? groupsResult.value : []
-    return numberedThreads(
-      threadsInPlace(all, place, telemetry),
-      placeFilter(filter, place),
-      telemetry,
-      groups,
-      closed,
-    )
-  }, [sessions, projects, threadProjects, filter, storedPlace, groupsResult, closed, telemetry])
+    const groups = AsyncResult.isSuccess(groupsResult) ? groupsResult.value : []
+    return numberedThreads(all, filter, telemetry, groups, closed)
+  }, [sessions, threadProjects, filter, groupsResult, closed, telemetry])
 
   useShortcut(
     "thread.step",

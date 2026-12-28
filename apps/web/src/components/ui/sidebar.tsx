@@ -22,7 +22,7 @@ import { insideTerminal } from "@/lib/shortcuts"
 
 const SIDEBAR_COOKIE_NAME = "sidebar_state"
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
-const SIDEBAR_WIDTH = "21.25rem"
+const SIDEBAR_WIDTH = "19rem"
 const SIDEBAR_WIDTH_ICON = "3.0625rem"
 const SIDEBAR_KEYBOARD_SHORTCUT = "b"
 const SIDEBAR_FLOAT_BELOW = 1024
@@ -235,6 +235,7 @@ function Sidebar({
       <div
         data-slot="sidebar-container"
         data-side={side}
+        inert={state === "collapsed" && collapsible === "offcanvas"}
         className={cn(
           "fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex",
           variant === "floating"

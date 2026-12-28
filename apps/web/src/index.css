@@ -335,9 +335,6 @@
   .dark[data-color-theme="default"] .tray[data-sidebar="sidebar"] {
     --tray: var(--sidebar);
     --frame: color-mix(in oklab, var(--border) 65%, transparent);
-    .well:not(.well *) {
-      background-color: transparent;
-    }
   }
   .panel {
     --frame: var(--border);

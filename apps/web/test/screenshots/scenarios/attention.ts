@@ -76,7 +76,4 @@ export const attention: Readonly<Record<string, Scenario>> = {
   "attention-minimal": scenario({
     storage: { "humanity.preferences": JSON.stringify({ threadRows: "minimal" }) },
   }),
-  "attention-needs-you": scenario({
-    storage: { "humanity.sidebar.place": JSON.stringify({ kind: "needs-you" }) },
-  }),
 }

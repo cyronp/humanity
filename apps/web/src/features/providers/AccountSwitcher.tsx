@@ -87,30 +87,27 @@ export function AccountSwitcher({ onNavigate }: { readonly onNavigate?: () => vo
     <Popover open={menu.open} onOpenChange={menu.onOpenChange}>
       <PopoverTrigger asChild>
         <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Accounts"
-          title="Accounts"
+          variant="muted"
+          size="sm"
           onClick={menu.onClick}
-          className="smooth-11! text-muted-foreground hover:text-foreground"
+          className="gap-2 px-2"
           {...menu.hover}
         >
           {shown.length === 0 ? (
             <CircleUserRound />
           ) : (
-            <span className="flex items-center -space-x-1.5">
-              {shown.slice(0, 2).map((provider) => (
-                <span key={provider} className="rounded-full bg-(--tray) p-0.5">
-                  <ProviderIcon provider={provider} className="size-3.5" />
-                </span>
+            <span className="flex items-center gap-1">
+              {shown.map((provider) => (
+                <ProviderIcon key={provider} provider={provider} className="size-3.5" />
               ))}
             </span>
           )}
+          Accounts
         </Button>
       </PopoverTrigger>
       <PopoverContent
-        side="right"
-        align="end"
+        side="top"
+        align="start"
         className="w-80 gap-0 p-0"
         onOpenAutoFocus={(event) => {
           if (!menu.pinned) event.preventDefault()

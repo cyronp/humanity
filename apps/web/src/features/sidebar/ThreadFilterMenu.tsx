@@ -35,12 +35,10 @@ export function ThreadFilterMenu({
   filter,
   onChange,
   projects,
-  oneProject = false,
 }: {
   readonly filter: ThreadFilter
   readonly onChange: (filter: ThreadFilter) => void
   readonly projects: ReadonlyArray<Project>
-  readonly oneProject?: boolean
 }) {
   const narrowed = !isDefaultFilter(filter)
   const [{ threadRows }, changePreferences] = useUiPreferences()
@@ -59,7 +57,7 @@ export function ThreadFilterMenu({
             <Button
               variant="muted"
               size="icon-sm"
-              className="relative shrink-0 hover:bg-sidebar-accent"
+              className="relative shrink-0"
               aria-label={narrowed ? "Filter threads (filters on)" : "Filter threads"}
             >
               <ListFilter />
@@ -73,37 +71,35 @@ export function ThreadFilterMenu({
       </Tooltip>
       <DropdownMenuContent align="end" className="w-56">
         <DropdownMenuGroup>
-          {!oneProject && (
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger>
-                <span className="flex-1">Projects</span>
-                <span className="text-xs text-muted-foreground">{projectSummary}</span>
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent className="w-56 **:data-[slot=scroll-area-viewport]:max-h-80">
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <span className="flex-1">Projects</span>
+              <span className="text-xs text-muted-foreground">{projectSummary}</span>
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent className="w-56 **:data-[slot=scroll-area-viewport]:max-h-80">
+              <DropdownMenuCheckboxItem
+                checked={filter.projectIds.length === 0}
+                onSelect={keepOpen}
+                onCheckedChange={() => onChange({ ...filter, projectIds: [] })}
+              >
+                All projects
+              </DropdownMenuCheckboxItem>
+              {projects.length > 0 && <DropdownMenuSeparator />}
+              {projects.map((project) => (
                 <DropdownMenuCheckboxItem
-                  checked={filter.projectIds.length === 0}
+                  key={project.id}
+                  checked={filter.projectIds.includes(project.id)}
                   onSelect={keepOpen}
-                  onCheckedChange={() => onChange({ ...filter, projectIds: [] })}
+                  onCheckedChange={(on) =>
+                    onChange({ ...filter, projectIds: toggle(filter.projectIds, project.id, on) })
+                  }
                 >
-                  All projects
+                  <ProjectIcon project={project} className="size-4" />
+                  <span className="truncate">{project.name}</span>
                 </DropdownMenuCheckboxItem>
-                {projects.length > 0 && <DropdownMenuSeparator />}
-                {projects.map((project) => (
-                  <DropdownMenuCheckboxItem
-                    key={project.id}
-                    checked={filter.projectIds.includes(project.id)}
-                    onSelect={keepOpen}
-                    onCheckedChange={(on) =>
-                      onChange({ ...filter, projectIds: toggle(filter.projectIds, project.id, on) })
-                    }
-                  >
-                    <ProjectIcon project={project} className="size-4" />
-                    <span className="truncate">{project.name}</span>
-                  </DropdownMenuCheckboxItem>
-                ))}
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
-          )}
+              ))}
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>
               <span className="flex-1">Providers</span>
