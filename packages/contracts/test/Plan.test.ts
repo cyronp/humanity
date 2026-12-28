@@ -37,6 +37,21 @@ describe("readPlan", () => {
     expect(readPlan("- Move `parse.ts`\n- Test it").title).toBe("Move parse.ts")
   })
 
+  it("leaves out the hashes that close a heading", () => {
+    expect(readPlan("## Pick dates ##\n\nAdd the picker.")).toEqual({
+      title: "Pick dates",
+      body: "Add the picker.",
+    })
+    expect(readPlan("# Use C# here\n\nPort it.").title).toBe("Use C# here")
+    expect(readPlan("#Pick dates").title).toBe("#Pick dates")
+  })
+
+  it("reads a long run of spaces or hashes at once", () => {
+    const started = performance.now()
+    for (const run of [" ", "#", "# "]) readPlan(`# a${run.repeat(200_000)}b`)
+    expect(performance.now() - started).toBeLessThan(1_000)
+  })
+
   it("cuts a title that goes on and always has one", () => {
     expect(readPlan("Do it.", "x".repeat(400)).title).toHaveLength(PLAN_TITLE_LIMIT)
     expect(readPlan("# Plan").title).toBe("Plan")
