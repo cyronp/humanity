@@ -99,7 +99,7 @@ export function PlanPanel({
                 data-decide="comment"
                 readOnly={pending}
                 rows={1}
-                className="max-h-40 min-h-12 px-3.5 pt-3 pb-3 md:text-md"
+                className="max-h-40 min-h-12 px-3.5 pt-3 pb-3 md:text-sm"
               />
             </div>
           </TrayWell>

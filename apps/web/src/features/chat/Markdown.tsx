@@ -23,10 +23,10 @@ const components = {
 
 const SIZE = {
   reading:
-    "text-md leading-[1.6] [&_h1]:text-xl [&_h2]:text-lg [&_h3]:text-base [&_h4]:text-md [&_pre]:text-2sm",
+    "text-sm leading-relaxed [&_h1]:text-xl [&_h2]:text-lg [&_h3]:text-base [&_h4]:text-sm [&_pre]:text-2sm [&_[data-streamdown=inline-code]]:text-[0.86em]",
   compact:
     "text-sm leading-relaxed [&_h1]:text-lg [&_h2]:text-base [&_h3]:text-sm [&_h4]:text-sm [&_pre]:text-xs",
-  plan: "text-md leading-[1.6] [&_h1]:text-base [&_h2]:text-base [&_h3]:text-md [&_h4]:text-md [&_pre]:text-2sm",
+  plan: "text-sm leading-relaxed [&_h1]:text-base [&_h2]:text-base [&_h3]:text-sm [&_h4]:text-sm [&_pre]:text-2sm [&_[data-streamdown=inline-code]]:text-[0.86em]",
   note: "note-text space-y-1.5 text-2sm leading-normal [&_h1]:text-sm [&_h2]:text-sm [&_h3]:text-2sm [&_h4]:text-2sm [&_pre]:text-xs",
 }
 
