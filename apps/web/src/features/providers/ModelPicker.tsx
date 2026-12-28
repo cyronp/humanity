@@ -603,6 +603,7 @@ function Reasoning({
       </div>
       <StopSlider
         aria-label="Reasoning effort"
+        className="mx-2.5 w-auto"
         value={stop}
         stops={options.length}
         valueText={label}

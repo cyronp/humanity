@@ -22,6 +22,9 @@ function StopSlider({
   onValueCommit: (value: number) => void
 }) {
   const last = stops - 1
+  const [openedAt] = React.useState(value)
+  const [moved, setMoved] = React.useState(false)
+  if (!moved && value !== openedAt) setMoved(true)
   return (
     <SliderPrimitive.Root
       data-slot="slider"
@@ -32,7 +35,9 @@ function StopSlider({
       onValueChange={([next = 0]) => onValueChange(next)}
       onValueCommit={([next = 0]) => onValueCommit(next)}
       className={cn(
-        "relative flex h-7 w-full cursor-pointer touch-none items-center select-none data-disabled:pointer-events-none data-disabled:opacity-50 [&>span:has([role=slider])]:transition-[left] motion-reduce:[&>span:has([role=slider])]:transition-none",
+        "relative flex h-7 w-full cursor-pointer touch-none items-center select-none data-disabled:pointer-events-none data-disabled:opacity-50",
+        moved &&
+          "[&>span:has([role=slider])]:transition-[left] motion-reduce:[&>span:has([role=slider])]:transition-none",
         className,
       )}
       {...props}
@@ -67,7 +72,7 @@ function StopSlider({
         data-slot="slider-thumb"
         aria-label={label}
         aria-valuetext={valueText}
-        className="block size-7 rounded-full p-0.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="block size-7 rounded-full p-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
         <span className="block size-full rounded-full bg-white shadow-sm" />
       </SliderPrimitive.Thumb>
