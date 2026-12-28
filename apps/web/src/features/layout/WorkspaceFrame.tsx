@@ -455,6 +455,8 @@ export function WorkspaceFrame({
       setChatWidth(node.offsetWidth)
       const width = node.parentElement?.clientWidth ?? 0
       if (width === 0) return
+      const beside = Math.max(0, width - node.getBoundingClientRect().width)
+      node.style.setProperty("--beside-chat", `${beside}px`)
       setRowWidth(width)
       setMeasuredShared(shared)
     },
@@ -562,12 +564,16 @@ export function WorkspaceFrame({
           className={cn(
             "relative flex flex-1",
             shelfMounted ? "min-h-72" : "min-h-0",
-            dockOpen && !maximized && "@max-[768px]/frame:pr-14.5",
+            dockOpen && !maximized && "@max-[768px]/frame:pr-16",
           )}
         >
           <div
             ref={attachChat}
-            className={cn("flex min-w-0 flex-1 flex-col", maximized && "hidden")}
+            className={cn(
+              "flex min-w-0 flex-1 flex-col",
+              !dockOpen && "[--under-tools:var(--beside-chat)]",
+              maximized && "hidden",
+            )}
           >
             {children}
           </div>
@@ -581,7 +587,7 @@ export function WorkspaceFrame({
                   : cn(
                       "relative flex min-h-0",
                       !dockOpen
-                        ? "shrink-0 self-start"
+                        ? "pointer-events-none shrink-0 self-start"
                         : maximized
                           ? "min-w-0 flex-1"
                           : cn(
@@ -675,7 +681,7 @@ export function WorkspaceFrame({
                   role="group"
                   aria-label="Choose a tool"
                   className={cn(
-                    "tray mt-12 mr-2 flex shrink-0 flex-col gap-1 self-start border p-2 smooth-20",
+                    "tray pointer-events-auto mt-12 mr-3.5 flex shrink-0 flex-col gap-1 self-start border p-2 smooth-20",
                     dockOpen && "ml-2",
                     dockOpen && !maximized && "@max-[768px]/frame:mt-0",
                   )}
@@ -841,7 +847,7 @@ function LayoutButtons({
       label="Tools"
       aria-pressed={railShown}
       onClick={onToggleRail}
-      className={cn("relative", !shared && "mr-1.75", !railShown && "text-muted-foreground")}
+      className={cn("relative", !shared && "mr-3.25", !railShown && "text-muted-foreground")}
       tooltip={`${railShown ? "Hide" : "Show"} the tools`}
       side="bottom"
     >

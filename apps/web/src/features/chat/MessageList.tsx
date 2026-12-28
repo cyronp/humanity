@@ -173,8 +173,11 @@ export function MessageList({
   return (
     <TranscriptActionsContext value={provided}>
       <MessageScrollerProvider autoScroll defaultScrollPosition={startAtTop ? "start" : "end"}>
-        <MessageScroller>
-          <MessageScrollerViewport ref={setViewport}>
+        <MessageScroller className="overflow-visible">
+          <MessageScrollerViewport
+            ref={setViewport}
+            className="w-[calc(100%+var(--under-tools,0px))] pr-(--under-tools,0px)"
+          >
             <MessageScrollerContent
               ref={setContent}
               aria-label="Conversation"
