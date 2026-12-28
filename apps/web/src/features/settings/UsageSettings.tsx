@@ -24,7 +24,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { projectsAtom } from "@/features/projects/atoms"
+import { threadProjectsAtom } from "@/features/projects/atoms"
 import { modelDisplayName } from "@/features/providers/models"
 import { ProviderIcon } from "@/features/providers/ProviderIcon"
 import { useProviderAccounts } from "@/features/providers/useProviderModels"
@@ -364,7 +364,7 @@ function Breakdown({ report, total }: { readonly report: UsageReport; readonly t
   const [all, setAll] = useState(false)
   const navigate = useNavigate()
   const accounts = useProviderAccounts()
-  const projects = useAtomValue(projectsAtom)
+  const projects = useAtomValue(threadProjectsAtom)
   const sessions = useAtomValue(allSessionsAtom)
 
   const projectNames = useMemo(

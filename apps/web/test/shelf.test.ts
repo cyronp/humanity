@@ -1,7 +1,8 @@
-import type { BranchPublication, WorkingTreeDiff } from "@humanity/contracts"
+import { type BranchPublication, NO_PROJECT_ID, type WorkingTreeDiff } from "@humanity/contracts"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   DEFAULT_SHELF,
+  fitShelf,
   gitViews,
   parseGitView,
   openBeside,
@@ -9,6 +10,7 @@ import {
   parseShelf,
   shelfMemory,
   shelfTools,
+  toolsOf,
   shelfBadges,
   toggleTool,
 } from "@/features/session/panel/shelf"
@@ -175,5 +177,32 @@ describe("asking a thread's panel for something", () => {
     expect(signal.send("one", "d")).toBe(true)
     again()
     expect(heard).toEqual(["one a", "again d"])
+  })
+})
+
+describe("the tools of a thread without a project", () => {
+  const tools = toolsOf(NO_PROJECT_ID)
+
+  it("leaves out source control", () => {
+    expect(tools).toEqual(["files", "browser", "notes"])
+    expect(toolsOf("p1")).toContain("git")
+  })
+
+  it("puts another tool where source control was", () => {
+    expect(fitShelf(DEFAULT_SHELF, tools)).toEqual({ open: false, tool: "files" })
+    expect(fitShelf({ open: true, tool: "git", split: "notes" }, tools)).toEqual({
+      open: true,
+      tool: "notes",
+    })
+    expect(fitShelf({ open: true, tool: "notes", split: "git" }, tools)).toEqual({
+      open: true,
+      tool: "notes",
+    })
+  })
+
+  it("keeps a shelf that already fits as it is", () => {
+    const shelf = { open: true, tool: "browser", split: "files" } as const
+    expect(fitShelf(shelf, tools)).toBe(shelf)
+    expect(fitShelf(DEFAULT_SHELF, toolsOf("p1"))).toBe(DEFAULT_SHELF)
   })
 })

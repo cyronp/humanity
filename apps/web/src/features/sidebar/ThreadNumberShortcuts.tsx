@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react"
 import { useNavigate, useParams } from "@tanstack/react-router"
 import { AsyncResult } from "effect/reactivity"
 import { useEffect, useMemo, useRef } from "react"
-import { projectsAtom } from "@/features/projects/atoms"
+import { projectsAtom, threadProjectsAtom } from "@/features/projects/atoms"
 import { allSessionsAtom } from "@/features/session/atoms"
 import { useAllTelemetry } from "@/features/telemetry/atoms"
 import { insideTerminal, isMac } from "@/lib/shortcuts"
@@ -19,6 +19,7 @@ const insidePopup = (target: EventTarget | null): boolean =>
 export function ThreadNumberShortcuts() {
   const sessions = useAtomValue(allSessionsAtom)
   const projects = useAtomValue(projectsAtom)
+  const threadProjects = useAtomValue(threadProjectsAtom)
   const filter = useAtomValue(threadFilterAtom)
   const storedPlace = useAtomValue(sidebarPlaceAtom)
   const groupsResult = useAtomValue(sidebarGroupsAtom)
@@ -31,8 +32,14 @@ export function ThreadNumberShortcuts() {
     : undefined
 
   const threads = useMemo(() => {
-    if (!AsyncResult.isSuccess(sessions) || !AsyncResult.isSuccess(projects)) return []
-    const byId = new Map(projects.value.map((project) => [project.id, project] as const))
+    if (
+      !AsyncResult.isSuccess(sessions) ||
+      !AsyncResult.isSuccess(projects) ||
+      !AsyncResult.isSuccess(threadProjects)
+    ) {
+      return []
+    }
+    const byId = new Map(threadProjects.value.map((project) => [project.id, project] as const))
     const all = sessions.value.flatMap((session) => {
       const project = byId.get(session.projectId)
       return project === undefined ? [] : [{ session, project }]
@@ -47,7 +54,7 @@ export function ThreadNumberShortcuts() {
       groups,
       closed,
     )
-  }, [sessions, projects, filter, storedPlace, groupsResult, closed, telemetry])
+  }, [sessions, projects, threadProjects, filter, storedPlace, groupsResult, closed, telemetry])
 
   useShortcut(
     "thread.step",

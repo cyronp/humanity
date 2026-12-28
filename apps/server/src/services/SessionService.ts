@@ -13,7 +13,10 @@ import {
   type CheckSuite,
   checkSuitesOf,
   checksReportForAgent,
+  GitNotARepository,
   gitVerbsIn,
+  type GitVerb,
+  isNoProject,
   MAX_SECRET_FINDINGS,
   isCommandTool,
   type SecretFinding,
@@ -136,7 +139,7 @@ import {
   Stream,
 } from "effect"
 import { randomUUID } from "node:crypto"
-import { join } from "node:path"
+import { basename, dirname, join } from "node:path"
 import {
   type AgentExtensions,
   type AgentMcpServer,
@@ -192,7 +195,7 @@ import { PROVIDER_TRAITS } from "../agent/providerTraits.ts"
 import { placeEdit, planChange, reviewTarget } from "../agent/review.ts"
 import { SessionRepo } from "../db/SessionRepo.ts"
 import { type PreparedAttachment, prepareAttachments, toAgentAttachment } from "./attachments.ts"
-import { isInsideDir } from "../paths.ts"
+import { isInsideDir, isSamePath } from "../paths.ts"
 import { ServerConfig } from "../ServerConfig.ts"
 import { projectEnvironmentVariables } from "./projectEnvironment.ts"
 import { ApprovalService, INTERRUPTED_MESSAGE } from "./ApprovalService.ts"
@@ -209,6 +212,7 @@ import { ProviderAccounts } from "./ProviderAccounts.ts"
 import {
   loadedSkill,
   matchModel,
+  ownFolderName,
   sessionBranchName,
   setupCommand,
   withoutPromptLine,
@@ -223,6 +227,7 @@ import { makeCheckTools } from "../checks/agentTools.ts"
 import {
   decodeThreadId,
   decodeThreadSend,
+  childPlace,
   describeChild,
   describeTotals,
   type ThreadControlToolName,
@@ -231,7 +236,8 @@ import {
 import { makeReviewTools } from "../agent/reviewTools.ts"
 import { showVisual } from "../agent/visualTools.ts"
 import { ForgeTools, makeForgeTools } from "../forge/agentTools.ts"
-import { scanUncommitted, scanUnpushed } from "./secretScan.ts"
+import { repositoriesOf } from "./plainFolder.ts"
+import { scanUncommitted, scanUnpushed, UNSCANNED } from "./secretScan.ts"
 import { ChildProcessSpawner } from "effect/process"
 import { copyIgnoredFiles, lifecycleEnv, removeOnceFree, runTeardown } from "./worktreeLifecycle.ts"
 
@@ -696,9 +702,15 @@ export class SessionService extends Context.Service<
           yield* events.publishListChanged
         })
 
+      const requireRepository = (session: Session) =>
+        isNoProject(session.projectId)
+          ? Effect.fail(new GitNotARepository({ path: session.worktreePath }))
+          : Effect.void
+
       const followBranch = (sessionId: string) =>
         Effect.gen(function* () {
           const session = yield* get(sessionId)
+          if (isNoProject(session.projectId)) return
           const current = yield* git.currentBranch(session.worktreePath)
           if (current === undefined || current === session.branch) return
           yield* repo.update(sessionId, { branch: current, updatedAt: session.updatedAt })
@@ -895,6 +907,9 @@ export class SessionService extends Context.Service<
           const verbs = gitVerbsIn(command)
           if (verbs.length === 0) return []
           const patterns = yield* sensitivePatterns(session)
+          if (isNoProject(session.projectId)) {
+            return yield* secretsInRepositories(session, command, verbs, patterns)
+          }
           const uncommitted = verbs.includes("commit")
             ? yield* scanUncommitted(git, session.worktreePath, undefined, patterns)
             : []
@@ -902,6 +917,34 @@ export class SessionService extends Context.Service<
             ? yield* scanUnpushed(git, session.worktreePath, session.branch, patterns)
             : []
           return [...uncommitted, ...unpushed].slice(0, MAX_SECRET_FINDINGS)
+        })
+
+      const secretsInRepositories = (
+        session: Session,
+        command: string,
+        verbs: ReadonlyArray<GitVerb>,
+        patterns: ReadonlyArray<string>,
+      ) =>
+        Effect.gen(function* () {
+          const { repositories, complete } = yield* repositoriesOf(
+            git,
+            session.worktreePath,
+            command,
+          )
+          const findings: Array<SecretFinding> = complete ? [] : [UNSCANNED]
+          for (const repository of repositories) {
+            if (findings.length >= MAX_SECRET_FINDINGS) break
+            if (verbs.includes("commit")) {
+              findings.push(...(yield* scanUncommitted(git, repository, undefined, patterns)))
+            }
+            if (verbs.includes("push")) {
+              const branch = yield* git
+                .currentBranch(repository)
+                .pipe(Effect.orElseSucceed(() => undefined))
+              findings.push(...(yield* scanUnpushed(git, repository, branch ?? "HEAD", patterns)))
+            }
+          }
+          return findings.slice(0, MAX_SECRET_FINDINGS)
         })
 
       const decide =
@@ -1484,6 +1527,14 @@ export class SessionService extends Context.Service<
                           Effect.gen(function* () {
                             const current = yield* get(session.id).pipe(Effect.orDie)
                             const patterns = yield* sensitivePatterns(current)
+                            if (isNoProject(current.projectId)) {
+                              return yield* secretsInRepositories(
+                                current,
+                                "",
+                                [scope === "uncommitted" ? "commit" : "push"],
+                                patterns,
+                              )
+                            }
                             return scope === "uncommitted"
                               ? yield* scanUncommitted(
                                   git,
@@ -1678,14 +1729,26 @@ export class SessionService extends Context.Service<
           }
         })
 
+      const makeOwnFolder = (folder: string) =>
+        fs
+          .makeDirectory(folder, { recursive: true })
+          .pipe(
+            Effect.catch((error) =>
+              Effect.logWarning("could not make the thread's folder", { error: String(error) }),
+            ),
+          )
+
       const headOf = (folder: string) =>
-        git.revParse(folder, "HEAD").pipe(
-          Effect.map((head) => head ?? null),
-          Effect.orElseSucceed(() => null),
-        )
+        isInsideDir(config.threadsDir, folder)
+          ? Effect.succeed(null)
+          : git.revParse(folder, "HEAD").pipe(
+              Effect.map((head) => head ?? null),
+              Effect.orElseSucceed(() => null),
+            )
 
       const takeCheckpoint = (session: Session, messageId: string) =>
         Effect.gen(function* () {
+          if (isNoProject(session.projectId)) yield* makeOwnFolder(session.worktreePath)
           const latest = yield* checkpointRepo.latest(session.id)
           const commit = yield* checkpoints.snapshot(
             session.id,
@@ -2305,13 +2368,16 @@ export class SessionService extends Context.Service<
           })
         }
         const id = SessionId.make(randomUUID())
+        const plain = isNoProject(project.id)
         const title =
           options.title?.trim() ||
           options.prompt?.trim().split("\n")[0]?.slice(0, 80) ||
           "New session"
+        const folder = plain ? join(config.threadsDir, ownFolderName(id, title)) : project.localPath
         const requested = options.baseBranch?.trim()
-        if (requested) yield* switchCheckout(project.localPath, requested)
-        const branch = (yield* git.status(project.localPath)).branch ?? "HEAD"
+        if (plain) yield* makeOwnFolder(folder)
+        else if (requested) yield* switchCheckout(folder, requested)
+        const branch = plain ? "" : ((yield* git.status(folder)).branch ?? "HEAD")
 
         const pinned = yield* preferences.pinnedDefaults
         const autonomy = stricterAutonomy(
@@ -2331,7 +2397,7 @@ export class SessionService extends Context.Service<
           sdkSessionId: null,
           title,
           branch,
-          worktreePath: project.localPath,
+          worktreePath: folder,
           inWorktree: false,
           model: options.model?.trim() || null,
           effort: options.effort ?? null,
@@ -2361,9 +2427,10 @@ export class SessionService extends Context.Service<
         if (accountId !== DEFAULT_ACCOUNT) yield* repo.setAccountId(id, accountId)
         yield* events.publishListChanged
         if (
-          options.worktreeBase !== undefined ||
-          options.worktree === true ||
-          project.settings.worktreeForNewThreads
+          !plain &&
+          (options.worktreeBase !== undefined ||
+            options.worktree === true ||
+            project.settings.worktreeForNewThreads)
         ) {
           yield* setupWorktreeFrom(id, options.worktreeBase).pipe(
             Effect.catchTags({
@@ -2425,7 +2492,7 @@ export class SessionService extends Context.Service<
             }
             const provider = request.provider ?? parent.provider
             const model = yield* threadModel(provider, request.model)
-            const isolated = request.worktree === true
+            const isolated = request.worktree === true && !isNoProject(parent.projectId)
             const base = isolated
               ? yield* git
                   .revParse(parent.worktreePath, "HEAD")
@@ -2557,7 +2624,7 @@ export class SessionService extends Context.Service<
             if (files.length === 0) return ok(`"${child.title}" changed nothing yet.`)
             return ok(
               [
-                `"${child.title}" changed ${describeTotals(diffTotals(files))} since it started${child.inWorktree ? `, on branch ${child.branch}` : " in the project's checkout"}:`,
+                `"${child.title}" changed ${describeTotals(diffTotals(files))} since it started${childPlace(child)}:`,
                 ...files.map((file) => {
                   const totals = diffTotals([file])
                   return `- ${file.filePath} (${file.kind}) +${totals.additions} -${totals.deletions}`
@@ -2630,6 +2697,7 @@ export class SessionService extends Context.Service<
         const session = yield* get(sessionId)
         if (session.status === "ended") return yield* new SessionEnded({ sessionId })
         if (session.inWorktree) return session
+        yield* requireRepository(session)
         if (session.status === "running" || session.status === "waiting_for_human") {
           return yield* new SessionBusy({ sessionId })
         }
@@ -2821,6 +2889,7 @@ export class SessionService extends Context.Service<
           const project = yield* projects.get(session.projectId)
           return workspaceContext({
             autonomy: yield* currentAutonomy(session.id),
+            noProject: isNoProject(project.id),
             folder: session.worktreePath,
             branch: session.branch,
             inWorktree: session.inWorktree,
@@ -3355,10 +3424,26 @@ export class SessionService extends Context.Service<
           }
         })
 
+      const ownsFolder = (session: Session) =>
+        isNoProject(session.projectId) &&
+        isSamePath(dirname(session.worktreePath), config.threadsDir) &&
+        basename(session.worktreePath).endsWith(`-${session.id.slice(0, 8)}`)
+
+      const dropEmptyFolder = (session: Session) =>
+        Effect.gen(function* () {
+          if (!ownsFolder(session)) return
+          const names = yield* fs.readDirectory(session.worktreePath)
+          if (names.length === 0) yield* fs.remove(session.worktreePath, { recursive: true })
+        }).pipe(Effect.ignore)
+
       const dropWorktree = (session: Session) =>
         Effect.gen(function* () {
           const folder = session.worktreePath
           const onDisk = yield* fs.exists(folder).pipe(Effect.orElseSucceed(() => false))
+          if (isNoProject(session.projectId)) {
+            if (!onDisk || !ownsFolder(session)) return
+            return yield* removeOnceFree(fs, folder)
+          }
           if (!onDisk || !isInsideDir(config.worktreesDir, folder)) return
           const project = yield* projects.get(session.projectId).pipe(Effect.option)
           if (Option.isNone(project)) return
@@ -3393,6 +3478,7 @@ export class SessionService extends Context.Service<
         yield* cliHandover.forget(sessionId)
         yield* terminals.closeOwner({ _tag: "Session", sessionId: session.id })
         if (options.removeWorktree) yield* dropWorktree(session)
+        else yield* dropEmptyFolder(session)
         yield* checkpoints.remove(sessionId)
         if (session.status !== "ended") {
           yield* repo.update(sessionId, { status: "ended", updatedAt: yield* now })
@@ -3413,7 +3499,9 @@ export class SessionService extends Context.Service<
       })
 
       const commitDiff = (sessionId: string, sha: string) =>
-        Effect.flatMap(get(sessionId), (session) => git.commitDiff(session.worktreePath, sha))
+        Effect.flatMap(get(sessionId), (session) =>
+          Effect.andThen(requireRepository(session), git.commitDiff(session.worktreePath, sha)),
+        )
 
       const baseBranch = (session: Session, target: string | undefined) =>
         Effect.gen(function* () {
@@ -3457,6 +3545,9 @@ export class SessionService extends Context.Service<
         { base, scope = "uncommitted", ...options }: ThreadDiffOptions = {},
       ) {
         const session = yield* get(sessionId)
+        if (isNoProject(session.projectId) && typeof scope === "string") {
+          return { base: "HEAD", files: [] } satisfies WorkingTreeDiff
+        }
         if (scope === "uncommitted") {
           return yield* git.diff(session.worktreePath, undefined, options)
         }
@@ -3475,6 +3566,7 @@ export class SessionService extends Context.Service<
         target?: string,
       ) {
         const session = yield* get(sessionId)
+        yield* requireRepository(session)
         const cwd = session.worktreePath
         const own = threadBranch(session)
         const base = yield* baseBranch(session, target)
@@ -3497,6 +3589,7 @@ export class SessionService extends Context.Service<
         if (session.status === "running" || session.status === "waiting_for_human") {
           return yield* new SessionBusy({ sessionId })
         }
+        yield* requireRepository(session)
         const status = yield* git.status(session.worktreePath)
         const own = threadBranch(session)
         if (own !== null && status.branch !== own) {
@@ -3611,6 +3704,7 @@ export class SessionService extends Context.Service<
         paths?: ReadonlyArray<string>,
       ) {
         const session = yield* get(sessionId)
+        yield* requireRepository(session)
         const changed = yield* git.diff(session.worktreePath)
         const picked =
           paths === undefined
@@ -3749,7 +3843,7 @@ export class SessionService extends Context.Service<
         const base = {
           messageId,
           removedMessages: messages.length - at,
-          sharedCheckout: !session.inWorktree,
+          sharedCheckout: !session.inWorktree && !isNoProject(session.projectId),
           busyTerminals,
         }
         if (Option.isNone(checkpoint) || session.status === "ended") {
@@ -4016,6 +4110,7 @@ export class SessionService extends Context.Service<
             "The agent is still working. Wait until it is idle, or stop it, before forking.",
           )
         }
+        const plain = isNoProject(source.projectId)
         const messages = yield* repo.listMessages(sessionId)
         const at =
           messageId === undefined
@@ -4066,7 +4161,9 @@ export class SessionService extends Context.Service<
         const filesCopied = yield* checkpoints
           .materialize(sessionId, commit, created.worktreePath)
           .pipe(
-            Effect.flatMap((listed) => matchFiles(created.worktreePath, listed)),
+            Effect.flatMap((listed) =>
+              plain ? Effect.void : matchFiles(created.worktreePath, listed),
+            ),
             Effect.as(undefined),
             Effect.catch((error) =>
               Effect.succeed("reason" in error ? error.reason : error.message),
@@ -4124,8 +4221,8 @@ export class SessionService extends Context.Service<
           forkedFrom: source.id,
           text:
             filesCopied === undefined
-              ? `Forked from “${source.title}”, in a worktree of its own with the files as they were then. The agent gets the conversation above with your first message.`
-              : `Forked from “${source.title}”, but its files were not copied (${filesCopied}): the worktree has the files of the branch. The agent gets the conversation above with your first message.`,
+              ? `Forked from “${source.title}”, in a ${plain ? "folder" : "worktree"} of its own with the files as they were then. The agent gets the conversation above with your first message.`
+              : `Forked from “${source.title}”, but its files were not copied (${filesCopied}): ${plain ? "its folder is empty" : "the worktree has the files of the branch"}. The agent gets the conversation above with your first message.`,
         })
         const updated = yield* get(created.id)
         yield* events.publish(created.id, { _tag: "SessionUpdated", session: updated })
@@ -4151,6 +4248,9 @@ export class SessionService extends Context.Service<
           return yield* refuse(
             `Pick from ${COMPARE_RUNS.min} to ${COMPARE_RUNS.max} models to compare.`,
           )
+        }
+        if (isNoProject(options.projectId)) {
+          return yield* refuse("Comparing models needs a project: each one works on a branch.")
         }
         const prompt = options.prompt.trim()
         if (prompt === "") return yield* refuse("Write the prompt the models will work on.")

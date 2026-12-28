@@ -30,7 +30,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { type PaletteCommand, usePaletteCommands } from "@/features/palette/registry"
 import { ProjectIcon } from "@/features/projects/ProjectIcon"
-import { projectsAtom } from "@/features/projects/atoms"
+import { threadProjectsAtom } from "@/features/projects/atoms"
 import { allSessionsAtom, decideChangeAtom, decideConfirmationAtom } from "@/features/session/atoms"
 import { approvalKey, usePendingApprovals } from "@/features/telemetry/atoms"
 import { describeCause } from "@/lib/errors"
@@ -139,7 +139,7 @@ function InboxBody({
   readonly onClose: () => void
 }) {
   const sessions = useAtomValue(allSessionsAtom)
-  const projects = useAtomValue(projectsAtom)
+  const projects = useAtomValue(threadProjectsAtom)
   const threads = inboxThreads(
     approvals,
     AsyncResult.isSuccess(sessions) ? sessions.value : [],

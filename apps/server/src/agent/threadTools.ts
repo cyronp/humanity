@@ -1,5 +1,6 @@
 import {
   type FileDiff,
+  isNoProject,
   PROVIDER_NAMES,
   type Session,
   type SessionStatus,
@@ -106,12 +107,23 @@ export const describeTotals = (totals: DiffTotals | undefined): string =>
       ? "no changes"
       : `${totals.files} ${totals.files === 1 ? "file" : "files"} +${totals.additions} -${totals.deletions}`
 
+export const childPlace = (child: Session): string =>
+  isNoProject(child.projectId)
+    ? " in a folder of its own"
+    : child.inWorktree
+      ? `, on branch ${child.branch}`
+      : " in the project's checkout"
+
 export const describeChild = (child: Session, totals: DiffTotals | undefined): string =>
   [
     `${child.id} "${child.title}"`,
     `${PROVIDER_NAMES[child.provider]}${child.model === null ? "" : ` ${child.model}`}`,
     STATUS[child.status],
-    child.inWorktree ? `worktree on ${child.branch}` : `the project's checkout on ${child.branch}`,
+    isNoProject(child.projectId)
+      ? "a folder of its own"
+      : child.inWorktree
+        ? `worktree on ${child.branch}`
+        : `the project's checkout on ${child.branch}`,
     describeTotals(totals),
   ].join(" · ")
 

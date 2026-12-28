@@ -9,7 +9,7 @@ import type { Session } from "@humanity/contracts"
 import { SearchSnippet } from "@/components/SearchSnippet"
 import { CommandGroup, CommandItem } from "@/components/ui/command"
 import { Spinner } from "@/components/ui/spinner"
-import { projectsAtom } from "@/features/projects/atoms"
+import { threadProjectsAtom } from "@/features/projects/atoms"
 import { allSessionsAtom, searchMessagesAtom } from "@/features/session/atoms"
 import { describeCause } from "@/lib/errors"
 import { PaletteNote } from "./PaletteNote.tsx"
@@ -35,7 +35,7 @@ export function MessageResults({
   const search = useAtomSet(searchMessagesAtom, { mode: "promiseExit" })
   const navigate = useNavigate()
   const sessions = useAtomValue(allSessionsAtom)
-  const projects = useAtomValue(projectsAtom)
+  const projects = useAtomValue(threadProjectsAtom)
   const [found, setFound] = useState<{
     readonly query: string
     readonly hits: ReadonlyArray<MessageHit>

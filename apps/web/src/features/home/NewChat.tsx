@@ -7,10 +7,10 @@ import type {
   Session,
   TerminalOwner,
 } from "@humanity/contracts"
-import { useNavigate } from "@tanstack/react-router"
+import { Link, useNavigate } from "@tanstack/react-router"
 import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { COMPARE_RUNS } from "@humanity/contracts"
+import { COMPARE_RUNS, isNoProject, NO_PROJECT, NO_PROJECT_ID } from "@humanity/contracts"
 import { Columns3, FolderPlus, RotateCcw } from "lucide-react"
 import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from "react"
 import { DitherHorizon } from "@/components/brand/DitherHorizon"
@@ -65,9 +65,10 @@ export function NewChat({
   const recent = AsyncResult.isSuccess(sessions) ? sessions.value : []
   const lastProjectId = lastPrompted(recent)
   const { pinned } = usePinnedDefaults()
+  const startable = [...list, NO_PROJECT]
   const project =
-    list.find((candidate) => candidate.id === projectId) ??
-    list.find((candidate) => candidate.id === lastProjectId) ??
+    startable.find((candidate) => candidate.id === projectId) ??
+    startable.find((candidate) => candidate.id === lastProjectId) ??
     list[0]
   const defaults = threadDefaults(
     recent,
@@ -87,7 +88,7 @@ export function NewChat({
     (): TerminalOwner | undefined =>
       !loaded
         ? undefined
-        : projectKey === undefined
+        : projectKey === undefined || isNoProject(projectKey)
           ? { _tag: "Home" }
           : { _tag: "Project", projectId: projectKey },
     [loaded, projectKey],
@@ -112,7 +113,8 @@ export function NewChat({
                 working={recent.some((session) => session.status === "running")}
               />
               <h1 className="mt-5 mb-6 flex max-w-full flex-wrap items-center justify-center text-center text-2xl font-semibold tracking-tight">
-                What should we work on{project === undefined ? "?" : " in"}
+                What should we work on
+                {project === undefined ? "?" : isNoProject(project.id) ? "" : " in"}
                 {project !== undefined && (
                   <ProjectSwitcher
                     current={project}
@@ -176,14 +178,23 @@ function NoProjects() {
           Add one from this machine and hand your agents their first task.
         </p>
       </div>
-      <Button size="lg" className="px-4" onClick={openAddRepository}>
-        <FolderPlus />
-        Add repository
-      </Button>
+      <div className="flex flex-col items-center gap-2">
+        <Button size="lg" className="px-4" onClick={openAddRepository}>
+          <FolderPlus />
+          Add repository
+        </Button>
+        <Button asChild variant="muted" size="sm">
+          <Link to="/" search={{ project: NO_PROJECT_ID }}>
+            Start without a project
+          </Link>
+        </Button>
+      </div>
       <DitherHorizon className="h-48" />
     </div>
   )
 }
+
+const NO_RUNS: ReadonlyArray<ModelChoice> = []
 
 function NewChatForm({
   project,
@@ -198,7 +209,9 @@ function NewChatForm({
 }) {
   const create = useAtomSet(createSessionAtom, { mode: "promiseExit" })
   const createGroup = useAtomSet(createGroupAtom, { mode: "promiseExit" })
-  const [extra, setExtra] = useState<ReadonlyArray<ModelChoice>>([])
+  const plain = isNoProject(project.id)
+  const [chosenExtra, setExtra] = useState<ReadonlyArray<ModelChoice>>([])
+  const extra = plain ? NO_RUNS : chosenExtra
   const navigate = useNavigate()
   const [chosenModel, setModel] = useState<ModelChoice>()
   const [chosenEffort, setEffort] = useState<ReasoningEffort | null>()
@@ -346,7 +359,7 @@ function NewChatForm({
             </>
           }
           onSubmit={() => void submit()}
-          placeholder="Ask anything. / skills, @ files."
+          placeholder={plain ? "Ask anything. / skills." : "Ask anything. / skills, @ files."}
           label="First message to the agent"
           autoFocus
           minHeight={80}
@@ -359,12 +372,14 @@ function NewChatForm({
                 onInsert={insert}
                 disabled={pending}
               />
-              <BranchPicker
-                project={project}
-                value={shownBranch}
-                onChange={(name) => setChosenBranch({ projectId: project.id, name })}
-                disabled={pending}
-              />
+              {!plain && (
+                <BranchPicker
+                  project={project}
+                  value={shownBranch}
+                  onChange={(name) => setChosenBranch({ projectId: project.id, name })}
+                  disabled={pending}
+                />
+              )}
               <AutonomyPicker
                 value={autonomy}
                 projectId={project.id}
@@ -379,7 +394,11 @@ function NewChatForm({
                   effort={effort}
                   onEffortChange={setEffort}
                   disabled={pending}
-                  compare={{ others: extra, max: COMPARE_RUNS.max, onOthersChange: setExtra }}
+                  compare={
+                    plain
+                      ? undefined
+                      : { others: extra, max: COMPARE_RUNS.max, onOthersChange: setExtra }
+                  }
                 />
                 <SendButton
                   ready={!blocked}

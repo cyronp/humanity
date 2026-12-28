@@ -1,5 +1,5 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react"
-import type { McpServer, ProjectId, Skill } from "@humanity/contracts"
+import { isNoProject, type McpServer, type ProjectId, type Skill } from "@humanity/contracts"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
 import { CircleDot, Paperclip, Plus, Server, Settings2, Sparkles } from "lucide-react"
@@ -51,6 +51,7 @@ export function AddMenu({
   readonly onInsert: (insertion: PromptInsertion) => void
   readonly disabled?: boolean
 }) {
+  const offersIssues = !isNoProject(projectId)
   const atom = extensionsAtom(projectId)
   const result = useAtomValue(atom)
   const refresh = useAtomRefresh(atom)
@@ -107,13 +108,21 @@ export function AddMenu({
               <InputGroupButton
                 variant="muted"
                 size="icon-sm"
-                aria-label="Add files, an issue, skills or MCP servers"
+                aria-label={
+                  offersIssues
+                    ? "Add files, an issue, skills or MCP servers"
+                    : "Add files, skills or MCP servers"
+                }
               >
                 <Plus />
               </InputGroupButton>
             </PopoverTrigger>
           </TooltipTrigger>
-          <TooltipContent>Add files, an issue, a skill or an MCP server</TooltipContent>
+          <TooltipContent>
+            {offersIssues
+              ? "Add files, an issue, a skill or an MCP server"
+              : "Add files, a skill or an MCP server"}
+          </TooltipContent>
         </Tooltip>
         <ComposerMenuAnchor />
         <PopoverContent
@@ -153,20 +162,22 @@ export function AddMenu({
                       <span className="text-xs text-muted-foreground">Images, PDFs or text.</span>
                     </span>
                   </CommandItem>
-                  <CommandItem
-                    value="add an issue"
-                    keywords={["Add an issue", "github gitlab ticket bug"]}
-                    onSelect={addIssue}
-                    className="items-start"
-                  >
-                    <CircleDot className="mt-0.5 text-muted-foreground" />
-                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span>Add an issue…</span>
-                      <span className="text-xs text-muted-foreground">
-                        An open issue of this repository, with its comments.
+                  {offersIssues && (
+                    <CommandItem
+                      value="add an issue"
+                      keywords={["Add an issue", "github gitlab ticket bug"]}
+                      onSelect={addIssue}
+                      className="items-start"
+                    >
+                      <CircleDot className="mt-0.5 text-muted-foreground" />
+                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span>Add an issue…</span>
+                        <span className="text-xs text-muted-foreground">
+                          An open issue of this repository, with its comments.
+                        </span>
                       </span>
-                    </span>
-                  </CommandItem>
+                    </CommandItem>
+                  )}
                 </CommandGroup>
                 <CommandSeparator />
                 {AsyncResult.match(result, {

@@ -13,6 +13,7 @@ import {
   TERMINAL_CLOSE_TOOL,
   TERMINAL_OPEN_TOOL,
   TERMINAL_RESTART_TOOL,
+  isNoProject,
 } from "@humanity/contracts"
 import { Exit } from "effect"
 import { ShieldAlert } from "lucide-react"
@@ -148,6 +149,7 @@ export const ConfirmationCard = memo(function ConfirmationCard({
   const addRule = useAction(addPermissionRuleAtom)
   const rule =
     projectId === undefined ||
+    isNoProject(projectId) ||
     sensitivePath !== undefined ||
     (confirmation.secrets?.length ?? 0) > 0
       ? undefined

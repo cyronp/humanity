@@ -5,6 +5,8 @@ import {
   type Project,
   type Session,
   type SessionStatus,
+  isNoProject,
+  NO_PROJECT,
 } from "@humanity/contracts"
 import type { ComponentType, ReactNode, SVGProps } from "react"
 import { Link } from "@tanstack/react-router"
@@ -27,7 +29,7 @@ import {
 import { runsTitle } from "@/features/compare/runs"
 import { useRunsOf } from "@/features/compare/useRuns"
 import { SearchSnippet } from "@/components/SearchSnippet"
-import { ProjectIcon } from "@/features/projects/ProjectIcon"
+import { NoProjectIcon, ProjectIcon } from "@/features/projects/ProjectIcon"
 import { PROVIDERS, sessionProvider } from "@/features/providers/ProviderIcon"
 import { useHasComposerDraft } from "@/features/session/drafts"
 import { PixelLoader } from "@/components/brand/PixelLoader"
@@ -295,10 +297,12 @@ function FullRow({
         <ThreadBranch session={session} />
         {runs.length > 1 && <span className="shrink-0 text-xs">{runs.length} runs</span>}
         <PullRequestIcon telemetry={telemetry} />
-        <span className="shrink-0">
-          <ProjectIcon project={project} className="size-3.5" />
-          <span className="sr-only">{project.name}</span>
-        </span>
+        {!isNoProject(project.id) && (
+          <span className="shrink-0">
+            <ProjectIcon project={project} className="size-3.5" />
+            <span className="sr-only">{project.name}</span>
+          </span>
+        )}
       </div>
       {hit !== undefined && (
         <SearchSnippet
@@ -312,6 +316,14 @@ function FullRow({
 }
 
 function ThreadBranch({ session }: { readonly session: Session }) {
+  if (isNoProject(session.projectId)) {
+    return (
+      <span className="flex min-w-0 flex-1 items-center gap-1 text-xs">
+        <NoProjectIcon className="size-3 shrink-0" aria-hidden />
+        {NO_PROJECT.name}
+      </span>
+    )
+  }
   const Icon = session.inWorktree ? GitFork : GitBranch
   return (
     <span className="flex min-w-0 flex-1 items-center gap-1">
@@ -351,7 +363,9 @@ const threadHint = (
 ): string =>
   [
     runsTitle(runs),
-    `${project.name} · ${session.branch}${session.inWorktree ? " (worktree)" : ""}`,
+    isNoProject(project.id)
+      ? project.name
+      : `${project.name} · ${session.branch}${session.inWorktree ? " (worktree)" : ""}`,
     PROVIDERS[sessionProvider(session)].name,
     ...(runs.length < 2 ? [] : [`${runs.length} runs to compare`]),
     ...(session.origin === "claude-code" ? ["Started in Claude Code"] : []),

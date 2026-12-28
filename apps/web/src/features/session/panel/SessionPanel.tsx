@@ -9,6 +9,7 @@ import {
   type Session,
   forgeTerms,
   plural,
+  isNoProject,
 } from "@humanity/contracts"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
@@ -66,7 +67,8 @@ import {
   gitViews,
   SHELF_LABELS,
   SHELF_SHORTCUTS,
-  SHELF_TOOLS,
+  toolsOf,
+  type ShelfBadge,
   type ShelfState,
   type ShelfTool,
   shelfBadges,
@@ -85,19 +87,26 @@ const ICONS: Readonly<Record<ShelfTool, ReactNode>> = {
   notes: <StickyNote />,
 }
 
-export function ToolRail({
-  session,
-  shelf,
-  browserUnseen,
-  onSelect,
-  onSplit,
-}: {
+interface ToolRailProps {
   readonly session: Session
   readonly shelf: ShelfState
   readonly browserUnseen: boolean
   readonly onSelect: (tool: ShelfTool) => void
   readonly onSplit?: ((tool: ShelfTool) => void) | undefined
-}) {
+}
+
+export function ToolRail(props: ToolRailProps) {
+  return isNoProject(props.session.projectId) ? (
+    <ToolButtons {...props} counted={NO_BADGES} />
+  ) : (
+    <RepositoryToolRail {...props} />
+  )
+}
+
+const NO_BADGES: Partial<Record<ShelfTool, ShelfBadge>> = {}
+
+function RepositoryToolRail(props: ToolRailProps) {
+  const { session } = props
   const diff = useAtomValue(sessionDiffAtom(session.id))
   const publication = useAtomValue(publicationAtom(session.id))
   const refreshDiff = useAtomRefresh(sessionDiffAtom(session.id))
@@ -108,12 +117,28 @@ export function ToolRail({
     refreshPublication()
   }, [session.status, session.branch, refreshDiff, refreshPublication])
 
+  return (
+    <ToolButtons
+      {...props}
+      counted={shelfBadges(
+        AsyncResult.isSuccess(diff) ? diff.value : undefined,
+        AsyncResult.isSuccess(publication) ? publication.value : undefined,
+      )}
+    />
+  )
+}
+
+function ToolButtons({
+  session,
+  shelf,
+  browserUnseen,
+  onSelect,
+  onSplit,
+  counted,
+}: ToolRailProps & { readonly counted: Partial<Record<ShelfTool, ShelfBadge>> }) {
   const pageErrors = usePageErrorCount(session.id)
-  const badges = {
-    ...shelfBadges(
-      AsyncResult.isSuccess(diff) ? diff.value : undefined,
-      AsyncResult.isSuccess(publication) ? publication.value : undefined,
-    ),
+  const badges: Partial<Record<ShelfTool, ShelfBadge>> = {
+    ...counted,
     ...(pageErrors === 0
       ? {}
       : { browser: { count: pageErrors, label: plural(pageErrors, "console error") } }),
@@ -121,7 +146,7 @@ export function ToolRail({
 
   return (
     <>
-      {SHELF_TOOLS.map((tool) => {
+      {toolsOf(session.projectId).map((tool) => {
         const active = shelf.open && (shelf.tool === tool || shelf.split === tool)
         const badge = badges[tool]
         const dot = tool === "browser" && browserUnseen

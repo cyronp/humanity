@@ -1,5 +1,11 @@
 import { useAtomSet } from "@effect/atom-react"
-import { acceptsMessages, DEFAULT_ACCOUNT, PROVIDER_NAMES, type Session } from "@humanity/contracts"
+import {
+  acceptsMessages,
+  DEFAULT_ACCOUNT,
+  isNoProject,
+  PROVIDER_NAMES,
+  type Session,
+} from "@humanity/contracts"
 import { Exit } from "effect"
 import { type RefObject, useEffect, useMemo } from "react"
 import type { ComposerHandle } from "@/features/chat/Composer"
@@ -63,16 +69,18 @@ export function useThreadPalette(
   const openWorkFolder = useAtomSet(openWorkFolderAtom, { mode: "promiseExit" })
 
   const commands = useMemo((): ReadonlyArray<PaletteCommand> => {
-    const sourceControl: ReadonlyArray<PaletteCommand> = [
-      {
-        id: "thread.open-folder",
-        title: "Open the thread's folder in the file manager",
-        group: "Source control",
-        detail: session.worktreePath,
-        keywords: ["explorer", "finder", "reveal", "worktree", "folder"],
-        run: async () =>
-          outcomeOf(await openWorkFolder({ payload: { sessionId: session.id, projectId: null } })),
-      },
+    const plain = isNoProject(session.projectId)
+    const openFolder: PaletteCommand = {
+      id: "thread.open-folder",
+      title: "Open the thread's folder in the file manager",
+      group: plain ? "This thread" : "Source control",
+      detail: session.worktreePath,
+      keywords: ["explorer", "finder", "reveal", "worktree", "folder"],
+      run: async () =>
+        outcomeOf(await openWorkFolder({ payload: { sessionId: session.id, projectId: null } })),
+    }
+    const repository = (): ReadonlyArray<PaletteCommand> => [
+      openFolder,
       ...SCOPE_COMMANDS.map(({ choice, title, keywords }): PaletteCommand => ({
         id: `git.changes.${choice}`,
         title,
@@ -188,6 +196,7 @@ export function useThreadPalette(
             } satisfies PaletteCommand,
           ]),
     ]
+    const sourceControl = plain ? [openFolder] : repository()
     if (!writable) return sourceControl
     const mode = AUTONOMY_OPTIONS.find((option) => option.value === session.autonomy)
     return [

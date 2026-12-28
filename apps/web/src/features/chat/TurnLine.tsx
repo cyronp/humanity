@@ -1,4 +1,4 @@
-import { plural, type TurnChanges } from "@humanity/contracts"
+import { isNoProject, plural, type TurnChanges } from "@humanity/contracts"
 import { cn } from "cn"
 import { ChevronRight, CircleAlert, CircleCheck } from "lucide-react"
 import { type ReactNode, useMemo, useState } from "react"
@@ -13,6 +13,7 @@ import { findRenderer, isCurrent, type ToolCallProps } from "@/features/tools/re
 import { toolRenderers } from "@/features/tools/renderers/index"
 import { leftCount } from "@/features/tools/reviewComments"
 import { useNow } from "@/lib/elapsed"
+import { useChatThread } from "./RichLinks.tsx"
 import { useTranscriptActions } from "./transcriptActions.ts"
 import { stateOf, type StepContext } from "./TurnTrace.tsx"
 import {
@@ -76,11 +77,19 @@ export function TurnLine({
   )
   const check = outcome?.check
   const owner = usePaneOwner()
+  const thread = useChatThread()
   const { onShowTurnChanges } = useTranscriptActions()
   const showChanges = () => {
     if (changes === undefined || onShowTurnChanges === undefined) requestGitView(owner, "changes")
     else onShowTurnChanges(changes)
   }
+  const edited = outcome !== undefined && (
+    <>
+      Edited
+      <span className="font-medium text-foreground">{plural(outcome.files, "file")}</span>
+      {outcome.lines !== undefined && <ChangeCount {...outcome.lines} />}
+    </>
+  )
   return (
     <>
       <div className="flex min-w-0 items-center gap-1.5 text-2sm text-muted-foreground">
@@ -97,18 +106,19 @@ export function TurnLine({
           </span>
         ) : (
           <>
-            {outcome.files > 0 && (
-              <button
-                type="button"
-                className={cn(PART, "shrink-0 cursor-pointer hover:text-foreground")}
-                title={changes === undefined ? "Open the changes" : "Show what this turn changed"}
-                onClick={showChanges}
-              >
-                Edited
-                <span className="font-medium text-foreground">{plural(outcome.files, "file")}</span>
-                {outcome.lines !== undefined && <ChangeCount {...outcome.lines} />}
-              </button>
-            )}
+            {outcome.files > 0 &&
+              (isNoProject(thread?.projectId) ? (
+                <span className={cn(PART, "shrink-0")}>{edited}</span>
+              ) : (
+                <button
+                  type="button"
+                  className={cn(PART, "shrink-0 cursor-pointer hover:text-foreground")}
+                  title={changes === undefined ? "Open the changes" : "Show what this turn changed"}
+                  onClick={showChanges}
+                >
+                  {edited}
+                </button>
+              ))}
             {outcome.files > 0 && outcome.comments > 0 && <span aria-hidden="true">·</span>}
             {outcome.comments > 0 && (
               <button

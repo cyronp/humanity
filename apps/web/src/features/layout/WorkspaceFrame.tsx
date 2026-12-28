@@ -42,6 +42,7 @@ import { onGitViewRequest } from "@/features/session/panel/gitViewRequest"
 import {
   openBeside,
   openTool,
+  fitShelf,
   SHELF_LABELS,
   SHELF_SHORTCUTS,
   SHELF_TOOLS,
@@ -119,11 +120,23 @@ const roomAbove = (row: HTMLElement | null | undefined) => {
   return (row.parentElement?.offsetHeight ?? 0) - Math.max(0, kept - ABOVE_MIN_HEIGHT)
 }
 
+const useShelf = (owner: string, tools: ReadonlyArray<ShelfTool>) => {
+  const [kept, changeKept] = useThreadMemory(shelves, owner)
+  const shelf = useMemo(() => fitShelf(kept, tools), [kept, tools])
+  const change = useCallback(
+    (next: (shelf: ShelfState) => ShelfState) =>
+      changeKept((current) => next(fitShelf(current, tools))),
+    [changeKept, tools],
+  )
+  return [shelf, change] as const
+}
+
 export function WorkspaceFrame({
   terminals,
   header,
   rail,
   panel,
+  tools = SHELF_TOOLS,
   children,
 }: {
   readonly terminals:
@@ -142,6 +155,7 @@ export function WorkspaceFrame({
       ) => ReactNode)
     | undefined
   readonly panel?: ((props: PanelProps) => ReactNode) | undefined
+  readonly tools?: ReadonlyArray<ShelfTool> | undefined
   readonly children: ReactNode
 }) {
   const owner = terminals === undefined ? "" : terminalOwnerKey(terminals.owner)
@@ -162,7 +176,7 @@ export function WorkspaceFrame({
     setWasCramped(cramped)
     setAskedOver(false)
   }
-  const [storedShelf, changeStoredShelf] = useThreadMemory(shelves, owner)
+  const [storedShelf, changeStoredShelf] = useShelf(owner, tools)
   const steppedAside = cramped && !askedOver
   const shelf = steppedAside ? { ...storedShelf, open: false } : storedShelf
   const changeShelf = useCallback(
@@ -269,7 +283,7 @@ export function WorkspaceFrame({
         }
       : undefined
   useShortcut("tool.files", toggleShown("files"))
-  useShortcut("tool.git", toggleShown("git"))
+  useShortcut("tool.git", tools.includes("git") ? toggleShown("git") : undefined)
   useShortcut("tool.browser", toggleShown("browser"))
   const LocalServers = useCallback(
     (props: PaletteResultsProps) => <ServerResults thread={owner} {...props} />,
@@ -334,7 +348,7 @@ export function WorkspaceFrame({
           ]
         : []),
       ...(hasRail && hasPanel
-        ? SHELF_TOOLS.map((tool): PaletteCommand => ({
+        ? tools.map((tool): PaletteCommand => ({
             id: `shelf.${tool}`,
             title: `Open ${SHELF_LABELS[tool]}`,
             group: "View",
@@ -344,7 +358,7 @@ export function WorkspaceFrame({
           }))
         : []),
       ...(hasRail && hasPanel
-        ? SHELF_TOOLS.map((tool): PaletteCommand => ({
+        ? tools.map((tool): PaletteCommand => ({
             id: `shelf.${tool}.beside`,
             title: `Open ${SHELF_LABELS[tool]} beside`,
             group: "View",
@@ -396,6 +410,7 @@ export function WorkspaceFrame({
       shelf.maximized,
       showTool,
       terminalsVisible,
+      tools,
     ],
   )
   usePaletteCommands("workspace-frame", paletteCommands)
@@ -405,11 +420,11 @@ export function WorkspaceFrame({
     const open = (tool: ShelfTool) => () => showTool((current) => openTool(current, tool))
     const stops = [
       onOpenFileRequest(owner, open("files")),
-      onGitViewRequest(owner, open("git")),
+      ...(tools.includes("git") ? [onGitViewRequest(owner, open("git"))] : []),
       onPreviewOpen(owner, open("browser")),
     ]
     return () => stops.forEach((stop) => stop())
-  }, [hasPanel, owner, showTool])
+  }, [hasPanel, owner, showTool, tools])
 
   useEffect(() => {
     if (!active) return

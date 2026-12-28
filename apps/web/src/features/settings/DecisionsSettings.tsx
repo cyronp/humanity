@@ -21,7 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
-import { projectsAtom } from "@/features/projects/atoms"
+import { threadProjectsAtom } from "@/features/projects/atoms"
 import { downloadText, fileStamp } from "@/lib/download"
 import { describeCause } from "@/lib/errors"
 import {
@@ -50,7 +50,7 @@ type Page =
 export function DecisionsSettings() {
   const { projectId, sessionId } = useDecisionsScope()
   const load = useAtomSet(decisionHistoryAtom, { mode: "promiseExit" })
-  const projects = useAtomValue(projectsAtom)
+  const projects = useAtomValue(threadProjectsAtom)
   const navigate = useNavigate()
   const [reloads, setReloads] = useState(0)
   const [loaded, setLoaded] = useState<{ readonly request: string; readonly page: Page }>()

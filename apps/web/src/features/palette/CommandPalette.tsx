@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
-import type { Project, Session } from "@humanity/contracts"
+import { isNoProject, type Project, type Session } from "@humanity/contracts"
 import { useNavigate } from "@tanstack/react-router"
 import { Command } from "cmdk"
 import { Exit } from "effect"
@@ -21,7 +21,7 @@ import { Kbd } from "@/components/ui/kbd"
 import { Spinner } from "@/components/ui/spinner"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { openAddRepository } from "@/features/projects/addRepository"
-import { projectsAtom } from "@/features/projects/atoms"
+import { threadProjectsAtom } from "@/features/projects/atoms"
 import { ProjectIcon } from "@/features/projects/ProjectIcon"
 import {
   allSessionsAtom,
@@ -128,7 +128,7 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
   const sources = usePaletteSources()
   const sessions = useAtomValue(allSessionsAtom)
   const telemetry = useAllTelemetry()
-  const projects = useAtomValue(projectsAtom)
+  const projects = useAtomValue(threadProjectsAtom)
   const end = useAtomSet(endSessionAtom, { mode: "promiseExit" })
   const pin = useAtomSet(setPinnedAtom, { mode: "promiseExit" })
   const archive = useAtomSet(setArchivedAtom, { mode: "promiseExit" })
@@ -388,11 +388,13 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
               id: "thread-action.end.confirm",
               title: "End it",
               group: "End",
-              detail: !session.inWorktree
-                ? "The agent stops. Your checkout is left as it is."
-                : onEnd === "remove"
-                  ? "Its worktree is deleted, as the project's settings ask. The branch is kept."
-                  : "Its worktree and branch are kept, as the project's settings ask.",
+              detail: isNoProject(session.projectId)
+                ? "The agent stops. The files it made are kept."
+                : !session.inWorktree
+                  ? "The agent stops. Your checkout is left as it is."
+                  : onEnd === "remove"
+                    ? "Its worktree is deleted, as the project's settings ask. The branch is kept."
+                    : "Its worktree and branch are kept, as the project's settings ask.",
               run: endWith(session.inWorktree && onEnd === "remove"),
             },
           ]
@@ -426,13 +428,17 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
           detail: link,
           run: () => copy(link),
         },
-        {
-          id: "thread-action.copy-branch",
-          title: "Copy the branch name",
-          group: "Thread",
-          detail: session.branch,
-          run: () => copy(session.branch),
-        },
+        ...(session.branch === ""
+          ? []
+          : [
+              {
+                id: "thread-action.copy-branch",
+                title: "Copy the branch name",
+                group: "Thread",
+                detail: session.branch,
+                run: () => copy(session.branch),
+              } satisfies PaletteCommand,
+            ]),
         ...(session.status === "ended"
           ? []
           : ([
@@ -523,7 +529,9 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
       ? filterSuggestions(
           parsed.last,
           threads.map(({ project }) => project.name).filter(unique),
-          threads.map(({ session }) => session.branch).filter(unique),
+          threads
+            .map(({ session }) => session.branch)
+            .filter((branch, at, all) => branch !== "" && unique(branch, at, all)),
         )
       : []
   const typingFilter = parsed.last?.key !== undefined

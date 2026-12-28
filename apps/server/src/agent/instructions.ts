@@ -22,6 +22,7 @@ export const AUTONOMY_EXPLAINED: Readonly<Record<Autonomy, string>> = {
 
 export interface WorkspaceContext {
   readonly autonomy: Autonomy
+  readonly noProject?: boolean | undefined
   readonly folder: string
   readonly branch: string
   readonly inWorktree: boolean
@@ -41,12 +42,18 @@ export const workspaceContext = (context: WorkspaceContext): string =>
   [
     "<humanity-workspace>",
     `Permissions: ${AUTONOMY_EXPLAINED[context.autonomy]} The human can change this while you work; Humanity tells you when they do.`,
-    context.inWorktree
-      ? `Folder: a git worktree of this thread's own at ${context.folder}, on branch ${context.branch}; the project's default branch is ${context.defaultBranch}. No other thread edits these files.`
-      : `Folder: the project's checkout at ${context.folder}, on branch ${context.branch}. Other threads may work in this folder too, so expect files to change under you.`,
-    context.checks.length === 0
-      ? "Checks: the human set none for this project."
-      : `Checks: ${context.checks.join(", ")}. Run them with run_checks before you say you are done.`,
+    context.noProject === true
+      ? `Folder: this thread has no project and no repository. ${context.folder} is a folder of its own, for the files you make: file changes stay inside it, while reads and commands can go anywhere on this computer.`
+      : context.inWorktree
+        ? `Folder: a git worktree of this thread's own at ${context.folder}, on branch ${context.branch}; the project's default branch is ${context.defaultBranch}. No other thread edits these files.`
+        : `Folder: the project's checkout at ${context.folder}, on branch ${context.branch}. Other threads may work in this folder too, so expect files to change under you.`,
+    ...(context.noProject === true
+      ? []
+      : [
+          context.checks.length === 0
+            ? "Checks: the human set none for this project."
+            : `Checks: ${context.checks.join(", ")}. Run them with run_checks before you say you are done.`,
+        ]),
     ...(context.sensitivePaths.length === 0
       ? []
       : [

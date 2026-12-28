@@ -6,6 +6,7 @@ import {
   type FileSearchOptions,
   replaceInText,
   FileRefused,
+  isNoProject,
   isSymbolQuery,
   parseSymbolGrep,
   symbolGrepPattern,
@@ -27,6 +28,7 @@ import {
   workspaceVersions,
   writeWorkspaceFile,
 } from "../files/workspaceFiles.ts"
+import { FileSearchService } from "./FileSearchService.ts"
 import { GitService } from "./GitService.ts"
 import { parseBlamePorcelain } from "./gitParsers.ts"
 import { SessionService } from "./SessionService.ts"
@@ -42,13 +44,14 @@ export interface WriteRequest {
 const make = Effect.gen(function* () {
   const sessions = yield* SessionService
   const git = yield* GitService
+  const fileSearch = yield* FileSearchService
 
   const folderOf = (sessionId: string) =>
     Effect.map(sessions.get(sessionId), (session) => session.worktreePath)
 
   const list = (sessionId: string) =>
     Effect.gen(function* () {
-      const files = yield* git.listFiles(yield* folderOf(sessionId))
+      const files = yield* fileSearch.files(yield* folderOf(sessionId))
       return { files: [...files].sort() }
     })
 
@@ -253,15 +256,15 @@ const make = Effect.gen(function* () {
   const symbols = (sessionId: string, query: string) =>
     Effect.gen(function* () {
       if (!isSymbolQuery(query)) return []
-      const folder = yield* folderOf(sessionId)
+      const session = yield* sessions.get(sessionId)
       const result = yield* git
-        .execResult(folder, [
+        .execResult(session.worktreePath, [
           "grep",
           "-n",
           "-I",
           "-i",
           "-E",
-          "--untracked",
+          isNoProject(session.projectId) ? "--no-index" : "--untracked",
           "--exclude-standard",
           "--null",
           "--no-color",
@@ -277,8 +280,11 @@ const make = Effect.gen(function* () {
   const search = (sessionId: string, options: FileSearchOptions) =>
     Effect.gen(function* () {
       if (options.query === "") return { files: [], matches: 0, truncated: false }
-      const folder = yield* folderOf(sessionId)
-      const result = yield* git.execResult(folder, fileSearchArgs(options))
+      const session = yield* sessions.get(sessionId)
+      const result = yield* git.execResult(
+        session.worktreePath,
+        fileSearchArgs({ ...options, repository: !isNoProject(session.projectId) }),
+      )
       if (result.exitCode === 1 && result.stderr.trim() === "") {
         return { files: [], matches: 0, truncated: false }
       }

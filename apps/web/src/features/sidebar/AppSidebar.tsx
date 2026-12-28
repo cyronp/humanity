@@ -1,5 +1,5 @@
 import { useAtom, useAtomValue } from "@effect/atom-react"
-import type { Project, Session } from "@humanity/contracts"
+import { isNoProject, NO_PROJECT, type Project, type Session } from "@humanity/contracts"
 import { useParams } from "@tanstack/react-router"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
@@ -73,6 +73,13 @@ export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode
   const projectsResult = useAtomValue(projectsAtom)
   const projects = AsyncResult.isSuccess(projectsResult) ? projectsResult.value : []
   const sessions = useAtomValue(allSessionsAtom)
+  const threadProjects = useMemo(
+    () => (AsyncResult.isSuccess(projectsResult) ? [...projectsResult.value, NO_PROJECT] : []),
+    [projectsResult],
+  )
+  const anyWithoutProject =
+    AsyncResult.isSuccess(sessions) &&
+    sessions.value.some((session) => isNoProject(session.projectId))
   const [query, setQuery] = useState("")
   const messages = useMessageMatches(query)
   const [filter, setFilterState] = useAtom(threadFilterAtom)
@@ -125,7 +132,7 @@ export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode
               <ThreadFilterMenu
                 filter={filter}
                 onChange={setFilter}
-                projects={projects}
+                projects={anyWithoutProject ? threadProjects : projects}
                 oneProject={place.kind === "project"}
               />
             )}
@@ -152,7 +159,7 @@ export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode
               <SidebarGroupContent>
                 <Conversations
                   onNavigate={close}
-                  projects={projects}
+                  projects={threadProjects}
                   query={query}
                   messages={messages}
                   place={place}
@@ -167,7 +174,7 @@ export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode
             </SidebarGroup>
             {place.kind !== "needs-you" && (
               <ThreadHistory
-                projects={projects}
+                projects={threadProjects}
                 query={query}
                 messages={messages}
                 filter={placed}

@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
-import type { Session } from "@humanity/contracts"
+import { isNoProject, type Session } from "@humanity/contracts"
 import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { useState } from "react"
@@ -38,7 +38,9 @@ export function DeleteThreadDialog({
   const leave = useLeaveThreads()
   const onEnd = project?.settings.worktreeOnEnd ?? "ask"
   const [removeChoice, setRemoveChoice] = useState<boolean>()
-  const removeWorktree = session?.inWorktree === true && (removeChoice ?? onEnd === "remove")
+  const plain = isNoProject(session?.projectId)
+  const removable = plain || session?.inWorktree === true
+  const removeWorktree = removable && (removeChoice ?? onEnd === "remove")
   const runs = useRunsOf(session)
   const title = runsTitle(runs)
   const several = runs.length > 1
@@ -87,12 +89,14 @@ export function DeleteThreadDialog({
           <AlertDialogDescription>
             {several
               ? `${running ? "Agents that are working stop. " : ""}Every run's conversation, notes, terminals and checkpoints are deleted for good. Their branches stay.`
-              : `${running ? "Its agent is working and stops. " : ""}Its conversation, notes, terminals and checkpoints are deleted for good. Its branch stays.`}
+              : `${running ? "Its agent is working and stops. " : ""}Its conversation, notes, terminals and checkpoints are deleted for good. ${plain ? (removeWorktree ? "" : `Files it made stay in ${session?.worktreePath ?? ""}.`) : "Its branch stays."}`}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {removeWorktree && (
           <p className="px-2.5 pb-2.5 text-2sm text-warning">
-            Changes that are not committed are lost.
+            {plain
+              ? "Every file in its folder is deleted."
+              : "Changes that are not committed are lost."}
           </p>
         )}
         {error !== undefined && (
@@ -102,7 +106,7 @@ export function DeleteThreadDialog({
         )}
         <AlertDialogFooter>
           <span className="flex min-w-0 flex-1 items-center gap-2 pl-2.5">
-            {session?.inWorktree === true && onEnd !== "keep" && (
+            {removable && onEnd !== "keep" && (
               <>
                 <Checkbox
                   id="delete-thread-worktree"
@@ -113,7 +117,11 @@ export function DeleteThreadDialog({
                   htmlFor="delete-thread-worktree"
                   className="min-w-0 text-xs font-normal text-muted-foreground"
                 >
-                  {several ? "Delete their worktrees too" : "Delete its worktree too"}
+                  {plain
+                    ? "Delete the files it made too"
+                    : several
+                      ? "Delete their worktrees too"
+                      : "Delete its worktree too"}
                 </Label>
               </>
             )}

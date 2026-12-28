@@ -1,7 +1,10 @@
 import type { FileEntry } from "@humanity/contracts"
 import { Clock, Context, Deferred, Effect, Layer } from "effect"
 import { type FileIndex, FILE_SEARCH_LIMIT, indexFiles, searchIndex } from "./fileSearch.ts"
+import { isInsideDir } from "../paths.ts"
+import { ServerConfig } from "../ServerConfig.ts"
 import { type GitError, GitService } from "./GitService.ts"
+import { filesIn } from "./plainFolder.ts"
 
 const INDEX_LIFETIME_MS = 5_000
 const INDEX_CAPACITY = 32
@@ -14,6 +17,7 @@ interface Slot {
 export class FileSearchService extends Context.Service<
   FileSearchService,
   {
+    readonly files: (cwd: string) => Effect.Effect<ReadonlyArray<string>, GitError>
     readonly search: (
       cwd: string,
       query: string,
@@ -25,9 +29,13 @@ export class FileSearchService extends Context.Service<
     FileSearchService,
     Effect.gen(function* () {
       const git = yield* GitService
+      const config = yield* ServerConfig
       const scope = yield* Effect.scope
       const slots = new Map<string, Slot>()
       const loading = new Map<string, Deferred.Deferred<FileIndex, GitError>>()
+
+      const files = (cwd: string): Effect.Effect<ReadonlyArray<string>, GitError> =>
+        isInsideDir(config.threadsDir, cwd) ? filesIn(cwd) : git.listFiles(cwd)
 
       const keep = (cwd: string, slot: Slot) => {
         slots.delete(cwd)
@@ -44,7 +52,7 @@ export class FileSearchService extends Context.Service<
           if (running !== undefined) return running
           const done = Deferred.makeUnsafe<FileIndex, GitError>()
           loading.set(cwd, done)
-          yield* git.listFiles(cwd).pipe(
+          yield* files(cwd).pipe(
             Effect.map(indexFiles),
             Effect.tap((index) =>
               Effect.map(Clock.currentTimeMillis, (loadedAt) => keep(cwd, { index, loadedAt })),
@@ -70,7 +78,7 @@ export class FileSearchService extends Context.Service<
       const search = (cwd: string, query: string, recent: ReadonlyArray<string> = []) =>
         Effect.map(indexFor(cwd), (index) => searchIndex(index, query, FILE_SEARCH_LIMIT, recent))
 
-      return { search }
+      return { files, search }
     }),
   )
 }

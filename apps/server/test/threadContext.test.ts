@@ -64,6 +64,15 @@ describe("a thread's workspace context", () => {
     assert.notInclude(text, "Sensitive files")
   })
 
+  it("names no branch and no checks for a thread without a project", () => {
+    const text = workspaceContext({ ...base, noProject: true, branch: "", inWorktree: false })
+    assert.include(text, "this thread has no project and no repository")
+    assert.include(text, base.folder)
+    assert.notInclude(text, "branch")
+    assert.notInclude(text, "Checks:")
+    assert.include(text, "Sensitive files")
+  })
+
   it("reaches every provider's instructions", () => {
     const text = workspaceContext(base)
     assert.include(systemPromptAppend(false, text), "<humanity-workspace>")

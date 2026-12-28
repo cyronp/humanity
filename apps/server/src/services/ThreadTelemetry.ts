@@ -2,6 +2,7 @@ import {
   activityOf,
   type Approval,
   ciStateOf,
+  isNoProject,
   type PullRequestFeed,
   type Session,
   THREAD_FILES_LIMIT,
@@ -182,6 +183,9 @@ export class ThreadTelemetry extends Context.Service<
 
       const workOf = (session: Session, alone: boolean) =>
         Effect.gen(function* () {
+          if (isNoProject(session.projectId)) {
+            return { diff: null, own: totalsOf([]), commits: 0 } satisfies Work
+          }
           const changed = yield* changedIn(session.worktreePath)
           const touched =
             changed.length === 0 || (session.inWorktree && alone)
@@ -222,6 +226,7 @@ export class ThreadTelemetry extends Context.Service<
 
       const pulseOf = (session: Session) =>
         Effect.gen(function* () {
+          if (isNoProject(session.projectId)) return ""
           const dirs =
             gitDirs.get(session.worktreePath) ?? (yield* git.gitDirs(session.worktreePath))
           gitDirs.set(session.worktreePath, dirs)

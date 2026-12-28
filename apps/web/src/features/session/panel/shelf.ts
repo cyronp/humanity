@@ -1,9 +1,16 @@
-import type { BranchPublication, WorkingTreeDiff } from "@humanity/contracts"
+import { type BranchPublication, isNoProject, type WorkingTreeDiff } from "@humanity/contracts"
 import type { ShortcutId } from "@/lib/shortcuts"
 import { threadMemory, type ThreadMemory } from "@/lib/threadMemory"
 
 export const SHELF_TOOLS = ["files", "git", "browser", "notes"] as const
 export type ShelfTool = (typeof SHELF_TOOLS)[number]
+
+export const NO_PROJECT_TOOLS: ReadonlyArray<ShelfTool> = SHELF_TOOLS.filter(
+  (tool) => tool !== "git",
+)
+
+export const toolsOf = (projectId: string): ReadonlyArray<ShelfTool> =>
+  isNoProject(projectId) ? NO_PROJECT_TOOLS : SHELF_TOOLS
 
 export const SHELF_LABELS: Readonly<Record<ShelfTool, string>> = {
   files: "Files",
@@ -75,6 +82,13 @@ const closed = ({ maximized: _maximized, ...rest }: ShelfState): ShelfState => (
   ...rest,
   open: false,
 })
+
+export const fitShelf = (shelf: ShelfState, tools: ReadonlyArray<ShelfTool>): ShelfState => {
+  const splitFits = shelf.split === undefined || tools.includes(shelf.split)
+  if (tools.includes(shelf.tool)) return splitFits ? shelf : withoutSplit(shelf)
+  const [first = shelf.tool] = tools
+  return { ...withoutSplit(shelf), tool: (splitFits ? shelf.split : undefined) ?? first }
+}
 
 export const toggleTool = (shelf: ShelfState, tool: ShelfTool): ShelfState => {
   if (!shelf.open) return { ...withoutSplit(shelf), open: true, tool }

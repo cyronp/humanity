@@ -12,6 +12,8 @@ import {
   type CommitSummary,
   effectiveSettingsOf,
   forgeTerms,
+  GitNotARepository,
+  isNoProject,
   type GitRefNotFound,
   GITLAB_DEFAULT_HOST,
   type ReviewVerdict,
@@ -269,6 +271,9 @@ export class PullRequestService extends Context.Service<
       const load = (sessionId: string) =>
         Effect.gen(function* () {
           const session = yield* sessions.get(sessionId)
+          if (isNoProject(session.projectId)) {
+            return yield* new GitNotARepository({ path: session.worktreePath })
+          }
           const project = yield* projects.get(session.projectId)
           const status = yield* git.status(session.worktreePath)
           const remote = yield* remoteOf(project)

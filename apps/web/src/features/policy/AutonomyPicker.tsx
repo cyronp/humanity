@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react"
-import { type Autonomy, newThreadAutonomy } from "@humanity/contracts"
+import { type Autonomy, isNoProject, newThreadAutonomy } from "@humanity/contracts"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
 import { FilePen, Hand, type LucideIcon, Map, Zap } from "lucide-react"
@@ -125,7 +125,7 @@ export function AutonomyPicker({
               ? `Start in ${named}`
               : tone === undefined
                 ? named
-                : `${named}: not this project's usual`
+                : `${named}: not ${isNoProject(projectId) ? "your" : "this project's"} usual`
           }
         >
           <Icon />

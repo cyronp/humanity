@@ -4,6 +4,7 @@ import {
   acceptsMessages,
   type ChatMessage,
   isBudgetPause,
+  isNoProject,
   parseQuestions,
   type Project,
   QUESTION_TOOL,
@@ -27,6 +28,7 @@ import { plansIn, shownPlan, waitingPlan } from "@/features/plans/plans"
 import { QuestionPanel } from "@/features/questions/QuestionPanel"
 import { DockedRequests } from "@/features/review/DockedRequests"
 import { ToolPanel, ToolRail } from "./panel/SessionPanel.tsx"
+import { toolsOf } from "./panel/shelf.ts"
 import { StoppedNote } from "./StoppedNote.tsx"
 import {
   approvalsByToolUse,
@@ -248,7 +250,9 @@ export function Workspace({
               id: "thread.fork",
               title: "Fork this thread",
               group: "This thread",
-              detail: "Into a thread and a worktree of its own",
+              detail: isNoProject(session.projectId)
+                ? "Into a thread and a folder of its own"
+                : "Into a thread and a worktree of its own",
               keywords: ["branch", "copy", "duplicate"],
               run: () => {
                 setForkError(undefined)
@@ -331,6 +335,7 @@ export function Workspace({
           <h1 className="sr-only">{session.title}</h1>
         </AppHeader>
       )}
+      tools={toolsOf(session.projectId)}
       rail={(shelf, onSelect, onSplit) => (
         <ToolRail
           session={session}

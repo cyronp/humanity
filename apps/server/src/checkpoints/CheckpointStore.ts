@@ -146,6 +146,7 @@ export class CheckpointStore extends Context.Service<
 
       const projectExcludes = (folder: string) =>
         Effect.gen(function* () {
+          if (isInsideDir(config.threadsDir, folder)) return ""
           const result = yield* git.execResult(folder, ["rev-parse", "--git-path", "info/exclude"])
           if (result.exitCode !== 0) return ""
           const path = resolve(folder, result.stdout.trim())

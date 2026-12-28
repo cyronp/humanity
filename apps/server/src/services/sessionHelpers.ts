@@ -35,6 +35,9 @@ export const sessionBranchName = (
   prefix: string = DEFAULT_BRANCH_PREFIX,
 ): string => `${prefix}${sessionId.slice(0, 8)}-${slugify(title)}`
 
+export const ownFolderName = (sessionId: string, title: string): string =>
+  `${slugify(title)}-${sessionId.slice(0, 8)}`
+
 export const withoutPromptLine = (text: string): string => {
   const lines = text.trimEnd().split("\n")
   return lines.length <= 1 ? text : lines.slice(0, -1).join("\n")
@@ -87,7 +90,7 @@ export const unsentSwitch = (
 }
 
 export const threadBranch = (session: Session): string | null =>
-  session.branch === "HEAD" ? null : session.branch
+  session.branch === "HEAD" || session.branch === "" ? null : session.branch
 
 export const isBusy = (session: Session) =>
   session.status === "running" || session.status === "waiting_for_human"
