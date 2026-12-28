@@ -17,7 +17,10 @@ const InitMessage = Schema.Struct({
 
 const AssistantMessage = Schema.Struct({
   type: Schema.Literal("assistant"),
-  message: Schema.Struct({ content: Schema.Array(Schema.Unknown) }),
+  message: Schema.Struct({
+    content: Schema.Array(Schema.Unknown),
+    model: Schema.optional(Schema.NullOr(Schema.String)),
+  }),
   parent_tool_use_id: Schema.optional(Schema.NullOr(Schema.String)),
 })
 
@@ -83,6 +86,8 @@ const ToolResultContent = Schema.Struct({
 const TypedBlock = Schema.Struct({ type: Schema.String })
 
 const decodeInit = decode(InitMessage)
+const NO_MODEL = "<synthetic>"
+
 const decodeAssistant = decode(AssistantMessage)
 const decodeUser = decode(UserMessage)
 const decodeResult = decode(ResultMessage)
@@ -99,6 +104,7 @@ export type Normalized =
       readonly _tag: "Message"
       readonly content: MessageContent
       readonly sdkSessionId?: string
+      readonly model?: string
       readonly structuredResult?: unknown
     }
   | { readonly _tag: "TextDelta"; readonly text: string }
@@ -179,11 +185,12 @@ export const normalizeSdkMessage = (raw: unknown): Normalized => {
 
   const assistant = decodeAssistant(raw)
   if (Option.isSome(assistant)) {
-    return message({
-      _tag: "assistant",
-      blocks: assistantBlocks(assistant.value.message.content),
-      parentToolUseId: assistant.value.parent_tool_use_id ?? null,
-    })
+    const { content, model } = assistant.value.message
+    const parentToolUseId = assistant.value.parent_tool_use_id ?? null
+    return message(
+      { _tag: "assistant", blocks: assistantBlocks(content), parentToolUseId },
+      parentToolUseId === null && model != null && model !== NO_MODEL ? { model } : {},
+    )
   }
 
   const user = decodeUser(raw)

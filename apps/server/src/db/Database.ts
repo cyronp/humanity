@@ -49,6 +49,8 @@ import toolCallParent from "./migrations/0043_tool_call_parent.ts"
 import readyMerges from "./migrations/0044_ready_merges.ts"
 import agentComments from "./migrations/0045_agent_comments.ts"
 import planFirst from "./migrations/0046_plan_first.ts"
+import cliUsage from "./migrations/0047_cli_usage.ts"
+import turnModels from "./migrations/0048_turn_models.ts"
 
 const migrations = {
   "0001_initial": initial,
@@ -97,6 +99,8 @@ const migrations = {
   "0044_ready_merges": readyMerges,
   "0045_agent_comments": agentComments,
   "0046_plan_first": planFirst,
+  "0047_cli_usage": cliUsage,
+  "0048_turn_models": turnModels,
 }
 
 const LATEST_MIGRATION = Math.max(

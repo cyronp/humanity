@@ -207,6 +207,7 @@ import { FileSearchService } from "./FileSearchService.ts"
 import { PreferencesService } from "./PreferencesService.ts"
 import { ProjectService } from "./ProjectService.ts"
 import { SessionEvents } from "./SessionEvents.ts"
+import { CliUsage } from "./CliUsage.ts"
 import { makeSessionUsage } from "./sessionUsage.ts"
 import { ProviderAccounts } from "./ProviderAccounts.ts"
 import {
@@ -296,6 +297,7 @@ interface ActiveRun {
   interrupted: boolean
   settled?: Deferred.Deferred<void>
   initSeen: boolean
+  answeredBy: string | undefined
   readonly denied: Set<string>
   readonly usageLock: Semaphore.Semaphore
   extensionsVersion: number
@@ -657,6 +659,7 @@ export class SessionService extends Context.Service<
       const queue = yield* QueueRepo
       const agentComments = yield* AgentCommentRepo
       const usageRepo = yield* UsageRepo
+      const cliUsage = yield* CliUsage
       const decisionLog = yield* DecisionRepo
       const serviceScope = yield* Effect.scope
       const usage = yield* makeSessionUsage
@@ -1307,6 +1310,7 @@ export class SessionService extends Context.Service<
           }
           if (content._tag === "other" && content.type === "user") return
           if (content._tag === "assistant" && content.parentToolUseId === null) {
+            state.answeredBy = normalized.model ?? state.answeredBy
             yield* startOwnTurn(session, state)
           }
 
@@ -1323,7 +1327,7 @@ export class SessionService extends Context.Service<
           const changedFiles =
             content._tag === "result"
               ? yield* Effect.andThen(
-                  recordTurn(session.id, added.id, content),
+                  recordTurn(session.id, added.id, content, state.answeredBy),
                   recordTurnChanges(session.id, added.id),
                 )
               : false
@@ -1361,6 +1365,7 @@ export class SessionService extends Context.Service<
         sessionId: string,
         messageId: string,
         content: Extract<MessageContent, { _tag: "result" }>,
+        answeredBy: string | undefined,
       ) =>
         Effect.gen(function* () {
           const found = yield* repo.get(sessionId)
@@ -1372,7 +1377,7 @@ export class SessionService extends Context.Service<
             projectId: current.projectId,
             provider: current.provider,
             accountId: yield* repo.getAccountId(sessionId),
-            model: current.model,
+            model: answeredBy ?? current.model,
             usage: content.usage,
             costUsd: PROVIDER_TRAITS[current.provider].reportsCost ? content.costUsd : null,
             durationMs: content.durationMs,
@@ -1589,6 +1594,7 @@ export class SessionService extends Context.Service<
               scope,
               interrupted: false,
               initSeen: false,
+              answeredBy: undefined,
               denied,
               usageLock: yield* Semaphore.make(1),
               extensionsVersion: added.version,
@@ -4449,7 +4455,8 @@ export class SessionService extends Context.Service<
         search: repo.search,
         usageReport: (options) =>
           Effect.gen(function* () {
-            const report = yield* usageRepo.report(options)
+            const reading = yield* cliUsage.refresh
+            const { cliCounted, ...report } = yield* usageRepo.report(options)
             const threads = yield* repo.timeInRange({
               from: options.from,
               to: [options.to, yield* now].toSorted()[0] ?? options.to,
@@ -4464,6 +4471,7 @@ export class SessionService extends Context.Service<
             )
             return {
               ...report,
+              cli: { counted: cliCounted, reading },
               time,
               timeBySession: threads
                 .toSorted(

@@ -72,6 +72,52 @@ describe("Database", () => {
     }),
   )
 
+  it.live("gives past Claude Code turns the model that really answered", () =>
+    Effect.gen(function* () {
+      const home = yield* tempDir()
+      yield* open(home)
+      const path = join(home, "humanity.db")
+      onDatabase(path, (database) => {
+        const at = (minute: number) => `2026-11-20T10:0${minute}:00.000Z`
+        database.exec(`
+          DELETE FROM effect_sql_migrations WHERE migration_id >= 48;
+          INSERT INTO projects (id, name, local_path, default_branch, created_at)
+            VALUES ('p', 'app', '/work/app', 'main', '${at(0)}');
+          INSERT INTO sessions (id, project_id, title, branch, worktree_path, status, created_at, updated_at)
+            VALUES ('s', 'p', 'A thread', 'main', '/work/app', 'idle', '${at(0)}', '${at(0)}');
+        `)
+        const message = database.prepare(
+          "INSERT INTO messages (id, session_id, role, normalized_json, raw_json, created_at) VALUES (?, 's', 'assistant', '{}', ?, ?)",
+        )
+        const reply = (id: string, minute: number, model: string, parent: string | null = null) =>
+          message.run(
+            id,
+            JSON.stringify({ message: { model }, parent_tool_use_id: parent }),
+            at(minute),
+          )
+        reply("m1", 1, "claude-opus-5-5")
+        reply("m2", 3, "claude-opus-5-6")
+        reply("m3", 4, "claude-haiku-5-5", "toolu_1")
+        reply("m4", 4, "<synthetic>")
+        const turn = database.prepare(
+          "INSERT INTO turn_usage VALUES (?, ?, 'p', ?, '', ?, 1, 1, 0, 0, NULL, 1, 0, ?)",
+        )
+        turn.run("t1", "s", "claude-code", "opus", at(2))
+        turn.run("t2", "s", "claude-code", "opus", at(5))
+        turn.run("t3", "gone", "claude-code", "opus", at(5))
+        turn.run("t4", "s", "codex", "gpt-6-luna", at(5))
+      })
+      yield* open(home)
+      const models = onDatabase(path, (database) =>
+        database
+          .prepare("SELECT model FROM turn_usage ORDER BY id")
+          .all()
+          .map((row) => row["model"]),
+      )
+      assert.deepStrictEqual(models, ["claude-opus-5-5", "claude-opus-5-6", "opus", "gpt-6-luna"])
+    }),
+  )
+
   it.live("still opens when the backup cannot be written", () =>
     Effect.gen(function* () {
       const home = yield* tempDir()

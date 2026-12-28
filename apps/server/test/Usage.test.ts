@@ -28,6 +28,10 @@ describe("usage report", () => {
           hourly: true,
         })
         assert.strictEqual(report.totals.turns, 2)
+        assert.deepStrictEqual(
+          report.byModel.map((row) => [row.model, row.providers]),
+          [["fake-model", ["claude-code"]]],
+        )
         assert.strictEqual(report.threads, 1)
         assert.strictEqual(report.totals.costUsd, 0)
         assert.deepStrictEqual(

@@ -98,17 +98,19 @@ const usage = (payload: { readonly provider?: string | undefined }): UsageReport
       amount: amount(2_640 / (order + 1), cost(provider, 2_640)),
     })),
     byModel: providers.map((provider, order) => ({
-      provider,
+      providers: [provider],
       model: provider === "claude-code" ? "claude-opus-4-5" : null,
       amount: amount(2_640 / (order + 1), cost(provider, 2_640)),
     })),
     byProject: [
-      { projectId: threads[0]!.projectId, amount: amount(3_100, 17.4) },
-      { projectId: threads[2]!.projectId, amount: amount(1_520, 6.7) },
+      { projectId: threads[0]!.projectId, folder: null, amount: amount(3_100, 17.4) },
+      { projectId: threads[2]!.projectId, folder: null, amount: amount(1_520, 6.7) },
     ],
+    cli: { counted: true, reading: false },
     bySession: threads.map((thread, index) => ({
       sessionId: thread.id,
       projectId: thread.projectId,
+      cli: null,
       amount: amount(1_400 / (index + 1), index === 3 ? null : 9 / (index + 1)),
     })),
     limits: [

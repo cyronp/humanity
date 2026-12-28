@@ -51,6 +51,7 @@ import { GitLabToken } from "./services/GitLabToken.ts"
 import { FileSearchService } from "./services/FileSearchService.ts"
 import { FilesService } from "./services/FilesService.ts"
 import { GitService } from "./services/GitService.ts"
+import { CliUsage } from "./services/CliUsage.ts"
 import { CliTranscripts } from "./services/CliTranscripts.ts"
 import { HistoryImport } from "./services/HistoryImport.ts"
 import { PreferencesService } from "./services/PreferencesService.ts"
@@ -98,7 +99,7 @@ export const Services = Layer.mergeAll(
     Layer.provideMerge(SessionRepo.layer),
     Layer.provideMerge(CheckpointRepo.layer),
     Layer.provideMerge(Layer.mergeAll(QueueRepo.layer, AgentCommentRepo.layer)),
-    Layer.provideMerge(UsageRepo.layer),
+    Layer.provideMerge(CliUsage.layer.pipe(Layer.provideMerge(UsageRepo.layer))),
     Layer.provideMerge(DecisionRepo.layer),
     Layer.provideMerge(SessionEvents.layer),
     Layer.provideMerge(ProviderAccounts.layer),
@@ -184,7 +185,9 @@ const HttpServerLive = Layer.unwrap(
 )
 
 export const Daemon = HttpRouter.serve(
-  Layer.mergeAll(Banner, ClaudeBanner, HistoryImport.background).pipe(Layer.provideMerge(App)),
+  Layer.mergeAll(Banner, ClaudeBanner, HistoryImport.background, CliUsage.background).pipe(
+    Layer.provideMerge(App),
+  ),
   { disableLogger: true },
 ).pipe(
   Layer.provide(AuthToken.layer),

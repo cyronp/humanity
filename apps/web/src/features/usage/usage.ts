@@ -4,7 +4,9 @@ import {
   totalTokens,
   type UsageAmount,
   type UsageReport,
+  usageModelKey,
 } from "@humanity/contracts"
+import { type ReportedModel, shortModelName } from "@/features/providers/models"
 import { openSettings } from "@/features/settings/settings"
 import { readStored, writeStored } from "@/lib/storage"
 
@@ -75,13 +77,17 @@ export const tokenSeries = (
 }
 
 export const providersIn = (report: UsageReport): ReadonlyArray<AgentProvider> =>
-  report.byProvider.filter((row) => row.amount.turns > 0).map((row) => row.provider)
+  report.byProvider
+    .filter((row) => row.amount.turns > 0 || totalTokens(row.amount) > 0)
+    .map((row) => row.provider)
 
 export const formatCount = (value: number): string => {
   if (value < 1_000) return String(Math.round(value))
   if (value < 1_000_000)
     return `${(value / 1_000).toFixed(value < 10_000 ? 1 : 0).replace(/\.0$/, "")}k`
-  return `${(value / 1_000_000).toFixed(value < 10_000_000 ? 2 : 1).replace(/\.?0+$/, "")}M`
+  if (value < 1_000_000_000)
+    return `${(value / 1_000_000).toFixed(value < 10_000_000 ? 2 : 1).replace(/\.?0+$/, "")}M`
+  return `${(value / 1_000_000_000).toFixed(value < 10_000_000_000 ? 2 : 1).replace(/\.?0+$/, "")}B`
 }
 
 export const formatCost = (amount: UsageAmount): string | undefined =>
@@ -98,6 +104,29 @@ export const formatShare = (part: number, whole: number): string => {
   const share = shareOf(part, whole) * 100
   return share > 0 && share < 1 ? "<1%" : `${Math.round(share)}%`
 }
+
+const CLAUDE_MODEL = /^claude-([a-z]+)-(\d+)(?:-(\d+))?$/
+
+export const usageModelName = (
+  models: ReadonlyArray<ReportedModel>,
+  model: string | null,
+): string => {
+  if (model === null) return "Default"
+  const key = usageModelKey(model)
+  const [, family, major, minor] = CLAUDE_MODEL.exec(key) ?? []
+  if (family !== undefined && major !== undefined) {
+    const version = minor === undefined ? major : `${major}.${minor}`
+    return `${family.charAt(0).toUpperCase()}${family.slice(1)} ${version}`
+  }
+  const listed = models.find((each) => usageModelKey(each.value) === key)
+  return listed === undefined ? model : shortModelName(listed)
+}
+
+export const folderName = (folder: string | null): string =>
+  folder?.split(/[\\/]/).findLast((part) => part !== "") ?? "Unknown folder"
+
+export const formatDay = (at: string): string =>
+  new Date(at).toLocaleDateString(undefined, { month: "short", day: "numeric" })
 
 const WINDOW_MS: Record<PlanWindowName, number> = {
   five_hour: 5 * 3_600_000,

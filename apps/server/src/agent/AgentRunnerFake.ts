@@ -142,7 +142,7 @@ export const AgentRunnerFake = (script: FakeScript) =>
           const assistant = (content: ReadonlyArray<unknown>) =>
             emit({
               type: "assistant",
-              message: { content },
+              message: { content, model: "fake-model" },
               parent_tool_use_id: null,
               ...base,
               uuid: `fake-uuid-${runNumber}-${++messageCounter}`,

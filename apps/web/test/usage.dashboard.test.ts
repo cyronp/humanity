@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import {
   aheadOfPace,
   chartProviders,
+  folderName,
   formatAgo,
   formatCost,
   formatCount,
@@ -13,6 +14,7 @@ import {
   rangeOf,
   shareOf,
   tokenSeries,
+  usageModelName,
 } from "@/features/usage/usage"
 
 const amount = (tokens: number, costUsd: number | null = null): UsageAmount => ({
@@ -35,6 +37,7 @@ const report = (overrides: Partial<UsageReport>): UsageReport => ({
   byModel: [],
   byProject: [],
   bySession: [],
+  cli: { counted: false, reading: false },
   limits: [],
   ...overrides,
 })
@@ -131,11 +134,33 @@ describe("usage dashboard", () => {
     expect(aheadOfPace(slow)).toBe(false)
   })
 
+  it("gives every spelling of a model one name", () => {
+    const listed = [
+      { value: "opus", displayName: "Opus 5.6", description: "" },
+      { value: "gpt-6.3-astra", displayName: "GPT-6.3-Astra", description: "" },
+    ]
+    for (const model of ["claude-opus-5-6", "claude-opus-5-6[1m]", "claude-opus-5.6-thinking"]) {
+      expect(usageModelName(listed, model)).toBe("Opus 5.6")
+    }
+    expect(usageModelName(listed, "claude-haiku-5-5-20261001")).toBe("Haiku 5.5")
+    expect(usageModelName(listed, "gpt-6.3-astra")).toBe("GPT-6.3-Astra")
+    expect(usageModelName(listed, "some-old-model")).toBe("some-old-model")
+    expect(usageModelName(listed, null)).toBe("Default")
+  })
+
+  it("names a folder by its last part", () => {
+    expect(folderName("C:\\Users\\me\\app")).toBe("app")
+    expect(folderName("/home/me/app/")).toBe("app")
+    expect(folderName(null)).toBe("Unknown folder")
+  })
+
   it("formats counts, costs and shares", () => {
     expect(formatCount(950)).toBe("950")
     expect(formatCount(1_250)).toBe("1.3k")
     expect(formatCount(48_000)).toBe("48k")
     expect(formatCount(2_500_000)).toBe("2.5M")
+    expect(formatCount(330_500_000)).toBe("330.5M")
+    expect(formatCount(2_855_900_000)).toBe("2.86B")
     expect(formatCost(amount(1, null))).toBeUndefined()
     expect(formatCost(amount(1, 0.004))).toBe("<$0.01")
     expect(formatCost(amount(1, 3.5))).toBe("$3.50")
