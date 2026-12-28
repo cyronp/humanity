@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react"
 import { cn } from "cn"
 import { DEFAULT_ACCOUNT, type ReasoningEffort } from "@humanity/contracts"
 import { AsyncResult } from "effect/reactivity"
-import { Check, ChevronDown, ChevronRight, Pin, Star, TriangleAlert } from "lucide-react"
+import { Check, ChevronDown, ChevronRight, Columns3, Pin, Star, TriangleAlert } from "lucide-react"
 import { type CSSProperties, type KeyboardEvent, type ReactNode, useRef, useState } from "react"
 import {
   MENU_FOOTER,
@@ -15,9 +15,11 @@ import {
   CommandList,
   MenuDivider,
 } from "@/components/ui/command"
+import { IconButton } from "@/components/IconButton"
 import { InlineError } from "@/components/InlineError"
 import { type Pill, Pills } from "@/components/Pills"
 import { RowToggle } from "@/components/RowToggle"
+import { Checkbox } from "@/components/ui/checkbox"
 import { InputGroupButton } from "@/components/ui/input-group"
 import { Kbd } from "@/components/ui/kbd"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -197,7 +199,10 @@ function PickerBody({
   const [search, setSearch] = useState("")
   const [highlighted, setHighlighted] = useState("")
   const [favorites, toggleFavorite] = useFavoriteModels()
+  const [picking, setPicking] = useState(false)
 
+  const others = compare?.others ?? []
+  const comparing = compare !== undefined && (picking || others.length > 0)
   const searching = search.trim() !== ""
   const isFavorite = (model: PickerModel) => favorites.includes(modelKey(model))
   const starred = models.filter(isFavorite)
@@ -205,6 +210,7 @@ function PickerBody({
     ...(starred.length > 0 ? ([STARRED] as const) : []),
     ...providers,
   ]
+  const tabbed = tabs.length > 1 || compare !== undefined
   const tab = tabs.includes(chosenTab) ? chosenTab : provider
   const listed = (id: Tab) =>
     id === STARRED ? starred : modelsOf(id).filter((model) => !model.legacy)
@@ -240,11 +246,11 @@ function PickerBody({
     setWasOpen(open)
     if (open) {
       setChosenAccounts({})
+      setPicking(others.length > 0)
       showTab(current !== undefined && isFavorite(current) ? STARRED : provider)
     }
   }
 
-  const others = compare?.others ?? []
   const isOther = (model: PickerModel) => others.some((choice) => sameModel(choice, model))
   const additive = useRef(false)
 
@@ -271,13 +277,18 @@ function PickerBody({
   }
 
   const choose = (model: PickerModel, add = false) => {
-    if (add && compare !== undefined) {
+    if (compare !== undefined && (add || comparing)) {
+      setPicking(true)
       toggle(compare, model)
       return
     }
     onChange(choiceOf(model))
-    if (others.length > 0) compare?.onOthersChange([])
     setOpen(false)
+  }
+
+  const toggleComparing = () => {
+    setPicking(!comparing)
+    if (comparing && others.length > 0) compare.onOthersChange([])
   }
 
   const nameOf = (choice: ModelChoice) => {
@@ -317,6 +328,8 @@ function PickerBody({
         key={modelKey(model)}
         model={model}
         selected={isSelected(model) || isOther(model)}
+        checkbox={comparing}
+        full={comparing && others.length + 1 >= compare.max}
         favorite={isFavorite(model)}
         shortcut={searching || index >= 9 ? undefined : `${SHORTCUT_PREFIX}${index + 1}`}
         onSelect={() => choose(model, additive.current)}
@@ -385,9 +398,7 @@ function PickerBody({
         className={cn(
           "w-124 max-w-[min(calc(100vw-1rem),var(--radix-popover-content-available-width))]",
           "translate-y-[max(0px,calc(var(--chrome)+7rem-var(--radix-popover-content-available-height)))]",
-          compare === undefined
-            ? "[--chrome:10.75rem]"
-            : "[--chrome:12.5rem] max-sm:[--chrome:13.5rem]",
+          "[--chrome:10.75rem]",
           MENU_SURFACE,
         )}
       >
@@ -406,15 +417,20 @@ function PickerBody({
             placeholder={providers.length > 1 ? "Search all models" : "Search models"}
           />
           <MenuDivider />
-          {tabs.length > 1 && (
+          {tabbed && (
             <>
-              <Pills
-                label="Provider"
-                options={tabs.map(tabPill)}
-                value={searching ? undefined : tab}
-                onChange={showTab}
-                className="flex-wrap py-1.5"
-              />
+              <div className="flex items-center gap-1 py-1.5">
+                <Pills
+                  label="Provider"
+                  options={tabs.map(tabPill)}
+                  value={searching ? undefined : tab}
+                  onChange={showTab}
+                  className="min-w-0 flex-1 flex-wrap"
+                />
+                {compare !== undefined && (
+                  <CompareToggle pressed={comparing} max={compare.max} onToggle={toggleComparing} />
+                )}
+              </div>
               <MenuDivider />
             </>
           )}
@@ -423,7 +439,7 @@ function PickerBody({
             well={false}
             className={cn(
               "px-0",
-              tabs.length > 1
+              tabbed
                 ? "h-[max(7rem,min(var(--list),calc(var(--radix-popover-content-available-height)-var(--chrome))))] max-h-none"
                 : "max-h-[max(7rem,min(20rem,calc(var(--radix-popover-content-available-height)-var(--chrome))))]",
             )}
@@ -441,7 +457,7 @@ function PickerBody({
             ) : tab === STARRED ? (
               starred.map(row)
             ) : (
-              <CommandGroup heading={tabs.length > 1 ? undefined : providerLabel(tab)}>
+              <CommandGroup heading={tabbed ? undefined : providerLabel(tab)}>
                 {!locked && signedInAccounts(tab).length > 1 && (
                   <AccountChooser
                     accounts={signedInAccounts(tab)}
@@ -481,19 +497,9 @@ function PickerBody({
                 {legacyOpen && legacy.map(row)}
               </CommandGroup>
             )}
-            {movesThread && locked && !searching && (
-              <PickerNote>Other providers show here once the agent is idle.</PickerNote>
-            )}
           </CommandList>
         </Command>
         <Reasoning model={current} effort={effort} onPick={onEffortChange} />
-        {compare !== undefined && (
-          <p className="px-2.5 pt-1 pb-1.5 text-xs text-muted-foreground" aria-live="polite">
-            {others.length === 0
-              ? "Shift+click to run this prompt on several models and compare them."
-              : `${others.length + 1} models, each in a worktree of its own. Shift+click adds or removes one, up to ${compare.max}.`}
-          </p>
-        )}
       </PopoverContent>
     </Popover>
   )
@@ -508,6 +514,42 @@ const tabPill = (tab: Tab): Pill<Tab> =>
         title: providerLabel(tab),
         icon: <ProviderIcon provider={tab} className="size-3.5" />,
       }
+
+function CompareToggle({
+  pressed,
+  max,
+  onToggle,
+}: {
+  readonly pressed: boolean
+  readonly max: number
+  readonly onToggle: () => void
+}) {
+  return (
+    <IconButton
+      variant="ghost"
+      size="icon-sm"
+      side="top"
+      label="Compare models"
+      tooltip={
+        pressed
+          ? "Back to one model"
+          : `Compare up to ${max} models on this prompt, each in its own worktree`
+      }
+      aria-pressed={pressed}
+      className={cn(
+        "shrink-0 rounded-full text-muted-foreground",
+        pressed && "bg-foreground/10 text-foreground",
+      )}
+      onMouseDown={(event) => event.preventDefault()}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.stopPropagation()
+      }}
+      onClick={onToggle}
+    >
+      <Columns3 />
+    </IconButton>
+  )
+}
 
 interface StackedModel {
   readonly provider: ProviderId
@@ -681,6 +723,8 @@ function AccountChooser({
 function ModelRow({
   model,
   selected,
+  checkbox,
+  full,
   favorite,
   shortcut,
   onSelect,
@@ -688,6 +732,8 @@ function ModelRow({
 }: {
   readonly model: PickerModel
   readonly selected: boolean
+  readonly checkbox: boolean
+  readonly full: boolean
   readonly favorite: boolean
   readonly shortcut: string | undefined
   readonly onSelect: () => void
@@ -701,12 +747,25 @@ function ModelRow({
       check={false}
       className="group/model pr-1.5"
     >
-      <span className="flex min-w-0 flex-1 items-center gap-2.5">
+      <span
+        className={cn(
+          "flex min-w-0 flex-1 items-center gap-2.5",
+          full && !selected && "opacity-50",
+        )}
+      >
+        {checkbox && (
+          <Checkbox checked={selected} tabIndex={-1} aria-hidden className="pointer-events-none" />
+        )}
         <ProviderIcon provider={model.provider} className="size-4 shrink-0" />
         <span className="shrink-0">{model.displayName}</span>
         <span className="min-w-0 truncate text-xs text-muted-foreground">{model.description}</span>
       </span>
-      {selected && <Check className="text-foreground" aria-label="Selected" />}
+      {selected &&
+        (checkbox ? (
+          <span className="sr-only">Selected</span>
+        ) : (
+          <Check className="text-foreground" aria-label="Selected" />
+        ))}
       {shortcut !== undefined && (
         <Kbd className="hidden group-data-[selected=true]/model:inline-flex pointer-coarse:hidden">
           {shortcut}
