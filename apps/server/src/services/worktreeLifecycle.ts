@@ -16,7 +16,7 @@ const UNTIL_FREE = { schedule: Schedule.spaced("100 millis"), times: 50 }
 export const PORT_OFFSET_SLOTS = 100
 
 export const portOffsetOf = (sessionId: string): number =>
-  (Number.parseInt(createHash("sha1").update(sessionId).digest("hex").slice(0, 6), 16) %
+  (Number.parseInt(createHash("sha256").update(sessionId).digest("hex").slice(0, 6), 16) %
     PORT_OFFSET_SLOTS) *
   10
 
