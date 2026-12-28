@@ -3,7 +3,7 @@ import { Effect } from "effect"
 import type { Dirent } from "node:fs"
 import { readdir, stat } from "node:fs/promises"
 import { homedir } from "node:os"
-import { isAbsolute, join, resolve } from "node:path"
+import { join, posix, resolve, win32 } from "node:path"
 import { expandHome } from "../paths.ts"
 import type { GitService } from "./GitService.ts"
 
@@ -53,10 +53,11 @@ export const folderFromShell = (
   from: string,
   platform: NodeJS.Platform = process.platform,
 ): string => {
+  const paths = platform === "win32" ? win32 : posix
   const drive = platform === "win32" ? /^\/([A-Za-z])(\/.*)?$/.exec(named) : null
   const path =
     drive === null ? expandHome(named, homedir()) : `${drive[1] ?? "c"}:${drive[2] ?? "/"}`
-  return isAbsolute(path) ? path : resolve(from, path)
+  return paths.isAbsolute(path) ? path : paths.resolve(from, path)
 }
 
 const isFolder = (path: string) =>

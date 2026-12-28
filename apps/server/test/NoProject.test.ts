@@ -224,6 +224,9 @@ describe("a thread without a project", () => {
 describe("the repositories a command can reach", () => {
   it("reads the folder the way the shell would", () => {
     assert.strictEqual(folderFromShell("/c/work/api", "C:\\x", "win32"), "c:/work/api")
+    assert.strictEqual(folderFromShell("api", "C:\\x", "win32"), "C:\\x\\api")
+    assert.strictEqual(folderFromShell("api", "/home/dev", "linux"), "/home/dev/api")
+    assert.strictEqual(folderFromShell("/c/work/api", "/home/dev", "linux"), "/c/work/api")
     assert.strictEqual(
       folderFromShell("api", join(import.meta.dirname, "a")),
       join(import.meta.dirname, "a", "api"),
