@@ -59,7 +59,7 @@ function Loading() {
     <main
       role="status"
       aria-label="Connecting to the Humanity daemon"
-      className="titlebar fixed inset-0 grid place-items-center bg-sidebar"
+      className="titlebar fixed inset-0 grid place-items-center bg-sidebar dark:bg-background"
     >
       <LivingMark size={96} assemble={false} working />
     </main>
