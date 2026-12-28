@@ -21,7 +21,6 @@ import { useBrowser } from "@/features/browser/useBrowser"
 import { Composer, type ComposerHandle } from "@/features/chat/Composer"
 import { MessageList } from "@/features/chat/MessageList"
 import { ChatThreadProvider } from "@/features/chat/RichLinks"
-import { AppHeader } from "@/features/layout/AppHeader"
 import { WorkspaceFrame } from "@/features/layout/WorkspaceFrame"
 import { PlanPanel } from "@/features/plans/PlanPanel"
 import { plansIn, shownPlan, waitingPlan } from "@/features/plans/plans"
@@ -38,6 +37,7 @@ import {
 } from "./state.ts"
 import { activityOfThread } from "./activity.ts"
 import { ThreadActivityContext } from "./activityContext.ts"
+import { ThreadHeader } from "./ThreadHeader.tsx"
 import { ThreadRows } from "./ThreadRows.tsx"
 import { showTurnChanges } from "./panel/diffScope.ts"
 import { RewindCard } from "./RewindCard.tsx"
@@ -330,11 +330,7 @@ export function Workspace({
         unavailable: session.status === "ended" ? "This thread has ended." : undefined,
         files: terminalFiles,
       }}
-      header={(actions) => (
-        <AppHeader actions={actions}>
-          <h1 className="sr-only">{session.title}</h1>
-        </AppHeader>
-      )}
+      header={(actions) => <ThreadHeader project={project} session={session} actions={actions} />}
       tools={toolsOf(session.projectId)}
       rail={(shelf, onSelect, onSplit) => (
         <ToolRail
