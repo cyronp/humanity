@@ -293,6 +293,7 @@ export const AgentRunnerLive = Layer.effect(
               append: systemPromptAppend(options.offersOpenThread, options.workspace),
             },
             includePartialMessages: true,
+            promptSuggestions: options.suggestsPrompts === true,
             mcpServers: sdkMcpServers(options.extensions),
             plugins: options.extensions.plugins.map((path) => ({
               type: "local" as const,

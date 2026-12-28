@@ -52,6 +52,11 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
     keywords: ["merged", "auto archive", "finished", "merge request"],
   },
   { section: "chat", label: "Send with", keywords: ["enter", "send key", "ctrl"] },
+  {
+    section: "chat",
+    label: "Suggest the next message",
+    keywords: ["suggestions", "prompt", "autocomplete", "tab", "composer"],
+  },
   { section: "chat", label: "Show thinking expanded" },
   { section: "chat", label: "Show tool calls expanded" },
   { section: "editor", label: "Auto save" },

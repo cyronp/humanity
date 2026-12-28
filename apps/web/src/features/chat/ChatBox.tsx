@@ -240,24 +240,30 @@ export const sendKeyPressed = (event: KeyboardEvent<HTMLTextAreaElement>): boole
 
 export function KeyHint({
   typing,
+  suggesting = false,
   className,
 }: {
   readonly typing: boolean
+  readonly suggesting?: boolean
   readonly className?: string
 }) {
   const shown = useKeyHintShown()
   const [{ sendKey }] = useUiPreferences()
-  if (!shown) return null
+  if (!shown && !suggesting) return null
   return (
     <span
       aria-hidden
       className={cn(
         "items-center gap-1 text-xs whitespace-nowrap text-muted-foreground transition-opacity duration-200 motion-reduce:transition-none",
-        typing ? "opacity-100" : "opacity-0",
+        typing || suggesting ? "opacity-100" : "opacity-0",
         className,
       )}
     >
-      {sendKey === "enter" ? (
+      {suggesting ? (
+        <>
+          <Kbd className={KEY}>Tab</Kbd> to use suggestion
+        </>
+      ) : sendKey === "enter" ? (
         <>
           <Kbd className={KEY}>Enter</Kbd> to send <span>·</span> <Kbd className={KEY}>Shift</Kbd>+
           <Kbd className={KEY}>Enter</Kbd> new line

@@ -2,6 +2,7 @@ import { Rpc, RpcGroup } from "effect/rpc"
 import {
   BrowserPreferences,
   CliPathPreferences,
+  ComposerPreferences,
   HistoryPreferences,
   PinnedDefaults,
   ThreadPreferences,
@@ -34,6 +35,13 @@ export const PreferencesRpcs = RpcGroup.make(
   Rpc.make("Preferences.setThreads", {
     payload: { threads: ThreadPreferences },
     success: ThreadPreferences,
+  }),
+  Rpc.make("Preferences.getComposer", {
+    success: ComposerPreferences,
+  }),
+  Rpc.make("Preferences.setComposer", {
+    payload: { composer: ComposerPreferences },
+    success: ComposerPreferences,
   }),
   Rpc.make("Preferences.getTerminal", {
     success: TerminalPreferences,

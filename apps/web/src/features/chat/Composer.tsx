@@ -30,6 +30,7 @@ import {
   switchProviderAtom,
 } from "@/features/session/atoms"
 import { isBusy } from "@/features/session/state"
+import { useSuggestsPrompts } from "@/features/settings/composerPreferences"
 import { ThreadRows } from "@/features/session/ThreadRows"
 import { formatWhen, sendTimeAfter } from "@/features/session/usage"
 import { UsageRing } from "@/features/session/UsageRing"
@@ -64,6 +65,7 @@ export const Composer = memo(function Composer({
   usage,
   queued,
   stopped,
+  suggestion,
   history,
   ref,
 }: {
@@ -72,6 +74,7 @@ export const Composer = memo(function Composer({
   readonly usage: SessionUsage
   readonly queued: ReadonlyArray<QueuedMessage>
   readonly stopped: string | null
+  readonly suggestion: string | null
   readonly history?: ReadonlyArray<string> | undefined
   readonly ref?: Ref<ComposerHandle>
 }) {
@@ -132,6 +135,11 @@ export const Composer = memo(function Composer({
   }))
 
   const empty = message === ""
+  const suggests = useSuggestsPrompts()
+  const suggested =
+    suggests && !disabled && !busy && !stopping.pending && session.cliSince == null
+      ? (suggestion ?? undefined)
+      : undefined
   const blocked = disabled || pending || lost || files.reading || empty
 
   const submit = async (way: Way = "usual") => {
@@ -274,6 +282,7 @@ export const Composer = memo(function Composer({
               : () => void submit("now")
         }
         onEscape={busy && !stopping.pending ? () => void stop() : undefined}
+        suggestion={suggested}
         placeholder={
           disabled
             ? "This thread has ended."
@@ -364,7 +373,11 @@ export const Composer = memo(function Composer({
               onChange={changeAutonomy}
               disabled={disabled || pending}
             />
-            <KeyHint typing={!disabled && !empty} className="mx-auto hidden @2xl/composer:flex" />
+            <KeyHint
+              typing={!disabled && !empty}
+              suggesting={suggested !== undefined && text === ""}
+              className="mx-auto hidden @2xl/composer:flex"
+            />
             <div className="ml-auto flex min-w-0 items-center gap-1">
               {!disabled && (
                 <UsageRing

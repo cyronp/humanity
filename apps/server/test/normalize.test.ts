@@ -175,6 +175,13 @@ describe("normalizeSdkMessage", () => {
     ).toEqual({ _tag: "Skip" })
   })
 
+  it("reads a suggested next message, and skips an empty one", () => {
+    const suggested = (suggestion: string) =>
+      normalizeSdkMessage({ type: "prompt_suggestion", suggestion, ...base })
+    expect(suggested(" run the tests\n")).toEqual({ _tag: "Suggestion", text: "run the tests" })
+    expect(suggested("  ")).toEqual({ _tag: "Skip" })
+  })
+
   it("keeps unknown messages as `other` instead of dropping them", () => {
     expect(normalizeSdkMessage({ type: "rate_limit_event", ...base })).toEqual({
       _tag: "Message",

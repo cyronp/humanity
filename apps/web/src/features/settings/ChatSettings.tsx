@@ -23,6 +23,7 @@ import {
   SettingsRows,
 } from "./SettingsLayout.tsx"
 import { SwitchSetting } from "./SettingsFields.tsx"
+import { useComposerPreferences } from "./composerPreferences.ts"
 import { useThreadPreferences } from "./threadPreferences.ts"
 
 const LAST = "last"
@@ -141,6 +142,7 @@ function FinishedThreadSettings() {
 
 function ComposerSettings() {
   const [preferences, change] = useUiPreferences()
+  const { suggestPrompts, ready, setSuggestPrompts, error } = useComposerPreferences()
   const sendId = useId()
   const mod = modKey()
   const options: ReadonlyArray<{ readonly value: SendKey; readonly label: string }> = [
@@ -148,24 +150,34 @@ function ComposerSettings() {
     { value: "mod-enter", label: `${mod}+Enter` },
   ]
   return (
-    <SettingsRows>
-      <SettingsRow
-        label="Send with"
-        labelId={sendId}
-        detail={
-          preferences.sendKey === "enter"
-            ? "Shift+Enter starts a new line"
-            : "Enter starts a new line"
-        }
-      >
-        <SettingsChoice
-          labelledBy={sendId}
-          options={options}
-          value={preferences.sendKey}
-          onChange={(sendKey) => change({ sendKey })}
+    <div className="flex flex-col gap-4">
+      <SettingsRows>
+        <SettingsRow
+          label="Send with"
+          labelId={sendId}
+          detail={
+            preferences.sendKey === "enter"
+              ? "Shift+Enter starts a new line"
+              : "Enter starts a new line"
+          }
+        >
+          <SettingsChoice
+            labelledBy={sendId}
+            options={options}
+            value={preferences.sendKey}
+            onChange={(sendKey) => change({ sendKey })}
+          />
+        </SettingsRow>
+        <SwitchSetting
+          label="Suggest the next message"
+          detail="Tab puts it in the message box. Claude Code only, and paused near your plan's limit"
+          checked={suggestPrompts}
+          disabled={!ready}
+          onCheckedChange={(on) => void setSuggestPrompts(on)}
         />
-      </SettingsRow>
-    </SettingsRows>
+      </SettingsRows>
+      {error !== undefined && <ErrorNote title="The setting was not saved" message={error} />}
+    </div>
   )
 }
 

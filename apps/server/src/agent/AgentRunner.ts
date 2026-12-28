@@ -48,6 +48,7 @@ export interface AgentRunOptions {
   readonly workspace?: string | undefined
   readonly trustProjectSettings?: boolean | undefined
   readonly ephemeral?: boolean | undefined
+  readonly suggestsPrompts?: boolean | undefined
   readonly canUseTool: (request: ToolPermissionRequest) => Effect.Effect<PermissionDecision>
   readonly asksFirst?: ((toolName: string, input: unknown) => Effect.Effect<boolean>) | undefined
 }

@@ -519,6 +519,7 @@ export function Workspace({
                     usage={view.usage}
                     queued={view.queued}
                     stopped={view.error}
+                    suggestion={view.suggestion}
                     history={history}
                   />
                 )}

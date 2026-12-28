@@ -39,6 +39,7 @@ export interface SessionView {
   readonly todos: TodoList | null
   readonly tasks: ReadonlyArray<RunningTask>
   readonly agentComments: ReadonlyArray<AgentComment>
+  readonly suggestion: string | null
 }
 
 const byMessageId = (changes: ReadonlyArray<TurnChanges>) =>
@@ -84,6 +85,7 @@ export const reduceSessionEvent = (
       todos: event.todos,
       tasks: event.tasks,
       agentComments: event.agentComments,
+      suggestion: event.suggestion,
     }
   }
   if (view === undefined) return undefined
@@ -110,6 +112,8 @@ export const reduceSessionEvent = (
       return { ...view, tasks: event.tasks }
     case "AgentCommentsChanged":
       return { ...view, agentComments: event.comments }
+    case "SuggestionChanged":
+      return { ...view, suggestion: event.suggestion }
     case "TurnChangesRecorded":
       return {
         ...view,

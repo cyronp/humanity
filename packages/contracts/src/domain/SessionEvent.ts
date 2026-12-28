@@ -35,11 +35,13 @@ export const SessionEvent = Schema.Union([
     todos: Schema.NullOr(TodoList),
     tasks: Schema.Array(RunningTask),
     agentComments: Schema.Array(AgentComment),
+    suggestion: Schema.NullOr(Schema.String),
   }),
   Schema.TaggedStruct("QueueChanged", { queued: Schema.Array(QueuedMessage) }),
   Schema.TaggedStruct("TodosChanged", { todos: Schema.NullOr(TodoList) }),
   Schema.TaggedStruct("TasksChanged", { tasks: Schema.Array(RunningTask) }),
   Schema.TaggedStruct("AgentCommentsChanged", { comments: Schema.Array(AgentComment) }),
+  Schema.TaggedStruct("SuggestionChanged", { suggestion: Schema.NullOr(Schema.String) }),
   Schema.TaggedStruct("TurnChangesRecorded", { changes: TurnChanges }),
   Schema.TaggedStruct("UsageUpdated", { usage: SessionUsage }),
   Schema.TaggedStruct("SessionStatusChanged", {

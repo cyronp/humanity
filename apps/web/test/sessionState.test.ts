@@ -75,6 +75,7 @@ const snapshot = (overrides: Partial<Extract<SessionEvent, { _tag: "Snapshot" }>
     todos: null,
     tasks: [],
     agentComments: [],
+    suggestion: null,
     ...overrides,
   }) satisfies SessionEvent
 
@@ -85,6 +86,16 @@ describe("reduceSessionEvent", () => {
   it("ignores everything until the snapshot arrives", () => {
     expect(fold([{ _tag: "TextDelta", text: "hi" }])).toBeUndefined()
     expect(fold([snapshot()])?.session.id).toBe("s1")
+  })
+
+  it("shows the suggested message until the daemon takes it back", () => {
+    const suggested = fold([snapshot({ suggestion: "run the tests" })])
+    expect(suggested?.suggestion).toBe("run the tests")
+    const gone = fold([{ _tag: "SuggestionChanged", suggestion: null }], suggested)
+    expect(gone?.suggestion).toBeNull()
+    expect(fold([{ _tag: "SuggestionChanged", suggestion: "commit this" }], gone)?.suggestion).toBe(
+      "commit this",
+    )
   })
 
   it("replaces the queued messages as the daemon reports them", () => {

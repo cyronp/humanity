@@ -39,6 +39,8 @@ export const PreferencesHandlers = PreferencesRpcs.toLayer(
         ),
       "Preferences.getThreads": () => preferences.threads,
       "Preferences.setThreads": ({ threads }) => preferences.setThreads(threads),
+      "Preferences.getComposer": () => preferences.composer,
+      "Preferences.setComposer": ({ composer }) => preferences.setComposer(composer),
       "Preferences.getTerminal": () => preferences.terminal,
       "Preferences.setTerminal": ({ terminal }) => preferences.setTerminal(terminal),
       "Preferences.getEditor": () => preferences.editor,
