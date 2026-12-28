@@ -18,6 +18,8 @@ export const PullRequestsHandlers = PullRequestsRpcs.toLayer(
       "PullRequests.create": ({ sessionId, pullRequest, allowSecrets }) =>
         pullRequests.create(sessionId, pullRequest, allowSecrets),
       "PullRequests.merge": ({ sessionId, merge }) => pullRequests.merge(sessionId, merge),
+      "PullRequests.mergeWhenReady": ({ sessionId, merge }) =>
+        pullRequests.mergeWhenReady(sessionId, merge),
       "PullRequests.setOpen": ({ sessionId, open }) => pullRequests.setOpen(sessionId, open),
       "PullRequests.files": ({ sessionId }) => pullRequests.files(sessionId),
       "PullRequests.review": ({ sessionId, review }) => pullRequests.review(sessionId, review),

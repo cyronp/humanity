@@ -16,6 +16,7 @@ import {
 } from "@humanity/contracts"
 import { bashOutput } from "@/features/tools/inputs"
 import { readStored, writeStoredJson } from "@/lib/storage"
+import { threadSignal } from "@/lib/threadSignal"
 
 export const refusedPorts = (location: Pick<Location, "port" | "protocol">, daemon: string) => {
   const ports = new Set<number>([DEFAULT_DAEMON_PORT, DEFAULT_DESKTOP_PORT])
@@ -244,46 +245,37 @@ export interface PreviewRequest {
   readonly nonce: number
 }
 
-let pending: PreviewRequest | undefined
+const pending = new Map<string, PreviewRequest>()
 let nonce = 0
 let linkTarget: BrowserLinkTarget = "browser"
-const openers = new Set<() => void>()
-const takers = new Set<() => void>()
+const openers = threadSignal()
+const takers = threadSignal()
 
 export const setLinkTarget = (target: BrowserLinkTarget) => {
   linkTarget = target
 }
 
 export const requestPreview = (
+  thread: string | undefined,
   url: string,
   options: { readonly explicit?: boolean } = {},
 ): boolean => {
   if (options.explicit !== true && linkTarget === "system") return false
-  if (openers.size === 0) return false
-  pending = { url, nonce: ++nonce }
-  for (const opener of openers) opener()
-  for (const taker of takers) taker()
+  if (thread === undefined || !openers.heard(thread)) return false
+  pending.set(thread, { url, nonce: ++nonce })
+  openers.send(thread)
+  takers.send(thread)
   return true
 }
 
-export const requestBrowserPanel = (): boolean => {
-  if (openers.size === 0) return false
-  for (const opener of openers) opener()
-  return true
-}
+export const requestBrowserPanel = (thread: string): boolean => openers.send(thread)
 
-export const onPreviewOpen = (listener: () => void) => {
-  openers.add(listener)
-  return () => void openers.delete(listener)
-}
+export const onPreviewOpen = openers.listen
 
-export const onPreviewPending = (listener: () => void) => {
-  takers.add(listener)
-  return () => void takers.delete(listener)
-}
+export const onPreviewPending = takers.listen
 
-export const takePreviewRequest = (): PreviewRequest | undefined => {
-  const request = pending
-  pending = undefined
+export const takePreviewRequest = (thread: string): PreviewRequest | undefined => {
+  const request = pending.get(thread)
+  pending.delete(thread)
   return request
 }

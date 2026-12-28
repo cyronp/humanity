@@ -16,6 +16,7 @@ import {
   toolTurn,
   turnResult,
   userText,
+  openTools,
 } from "../fixtures.ts"
 import { stream, value } from "../mockSocket.ts"
 import { openSettings } from "@/features/settings/settings"
@@ -24,7 +25,7 @@ import { ACME, backgroundThreads, projects } from "./world.ts"
 
 const WORKTREE = "C:/Users/dev/.humanity/worktrees/p-acme/s-range"
 
-const FILES = [
+export const FILES = [
   "package.json",
   "src/reports/ReportsPage.tsx",
   "src/reports/range.ts",
@@ -59,6 +60,7 @@ const terminal = (
   state: "running",
   exitCode: null,
   busy: false,
+  busySince: null,
   lastExitCode: null,
   integration: true,
   urls: [],
@@ -100,18 +102,21 @@ const TSC_SCREEN = [
   prompt,
 ].join("\r\n")
 
-const terminals = [
+export const terminals = [
   terminal({ id: "term-checks", title: "checks", lastExitCode: 1 }),
   terminal({
     id: "term-dev",
     ordinal: 2,
     title: "dev",
     busy: true,
-    urls: [{ url: "http://localhost:5173/", seenAt: at(-20) }],
+    busySince: new Date(Date.now() - 12 * 60_000).toISOString(),
+    urls: [
+      { url: "http://localhost:5173/", seenAt: new Date(Date.now() - 11 * 60_000).toISOString() },
+    ],
   }),
 ]
 
-const terminalHandlers = {
+export const terminalHandlers = {
   "Terminals.shells": () =>
     value([{ id: "pwsh", name: "PowerShell", path: "C:/Program Files/PowerShell/7/pwsh.exe" }]),
   "Preferences.getTerminal": () => value({ ...DEFAULT_TERMINAL_PREFERENCES, gpu: false }),
@@ -131,6 +136,14 @@ const terminalHandlers = {
   "Terminals.ack": () => value(undefined),
   "Terminals.setColors": () => value(undefined),
   "Terminals.write": () => value(undefined),
+  "Terminals.lastFailed": () =>
+    value({
+      command: "npx vitest run src/reports",
+      exitCode: 1,
+      cwd: WORKTREE,
+      output: "AssertionError: expected 120 to be 90",
+      truncated: false,
+    }),
 }
 
 const fixTurn = toolTurn(
@@ -209,7 +222,7 @@ const PAGE_AFTER = [
   "}",
 ].join("\n")
 
-const turnFiles = [
+export const turnFiles = [
   fileDiff("src/reports/range.ts", RANGE_BEFORE, RANGE_AFTER),
   fileDiff("src/reports/ReportsPage.tsx", PAGE_BEFORE, PAGE_AFTER),
 ]
@@ -266,6 +279,7 @@ const feed = {
     headSha: "51b0c3e9a1",
     author: "dev",
     createdAt: at(-120),
+    mergedAt: null,
   },
   comments: [
     comment({
@@ -305,7 +319,10 @@ const REVIEW_COMMENTS = JSON.stringify([
 
 export const terminalToChatAndFiles: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
-  storage: { "humanity.terminalDock": "1", "humanity.terminalHeight": "430" },
+  storage: {
+    "humanity.terminals-open": JSON.stringify({ "s-range": true }),
+    "humanity.terminalHeight": "430",
+  },
   handlers: baseHandlers({
     projects,
     sessions: [rangeThread, ...backgroundThreads],
@@ -319,8 +336,7 @@ export const terminalToChatAndFiles: Scenario = {
 export const diffAndToolcardFileLinks: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   storage: {
-    "humanity.shelf": JSON.stringify({ open: true, tool: "git" }),
-    "humanity.git-view": "overview",
+    ...openTools("s-range", { tool: "git" }, "pull-request"),
     "humanity.reviewComments.s-range": REVIEW_COMMENTS,
   },
   handlers: baseHandlers({
@@ -333,7 +349,8 @@ export const diffAndToolcardFileLinks: Scenario = {
       upstream: "origin/humanity/51b0-reports-range",
     },
     views: { "s-range": [rangeView()] },
-    extra: { ...terminalHandlers, "Sessions.turnDiff": () => value(turnFiles) },
+    turnFiles,
+    extra: terminalHandlers,
   }),
 }
 
@@ -350,7 +367,7 @@ const NOTES = [
 export const codeblockRunAndNotes: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   storage: {
-    "humanity.shelf": JSON.stringify({ open: true, tool: "notes" }),
+    ...openTools("s-range", { tool: "notes" }),
     "humanity.notes.preview": "1",
   },
   handlers: baseHandlers({
@@ -384,6 +401,8 @@ export const codeblockRunAndNotes: Scenario = {
       ...terminalHandlers,
       "Sessions.notes": () => value({ text: NOTES, updatedAt: at(-15) }),
       "Sessions.setNotes": () => value(undefined),
+      "Sessions.timeSpent": () =>
+        value({ workingMs: 14 * 60_000, waitingMs: 3 * 60_000, idleMs: 22 * 60_000 }),
     },
   }),
 }

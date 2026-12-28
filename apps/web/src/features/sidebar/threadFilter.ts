@@ -1,11 +1,13 @@
 import {
   AgentProvider,
+  type AttentionLevel,
+  attentionLevel,
   type MessageHit,
   type Project,
   type Session,
   type SessionStatus,
 } from "@humanity/contracts"
-import { needsYou, threadsNeedingYou } from "@/features/attention/nextThread"
+import { type TelemetryById, threadsNeedingYou } from "@/features/attention/nextThread"
 import { readStoredJson, writeStoredJson } from "@/lib/storage"
 
 export type ThreadOrder = "newest" | "oldest"
@@ -144,25 +146,24 @@ export interface ThreadSection {
   readonly threads: ReadonlyArray<Thread>
 }
 
-type AttentionLevel = "needs-you" | "working" | "recent"
-
-const ATTENTION_LEVELS: ReadonlyArray<{
+const ATTENTION_SECTIONS: ReadonlyArray<{
   readonly level: AttentionLevel
   readonly label: string
 }> = [
   { level: "needs-you", label: "Needs you" },
+  { level: "review", label: "To review" },
   { level: "working", label: "Working" },
   { level: "recent", label: "Recent" },
 ]
 
+const FAMILY_ORDER: ReadonlyArray<AttentionLevel> = ["needs-you", "working", "review", "recent"]
+
 const attentionKey = (level: AttentionLevel): string => `attention:${level}`
 
 export const NEEDS_YOU_KEY = attentionKey("needs-you")
+export const REVIEW_KEY = attentionKey("review")
 export const WORKING_KEY = attentionKey("working")
 export const RECENT_KEY = attentionKey("recent")
-
-const levelOf = (session: Session): AttentionLevel =>
-  needsYou(session) ? "needs-you" : session.status === "running" ? "working" : "recent"
 
 const familyHead = (thread: Thread, byId: ReadonlyMap<string, Thread>): string => {
   const seen = new Set<string>()
@@ -176,25 +177,32 @@ const familyHead = (thread: Thread, byId: ReadonlyMap<string, Thread>): string =
   return head.id
 }
 
-export const attentionSections = (threads: ReadonlyArray<Thread>): ReadonlyArray<ThreadSection> => {
+export const attentionSections = (
+  threads: ReadonlyArray<Thread>,
+  telemetry: TelemetryById,
+): ReadonlyArray<ThreadSection> => {
   const byId = new Map(threads.map((thread) => [thread.session.id as string, thread]))
   const families = new Map<string, Set<AttentionLevel>>()
   const headOf = new Map<string, string>()
   for (const thread of threads) {
     const head = familyHead(thread, byId)
     headOf.set(thread.session.id, head)
-    families.set(head, (families.get(head) ?? new Set()).add(levelOf(thread.session)))
+    const level = attentionLevel(thread.session, telemetry.get(thread.session.id))
+    families.set(head, (families.get(head) ?? new Set()).add(level))
   }
   const familyLevel = (thread: Thread): AttentionLevel => {
     const levels = families.get(headOf.get(thread.session.id) ?? "")
-    return ATTENTION_LEVELS.find(({ level }) => levels?.has(level))?.level ?? "recent"
+    return FAMILY_ORDER.find((level) => levels?.has(level)) ?? "recent"
   }
-  const queue = threadsNeedingYou(threads.map((thread) => thread.session)).map(({ id }) => id)
+  const queue = threadsNeedingYou(
+    threads.map((thread) => thread.session),
+    telemetry,
+  ).map(({ id }) => id)
   const turn = (thread: Thread) => {
     const at = queue.indexOf(thread.session.id)
     return at === -1 ? queue.length : at
   }
-  return ATTENTION_LEVELS.flatMap(({ level, label }) => {
+  return ATTENTION_SECTIONS.flatMap(({ level, label }) => {
     const found = threads.filter((thread) => familyLevel(thread) === level)
     const members = level === "needs-you" ? found.toSorted((a, b) => turn(a) - turn(b)) : found
     return members.length === 0 ? [] : [{ key: attentionKey(level), label, threads: members }]
@@ -204,6 +212,7 @@ export const attentionSections = (threads: ReadonlyArray<Thread>): ReadonlyArray
 export const threadSections = (
   shown: ReadonlyArray<Thread>,
   groupBy: ThreadGrouping,
+  telemetry: TelemetryById,
 ): ReadonlyArray<ThreadSection> => {
   const pinned = shown
     .filter((thread) => isPinned(thread.session))
@@ -221,7 +230,7 @@ export const threadSections = (
     return sections
   }
   if (groupBy === "attention") {
-    const levels = attentionSections(rest)
+    const levels = attentionSections(rest, telemetry)
     const onlyRecent = sections.length === 0 && levels.every(({ key }) => key === RECENT_KEY)
     return [
       ...sections,

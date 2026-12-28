@@ -13,6 +13,7 @@ import {
   numberedThreads,
   threadAtNumber,
   threadNumberOf,
+  threadStep,
 } from "@/features/sidebar/threadNumbers"
 
 const project: Project = {
@@ -84,6 +85,30 @@ describe("threadNumberOf", () => {
   })
 })
 
+describe("threadStep", () => {
+  const when = "2026-11-10T08:00:00.000Z"
+  const from = (id: string, groupId: string | null = null) => ({ ...session(id, when), groupId })
+  const list = [from("a"), from("b", "runs"), from("c")]
+
+  it("goes to the neighbour, and stays at either end", () => {
+    expect(threadStep(list, from("a"), 1)?.id).toBe("b")
+    expect(threadStep(list, from("c"), -1)?.id).toBe("b")
+    expect(threadStep(list, from("c"), 1)).toBeUndefined()
+    expect(threadStep(list, from("a"), -1)).toBeUndefined()
+  })
+
+  it("counts from the row that stands for the open run", () => {
+    expect(threadStep(list, from("b-other-run", "runs"), 1)?.id).toBe("c")
+    expect(threadStep(list, from("b-other-run", "runs"), -1)?.id).toBe("a")
+  })
+
+  it("starts at the top when no listed thread is open", () => {
+    expect(threadStep(list, undefined, 1)?.id).toBe("a")
+    expect(threadStep(list, undefined, -1)).toBeUndefined()
+    expect(threadStep(list, from("archived"), 1)?.id).toBe("a")
+  })
+})
+
 describe("numberedThreads", () => {
   it("numbers threads in the sidebar's order, children under their parent, without ended ones", () => {
     const threads = [
@@ -92,11 +117,9 @@ describe("numberedThreads", () => {
       session("child", "2026-11-10T13:00:00.000Z", { parentId: "old" }),
       session("gone", "2026-11-10T14:00:00.000Z", { status: "ended" }),
     ].map(thread)
-    expect(numberedThreads(threads, DEFAULT_THREAD_FILTER).map((each) => each.id)).toEqual([
-      "new",
-      "old",
-      "child",
-    ])
+    expect(
+      numberedThreads(threads, DEFAULT_THREAD_FILTER, new Map()).map((each) => each.id),
+    ).toEqual(["new", "old", "child"])
   })
 })
 

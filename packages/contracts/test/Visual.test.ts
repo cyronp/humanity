@@ -7,6 +7,7 @@ import {
   formatValue,
   humanityTool,
   type KeyNumber,
+  PLAN_TOOL,
   readVisual,
   replyText,
   splitReply,
@@ -196,6 +197,40 @@ describe("splitReply", () => {
     ])
     expect(work.map((block) => block._tag)).toEqual(["text", "tool_use"])
     expect(reply.map((part) => part._tag)).toEqual(["visual"])
+  })
+
+  it("keeps every plan of the turn in the reply, in the order they came", () => {
+    const { work, reply } = splitReply([
+      text("Looking around."),
+      call("t1", PLAN_TOOL, { title: "Pick dates", plan: "Add the picker." }),
+      call("t2", "Read"),
+      call("t3", PLAN_TOOL, { title: "Pick dates", plan: "Add the picker and test it." }),
+    ])
+    expect(work.flatMap((block) => (block._tag === "tool_use" ? [block.toolUseId] : []))).toEqual([
+      "t2",
+    ])
+    expect(reply).toEqual([
+      {
+        _tag: "plan",
+        toolUseId: "t1",
+        plan: { title: "Pick dates", body: "Add the picker." },
+      },
+      {
+        _tag: "plan",
+        toolUseId: "t3",
+        plan: { title: "Pick dates", body: "Add the picker and test it." },
+      },
+    ])
+  })
+
+  it("leaves the plan out of the reply's text", () => {
+    const { reply } = splitReply([
+      call("t1", PLAN_TOOL, { title: "Pick dates", plan: "Add the picker." }),
+      call("t2", "Edit"),
+      text("The reports page picks its dates now."),
+    ])
+    expect(reply.map((part) => part._tag)).toEqual(["plan", "text"])
+    expect(replyText(reply)).toBe("The reports page picks its dates now.")
   })
 
   it("leaves a visual that was refused among the steps", () => {

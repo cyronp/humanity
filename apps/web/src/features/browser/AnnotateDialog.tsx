@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { ScrollArea } from "@/components/ui/scroll-area"
 
 type Tool = "pen" | "arrow" | "box" | "text"
 
@@ -208,12 +209,12 @@ export function AnnotateDialog({
 
   return (
     <Dialog open={image !== undefined} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="flex max-h-[92vh] w-[min(92vw,1200px)] max-w-none flex-col gap-3 sm:max-w-none">
+      <DialogContent className="flex max-h-[92vh] w-[min(92vw,1200px)] max-w-none flex-col sm:max-w-none">
         <DialogHeader>
           <DialogTitle>Annotate the screenshot</DialogTitle>
           <DialogDescription>Draw on the page, then add it to your message.</DialogDescription>
         </DialogHeader>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="settings-fields flex flex-wrap items-center gap-3 px-1.5 pb-2">
           <ToggleGroup
             type="single"
             value={tool}
@@ -232,7 +233,7 @@ export function AnnotateDialog({
               <Type />
             </ToggleGroupItem>
           </ToggleGroup>
-          <div className="flex items-center gap-1" role="radiogroup" aria-label="Colour">
+          <div className="flex items-center gap-2" role="radiogroup" aria-label="Colour">
             {COLORS.map((each) => (
               <button
                 key={each}
@@ -243,7 +244,7 @@ export function AnnotateDialog({
                 onClick={() => setColor(each)}
                 className={cn(
                   "size-5 rounded-full ring-1 ring-border",
-                  each === color && "ring-2 ring-ring ring-offset-2 ring-offset-background",
+                  each === color && "ring-2 ring-ring ring-offset-2 ring-offset-(--tray)",
                 )}
                 style={{ background: each }}
               />
@@ -251,7 +252,7 @@ export function AnnotateDialog({
           </div>
           <div className="ml-auto flex items-center gap-1">
             <Button
-              variant="ghost"
+              variant="muted"
               size="sm"
               disabled={marks.length === 0}
               onClick={() => setMarks((current) => current.slice(0, -1))}
@@ -260,7 +261,7 @@ export function AnnotateDialog({
               Undo
             </Button>
             <Button
-              variant="ghost"
+              variant="muted"
               size="sm"
               disabled={marks.length === 0}
               onClick={() => setMarks([])}
@@ -270,36 +271,41 @@ export function AnnotateDialog({
             </Button>
           </div>
         </div>
-        <div className="relative min-h-0 flex-1 overflow-auto rounded-md border bg-muted/40">
-          <canvas
-            ref={canvas}
-            onPointerDown={down}
-            onPointerMove={move}
-            onPointerUp={up}
-            onPointerCancel={up}
-            className={cn("block max-w-full", tool === "text" ? "cursor-text" : "cursor-crosshair")}
-          />
-          {typing !== undefined && (
-            <input
-              autoFocus
-              value={typing.text}
-              onChange={(event) => setTyping({ ...typing, text: event.target.value })}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") commitText()
-                if (event.key === "Escape") {
-                  event.stopPropagation()
-                  setTyping(undefined)
-                }
-              }}
-              onBlur={commitText}
-              placeholder="Type, then Enter"
-              className="absolute rounded border bg-background px-1 text-sm outline-none"
-              style={{ left: typing.screen.x, top: typing.screen.y - 14, color }}
+        <ScrollArea orientation="both" className="well min-h-0 flex-1 smooth-16">
+          <div className="relative">
+            <canvas
+              ref={canvas}
+              onPointerDown={down}
+              onPointerMove={move}
+              onPointerUp={up}
+              onPointerCancel={up}
+              className={cn(
+                "block max-w-full",
+                tool === "text" ? "cursor-text" : "cursor-crosshair",
+              )}
             />
-          )}
-        </div>
+            {typing !== undefined && (
+              <input
+                autoFocus
+                value={typing.text}
+                onChange={(event) => setTyping({ ...typing, text: event.target.value })}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") commitText()
+                  if (event.key === "Escape") {
+                    event.stopPropagation()
+                    setTyping(undefined)
+                  }
+                }}
+                onBlur={commitText}
+                placeholder="Type, then Enter"
+                className="absolute rounded-lg border bg-background px-1 text-sm outline-none"
+                style={{ left: typing.screen.x, top: typing.screen.y - 14, color }}
+              />
+            )}
+          </div>
+        </ScrollArea>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="muted" onClick={onClose}>
             Cancel
           </Button>
           <Button onClick={attach} disabled={bitmap === undefined}>

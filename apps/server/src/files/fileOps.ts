@@ -115,6 +115,7 @@ export const fileSearchArgs = (options: {
   readonly regex: boolean
   readonly include?: string | undefined
   readonly exclude?: string | undefined
+  readonly repository?: boolean | undefined
 }): ReadonlyArray<string> => {
   const globs = (value: string | undefined) =>
     (value ?? "")
@@ -132,7 +133,7 @@ export const fileSearchArgs = (options: {
     "-n",
     "--column",
     "-I",
-    "--untracked",
+    options.repository === false ? "--no-index" : "--untracked",
     "--exclude-standard",
     "--null",
     "--no-color",

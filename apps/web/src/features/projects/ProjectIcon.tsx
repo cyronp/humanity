@@ -1,7 +1,8 @@
 import { useAtomValue } from "@effect/atom-react"
-import type { Project } from "@humanity/contracts"
+import { isNoProject, type Project } from "@humanity/contracts"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
+import { Laptop } from "lucide-react"
 import { type CSSProperties, useState } from "react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { projectIconAtom } from "./atoms.ts"
@@ -14,13 +15,25 @@ const hueOf = (name: string) => {
   return hash
 }
 
-export function ProjectIcon({
-  project,
-  className,
-}: {
+interface ProjectIconProps {
   readonly project: Pick<Project, "id" | "name">
-  readonly className?: string
-}) {
+  readonly className?: string | undefined
+}
+
+export const NoProjectIcon = Laptop
+
+export function ProjectIcon({ project, className }: ProjectIconProps) {
+  return isNoProject(project.id) ? (
+    <NoProjectIcon
+      aria-hidden="true"
+      className={cn("size-5 shrink-0 text-muted-foreground", className)}
+    />
+  ) : (
+    <OwnIcon project={project} className={className} />
+  )
+}
+
+function OwnIcon({ project, className }: ProjectIconProps) {
   const result = useAtomValue(projectIconAtom(project.id))
   const icon = AsyncResult.isSuccess(result) ? result.value : null
   const [wide, setWide] = useState(false)

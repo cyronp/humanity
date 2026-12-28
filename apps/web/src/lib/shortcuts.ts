@@ -72,6 +72,26 @@ export const SHORTCUTS = [
     title: "Go to the next thread that needs you",
     keys: ["Mod+J"],
   },
+  {
+    id: "thread.step",
+    category: "Navigation",
+    title: "Go to the next or previous thread",
+    keys: ["Alt+↓", "Alt+↑"],
+  },
+  {
+    id: "thread.beside",
+    category: "Navigation",
+    title: "Open a thread beside the one you are in",
+    keys: ["Alt+Click"],
+    note: "On a thread, in the sidebar or in a message",
+  },
+  {
+    id: "thread.other",
+    category: "Navigation",
+    title: "Go to the other thread",
+    keys: ["F6"],
+    note: "With two side by side",
+  },
   { id: "thread.search", category: "Navigation", title: "Search this thread", keys: ["Mod+F"] },
   {
     id: "thread.search.step",
@@ -79,6 +99,25 @@ export const SHORTCUTS = [
     title: "Next or previous hit in the thread",
     keys: ["Enter", "Shift+Enter"],
     note: "In the thread search",
+  },
+  {
+    id: "tool.git",
+    category: "Navigation",
+    title: "Show or hide Source control",
+    keys: ["Mod+Shift+G"],
+    macKeys: ["Ctrl+Shift+G"],
+  },
+  {
+    id: "tool.browser",
+    category: "Navigation",
+    title: "Show or hide the Browser",
+    keys: ["Mod+Shift+B"],
+  },
+  {
+    id: "tool.files",
+    category: "Navigation",
+    title: "Show or hide Files",
+    keys: ["Mod+Shift+E"],
   },
   {
     id: "composer.send",
@@ -93,6 +132,25 @@ export const SHORTCUTS = [
     category: "Chat & Composer",
     title: "Steer the turn that is running",
     keys: ["Alt+Enter"],
+  },
+  {
+    id: "composer.stop",
+    category: "Chat & Composer",
+    title: "Stop the agent",
+    keys: ["Esc"],
+    note: "In the message box",
+  },
+  {
+    id: "composer.model",
+    category: "Chat & Composer",
+    title: "Choose the model and reasoning",
+    keys: ["Mod+/"],
+  },
+  {
+    id: "composer.permissions",
+    category: "Chat & Composer",
+    title: "Choose the permissions",
+    keys: ["Mod+Shift+M"],
   },
   {
     id: "composer.history",
@@ -132,6 +190,12 @@ export const SHORTCUTS = [
     category: "Review & Approvals",
     title: "Next or previous file or hunk in the diff",
     keys: ["J", "K"],
+  },
+  {
+    id: "diff.act",
+    category: "Review & Approvals",
+    title: "Mark the file as viewed, or comment on it",
+    keys: ["V", "C"],
   },
   {
     id: "review.send",
@@ -243,9 +307,12 @@ export const shortcutLabel = (id: ShortcutId, mac: boolean = isMac()): string =>
   return shortcutCaps(first, mac).join(mac ? "" : "+")
 }
 
+const KEY_NAMES: Readonly<Record<string, string>> = { "↑": "ArrowUp", "↓": "ArrowDown" }
+
 export const matchesKeys = (keys: string, event: ShortcutKey, mac: boolean): boolean => {
   const parts = keys.split("+")
-  const key = parts.at(-1) ?? ""
+  const last = parts.at(-1) ?? ""
+  const key = KEY_NAMES[last] ?? last
   const wants = new Set(parts.slice(0, -1))
   const ctrl = wants.has("Ctrl") || (wants.has("Mod") && !mac)
   const meta = wants.has("Mod") && mac

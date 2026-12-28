@@ -57,7 +57,7 @@ export function ThreadFilterMenu({
             <Button
               variant="muted"
               size="icon-sm"
-              className="relative shrink-0 hover:bg-sidebar-accent"
+              className="relative shrink-0"
               aria-label={narrowed ? "Filter threads (filters on)" : "Filter threads"}
             >
               <ListFilter />
@@ -73,8 +73,8 @@ export function ThreadFilterMenu({
         <DropdownMenuGroup>
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>
-              Projects
-              <span className="ml-auto text-xs text-muted-foreground">{projectSummary}</span>
+              <span className="flex-1">Projects</span>
+              <span className="text-xs text-muted-foreground">{projectSummary}</span>
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="w-56 **:data-[slot=scroll-area-viewport]:max-h-80">
               <DropdownMenuCheckboxItem
@@ -102,8 +102,8 @@ export function ThreadFilterMenu({
           </DropdownMenuSub>
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>
-              Providers
-              <span className="ml-auto text-xs text-muted-foreground">{providerSummary}</span>
+              <span className="flex-1">Providers</span>
+              <span className="text-xs text-muted-foreground">{providerSummary}</span>
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="w-56">
               <DropdownMenuCheckboxItem
@@ -134,8 +134,8 @@ export function ThreadFilterMenu({
           </DropdownMenuSub>
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>
-              State
-              <span className="ml-auto text-xs text-muted-foreground">{statusSummary}</span>
+              <span className="flex-1">State</span>
+              <span className="text-xs text-muted-foreground">{statusSummary}</span>
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="w-56">
               {STATUS_OPTIONS.map((option) => (

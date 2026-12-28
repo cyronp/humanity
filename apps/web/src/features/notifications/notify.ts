@@ -1,7 +1,12 @@
-import type { Session, SessionStatus } from "@humanity/contracts"
+import {
+  checksFailed,
+  type Session,
+  type SessionStatus,
+  type ThreadTelemetry,
+} from "@humanity/contracts"
 import type { UiPreferences } from "@/lib/uiPreferences"
 
-export type NotificationKind = "waiting" | "finished" | "failed"
+export type NotificationKind = "waiting" | "finished" | "failed" | "checks"
 
 export interface ThreadNotification {
   readonly kind: NotificationKind
@@ -28,6 +33,23 @@ export const notificationFor = (
     return { kind: "failed", title: "Thread stopped", body: `${name} stopped on an error.` }
   }
   return undefined
+}
+
+export const checksNotificationFor = (
+  previous: ThreadTelemetry["pullRequest"] | undefined,
+  session: Pick<Session, "title" | "status" | "archivedAt">,
+  telemetry: ThreadTelemetry,
+  preferences: Pick<UiPreferences, "notifyChecks">,
+): ThreadNotification | undefined => {
+  const { pullRequest } = telemetry
+  if (!preferences.notifyChecks || previous == null || pullRequest === null) return undefined
+  if (previous.number !== pullRequest.number || previous.ci === "failing") return undefined
+  if (!checksFailed(session, telemetry)) return undefined
+  return {
+    kind: "checks",
+    title: "Checks failed",
+    body: `“${session.title}” has failing checks on #${pullRequest.number}.`,
+  }
 }
 
 export const notificationsSupported = (): boolean =>

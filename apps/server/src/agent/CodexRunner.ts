@@ -11,6 +11,7 @@ import {
   SHELL_TOOL,
 } from "@humanity/contracts"
 import { type Cause, Deferred, Effect, Exit, Option, Queue, Scope, Stream } from "effect"
+import { randomUUID } from "node:crypto"
 import {
   type AppServer,
   CodexFailed,
@@ -23,6 +24,7 @@ import {
   ConfigResponse,
   ElicitationRequest,
   ItemNotification,
+  PlanUpdated,
   ThreadResponse,
   type ThreadItem,
   type TokenBreakdown,
@@ -39,7 +41,14 @@ import {
   type AgentUserMessage,
 } from "./AgentRunner.ts"
 import { withMentions } from "./mentions.ts"
-import { CODEX_READY, codexEvent, type CodexTurnUsage, patchInput } from "./normalizeCodex.ts"
+import {
+  CODEX_PLAN_COMPLETED,
+  CODEX_PLAN_STARTED,
+  CODEX_READY,
+  codexEvent,
+  type CodexTurnUsage,
+  patchInput,
+} from "./normalizeCodex.ts"
 
 export type CodexConnect = (options: {
   readonly codexHome?: string | undefined
@@ -69,6 +78,7 @@ const decodeTurn = decode(TurnResponse)
 const decodeConfig = decode(ConfigResponse)
 const decodeUsage = decode(TokenUsageUpdated)
 const decodeItem = decode(ItemNotification)
+const decodePlan = decode(PlanUpdated)
 const decodeApproval = decode(ApprovalRequest)
 const decodeUserInput = decode(UserInputRequest)
 const decodeElicitation = decode(ElicitationRequest)
@@ -322,6 +332,13 @@ export const startCodexRun =
             }
             case "item/agentMessage/delta":
               return yield* emit(codexEvent(method, params))
+            case "turn/plan/updated": {
+              const updated = decodePlan(params)
+              if (Option.isNone(updated) || updated.value.plan.length === 0) return
+              const plan = { id: `humanity-plan-${randomUUID()}`, plan: updated.value.plan }
+              yield* emit(codexEvent(CODEX_PLAN_STARTED, plan))
+              return yield* emit(codexEvent(CODEX_PLAN_COMPLETED, plan))
+            }
             case "turn/completed":
               yield* emit(codexEvent(method, params, turnUsage()))
               return yield* endTurn

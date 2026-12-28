@@ -1,7 +1,10 @@
 import { useAtom, useAtomSet } from "@effect/atom-react"
 import { MAX_THREAD_TITLE, type Session } from "@humanity/contracts"
+import { cn } from "cn"
 import { Exit } from "effect"
 import { type ReactNode, useRef, useState } from "react"
+import { runsTitle } from "@/features/compare/runs"
+import { renameRuns, useRunsOf } from "@/features/compare/useRuns"
 import { renameSessionAtom } from "@/features/session/atoms"
 import { describeCause } from "@/lib/errors"
 import { threadRenamingAtom } from "./atoms.ts"
@@ -16,6 +19,7 @@ export function RenamableThread({
   const [renaming, setRenaming] = useAtom(threadRenamingAtom)
   const rename = useAtomSet(renameSessionAtom, { mode: "promiseExit" })
   const [error, setError] = useState<string>()
+  const shownTitle = runsTitle(useRunsOf(session))
   if (renaming !== session.id) {
     return (
       <>
@@ -30,25 +34,27 @@ export function RenamableThread({
   }
   return (
     <ThreadTitleInput
-      initial={session.title}
+      initial={shownTitle}
       onDone={(title) => {
         setRenaming(undefined)
         setError(undefined)
-        if (title === undefined || title === session.title) return
-        void rename({ payload: { sessionId: session.id, title } }).then((exit) =>
-          setError(Exit.isFailure(exit) ? describeCause(exit.cause) : undefined),
-        )
+        if (title === undefined || title === shownTitle) return
+        void renameRuns(session.id, title, (sessionId, name) =>
+          rename({ payload: { sessionId, title: name } }),
+        ).then((exit) => setError(Exit.isFailure(exit) ? describeCause(exit.cause) : undefined))
       }}
     />
   )
 }
 
-function ThreadTitleInput({
+export function ThreadTitleInput({
   initial,
   onDone,
+  className,
 }: {
   readonly initial: string
   readonly onDone: (title: string | undefined) => void
+  readonly className?: string
 }) {
   const done = useRef(false)
   const finish = (title: string | undefined) => {
@@ -58,14 +64,19 @@ function ThreadTitleInput({
     onDone(trimmed === undefined || trimmed === "" ? undefined : trimmed)
   }
   return (
-    <div className="flex h-8 items-center rounded-md border border-ring bg-background px-2">
+    <div
+      className={cn(
+        "flex h-8 items-center border border-ring bg-background px-2 smooth-12",
+        className,
+      )}
+    >
       <input
         autoFocus
         aria-label="Thread name"
         defaultValue={initial}
         maxLength={MAX_THREAD_TITLE}
         placeholder="Name the thread"
-        className="min-w-0 flex-1 bg-transparent text-sm font-medium outline-none placeholder:font-normal placeholder:text-muted-foreground"
+        className="min-w-0 flex-1 bg-transparent text-2sm font-medium outline-none placeholder:font-normal placeholder:text-muted-foreground"
         onFocus={(event) => event.currentTarget.select()}
         onKeyDown={(event) => {
           if (event.key === "Enter") {

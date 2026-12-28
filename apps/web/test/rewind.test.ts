@@ -1,7 +1,7 @@
 import { type ChatMessage, type MessageContent, SessionId } from "@humanity/contracts"
 import { describe, expect, it } from "vitest"
 import { rewindSummary, turnEnds, undoableRewinds } from "@/features/chat/transcriptActions"
-import { rewindWarnings } from "@/features/session/RewindDialog"
+import { rewindWarnings } from "@/features/session/RewindCard"
 
 const message = (id: string, content: MessageContent): ChatMessage => ({
   id,

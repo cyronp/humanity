@@ -10,35 +10,34 @@ import {
   forgeTerms,
   effectiveSettingsOf,
 } from "@humanity/contracts"
-import { countChanges } from "@humanity/diff"
 import { cn } from "cn"
 import { Exit } from "effect"
 import {
   ArrowUpFromLine,
   ChevronDown,
   CircleCheck,
-  GitCommitHorizontal,
+  Clock,
   GitMerge,
   GitPullRequest,
   Sparkles,
 } from "lucide-react"
-import { type ReactNode, useState } from "react"
+import { type ComponentProps, type ReactNode, useId, useState } from "react"
 import { ErrorNote } from "@/components/ErrorNote"
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Spinner } from "@/components/ui/spinner"
+import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { ChangeCount } from "@/features/diff/FileDiffView"
-import { FileStatusLetter } from "@/features/diff/FileStatus"
 import { useProject } from "@/features/projects/atoms"
 import { describeCause } from "@/lib/errors"
 import { keys } from "@/lib/rpc"
+import { isMac } from "@/lib/shortcuts"
 import { IconButton } from "@/components/IconButton"
 import {
   commitAtom,
   mergePullRequestAtom,
+  mergeWhenReadyAtom,
   pushAtom,
   setPullRequestDraftAtom,
   useWritingEnabled,
@@ -54,8 +53,6 @@ import {
 } from "./publication.ts"
 import { withSecretsCheck } from "@/features/secrets/secretsPrompt"
 import { EMPTY_COMMIT_DRAFT, useCommitDraft } from "../drafts.ts"
-
-const SMALL_CHECKBOX = "size-3.5 [&_svg]:size-3"
 
 export const WAIT_FOR_AGENT = "Available when the agent finishes."
 
@@ -161,6 +158,7 @@ function ActionPopover({
   open,
   onOpenChange,
   hint,
+  variant,
   children,
 }: {
   readonly icon: ReactNode
@@ -168,13 +166,19 @@ function ActionPopover({
   readonly open: boolean
   readonly onOpenChange: (open: boolean) => void
   readonly hint: string | null
+  readonly variant?: ComponentProps<typeof Button>["variant"]
   readonly children: ReactNode
 }) {
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <Hinted hint={hint}>
         <PopoverTrigger asChild>
-          <Button size="sm" disabled={hint !== null} className="gap-1.5">
+          <Button
+            size="sm"
+            variant={variant}
+            disabled={hint !== null}
+            className="h-8 gap-1.5 rounded-full px-3"
+          >
             {icon}
             {label}
             <ChevronDown className="opacity-70" />
@@ -195,19 +199,21 @@ interface Method<M extends string> {
 }
 
 function MethodList<M extends string>({
+  label = "Select method",
   options,
   disabled,
   pending,
   onPick,
 }: {
+  readonly label?: string
   readonly options: ReadonlyArray<Method<M>>
   readonly disabled: boolean
   readonly pending: M | null
   readonly onPick: (method: M) => void
 }) {
   return (
-    <div className="flex flex-col gap-0.5" role="group" aria-label="Select method">
-      <p className="px-1.5 pb-0.5 text-2sm text-muted-foreground">Select method</p>
+    <div className="flex flex-col gap-0.5" role="group" aria-label={label}>
+      <p className="px-1.5 pb-0.5 text-2sm text-muted-foreground">{label}</p>
       {options.map((option) => (
         <button
           key={option.method}
@@ -217,7 +223,7 @@ function MethodList<M extends string>({
           className="flex items-center gap-2 rounded-md px-1.5 py-1 text-left outline-none hover:bg-accent focus-visible:bg-accent disabled:pointer-events-none disabled:opacity-50"
         >
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="text-sm">{option.label}</span>
+            <span>{option.label}</span>
             <span className="text-2sm text-muted-foreground">{option.description}</span>
           </span>
           {pending === option.method && <Spinner className="size-3.5" />}
@@ -233,19 +239,20 @@ export function CommitBar({
   session,
   publication,
   files,
-  note,
+  onCommitted,
+  onPushFailed,
 }: {
   readonly session: Session
   readonly publication: BranchPublication
   readonly files: ReadonlyArray<FileDiff>
-  readonly note: string
+  readonly onCommitted: () => void
+  readonly onPushFailed: (error: PanelError) => void
 }) {
   const commit = useAtomSet(commitAtom, { mode: "promiseExit" })
   const push = useAtomSet(pushAtom, { mode: "promiseExit" })
   const writeMessage = useAtomSet(writeCommitMessageAtom, { mode: "promiseExit" })
   const [writing, setWriting] = useState(false)
   const writes = useWritingEnabled()
-  const [open, setOpen] = useState(false)
   const [commitDraft, setCommitDraft] = useCommitDraft(session.id)
   const message = commitDraft.message
   const left = new Set(commitDraft.excludedPaths)
@@ -256,19 +263,10 @@ export function CommitBar({
 
   const picked = files.filter((file) => !left.has(file.filePath))
   const everything = picked.length === files.length
-  const counts = countChanges(picked.flatMap((file) => file.hunks))
   const branch = publication.branch ?? session.branch
   const canPush =
     publication.branch !== null && (publication.forge !== null || publication.upstream !== null)
   const ready = message.trim() !== "" && picked.length > 0 && !busy
-
-  const toggle = (path: string) =>
-    setCommitDraft((current) => ({
-      ...current,
-      excludedPaths: current.excludedPaths.includes(path)
-        ? current.excludedPaths.filter((each) => each !== path)
-        : [...current.excludedPaths, path],
-    }))
 
   const run = async (method: CommitMethod) => {
     if (!ready || pending !== null) return
@@ -310,12 +308,15 @@ export function CommitBar({
       )
       if (Exit.isFailure(pushed)) {
         setPending(null)
-        setError({ title: "Committed, but the push failed", message: describeCause(pushed.cause) })
+        onPushFailed({
+          title: "Committed, but the push failed",
+          message: describeCause(pushed.cause),
+        })
         return
       }
     }
     setPending(null)
-    setOpen(false)
+    if (everything) onCommitted()
   }
 
   const write = async () => {
@@ -336,137 +337,70 @@ export function CommitBar({
     setMessage(exit.value)
   }
 
-  const options: ReadonlyArray<Method<CommitMethod>> = [
-    {
-      method: "commit",
-      label: `Commit ${plural(picked.length, "file")}`,
-      description: `To ${branch}`,
-    },
-    ...(canPush
-      ? [
-          {
-            method: "commit-push" as const,
-            label: "Commit and push",
-            description: `Then push ${branch} to origin`,
-          },
-        ]
-      : []),
-  ]
-
   return (
-    <>
-      <div className="relative">
-        <Textarea
-          value={message}
-          onChange={(event) => setMessage(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
-              event.preventDefault()
-              void run("commit")
-            }
-          }}
-          placeholder="Commit message"
-          aria-label="Commit message"
-          rows={1}
-          className={cn("max-h-32 min-h-8 resize-none py-1.5", writes && "pr-9")}
-        />
+    <div className="flex shrink-0 flex-col border-t border-(--frame)">
+      {error !== undefined && (
+        <div className="p-3 pb-0">
+          <ErrorNote title={error.title} message={error.message} />
+        </div>
+      )}
+      <Textarea
+        data-commit-message
+        value={message}
+        onChange={(event) => setMessage(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+            event.preventDefault()
+            void run("commit")
+          }
+        }}
+        placeholder="Commit message"
+        aria-label="Commit message"
+        rows={1}
+        className="block max-h-34 min-h-10 resize-none rounded-none border-0 bg-transparent px-3.5 pt-3 pb-1.5 text-2sm shadow-none focus-visible:ring-0 md:text-2sm dark:bg-transparent"
+      />
+      <div className="flex flex-wrap items-center justify-end gap-1 p-1.5 pt-0 **:data-[slot=button]:h-8 **:data-[slot=button]:rounded-full **:data-[slot=button]:px-3">
         {writes && (
-          <WriteButton
-            label="Write the commit message"
-            tooltip="Write a commit message from the changes picked"
-            writing={writing}
-            disabled={picked.length === 0}
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={writing || picked.length === 0}
             onClick={() => void write()}
-            className="absolute top-1 right-1"
-          />
+            title="Write a commit message from the files picked"
+            className="mr-auto -ml-1 text-muted-foreground"
+          >
+            {writing ? <Spinner className="size-3.5" /> : <Sparkles />}
+            {writing ? "Writing…" : message.trim() === "" ? "Write it" : "Rewrite"}
+          </Button>
         )}
-      </div>
-      <div className="flex items-center gap-2">
-        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-          {everything ? note : `${picked.length} of ${files.length} files`}
-        </span>
         <Hinted hint={busy ? WAIT_FOR_AGENT : null}>
-          <div className="flex">
+          <div className="flex items-center gap-1">
+            {canPush && (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={!ready || pending !== null}
+                onClick={() => void run("commit-push")}
+                title={`Commit, then push ${branch} to origin`}
+                className="text-muted-foreground"
+              >
+                {pending === "commit-push" && <Spinner className="size-3.5" />}
+                Commit and push
+              </Button>
+            )}
             <Button
               size="sm"
               disabled={!ready || pending !== null}
               onClick={() => void run("commit")}
-              className="rounded-r-none"
-              title="Commit (Ctrl+Enter)"
+              title={`Commit to ${branch} (${isMac() ? "⌘" : "Ctrl"}+Enter)`}
             >
-              {pending === "commit" ? <Spinner className="size-3.5" /> : <GitCommitHorizontal />}
-              Commit
+              {pending === "commit" && <Spinner className="size-3.5" />}
+              {everything ? "Commit" : `Commit ${plural(picked.length, "file")}`}
             </Button>
-            <Popover open={open} onOpenChange={setOpen}>
-              <PopoverTrigger asChild>
-                <Button
-                  size="sm"
-                  disabled={busy}
-                  className="rounded-l-none border-l border-primary-foreground/20 px-1.5"
-                  aria-label="Pick files, or commit and push"
-                  title="Pick files, or commit and push"
-                >
-                  <ChevronDown />
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent side="top" align="end" className="w-80 gap-3">
-                <div className="overflow-hidden rounded-md border">
-                  <label className="flex items-center gap-2 border-b bg-muted/50 px-2 py-1 text-xs font-medium">
-                    <Checkbox
-                      className={SMALL_CHECKBOX}
-                      checked={everything ? true : picked.length > 0 ? "indeterminate" : false}
-                      onCheckedChange={() =>
-                        setCommitDraft((current) => ({
-                          ...current,
-                          excludedPaths: everything ? files.map((file) => file.filePath) : [],
-                        }))
-                      }
-                    />
-                    {picked.length} of {plural(files.length, "file")}
-                    <span className="ml-auto">
-                      <ChangeCount {...counts} />
-                    </span>
-                  </label>
-                  <ul className="max-h-40 divide-y overflow-y-auto scrollbar-thin">
-                    {files.map((file) => (
-                      <li key={`${file.kind}:${file.filePath}`}>
-                        <label className="flex items-center gap-2 px-2 py-1 text-xs hover:bg-muted/40">
-                          <Checkbox
-                            className={SMALL_CHECKBOX}
-                            checked={!left.has(file.filePath)}
-                            onCheckedChange={() => toggle(file.filePath)}
-                          />
-                          <code
-                            className={cn(
-                              "min-w-0 flex-1 truncate font-mono",
-                              file.kind === "delete" && "line-through",
-                            )}
-                            title={file.filePath}
-                          >
-                            {file.filePath}
-                          </code>
-                          <FileStatusLetter kind={file.kind} />
-                        </label>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                {message.trim() === "" && (
-                  <p className="text-2sm text-muted-foreground">Write a commit message first.</p>
-                )}
-                <MethodList
-                  options={options}
-                  disabled={!ready}
-                  pending={pending}
-                  onPick={(method) => void run(method)}
-                />
-              </PopoverContent>
-            </Popover>
           </div>
         </Hinted>
       </div>
-      {error !== undefined && <ErrorNote title={error.title} message={error.message} />}
-    </>
+    </div>
   )
 }
 
@@ -544,6 +478,9 @@ function ReadyAction({
   )
 }
 
+const failureOf = (exit: Exit.Exit<unknown, unknown>) =>
+  Exit.isFailure(exit) ? describeCause(exit.cause) : undefined
+
 function MergeAction({
   session,
   pullRequest,
@@ -554,70 +491,143 @@ function MergeAction({
   readonly feed: PullRequestFeed
 }) {
   const merge = useAtomSet(mergePullRequestAtom, { mode: "promiseExit" })
+  const mergeWhenReady = useAtomSet(mergeWhenReadyAtom, { mode: "promiseExit" })
   const project = useProject(session.projectId)
   const preferred = project === undefined ? null : effectiveSettingsOf(project).mergeMethod
   const [open, setOpen] = useState(false)
   const [comment, setComment] = useState("")
-  const [pending, setPending] = useState<MergeMethod | null>(null)
-  const [error, setError] = useState<string>()
+  const [pending, setPending] = useState<MergeMethod | "off" | null>(null)
+  const [error, setError] = useState<PanelError>()
+  const [chosenToWait, setChosenToWait] = useState<boolean>()
   const terms = forgeTerms(pullRequest.forge)
   const checks = summarizeChecks(feed.checks)
+  const held = feed.mergeWhenReady
+  const methods = preferMergeMethod(mergeOptions(pullRequest.forge), preferred)
+  const waits =
+    held === null &&
+    (chosenToWait ?? (checks.overall === "failure" || checks.overall === "pending"))
 
-  const run = async (method: MergeMethod) => {
+  const run = async (method: MergeMethod | "off") => {
     if (pending !== null) return
     setPending(method)
     setError(undefined)
-    const exit = await merge({
-      payload: {
-        sessionId: session.id,
-        merge: { method, comment, headSha: pullRequest.headSha },
-      },
-      reactivityKeys: [
-        keys.publication(session.id),
-        keys.git(session.projectId),
-        keys.sync(session.id),
-      ],
-    })
+    const sessionId = session.id
+    const asked = method === "off" ? null : { method, comment, headSha: pullRequest.headSha }
+    const failure =
+      asked === null || waits
+        ? failureOf(await mergeWhenReady({ payload: { sessionId, merge: asked } }))
+        : failureOf(
+            await merge({
+              payload: { sessionId, merge: asked },
+              reactivityKeys: [
+                keys.publication(sessionId),
+                keys.git(session.projectId),
+                keys.sync(sessionId),
+              ],
+            }),
+          )
     setPending(null)
-    if (Exit.isFailure(exit)) {
-      setError(describeCause(exit.cause))
+    if (failure !== undefined) {
+      setError({
+        title: asked === null || waits ? "Nothing was changed" : `The ${terms.noun} was not merged`,
+        message: failure,
+      })
       return
     }
     setComment("")
+    setChosenToWait(undefined)
     setOpen(false)
   }
 
   return (
-    <ActionPopover icon={<GitMerge />} label="Merge" open={open} onOpenChange={setOpen} hint={null}>
-      <Textarea
-        value={comment}
-        onChange={(event) => setComment(event.target.value)}
-        rows={3}
-        placeholder="Leave a comment (optional)"
-        aria-label="Comment"
-        autoFocus
-      />
-      {(checks.overall === "failure" || checks.overall === "pending") && (
-        <p
-          className={cn(
-            "px-1.5 text-xs",
-            checks.overall === "failure" ? "text-destructive" : "text-muted-foreground",
-          )}
-        >
-          {checks.overall === "failure"
-            ? `${plural(checks.failed, "check")} failing.`
-            : `${plural(checks.pending, "check")} still running.`}
-        </p>
+    <ActionPopover
+      icon={held === null ? <GitMerge /> : <Clock />}
+      label={held === null ? "Merge" : "Merges when ready"}
+      variant={held === null ? "default" : "outline"}
+      open={open}
+      onOpenChange={setOpen}
+      hint={null}
+    >
+      {held === null ? (
+        <>
+          <Textarea
+            value={comment}
+            onChange={(event) => setComment(event.target.value)}
+            rows={3}
+            placeholder="Leave a comment (optional)"
+            aria-label="Comment"
+            autoFocus
+          />
+          <WaitSwitch
+            checked={waits}
+            onChange={setChosenToWait}
+            detail={
+              checks.overall === "failure" ? (
+                <span className="text-destructive">{plural(checks.failed, "check")} failing</span>
+              ) : checks.overall === "pending" ? (
+                `${plural(checks.pending, "check")} still running`
+              ) : (
+                "Waits for its checks and approvals"
+              )
+            }
+          />
+        </>
+      ) : (
+        <div className="flex items-start justify-between gap-3 px-1.5">
+          <p className="flex min-w-0 flex-col">
+            <span>
+              {methods.find((each) => each.method === held.method)?.label ?? "Merge"} when ready
+            </span>
+            <span className="text-2sm text-muted-foreground">
+              {held.waitingFor === null ? "" : `Waiting for ${held.waitingFor}. `}
+              New commits turn it off, and Humanity must be running.
+            </span>
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={pending !== null}
+            onClick={() => void run("off")}
+          >
+            {pending === "off" && <Spinner className="size-3.5" />}
+            Turn off
+          </Button>
+        </div>
       )}
       <MethodList
-        options={preferMergeMethod(mergeOptions(pullRequest.forge), preferred)}
-        disabled={false}
-        pending={pending}
+        label={held === null ? "Select method" : "Merge now instead"}
+        options={methods}
+        disabled={pending === "off"}
+        pending={pending === "off" ? null : pending}
         onPick={(method) => void run(method)}
       />
-      {error !== undefined && (
-        <ErrorNote title={`The ${terms.noun} was not merged`} message={error} />
-      )}
+      {error !== undefined && <ErrorNote title={error.title} message={error.message} />}
     </ActionPopover>
+  )
+}
+
+function WaitSwitch({
+  checked,
+  onChange,
+  detail,
+}: {
+  readonly checked: boolean
+  readonly onChange: (checked: boolean) => void
+  readonly detail: ReactNode
+}) {
+  const labelId = useId()
+  return (
+    <label className="flex cursor-pointer items-start justify-between gap-3 px-1.5">
+      <span className="flex min-w-0 flex-col">
+        <span id={labelId}>Merge when ready</span>
+        <span className="text-2sm text-muted-foreground">{detail}</span>
+      </span>
+      <Switch
+        aria-labelledby={labelId}
+        checked={checked}
+        onCheckedChange={onChange}
+        className="mt-0.5"
+      />
+    </label>
   )
 }

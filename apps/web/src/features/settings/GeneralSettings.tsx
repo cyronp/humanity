@@ -25,6 +25,7 @@ import {
 import { CodeThemePreview } from "./CodeThemePreview.tsx"
 import { ColorThemePicker, ThemePicker } from "./ThemePicker.tsx"
 import { SwitchSetting } from "./SettingsFields.tsx"
+import { SettingsNote } from "./SettingsResults.tsx"
 
 export function GeneralSettings() {
   return (
@@ -75,20 +76,20 @@ function AppearanceSettings() {
       <SettingsRow
         label="Theme"
         labelId={colorThemeLabel}
-        detail="Colors the app, its code and the terminal."
+        detail="Colors the app, its code and the terminal"
         stacked
       >
-        <CodeThemePreview />
         <ColorThemePicker
           labelledBy={colorThemeLabel}
           value={colorThemeId}
           onChange={chooseColorTheme}
         />
+        <CodeThemePreview />
       </SettingsRow>
       <SettingsRow
         label="Interface size"
         labelId={scaleLabel}
-        detail="Scales text and controls across the app. The terminal keeps its own font size."
+        detail="The terminal keeps its own font size"
       >
         <SettingsChoice
           labelledBy={scaleLabel}
@@ -100,7 +101,11 @@ function AppearanceSettings() {
       <SettingsRow
         label="Threads in the sidebar"
         labelId={rowsLabel}
-        detail="Default shows each thread's branch, project and provider. Minimal shows one line: its state, title and last activity."
+        detail={
+          preferences.threadRows === "minimal"
+            ? "One line: state, title and last activity"
+            : "With each thread's branch, project and what it is doing"
+        }
       >
         <SettingsChoice
           labelledBy={rowsLabel}
@@ -113,7 +118,10 @@ function AppearanceSettings() {
   )
 }
 
-type NotifyKey = keyof Pick<UiPreferences, "notifyWaiting" | "notifyFinished" | "notifyFailed">
+type NotifyKey = keyof Pick<
+  UiPreferences,
+  "notifyWaiting" | "notifyFinished" | "notifyFailed" | "notifyChecks"
+>
 
 const NOTIFY_ROWS: ReadonlyArray<{
   readonly key: NotifyKey
@@ -123,10 +131,11 @@ const NOTIFY_ROWS: ReadonlyArray<{
   {
     key: "notifyWaiting",
     label: "When a thread waits for you",
-    detail: "A change, a command or a question needs your answer.",
+    detail: "A change, a command or a question needs your answer",
   },
-  { key: "notifyFinished", label: "When a thread finishes", detail: "The agent ended its turn." },
+  { key: "notifyFinished", label: "When a thread finishes" },
   { key: "notifyFailed", label: "When a thread stops on an error" },
+  { key: "notifyChecks", label: "When checks fail on a pull request" },
 ]
 
 const describePermission = (permission: ReturnType<typeof notificationPermission>) =>
@@ -147,10 +156,8 @@ function NotificationSettings() {
 
   const note = describePermission(permission)
   return (
-    <div className="flex flex-col gap-3">
-      <p className="text-sm text-muted-foreground">
-        Shown when you're looking elsewhere: another app, another tab or another thread.
-      </p>
+    <div className="flex flex-col gap-1">
+      <SettingsNote>Only while you look at another app, tab or thread.</SettingsNote>
       <SettingsRows>
         {NOTIFY_ROWS.map(({ key, label, detail }) => (
           <SwitchSetting
@@ -172,7 +179,7 @@ function NotificationSettings() {
           }
         />
       </SettingsRows>
-      {note !== undefined && <p className="text-2sm text-warning">{note}</p>}
+      {note !== undefined && <SettingsNote className="text-warning">{note}</SettingsNote>}
     </div>
   )
 }

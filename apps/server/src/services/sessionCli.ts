@@ -113,6 +113,9 @@ export const makeCliHandover = (deps: {
               toolName: block.toolName,
               input: block.input,
               output: null,
+              ...(content.parentToolUseId === null
+                ? {}
+                : { parentToolUseId: content.parentToolUseId }),
               status: "running",
               startedAt: at,
               finishedAt: null,

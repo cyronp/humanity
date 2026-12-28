@@ -19,13 +19,7 @@ export function ChecksLine({
   const failed = failedResults(content.results).length
   const Icon = tone === "passed" ? CircleCheck : tone === "failed" ? CircleAlert : ListChecks
   return (
-    <div
-      role="status"
-      className={cn(
-        "my-1 flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-xs",
-        tone === "failed" && "border-destructive/40 bg-destructive/5",
-      )}
-    >
+    <div role="status" className="my-1 flex flex-wrap items-center gap-2 py-1 text-xs">
       <Icon
         className={cn(
           "size-4 shrink-0",

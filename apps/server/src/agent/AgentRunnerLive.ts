@@ -75,6 +75,8 @@ class Inbox<T> implements AsyncIterable<T> {
 
 export { systemPromptAppend }
 
+const OWN_PLAN_TOOLS = ["EnterPlanMode", "ExitPlanMode"] as const
+
 const errorMessage = (cause: unknown) =>
   cause instanceof Error ? cause.message : typeof cause === "string" ? cause : String(cause)
 
@@ -249,6 +251,7 @@ export const AgentRunnerLive = Layer.effect(
             ...(options.model === undefined ? {} : { model: options.model }),
             ...(options.effort === undefined ? {} : { effort: options.effort }),
             permissionMode: "default",
+            disallowedTools: [...OWN_PLAN_TOOLS],
             ...(options.ephemeral === true ? { persistSession: false } : {}),
             allowedTools: [...options.allowedTools],
             canUseTool,
@@ -339,6 +342,11 @@ export const AgentRunnerLive = Layer.effect(
               return true
             }),
           interrupt: Effect.tryPromise(() => handle.interrupt()).pipe(Effect.ignore),
+          stopTask: (taskId: string) =>
+            Effect.tryPromise({
+              try: () => handle.stopTask(taskId),
+              catch: (cause) => new AgentRunError({ message: errorMessage(cause) }),
+            }),
           setModel: (model: string | undefined) =>
             Effect.tryPromise({
               try: () => handle.setModel(model),

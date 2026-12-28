@@ -3,15 +3,12 @@ import { describe, expect, it } from "vitest"
 import {
   aheadOfPace,
   chartProviders,
-  firstLimitTab,
   formatAgo,
   formatCost,
   formatCount,
   formatShare,
   formatSpan,
   limitAccounts,
-  limitTabs,
-  pageOf,
   providersIn,
   rangeOf,
   shareOf,
@@ -106,7 +103,7 @@ describe("usage dashboard", () => {
     expect(chartProviders(data, { hourly: true })).toEqual([])
   })
 
-  it("gives each provider with limits a tab, opening the one asked for or the most urgent", () => {
+  it("knows which limits are used up faster than their time goes by", () => {
     const now = Date.parse("2026-11-22T12:00:00.000Z")
     const sample = (
       provider: "claude-code" | "codex",
@@ -122,53 +119,16 @@ describe("usage dashboard", () => {
       resetsAt,
       sampledAt: "2026-11-22T11:55:00.000Z",
     })
-    const tabs = limitTabs(
-      limitAccounts(
-        [
-          sample("claude-code", "", "five_hour", 40, "2026-11-22T16:00:00.000Z"),
-          sample("claude-code", "work", "five_hour", 10, "2026-11-22T16:00:00.000Z"),
-          sample("codex", "", "five_hour", 60, "2026-11-22T13:00:00.000Z"),
-          sample("codex", "", "seven_day", 90, "2026-11-25T12:00:00.000Z"),
-        ],
-        now,
-      ),
+    const accounts = limitAccounts(
+      [
+        sample("claude-code", "", "five_hour", 40, "2026-11-22T16:00:00.000Z"),
+        sample("claude-code", "work", "five_hour", 10, "2026-11-22T16:00:00.000Z"),
+      ],
+      now,
     )
-    expect(tabs.map((tab) => [tab.provider, tab.accounts.length, tab.highest, tab.ahead])).toEqual([
-      ["claude-code", 2, 40, true],
-      ["codex", 1, 90, true],
-    ])
-    expect(firstLimitTab(tabs, "claude-code")).toBe("claude-code")
-    expect(firstLimitTab(tabs, "kiro")).toBe("codex")
-    expect(firstLimitTab(tabs, undefined)).toBe("codex")
-    expect(firstLimitTab([], undefined)).toBeUndefined()
-    const slow = tabs[0]!.accounts[1]!.windows[0]!
+    expect(aheadOfPace(accounts[0]!.windows[0]!)).toBe(true)
+    const slow = accounts[1]!.windows[0]!
     expect(aheadOfPace(slow)).toBe(false)
-  })
-
-  it("pages the top rows six at a time, keeping the page inside the list", () => {
-    const rows = Array.from({ length: 10 }, (_, index) => index)
-    expect(pageOf(rows, 0, 6)).toEqual({
-      rows: [0, 1, 2, 3, 4, 5],
-      page: 0,
-      pageCount: 2,
-      first: 1,
-      last: 6,
-    })
-    expect(pageOf(rows, 1, 6)).toEqual({
-      rows: [6, 7, 8, 9],
-      page: 1,
-      pageCount: 2,
-      first: 7,
-      last: 10,
-    })
-    expect(pageOf(rows.slice(0, 3), 1, 6)).toEqual({
-      rows: [0, 1, 2],
-      page: 0,
-      pageCount: 1,
-      first: 1,
-      last: 3,
-    })
-    expect(pageOf([], 0, 6)).toEqual({ rows: [], page: 0, pageCount: 1, first: 0, last: 0 })
   })
 
   it("formats counts, costs and shares", () => {

@@ -22,7 +22,7 @@ import {
   ThreadTitle,
   SessionUsage,
 } from "../domain/Session.ts"
-import { BranchCommits, FileEntry, WorkingTreeDiff } from "../domain/Git.ts"
+import { BranchCommits, DiffScope, FileEntry, WorkingTreeDiff } from "../domain/Git.ts"
 import { FileMentions } from "../domain/Mention.ts"
 import { TerminalInfo } from "../domain/Terminal.ts"
 import { ThreadTelemetry } from "../domain/Telemetry.ts"
@@ -58,6 +58,7 @@ import {
   ThreadFolderMissing,
   SidebarGroupNotFound,
   SidebarGroupTooDeep,
+  TaskNotStopped,
   TurnChangesUnavailable,
 } from "../Errors.ts"
 
@@ -249,6 +250,14 @@ export const SessionsRpcs = RpcGroup.make(
     payload: { sessionId: SessionId },
     error: SessionNotFound,
   }),
+  Rpc.make("Sessions.dismissAgentComments", {
+    payload: { sessionId: SessionId, ids: Schema.Array(Schema.String) },
+    error: SessionNotFound,
+  }),
+  Rpc.make("Sessions.stopTask", {
+    payload: { sessionId: SessionId, taskId: Schema.String },
+    error: Schema.Union([SessionNotFound, TaskNotStopped]),
+  }),
   Rpc.make("Sessions.end", {
     payload: { sessionId: SessionId, removeWorktree: Schema.Boolean },
     success: Session,
@@ -266,11 +275,19 @@ export const SessionsRpcs = RpcGroup.make(
   Rpc.make("Sessions.diff", {
     payload: {
       sessionId: SessionId,
+      scope: Schema.optional(DiffScope),
       ignoreWhitespace: Schema.optional(Schema.Boolean),
       context: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 500 }))),
     },
     success: WorkingTreeDiff,
-    error: Schema.Union([SessionNotFound, GitNotARepository, GitNotInstalled, GitCommandFailed]),
+    error: Schema.Union([
+      SessionNotFound,
+      ProjectNotFound,
+      TurnChangesUnavailable,
+      GitNotARepository,
+      GitNotInstalled,
+      GitCommandFailed,
+    ]),
   }),
   Rpc.make("Sessions.searchFiles", {
     payload: {
@@ -353,11 +370,7 @@ export const SessionsRpcs = RpcGroup.make(
     success: TranscriptPage,
     error: SessionNotFound,
   }),
-  Rpc.make("Sessions.turnDiff", {
-    payload: { sessionId: SessionId, messageId: Schema.String },
-    success: Schema.Array(FileDiff),
-    error: Schema.Union([SessionNotFound, TurnChangesUnavailable]),
-  }),
+
   Rpc.make("Sessions.rewindPreview", {
     payload: { sessionId: SessionId, messageId: Schema.String },
     success: RewindPreview,

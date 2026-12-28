@@ -1,15 +1,12 @@
-import { type GitView, storeGitView } from "./shelf.ts"
+import { threadSignal } from "@/lib/threadSignal"
+import { type GitView, gitViews } from "./shelf.ts"
 
-const listeners = new Set<(view: GitView) => void>()
+const requests = threadSignal<GitView>()
 
-export const requestGitView = (view: GitView): boolean => {
-  if (listeners.size === 0) return false
-  storeGitView(view)
-  for (const listener of listeners) listener(view)
-  return true
+export const requestGitView = (thread: string | undefined, view: GitView): boolean => {
+  if (thread === undefined || !requests.heard(thread)) return false
+  gitViews.write(thread, view)
+  return requests.send(thread, view)
 }
 
-export const onGitViewRequest = (listener: (view: GitView) => void) => {
-  listeners.add(listener)
-  return () => void listeners.delete(listener)
-}
+export const onGitViewRequest = requests.listen

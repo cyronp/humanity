@@ -103,7 +103,7 @@ function SettingsTransfer() {
       <SettingsRows>
         <SettingsRow
           label="Export settings"
-          detail="Preferences, pinned defaults and each project's settings, as a file to import on another computer. No tokens, no environment variables, no threads."
+          detail="A file for another computer, without tokens, variables or threads"
         >
           <Button variant="outline" size="sm" disabled={busy} onClick={() => void download()}>
             <Download />
@@ -112,7 +112,7 @@ function SettingsTransfer() {
         </SettingsRow>
         <SettingsRow
           label="Import settings"
-          detail="Applies an export here. A project is matched by its folder, else by its repository; one that is not on this computer is skipped."
+          detail="Projects that are not on this computer are skipped"
         >
           <input
             ref={input}
@@ -133,7 +133,7 @@ function SettingsTransfer() {
         </SettingsRow>
       </SettingsRows>
       {report !== undefined && (
-        <div role="status" className="flex flex-col gap-1 rounded-md border p-3 text-xs">
+        <div role="status" className="flex flex-col gap-1 bg-foreground/5 p-3 text-xs smooth-12">
           <p className="font-medium">Imported.</p>
           {report.applied.length > 0 && <p>Settings: {report.applied.join(", ")}.</p>}
           {report.projectsUpdated.length > 0 && (
@@ -194,7 +194,7 @@ function Backups() {
       <SettingsRows>
         <SettingsRow
           label="Back up now"
-          detail="Copies the database (projects, threads, messages, settings, the decision log), MCP servers and project environments under backups/ in the data folder. Worktrees, clones, checkpoints, accounts and tokens are not included. Humanity also backs up on its own before an update changes the database. The last 10 are kept."
+          detail="Threads, settings, MCP servers and environments, not worktrees or accounts. Keeps the last 10"
         >
           <Button
             variant="outline"
@@ -210,7 +210,7 @@ function Backups() {
       {state?.pendingRestore != null && (
         <div
           role="status"
-          className="flex flex-wrap items-center gap-2 rounded-md border border-warning/40 bg-warning/10 p-3 text-xs"
+          className="flex flex-wrap items-center gap-2 bg-warning/10 px-3 py-2 text-xs smooth-12"
         >
           <span className="min-w-0 flex-1">
             The backup {state.pendingRestore} is restored when Humanity starts again. The data as it
@@ -227,9 +227,9 @@ function Backups() {
         </div>
       )}
       {state !== undefined && state.backups.length > 0 && (
-        <ul className="flex flex-col divide-y rounded-md border text-sm">
+        <ul className="flex flex-col divide-y text-2sm">
           {state.backups.map((backup) => (
-            <li key={backup.name} className="flex items-center gap-2 px-3 py-2">
+            <li key={backup.name} className="flex items-center gap-2 py-2">
               <span className="min-w-0 flex-1">
                 <span className="font-mono text-xs">{backup.name}</span>
                 <span className="ml-2 text-xs text-muted-foreground">

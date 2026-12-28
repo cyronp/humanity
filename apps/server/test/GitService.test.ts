@@ -1,6 +1,8 @@
 import { NodeServices } from "@effect/platform-node"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Layer } from "effect"
+import { spawn } from "node:child_process"
+import { once } from "node:events"
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { GitService } from "../src/services/GitService.ts"
@@ -251,6 +253,42 @@ describe("GitService", () => {
     }),
   )
 
+  it.live("removes a worktree that a program is still working in for a moment", () =>
+    Effect.gen(function* () {
+      const repo = yield* tempRepo()
+      const home = yield* tempDir()
+      const worktree = join(home, "wt")
+
+      yield* withGit((service) =>
+        Effect.gen(function* () {
+          yield* service.worktreeAdd(repo, { path: worktree, branch: "session", base: "main" })
+          const program = spawn(
+            process.execPath,
+            ["-e", "console.log('started'); setTimeout(() => {}, 700)"],
+            { cwd: worktree },
+          )
+          yield* Effect.promise(() => once(program.stdout, "data"))
+
+          yield* service.worktreeRemove(repo, worktree)
+          assert.isFalse(existsSync(worktree))
+          assert.strictEqual((yield* service.worktreeList(repo)).length, 1)
+        }),
+      )
+    }),
+  )
+
+  it.live("leaves a folder alone when git never knew it as a worktree", () =>
+    Effect.gen(function* () {
+      const repo = yield* tempRepo()
+      const folder = yield* tempDir()
+      writeFileSync(join(folder, "mine.txt"), "keep")
+
+      const refused = yield* withGit((service) => Effect.flip(service.worktreeRemove(repo, folder)))
+      assert.strictEqual(refused._tag, "GitCommandFailed")
+      assert.strictEqual(readFileSync(join(folder, "mine.txt"), "utf8"), "keep")
+    }),
+  )
+
   it.live("refuses to add a worktree for an existing branch or a missing base", () =>
     Effect.gen(function* () {
       const repo = yield* tempRepo()
@@ -375,6 +413,23 @@ describe("GitService commits and pushes", () => {
             git(repo, "rev-list", "main..feat/log").trim().split("\n"),
           )
           assert.deepStrictEqual(yield* service.commitsNotIn(repo, "main", "feat/log", 10), [])
+          const ahead = git(repo, "rev-list", "main..feat/log").trim().split("\n")
+          assert.strictEqual(
+            yield* service.countCommits(repo, "refs/heads/feat/log", ["main"]),
+            ahead.length,
+          )
+          assert.strictEqual(
+            yield* service.countCommits(repo, "refs/heads/feat/log", ["main", ahead[1] ?? ""]),
+            1,
+          )
+          assert.strictEqual(yield* service.countCommits(repo, "main", ["feat/log"]), 0)
+          assert.deepStrictEqual(yield* service.pushedBranches(repo, []), new Set())
+          assert.deepStrictEqual(yield* service.pushedBranches(repo, ["feat/log"]), new Set())
+          git(repo, "update-ref", "refs/remotes/origin/feat/log", "refs/heads/feat/log")
+          assert.deepStrictEqual(
+            yield* service.pushedBranches(repo, ["feat/log", "main"]),
+            new Set(["feat/log"]),
+          )
           assert.deepStrictEqual(
             (yield* service.diffRange(repo, "main", "refs/heads/feat/log")).map(
               ({ filePath, kind, hunks }) => ({ filePath, kind, lines: hunks[0]?.lines }),

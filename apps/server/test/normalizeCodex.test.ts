@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest"
-import { CODEX_READY, codexEvent, normalizeCodexEvent } from "../src/agent/normalizeCodex.ts"
+import {
+  CODEX_PLAN_COMPLETED,
+  CODEX_PLAN_STARTED,
+  CODEX_READY,
+  codexEvent,
+  normalizeCodexEvent,
+} from "../src/agent/normalizeCodex.ts"
 
 const scope = { threadId: "t1", turnId: "turn1" }
 const started = (item: Record<string, unknown>) =>
@@ -42,6 +48,46 @@ describe("normalizeCodexEvent", () => {
       },
     })
     expect(completed({ type: "reasoning", id: "r2", summary: [] })).toEqual({ _tag: "Skip" })
+  })
+
+  it("turns the plan Codex keeps into a to-do list", () => {
+    const plan = {
+      id: "p1",
+      plan: [
+        { step: "Read the code", status: "completed" },
+        { step: "Fix it", status: "inProgress" },
+        { step: "Test it", status: "pending" },
+      ],
+    }
+    expect(normalizeCodexEvent(codexEvent(CODEX_PLAN_STARTED, plan))).toEqual({
+      _tag: "Message",
+      content: {
+        _tag: "assistant",
+        blocks: [
+          {
+            _tag: "tool_use",
+            toolUseId: "p1",
+            toolName: "TodoWrite",
+            input: {
+              todos: [
+                { content: "Read the code", status: "completed" },
+                { content: "Fix it", status: "in_progress" },
+                { content: "Test it", status: "pending" },
+              ],
+            },
+          },
+        ],
+        parentToolUseId: null,
+      },
+    })
+    expect(normalizeCodexEvent(codexEvent(CODEX_PLAN_COMPLETED, plan))).toEqual({
+      _tag: "Message",
+      content: {
+        _tag: "tool_results",
+        results: [{ toolUseId: "p1", content: "", isError: false }],
+        parentToolUseId: null,
+      },
+    })
   })
 
   it("turns a command into a shell tool call and its result", () => {

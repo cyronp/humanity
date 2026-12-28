@@ -15,7 +15,7 @@
       scenario: "terminal-list-urls",
       act: async () => {
         await page
-          .getByText(/^Worked for/)
+          .getByRole("button", { name: /^Show the steps/ })
           .first()
           .click()
         await page.waitForTimeout(300)

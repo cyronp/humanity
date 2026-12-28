@@ -5,6 +5,7 @@ import type { ReactNode } from "react"
 import { ErrorNote } from "@/components/ErrorNote"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
+import { SETTINGS_HEADING } from "@/features/settings/SettingsResults"
 import { describeCause } from "@/lib/errors"
 import { AddAccount } from "./AddAccount.tsx"
 import { CliNotice, CliVersion, useCliUpdate } from "./CliStatus.tsx"
@@ -35,12 +36,13 @@ export function ProviderAccountList<Account extends { readonly id: string }>({
   const cli = useCliUpdate(provider, onRefresh)
 
   return (
-    <section aria-label={`${name} accounts`} className="flex flex-col gap-4">
+    <section aria-label={`${name} accounts`} className="flex flex-col">
       <div className="flex flex-col">
-        <div className="flex flex-wrap items-center gap-2 border-b pb-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className={SETTINGS_HEADING}>Accounts</h3>
           <span className="flex min-w-0 flex-1 items-center gap-2 text-xs text-muted-foreground">
             <CliVersion update={cli} />
-            {beta && <span className="rounded border px-1.5 py-0.5 text-xs">Beta</span>}
+            {beta && <span className="text-xs text-muted-foreground">Beta</span>}
           </span>
           <Button variant="outline" size="sm" onClick={onRefresh} disabled={refreshing || !loaded}>
             <RefreshCw className={cn(refreshing && "animate-spin")} />
@@ -55,7 +57,7 @@ export function ProviderAccountList<Account extends { readonly id: string }>({
 
         {AsyncResult.match(result, {
           onInitial: () => (
-            <p className="flex items-center gap-2 border-b py-4 text-sm text-muted-foreground">
+            <p className="flex items-center gap-2 py-4 text-2sm text-muted-foreground">
               <Spinner />
               Checking accounts…
             </p>
@@ -66,7 +68,7 @@ export function ProviderAccountList<Account extends { readonly id: string }>({
             </div>
           ),
           onSuccess: ({ value }) => (
-            <ul className="flex flex-col divide-y border-b">
+            <ul className="flex flex-col divide-y divide-border/60">
               {value.map((account) => (
                 <li key={account.id}>{renderAccount(account)}</li>
               ))}
@@ -76,7 +78,9 @@ export function ProviderAccountList<Account extends { readonly id: string }>({
       </div>
 
       {refreshError !== undefined && (
-        <ErrorNote title="Could not check again" message={refreshError} />
+        <div className="pt-2">
+          <ErrorNote title="Could not check again" message={refreshError} />
+        </div>
       )}
       <ProviderOptions provider={provider}>{options}</ProviderOptions>
     </section>

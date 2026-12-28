@@ -41,12 +41,14 @@ export const pullRequestPrompt = (pullRequest: PullRequest): string => {
   return `About ${terms.noun} ${terms.symbol}${pullRequest.number}, "${pullRequest.title}" (${pullRequest.url}), from ${pullRequest.head} into ${pullRequest.base}:\n\n`
 }
 
+const TWO_LINES = "items-start [&>svg]:mt-0.5"
+
 function Labelled({ label, detail }: { readonly label: string; readonly detail?: string }) {
   return (
-    <span className="flex min-w-0 flex-col">
+    <span className="flex min-w-0 flex-col gap-0.5">
       <span>{label}</span>
       {detail !== undefined && (
-        <span className="truncate text-2sm text-muted-foreground">{detail}</span>
+        <span className="truncate text-xs text-muted-foreground">{detail}</span>
       )}
     </span>
   )
@@ -85,7 +87,7 @@ export function MoreMenu({
     const Icon = pullRequest.forge === "github" ? GitHubIcon : GitLabIcon
     const live = pullRequest.state === "open" || pullRequest.state === "draft"
     items.push(
-      <DropdownMenuItem key="open" asChild>
+      <DropdownMenuItem key="open" className={TWO_LINES} asChild>
         <a href={pullRequest.url} target="_blank" rel="noreferrer">
           <Icon />
           <Labelled
@@ -185,6 +187,7 @@ export function MoreMenu({
     items.push(
       <DropdownMenuItem
         key="worktree"
+        className={TWO_LINES}
         disabled={worktree.busy || worktree.pending}
         onSelect={() => {
           onError(undefined)
@@ -225,14 +228,22 @@ export function MoreMenu({
   )
   if (suites.length === 0 && session.status !== "ended") {
     items.push(
-      <DropdownMenuItem key="checks" onSelect={() => openSettings("projects", session.projectId)}>
+      <DropdownMenuItem
+        key="checks"
+        className={TWO_LINES}
+        onSelect={() => openSettings("projects", session.projectId)}
+      >
         <ListChecks />
         <Labelled label="Set up checks…" detail="Commands that verify the agent's work" />
       </DropdownMenuItem>,
     )
   }
   items.push(
-    <DropdownMenuItem key="branch" onSelect={() => void copyToClipboard(session.branch)}>
+    <DropdownMenuItem
+      key="branch"
+      className={TWO_LINES}
+      onSelect={() => void copyToClipboard(session.branch)}
+    >
       <GitBranch />
       <Labelled label="Copy branch name" detail={session.branch} />
     </DropdownMenuItem>,
@@ -248,7 +259,7 @@ export function MoreMenu({
           <Ellipsis />
         </IconButton>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64">
+      <DropdownMenuContent align="end" className="w-72">
         {items}
       </DropdownMenuContent>
     </DropdownMenu>

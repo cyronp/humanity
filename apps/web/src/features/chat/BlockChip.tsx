@@ -29,6 +29,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import type { BlockKind, DraftBlock } from "./blocks.ts"
 
 const ICON: Readonly<Record<BlockKind, LucideIcon>> = {
@@ -43,8 +44,8 @@ const ICON: Readonly<Record<BlockKind, LucideIcon>> = {
 }
 
 export const CHIP =
-  "h-12 max-w-56 min-w-0 flex-nowrap gap-2 bg-background has-data-[slot=attachment-content]:px-1"
-export const CHIP_MEDIA = "group-data-[size=xs]/attachment:w-10"
+  "smooth-12! h-12 max-w-56 min-w-0 flex-nowrap gap-2 bg-background has-data-[slot=attachment-content]:px-1"
+export const CHIP_MEDIA = "smooth-7! group-data-[size=xs]/attachment:w-10"
 export const CHIP_TEXT = "text-xs"
 
 export function BlockChip({
@@ -89,14 +90,16 @@ export function BlockChip({
           <PopoverHeader>
             <PopoverTitle>{block.title}</PopoverTitle>
           </PopoverHeader>
-          <pre className="max-h-64 scrollbar-thin overflow-auto rounded-md border bg-background p-2 font-mono text-xs whitespace-pre-wrap">
-            {block.text}
-          </pre>
+          <ScrollArea className="well smooth-12" viewportClassName="max-h-64">
+            <pre className="p-2.5 font-mono text-xs wrap-anywhere whitespace-pre-wrap">
+              {block.text}
+            </pre>
+          </ScrollArea>
           <Button
             type="button"
             size="sm"
-            variant="outline"
-            className="self-start"
+            variant="muted"
+            className="-ml-1 self-start rounded-full"
             disabled={disabled}
             onClick={() => {
               setOpen(false)

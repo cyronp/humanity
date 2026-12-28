@@ -139,6 +139,7 @@ describe("compare runs", () => {
         assert.deepStrictEqual(written, [["a.txt"], ["a.txt"]])
         assert.strictEqual(comparison.runs[0]?.lastMessage, "done")
         assert.strictEqual(comparison.runs[0]?.amount.turns, 1)
+        assert.isAbove(comparison.runs[0]?.workingMs ?? 0, 0)
 
         const missing = yield* Effect.flip(sessions.compareGroup("nope"))
         assert.strictEqual(missing._tag, "CompareUnavailable")

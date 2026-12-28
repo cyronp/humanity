@@ -1,6 +1,8 @@
 import { Schema } from "effect"
+import { AgentComment } from "./AgentComment.ts"
 import { Approval } from "./Approval.ts"
 import { TurnChanges } from "./Checkpoint.ts"
+import { RunningTask } from "./RunningTask.ts"
 import {
   ChatMessage,
   QueuedMessage,
@@ -9,6 +11,7 @@ import {
   SessionUsage,
   ToolCall,
 } from "./Session.ts"
+import { TodoList } from "./Todo.ts"
 
 export const TRANSCRIPT_PAGE_SIZE = 200
 
@@ -29,8 +32,14 @@ export const SessionEvent = Schema.Union([
     usage: SessionUsage,
     turnChanges: Schema.Array(TurnChanges),
     queued: Schema.Array(QueuedMessage),
+    todos: Schema.NullOr(TodoList),
+    tasks: Schema.Array(RunningTask),
+    agentComments: Schema.Array(AgentComment),
   }),
   Schema.TaggedStruct("QueueChanged", { queued: Schema.Array(QueuedMessage) }),
+  Schema.TaggedStruct("TodosChanged", { todos: Schema.NullOr(TodoList) }),
+  Schema.TaggedStruct("TasksChanged", { tasks: Schema.Array(RunningTask) }),
+  Schema.TaggedStruct("AgentCommentsChanged", { comments: Schema.Array(AgentComment) }),
   Schema.TaggedStruct("TurnChangesRecorded", { changes: TurnChanges }),
   Schema.TaggedStruct("UsageUpdated", { usage: SessionUsage }),
   Schema.TaggedStruct("SessionStatusChanged", {

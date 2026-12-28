@@ -194,7 +194,7 @@ function PlotTooltip({
   readonly position: number
 }) {
   return (
-    <div className="grid min-w-32 gap-1.5 rounded-lg border bg-popover px-2.5 py-1.5 text-xs shadow-lg">
+    <div className="grid min-w-32 gap-1.5 rounded-xl border bg-popover px-2.5 py-1.5 text-xs shadow-lg">
       <span className="text-muted-foreground">{labels[position]}</span>
       {series.map((each, index) => {
         const value = each.values[position]

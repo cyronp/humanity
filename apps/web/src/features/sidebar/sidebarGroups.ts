@@ -1,4 +1,5 @@
-import type { SidebarGroup } from "@humanity/contracts"
+import { checksFailed, type SidebarGroup } from "@humanity/contracts"
+import type { TelemetryById } from "@/features/attention/nextThread"
 import { readStoredJson, writeStoredJson } from "@/lib/storage"
 import {
   attentionSections,
@@ -19,6 +20,7 @@ export interface GroupNode {
   readonly count: number
   readonly waiting: number
   readonly stopped: number
+  readonly failing: number
 }
 
 export interface SidebarLayout {
@@ -30,13 +32,14 @@ export interface SidebarLayout {
 const byPosition = (a: SidebarGroup, b: SidebarGroup) =>
   a.position - b.position || a.createdAt.localeCompare(b.createdAt)
 
-const sum = (nodes: ReadonlyArray<GroupNode>, key: "count" | "waiting" | "stopped") =>
+const sum = (nodes: ReadonlyArray<GroupNode>, key: "count" | "waiting" | "stopped" | "failing") =>
   nodes.reduce((total, node) => total + node[key], 0)
 
 export const groupThreads = (
   threads: ReadonlyArray<Thread>,
   groups: ReadonlyArray<SidebarGroup>,
   keepEmpty: boolean,
+  telemetry: TelemetryById,
 ): { readonly groups: ReadonlyArray<GroupNode>; readonly ungrouped: ReadonlyArray<Thread> } => {
   const ids = new Set(groups.map((group) => group.id))
   const children = new Map<string | null, Array<SidebarGroup>>()
@@ -81,6 +84,9 @@ export const groupThreads = (
           sum(inner, "waiting"),
         stopped:
           own.filter((thread) => thread.session.status === "error").length + sum(inner, "stopped"),
+        failing:
+          own.filter(({ session }) => checksFailed(session, telemetry.get(session.id))).length +
+          sum(inner, "failing"),
       },
     ]
   }
@@ -95,19 +101,21 @@ export const sidebarLayout = (
   groupBy: ThreadGrouping,
   groups: ReadonlyArray<SidebarGroup> | undefined,
   keepEmpty: boolean,
+  telemetry: TelemetryById,
 ): SidebarLayout => {
   if (!showsOwnGroups(groupBy) || groups === undefined) {
-    return { head: threadSections(shown, groupBy), groups: undefined, tail: [] }
+    return { head: threadSections(shown, groupBy, telemetry), groups: undefined, tail: [] }
   }
   const pinned = shown.filter((thread) => isPinned(thread.session))
   const grouped = groupThreads(
     shown.filter((thread) => !isPinned(thread.session)),
     groups,
     keepEmpty,
+    telemetry,
   )
-  const pinnedSections = threadSections(pinned, "none")
+  const pinnedSections = threadSections(pinned, "none", telemetry)
   if (groupBy === "attention") {
-    const levels = attentionSections(grouped.ungrouped)
+    const levels = attentionSections(grouped.ungrouped, telemetry)
     return {
       head: [...pinnedSections, ...levels.filter(({ key }) => key !== RECENT_KEY)],
       groups: grouped.groups,
@@ -152,7 +160,7 @@ export interface GroupChoice {
 export const groupChoices = (groups: ReadonlyArray<SidebarGroup>): ReadonlyArray<GroupChoice> => {
   const visit = (nodes: ReadonlyArray<GroupNode>): ReadonlyArray<GroupChoice> =>
     nodes.flatMap((node) => [{ group: node.group, depth: node.depth }, ...visit(node.groups)])
-  return visit(groupThreads([], groups, true).groups)
+  return visit(groupThreads([], groups, true, new Map()).groups)
 }
 
 const CLOSED_KEY = "humanity.sidebar.closedGroups"

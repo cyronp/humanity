@@ -1,10 +1,11 @@
 import {
   type Approval,
   isProtectedPath,
+  type PendingConfirmation,
+  parseMcpToolName,
   parseQuestions,
-  plural,
+  planIn,
   type Project,
-  type ProposedChange,
   QUESTION_TOOL,
   type Session,
   sensitivePathNamed,
@@ -41,10 +42,13 @@ export const inboxThreads = (
   })
 }
 
-export type FlagReason = "question" | "protected" | "sensitive" | "secrets"
+const planOf = ({ toolName, input }: PendingConfirmation) => planIn(toolName, input)
+
+export type FlagReason = "question" | "plan" | "protected" | "sensitive" | "secrets"
 
 export const FLAG_TEXT: Readonly<Record<FlagReason, string>> = {
   question: "a question only you can answer",
+  plan: "a plan to read before the work starts",
   protected: "a file that makes things run",
   sensitive: "a sensitive file",
   secrets: "a commit or push that carries a secret",
@@ -69,6 +73,7 @@ export const flagOf = (
   }
   const { confirmation } = approval
   if (confirmation.toolName === QUESTION_TOOL) return "question"
+  if (planOf(confirmation) !== undefined) return "plan"
   if ((confirmation.secrets?.length ?? 0) > 0) return "secrets"
   return sensitivePathNamed(
     sensitivePatterns,
@@ -101,8 +106,21 @@ export const bulkPlan = (
 export const nextIndex = (current: number, count: number, step: 1 | -1): number =>
   count === 0 ? 0 : Math.min(count - 1, Math.max(0, current + step))
 
+export interface Selection {
+  readonly key: string | undefined
+  readonly index: number
+}
+
+/** Stays on the request on screen as others come and go. Once it is answered, the next takes its place. */
+export const positionOf = (keys: ReadonlyArray<string>, selection: Selection): number => {
+  const found = selection.key === undefined ? -1 : keys.indexOf(selection.key)
+  return found >= 0 ? found : Math.max(0, Math.min(selection.index, keys.length - 1))
+}
+
 export const approvalTitle = (approval: Approval): string => {
   if (approval._tag === "change") return approval.change.filePath
+  const plan = planOf(approval.confirmation)
+  if (plan !== undefined) return plan.title
   const input = approval.confirmation.input
   const command =
     typeof input === "object" && input !== null
@@ -111,42 +129,36 @@ export const approvalTitle = (approval: Approval): string => {
   return typeof command === "string" ? command : approval.confirmation.toolName
 }
 
-export interface ApprovalSummary {
-  readonly headline: string
+export type RequestKind = "change" | "question" | "plan" | "command" | "tool"
+
+export interface RequestLine {
+  readonly kind: RequestKind
+  readonly word: string
   readonly detail: string
 }
 
-const CHANGE_VERB: Readonly<Record<ProposedChange["kind"], string>> = {
-  create: "Create",
-  modify: "Edit",
-}
+const lastSegment = (path: string) => path.slice(path.lastIndexOf("/") + 1)
 
-export const approvalSummary = (approval: Approval): ApprovalSummary => {
-  if (approval._tag === "change") {
-    const { filePath, kind } = approval.change
-    const slash = filePath.lastIndexOf("/") + 1
+/** One line for a list: what is asked, then about what. */
+export const requestLine = (approval: Approval): RequestLine => {
+  if (approval._tag === "change")
+    return { kind: "change", word: "Change", detail: lastSegment(approval.change.filePath) }
+  const { toolName } = approval.confirmation
+  if (toolName === QUESTION_TOOL)
     return {
-      headline: `${CHANGE_VERB[kind]} ${filePath.slice(slash)}`,
-      detail: slash === 0 ? filePath : filePath.slice(0, slash),
+      kind: "question",
+      word: "Asks",
+      detail: parseQuestions(approval.confirmation.input)?.[0]?.question ?? "A question for you",
     }
-  }
-  const input = approval.confirmation.input
-  if (approval.confirmation.toolName === QUESTION_TOOL) {
-    const questions = parseQuestions(input) ?? []
-    return {
-      headline: questions[0]?.question ?? "A question for you",
-      detail: plural(questions.length, "question"),
-    }
-  }
-  const description =
-    typeof input === "object" && input !== null
-      ? (input as Record<string, unknown>)["description"]
-      : undefined
+  const title = approvalTitle(approval)
+  if (planOf(approval.confirmation) !== undefined)
+    return { kind: "plan", word: "Plan", detail: title }
+  if (title !== toolName)
+    return { kind: "command", word: "Command", detail: title.split("\n")[0] ?? title }
+  const mcp = parseMcpToolName(toolName)
   return {
-    headline:
-      typeof description === "string" && description.trim() !== ""
-        ? description.trim()
-        : approval.confirmation.toolName,
-    detail: approvalTitle(approval),
+    kind: "tool",
+    word: "Tool",
+    detail: mcp === undefined ? toolName : `${mcp.server} / ${mcp.tool}`,
   }
 }

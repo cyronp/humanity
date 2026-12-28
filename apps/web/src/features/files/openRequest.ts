@@ -1,4 +1,5 @@
 import { matchesShortcut, type ShortcutKey } from "@/lib/shortcuts"
+import { threadSignal } from "@/lib/threadSignal"
 
 export interface OpenFileRequest {
   readonly path: string
@@ -7,7 +8,7 @@ export interface OpenFileRequest {
 }
 
 const pending = new Map<string, OpenFileRequest>()
-const openers = new Set<(sessionId: string) => void>()
+const openers = threadSignal()
 
 export const requestOpenFile = (
   sessionId: string,
@@ -16,13 +17,10 @@ export const requestOpenFile = (
   column: number | null = null,
 ) => {
   pending.set(sessionId, { path, line, column })
-  for (const opener of openers) opener(sessionId)
+  openers.send(sessionId)
 }
 
-export const onOpenFileRequest = (listener: (sessionId: string) => void) => {
-  openers.add(listener)
-  return () => void openers.delete(listener)
-}
+export const onOpenFileRequest = openers.listen
 
 export const takeOpenFileRequest = (sessionId: string): OpenFileRequest | undefined => {
   const request = pending.get(sessionId)
@@ -36,7 +34,7 @@ const actions = new Map<string, FilesAction>()
 
 export const requestFilesAction = (sessionId: string, action: FilesAction) => {
   actions.set(sessionId, action)
-  for (const opener of openers) opener(sessionId)
+  openers.send(sessionId)
 }
 
 export const takeFilesAction = (sessionId: string): FilesAction | undefined => {

@@ -22,8 +22,8 @@ import { insideTerminal } from "@/lib/shortcuts"
 
 const SIDEBAR_COOKIE_NAME = "sidebar_state"
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
-const SIDEBAR_WIDTH = "20rem"
-const SIDEBAR_WIDTH_ICON = "3rem"
+const SIDEBAR_WIDTH = "19rem"
+const SIDEBAR_WIDTH_ICON = "3.0625rem"
 const SIDEBAR_KEYBOARD_SHORTCUT = "b"
 const SIDEBAR_FLOAT_BELOW = 1024
 const SIDEBAR_YIELD_BELOW = 1280
@@ -35,7 +35,7 @@ type SidebarContextProps = {
   openFloating: boolean
   setOpenFloating: (open: boolean) => void
   isFloating: boolean
-  setYielding: (yielding: boolean) => void
+  askToYield: () => () => void
   toggleSidebar: () => void
 }
 
@@ -51,11 +51,8 @@ function useSidebar() {
 }
 
 function useSidebarYields(active: boolean) {
-  const { setYielding } = useSidebar()
-  React.useLayoutEffect(() => {
-    setYielding(active)
-    return () => setYielding(false)
-  }, [active, setYielding])
+  const { askToYield } = useSidebar()
+  React.useLayoutEffect(() => (active ? askToYield() : undefined), [active, askToYield])
 }
 
 function SidebarProvider({
@@ -71,8 +68,12 @@ function SidebarProvider({
   open?: boolean
   onOpenChange?: (open: boolean) => void
 }) {
-  const [yielding, setYielding] = React.useState(false)
-  const isFloating = useIsBelowWidth(yielding ? SIDEBAR_YIELD_BELOW : SIDEBAR_FLOAT_BELOW)
+  const [asking, setAsking] = React.useState(0)
+  const askToYield = React.useCallback(() => {
+    setAsking((count) => count + 1)
+    return () => setAsking((count) => count - 1)
+  }, [])
+  const isFloating = useIsBelowWidth(asking > 0 ? SIDEBAR_YIELD_BELOW : SIDEBAR_FLOAT_BELOW)
   const [openFloating, setOpenFloating] = React.useState(false)
   const [wasFloating, setWasFloating] = React.useState(isFloating)
   if (wasFloating !== isFloating) {
@@ -126,10 +127,10 @@ function SidebarProvider({
       isFloating,
       openFloating,
       setOpenFloating,
-      setYielding,
+      askToYield,
       toggleSidebar,
     }),
-    [state, open, setOpen, isFloating, openFloating, setOpenFloating, setYielding, toggleSidebar],
+    [state, open, setOpen, isFloating, openFloating, setOpenFloating, askToYield, toggleSidebar],
   )
 
   return (
@@ -191,7 +192,7 @@ function Sidebar({
           data-slot="sidebar"
           data-floating="true"
           className={cn(
-            "border-sidebar-border bg-sidebar p-0 text-sidebar-foreground shadow-xl [&>button]:hidden",
+            "tray border-(--frame) bg-(--tray) text-sidebar-foreground shadow-xl [&>button]:hidden",
             "data-[side=left]:w-(--sidebar-width) data-[side=left]:max-w-[85vw] data-[side=right]:w-(--sidebar-width) data-[side=right]:max-w-[85vw]",
           )}
           style={
@@ -234,13 +235,12 @@ function Sidebar({
       <div
         data-slot="sidebar-container"
         data-side={side}
+        inert={state === "collapsed" && collapsible === "offcanvas"}
         className={cn(
           "fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex",
           variant === "floating"
             ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
             : "group-data-[collapsible=icon]:w-(--sidebar-width-icon)",
-          variant === "sidebar" &&
-            "group-data-[side=left]:border-r group-data-[side=right]:border-l",
           className,
         )}
         {...props}
@@ -248,7 +248,7 @@ function Sidebar({
         <div
           data-sidebar="sidebar"
           data-slot="sidebar-inner"
-          className="flex size-full flex-col bg-sidebar group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-sidebar-border"
+          className="tray flex size-full flex-col group-data-[side=left]:border-r group-data-[side=right]:border-l group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-sidebar-border"
         >
           {children}
         </div>

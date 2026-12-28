@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto"
 import { join, resolve } from "node:path"
 import { isInsideDir } from "../paths.ts"
 import { ServerConfig } from "../ServerConfig.ts"
-import { GitService } from "../services/GitService.ts"
+import { type DiffOptions, diffFlags, GitService } from "../services/GitService.ts"
 
 export const diffTotals = (files: ReadonlyArray<FileDiff>) => {
   let additions = 0
@@ -106,7 +106,14 @@ export class CheckpointStore extends Context.Service<
       folder: string,
       from: string,
       to: string,
+      options?: DiffOptions,
     ) => Effect.Effect<ReadonlyArray<FileDiff>, CheckpointFailed>
+    readonly changedPaths: (
+      sessionId: string,
+      folder: string,
+      from: string,
+      to: string,
+    ) => Effect.Effect<ReadonlyArray<string>, CheckpointFailed>
     readonly remove: (sessionId: string) => Effect.Effect<void>
   }
 >()("humanity/CheckpointStore") {
@@ -139,6 +146,7 @@ export class CheckpointStore extends Context.Service<
 
       const projectExcludes = (folder: string) =>
         Effect.gen(function* () {
+          if (isInsideDir(config.threadsDir, folder)) return ""
           const result = yield* git.execResult(folder, ["rev-parse", "--git-path", "info/exclude"])
           if (result.exitCode !== 0) return ""
           const path = resolve(folder, result.stdout.trim())
@@ -311,7 +319,21 @@ export class CheckpointStore extends Context.Service<
       const remove = (sessionId: string) =>
         fs.remove(shadowDir(sessionId), { recursive: true, force: true }).pipe(Effect.ignore)
 
-      const fileDiffs = (sessionId: string, folder: string, from: string, to: string) =>
+      const changedPaths = (sessionId: string, folder: string, from: string, to: string) =>
+        from === to
+          ? Effect.succeed([])
+          : Effect.map(
+              run(sessionId, folder, ["diff", "--name-only", "--no-renames", "-z", from, to, "--"]),
+              (out) => out.split("\0").filter((path) => path !== ""),
+            )
+
+      const fileDiffs = (
+        sessionId: string,
+        folder: string,
+        from: string,
+        to: string,
+        options: DiffOptions = {},
+      ) =>
         from === to
           ? Effect.succeed([])
           : Effect.map(
@@ -320,6 +342,7 @@ export class CheckpointStore extends Context.Service<
                 "--no-color",
                 "--no-ext-diff",
                 "--find-renames",
+                ...diffFlags(options),
                 from,
                 to,
                 "--",
@@ -333,6 +356,7 @@ export class CheckpointStore extends Context.Service<
         restore,
         materialize,
         fileDiffs,
+        changedPaths,
         remove,
       })
     }),

@@ -13,13 +13,13 @@ import { Spinner } from "@/components/ui/spinner"
 import { modKey } from "@/lib/shortcuts"
 import { type SendKey, uiPreferences, useUiPreferences } from "@/lib/uiPreferences"
 import { readStored, writeStored } from "@/lib/storage"
-import { ComposerShelf } from "./ComposerShelf.tsx"
 
 export function ChatBox({
   className,
   behind,
   shelf,
   sending = false,
+  children,
   ...props
 }: ComponentProps<typeof InputGroup> & {
   readonly behind?: ReactNode
@@ -28,23 +28,38 @@ export function ChatBox({
 }) {
   return (
     <div className="@container/composer flex flex-col">
-      <ComposerShelf>{shelf}</ComposerShelf>
       <div className="relative">
         {behind}
         <InputGroup
           aria-busy={sending || undefined}
           className={cn(
-            "z-10 rounded-2xl border-border shadow-sm",
-            "[--chat-box:var(--card)]",
-            "bg-(--chat-box) has-disabled:bg-(--chat-box) dark:bg-(--chat-box) dark:has-disabled:bg-(--chat-box)",
-            "has-disabled:opacity-100 has-[[data-slot=input-group-control]:disabled]:opacity-50",
-            "has-[[data-slot=input-group-control]:focus-visible]:border-ring/70 has-[[data-slot=input-group-control]:focus-visible]:ring-0",
+            "tray z-10 h-auto flex-col smooth-25! border-(--frame) shadow-sm",
+            "dark:[--frame:var(--muted)] dark:[--tray:var(--muted)]",
+            "bg-(--tray)/70 backdrop-blur-xl has-disabled:bg-(--tray)/70 dark:bg-(--tray)/70 dark:has-disabled:bg-(--tray)/70",
+            "has-disabled:opacity-100 has-[[data-slot=input-group-control]:disabled]:*:opacity-50",
+            "has-[[data-slot=input-group-control]:focus-visible]:border-(--frame) has-[[data-slot=input-group-control]:focus-visible]:ring-0",
             "*:transition-opacity aria-busy:*:opacity-60 aria-busy:*:delay-200",
             className,
           )}
           {...props}
-        />
+        >
+          <div
+            data-slot="composer-rows"
+            className="flex w-full flex-col divide-y divide-border/60 px-0.5 empty:hidden"
+          >
+            {shelf}
+          </div>
+          {children}
+        </InputGroup>
       </div>
+    </div>
+  )
+}
+
+export function ChatBoxWell({ children }: { readonly children: ReactNode }) {
+  return (
+    <div className="flex w-full min-w-0 flex-col overflow-hidden border-(--frame) bg-background/50 smooth-24 dark:bg-popover/50 [[data-slot=composer-rows]:not(:empty)~&]:border-t">
+      {children}
     </div>
   )
 }
@@ -53,7 +68,7 @@ export function ChatBoxFooter({ className, ...props }: ComponentProps<typeof Inp
   return (
     <InputGroupAddon
       align="block-end"
-      className={cn("min-w-0 gap-1 px-2 pb-2", className)}
+      className={cn("min-w-0 gap-1 p-2 pt-1", className)}
       {...props}
     />
   )
@@ -79,7 +94,7 @@ export function SendButton({
       type="submit"
       size="icon-sm"
       variant={ready || sending ? "send" : "secondary"}
-      className={cn("rounded-full", className)}
+      className={cn("rounded-full", !ready && !sending && "bg-foreground/10", className)}
       disabled={disabled}
       aria-label={label}
       title={label}
@@ -145,7 +160,7 @@ export function SendMenu({
               <way.icon className="mt-0.5" />
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span>{way.label}</span>
-                <span className="text-2sm text-muted-foreground">{way.detail}</span>
+                <span className="text-xs text-muted-foreground">{way.detail}</span>
               </span>
               {way.keys !== undefined && (
                 <KbdGroup>

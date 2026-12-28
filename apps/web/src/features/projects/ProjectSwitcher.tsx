@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react"
-import type { Project } from "@humanity/contracts"
+import { isNoProject, NO_PROJECT, type Project } from "@humanity/contracts"
 import { useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
@@ -39,29 +39,31 @@ export function ProjectSwitcher({
           ) : (
             <ProjectIcon project={current} className={iconClassName} />
           )}
-          <span className="truncate">{current?.name ?? "Add a repository"}</span>
+          <span className="truncate">
+            {current === undefined
+              ? "Add a repository"
+              : isNoProject(current.id)
+                ? "without a project"
+                : current.name}
+          </span>
           <ChevronsUpDown className="text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-64">
-        {list.length > 0 && (
-          <>
-            <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-              New thread in
-            </DropdownMenuLabel>
-            {list.map((project) => (
-              <DropdownMenuItem
-                key={project.id}
-                onSelect={() => void navigate({ to: "/", search: { project: project.id } })}
-              >
-                <ProjectIcon project={project} className="size-4" />
-                <span className="truncate">{project.name}</span>
-                {project.id === current?.id && <Check className="ml-auto" />}
-              </DropdownMenuItem>
-            ))}
-            <DropdownMenuSeparator />
-          </>
-        )}
+        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+          New thread in
+        </DropdownMenuLabel>
+        {[...list, NO_PROJECT].map((project) => (
+          <DropdownMenuItem
+            key={project.id}
+            onSelect={() => void navigate({ to: "/", search: { project: project.id } })}
+          >
+            <ProjectIcon project={project} className="size-4" />
+            <span className="truncate">{project.name}</span>
+            {project.id === current?.id && <Check className="ml-auto" />}
+          </DropdownMenuItem>
+        ))}
+        <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={openAddRepository}>
           <Plus />
           Add repository

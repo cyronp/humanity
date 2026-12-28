@@ -26,7 +26,7 @@ function LostBanner() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed top-[calc(var(--titlebar-height)+--spacing(14))] left-1/2 z-[100] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-full border bg-popover py-1.5 pr-1.5 pl-3 text-sm text-popover-foreground shadow-md"
+      className="fixed top-[calc(var(--titlebar-height)+--spacing(14))] left-1/2 z-[100] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-full border bg-popover py-1.5 pr-1.5 pl-3 text-2sm text-popover-foreground shadow-md"
     >
       {rejected ? (
         <>

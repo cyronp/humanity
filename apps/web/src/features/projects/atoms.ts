@@ -1,11 +1,19 @@
 import { useAtomValue } from "@effect/atom-react"
-import type { FolderEntry, Project, ProjectId } from "@humanity/contracts"
+import { type FolderEntry, NO_PROJECT, type Project, type ProjectId } from "@humanity/contracts"
 import { Effect } from "effect"
 import { Atom, AsyncResult } from "effect/reactivity"
 import type { FolderQuery } from "@/features/github/repoInput"
 import { HumanityClient, keys } from "@/lib/rpc"
 
 export const projectsAtom = HumanityClient.query("Projects.list", undefined, {
+  reactivityKeys: [keys.projects],
+})
+
+export const threadProjectsAtom = Atom.map(projectsAtom, (result) =>
+  AsyncResult.map(result, (projects): ReadonlyArray<Project> => [...projects, NO_PROJECT]),
+)
+
+export const recentFoldersAtom = HumanityClient.query("Projects.recentFolders", undefined, {
   reactivityKeys: [keys.projects],
 })
 
@@ -54,7 +62,7 @@ export const addPermissionRuleAtom = HumanityClient.mutation("Projects.addPermis
 export const setProjectSettingsAtom = HumanityClient.mutation("Projects.setSettings")
 
 export const useProject = (projectId: string): Project | undefined => {
-  const result = useAtomValue(projectsAtom)
+  const result = useAtomValue(threadProjectsAtom)
   return AsyncResult.isSuccess(result)
     ? result.value.find((project) => project.id === projectId)
     : undefined

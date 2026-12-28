@@ -1,11 +1,15 @@
+import { isNoProject } from "@humanity/contracts"
 import { countChanges } from "@humanity/diff"
 import { cn } from "cn"
 import { FilePlus, FileText, Pencil } from "lucide-react"
 import { useMemo } from "react"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { OpenInBrowserButton } from "@/features/browser/OpenInBrowserButton"
+import { useChatThread } from "@/features/chat/RichLinks"
 import { ChangeCount } from "@/features/diff/FileDiffView"
 import { HunkView } from "@/features/diff/HunkView"
+import { requestGitView } from "@/features/session/panel/gitViewRequest"
 import { languageForPath } from "@/lib/highlighter"
 import { CodeBlock } from "../CodeBlock.tsx"
 import { changeOf, snippetHunks } from "../edits.ts"
@@ -99,6 +103,7 @@ export const editRenderer: ToolRenderer = {
   },
   Detail: (props) => {
     const { hunks, exact } = useHunks(props)
+    const thread = useChatThread()
     const path = filePath(props)
     if (hunks === undefined) {
       return (
@@ -157,6 +162,16 @@ export const editRenderer: ToolRenderer = {
         })}
         {props.call?.output?.isError === true && (
           <OutputText text={props.call.output.content} error />
+        )}
+        {props.state === "succeeded" && !isNoProject(thread?.projectId) && (
+          <Button
+            variant="muted"
+            size="xs"
+            className="self-end"
+            onClick={() => requestGitView(props.call?.sessionId, "changes")}
+          >
+            Open in the Dock
+          </Button>
         )}
       </div>
     )

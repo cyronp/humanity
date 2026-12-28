@@ -53,6 +53,9 @@ export const SessionsHandlers = SessionsRpcs.toLayer(
       "Sessions.attachment": ({ sessionId, attachmentId }) =>
         sessions.attachment(sessionId, attachmentId),
       "Sessions.interrupt": ({ sessionId }) => sessions.interrupt(sessionId),
+      "Sessions.stopTask": ({ sessionId, taskId }) => sessions.stopTask(sessionId, taskId),
+      "Sessions.dismissAgentComments": ({ sessionId, ids }) =>
+        sessions.dismissAgentComments(sessionId, ids),
       "Sessions.refreshUsage": ({ sessionId }) => sessions.refreshUsage(sessionId),
       "Sessions.otherAccountsUsage": ({ sessionId, refresh }) =>
         sessions.otherAccountsUsage(sessionId, refresh),
@@ -63,8 +66,7 @@ export const SessionsHandlers = SessionsRpcs.toLayer(
       "Sessions.takeBackFromCli": ({ sessionId }) => sessions.takeBackFromCli(sessionId),
       "Sessions.delete": ({ sessionId, removeWorktree }) =>
         sessions.remove(sessionId, { removeWorktree }),
-      "Sessions.diff": ({ sessionId, ignoreWhitespace, context }) =>
-        sessions.diff(sessionId, { ignoreWhitespace, context }),
+      "Sessions.diff": ({ sessionId, ...options }) => pullRequests.diff(sessionId, options),
       "Sessions.searchFiles": ({ sessionId, query, recent }) =>
         sessions.searchFiles(sessionId, query, recent),
       "Sessions.commits": ({ sessionId }) => pullRequests.commits(sessionId),
@@ -74,7 +76,7 @@ export const SessionsHandlers = SessionsRpcs.toLayer(
         sessions.commit(sessionId, message, paths, allowSecrets),
       "Sessions.earlierMessages": ({ sessionId, before }) =>
         sessions.earlierMessages(sessionId, before),
-      "Sessions.turnDiff": ({ sessionId, messageId }) => sessions.turnDiff(sessionId, messageId),
+
       "Sessions.unqueue": ({ sessionId, queuedId }) => sessions.unqueue(sessionId, queuedId),
       "Sessions.reorderQueue": ({ sessionId, queuedIds }) =>
         sessions.reorderQueue(sessionId, queuedIds),

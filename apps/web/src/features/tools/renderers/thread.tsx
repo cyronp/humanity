@@ -11,7 +11,6 @@ import {
   THREAD_RESULT_TOOL,
   type ThreadControlToolName,
 } from "@humanity/contracts"
-import { Link } from "@tanstack/react-router"
 import { AsyncResult } from "effect/reactivity"
 import {
   FileDiff,
@@ -26,6 +25,7 @@ import type { ReactNode } from "react"
 import { Badge } from "@/components/ui/badge"
 import { CodeBlock } from "../CodeBlock.tsx"
 import { Markdown } from "@/features/chat/Markdown"
+import { ThreadAnchor } from "@/features/panes/ThreadAnchor"
 import { allSessionsAtom } from "@/features/session/atoms"
 import { ThreadStatus } from "@/features/session/ThreadStatus"
 import { stringField } from "../inputs.ts"
@@ -77,9 +77,7 @@ export const threadRenderer: ToolRenderer = {
         )}
         {prompt !== undefined && (
           <DetailSection label="Prompt">
-            <div className="rounded-md border bg-muted/40 p-2">
-              <Markdown text={prompt} />
-            </div>
+            <Markdown text={prompt} />
           </DetailSection>
         )}
         {call?.output != null &&
@@ -89,9 +87,7 @@ export const threadRenderer: ToolRenderer = {
             </DetailSection>
           ) : (
             <DetailSection label="Result">
-              <div className="rounded-md border p-2">
-                <Markdown text={call.output.content} />
-              </div>
+              <Markdown text={call.output.content} />
             </DetailSection>
           ))}
       </div>
@@ -121,9 +117,7 @@ export const threadResultRenderer: ToolRenderer = {
         {call.output.isError ? (
           <OutputText text={call.output.content} error />
         ) : (
-          <div className="rounded-md border p-2">
-            <Markdown text={call.output.content} />
-          </div>
+          <Markdown text={call.output.content} />
         )}
       </DetailSection>
     ),
@@ -139,14 +133,14 @@ function ThreadTitle({ sessionId }: { readonly sessionId: SessionId }) {
     : undefined
   if (session === undefined) return <span className="truncate">{sessionId}</span>
   return (
-    <Link
-      to="/projects/$projectId/sessions/$sessionId"
-      params={{ projectId: session.projectId, sessionId: session.id }}
+    <ThreadAnchor
+      thread={session}
+      title="Alt+click to open beside"
       onClick={(event) => event.stopPropagation()}
       className="truncate text-file-ref underline-offset-2 hover:underline"
     >
       {session.title}
-    </Link>
+    </ThreadAnchor>
   )
 }
 
@@ -226,9 +220,7 @@ export const threadControlRenderer: ToolRenderer = {
       <div className="flex flex-col gap-2">
         {prompt !== undefined && (
           <DetailSection label="Message">
-            <div className="rounded-md border bg-muted/40 p-2">
-              <Markdown text={prompt} />
-            </div>
+            <Markdown text={prompt} />
           </DetailSection>
         )}
         {output != null &&
@@ -261,10 +253,10 @@ function ChildList({ text }: { readonly text: string }) {
   }
   return (
     <DetailSection label="Threads">
-      <ul className="divide-y rounded-md border">
+      <ul>
         {rows.map((row) =>
           row === null ? null : (
-            <li key={row[1]} className="flex min-w-0 items-center gap-2 px-2 py-1.5">
+            <li key={row[1]} className="flex min-w-0 items-center gap-2 py-1">
               <ThreadTitle sessionId={SessionId.make(row[1] ?? "")} />
               <span className="min-w-0 truncate text-xs text-muted-foreground">
                 {(row[3] ?? "")

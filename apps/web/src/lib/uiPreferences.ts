@@ -20,6 +20,7 @@ export interface UiPreferences {
   readonly notifyWaiting: boolean
   readonly notifyFinished: boolean
   readonly notifyFailed: boolean
+  readonly notifyChecks: boolean
   readonly notifySound: boolean
   readonly sendKey: SendKey
   readonly expandThinking: boolean
@@ -35,6 +36,7 @@ export const DEFAULT_UI_PREFERENCES: UiPreferences = {
   notifyWaiting: false,
   notifyFinished: false,
   notifyFailed: false,
+  notifyChecks: false,
   notifySound: false,
   sendKey: "enter",
   expandThinking: false,
@@ -68,6 +70,7 @@ export const parseUiPreferences = (raw: string | null): UiPreferences => {
     notifyWaiting: flag(record["notifyWaiting"], fallback.notifyWaiting),
     notifyFinished: flag(record["notifyFinished"], fallback.notifyFinished),
     notifyFailed: flag(record["notifyFailed"], fallback.notifyFailed),
+    notifyChecks: flag(record["notifyChecks"], fallback.notifyChecks),
     notifySound: flag(record["notifySound"], fallback.notifySound),
     sendKey: pick(record["sendKey"], SEND_KEYS, fallback.sendKey),
     expandThinking: flag(record["expandThinking"], fallback.expandThinking),

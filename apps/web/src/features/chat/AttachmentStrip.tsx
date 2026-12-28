@@ -71,7 +71,7 @@ export function AttachmentStrip({ children }: { readonly children: ReactNode }) 
         role="group"
         aria-label="Attachments"
         onScroll={measure}
-        className="relative flex-1 scroll-px-10 gap-2 px-3 [--scroll-fade-size:2.5rem]"
+        className="relative flex-1 scroll-px-10 gap-2 px-[7px] [--scroll-fade-size:2.5rem]"
       >
         {children}
       </AttachmentGroup>

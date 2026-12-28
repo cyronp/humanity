@@ -344,6 +344,14 @@ export class ChecksUnavailable extends Schema.TaggedError<ChecksUnavailable>()(
   }
 }
 
+export class TaskNotStopped extends Schema.TaggedError<TaskNotStopped>()("TaskNotStopped", {
+  reason: Schema.String,
+}) {
+  override get message() {
+    return this.reason
+  }
+}
+
 export class HandoffUnavailable extends Schema.TaggedError<HandoffUnavailable>()(
   "HandoffUnavailable",
   { reason: Schema.String },

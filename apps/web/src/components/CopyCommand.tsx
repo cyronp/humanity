@@ -16,7 +16,7 @@ export function CopyCommand({
   return (
     <div
       className={cn(
-        "flex min-w-0 items-center gap-2 rounded-lg border bg-muted/50 py-1 pr-1 pl-3 font-mono text-sm",
+        "flex min-w-0 items-center gap-2 bg-foreground/5 py-0.5 pr-1 pl-3 font-mono text-xs smooth-12",
         className,
       )}
     >

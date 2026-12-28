@@ -2,10 +2,7 @@
   const harness = "http://127.0.0.1:5179/test/screenshots/harness.html"
   const out = "docs/screenshots/ade-roadmap/"
   const openInbox = async () => {
-    await page
-      .getByRole("button", { name: /^Approval inbox/ })
-      .first()
-      .click()
+    await page.getByRole("button", { name: /^Approval inbox/ }).click()
     await page.waitForTimeout(900)
   }
   const shots = [
@@ -36,7 +33,7 @@
       act: async () => {
         await openInbox()
         await page
-          .getByRole("button", { name: /^Allow all in thread/ })
+          .getByRole("button", { name: /^Allow (both|all)/ })
           .first()
           .click()
         await page.waitForTimeout(500)

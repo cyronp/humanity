@@ -4,7 +4,10 @@ import type { PaletteResultsProps } from "@/features/palette/registry"
 import { requestPreview } from "./browser.ts"
 import { useLocalServers } from "./ServerList.tsx"
 
-export function ServerResults({ close }: PaletteResultsProps) {
+export function ServerResults({
+  thread,
+  close,
+}: PaletteResultsProps & { readonly thread: string }) {
   const servers = useLocalServers(false)
   return (
     <>
@@ -19,7 +22,7 @@ export function ServerResults({ close }: PaletteResultsProps) {
               keywords={[server.url, server.processName ?? ""]}
               onSelect={() => {
                 close()
-                requestPreview(server.url, { explicit: true })
+                requestPreview(thread, server.url, { explicit: true })
               }}
             >
               <Globe className="text-muted-foreground" />

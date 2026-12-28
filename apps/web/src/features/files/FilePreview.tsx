@@ -36,14 +36,14 @@ export default function FilePreview({
   const mermaid = useMemo(() => mermaidTheme(theme), [theme])
   if (kind === "svg") {
     return (
-      <div className="flex min-h-full items-center justify-center bg-[repeating-conic-gradient(var(--muted)_0_25%,transparent_0_50%)] bg-[length:16px_16px] p-6">
+      <div className="flex grow items-center justify-center bg-[repeating-conic-gradient(var(--muted)_0_25%,transparent_0_50%)] bg-[length:16px_16px] p-6">
         <img src={svgSource(text)} alt="SVG preview" className="max-h-full max-w-full" />
       </div>
     )
   }
   return (
     <ChatThreadProvider session={session}>
-      <article className="mx-auto max-w-3xl px-6 py-5">
+      <article className="mx-auto w-full max-w-3xl px-6 py-5">
         <Streamdown
           key={`${colorTheme}-${theme}`}
           className="text-sm leading-relaxed [&_pre]:text-xs"

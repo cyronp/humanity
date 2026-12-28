@@ -31,6 +31,7 @@ import { showTerminal } from "@/features/terminal/showTerminal"
 import { useClaimed } from "@/lib/claims"
 import { useClaimConnectionNotice, useConnectionLost } from "@/lib/connectionNotice"
 import { useAction } from "@/lib/useAction"
+import { ActivityRow } from "./ActivityRow.tsx"
 import { startFreshAtom } from "./atoms.ts"
 import { checksBarClaims, failedResults, setChecksState, useChecksState } from "./checks.ts"
 import { CliRow } from "./CliRow.tsx"
@@ -76,6 +77,7 @@ export function ThreadRows({
           <ChecksRow sessionId={session.id} onInsert={actions.insert} />
         </>
       )}
+      <ActivityRow sessionId={session.id} />
       <QueuedMessages
         sessionId={session.id}
         provider={session.provider}
@@ -214,7 +216,7 @@ function ChecksRow({
   readonly onInsert: InsertBlock
 }) {
   const state = useChecksState(sessionId)
-  const shownInPanel = useClaimed(checksBarClaims)
+  const shownInPanel = useClaimed(checksBarClaims(sessionId))
   if (shownInPanel || state?._tag !== "done") return null
   const { results } = state
   const failed = failedResults(results)
@@ -244,7 +246,7 @@ function ChecksRow({
           variant="muted"
           size="xs"
           className={NARROW_HIDDEN}
-          onClick={() => showTerminal(terminalId)}
+          onClick={() => showTerminal(sessionId, terminalId)}
         >
           <SquareTerminal />
           Terminal

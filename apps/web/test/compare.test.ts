@@ -1,6 +1,7 @@
 import type { CompareRun, FileDiff, Session } from "@humanity/contracts"
 import { describe, expect, it } from "vitest"
-import { compareRuns, runChanges, sharedFiles } from "@/features/compare/compare"
+import { compareRuns, runChanges } from "@/features/compare/compare"
+import { foldRuns, renamedRun, runsOf, runsTitle } from "@/features/compare/runs"
 
 const file = (filePath: string, lines: ReadonlyArray<string>): FileDiff =>
   ({
@@ -21,6 +22,7 @@ const run = (files: ReadonlyArray<FileDiff> | null): CompareRun => ({
     cacheCreationTokens: 0,
     costUsd: null,
   },
+  workingMs: 0,
   lastMessage: null,
 })
 
@@ -42,11 +44,62 @@ describe("compare runs", () => {
     ])
   })
 
-  it("adds up a run's changes and finds the files more than one run changed", () => {
-    const a = run([file("a.ts", ["-old", "+new", "+more"]), file("b.ts", ["+b"])])
-    const b = run([file("a.ts", ["+x"])])
-    expect(runChanges(a)).toEqual({ files: 2, added: 3, removed: 1 })
+  it("adds up a run's changes", () => {
+    expect(
+      runChanges(run([file("a.ts", ["-old", "+new", "+more"]), file("b.ts", ["+b"])])),
+    ).toEqual({ files: 2, added: 3, removed: 1 })
     expect(runChanges(run(null))).toBeUndefined()
-    expect([...sharedFiles([a, b, run(null)])]).toEqual(["a.ts"])
+  })
+})
+
+const thread = (id: string, more: Partial<Session> = {}): Session =>
+  ({
+    id,
+    title: `Fix it · ${id}`,
+    status: "idle",
+    createdAt: `2026-01-01T00:00:0${id.length}Z`,
+    groupId: "g",
+    ...more,
+  }) as unknown as Session
+
+const ids = (sessions: ReadonlyArray<Session>) => sessions.map(({ id }) => id as string)
+
+describe("runs as one thread", () => {
+  it("folds the runs of a prompt into the one that wants you most", () => {
+    const alone = thread("alone", { groupId: null })
+    const [a, bb] = [thread("a"), thread("bb")]
+    expect(ids(foldRuns([bb, alone, a]))).toEqual(["alone", "a"])
+    expect(ids(foldRuns([a, thread("bb", { status: "running" }), alone]))).toEqual(["bb", "alone"])
+    expect(
+      ids(
+        foldRuns([
+          thread("a", { status: "running" }),
+          thread("bb", { status: "waiting_for_human" }),
+        ]),
+      ),
+    ).toEqual(["bb"])
+    expect(ids(foldRuns([a, thread("bb", { unreadAt: "2026-01-02" })]))).toEqual(["bb"])
+  })
+
+  it("lets a kept run stand alone, and lists the ended ones by themselves", () => {
+    const kept = thread("a")
+    const ended = [thread("bb", { status: "ended" }), thread("ccc", { status: "ended" })]
+    expect(ids(foldRuns([kept, ...ended]))).toEqual(["a", "bb", "ccc"])
+    expect(ids(runsOf(kept, [kept, ...ended]))).toEqual(["a"])
+  })
+
+  it("keeps archived runs apart from open ones", () => {
+    const [a, bb] = [thread("a"), thread("bb", { archivedAt: "2026-01-02" })]
+    expect(ids(runsOf(a, [a, bb]))).toEqual(["a"])
+    expect(ids(foldRuns([a, bb]))).toEqual(["a", "bb"])
+  })
+
+  it("names the runs by what their titles share, and keeps each model when renamed", () => {
+    const runs = [{ title: "Fix a · b · opus" }, { title: "Fix a · b · gpt-5.5 high" }]
+    expect(runsTitle(runs)).toBe("Fix a · b")
+    expect(runsTitle([{ title: "Fix a · b" }])).toBe("Fix a · b")
+    expect(runsTitle([{ title: "One · x" }, { title: "Two · x" }])).toBe("One · x")
+    expect(renamedRun(runs[1]!, runs, "New")).toBe("New · gpt-5.5 high")
+    expect(renamedRun({ title: "Fix a · b" }, [{ title: "Fix a · b" }], "New")).toBe("New")
   })
 })

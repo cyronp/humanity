@@ -1,13 +1,8 @@
 import { Keyboard, Search } from "lucide-react"
 import { Fragment, useEffect, useMemo, useState, useSyncExternalStore } from "react"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { type PaletteCommand, usePaletteCommands } from "@/features/palette/registry"
 import {
   isMac,
@@ -56,7 +51,7 @@ export function ShortcutsCheatsheet() {
 
   return (
     <Dialog open={open} onOpenChange={setShortcutsShown}>
-      <DialogContent className="flex max-h-[85vh] flex-col gap-3 sm:max-w-4xl">
+      <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-3xl">
         {open && <Cheatsheet />}
       </DialogContent>
     </Dialog>
@@ -73,48 +68,48 @@ function Cheatsheet() {
   })).filter((group) => group.shortcuts.length > 0)
   return (
     <>
-      <DialogHeader>
-        <DialogTitle className="flex items-center gap-2">
-          <Keyboard className="size-4 text-muted-foreground" />
-          Keyboard shortcuts
-        </DialogTitle>
-        <DialogDescription>
-          Press ? anywhere outside a text box to open this list.
-        </DialogDescription>
-      </DialogHeader>
-      <label className="flex h-9 items-center gap-2 rounded-md border px-2.5 focus-within:ring-2 focus-within:ring-ring/40">
+      <DialogTitle className="sr-only">Keyboard shortcuts</DialogTitle>
+      <DialogDescription className="sr-only">
+        Press ? anywhere outside a text box to open this list.
+      </DialogDescription>
+      <label className="flex h-10 shrink-0 items-center gap-2.5 pr-10 pl-3.75">
         <Search className="size-4 shrink-0 text-muted-foreground" />
         <input
           autoFocus
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search by action or key, e.g. terminal or Shift"
+          placeholder="Search keyboard shortcuts"
           aria-label="Search the shortcuts"
           className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
           spellCheck={false}
         />
       </label>
-      <div className="min-h-0 flex-1 overflow-y-auto pr-1 scrollbar-thin">
-        {groups.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">
-            No shortcut matches “{query}”.
-          </p>
-        ) : (
-          <div className="columns-1 gap-x-8 md:columns-2">
-            {groups.map((group) => (
-              <section key={group.category} className="mb-5 break-inside-avoid">
-                <h3 className="mb-1.5 text-xs font-medium text-muted-foreground">
-                  {group.category}
-                </h3>
-                <ul className="divide-y rounded-md border">
-                  {group.shortcuts.map((shortcut) => (
-                    <ShortcutRow key={shortcut.id} shortcut={shortcut} mac={mac} />
-                  ))}
-                </ul>
-              </section>
-            ))}
-          </div>
-        )}
+      <div className="well flex min-h-0 flex-1 flex-col overflow-hidden smooth-16">
+        <ScrollArea
+          className="min-h-0"
+          viewportClassName="scroll-fade-y p-1 [--scroll-fade-size:1.5rem]"
+        >
+          {groups.length === 0 ? (
+            <p className="px-2.5 py-2 text-2sm text-muted-foreground">
+              No shortcut matches “{query}”.
+            </p>
+          ) : (
+            <div className="columns-1 gap-x-4 md:columns-2">
+              {groups.map((group) => (
+                <section key={group.category} className="break-inside-avoid pb-3">
+                  <h3 className="px-2.5 pt-2 pb-1 text-xs font-medium text-muted-foreground">
+                    {group.category}
+                  </h3>
+                  <ul>
+                    {group.shortcuts.map((shortcut) => (
+                      <ShortcutRow key={shortcut.id} shortcut={shortcut} mac={mac} />
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </div>
+          )}
+        </ScrollArea>
       </div>
     </>
   )
@@ -122,7 +117,7 @@ function Cheatsheet() {
 
 function ShortcutRow({ shortcut, mac }: { readonly shortcut: Shortcut; readonly mac: boolean }) {
   return (
-    <li className="flex items-center gap-3 px-3 py-1.5 text-sm">
+    <li className="flex items-center gap-3 px-2.5 py-1 text-2sm">
       <span className="min-w-0 flex-1">
         {shortcut.title}
         {shortcut.note !== undefined && (
@@ -137,7 +132,7 @@ function ShortcutRow({ shortcut, mac }: { readonly shortcut: Shortcut; readonly 
             {index > 0 && <span className="text-xs text-muted-foreground">or</span>}
             <KbdGroup>
               {shortcutCaps(keys, mac).map((cap) => (
-                <Kbd key={cap} className="min-w-6 border bg-background font-mono">
+                <Kbd key={cap} className="min-w-6">
                   {cap}
                 </Kbd>
               ))}

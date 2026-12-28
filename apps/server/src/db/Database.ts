@@ -45,6 +45,10 @@ import threadMenu from "./migrations/0039_thread_menu.ts"
 import cliHandoff from "./migrations/0040_cli_handoff.ts"
 import confirmationSecrets from "./migrations/0041_confirmation_secrets.ts"
 import queueOrder from "./migrations/0042_queue_order.ts"
+import toolCallParent from "./migrations/0043_tool_call_parent.ts"
+import readyMerges from "./migrations/0044_ready_merges.ts"
+import agentComments from "./migrations/0045_agent_comments.ts"
+import planFirst from "./migrations/0046_plan_first.ts"
 
 const migrations = {
   "0001_initial": initial,
@@ -89,6 +93,10 @@ const migrations = {
   "0040_cli_handoff": cliHandoff,
   "0041_confirmation_secrets": confirmationSecrets,
   "0042_queue_order": queueOrder,
+  "0043_tool_call_parent": toolCallParent,
+  "0044_ready_merges": readyMerges,
+  "0045_agent_comments": agentComments,
+  "0046_plan_first": planFirst,
 }
 
 const LATEST_MIGRATION = Math.max(

@@ -1,11 +1,12 @@
-import { type MessageContent, plural, type TurnChanges } from "@humanity/contracts"
+import type { MessageContent, TurnChanges } from "@humanity/contracts"
 import { cn } from "cn"
 import { FileDiff, GitFork } from "lucide-react"
+import { useState } from "react"
+import { Spinner } from "@/components/ui/spinner"
 import { CopyButton } from "@/components/CopyButton"
 import { IconButton } from "@/components/IconButton"
-import { ChangeCount } from "@/features/diff/FileDiffView"
 import { formatTokens } from "@/features/session/usage"
-import { type TurnEnd, useTranscriptActions } from "./transcriptActions.ts"
+import { type TranscriptActions, type TurnEnd, useTranscriptActions } from "./transcriptActions.ts"
 import { TurnPageButton } from "./TurnPageButton.tsx"
 
 type TurnResult = Extract<MessageContent, { _tag: "result" }>
@@ -37,18 +38,17 @@ export function TurnFooter({
 
 function TurnChangesButton({ changes }: { readonly changes: TurnChanges }) {
   const { onShowTurnChanges } = useTranscriptActions()
+  if (onShowTurnChanges === undefined) return null
   return (
-    <button
-      type="button"
-      className="flex shrink-0 items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none"
-      disabled={onShowTurnChanges === undefined}
-      onClick={() => onShowTurnChanges?.(changes)}
-      title="Show what this turn changed"
+    <IconButton
+      variant="muted"
+      size="icon-xs"
+      className={REVEAL_TURN}
+      label="Show what this turn changed"
+      onClick={() => onShowTurnChanges(changes)}
     >
-      <FileDiff className="size-3.5" />
-      {plural(changes.files, "file")}
-      <ChangeCount added={changes.additions} removed={changes.deletions} />
-    </button>
+      <FileDiff />
+    </IconButton>
   )
 }
 
@@ -87,17 +87,50 @@ function TurnActions({ turn }: { readonly turn: TurnEnd | undefined }) {
       {turn.reply !== "" && (
         <CopyButton text={turn.reply} label="Copy response" className={REVEAL_TURN} />
       )}
-      {onFork !== undefined && (
-        <IconButton
-          variant="muted"
-          size="icon-xs"
-          className={REVEAL_TURN}
-          label="Fork from here"
-          onClick={() => onFork(turn)}
-        >
-          <GitFork />
-        </IconButton>
-      )}
+      {onFork !== undefined && <ForkButton turn={turn} onFork={onFork} />}
     </div>
+  )
+}
+
+function ForkButton({
+  turn,
+  onFork,
+}: {
+  readonly turn: TurnEnd
+  readonly onFork: NonNullable<TranscriptActions["onFork"]>
+}) {
+  const { working = false } = useTranscriptActions()
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string>()
+  const fork = async () => {
+    if (working || pending) return
+    setPending(true)
+    setError(undefined)
+    setError(await onFork(turn))
+    setPending(false)
+  }
+  return (
+    <>
+      <IconButton
+        variant="muted"
+        size="icon-xs"
+        className={cn(!pending && REVEAL_TURN, "aria-disabled:text-muted-foreground/50")}
+        label="Fork from here"
+        tooltip={
+          working
+            ? "The agent is working. Stop it to fork from here."
+            : "Fork from here, into a thread and a worktree of its own"
+        }
+        aria-disabled={working || pending}
+        onClick={() => void fork()}
+      >
+        {pending ? <Spinner /> : <GitFork />}
+      </IconButton>
+      {error !== undefined && (
+        <span role="alert" className="text-xs text-destructive">
+          {error}
+        </span>
+      )}
+    </>
   )
 }

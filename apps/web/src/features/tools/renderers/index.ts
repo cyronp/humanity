@@ -13,6 +13,8 @@ import { searchRenderer } from "./search.tsx"
 import { shellRenderer } from "./shell.tsx"
 import { terminalRenderer } from "./terminal.tsx"
 import { threadControlRenderer, threadRenderer, threadResultRenderer } from "./thread.tsx"
+import { reviewRenderer } from "./review.tsx"
+import { planRenderer, todoRenderer } from "./todo.tsx"
 import { verifyRenderer } from "./verify.tsx"
 import { visualRenderer } from "./visual.tsx"
 
@@ -24,6 +26,8 @@ export const toolRenderers: ReadonlyArray<ToolRenderer> = [
   searchRenderer,
   skillRenderer,
   subagentRenderer,
+  todoRenderer,
+  planRenderer,
   questionRenderer,
   threadRenderer,
   threadResultRenderer,
@@ -32,6 +36,7 @@ export const toolRenderers: ReadonlyArray<ToolRenderer> = [
   previewRenderer,
   verifyRenderer,
   visualRenderer,
+  reviewRenderer,
   mcpRenderer,
   genericRenderer,
 ]

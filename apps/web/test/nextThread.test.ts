@@ -1,12 +1,24 @@
-import { type Session, SessionId, type SessionStatus, ProjectId } from "@humanity/contracts"
+import {
+  type Session,
+  SessionId,
+  type SessionStatus,
+  type ThreadTelemetry,
+  ProjectId,
+} from "@humanity/contracts"
 import { describe, expect, it } from "vitest"
 import {
   isNextThreadShortcut,
-  nextThreadNeedingYou,
+  nextThread,
   threadsNeedingYou,
+  threadsToReview,
 } from "@/features/attention/nextThread"
 
-const session = (id: string, status: SessionStatus, updatedAt: string): Session => ({
+const session = (
+  id: string,
+  status: SessionStatus,
+  updatedAt: string,
+  extra: Partial<Session> = {},
+): Session => ({
   id: SessionId.make(id),
   projectId: ProjectId.make("p"),
   provider: "claude-code",
@@ -22,7 +34,32 @@ const session = (id: string, status: SessionStatus, updatedAt: string): Session 
   status,
   createdAt: updatedAt,
   updatedAt,
+  ...extra,
 })
+
+const facts = (
+  id: string,
+  extra: Partial<ThreadTelemetry> = {},
+): readonly [string, ThreadTelemetry] => [
+  id,
+  {
+    sessionId: SessionId.make(id),
+    pending: 0,
+    activity: null,
+    backgroundAgents: 0,
+    diff: null,
+    toReview: null,
+    pullRequest: null,
+    ...extra,
+  },
+]
+
+const changed = { toReview: { files: 1, additions: 1, deletions: 0, commits: 0 } }
+const failing = {
+  pullRequest: { number: 7, state: "open", ci: "failing", own: true, mergesWhenReady: false },
+} satisfies Partial<ThreadTelemetry>
+
+const nothing = new Map<string, ThreadTelemetry>()
 
 const sessions = [
   session("err", "error", "2026-11-23T08:00:00.000Z"),
@@ -33,21 +70,66 @@ const sessions = [
 
 describe("threadsNeedingYou", () => {
   it("puts waiting threads first, the longest waiting first, then errors", () => {
-    expect(threadsNeedingYou(sessions).map((each) => each.id)).toEqual(["early", "late", "err"])
+    expect(threadsNeedingYou(sessions, nothing).map((each) => each.id)).toEqual([
+      "early",
+      "late",
+      "err",
+    ])
+  })
+
+  it("adds threads whose checks failed, after the errors", () => {
+    const red = session("red", "idle", "2026-11-23T06:00:00.000Z")
+    const all = [red, ...sessions]
+    expect(threadsNeedingYou(all, new Map([facts("red", failing)])).map(({ id }) => id)).toEqual([
+      "early",
+      "late",
+      "err",
+      "red",
+    ])
   })
 })
 
-describe("nextThreadNeedingYou", () => {
+describe("nextThread", () => {
+  const next = (
+    all: ReadonlyArray<Session>,
+    currentId: string | undefined,
+    telemetry: ReadonlyMap<string, ThreadTelemetry> = nothing,
+  ) => {
+    const found = nextThread(all, telemetry, currentId)
+    return found === undefined ? undefined : [found.reason, found.session.id]
+  }
+
   it("starts at the first and goes round from the thread that is open", () => {
-    expect(nextThreadNeedingYou(sessions, undefined)?.id).toBe("early")
-    expect(nextThreadNeedingYou(sessions, "busy")?.id).toBe("early")
-    expect(nextThreadNeedingYou(sessions, "early")?.id).toBe("late")
-    expect(nextThreadNeedingYou(sessions, "err")?.id).toBe("early")
+    expect(next(sessions, undefined)).toEqual(["needs-you", "early"])
+    expect(next(sessions, "busy")).toEqual(["needs-you", "early"])
+    expect(next(sessions, "early")).toEqual(["needs-you", "late"])
+    expect(next(sessions, "err")).toEqual(["needs-you", "early"])
   })
 
   it("has nowhere to go when only the open thread needs you, or none does", () => {
-    expect(nextThreadNeedingYou([sessions[1] as Session], "late")).toBeUndefined()
-    expect(nextThreadNeedingYou([sessions[2] as Session], undefined)).toBeUndefined()
+    expect(next([sessions[1] as Session], "late")).toBeUndefined()
+    expect(next([sessions[2] as Session], undefined)).toBeUndefined()
+  })
+
+  it("goes on to finished work, unread first, then to other unread threads", () => {
+    const seen = session("seen", "idle", "2026-11-23T12:00:00.000Z")
+    const fresh = session("fresh", "idle", "2026-11-23T11:00:00.000Z", {
+      unreadAt: "2026-11-23T11:00:00.000Z",
+    })
+    const answer = session("answer", "idle", "2026-11-23T13:00:00.000Z", {
+      unreadAt: "2026-11-23T13:00:00.000Z",
+    })
+    const waiting = sessions[1] as Session
+    const telemetry = new Map([facts("seen", changed), facts("fresh", changed)])
+    expect(threadsToReview([seen, answer, fresh], telemetry).map(({ id }) => id)).toEqual([
+      "fresh",
+      "seen",
+    ])
+    expect(next([seen, answer, fresh, waiting], "seen", telemetry)).toEqual(["needs-you", "late"])
+    expect(next([seen, answer, fresh, waiting], "late", telemetry)).toEqual(["review", "fresh"])
+    expect(next([seen, answer, fresh], "fresh", telemetry)).toEqual(["review", "seen"])
+    expect(next([answer, fresh], "fresh", telemetry)).toEqual(["unread", "answer"])
+    expect(next([answer], "answer", telemetry)).toBeUndefined()
   })
 })
 

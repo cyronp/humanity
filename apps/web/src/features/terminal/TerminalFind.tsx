@@ -55,7 +55,7 @@ export function TerminalFind({
   return (
     <div
       role="search"
-      className="absolute top-1 right-3 z-20 flex items-center gap-0.5 rounded-md border bg-popover p-0.5 shadow-md"
+      className="absolute top-1 right-3 z-20 flex items-center gap-0.5 rounded-full border bg-popover p-1 shadow-lg [&>button]:rounded-full"
     >
       <input
         ref={input}
@@ -72,7 +72,7 @@ export function TerminalFind({
             find(event.shiftKey ? "previous" : "next")
           }
         }}
-        className="h-6 w-40 bg-transparent px-1.5 text-xs outline-none"
+        className="h-6 w-40 bg-transparent px-2.5 text-xs outline-none"
       />
       <span className="min-w-12 px-1 text-right text-xs text-muted-foreground tabular-nums">
         {results === undefined || query === ""

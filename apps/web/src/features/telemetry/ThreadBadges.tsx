@@ -1,11 +1,6 @@
 import type { CiState, ThreadTelemetry } from "@humanity/contracts"
 import { cn } from "cn"
-
-const CI_TONE: Readonly<Record<CiState, string>> = {
-  passing: "bg-success",
-  failing: "bg-destructive",
-  pending: "border border-muted-foreground",
-}
+import { GitPullRequest } from "lucide-react"
 
 const CI_LABEL: Readonly<Record<CiState, string>> = {
   passing: "checks passing",
@@ -13,25 +8,45 @@ const CI_LABEL: Readonly<Record<CiState, string>> = {
   pending: "checks running",
 }
 
-export function PullRequestDot({ telemetry }: { readonly telemetry: ThreadTelemetry | undefined }) {
+type PullRequestTelemetry = NonNullable<ThreadTelemetry["pullRequest"]>
+
+const pullRequestLabel = ({ number, state, ci, mergesWhenReady }: PullRequestTelemetry): string =>
+  state === "merged" || state === "closed"
+    ? `#${number} ${state}`
+    : [
+        `#${number} ${state}`,
+        ...(ci === null ? [] : [CI_LABEL[ci]]),
+        ...(mergesWhenReady ? ["merges when ready"] : []),
+      ].join(", ")
+
+const ICON_TONE: Readonly<Record<CiState, string>> = {
+  passing: "text-success",
+  failing: "text-destructive",
+  pending: "text-muted-foreground",
+}
+
+export function PullRequestIcon({
+  telemetry,
+}: {
+  readonly telemetry: ThreadTelemetry | undefined
+}) {
   const pullRequest = telemetry?.pullRequest
   if (pullRequest == null) return null
-  const tone =
-    pullRequest.state === "merged"
-      ? "bg-git-merged"
-      : pullRequest.state === "closed"
-        ? "bg-muted-foreground"
-        : pullRequest.ci === null
-          ? "bg-git-draft"
-          : CI_TONE[pullRequest.ci]
-  const label =
-    pullRequest.state === "merged" || pullRequest.state === "closed"
-      ? `#${pullRequest.number} ${pullRequest.state}`
-      : `#${pullRequest.number} ${pullRequest.state}${pullRequest.ci === null ? "" : `, ${CI_LABEL[pullRequest.ci]}`}`
+  const { state, ci } = pullRequest
+  const label = `Pull request ${pullRequestLabel(pullRequest)}`
   return (
-    <span className="flex shrink-0 items-center gap-1 text-xs" title={label}>
-      <span className={cn("size-1.5 rounded-full", tone)} aria-hidden />
-      <span className="font-mono">#{pullRequest.number}</span>
+    <span
+      className={cn(
+        "shrink-0",
+        state === "merged"
+          ? "text-git-merged"
+          : state === "closed" || ci === null
+            ? "text-muted-foreground"
+            : ICON_TONE[ci],
+      )}
+      title={label}
+    >
+      <GitPullRequest className="size-3.5" aria-hidden />
       <span className="sr-only">{label}</span>
     </span>
   )

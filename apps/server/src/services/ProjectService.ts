@@ -6,6 +6,8 @@ import {
   type EnvironmentInvalid,
   type FolderEntry,
   GITLAB_DEFAULT_HOST,
+  isNoProject,
+  NO_PROJECT,
   PathNotFound,
   type Project,
   ProjectAlreadyExists,
@@ -14,6 +16,7 @@ import {
   type ProjectEnvironment,
   ProjectNotFound,
   ProjectSettings,
+  type RecentFolder,
   MAX_REPO_CONFIG_BYTES,
   mergeRepoConfig,
   parseRepoConfig,
@@ -37,7 +40,8 @@ import { SqlClient, SqlSchema } from "effect/sql"
 import { randomUUID } from "node:crypto"
 import { homedir } from "node:os"
 import { basename, dirname, join } from "node:path"
-import { expandHome, isInsideDir } from "../paths.ts"
+import type { UsedFolder } from "../claude/ClaudeHistory.ts"
+import { expandHome, isInsideDir, shortenHome } from "../paths.ts"
 import { ServerConfig } from "../ServerConfig.ts"
 import { type GitHubError, GitHubService } from "./GitHubService.ts"
 import { type GitLabError, GitLabService } from "./GitLabService.ts"
@@ -128,16 +132,19 @@ const trustedFor = (settings: ProjectSettings, file: RepoFile) =>
   file.hash !== null && settings.trustedRepoConfig === file.hash
 
 const withEffective = (project: Project): Effect.Effect<Project> =>
-  Effect.map(readRepoFile(project.localPath), (file) => ({
-    ...project,
-    effectiveSettings: mergeRepoConfig(
-      project.settings,
-      file.config,
-      trustedFor(project.settings, file),
-    ),
-  }))
+  isNoProject(project.id)
+    ? Effect.succeed(project)
+    : Effect.map(readRepoFile(project.localPath), (file) => ({
+        ...project,
+        effectiveSettings: mergeRepoConfig(
+          project.settings,
+          file.config,
+          trustedFor(project.settings, file),
+        ),
+      }))
 
 const MAX_FOLDERS = 50
+const MAX_RECENT_FOLDERS = 12
 const MAX_CANDIDATES = 500
 
 const samePath = (a: string, b: string) =>
@@ -151,6 +158,9 @@ export class ProjectService extends Context.Service<
     readonly addLocal: (
       path: string,
     ) => Effect.Effect<Project, PathNotFound | GitError | ProjectAlreadyExists>
+    readonly addableFolders: (
+      used: ReadonlyArray<UsedFolder>,
+    ) => Effect.Effect<ReadonlyArray<RecentFolder>>
     readonly listFolders: (
       folder: string,
       prefix: string,
@@ -209,13 +219,25 @@ export class ProjectService extends Context.Service<
       const selectAll = SqlSchema.findAll({
         Request: Schema.Void,
         Result: ProjectRow,
-        execute: () => sql`SELECT * FROM projects ORDER BY created_at DESC`,
+        execute: () =>
+          sql`SELECT * FROM projects WHERE id <> ${NO_PROJECT.id} ORDER BY created_at DESC`,
       })
       const selectById = SqlSchema.findOneOption({
         Request: Schema.String,
         Result: ProjectRow,
         execute: (id) => sql`SELECT * FROM projects WHERE id = ${id}`,
       })
+
+      yield* sql`
+        INSERT INTO projects ${sql.insert({
+          id: NO_PROJECT.id,
+          name: NO_PROJECT.name,
+          local_path: config.threadsDir,
+          default_branch: NO_PROJECT.defaultBranch,
+          created_at: DateTime.formatIso(yield* DateTime.now),
+        })}
+        ON CONFLICT (id) DO UPDATE SET local_path = excluded.local_path
+      `.pipe(Effect.orDie)
 
       const list = selectAll().pipe(
         Effect.orDie,
@@ -231,8 +253,11 @@ export class ProjectService extends Context.Service<
         return yield* withEffective(toProject(row.value))
       })
 
+      const editable = (projectId: string) =>
+        isNoProject(projectId) ? Effect.fail(new ProjectNotFound({ projectId })) : get(projectId)
+
       const repoConfig = Effect.fn("ProjectService.repoConfig")(function* (projectId: string) {
-        const project = yield* get(projectId)
+        const project = yield* editable(projectId)
         const file = yield* readRepoFile(project.localPath)
         const trusted = trustedFor(project.settings, file)
         return {
@@ -251,7 +276,7 @@ export class ProjectService extends Context.Service<
         projectId: string,
         hash: string | null,
       ) {
-        const project = yield* get(projectId)
+        const project = yield* editable(projectId)
         if (hash !== null) {
           const file = yield* readRepoFile(project.localPath)
           if (file.hash !== hash || file.config === undefined) {
@@ -265,7 +290,7 @@ export class ProjectService extends Context.Service<
         projectId: string,
         rule: PermissionRule,
       ) {
-        const project = yield* get(projectId)
+        const project = yield* editable(projectId)
         const rules = project.settings.permissionRules
         if (rules.some((each) => sameRule(each, rule))) return project
         const firstOther = rules.findIndex((each) => each.action !== "deny")
@@ -305,6 +330,43 @@ export class ProjectService extends Context.Service<
             ),
           { concurrency: 16 },
         )
+      })
+
+      // Worktrees and submodules have a .git file, so only a .git folder counts as a repository.
+      const addableFolders = Effect.fn("ProjectService.addableFolders")(function* (
+        used: ReadonlyArray<UsedFolder>,
+      ) {
+        const home = homedir()
+        const added = yield* list
+        const newest = [...used].sort((a, b) => b.lastUsed - a.lastUsed)
+        const found: Array<RecentFolder & { readonly root: string }> = []
+        const seen = new Set<string>()
+        for (const { path, lastUsed } of newest) {
+          if (found.length === MAX_RECENT_FOLDERS) break
+          if (seen.has(path)) continue
+          seen.add(path)
+          const root = yield* git.repositoryRoot(path).pipe(Effect.orElseSucceed(() => undefined))
+          if (
+            root === undefined ||
+            samePath(root, home) ||
+            found.some((folder) => samePath(folder.root, root)) ||
+            added.some((project) => samePath(project.localPath, root))
+          ) {
+            continue
+          }
+          const isRepository = yield* fs.stat(join(root, ".git")).pipe(
+            Effect.map((info) => info.type === "Directory"),
+            Effect.orElseSucceed(() => false),
+          )
+          if (!isRepository) continue
+          found.push({
+            root,
+            name: basename(root),
+            path: shortenHome(root, home),
+            usedAt: new Date(lastUsed).toISOString(),
+          })
+        }
+        return found.map(({ root: _root, ...folder }) => folder)
       })
 
       const addLocal = Effect.fn("ProjectService.addLocal")(function* (path: string) {
@@ -361,7 +423,7 @@ export class ProjectService extends Context.Service<
         projectId: string,
         autonomy: Autonomy | null,
       ) {
-        const project = yield* get(projectId)
+        const project = yield* editable(projectId)
         yield* sql`UPDATE projects SET default_autonomy = ${autonomy} WHERE id = ${projectId}`.pipe(
           Effect.orDie,
         )
@@ -372,7 +434,7 @@ export class ProjectService extends Context.Service<
         projectId: string,
         name: string,
       ) {
-        const project = yield* get(projectId)
+        const project = yield* editable(projectId)
         const trimmed = name.trim()
         if (trimmed === "" || trimmed === project.name) return project
         yield* sql`UPDATE projects SET name = ${trimmed} WHERE id = ${projectId}`.pipe(Effect.orDie)
@@ -380,16 +442,18 @@ export class ProjectService extends Context.Service<
       })
 
       const environment = (projectId: string) =>
-        Effect.andThen(get(projectId), () => readProjectEnvironment(fs, config, projectId))
+        Effect.andThen(editable(projectId), () => readProjectEnvironment(fs, config, projectId))
 
       const setEnvironment = (projectId: string, next: ProjectEnvironment) =>
-        Effect.andThen(get(projectId), () => writeProjectEnvironment(fs, config, projectId, next))
+        Effect.andThen(editable(projectId), () =>
+          writeProjectEnvironment(fs, config, projectId, next),
+        )
 
       const setSettings = Effect.fn("ProjectService.setSettings")(function* (
         projectId: string,
         settings: ProjectSettings,
       ) {
-        const project = yield* get(projectId)
+        const project = yield* editable(projectId)
         const setupScript = settings.setupScript?.trim() ? settings.setupScript : null
         const checkScript = settings.checkScript?.trim() ? settings.checkScript : null
         const teardownScript = settings.teardownScript?.trim() ? settings.teardownScript : null
@@ -401,7 +465,7 @@ export class ProjectService extends Context.Service<
       })
 
       const remove = Effect.fn("ProjectService.remove")(function* (projectId: string) {
-        const project = yield* get(projectId)
+        const project = yield* editable(projectId)
         const worktrees = yield* sessionWorktrees(projectId).pipe(Effect.orDie)
         yield* Effect.forEach(
           worktrees.filter((row) => isInsideDir(config.worktreesDir, row.worktree_path)),
@@ -463,6 +527,7 @@ export class ProjectService extends Context.Service<
         )
 
       const icon = Effect.fn("ProjectService.icon")(function* (projectId: string) {
+        if (isNoProject(projectId)) return null
         const project = yield* get(projectId)
         const workspaces = yield* Effect.forEach(WORKSPACE_ROOTS, (root) =>
           Effect.map(workspaceNames(project.localPath, root), (names) => ({ root, names })),
@@ -538,6 +603,7 @@ export class ProjectService extends Context.Service<
         get,
         addLocal,
         listFolders,
+        addableFolders,
         setDefaultAutonomy,
         rename,
         setSettings,

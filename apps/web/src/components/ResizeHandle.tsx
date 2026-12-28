@@ -8,6 +8,32 @@ const KEYS: Readonly<Record<ResizeEdge, { readonly grow: string; readonly shrink
   top: { grow: "ArrowUp", shrink: "ArrowDown" },
 }
 
+const DOTS = ["first", "second", "third"] as const
+
+export function ResizeGrip({
+  vertical = false,
+  className,
+}: {
+  readonly vertical?: boolean
+  readonly className?: string
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "pointer-events-none absolute inset-0 m-auto flex items-center justify-center gap-0.5 rounded-full bg-selected text-foreground/80 opacity-0 transition-opacity",
+        "group-hover/resize:opacity-100 group-focus-visible/resize:bg-ring group-focus-visible/resize:text-background group-focus-visible/resize:opacity-100 group-active/resize:opacity-100",
+        vertical ? "h-1 w-6" : "h-6 w-1 flex-col",
+        className,
+      )}
+    >
+      {DOTS.map((dot) => (
+        <span key={dot} className="size-0.5 rounded-full bg-current" />
+      ))}
+    </span>
+  )
+}
+
 export function ResizeHandle({
   edge,
   label,
@@ -17,6 +43,7 @@ export function ResizeHandle({
   measure,
   onResize,
   onReset,
+  onSettle,
   className,
 }: {
   readonly edge: ResizeEdge
@@ -27,10 +54,12 @@ export function ResizeHandle({
   readonly measure: () => number
   readonly onResize: (size: number) => void
   readonly onReset: () => void
+  readonly onSettle?: ((size: number) => void) | undefined
   readonly className?: string
 }) {
   const vertical = isVerticalEdge(edge)
   const drag = useRef<{ readonly at: number; readonly size: number; readonly max: number }>(null)
+  const dragged = useRef<number>(null)
   const pointerAt = (event: PointerEvent<HTMLDivElement>) =>
     vertical ? event.clientY : event.clientX
 
@@ -45,7 +74,9 @@ export function ResizeHandle({
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     const start = drag.current
     if (start === null) return
-    onResize(dragWidth(start.size, pointerAt(event) - start.at, edge, min, start.max))
+    const size = dragWidth(start.size, pointerAt(event) - start.at, edge, min, start.max)
+    dragged.current = size
+    onResize(size)
   }
 
   const stop = (event: PointerEvent<HTMLDivElement>) => {
@@ -55,6 +86,8 @@ export function ResizeHandle({
       event.currentTarget.releasePointerCapture(event.pointerId)
     }
     delete document.documentElement.dataset.resizing
+    if (dragged.current !== null) onSettle?.(dragged.current)
+    dragged.current = null
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -75,7 +108,9 @@ export function ResizeHandle({
       return
     }
     event.preventDefault()
-    onResize(clampWidth(next, min, max()))
+    const resized = clampWidth(next, min, max())
+    onResize(resized)
+    onSettle?.(resized)
   }
 
   return (
@@ -95,15 +130,14 @@ export function ResizeHandle({
       onDoubleClick={onReset}
       onKeyDown={onKeyDown}
       className={cn(
-        "absolute z-20 touch-none outline-none [app-region:no-drag]",
-        "after:absolute after:transition-colors hover:after:bg-ring/60 focus-visible:after:bg-ring",
-        vertical
-          ? "inset-x-0 -top-1 h-2 cursor-row-resize after:inset-x-0 after:top-1/2 after:h-0.5 after:-translate-y-1/2"
-          : "inset-y-0 w-2 cursor-col-resize after:inset-y-0 after:left-1/2 after:w-0.5 after:-translate-x-1/2",
-        edge === "end" && "-right-1",
-        edge === "start" && "-left-1",
+        "group/resize absolute z-20 touch-none outline-none [app-region:no-drag]",
+        vertical ? "inset-x-0 -top-0.5 h-2 cursor-row-resize" : "inset-y-0 w-2 cursor-col-resize",
+        edge === "end" && "-right-1.5",
+        edge === "start" && "-left-0.5",
         className,
       )}
-    />
+    >
+      <ResizeGrip vertical={vertical} />
+    </div>
   )
 }

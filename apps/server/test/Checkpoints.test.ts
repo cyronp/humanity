@@ -166,12 +166,14 @@ describe("turn changes", () => {
             { messageId: results[0]!.id, files: 1, additions: 1, deletions: 1 },
           ])
 
-          const files = yield* sessions.turnDiff(session.id, results[0]!.id)
+          const { files } = yield* sessions.diff(session.id, { scope: { turn: results[0]!.id } })
           assert.lengthOf(files, 1)
           assert.strictEqual(files[0]?.filePath, "a.txt")
           assert.deepStrictEqual(files[0]?.hunks[0]?.lines, ["-start", "+first write"])
 
-          const missing = yield* Effect.flip(sessions.turnDiff(session.id, results[1]!.id))
+          const missing = yield* Effect.flip(
+            sessions.diff(session.id, { scope: { turn: results[1]!.id } }),
+          )
           assert.strictEqual(missing._tag, "TurnChangesUnavailable")
         }).pipe(Effect.provide(services(home, writes(file))))
       }),
@@ -356,7 +358,10 @@ describe("fork", () => {
           const copied = yield* contents(forked.id)
           assert.strictEqual(tags(copied.messages)[0], "user")
           assert.include(tags(copied.messages), "assistant")
-          assert.strictEqual(copied.messages.at(-1)?.content._tag, "notice")
+          assert.deepInclude(copied.messages.at(-1)?.content, {
+            _tag: "notice",
+            forkedFrom: source.id,
+          })
           assert.isTrue(copied.toolCalls.some((call) => call.toolName === "Write"))
 
           yield* sessions.sendMessage(forked.id, "carry on")

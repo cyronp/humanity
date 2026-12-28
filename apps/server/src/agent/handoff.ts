@@ -14,6 +14,10 @@ import {
   TERMINAL_OPEN_TOOL,
   TERMINAL_SEND_TOOL,
   THREAD_HISTORY_TOOL_NAME,
+  isTodoTool,
+  planIn,
+  todoListOf,
+  type TodoStatus,
   type ToolCall,
   VISUAL_NAMES,
   visualIn,
@@ -33,6 +37,7 @@ const PLAN_LIMIT = 3_000
 const OUTPUT_EXCERPT = 300
 const INPUT_EXCERPT = 200
 const REPORT_EXCERPT = 1_500
+const PROPOSAL_EXCERPT = 3_000
 const VISUAL_EXCERPT = 1_000
 const SUB_AGENT_TOOLS: ReadonlyArray<string> = ["Task", "Agent"]
 
@@ -75,8 +80,22 @@ const patchPaths = (input: Record<string, unknown>): ReadonlyArray<string> => {
   })
 }
 
-const isPlanTool = (name: string, input: Record<string, unknown>) =>
-  /todo|plan/i.test(name) && (Array.isArray(input["todos"]) || Array.isArray(input["plan"]))
+const commentsText = (input: Record<string, unknown>): string => {
+  const comments = input["comments"]
+  if (!Array.isArray(comments)) return ""
+  return comments
+    .flatMap((comment: unknown) => {
+      if (!isRecord(comment)) return []
+      const path = stringField(comment, "path")
+      const body = stringField(comment, "body")
+      return path === undefined || body === undefined
+        ? []
+        : [`${path}:${String(comment["line"])} "${body}"`]
+    })
+    .join("; ")
+}
+
+const PLAN_UPDATED = "- Updated its plan"
 
 const jsonOf = (value: unknown): string => {
   try {
@@ -92,6 +111,8 @@ export const describeCall = (name: string, input: unknown): string => {
   if (visual !== undefined) {
     return `Showed the human ${VISUAL_NAMES[visual.tool]}: ${head(oneLine(visualText(visual)), VISUAL_EXCERPT)}`
   }
+  const plan = planIn(name, input)
+  if (plan !== undefined) return `Proposed a plan: ${plan.title}`
   switch (name) {
     case SHELL_TOOL:
     case POWERSHELL_TOOL: {
@@ -134,6 +155,10 @@ export const describeCall = (name: string, input: unknown): string => {
       return "Read the pull request's comments"
     case "mcp__humanity__ci_logs":
       return `Read the CI log${stringField(fields, "check_name") === undefined ? "" : ` of ${stringField(fields, "check_name")}`}`
+    case "mcp__humanity__comment_on_changes":
+      return `Left comments on the changes: ${head(oneLine(commentsText(fields)), VISUAL_EXCERPT)}`
+    case "mcp__humanity__resolve_comments":
+      return "Resolved comments it left on the changes"
     case "mcp__humanity__thread_list":
       return "Listed the threads it opened"
     case "mcp__humanity__thread_send":
@@ -176,6 +201,13 @@ export const describeCall = (name: string, input: unknown): string => {
   }
 }
 
+const describeProposal = (name: string, input: unknown): string => {
+  const plan = planIn(name, input)
+  return plan === undefined
+    ? ""
+    : `\n    ${cutMiddle(plan.body, PROPOSAL_EXCERPT).replaceAll("\n", "\n    ")}`
+}
+
 const describeOutcome = (call: ToolCall | undefined): string => {
   if (call === undefined || call.status === "running") return " (did not finish)"
   const output = call.output?.content.trim() ?? ""
@@ -194,6 +226,7 @@ const describeOutcome = (call: ToolCall | undefined): string => {
       if (call.toolName === QUESTION_TOOL) {
         return `\n    the human answered: ${head(oneLine(output), OUTPUT_EXCERPT)}`
       }
+      if (planIn(call.toolName, call.input) !== undefined) return " (accepted)"
       return ""
   }
 }
@@ -229,13 +262,12 @@ export const historyEntries = (
         for (const block of content.blocks) {
           if (block._tag === "text" && block.text.trim() !== "") lines.push(block.text.trim())
           if (block._tag !== "tool_use") continue
-          const input = isRecord(block.input) ? block.input : {}
-          if (isPlanTool(block.toolName, input)) {
-            lines.push("- Updated its plan")
+          if (isTodoTool(block.toolName)) {
+            if (lines.at(-1) !== PLAN_UPDATED) lines.push(PLAN_UPDATED)
             continue
           }
           lines.push(
-            `- ${describeCall(block.toolName, block.input)}${describeOutcome(calls.get(block.toolUseId))}`,
+            `- ${describeCall(block.toolName, block.input)}${describeOutcome(calls.get(block.toolUseId))}${describeProposal(block.toolName, block.input)}`,
           )
         }
         if (lines.length > 0)
@@ -280,24 +312,17 @@ export const historyEntries = (
   return entries
 }
 
-const planStatus = (status: unknown) =>
-  status === "completed" ? "[x]" : status === "in_progress" ? "[~]" : "[ ]"
+const PLAN_MARK: Readonly<Record<TodoStatus, string>> = {
+  completed: "[x]",
+  in_progress: "[~]",
+  pending: "[ ]",
+}
 
 export const latestPlan = (toolCalls: ReadonlyArray<ToolCall>): string | undefined => {
-  for (let index = toolCalls.length - 1; index >= 0; index--) {
-    const call = toolCalls[index]
-    if (call === undefined || !isRecord(call.input) || !isPlanTool(call.toolName, call.input)) {
-      continue
-    }
-    const items = (call.input["todos"] ?? call.input["plan"]) as ReadonlyArray<unknown>
-    const lines = items.flatMap((item) => {
-      if (!isRecord(item)) return []
-      const step = stringField(item, "content", "step", "text", "title")
-      return step === undefined ? [] : [`${planStatus(item["status"])} ${oneLine(step)}`]
-    })
-    if (lines.length > 0) return quoted(head(lines.join("\n"), PLAN_LIMIT))
-  }
-  return undefined
+  const list = todoListOf(toolCalls)
+  if (list === null) return undefined
+  const lines = list.items.map((item) => `${PLAN_MARK[item.status]} ${oneLine(item.text)}`)
+  return quoted(head(lines.join("\n"), PLAN_LIMIT))
 }
 
 const NONE_EXCLUDED: ReadonlySet<number> = new Set()

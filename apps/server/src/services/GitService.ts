@@ -20,12 +20,14 @@ import {
   LOG_FORMAT,
   type LoggedCommit,
   parseBranches,
+  parsePushedBranches,
   parseLog,
   parseStatus,
   parseWorktrees,
   type Worktree,
 } from "./gitParsers.ts"
 import { parseFileList } from "./fileSearch.ts"
+import { removeOnceFree } from "./worktreeLifecycle.ts"
 import { runProcess } from "../process.ts"
 
 export type GitError = GitCommandFailed | GitNotARepository | GitNotInstalled
@@ -35,6 +37,11 @@ export interface DiffOptions {
   readonly context?: number | undefined
 }
 
+export const diffFlags = ({ context, ignoreWhitespace }: DiffOptions): ReadonlyArray<string> => [
+  ...(ignoreWhitespace === true ? ["--ignore-all-space"] : []),
+  ...(context === undefined ? [] : [`--unified=${context}`]),
+]
+
 export interface GitResult {
   readonly stdout: string
   readonly stderr: string
@@ -42,6 +49,8 @@ export interface GitResult {
 }
 
 const MAX_UNTRACKED_DIFF_BYTES = 512 * 1024
+
+const FOLDER_IN_USE = /failed to delete/
 
 const STABLE_OUTPUT = ["-c", "core.quotepath=false", "-c", "color.ui=never"]
 
@@ -56,6 +65,9 @@ export class GitService extends Context.Service<
     ) => Effect.Effect<GitResult, GitNotInstalled>
     readonly repositoryRoot: (path: string) => Effect.Effect<string, GitError>
     readonly currentBranch: (cwd: string) => Effect.Effect<string | undefined, GitError>
+    readonly gitDirs: (
+      cwd: string,
+    ) => Effect.Effect<{ readonly own: string; readonly common: string }, GitError>
     readonly defaultBranch: (cwd: string) => Effect.Effect<string, GitError>
     readonly originUrl: (cwd: string) => Effect.Effect<string | undefined, GitError>
     readonly listBranches: (cwd: string) => Effect.Effect<ReadonlyArray<Branch>, GitError>
@@ -66,6 +78,11 @@ export class GitService extends Context.Service<
     readonly status: (cwd: string) => Effect.Effect<RepoStatus, GitError>
     readonly listFiles: (cwd: string) => Effect.Effect<ReadonlyArray<string>, GitError>
     readonly hasCommit: (cwd: string, ref: string) => Effect.Effect<boolean, GitNotInstalled>
+    readonly mergeBase: (
+      cwd: string,
+      first: string,
+      second: string,
+    ) => Effect.Effect<string | undefined, GitNotInstalled>
     readonly log: (
       cwd: string,
       ref: string,
@@ -80,6 +97,15 @@ export class GitService extends Context.Service<
       exclude: string,
       limit: number,
     ) => Effect.Effect<ReadonlyArray<string>, GitError>
+    readonly countCommits: (
+      cwd: string,
+      ref: string,
+      exclude: ReadonlyArray<string>,
+    ) => Effect.Effect<number, GitError>
+    readonly pushedBranches: (
+      cwd: string,
+      branches: ReadonlyArray<string>,
+    ) => Effect.Effect<ReadonlySet<string>, GitError>
     readonly commitDiff: (
       cwd: string,
       sha: string,
@@ -174,6 +200,14 @@ export class GitService extends Context.Service<
 
       const repositoryRoot = (path: string) =>
         exec(path, ["rev-parse", "--show-toplevel"]).pipe(Effect.map((out) => resolve(out.trim())))
+
+      const gitDirs = (cwd: string) =>
+        exec(cwd, ["rev-parse", "--git-dir", "--git-common-dir"]).pipe(
+          Effect.map((out) => {
+            const [own = ".git", common = own] = out.trim().split(/\r?\n/)
+            return { own: resolve(cwd, own), common: resolve(cwd, common) }
+          }),
+        )
 
       const currentBranch = (cwd: string) =>
         exec(cwd, ["branch", "--show-current"]).pipe(Effect.map((out) => out.trim() || undefined))
@@ -270,6 +304,11 @@ export class GitService extends Context.Service<
           ),
         )
 
+      const mergeBase = (cwd: string, first: string, second: string) =>
+        Effect.map(execResult(cwd, ["merge-base", "--end-of-options", first, second]), (result) =>
+          result.exitCode === 0 ? result.stdout.trim() || undefined : undefined,
+        )
+
       const log = Effect.fn("GitService.log")(function* (
         cwd: string,
         ref: string,
@@ -325,8 +364,7 @@ export class GitService extends Context.Service<
               "--no-color",
               "--no-ext-diff",
               "--find-renames",
-              ...(options.ignoreWhitespace === true ? ["--ignore-all-space"] : []),
-              ...(options.context === undefined ? [] : [`--unified=${options.context}`]),
+              ...diffFlags(options),
               "--end-of-options",
               against,
             ])
@@ -370,7 +408,11 @@ export class GitService extends Context.Service<
         cwd: string,
         path: string,
       ) {
-        yield* exec(cwd, ["worktree", "remove", "--force", "--", path])
+        yield* exec(cwd, ["worktree", "remove", "--force", "--", path]).pipe(
+          Effect.catchTag("GitCommandFailed", (error) =>
+            FOLDER_IN_USE.test(error.stderr) ? removeOnceFree(fs, path) : Effect.fail(error),
+          ),
+        )
         yield* exec(cwd, ["worktree", "prune"])
       })
 
@@ -487,6 +529,28 @@ export class GitService extends Context.Service<
           ),
         )
 
+      const countCommits = (cwd: string, ref: string, exclude: ReadonlyArray<string>) =>
+        exec(cwd, [
+          "rev-list",
+          "--count",
+          "--end-of-options",
+          ref,
+          ...exclude.map((each) => `^${each}`),
+          "--",
+        ]).pipe(Effect.map((out) => Number(out.trim()) || 0))
+
+      const pushedBranches = (cwd: string, branches: ReadonlyArray<string>) =>
+        branches.length === 0
+          ? Effect.succeed<ReadonlySet<string>>(new Set())
+          : exec(cwd, [
+              "for-each-ref",
+              "--format=%(refname)%09%(upstream)",
+              ...branches.flatMap((branch) => [
+                `refs/heads/${branch}`,
+                `refs/remotes/origin/${branch}`,
+              ]),
+            ]).pipe(Effect.map((out): ReadonlySet<string> => parsePushedBranches(out, branches)))
+
       const commitDiff = (cwd: string, sha: string) =>
         Effect.gen(function* () {
           if (!/^[0-9a-f]{4,64}$/i.test(sha)) return yield* new GitRefNotFound({ ref: sha })
@@ -590,6 +654,7 @@ export class GitService extends Context.Service<
         exec,
         execResult,
         repositoryRoot,
+        gitDirs,
         currentBranch,
         defaultBranch,
         originUrl,
@@ -598,8 +663,11 @@ export class GitService extends Context.Service<
         status,
         listFiles,
         hasCommit,
+        mergeBase,
         log,
         commitsNotIn,
+        countCommits,
+        pushedBranches,
         diffRange,
         commitDiff,
         diff,

@@ -1,4 +1,4 @@
-import type { DiffHunk } from "@humanity/contracts"
+import type { AgentComment, DiffHunk } from "@humanity/contracts"
 import {
   currentLineNumbers,
   type DiffLine,
@@ -11,6 +11,7 @@ import {
 import { cn } from "cn"
 import {
   AtSign,
+  CornerDownRight,
   FileCode,
   MessageSquarePlus,
   Pencil,
@@ -23,8 +24,11 @@ import { type CodeToken, languageForPath, useHighlightedLines } from "@/lib/high
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { editorUrl } from "@/lib/editor"
+import { Markdown } from "@/features/chat/Markdown"
 import { useExternalEditor } from "@/features/files/useExternalEditor"
+import { ProviderIcon } from "@/features/providers/ProviderIcon"
 import { type CodeMark, CodeLine } from "@/components/CodeLine"
+import { FIX_THIS } from "./agentComments.ts"
 import { type CommentAnchor, type ReviewComment, sameAnchor } from "./reviewComments.ts"
 import { VsCodeIcon } from "./VsCodeIcon.tsx"
 import { wordMarks } from "./wordMarks.ts"
@@ -36,8 +40,13 @@ const MARK_CLASS: Partial<Record<DiffLine["kind"], string>> = {
   remove: "bg-diff-deleted-word shadow-[inset_0_-2px_0_var(--git-deleted)]",
 }
 
-const GUTTER_BUTTON =
-  "flex h-5 w-6 items-center justify-center rounded-sm text-muted-foreground opacity-0 group-hover/row:opacity-100 hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+const LINE_ACTIONS =
+  "absolute top-0 right-1 flex h-5 rounded-md bg-popover opacity-0 ring-1 ring-border/60 group-hover/row:opacity-100 has-focus-visible:opacity-100"
+
+const LINE_ACTION =
+  "flex h-5 w-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-foreground/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+
+const MIN_DIGITS = 3
 
 const ROW_STYLES: Record<DiffLine["kind"], string> = {
   add: "bg-diff-added",
@@ -70,7 +79,7 @@ export function HunkView({
   readonly comments?: LineComments | undefined
 }) {
   return (
-    <div className={cn("overflow-hidden rounded-md border bg-card", className)}>
+    <div className={cn("well overflow-hidden smooth-12", className)}>
       <div className="flex items-center justify-between gap-2 border-b bg-muted/50 px-3 py-1.5">
         <code className="font-mono text-xs text-muted-foreground">
           <span className="font-medium text-foreground">Hunk {hunk.index}</span> {hunkHeader(hunk)}
@@ -106,9 +115,12 @@ export function HunkView({
 
 export interface LineComments {
   readonly list: ReadonlyArray<ReviewComment>
-  readonly add: (anchor: CommentAnchor, body: string) => void
+  readonly add?: ((anchor: CommentAnchor, body: string) => void) | undefined
   readonly update: (id: string, body: string) => void
   readonly remove: (id: string) => void
+  readonly fromAgent?: ReadonlyArray<AgentComment> | undefined
+  readonly answer?: ((comment: AgentComment, body: string) => void) | undefined
+  readonly dismiss?: ((id: string) => void) | undefined
 }
 
 interface HunkLinkProps {
@@ -182,7 +194,9 @@ export function HunkButtons({
   )
 }
 
-const PINNED_TO_VIEW = "sticky left-0 w-[100cqw] px-2"
+const COMMENT_INSET = "px-[var(--comment-inset,--spacing(2.5))]"
+
+const PINNED_TO_VIEW = cn("sticky left-0 w-[100cqw]", COMMENT_INSET)
 
 export function HunkLines({
   hunk,
@@ -199,6 +213,10 @@ export function HunkLines({
   const texts = useMemo(() => rows.map((row) => row.text), [rows])
   const marks = useMemo(() => wordMarks(rows), [rows])
   const tokens = useHighlightedLines(texts, languageForPath(filePath))
+  const gutter = useMemo(() => {
+    const digits = rows.map((row) => String(row.newNumber ?? row.oldNumber ?? "").length)
+    return `calc(${Math.max(MIN_DIGITS, ...digits)}ch + 0.625rem)`
+  }, [rows])
 
   if (layout === "split") {
     return (
@@ -210,9 +228,15 @@ export function HunkLines({
         comments={comments}
         writing={writing}
         setWriting={setWriting}
+        gutter={gutter}
       />
     )
   }
+
+  const opens = editorRoot !== undefined || onOpenFile !== undefined
+  const writes = comments?.add !== undefined
+  const acts = writes || opens || onReference !== undefined
+  const span = acts ? 4 : 3
 
   return (
     <ScrollArea orientation="horizontal" className="@container/hunk">
@@ -220,60 +244,25 @@ export function HunkLines({
         <tbody>
           {rows.map((row, position) => {
             const anchor = comments === undefined ? undefined : anchorOf(filePath, row)
-            const attached =
-              anchor === undefined
-                ? []
-                : (comments?.list ?? []).filter((comment) => sameAnchor(comment, anchor))
-            const span =
-              4 +
-              (editorRoot === undefined && onOpenFile === undefined ? 0 : 1) +
-              (onReference === undefined ? 0 : 1) +
-              (comments === undefined ? 0 : 1)
             return (
               <Fragment key={position}>
                 <tr className={cn("group/row", ROW_STYLES[row.kind])}>
-                  {comments !== undefined && (
-                    <td className="w-6 min-w-6 p-0 align-middle select-none">
-                      {anchor !== undefined && (
-                        <button
-                          type="button"
-                          onClick={() => setWriting(anchor)}
-                          data-comment-line={row.kind}
-                          className={GUTTER_BUTTON}
-                          aria-label={`Comment on line ${anchor.line} for the agent`}
-                          title="Comment on this line for the agent"
-                        >
-                          <MessageSquarePlus className="size-3" />
-                        </button>
-                      )}
-                    </td>
-                  )}
-                  {(editorRoot !== undefined || onOpenFile !== undefined) && (
-                    <OpenLineCell
-                      root={editorRoot}
-                      filePath={filePath}
-                      line={current[position]}
-                      onOpenFile={onOpenFile}
-                    />
-                  )}
-                  {onReference !== undefined && (
-                    <ReferenceCell
-                      reference={lineReference(filePath, row)}
-                      onReference={onReference}
-                    />
-                  )}
-                  <LineNumber value={row.oldNumber} />
-                  <LineNumber value={row.newNumber} />
+                  <td
+                    style={{ width: gutter, minWidth: gutter }}
+                    className="p-0 text-right text-muted-foreground select-none"
+                  >
+                    {row.newNumber ?? row.oldNumber ?? ""}
+                  </td>
                   <td
                     className={cn(
-                      "w-5 px-1 text-center select-none",
+                      "w-6 min-w-6 p-0 text-center select-none",
                       row.kind === "add" && "text-git-added",
                       row.kind === "remove" && "text-git-deleted",
                     )}
                   >
                     {SIGN[row.kind]}
                   </td>
-                  <td className="pr-4 whitespace-pre">
+                  <td className="w-full pr-4 whitespace-pre">
                     {row.kind === "meta" ? (
                       row.text
                     ) : (
@@ -285,36 +274,49 @@ export function HunkLines({
                       />
                     )}
                   </td>
-                </tr>
-                {comments !== undefined &&
-                  attached.map((comment) => (
-                    <tr key={comment.id}>
-                      <td colSpan={span} className="border-y bg-muted/40 py-2 font-sans">
-                        <div className={PINNED_TO_VIEW}>
-                          <CommentCard comment={comment} comments={comments} />
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                {comments !== undefined &&
-                  anchor !== undefined &&
-                  writing !== undefined &&
-                  sameAnchor(writing, anchor) && (
-                    <tr>
-                      <td colSpan={span} className="border-y bg-muted/40 py-2 font-sans">
-                        <div className={PINNED_TO_VIEW}>
-                          <CommentEditor
-                            initial=""
-                            onCancel={() => setWriting(undefined)}
-                            onSave={(body) => {
-                              comments.add(anchor, body)
-                              setWriting(undefined)
-                            }}
+                  {acts && (
+                    <td className="sticky right-0 p-0 select-none">
+                      <div className={LINE_ACTIONS}>
+                        {writes && anchor !== undefined && (
+                          <button
+                            type="button"
+                            onClick={() => setWriting(anchor)}
+                            data-comment-line={row.kind}
+                            className={LINE_ACTION}
+                            aria-label={`Comment on line ${anchor.line} for the agent`}
+                            title="Comment on this line for the agent"
+                          >
+                            <MessageSquarePlus className="size-3" />
+                          </button>
+                        )}
+                        {opens && (
+                          <OpenLine
+                            root={editorRoot}
+                            filePath={filePath}
+                            line={current[position]}
+                            onOpenFile={onOpenFile}
                           />
-                        </div>
-                      </td>
-                    </tr>
+                        )}
+                        {onReference !== undefined && (
+                          <ReferenceLine
+                            reference={lineReference(filePath, row)}
+                            onReference={onReference}
+                          />
+                        )}
+                      </div>
+                    </td>
                   )}
+                </tr>
+                {comments !== undefined && anchor !== undefined && (
+                  <CommentRows
+                    comments={comments}
+                    anchors={[anchor]}
+                    writing={writing}
+                    onWritten={() => setWriting(undefined)}
+                    span={span}
+                    className={PINNED_TO_VIEW}
+                  />
+                )}
               </Fragment>
             )
           })}
@@ -332,6 +334,7 @@ function SplitLines({
   comments,
   writing,
   setWriting,
+  gutter,
 }: {
   readonly rows: ReadonlyArray<DiffLine>
   readonly tokens: ReadonlyArray<ReadonlyArray<CodeToken>> | undefined
@@ -340,6 +343,7 @@ function SplitLines({
   readonly comments: LineComments | undefined
   readonly writing: CommentAnchor | undefined
   readonly setWriting: (anchor: CommentAnchor | undefined) => void
+  readonly gutter: string
 }) {
   const pairs = useMemo(() => splitRows(rows), [rows])
   const side = (position: number | undefined, which: "left" | "right") => {
@@ -347,9 +351,8 @@ function SplitLines({
     if (row === undefined || position === undefined) {
       return (
         <>
-          <td className="w-6 min-w-6 bg-muted/30 p-0" />
-          <td className="w-10 min-w-10 border-r bg-muted/30" />
-          <td className={cn("bg-muted/30", which === "left" && "border-r")} />
+          <td className="bg-muted/30 p-0" />
+          <td className={cn("bg-muted/30 p-0", which === "left" && "border-r")} />
         </>
       )
     }
@@ -361,31 +364,12 @@ function SplitLines({
         : anchorOf(filePath, row)
     return (
       <>
-        <td className={cn("w-6 min-w-6 p-0 align-top select-none", tone)}>
-          {anchor !== undefined && (
-            <button
-              type="button"
-              onClick={() => setWriting(anchor)}
-              data-comment-line={row.kind}
-              className={GUTTER_BUTTON}
-              aria-label={`Comment on line ${anchor.line} for the agent`}
-              title="Comment on this line for the agent"
-            >
-              <MessageSquarePlus className="size-3" />
-            </button>
-          )}
-        </td>
-        <td
-          className={cn(
-            "w-10 min-w-10 border-r px-2 text-right align-top text-muted-foreground select-none",
-            tone,
-          )}
-        >
+        <td className={cn("p-0 text-right align-top text-muted-foreground select-none", tone)}>
           {which === "left" ? row.oldNumber : row.newNumber}
         </td>
         <td
           className={cn(
-            "px-2 align-top break-all whitespace-pre-wrap",
+            "relative py-0 pr-3 pl-6 align-top wrap-anywhere whitespace-pre-wrap",
             tone,
             which === "left" && "border-r",
           )}
@@ -393,7 +377,7 @@ function SplitLines({
           <span
             aria-hidden
             className={cn(
-              "mr-1 select-none",
+              "absolute top-0 left-0 w-6 text-center select-none",
               row.kind === "add" && "text-git-added",
               row.kind === "remove" && "text-git-deleted",
             )}
@@ -410,6 +394,20 @@ function SplitLines({
               markClassName={MARK_CLASS[row.kind]}
             />
           )}
+          {comments?.add !== undefined && anchor !== undefined && (
+            <div className={cn(LINE_ACTIONS, "whitespace-normal select-none")}>
+              <button
+                type="button"
+                onClick={() => setWriting(anchor)}
+                data-comment-line={row.kind}
+                className={LINE_ACTION}
+                aria-label={`Comment on line ${anchor.line} for the agent`}
+                title="Comment on this line for the agent"
+              >
+                <MessageSquarePlus className="size-3" />
+              </button>
+            </div>
+          )}
         </td>
       </>
     )
@@ -417,11 +415,9 @@ function SplitLines({
   return (
     <table className="w-full table-fixed border-collapse font-mono text-xs leading-5">
       <colgroup>
-        <col className="w-6" />
-        <col className="w-10" />
+        <col style={{ width: gutter }} />
         <col />
-        <col className="w-6" />
-        <col className="w-10" />
+        <col style={{ width: gutter }} />
         <col />
       </colgroup>
       <tbody>
@@ -431,47 +427,169 @@ function SplitLines({
             const anchor = row === undefined ? undefined : anchorOf(filePath, row)
             return anchor === undefined ? [] : [anchor]
           })
-          const attached =
-            comments === undefined
-              ? []
-              : comments.list.filter((comment) =>
-                  anchors.some((anchor) => sameAnchor(comment, anchor)),
-                )
-          const editing =
-            writing !== undefined && anchors.some((anchor) => sameAnchor(writing, anchor))
           return (
             <Fragment key={index}>
               <tr className="group/row">
                 {side(left, "left")}
                 {side(right, "right")}
               </tr>
-              {comments !== undefined &&
-                attached.map((comment) => (
-                  <tr key={comment.id}>
-                    <td colSpan={6} className="border-y bg-muted/40 px-2 py-2 font-sans">
-                      <CommentCard comment={comment} comments={comments} />
-                    </td>
-                  </tr>
-                ))}
-              {comments !== undefined && editing && writing !== undefined && (
-                <tr>
-                  <td colSpan={6} className="border-y bg-muted/40 px-2 py-2 font-sans">
-                    <CommentEditor
-                      initial=""
-                      onCancel={() => setWriting(undefined)}
-                      onSave={(body) => {
-                        comments.add(writing, body)
-                        setWriting(undefined)
-                      }}
-                    />
-                  </td>
-                </tr>
+              {comments !== undefined && (
+                <CommentRows
+                  comments={comments}
+                  anchors={anchors}
+                  writing={writing}
+                  onWritten={() => setWriting(undefined)}
+                  span={4}
+                  className={COMMENT_INSET}
+                />
               )}
             </Fragment>
           )
         })}
       </tbody>
     </table>
+  )
+}
+
+function CommentRows({
+  comments,
+  anchors,
+  writing,
+  onWritten,
+  span,
+  className,
+}: {
+  readonly comments: LineComments
+  readonly anchors: ReadonlyArray<CommentAnchor>
+  readonly writing: CommentAnchor | undefined
+  readonly onWritten: () => void
+  readonly span: number
+  readonly className: string
+}) {
+  const isHere = (anchor: CommentAnchor) => anchors.some((each) => sameAnchor(anchor, each))
+  const said = (comments.fromAgent ?? []).filter(isHere)
+  const own = comments.list.filter(isHere)
+  const answersTo = (id: string) => own.filter((comment) => comment.answers?.id === id)
+  const loose = own.filter((comment) => !said.some((each) => each.id === comment.answers?.id))
+  const row = (key: string, content: ReactNode) => (
+    <tr key={key}>
+      <td colSpan={span} className="border-y bg-muted/40 py-2 font-sans">
+        <div className={className}>{content}</div>
+      </td>
+    </tr>
+  )
+  const ownRow = (comment: ReviewComment) =>
+    row(comment.id, <CommentCard comment={comment} comments={comments} />)
+  return (
+    <>
+      {said.flatMap((comment) => {
+        const answers = answersTo(comment.id)
+        return [
+          row(
+            comment.id,
+            <AgentCommentCard
+              comment={comment}
+              comments={comments}
+              answered={answers.length > 0}
+            />,
+          ),
+          ...answers.map(ownRow),
+        ]
+      })}
+      {loose.map(ownRow)}
+      {comments.add !== undefined &&
+        writing !== undefined &&
+        isHere(writing) &&
+        row(
+          "writing",
+          <CommentEditor
+            initial=""
+            onCancel={onWritten}
+            onSave={(body) => {
+              comments.add?.(writing, body)
+              onWritten()
+            }}
+          />,
+        )}
+    </>
+  )
+}
+
+const CARD_ICON = "flex h-5 shrink-0 items-center"
+
+function AgentCommentCard({
+  comment,
+  comments: { answer, dismiss },
+  answered,
+}: {
+  readonly comment: AgentComment
+  readonly comments: LineComments
+  readonly answered: boolean
+}) {
+  const [replying, setReplying] = useState(false)
+  return (
+    <div
+      data-agent-comment={comment.id}
+      tabIndex={-1}
+      className="flex items-start gap-2 outline-none"
+    >
+      <span className={CARD_ICON}>
+        <ProviderIcon provider={comment.provider} className="size-3.5" />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <Markdown text={comment.body} size="note" />
+        {replying && answer !== undefined ? (
+          <CommentEditor
+            initial=""
+            placeholder="Answer it, or say what to do instead"
+            onCancel={() => setReplying(false)}
+            onSave={(body) => {
+              answer(comment, body)
+              setReplying(false)
+            }}
+          />
+        ) : (
+          !answered && (
+            <div className="-ml-2 flex items-center gap-0.5">
+              {answer !== undefined && (
+                <>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    className="text-foreground"
+                    onClick={() => answer(comment, FIX_THIS)}
+                    title="Ask the agent to fix it, with your next message"
+                  >
+                    Fix this
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    className="text-muted-foreground"
+                    onClick={() => setReplying(true)}
+                  >
+                    Reply
+                  </Button>
+                </>
+              )}
+              {dismiss !== undefined && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  className="text-muted-foreground"
+                  onClick={() => dismiss(comment.id)}
+                >
+                  Dismiss
+                </Button>
+              )}
+            </div>
+          )
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -496,7 +614,12 @@ function CommentCard({
     )
   }
   return (
-    <div className="flex items-start gap-2 text-sm">
+    <div className="flex items-start gap-2 text-2sm">
+      {comment.answers !== undefined && (
+        <span className={CARD_ICON}>
+          <CornerDownRight aria-label="Your answer" className="size-3.5 text-muted-foreground" />
+        </span>
+      )}
       <p className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere">{comment.body}</p>
       <Button
         type="button"
@@ -524,10 +647,12 @@ function CommentCard({
 
 function CommentEditor({
   initial,
+  placeholder = "What should the agent do about this line?",
   onSave,
   onCancel,
 }: {
   readonly initial: string
+  readonly placeholder?: string
   readonly onSave: (body: string) => void
   readonly onCancel: () => void
 }) {
@@ -551,8 +676,8 @@ function CommentEditor({
             onCancel()
           }
         }}
-        placeholder="What should the agent do about this line?"
-        className="min-h-16 text-sm"
+        placeholder={placeholder}
+        className="min-h-16"
       />
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" size="xs" onClick={onCancel}>
@@ -566,27 +691,24 @@ function CommentEditor({
   )
 }
 
-function ReferenceCell({
+function ReferenceLine({
   reference,
   onReference,
 }: {
   readonly reference: string | undefined
   readonly onReference: (reference: string) => void
 }) {
+  if (reference === undefined) return null
   return (
-    <td className="w-6 min-w-6 p-0 align-middle select-none">
-      {reference !== undefined && (
-        <button
-          type="button"
-          onClick={() => onReference(reference)}
-          className={GUTTER_BUTTON}
-          aria-label={`Reference ${reference} in your next message`}
-          title={`Reference ${reference} in your next message`}
-        >
-          <AtSign className="size-3" />
-        </button>
-      )}
-    </td>
+    <button
+      type="button"
+      onClick={() => onReference(reference)}
+      className={LINE_ACTION}
+      aria-label={`Reference ${reference} in your next message`}
+      title={`Reference ${reference} in your next message`}
+    >
+      <AtSign className="size-3" />
+    </button>
   )
 }
 
@@ -604,7 +726,7 @@ export function EditorIcon({
   )
 }
 
-function OpenLineCell({
+function OpenLine({
   root,
   filePath,
   line,
@@ -616,37 +738,29 @@ function OpenLineCell({
   readonly onOpenFile: ((line: number) => void) | undefined
 }) {
   const editor = useExternalEditor()
-  if (line === undefined) return <td className="w-6 min-w-6 p-0" />
+  if (line === undefined) return null
+  if (onOpenFile !== undefined) {
+    return (
+      <button
+        type="button"
+        onClick={() => onOpenFile(line)}
+        className={LINE_ACTION}
+        aria-label={`Open ${filePath}:${line} in Files`}
+        title={`Open ${filePath}:${line} in Files`}
+      >
+        <FileCode className="size-3" />
+      </button>
+    )
+  }
+  if (root === undefined || editor.template === undefined) return null
   return (
-    <td className="w-6 min-w-6 p-0 align-middle select-none">
-      {onOpenFile !== undefined ? (
-        <button
-          type="button"
-          onClick={() => onOpenFile(line)}
-          className={GUTTER_BUTTON}
-          aria-label={`Open ${filePath}:${line} in Files`}
-          title={`Open ${filePath}:${line} in Files`}
-        >
-          <FileCode className="size-3" />
-        </button>
-      ) : root !== undefined && editor.template !== undefined ? (
-        <a
-          href={editorUrl(editor.template, root, filePath, line)}
-          className={GUTTER_BUTTON}
-          aria-label={`Open ${filePath}:${line} in ${editor.name}`}
-          title={`Open ${filePath}:${line} in ${editor.name}`}
-        >
-          <EditorIcon vscode={editor.vscode} className="size-3" />
-        </a>
-      ) : null}
-    </td>
-  )
-}
-
-function LineNumber({ value }: { readonly value: number | undefined }) {
-  return (
-    <td className="w-10 min-w-10 border-r px-2 text-right text-muted-foreground select-none">
-      {value ?? ""}
-    </td>
+    <a
+      href={editorUrl(editor.template, root, filePath, line)}
+      className={LINE_ACTION}
+      aria-label={`Open ${filePath}:${line} in ${editor.name}`}
+      title={`Open ${filePath}:${line} in ${editor.name}`}
+    >
+      <EditorIcon vscode={editor.vscode} className="size-3" />
+    </a>
   )
 }

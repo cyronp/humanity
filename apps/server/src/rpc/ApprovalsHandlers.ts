@@ -23,12 +23,14 @@ export const ApprovalsHandlers = ApprovalsRpcs.toLayer(
         comment,
         allowForSession,
         answers,
+        startIn,
       }) =>
         approvals.decideConfirmation(confirmationId, {
           decision,
           comment,
           allowForSession,
           answers,
+          startIn,
         }),
       "Approvals.watchPending": () => approvals.watchPending,
       "Approvals.history": (query) => decisions.list(query),

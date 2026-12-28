@@ -7,12 +7,14 @@ import {
 } from "@humanity/contracts"
 import { describe, expect, it } from "vitest"
 import {
+  checksWork,
   formatWorked,
   itemOfMessage,
   phasesOf,
   phaseSummary,
   thoughtPreview,
   transcriptItems,
+  turnOutcome,
   turnParts,
   workedMs,
 } from "@/features/chat/turns"
@@ -71,6 +73,43 @@ describe("transcriptItems", () => {
       "x1",
     ])
     expect(second?._tag === "turn" && second.startedAt).toBe("2026-11-23T10:05:00.000Z")
+  })
+
+  it("times a turn the agent started by itself from its own first message", () => {
+    const items = transcriptItems([
+      message("u1", { _tag: "user", text: "go" }, "2026-11-23T10:00:00.000Z"),
+      assistant("a1", [text("Started.")]),
+      result("x1"),
+      message(
+        "a2",
+        { _tag: "assistant", blocks: [text("It ended.")], parentToolUseId: null },
+        "2026-11-23T10:09:00.000Z",
+      ),
+    ])
+    const own = items.at(-1)
+    expect(own?._tag === "turn" && own.startedAt).toBe("2026-11-23T10:09:00.000Z")
+  })
+
+  it("keeps a background sub-agent's steps in the turn that started it", () => {
+    const items = transcriptItems([
+      message("u1", { _tag: "user", text: "go" }),
+      assistant("a1", [tool("agent", "Agent")]),
+      result("x1"),
+      assistant("s1", [tool("inner", "Agent")], "agent"),
+      assistant("s2", [tool("read", "Read")], "inner"),
+      message("u2", { _tag: "user", text: "and?" }),
+      assistant("a2", [text("Still going.")]),
+      assistant("s3", [tool("late", "Read")], "agent"),
+    ])
+    expect(items.map((item) => item.id)).toEqual(["u1", "a1", "u2", "a2"])
+    const [, first] = items
+    expect(first?._tag === "turn" && first.messages.map((each) => each.id)).toEqual([
+      "a1",
+      "x1",
+      "s1",
+      "s2",
+      "s3",
+    ])
   })
 
   it("keeps a notice in its place, splitting the turn around it", () => {
@@ -273,6 +312,73 @@ describe("editTotals", () => {
     const write = { toolName: "Write", input: { content: "a" }, approval: undefined }
     expect(editTotals([edit("a\n", "b\n"), write])).toBeUndefined()
     expect(editTotals([])).toBeUndefined()
+  })
+})
+
+describe("turnOutcome", () => {
+  const step = (toolUseId: string, toolName: string, input: unknown) =>
+    ({ _tag: "tool", toolUseId, toolName, input }) as const
+  const edit = (id: string, path: string) =>
+    step(id, "Edit", { file_path: path, old_string: "a\n", new_string: "b\n" })
+  const run = (id: string, command: string) => step(id, "Bash", { command })
+  const outcome = (
+    steps: Parameters<typeof turnOutcome>[0],
+    failed: ReadonlyArray<string> = [],
+    changes?: Parameters<typeof turnOutcome>[2],
+    comments: Readonly<Record<string, number>> = {},
+  ) =>
+    turnOutcome(
+      steps,
+      (tool) => (failed.includes(tool.toolUseId) ? "failed" : "succeeded"),
+      changes,
+      () => undefined,
+      (tool) => comments[tool.toolUseId] ?? 0,
+    )
+
+  it("counts each edited file once and leaves out edits that did not happen", () => {
+    const steps = [edit("e1", "a.ts"), edit("e2", "a.ts"), edit("e3", "b.ts")]
+    expect(outcome(steps, ["e3"])).toMatchObject({ files: 1, lines: { added: 2, removed: 2 } })
+  })
+
+  it("trusts the changes recorded for the turn over its edits", () => {
+    const changes = { messageId: "m", files: 3, additions: 11, deletions: 1 }
+    expect(outcome([edit("e1", "a.ts")], [], changes)).toMatchObject({
+      files: 3,
+      lines: { added: 11, removed: 1 },
+      otherwise: undefined,
+    })
+  })
+
+  it("reports the last check, not the last command", () => {
+    const steps = [run("r1", "npm test"), run("r2", "npm run lint"), run("r3", "git status")]
+    expect(outcome(steps).check).toMatchObject({ tool: { toolUseId: "r2" }, passed: true })
+    expect(outcome(steps, ["r2"]).check?.passed).toBe(false)
+  })
+
+  it("adds up the comments left on the changes, and leaves out calls that failed", () => {
+    const review = (id: string) => step(id, "mcp__humanity__comment_on_changes", {})
+    const steps = [run("r1", "git diff"), review("c1"), review("c2"), review("c3")]
+    expect(outcome(steps, ["c3"], undefined, { c1: 2, c2: 1, c3: 5 })).toMatchObject({
+      comments: 3,
+      otherwise: undefined,
+    })
+    expect(outcome(steps).otherwise).toBe("Ran 1 command")
+  })
+
+  it("says what else the agent did when it changed and checked nothing", () => {
+    expect(outcome([run("r1", "git status"), run("r2", "ls")]).otherwise).toBe("Ran 2 commands")
+    expect(outcome([step("s1", "Read", {}), step("s2", "Grep", {})]).otherwise).toBe(
+      "Explored 1 file, 1 search",
+    )
+    expect(outcome([step("s1", "mcp__linear__get_issue", {})]).otherwise).toBe("1 step")
+    expect(outcome([]).otherwise).toBeUndefined()
+  })
+
+  it("tells a check from other commands", () => {
+    const checks = ["npm test -- src", "npx vitest run", "pnpm run test:e2e", "cd app && tsc"]
+    expect(checks.filter(checksWork)).toEqual(checks)
+    const others = ["git commit -m 'fix the test'", "cat test.ts", "ls src/tests", "mkdir build"]
+    expect(others.filter(checksWork)).toEqual([])
   })
 })
 

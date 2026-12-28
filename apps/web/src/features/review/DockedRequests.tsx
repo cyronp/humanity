@@ -6,7 +6,7 @@ import {
   sensitivePathNamed,
 } from "@humanity/contracts"
 import { ChevronLeft, ChevronRight } from "lucide-react"
-import { useState } from "react"
+import { type ReactNode, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { ChangeCard } from "./ChangeCard.tsx"
 import { ConfirmationCard } from "./ConfirmationCard.tsx"
@@ -30,12 +30,14 @@ export function DockedRequests({
   project,
   worktreePath,
   file,
+  shelf,
 }: {
   readonly confirmations: ReadonlyArray<PendingConfirmation>
   readonly changes: ReadonlyArray<ProposedChange>
   readonly project: Project
   readonly worktreePath: string
   readonly file: string | undefined
+  readonly shelf?: ReactNode
 }) {
   const requests: ReadonlyArray<Request> = [
     ...confirmations.map((confirmation) => ({ _tag: "confirmation" as const, confirmation })),
@@ -71,7 +73,7 @@ export function DockedRequests({
 
   const pager =
     requests.length > 1 ? (
-      <span className="flex items-center gap-0.5 text-xs text-muted-foreground">
+      <span className="-my-0.5 -mr-1 flex items-center gap-0.5 text-xs text-muted-foreground">
         <Button
           variant="ghost"
           size="icon-xs"
@@ -97,7 +99,9 @@ export function DockedRequests({
     ) : undefined
 
   if (current._tag === "change") {
-    return <ChangeCard key={current.change.id} change={current.change} pager={pager} />
+    return (
+      <ChangeCard key={current.change.id} change={current.change} pager={pager} shelf={shelf} />
+    )
   }
   const { confirmation } = current
   return (
@@ -107,6 +111,7 @@ export function DockedRequests({
       shortcuts
       projectId={project.id}
       pager={pager}
+      shelf={shelf}
       sensitivePath={sensitivePathNamed(
         effectiveSettingsOf(project).sensitivePaths,
         confirmation.toolName,

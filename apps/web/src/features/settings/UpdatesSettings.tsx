@@ -75,7 +75,7 @@ function UpdatesView({ status }: { readonly status: UpdateStatus }) {
       <SettingsRows>
         <SwitchSetting
           label="Check automatically"
-          detail="Check for a new version when Humanity starts."
+          detail="When Humanity starts"
           checked={preferences.autoCheck}
           onCheckedChange={(autoCheck) => void change({ ...preferences, autoCheck })}
         />
@@ -84,8 +84,8 @@ function UpdatesView({ status }: { readonly status: UpdateStatus }) {
           labelId={trackId}
           detail={
             preferences.track === "nightly"
-              ? "Untested builds of main. They may upgrade ~/.humanity/humanity.db past what stable can read, so back it up first."
-              : "Tested releases only."
+              ? "Untested builds. Stable may not read their data afterwards, so back up first"
+              : "Tested releases only"
           }
         >
           <SettingsChoice

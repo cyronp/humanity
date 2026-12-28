@@ -17,6 +17,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { SidebarMenu } from "@/components/ui/sidebar"
+import { forRuns } from "@/features/compare/useRuns"
 import { describeCause } from "@/lib/errors"
 import { keys } from "@/lib/rpc"
 import {
@@ -57,7 +58,9 @@ export function SidebarGroupTree({
     if (Exit.isFailure(created)) return setError(describeCause(created.cause))
     setError(undefined)
     if (sessionId === undefined) return
-    const moved = await move({ payload: { sessionId, groupId: created.value.id } })
+    const moved = await forRuns(sessionId, (runId) =>
+      move({ payload: { sessionId: runId, groupId: created.value.id } }),
+    )
     if (Exit.isFailure(moved)) setError(describeCause(moved.cause))
   }
 
@@ -188,6 +191,9 @@ function GroupBlock({
             {!open && node.stopped > 0 && (
               <span className="shrink-0 text-xs text-destructive">{node.stopped} stopped</span>
             )}
+            {!open && node.failing > 0 && (
+              <span className="shrink-0 text-xs text-destructive">{node.failing} failing</span>
+            )}
           </button>
           <span
             aria-label={`${node.count} ${node.count === 1 ? "thread" : "threads"}`}
@@ -272,7 +278,7 @@ function GroupNameInput({
     onDone(trimmed === undefined || trimmed === "" ? undefined : trimmed)
   }
   return (
-    <div className="flex h-8 items-center gap-1.5 rounded-md border border-ring bg-background px-2">
+    <div className="flex h-8 items-center gap-1.5 border border-ring bg-background px-2 smooth-12">
       <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
       <input
         autoFocus
@@ -280,7 +286,7 @@ function GroupNameInput({
         defaultValue={initial}
         maxLength={MAX_SIDEBAR_GROUP_NAME}
         placeholder="Name the group"
-        className="min-w-0 flex-1 bg-transparent text-sm font-semibold outline-none placeholder:font-normal placeholder:text-muted-foreground"
+        className="min-w-0 flex-1 bg-transparent text-2sm font-medium outline-none placeholder:font-normal placeholder:text-muted-foreground"
         onFocus={(event) => event.currentTarget.select()}
         onKeyDown={(event) => {
           if (event.key === "Enter") {

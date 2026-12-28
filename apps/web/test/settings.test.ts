@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest"
-import { matchSections, SECTION_GROUPS, SETTINGS_SECTIONS } from "@/features/settings/settings"
+import {
+  matchSections,
+  matchSettings,
+  SECTION_GROUPS,
+  SETTINGS_SECTIONS,
+} from "@/features/settings/settings"
 
 describe("matchSections", () => {
   it("shows every section for an empty or blank search", () => {
@@ -31,6 +36,39 @@ describe("matchSections", () => {
 
   it("shows nothing when no section matches", () => {
     expect(matchSections("billing")).toEqual([])
+  })
+})
+
+const found = (query: string) =>
+  [...matchSettings(query)].map(([section, labels]) => [section, [...labels]])
+
+describe("matchSettings", () => {
+  it("finds nothing for an empty or blank search", () => {
+    expect(found("")).toEqual([])
+    expect(found("  ")).toEqual([])
+  })
+
+  it("finds a setting by its name on every page that has it, in the order of the pages", () => {
+    expect(found("FONT SIZE")).toEqual([
+      ["general", ["Interface size"]],
+      ["editor", ["Font size"]],
+      ["terminal", ["Font size"]],
+    ])
+  })
+
+  it("narrows by the page's name, in any order", () => {
+    expect(found("editor font size")).toEqual([["editor", ["Font size"]]])
+    expect(found("size font terminal")).toEqual([["terminal", ["Font size"]]])
+  })
+
+  it("finds a setting by a keyword or the start of a word, not its middle", () => {
+    expect(found("dracula")).toEqual([["general", ["Theme"]]])
+    expect(found("scrollb")).toEqual([["terminal", ["Scrollback"]]])
+    expect(found("ollback")).toEqual([])
+  })
+
+  it("finds nothing when no setting matches", () => {
+    expect(found("billing")).toEqual([])
   })
 })
 

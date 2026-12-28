@@ -1,20 +1,30 @@
-import { plural } from "@humanity/contracts"
+import { checksFailed, plural, type Session, type ThreadTelemetry } from "@humanity/contracts"
+
 export interface Attention {
   readonly waiting: number
   readonly errors: number
+  readonly checks: number
 }
 
-export const NO_ATTENTION: Attention = { waiting: 0, errors: 0 }
+export const NO_ATTENTION: Attention = { waiting: 0, errors: 0, checks: 0 }
 
-export const attentionOf = (sessions: ReadonlyArray<{ readonly status: string }>): Attention => ({
-  waiting: sessions.filter((session) => session.status === "waiting_for_human").length,
-  errors: sessions.filter((session) => session.status === "error").length,
-})
+export const attentionOf = (
+  sessions: ReadonlyArray<Pick<Session, "id" | "status" | "archivedAt">>,
+  telemetry: ReadonlyArray<ThreadTelemetry>,
+): Attention => {
+  const facts = new Map(telemetry.map((entry) => [entry.sessionId, entry]))
+  return {
+    waiting: sessions.filter((session) => session.status === "waiting_for_human").length,
+    errors: sessions.filter((session) => session.status === "error").length,
+    checks: sessions.filter((session) => checksFailed(session, facts.get(session.id))).length,
+  }
+}
 
-export const attentionTotal = (attention: Attention): number => attention.waiting + attention.errors
+export const attentionTotal = (attention: Attention): number =>
+  attention.waiting + attention.errors + attention.checks
 
 export const sameAttention = (a: Attention, b: Attention): boolean =>
-  a.waiting === b.waiting && a.errors === b.errors
+  a.waiting === b.waiting && a.errors === b.errors && a.checks === b.checks
 
 export const attentionLabel = (attention: Attention): string => {
   const parts = [
@@ -23,6 +33,9 @@ export const attentionLabel = (attention: Attention): string => {
       : "",
     attention.errors > 0
       ? plural(attention.errors, "thread stopped on an error", "threads stopped on an error")
+      : "",
+    attention.checks > 0
+      ? plural(attention.checks, "pull request has", "pull requests have") + " failing checks"
       : "",
   ].filter((part) => part !== "")
   return parts.join(", ")
@@ -50,7 +63,7 @@ const ERROR_COLOR = [0xe5, 0x48, 0x4d] as const
 export const badgeText = (count: number): string => (count > 9 ? "9+" : String(count))
 
 export const badgeBitmap = (attention: Attention): Buffer => {
-  const [red, green, blue] = attention.errors > 0 ? ERROR_COLOR : WAITING_COLOR
+  const [red, green, blue] = attention.errors + attention.checks > 0 ? ERROR_COLOR : WAITING_COLOR
   const pixels = Buffer.alloc(BADGE_SIZE * BADGE_SIZE * 4)
   const center = (BADGE_SIZE - 1) / 2
   const radius = BADGE_SIZE / 2

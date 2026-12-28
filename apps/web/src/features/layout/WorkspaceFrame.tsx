@@ -7,7 +7,7 @@ import {
 } from "@humanity/contracts"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
-import { Maximize2, Minimize2, PanelBottom, PanelRight } from "lucide-react"
+import { Maximize2, Minimize2, PanelRight, SquareTerminal } from "lucide-react"
 import {
   type CSSProperties,
   type ReactNode,
@@ -18,7 +18,11 @@ import {
   useRef,
   useState,
 } from "react"
-import { type PaletteCommand, usePaletteCommands } from "@/features/palette/registry"
+import {
+  type PaletteCommand,
+  type PaletteResultsProps,
+  usePaletteCommands,
+} from "@/features/palette/registry"
 import { ResizeHandle } from "@/components/ResizeHandle"
 import { browserPreferencesAtom } from "@/features/browser/atoms"
 import {
@@ -27,35 +31,40 @@ import {
   setBrowserDefaults,
   setLinkTarget,
 } from "@/features/browser/browser"
+
 import { onOpenFileRequest } from "@/features/files/openRequest"
 import type { TerminalFileOpener } from "@/features/terminal/TerminalView"
 import { ServerResults } from "@/features/browser/ServerResults"
 import { useAppHeaderInsetEnd } from "@/features/layout/AppHeader"
 import { WidePanel } from "@/features/layout/panelWidth"
-import { RAIL_WIDTH } from "@/features/session/panel/SessionPanel"
+import { RailButton } from "@/components/RailButton"
 import { onGitViewRequest } from "@/features/session/panel/gitViewRequest"
 import {
-  readStoredShelf,
-  SHELF_LABELS,
-  SHELF_TOOLS,
-  type ShelfState,
-  type ShelfTool,
-  storeShelf,
   openBeside,
   openTool,
+  fitShelf,
+  SHELF_LABELS,
+  SHELF_SHORTCUTS,
+  SHELF_TOOLS,
+  shelfMemory,
+  type ShelfState,
+  type ShelfTool,
+  shelfTools,
   toggleTool,
 } from "@/features/session/panel/shelf"
 import {
-  CHAT_MIN_HEIGHT,
+  ABOVE_MIN_HEIGHT,
+  DOCK_DEFAULT_HEIGHT,
   DOCK_HEIGHT_KEY,
   DOCK_MIN_HEIGHT,
-  DOCK_OPEN_KEY,
+  openDocks,
   RAIL_SHOWN_KEY,
   useStoredFlag,
+  useTerminalPlace,
 } from "@/features/terminal/dock"
 import { terminalsAtom } from "@/features/terminal/atoms"
 import { terminalCommand } from "@/features/terminal/keys"
-import { controlShortcut, isMac } from "@/lib/shortcuts"
+import { controlShortcut, isMac, shortcutLabel } from "@/lib/shortcuts"
 import {
   onOpenTerminalDock,
   onShowTerminal,
@@ -65,8 +74,13 @@ import {
 import { type DockCommands, TerminalDock } from "@/features/terminal/TerminalDock"
 import { prefersReducedMotion } from "@/lib/motion"
 import { useStoredWidth } from "@/lib/resize"
+import { useThreadMemory } from "@/lib/threadMemory"
+import { useShortcut } from "@/lib/useShortcut"
 import { IconButton } from "@/components/IconButton"
 import { useSidebarYields } from "@/components/ui/sidebar"
+import { useIsBelowWidth } from "@/hooks/use-below-width"
+import { useIsActivePane } from "@/lib/activePane"
+import { PaneOwner, useSharesWindow } from "./pane.ts"
 
 const SHELF_KEYWORDS: Readonly<Record<ShelfTool, ReadonlyArray<string>>> = {
   files: ["editor", "tree", "explorer"],
@@ -75,9 +89,11 @@ const SHELF_KEYWORDS: Readonly<Record<ShelfTool, ReadonlyArray<string>>> = {
   notes: ["scratchpad", "todo", "memo"],
 }
 
-const PANEL_MIN_WIDTH = 320
-const CHAT_MIN_WIDTH = 560
-const CHAT_MIN_WIDTH_BESIDE_WIDE = 440
+const DOCK_WIDTH = "clamp(480px, 40%, 640px)"
+const DOCK_WIDE_WIDTH = "max(684px, 55%)"
+const DOCK_MIN_WIDTH = 320
+const BESIDE_MIN_WIDTH = 768
+const CHAT_MIN_WIDTH = 440
 const SHELF_SLIDE_MS = 120
 
 export interface PanelProps {
@@ -91,11 +107,36 @@ const RETAINED_PANEL =
 
 const ignoreWidePanel = () => undefined
 
+const keyOf = (tool: ShelfTool): string | undefined => {
+  const id = SHELF_SHORTCUTS[tool]
+  return id === undefined ? undefined : shortcutLabel(id)
+}
+
+const shelves = shelfMemory(() => window.matchMedia("(min-width: 1024px)").matches)
+
+const roomAbove = (row: HTMLElement | null | undefined) => {
+  if (row == null) return 0
+  const kept = parseFloat(getComputedStyle(row).minHeight) || 0
+  return (row.parentElement?.offsetHeight ?? 0) - Math.max(0, kept - ABOVE_MIN_HEIGHT)
+}
+
+const useShelf = (owner: string, tools: ReadonlyArray<ShelfTool>) => {
+  const [kept, changeKept] = useThreadMemory(shelves, owner)
+  const shelf = useMemo(() => fitShelf(kept, tools), [kept, tools])
+  const change = useCallback(
+    (next: (shelf: ShelfState) => ShelfState) =>
+      changeKept((current) => next(fitShelf(current, tools))),
+    [changeKept, tools],
+  )
+  return [shelf, change] as const
+}
+
 export function WorkspaceFrame({
   terminals,
   header,
   rail,
   panel,
+  tools = SHELF_TOOLS,
   children,
 }: {
   readonly terminals:
@@ -111,19 +152,40 @@ export function WorkspaceFrame({
         shelf: ShelfState,
         onSelect: (tool: ShelfTool) => void,
         onSplit: (tool: ShelfTool) => void,
-        footer: ReactNode,
       ) => ReactNode)
     | undefined
   readonly panel?: ((props: PanelProps) => ReactNode) | undefined
+  readonly tools?: ReadonlyArray<ShelfTool> | undefined
   readonly children: ReactNode
 }) {
-  const [shelf, setShelfState] = useState<ShelfState>(() =>
-    readStoredShelf(window.matchMedia("(min-width: 1024px)").matches),
-  )
-  const setShelf = (next: ShelfState) => {
-    setShelfState(next)
-    storeShelf(next)
+  const owner = terminals === undefined ? "" : terminalOwnerKey(terminals.owner)
+  const active = useIsActivePane()
+  const shared = useSharesWindow()
+  const smallWindow = useIsBelowWidth(BESIDE_MIN_WIDTH)
+  const [rowWidth, setRowWidth] = useState<number>()
+  const [measuredShared, setMeasuredShared] = useState(false)
+  const measured = !shared || rowWidth !== undefined
+  // A phone has no room beside the chat.
+  const narrow = shared
+    ? measuredShared && rowWidth !== undefined && rowWidth < BESIDE_MIN_WIDTH
+    : smallWindow
+  const cramped = shared && narrow
+  const [wasCramped, setWasCramped] = useState(cramped)
+  const [askedOver, setAskedOver] = useState(false)
+  if (wasCramped !== cramped) {
+    setWasCramped(cramped)
+    setAskedOver(false)
   }
+  const [storedShelf, changeStoredShelf] = useShelf(owner, tools)
+  const steppedAside = cramped && !askedOver
+  const shelf = steppedAside ? { ...storedShelf, open: false } : storedShelf
+  const changeShelf = useCallback(
+    (change: (shelf: ShelfState) => ShelfState) => {
+      setAskedOver(true)
+      changeStoredShelf((current) => change(steppedAside ? { ...current, open: false } : current))
+    },
+    [changeStoredShelf, steppedAside],
+  )
   const [storedRailShown, setRailShown] = useStoredFlag(RAIL_SHOWN_KEY, true)
   const railShown = storedRailShown && rail !== undefined
   const [widePanel, setWidePanel] = useState(false)
@@ -136,10 +198,21 @@ export function WorkspaceFrame({
     setShelfClosing(!railShown && chatWidth !== 0 && !prefersReducedMotion())
   }
   const shelfMounted = railShown || shelfClosing
-  const panelOpen = shelf.open && shelfMounted && panel !== undefined
-  const maximized = panelOpen && shelf.maximized === true
-  useSidebarYields(panelOpen)
-  const [terminalsOpen, setTerminalsOpen] = useStoredFlag(DOCK_OPEN_KEY, false)
+  const panelOpen = shelf.open && shelfMounted && panel !== undefined && measured
+  const [terminalsOpen, changeTerminalsOpen] = useThreadMemory(openDocks, owner)
+  const [storedPlace, setPlace] = useTerminalPlace()
+  const place = narrow ? "bottom" : storedPlace
+  const railed = rail !== undefined
+  const terminalShown =
+    terminals !== undefined &&
+    terminalsOpen &&
+    measured &&
+    (place === "bottom" || !railed || shelfMounted)
+  const terminalInDock = terminalShown && place === "right"
+  const dockOpen = panelOpen || terminalInDock
+  const dockMounted = shelfMounted || terminalInDock
+  const maximized = dockOpen && shelfMounted && shelf.maximized === true
+  useSidebarYields(dockOpen)
   const [terminalHeight, setTerminalHeight] = useStoredWidth(DOCK_HEIGHT_KEY)
   const terminalArea = useRef<HTMLDivElement>(null)
   const dockCommands = useRef<DockCommands | null>(null)
@@ -147,15 +220,45 @@ export function WorkspaceFrame({
   const [historyOpen, setHistoryOpen] = useState(false)
   const [showRequest, setShowRequest] = useState<ShowTerminalRequest>()
 
-  useEffect(() => onOpenTerminalDock(() => setTerminalsOpen(true)), [setTerminalsOpen])
+  const setTerminalsOpen = useCallback(
+    (open: boolean) => {
+      changeTerminalsOpen(() => open)
+      if (open && place === "right") setRailShown(true)
+      changeStoredShelf((current) => {
+        const covered = open ? place === "bottom" : !current.open
+        return covered && current.maximized === true ? { ...current, maximized: false } : current
+      })
+    },
+    [changeStoredShelf, changeTerminalsOpen, setRailShown, place],
+  )
+  const showTool = useCallback(
+    (change: (shelf: ShelfState) => ShelfState) => {
+      setRailShown(true)
+      changeShelf(change)
+    },
+    [changeShelf, setRailShown],
+  )
+  const terminalsVisible = terminalsOpen && (place === "bottom" || !railed || railShown)
+  const toggleTerminals = () => setTerminalsOpen(!terminalsVisible)
+  const moveTerminals = () => {
+    const next = place === "right" ? "bottom" : "right"
+    setPlace(next)
+    if (next === "right") setRailShown(true)
+    else if (maximized) changeShelf((current) => ({ ...current, maximized: false }))
+  }
+
+  useEffect(
+    () => onOpenTerminalDock(owner, () => setTerminalsOpen(true)),
+    [owner, setTerminalsOpen],
+  )
 
   useEffect(
     () =>
-      onShowTerminal((request) => {
+      onShowTerminal(owner, (request) => {
         setTerminalsOpen(true)
         setShowRequest(request)
       }),
-    [setTerminalsOpen],
+    [owner, setTerminalsOpen],
   )
 
   const browserPreferences = useAtomValue(browserPreferencesAtom)
@@ -168,40 +271,56 @@ export function WorkspaceFrame({
     [device, zoom, appearance],
   )
 
-  useEffect(
-    () =>
-      onOpenFileRequest(() => {
-        setRailShown(true)
-        setShelfState((current) => {
-          const next = openTool(current, "files")
-          storeShelf(next)
-          return next
-        })
-      }),
-    [setRailShown],
-  )
-
   const hasPanel = panel !== undefined
   const hasRail = rail !== undefined
   const hasTerminals = terminals !== undefined
+  const toggleShown = (tool: ShelfTool) =>
+    hasRail && hasPanel
+      ? () => {
+          if (panelOpen && railShown && shelfTools(shelf).includes(tool))
+            changeShelf((current) => toggleTool(current, tool))
+          else showTool((current) => openTool(current, tool))
+        }
+      : undefined
+  useShortcut("tool.files", toggleShown("files"))
+  useShortcut("tool.git", tools.includes("git") ? toggleShown("git") : undefined)
+  useShortcut("tool.browser", toggleShown("browser"))
+  const LocalServers = useCallback(
+    (props: PaletteResultsProps) => <ServerResults thread={owner} {...props} />,
+    [owner],
+  )
   const paletteCommands = useMemo(
     (): ReadonlyArray<PaletteCommand> => [
       ...(hasTerminals
         ? [
             {
               id: "terminal.toggle",
-              title: terminalsOpen ? "Hide the terminals" : "Show the terminals",
+              title: terminalsVisible ? "Hide the terminals" : "Show the terminals",
               group: "Terminal",
               keywords: ["dock", "shell", "console"],
-              run: () => setTerminalsOpen(!terminalsOpen),
+              run: () => setTerminalsOpen(!terminalsVisible),
             },
+            ...(narrow
+              ? []
+              : [
+                  {
+                    id: "terminal.move",
+                    title:
+                      storedPlace === "right"
+                        ? "Move the terminal to the bottom"
+                        : "Move the terminal to the right",
+                    group: "Terminal",
+                    keywords: ["dock", "position", "place"],
+                    run: () => setPlace(storedPlace === "right" ? "bottom" : "right"),
+                  },
+                ]),
             {
               id: "terminal.new",
               title: "New terminal",
               group: "Terminal",
               keywords: ["shell", "tab"],
               run: () => {
-                if (terminalsOpen) setNewTerminalRequest((request) => request + 1)
+                if (terminalsVisible) setNewTerminalRequest((request) => request + 1)
                 else setTerminalsOpen(true)
               },
             },
@@ -229,38 +348,25 @@ export function WorkspaceFrame({
           ]
         : []),
       ...(hasRail && hasPanel
-        ? SHELF_TOOLS.map((tool): PaletteCommand => ({
+        ? tools.map((tool): PaletteCommand => ({
             id: `shelf.${tool}`,
             title: `Open ${SHELF_LABELS[tool]}`,
             group: "View",
+            shortcut: keyOf(tool),
             keywords: ["tool", "shelf", tool, ...SHELF_KEYWORDS[tool]],
-            run: () => {
-              setRailShown(true)
-              setShelfState((current) => {
-                const next = openTool(current, tool)
-                storeShelf(next)
-                return next
-              })
-            },
+            run: () => showTool((current) => openTool(current, tool)),
           }))
         : []),
       ...(hasRail && hasPanel
-        ? SHELF_TOOLS.map((tool): PaletteCommand => ({
+        ? tools.map((tool): PaletteCommand => ({
             id: `shelf.${tool}.beside`,
             title: `Open ${SHELF_LABELS[tool]} beside`,
             group: "View",
             keywords: ["split", "side by side", "two", tool, ...SHELF_KEYWORDS[tool]],
-            run: () => {
-              setRailShown(true)
-              setShelfState((current) => {
-                const next = openBeside(current, tool)
-                storeShelf(next)
-                return next
-              })
-            },
+            run: () => showTool((current) => openBeside(current, tool)),
           }))
         : []),
-      ...(hasRail && hasPanel && shelf.open
+      ...(hasRail && hasPanel && dockOpen
         ? [
             {
               id: "shelf.maximize",
@@ -268,14 +374,8 @@ export function WorkspaceFrame({
                 shelf.maximized === true ? "Restore the tool panel" : "Maximize the tool panel",
               group: "View",
               keywords: ["full", "wide", "zoom", "shelf", "panel"],
-              run: () => {
-                setRailShown(true)
-                setShelfState((current) => {
-                  const next = { ...current, maximized: current.maximized !== true }
-                  storeShelf(next)
-                  return next
-                })
-              },
+              run: () =>
+                showTool((current) => ({ ...current, maximized: current.maximized !== true })),
             },
           ]
         : []),
@@ -289,58 +389,53 @@ export function WorkspaceFrame({
               page: {
                 title: "Open a local server",
                 placeholder: "Search the servers running on this machine…",
-                Results: ServerResults,
+                Results: LocalServers,
               },
             } satisfies PaletteCommand,
           ]
         : []),
     ],
     [
+      LocalServers,
+      dockOpen,
       hasPanel,
       hasRail,
       hasTerminals,
+      narrow,
       railShown,
+      setPlace,
+      storedPlace,
       setRailShown,
       setTerminalsOpen,
       shelf.maximized,
-      shelf.open,
-      terminalsOpen,
+      showTool,
+      terminalsVisible,
+      tools,
     ],
   )
   usePaletteCommands("workspace-frame", paletteCommands)
-  useEffect(() => {
-    if (!hasPanel) return
-    return onGitViewRequest(() => {
-      setRailShown(true)
-      setShelfState((current) => {
-        const next = openTool(current, "git")
-        storeShelf(next)
-        return next
-      })
-    })
-  }, [hasPanel, setRailShown])
 
   useEffect(() => {
     if (!hasPanel) return
-    return onPreviewOpen(() => {
-      setRailShown(true)
-      setShelfState((current) => {
-        const next = openTool(current, "browser")
-        storeShelf(next)
-        return next
-      })
-    })
-  }, [hasPanel, setRailShown])
+    const open = (tool: ShelfTool) => () => showTool((current) => openTool(current, tool))
+    const stops = [
+      onOpenFileRequest(owner, open("files")),
+      ...(tools.includes("git") ? [onGitViewRequest(owner, open("git"))] : []),
+      onPreviewOpen(owner, open("browser")),
+    ]
+    return () => stops.forEach((stop) => stop())
+  }, [hasPanel, owner, showTool, tools])
 
   useEffect(() => {
+    if (!active) return
     const onKeyDown = (event: KeyboardEvent) => {
       const command = terminalCommand(event, { mac: isMac(), hasSelection: false })
       if (command === "toggle-dock") {
         event.preventDefault()
-        setTerminalsOpen(!terminalsOpen)
+        setTerminalsOpen(!terminalsVisible)
       } else if (command === "new-terminal") {
         event.preventDefault()
-        if (terminalsOpen) setNewTerminalRequest((request) => request + 1)
+        if (terminalsVisible) setNewTerminalRequest((request) => request + 1)
         else setTerminalsOpen(true)
       } else if (
         (command === "next-terminal" || command === "previous-terminal") &&
@@ -353,45 +448,53 @@ export function WorkspaceFrame({
     }
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
-  }, [terminalsOpen, setTerminalsOpen])
+  }, [active, terminalsVisible, setTerminalsOpen])
 
-  const [rowWidth, setRowWidth] = useState(0)
-  const attachChat = useCallback((node: HTMLDivElement | null) => {
-    setChat(node)
-    if (node === null) return
-    setChatWidth(node.offsetWidth)
-    setRowWidth(node.parentElement?.clientWidth ?? 0)
-  }, [])
+  const measure = useCallback(
+    (node: HTMLElement) => {
+      setChatWidth(node.offsetWidth)
+      const width = node.parentElement?.clientWidth ?? 0
+      if (width === 0) return
+      const beside = Math.max(0, width - node.getBoundingClientRect().width)
+      node.style.setProperty("--beside-chat", `${beside}px`)
+      setRowWidth(width)
+      setMeasuredShared(shared)
+    },
+    [shared],
+  )
+  const attachChat = useCallback(
+    (node: HTMLDivElement | null) => {
+      setChat(node)
+      if (node !== null) measure(node)
+    },
+    [measure],
+  )
   useEffect(() => {
     const row = chat?.parentElement
     if (chat === null || row === null || row === undefined) return
-    const observer = new ResizeObserver(() => {
-      setChatWidth(chat.offsetWidth)
-      setRowWidth(row.clientWidth)
-    })
+    const observer = new ResizeObserver(() => measure(chat))
     observer.observe(chat)
     observer.observe(row)
     return () => observer.disconnect()
-  }, [chat])
+  }, [chat, measure])
   const chatShown = chatWidth === null || chatWidth > 0
-  const [panelWidth, setPanelWidth] = useStoredWidth("humanity.panelWidth")
-  const panelElement = useRef<HTMLElement>(null)
-  const shelfRow = useRef<HTMLDivElement>(null)
-  const shelfEnd = useRef<HTMLDivElement>(null)
+  const [dockWidth, setDockWidth] = useStoredWidth("humanity.panelWidth")
+  const dockRow = useRef<HTMLDivElement>(null)
+  const dock = useRef<HTMLElement>(null)
+  const dockColumn = useRef<HTMLDivElement>(null)
   const animatedRailShown = useRef(railShown)
   useLayoutEffect(() => {
     if (animatedRailShown.current === railShown) return
     animatedRailShown.current = railShown
-    const row = shelfRow.current
-    const end = shelfEnd.current
+    const row = dockRow.current
+    const end = dock.current
     if (row === null || end === null) return
     const running = end.getAnimations()
-    const start = (panelElement.current ?? end).getBoundingClientRect().left
-    const width = end.getBoundingClientRect().right - start
+    const width = end.offsetWidth
     const from = running.length > 0 ? parseFloat(getComputedStyle(end).marginRight) : null
     running.forEach((animation) => animation.cancel())
     const instant =
-      width <= 0 || prefersReducedMotion() || (chat !== null && chat.offsetWidth === 0)
+      end.offsetWidth === 0 || prefersReducedMotion() || (chat !== null && chat.offsetWidth === 0)
     if (railShown && instant) return
     const hidden = -width
     const origin = from ?? (railShown ? hidden : 0)
@@ -411,127 +514,219 @@ export function WorkspaceFrame({
       else setShelfClosing(false)
     }
   }, [railShown, chat])
-  useAppHeaderInsetEnd(
-    chatShown && chatWidth !== null ? rowWidth - chatWidth : railShown ? RAIL_WIDTH : 0,
+  useAppHeaderInsetEnd(chatWidth === null ? 0 : (rowWidth ?? chatWidth) - chatWidth)
+
+  const terminalHandle = (className: string, room: () => number) => (
+    <ResizeHandle
+      edge="top"
+      label="Resize the terminal"
+      value={terminalHeight ?? undefined}
+      min={DOCK_MIN_HEIGHT}
+      max={() => room() - ABOVE_MIN_HEIGHT}
+      measure={() => terminalArea.current?.offsetHeight ?? DOCK_MIN_HEIGHT}
+      onResize={setTerminalHeight}
+      onReset={() => setTerminalHeight(null)}
+      className={className}
+    />
+  )
+  const terminalDock = terminals !== undefined && (
+    <TerminalDock
+      key={terminalOwnerKey(terminals.owner)}
+      owner={terminals.owner}
+      unavailable={terminals.unavailable}
+      files={terminals.files}
+      place={place}
+      onMove={narrow ? undefined : moveTerminals}
+      commandsRef={dockCommands}
+      newTerminalRequest={newTerminalRequest}
+      historyOpen={historyOpen}
+      onHistoryOpenChange={setHistoryOpen}
+      showRequest={showRequest}
+      onHide={() => setTerminalsOpen(false)}
+    />
   )
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      {terminals !== undefined && <TerminalPaletteCommands owner={terminals.owner} />}
-      {header(
-        <LayoutButtons
-          terminalsOwner={terminals?.owner}
-          terminalsOpen={terminalsOpen}
-          railShown={railShown}
-          onToggleTerminals={() => setTerminalsOpen(!terminalsOpen)}
-          onToggleRail={hasRail ? () => setRailShown(!railShown) : undefined}
-        />,
-      )}
-      <div ref={shelfRow} className="relative flex min-h-0 flex-1">
-        <div ref={attachChat} className={cn("flex min-w-0 flex-1 flex-col", maximized && "hidden")}>
-          {children}
-          {terminalsOpen && terminals !== undefined && (
-            <div
-              ref={terminalArea}
-              className={cn("relative shrink-0", terminalHeight === null && "h-[40%]")}
-              style={terminalHeight === null ? undefined : { height: terminalHeight }}
+    <PaneOwner value={terminals === undefined ? undefined : owner}>
+      <div className="@container/frame flex min-h-0 flex-1 flex-col">
+        {terminals !== undefined && <TerminalPaletteCommands owner={terminals.owner} />}
+        {header(
+          <LayoutButtons
+            terminalsOwner={terminals?.owner}
+            terminalsOpen={terminalsVisible}
+            railShown={railShown}
+            onToggleTerminals={toggleTerminals}
+            onToggleRail={hasRail ? () => setRailShown(!railShown) : undefined}
+          />,
+        )}
+        <div
+          ref={dockRow}
+          className={cn(
+            "relative flex flex-1",
+            shelfMounted ? "min-h-72" : "min-h-0",
+            dockOpen && !maximized && "@max-[768px]/frame:pr-16",
+          )}
+        >
+          <div
+            ref={attachChat}
+            className={cn(
+              "flex min-w-0 flex-1 flex-col",
+              !dockOpen && "[--under-tools:var(--beside-chat)]",
+              maximized && "hidden",
+            )}
+          >
+            {children}
+          </div>
+          {(hasPanel || dockMounted) && (
+            <aside
+              ref={dock}
+              aria-label="Tools"
+              className={
+                !dockMounted
+                  ? "contents"
+                  : cn(
+                      "relative flex min-h-0",
+                      !dockOpen
+                        ? "pointer-events-none shrink-0 self-start"
+                        : maximized
+                          ? "min-w-0 flex-1"
+                          : cn(
+                              "w-(--dock-width) max-w-[calc(100%-28rem)] min-w-80 shrink-0",
+                              "@max-[768px]/frame:absolute @max-[768px]/frame:top-12 @max-[768px]/frame:right-0 @max-[768px]/frame:bottom-0 @max-[768px]/frame:z-30 @max-[768px]/frame:w-[min(calc(100%-1rem),28rem)] @max-[768px]/frame:max-w-none @max-[768px]/frame:min-w-0 @max-[768px]/frame:bg-background @max-[768px]/frame:shadow-lg",
+                            ),
+                    )
+              }
+              style={
+                dockOpen && !maximized
+                  ? ({
+                      "--dock-width":
+                        dockWidth !== null
+                          ? `${dockWidth}px`
+                          : widePanel
+                            ? DOCK_WIDE_WIDTH
+                            : DOCK_WIDTH,
+                    } as CSSProperties)
+                  : undefined
+              }
             >
-              <ResizeHandle
-                edge="top"
-                label="Resize the terminals"
-                value={terminalHeight ?? undefined}
-                min={DOCK_MIN_HEIGHT}
-                max={() => (chat?.offsetHeight ?? 0) - CHAT_MIN_HEIGHT}
-                measure={() => terminalArea.current?.offsetHeight ?? DOCK_MIN_HEIGHT}
-                onResize={setTerminalHeight}
-                onReset={() => setTerminalHeight(null)}
-              />
-              <TerminalDock
-                key={terminalOwnerKey(terminals.owner)}
-                owner={terminals.owner}
-                unavailable={terminals.unavailable}
-                files={terminals.files}
-                commandsRef={dockCommands}
-                newTerminalRequest={newTerminalRequest}
-                historyOpen={historyOpen}
-                onHistoryOpenChange={setHistoryOpen}
-                showRequest={showRequest}
-                onHide={() => setTerminalsOpen(false)}
-              />
-            </div>
+              {dockOpen && chatShown && !maximized && (
+                <div className="@max-[768px]/frame:hidden">
+                  <ResizeHandle
+                    edge="start"
+                    label="Resize the tools"
+                    value={dockWidth ?? undefined}
+                    min={DOCK_MIN_WIDTH}
+                    max={() => (rowWidth ?? 0) - CHAT_MIN_WIDTH}
+                    measure={() => dock.current?.offsetWidth ?? DOCK_MIN_WIDTH}
+                    onResize={setDockWidth}
+                    onReset={() => setDockWidth(null)}
+                    className="top-12"
+                  />
+                </div>
+              )}
+              <div
+                ref={dockColumn}
+                className={
+                  dockOpen
+                    ? cn(
+                        "panel mt-12 flex min-h-0 min-w-0 flex-1 flex-col border-t border-r",
+                        !maximized && "border-l @max-[768px]/frame:mt-0",
+                      )
+                    : "contents"
+                }
+              >
+                {hasPanel && (
+                  <div
+                    inert={!panelOpen || !railShown}
+                    aria-hidden={panelOpen ? undefined : true}
+                    className={
+                      panelOpen ? "relative flex min-h-0 min-w-0 flex-1 flex-col" : RETAINED_PANEL
+                    }
+                  >
+                    <WidePanel.Provider value={panelOpen ? setWidePanel : ignoreWidePanel}>
+                      {panel({ tool: shelf.tool, split: shelf.split, visible: panelOpen })}
+                    </WidePanel.Provider>
+                  </div>
+                )}
+                {terminalInDock && (
+                  <div
+                    ref={terminalArea}
+                    className={cn(
+                      "relative",
+                      panelOpen ? "shrink-0 border-t border-(--frame)" : "min-h-0 flex-1",
+                    )}
+                    style={
+                      panelOpen
+                        ? {
+                            height: terminalHeight ?? DOCK_DEFAULT_HEIGHT,
+                            minHeight: DOCK_MIN_HEIGHT,
+                            maxHeight: `calc(100% - ${ABOVE_MIN_HEIGHT}px)`,
+                          }
+                        : undefined
+                    }
+                  >
+                    {panelOpen &&
+                      terminalHandle(
+                        "inset-x-0 -top-1",
+                        () => dockColumn.current?.offsetHeight ?? 0,
+                      )}
+                    {terminalDock}
+                  </div>
+                )}
+              </div>
+              {shelfMounted && (
+                <div
+                  data-tool-rail
+                  inert={!railShown}
+                  role="group"
+                  aria-label="Choose a tool"
+                  className={cn(
+                    "tray pointer-events-auto mt-12 mr-3.5 flex shrink-0 flex-col gap-1 self-start border p-2 smooth-20",
+                    dockOpen && "ml-2",
+                    dockOpen && !maximized && "@max-[768px]/frame:mt-0",
+                  )}
+                >
+                  {rail?.(
+                    shelf,
+                    (tool) => changeShelf((current) => toggleTool(current, tool)),
+                    (tool) => changeShelf((current) => openBeside(current, tool)),
+                  )}
+                  {terminals !== undefined && (
+                    <TerminalButton
+                      owner={terminals.owner}
+                      shown={terminalShown}
+                      onToggle={toggleTerminals}
+                    />
+                  )}
+                  {dockOpen && (
+                    <MaximizeButton
+                      maximized={maximized}
+                      onToggle={() =>
+                        changeShelf((current) => ({ ...current, maximized: !maximized }))
+                      }
+                    />
+                  )}
+                </div>
+              )}
+            </aside>
           )}
         </div>
-        {hasPanel && (
-          <aside
-            ref={panelOpen ? panelElement : undefined}
-            inert={!panelOpen || !railShown}
-            aria-hidden={panelOpen ? undefined : true}
-            className={
-              panelOpen
-                ? maximized
-                  ? cn(
-                      "relative flex min-h-0 min-w-0 flex-1 flex-col border-l",
-                      !chatShown && "pt-12",
-                    )
-                  : cn(
-                      "relative flex min-h-0 min-w-0 flex-1 flex-col border-l md:min-w-80 md:flex-none",
-                      "max-md:absolute max-md:top-12 max-md:right-12 max-md:bottom-0 max-md:z-30 max-md:w-[min(calc(100%-3rem),26rem)] max-md:rounded-tl-lg max-md:border-t max-md:bg-background max-md:shadow-lg",
-                      widePanel ? "md:max-w-[calc(100%-30.5rem)]" : "md:max-w-[calc(100%-38rem)]",
-                      panelWidth === null
-                        ? widePanel
-                          ? "md:w-[55%]"
-                          : "md:w-[clamp(22rem,42%,40rem)]"
-                        : "md:w-(--panel-width)",
-                      !chatShown && "pt-12",
-                    )
-                : RETAINED_PANEL
-            }
-            style={
-              panelOpen && !maximized && panelWidth !== null
-                ? ({ "--panel-width": `${panelWidth}px` } as CSSProperties)
-                : undefined
-            }
+        {terminalShown && place === "bottom" && (
+          <div
+            ref={terminalArea}
+            className={cn("panel relative border-t", maximized && "hidden")}
+            style={{
+              height: terminalHeight ?? DOCK_DEFAULT_HEIGHT,
+              minHeight: DOCK_MIN_HEIGHT,
+              maxHeight: `calc(100% - ${ABOVE_MIN_HEIGHT}px)`,
+            }}
           >
-            {panelOpen && chatShown && !maximized && (
-              <div className="max-md:hidden">
-                <ResizeHandle
-                  edge="start"
-                  label="Resize the panel"
-                  value={panelWidth ?? undefined}
-                  min={PANEL_MIN_WIDTH}
-                  max={() =>
-                    rowWidth -
-                    RAIL_WIDTH -
-                    (widePanel ? CHAT_MIN_WIDTH_BESIDE_WIDE : CHAT_MIN_WIDTH)
-                  }
-                  measure={() => panelElement.current?.offsetWidth ?? PANEL_MIN_WIDTH}
-                  onResize={setPanelWidth}
-                  onReset={() => setPanelWidth(null)}
-                />
-              </div>
-            )}
-            <WidePanel.Provider value={panelOpen ? setWidePanel : ignoreWidePanel}>
-              {panel({ tool: shelf.tool, split: shelf.split, visible: panelOpen })}
-            </WidePanel.Provider>
-          </aside>
-        )}
-        {shelfMounted && (
-          <div ref={shelfEnd} data-tool-rail className="flex min-h-0 shrink-0" inert={!railShown}>
-            {rail?.(
-              shelf,
-              (tool) => setShelf(toggleTool(shelf, tool)),
-              (tool) => setShelf(openBeside(shelf, tool)),
-              panelOpen ? (
-                <MaximizeButton
-                  maximized={maximized}
-                  onToggle={() => setShelf({ ...shelf, maximized: !maximized })}
-                />
-              ) : null,
-            )}
+            {terminalHandle("inset-x-0 -top-1", () => roomAbove(chat?.parentElement))}
+            {terminalDock}
           </div>
         )}
       </div>
-    </div>
+    </PaneOwner>
   )
 }
 
@@ -560,29 +755,56 @@ function TerminalPaletteCommands({ owner }: { readonly owner: TerminalOwner }) {
                 : terminal.opener === "agent"
                   ? "Opened by the agent"
                   : terminal.cwd,
-            run: () => showTerminal(terminal.id),
+            run: () => showTerminal(terminalOwnerKey(owner), terminal.id),
           })),
         },
       },
     ]
-  }, [result])
+  }, [owner, result])
   usePaletteCommands("terminals", commands)
   return null
 }
 
-function BusyBadge({ owner }: { readonly owner: TerminalOwner }) {
+const useBusyTerminals = (owner: TerminalOwner) => {
   const result = useAtomValue(terminalsAtom(JSON.stringify(owner)))
-  const busy = AsyncResult.isSuccess(result)
+  return AsyncResult.isSuccess(result)
     ? result.value.filter((terminal) => terminal.busy === true).length
     : 0
-  if (busy === 0) return null
+}
+
+const busyLabel = (busy: number) =>
+  busy === 1 ? "a command is running" : `${busy} commands running`
+
+function BusyDot({ owner }: { readonly owner: TerminalOwner }) {
+  if (useBusyTerminals(owner) === 0) return null
   return (
     <span
-      aria-label={busy === 1 ? "A command runs" : `${busy} commands run`}
-      className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-foreground px-0.5 text-2xs leading-none font-medium text-background tabular-nums"
+      aria-hidden="true"
+      className="absolute top-0.5 right-0.5 size-2 rounded-full bg-success ring-2 ring-(--tray,var(--background))"
+    />
+  )
+}
+
+function TerminalButton({
+  owner,
+  shown,
+  onToggle,
+}: {
+  readonly owner: TerminalOwner
+  readonly shown: boolean
+  readonly onToggle: () => void
+}) {
+  const busy = useBusyTerminals(owner)
+  return (
+    <RailButton
+      label={busy === 0 ? "Terminal" : `Terminal, ${busyLabel(busy)}`}
+      active={shown}
+      onClick={onToggle}
+      tooltip={`Terminal (${controlShortcut("Ctrl+`")})`}
     >
-      {busy}
-    </span>
+      <SquareTerminal />
+      <BusyDot owner={owner} />
+    </RailButton>
   )
 }
 
@@ -599,8 +821,10 @@ function LayoutButtons({
   readonly onToggleTerminals: () => void
   readonly onToggleRail: (() => void) | undefined
 }) {
-  return (
-    <div className="flex items-center gap-0.5">
+  const shared = useSharesWindow()
+  if (onToggleRail === undefined) {
+    if (terminalsOwner === undefined) return null
+    return (
       <IconButton
         variant="ghost"
         size="icon-sm"
@@ -608,29 +832,28 @@ function LayoutButtons({
         aria-pressed={terminalsOpen}
         onClick={onToggleTerminals}
         className={cn("relative", !terminalsOpen && "text-muted-foreground")}
-        tooltip={
-          <>{`${terminalsOpen ? "Hide" : "Show"} the terminal (${controlShortcut("Ctrl+`")})`}</>
-        }
+        tooltip={`${terminalsOpen ? "Hide" : "Show"} the terminal (${controlShortcut("Ctrl+`")})`}
         side="bottom"
       >
-        <PanelBottom />
-        {terminalsOwner !== undefined && <BusyBadge owner={terminalsOwner} />}
+        <SquareTerminal />
+        <BusyDot owner={terminalsOwner} />
       </IconButton>
-      {onToggleRail !== undefined && (
-        <IconButton
-          variant="ghost"
-          size="icon-sm"
-          label="Tools"
-          aria-pressed={railShown}
-          onClick={onToggleRail}
-          className={cn(!railShown && "text-muted-foreground")}
-          tooltip={`${railShown ? "Hide" : "Show"} the tools`}
-          side="bottom"
-        >
-          <PanelRight />
-        </IconButton>
-      )}
-    </div>
+    )
+  }
+  return (
+    <IconButton
+      variant="ghost"
+      size="icon-sm"
+      label="Tools"
+      aria-pressed={railShown}
+      onClick={onToggleRail}
+      className={cn("relative", !shared && "mr-3.25", !railShown && "text-muted-foreground")}
+      tooltip={`${railShown ? "Hide" : "Show"} the tools`}
+      side="bottom"
+    >
+      <PanelRight />
+      {!railShown && terminalsOwner !== undefined && <BusyDot owner={terminalsOwner} />}
+    </IconButton>
   )
 }
 
@@ -648,7 +871,7 @@ function MaximizeButton({
       label={maximized ? "Restore the tools" : "Maximize the tools"}
       aria-pressed={maximized}
       onClick={onToggle}
-      className="text-muted-foreground [&_svg]:size-4"
+      className="h-7 text-muted-foreground smooth-11! [&_svg]:size-4"
       tooltip={maximized ? "Restore the tools beside the chat" : "Maximize the tools"}
       side="left"
     >

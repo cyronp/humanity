@@ -19,6 +19,7 @@ import {
 } from "../fixtures.ts"
 import { failure, type MockHandlers, value } from "../mockSocket.ts"
 import { baseHandlers } from "./base.ts"
+import { everyProvider } from "./models.ts"
 import { ACME, backgroundThreads, projects } from "./world.ts"
 
 const ID = "s-composer"
@@ -221,6 +222,11 @@ const MANY_BLOCKS: ReadonlyArray<DraftBlock> = [
 
 export const composerScenarios: Readonly<Record<string, Scenario>> = {
   "composer-quiet": scenario({}),
+  "composer-models": scenario({ handlers: everyProvider }),
+  "composer-models-working": scenario({
+    thread: { status: "running" },
+    handlers: everyProvider,
+  }),
   "composer-low-context": scenario({ contextUsed: 164_000 }),
   "composer-working": scenario({ thread: { status: "running" } }),
   "composer-typing-while-working": scenario({

@@ -9,8 +9,7 @@ export function HistoryImportSetting() {
       label="Import my Claude Code threads"
       detail={
         <>
-          Lists the conversations you had in Claude Code's own terminal as threads of each project,
-          kept up to date. Nothing is written to Claude Code's files.
+          Lists them as threads of each project. Claude Code's files are never changed
           {error !== undefined && (
             <span className="mt-2 block">
               <ErrorNote title="The setting was not saved" message={error} />

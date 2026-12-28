@@ -11,6 +11,7 @@ export interface ServerConfigShape {
   readonly databasePath: string
   readonly worktreesDir: string
   readonly reposDir: string
+  readonly threadsDir: string
   readonly attachmentsDir: string
   readonly accountsDir: string
   readonly codexAccountsDir: string
@@ -46,6 +47,7 @@ const make = (options: {
     databasePath: join(home, "humanity.db"),
     worktreesDir: join(home, "worktrees"),
     reposDir: join(home, "repos"),
+    threadsDir: join(home, "threads"),
     attachmentsDir: join(home, "attachments"),
     accountsDir: join(home, "accounts"),
     codexAccountsDir: join(home, "codex-accounts"),
@@ -79,6 +81,7 @@ export class ServerConfig extends Context.Service<ServerConfig, ServerConfigShap
         const config = make(options)
         yield* fs.makeDirectory(config.worktreesDir, { recursive: true })
         yield* fs.makeDirectory(config.reposDir, { recursive: true })
+        yield* fs.makeDirectory(config.threadsDir, { recursive: true })
         yield* fs.makeDirectory(config.attachmentsDir, { recursive: true })
         yield* fs.makeDirectory(config.accountsDir, { recursive: true })
         yield* fs.makeDirectory(config.codexAccountsDir, { recursive: true })

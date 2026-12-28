@@ -31,13 +31,16 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { FILE_STATUS, fileNameClass } from "@/features/diff/FileStatus"
 import { PanelEmpty } from "@/components/PanelEmpty"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { type EntryAction, parentOf } from "./entries.ts"
 import { FileIcon } from "./FileIcon.tsx"
 import { useEffect, useMemo, useRef } from "react"
 import { buildFileTree, type FileNode, nameOf, ROOT_ID, type TreeChanges } from "./tree.ts"
 
-const ROW_HEIGHT = 24
+const ROW_HEIGHT = 28
 const INDENT = 12
+const UNDER_MENU =
+  "group-focus-within/row:opacity-0 group-hover/row:opacity-0 pointer-coarse:mr-6 pointer-coarse:opacity-100"
 
 export interface TreeMenu {
   readonly onCopyPath: (path: string, absolute: boolean) => void
@@ -118,37 +121,36 @@ export function FileTree({
   }
 
   if (files.length === 0) {
-    return <PanelEmpty className="px-4">No files yet.</PanelEmpty>
+    return <PanelEmpty>No files yet.</PanelEmpty>
   }
 
   return (
-    <div
-      {...container}
-      ref={(element) => {
-        scroller.current = element
-        container.ref(element)
-      }}
-      className="min-h-0 flex-1 overflow-auto py-1 outline-none scrollbar-thin"
+    <ScrollArea
+      className="min-h-0 flex-1"
+      viewportClassName="py-1"
+      viewportProps={{ ref: scroller }}
     >
-      <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
-        {virtualizer.getVirtualItems().map((row) => {
-          const item = items[row.index]
-          if (item === undefined) return null
-          return (
-            <TreeRow
-              key={item.getKey()}
-              item={item}
-              top={row.start}
-              active={item.getId() === active}
-              changes={changes}
-              icons={icons}
-              onAction={onAction}
-              menu={menu}
-            />
-          )
-        })}
+      <div {...container} className="outline-none">
+        <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
+          {virtualizer.getVirtualItems().map((row) => {
+            const item = items[row.index]
+            if (item === undefined) return null
+            return (
+              <TreeRow
+                key={item.getKey()}
+                item={item}
+                top={row.start}
+                active={item.getId() === active}
+                changes={changes}
+                icons={icons}
+                onAction={onAction}
+                menu={menu}
+              />
+            )
+          })}
+        </div>
       </div>
-    </div>
+    </ScrollArea>
   )
 }
 
@@ -181,11 +183,11 @@ function TreeRow({
       {...props}
       title={node.id}
       className={cn(
-        "group/row absolute inset-x-0 flex cursor-pointer items-center gap-1 pr-2 text-2sm outline-none select-none",
-        active ? "bg-selected text-foreground" : "hover:bg-muted",
+        "group/row absolute inset-x-1 flex cursor-pointer items-center gap-1 rounded-lg pr-2.5 text-2sm outline-none select-none",
+        active ? "bg-selected text-foreground" : "hover:bg-foreground/5",
         "focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset",
       )}
-      style={{ top, height: ROW_HEIGHT, paddingLeft: 8 + level * INDENT }}
+      style={{ top, height: ROW_HEIGHT, paddingLeft: 6 + level * INDENT }}
     >
       <ChevronRight
         aria-hidden="true"
@@ -211,14 +213,17 @@ function TreeRow({
       </span>
       {kind !== undefined && (
         <span
-          className={cn("shrink-0 font-mono text-xs font-semibold", FILE_STATUS[kind].color)}
+          className={cn("shrink-0 font-mono text-xs", UNDER_MENU, FILE_STATUS[kind].color)}
           aria-label={FILE_STATUS[kind].label}
         >
           {FILE_STATUS[kind].letter}
         </span>
       )}
       {changedInside && (
-        <span aria-label="Has changes" className="size-1.5 shrink-0 rounded-full bg-git-modified" />
+        <span
+          aria-label="Has changes"
+          className={cn("mx-px size-1.5 shrink-0 rounded-full bg-git-modified", UNDER_MENU)}
+        />
       )}
       {(onAction !== undefined || menu !== undefined) && (
         <RowMenu node={node} onAction={onAction} menu={menu} />
@@ -243,7 +248,7 @@ function RowMenu({
         <button
           type="button"
           aria-label={`Actions for ${node.name}`}
-          className="flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 hover:bg-foreground/10 hover:text-foreground focus-visible:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-100"
+          className="absolute right-1 flex size-6 items-center justify-center rounded-lg text-muted-foreground opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 hover:bg-foreground/10 hover:text-foreground focus-visible:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-100"
           onClick={(event) => event.stopPropagation()}
           onKeyDown={(event) => event.stopPropagation()}
         >

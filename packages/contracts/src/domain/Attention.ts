@@ -1,0 +1,35 @@
+import type { Session } from "./Session.ts"
+import type { ThreadTelemetry } from "./Telemetry.ts"
+
+export type AttentionLevel = "needs-you" | "review" | "working" | "recent"
+
+type Thread = Pick<Session, "status"> & { readonly archivedAt?: string | null | undefined }
+type Facts = Pick<ThreadTelemetry, "backgroundAgents" | "toReview" | "pullRequest"> | undefined
+
+const isSettled = (thread: Thread) =>
+  (thread.status === "idle" || thread.status === "interrupted") && thread.archivedAt == null
+
+const openPullRequest = (facts: Facts) => {
+  const pullRequest = facts?.pullRequest
+  if (pullRequest == null || !pullRequest.own) return undefined
+  return pullRequest.state === "open" || pullRequest.state === "draft" ? pullRequest : undefined
+}
+
+const worksInBackground = (facts: Facts) => (facts?.backgroundAgents ?? 0) > 0
+
+const isLeft = (facts: Facts) => {
+  if (openPullRequest(facts)?.mergesWhenReady === true) return (facts?.toReview?.files ?? 0) > 0
+  return facts?.toReview != null || openPullRequest(facts) !== undefined
+}
+
+export const checksFailed = (thread: Thread, facts: Facts): boolean =>
+  isSettled(thread) && !worksInBackground(facts) && openPullRequest(facts)?.ci === "failing"
+
+export const attentionLevel = (thread: Thread, facts: Facts): AttentionLevel => {
+  if (thread.status === "waiting_for_human" || thread.status === "error") return "needs-you"
+  if (thread.status === "running") return "working"
+  if (!isSettled(thread)) return "recent"
+  if (worksInBackground(facts)) return "working"
+  if (checksFailed(thread, facts)) return "needs-you"
+  return thread.status === "idle" && isLeft(facts) ? "review" : "recent"
+}

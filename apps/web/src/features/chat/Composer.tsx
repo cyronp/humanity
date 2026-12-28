@@ -110,6 +110,7 @@ export const Composer = memo(function Composer({
   const pickerQueue = useRef<Promise<void>>(Promise.resolve())
   const inOrder = (task: () => Promise<void>) => {
     pickerQueue.current = pickerQueue.current.then(task)
+    return pickerQueue.current
   }
   const focus = () => {
     const box = textarea.current
@@ -347,7 +348,8 @@ export const Composer = memo(function Composer({
           </>
         }
         label="Message to the agent"
-        className="max-h-60 min-h-16"
+        minHeight={80}
+        className="max-h-60"
         footer={
           <>
             <AddMenu

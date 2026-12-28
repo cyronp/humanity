@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/select"
 import { useProjectSettings } from "./ProjectOptions.tsx"
 import { SettingsGroup, SettingsRow, SettingsRows } from "./SettingsLayout.tsx"
+import { SettingsNote } from "./SettingsResults.tsx"
 
 const ACTIONS: ReadonlyArray<RuleAction> = ["deny", "ask", "allow"]
 
@@ -155,20 +156,18 @@ export function ProjectRules({ project }: { readonly project: Project }) {
 
   return (
     <SettingsGroup title="Permission rules">
-      <p className="max-w-prose text-sm text-muted-foreground">
-        Decide a command or an MCP tool before the thread's mode does, in every thread of this
-        project. A pattern uses <span className="font-mono">*</span> for any text, as in{" "}
-        <span className="font-mono">npm test*</span>. Deny and Ask win over Allow, and Allow only
-        covers a single command, never one chained with <span className="font-mono">&&</span>,{" "}
-        <span className="font-mono">|</span> or <span className="font-mono">;</span>. Protected
-        paths, sensitive files and secrets still ask.
-      </p>
+      <SettingsNote>
+        Decides a command or an MCP tool before the thread's mode does, as in{" "}
+        <span className="font-mono text-xs">npm test*</span>. Deny and Ask win over Allow, which
+        covers a single command, never a chain. Protected paths, sensitive files and secrets still
+        ask.
+      </SettingsNote>
       {rules.length === 0 ? (
-        <p className="rounded-md border border-dashed px-3 py-4 text-center text-sm text-muted-foreground">
+        <p className="py-3 text-2sm text-muted-foreground">
           No rules yet. Add one here, or choose "Allow matching" when a thread asks.
         </p>
       ) : (
-        <ul className="flex flex-col divide-y border-y" aria-label="Permission rules">
+        <ul className="flex flex-col divide-y divide-border/60" aria-label="Permission rules">
           {rules.map((rule, index) => (
             <RuleRow
               key={`${index}:${rule.action}:${rule.kind}:${rule.pattern}`}
@@ -182,7 +181,7 @@ export function ProjectRules({ project }: { readonly project: Project }) {
           ))}
         </ul>
       )}
-      <div className="flex justify-end">
+      <div className="pt-1">
         <Button
           variant="outline"
           size="sm"
@@ -209,25 +208,25 @@ const CAPS: ReadonlyArray<{
   {
     key: "threadUsd",
     label: "Per thread, in dollars",
-    detail: "What one thread may spend, by the cost its CLI reports.",
+    detail: "By the cost its CLI reports",
     unit: "usd",
   },
   {
     key: "dailyUsd",
     label: "Per day, in dollars",
-    detail: "What all the project's threads may spend since midnight.",
+    detail: "All the project's threads, since midnight",
     unit: "usd",
   },
   {
     key: "threadTokens",
     label: "Per thread, in tokens",
-    detail: "Input and output tokens of one thread.",
+    detail: "Input and output",
     unit: "tokens",
   },
   {
     key: "dailyTokens",
     label: "Per day, in tokens",
-    detail: "Input and output tokens of all the project's threads since midnight.",
+    detail: "Input and output of all the project's threads, since midnight",
     unit: "tokens",
   },
 ]
@@ -255,10 +254,9 @@ export function ProjectSpendCaps({ project }: { readonly project: Project }) {
 
   return (
     <SettingsGroup title="Spend caps">
-      <p className="max-w-prose text-sm text-muted-foreground">
-        Once a cap is reached, a thread finishes its turn and holds the next message until you raise
-        the cap. Empty leaves no cap.
-      </p>
+      <SettingsNote>
+        At a cap, a thread finishes its turn and holds your next message until you raise it.
+      </SettingsNote>
       <SettingsRows>
         {CAPS.map((cap) => (
           <SettingsRow
@@ -268,7 +266,7 @@ export function ProjectSpendCaps({ project }: { readonly project: Project }) {
             detail={invalid === cap.key ? "Use a number above zero, such as 25 or 2m." : cap.detail}
           >
             <div className="flex items-center gap-1.5">
-              {cap.unit === "usd" && <span className="text-sm text-muted-foreground">$</span>}
+              {cap.unit === "usd" && <span className="text-2sm text-muted-foreground">$</span>}
               <CommitInput
                 aria-labelledby={`${baseId}-${cap.key}`}
                 aria-invalid={invalid === cap.key}

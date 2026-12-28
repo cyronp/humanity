@@ -124,6 +124,7 @@ export const importTranscript = (
           toolName: block.toolName,
           input: block.input,
           output: null,
+          ...(message.parentToolUseId === null ? {} : { parentToolUseId: message.parentToolUseId }),
           status: "running",
           startedAt: time,
           finishedAt: null,

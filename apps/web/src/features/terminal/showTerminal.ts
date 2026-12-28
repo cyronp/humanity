@@ -1,34 +1,27 @@
-import { writeStored } from "@/lib/storage"
-import { DOCK_OPEN_KEY } from "./dock.ts"
+import { threadSignal } from "@/lib/threadSignal"
+import { openDocks } from "./dock.ts"
 
 export interface ShowTerminalRequest {
   readonly terminal: string
   readonly nonce: number
 }
 
-const listeners = new Set<(request: ShowTerminalRequest) => void>()
-const dockListeners = new Set<() => void>()
+const docks = threadSignal()
+const terminals = threadSignal<ShowTerminalRequest>()
 
-export const openTerminalDock = () => {
-  writeStored(DOCK_OPEN_KEY, "1")
-  for (const listener of dockListeners) listener()
+export const openTerminalDock = (owner: string) => {
+  openDocks.write(owner, true)
+  docks.send(owner)
 }
 
-export const onOpenTerminalDock = (listener: () => void) => {
-  dockListeners.add(listener)
-  return () => void dockListeners.delete(listener)
-}
+export const onOpenTerminalDock = docks.listen
+
 let nonce = 0
 
-export const showTerminal = (terminal: string) => {
-  const request = { terminal, nonce: ++nonce }
-  for (const listener of listeners) listener(request)
-}
+export const showTerminal = (owner: string, terminal: string) =>
+  void terminals.send(owner, { terminal, nonce: ++nonce })
 
-export const onShowTerminal = (listener: (request: ShowTerminalRequest) => void) => {
-  listeners.add(listener)
-  return () => void listeners.delete(listener)
-}
+export const onShowTerminal = terminals.listen
 
 export const findTerminal = <T extends { readonly id: string; readonly ordinal: number }>(
   terminals: ReadonlyArray<T>,

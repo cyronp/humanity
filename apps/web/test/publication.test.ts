@@ -63,6 +63,7 @@ const feed = (extra: Partial<PullRequestFeed> = {}): PullRequestFeed => ({
   problem: null,
   pausedUntil: null,
   needsToken: false,
+  mergeWhenReady: null,
   ...extra,
 })
 
@@ -195,6 +196,7 @@ const pull = (state: PullRequest["state"]): PullRequest => ({
   headSha: "abc",
   author: "octocat",
   createdAt: "2026-11-10T00:00:00Z",
+  mergedAt: null,
 })
 
 describe("primaryAction", () => {
@@ -316,6 +318,26 @@ describe("footerNote", () => {
         feed: feed({ pullRequest: pull("open"), checks: [check("success")] }),
       })?.text,
     ).toBe("Every check passed")
+  })
+
+  it("says what a merge that is turned on waits for", () => {
+    const held = (waitingFor: string | null, status: "queued" | "failure") =>
+      note({
+        action: { kind: "merge" },
+        publication: publication(),
+        changed: 0,
+        feed: feed({
+          pullRequest: pull("open"),
+          checks: [check(status)],
+          mergeWhenReady: { method: "squash", waitingFor },
+        }),
+      })
+    expect(held("1 check to finish", "queued")).toEqual({
+      text: "Waiting for 1 check to finish",
+      tone: "muted",
+    })
+    expect(held("1 failing check to pass", "failure")?.tone).toBe("destructive")
+    expect(held(null, "queued")?.text).toBe("As soon as it is ready")
   })
 
   it("says where the branch stands when nothing is left to do", () => {

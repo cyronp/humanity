@@ -1,8 +1,9 @@
-import { PATCH_TOOL, SHELL_TOOL } from "@humanity/contracts"
+import { PATCH_TOOL, SHELL_TOOL, TODO_WRITE_TOOL } from "@humanity/contracts"
 import { Option, Schema } from "effect"
 import {
   AgentMessageDelta,
   ItemNotification,
+  PlanUpdated,
   type ThreadItem,
   TurnCompleted,
 } from "../codex/protocol.ts"
@@ -10,6 +11,10 @@ import { decode } from "../unknown.ts"
 import { type Normalized, toolResultText } from "./normalize.ts"
 
 export const CODEX_READY = "humanity/ready"
+
+export const CODEX_PLAN_STARTED = "humanity/plan/started"
+
+export const CODEX_PLAN_COMPLETED = "humanity/plan/completed"
 
 export interface CodexTurnUsage {
   readonly inputTokens: number
@@ -42,12 +47,19 @@ const Event = Schema.Struct({
   ),
 })
 const Ready = Schema.Struct({ threadId: Schema.String, model: Schema.String })
+const PlanEvent = Schema.Struct({ id: Schema.String, ...PlanUpdated.fields })
 
 const decodeEvent = decode(Event)
 const decodeReady = decode(Ready)
 const decodeItem = decode(ItemNotification)
 const decodeDelta = decode(AgentMessageDelta)
 const decodeTurn = decode(TurnCompleted)
+const decodePlan = decode(PlanEvent)
+
+const PLAN_STATUS: Readonly<Record<string, string>> = {
+  inProgress: "in_progress",
+  completed: "completed",
+}
 
 export interface PatchFile {
   readonly path: string
@@ -154,6 +166,42 @@ export const normalizeCodexEvent = (raw: unknown): Normalized => {
           mcpServers: [],
         },
         sdkSessionId: ready.value.threadId,
+      }
+    }
+    case CODEX_PLAN_STARTED: {
+      const plan = decodePlan(params)
+      if (Option.isNone(plan)) return skip
+      return {
+        _tag: "Message",
+        content: {
+          _tag: "assistant",
+          blocks: [
+            {
+              _tag: "tool_use",
+              toolUseId: plan.value.id,
+              toolName: TODO_WRITE_TOOL,
+              input: {
+                todos: plan.value.plan.map(({ step, status }) => ({
+                  content: step,
+                  status: PLAN_STATUS[status] ?? "pending",
+                })),
+              },
+            },
+          ],
+          parentToolUseId: null,
+        },
+      }
+    }
+    case CODEX_PLAN_COMPLETED: {
+      const plan = decodePlan(params)
+      if (Option.isNone(plan)) return skip
+      return {
+        _tag: "Message",
+        content: {
+          _tag: "tool_results",
+          results: [{ toolUseId: plan.value.id, content: "", isError: false }],
+          parentToolUseId: null,
+        },
       }
     }
     case "item/agentMessage/delta": {

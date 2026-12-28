@@ -1,4 +1,5 @@
 import { Result, Schema } from "effect"
+import { planIn, type ProposedPlan } from "./Plan.ts"
 import {
   HUMANITY_MCP_SERVER,
   isVisualToolName,
@@ -309,22 +310,32 @@ export const visualText = (visual: Visual): string => {
 export type ReplyPart =
   | { readonly _tag: "text"; readonly text: string }
   | { readonly _tag: "visual"; readonly toolUseId: string; readonly visual: Visual }
+  | { readonly _tag: "plan"; readonly toolUseId: string; readonly plan: ProposedPlan }
+
+const shownPart = (block: AssistantBlock): ReplyPart | undefined => {
+  if (block._tag !== "tool_use") return undefined
+  const { toolUseId, toolName, input } = block
+  const visual = visualIn(toolName, input)
+  if (visual !== undefined) return { _tag: "visual", toolUseId, visual }
+  const plan = planIn(toolName, input)
+  return plan === undefined ? undefined : { _tag: "plan", toolUseId, plan }
+}
 
 export const splitReply = (
   blocks: ReadonlyArray<AssistantBlock>,
 ): { readonly work: ReadonlyArray<AssistantBlock>; readonly reply: ReadonlyArray<ReplyPart> } => {
-  const visuals = new Map<AssistantBlock, Visual>()
+  const shown = new Map<AssistantBlock, ReplyPart>()
   for (const block of blocks) {
-    const visual = block._tag === "tool_use" ? visualIn(block.toolName, block.input) : undefined
-    if (visual !== undefined) visuals.set(block, visual)
+    const part = shownPart(block)
+    if (part !== undefined) shown.set(block, part)
   }
-  const lastCall = blocks.findLastIndex((block) => block._tag === "tool_use" && !visuals.has(block))
+  const lastCall = blocks.findLastIndex((block) => block._tag === "tool_use" && !shown.has(block))
   const work: Array<AssistantBlock> = []
   const reply: Array<ReplyPart> = []
   blocks.forEach((block, index) => {
-    const visual = visuals.get(block)
-    if (visual !== undefined && block._tag === "tool_use") {
-      reply.push({ _tag: "visual", toolUseId: block.toolUseId, visual })
+    const part = shown.get(block)
+    if (part !== undefined) {
+      reply.push(part)
     } else if (block._tag === "text" && index > lastCall) {
       if (block.text.trim() !== "") reply.push({ _tag: "text", text: block.text })
     } else {
@@ -336,5 +347,11 @@ export const splitReply = (
 
 export const replyText = (reply: ReadonlyArray<ReplyPart>): string =>
   reply
-    .map((part) => (part._tag === "text" ? part.text.trim() : visualText(part.visual)))
+    .flatMap((part) =>
+      part._tag === "text"
+        ? [part.text.trim()]
+        : part._tag === "visual"
+          ? [visualText(part.visual)]
+          : [],
+    )
     .join("\n\n")

@@ -1,8 +1,9 @@
 import { useAtomValue } from "@effect/atom-react"
-import { type Autonomy, newThreadAutonomy } from "@humanity/contracts"
+import { type Autonomy, isNoProject, newThreadAutonomy } from "@humanity/contracts"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
-import { FilePen, Hand, type LucideIcon, Zap } from "lucide-react"
+import { FilePen, Hand, type LucideIcon, Map, Zap } from "lucide-react"
+import { useRef, useState } from "react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,9 +16,13 @@ import {
 import { InputGroupButton } from "@/components/ui/input-group"
 import { InlineError } from "@/components/InlineError"
 import { PinDefaultButton } from "@/components/PinDefaultButton"
+import { COMPOSER_MENU_GAP, gapAboveComposer } from "@/features/chat/composerMenu"
 import { NARROW_HIDDEN } from "@/features/chat/ComposerShelf"
 import { usePinnedDefaults } from "@/features/home/pinnedDefaults"
 import { projectsAtom } from "@/features/projects/atoms"
+import { shortcutLabel } from "@/lib/shortcuts"
+import { useReturnFocus } from "@/lib/useReturnFocus"
+import { useShortcut } from "@/lib/useShortcut"
 
 interface AutonomyOption {
   readonly value: Autonomy
@@ -40,7 +45,15 @@ const AUTO: AutonomyOption = {
   icon: Zap,
 }
 
+export const PLAN_ICON = Map
+
 export const AUTONOMY_OPTIONS: ReadonlyArray<AutonomyOption> = [
+  {
+    value: "plan",
+    label: "Plan first",
+    description: "Shows you a plan before it changes files. Commands still ask.",
+    icon: PLAN_ICON,
+  },
   ASK,
   {
     value: "accept_edits",
@@ -51,6 +64,8 @@ export const AUTONOMY_OPTIONS: ReadonlyArray<AutonomyOption> = [
   AUTO,
 ]
 
+const STARTING_OPTIONS = AUTONOMY_OPTIONS.filter((option) => option.value !== "plan")
+
 const findOption = (value: string): AutonomyOption | undefined =>
   AUTONOMY_OPTIONS.find((option) => option.value === value)
 
@@ -59,12 +74,18 @@ export function AutonomyPicker({
   projectId,
   onChange,
   disabled = false,
+  starting = false,
 }: {
   readonly value: Autonomy
   readonly projectId: string | undefined
   readonly onChange: (autonomy: Autonomy) => void
   readonly disabled?: boolean
+  readonly starting?: boolean
 }) {
+  const trigger = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(false)
+  const [gap, setGap] = useState(COMPOSER_MENU_GAP)
+  const { remember, onCloseAutoFocus } = useReturnFocus()
   const pins = usePinnedDefaults()
   const projects = useAtomValue(projectsAtom)
   const project = AsyncResult.isSuccess(projects)
@@ -74,24 +95,51 @@ export function AutonomyPicker({
   const tone = pins.ready && value !== usual ? value : undefined
   const current = findOption(value) ?? AUTO
   const Icon = current.icon
+  const change = (next: boolean) => {
+    if (next) setGap(gapAboveComposer(trigger.current))
+    setOpen(next)
+  }
+  useShortcut(
+    "composer.permissions",
+    disabled
+      ? undefined
+      : () => {
+          if (!open) remember()
+          change(!open)
+        },
+  )
+  const named = `${current.label} (${shortcutLabel("composer.permissions")})`
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild disabled={disabled}>
+    <DropdownMenu open={open} onOpenChange={change}>
+      <DropdownMenuTrigger asChild disabled={disabled} ref={trigger}>
         <InputGroupButton
           variant="muted"
           size="sm"
           className={cn(
-            (tone === "ask" || tone === "accept_edits") && "text-foreground",
+            tone !== undefined && tone !== "auto" && "text-foreground",
             tone === "auto" && "text-purple-600 hover:text-purple-700 dark:text-purple-400",
           )}
-          aria-label={`Autonomy: ${current.label}`}
-          title={tone === undefined ? current.label : `${current.label}: not this project's usual`}
+          aria-label={starting ? `Start in: ${current.label}` : `Autonomy: ${current.label}`}
+          title={
+            starting
+              ? `Start in ${named}`
+              : tone === undefined
+                ? named
+                : `${named}: not ${isNoProject(projectId) ? "your" : "this project's"} usual`
+          }
         >
           <Icon />
           <span className={cn("text-2sm", NARROW_HIDDEN)}>{current.label}</span>
         </InputGroupButton>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-80">
+      <DropdownMenuContent
+        side="top"
+        align="start"
+        sideOffset={gap}
+        collisionPadding={8}
+        className="w-84 dark:border-border/50"
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         <DropdownMenuRadioGroup
           value={value}
           onValueChange={(next) => {
@@ -100,30 +148,35 @@ export function AutonomyPicker({
           }}
         >
           <DropdownMenuGroup>
-            <DropdownMenuLabel>Permissions</DropdownMenuLabel>
-            {AUTONOMY_OPTIONS.map((option) => (
+            <DropdownMenuLabel>
+              {starting ? "Permissions while it works" : "Permissions"}
+            </DropdownMenuLabel>
+            {(starting ? STARTING_OPTIONS : AUTONOMY_OPTIONS).map((option) => (
               <DropdownMenuRadioItem
                 key={option.value}
                 value={option.value}
-                className="items-start"
+                className="grid grid-cols-[auto_1fr_auto] gap-x-2.5 gap-y-0.5 pr-9 *:data-[slot=dropdown-menu-radio-item-indicator]:top-2 *:data-[slot=dropdown-menu-radio-item-indicator]:right-2.5"
               >
-                <option.icon className="mt-0.5" />
-                <span className="flex flex-1 flex-col gap-0.5">
-                  <span>{option.label}</span>
-                  <span className="text-2sm text-muted-foreground">{option.description}</span>
+                <option.icon />
+                <span>{option.label}</span>
+                {!starting && (
+                  <PinDefaultButton
+                    label={option.label}
+                    pinned={pins.pinned.autonomy === option.value}
+                    disabled={!pins.ready}
+                    onToggle={() => void pins.toggle("autonomy", option.value)}
+                    className="-my-0.5"
+                  />
+                )}
+                <span className="col-span-2 col-start-2 -mr-6 text-xs text-muted-foreground">
+                  {option.description}
                 </span>
-                <PinDefaultButton
-                  label={option.label}
-                  pinned={pins.pinned.autonomy === option.value}
-                  disabled={!pins.ready}
-                  onToggle={() => void pins.toggle("autonomy", option.value)}
-                />
               </DropdownMenuRadioItem>
             ))}
           </DropdownMenuGroup>
         </DropdownMenuRadioGroup>
         {pins.error !== undefined && (
-          <InlineError className="px-1.5 py-1">
+          <InlineError className="px-2.5 pt-2 pb-1.5">
             The default was not changed: {pins.error}
           </InlineError>
         )}

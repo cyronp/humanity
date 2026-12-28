@@ -4,6 +4,7 @@ import { Globe } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { fileUrlAtom } from "./atoms.ts"
 import { requestPreview } from "./browser.ts"
+import { usePaneOwner } from "@/features/layout/pane"
 import { useAction } from "@/lib/useAction"
 
 export function OpenInBrowserButton({
@@ -15,13 +16,14 @@ export function OpenInBrowserButton({
   readonly path: string
   readonly labeled?: boolean
 }) {
+  const owner = usePaneOwner()
   const { run: fileUrl, error } = useAction(fileUrlAtom)
   if (!isPreviewFile(path)) return null
 
   const open = async () => {
     const exit = await fileUrl({ payload: { sessionId, path } })
     if (Exit.isFailure(exit)) return
-    if (!requestPreview(exit.value, { explicit: true }))
+    if (!requestPreview(owner, exit.value, { explicit: true }))
       window.open(exit.value, "_blank", "noopener,noreferrer")
   }
 

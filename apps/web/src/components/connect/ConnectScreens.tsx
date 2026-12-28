@@ -14,13 +14,13 @@ import { APP_VERSION } from "@/lib/version"
 
 function ConnectFrame({ children }: { readonly children: ReactNode }) {
   return (
-    <main className="titlebar relative flex min-h-svh flex-col items-center bg-sidebar px-4 pt-[calc(var(--titlebar-height)+--spacing(6))] pb-6">
+    <main className="titlebar relative flex min-h-svh flex-col items-center bg-sidebar px-4 dark:bg-background pt-[calc(var(--titlebar-height)+--spacing(6))] pb-6">
       <DitherHorizon className="h-32" />
       <div className="relative flex w-full max-w-md flex-1 flex-col items-center justify-center gap-6 text-center duration-300 animate-in fade-in-0 slide-in-from-bottom-2">
         {children}
       </div>
       {APP_VERSION !== undefined && (
-        <p className="relative rounded-full bg-sidebar px-2.5 py-0.5 text-xs text-muted-foreground">
+        <p className="relative rounded-full bg-sidebar px-2.5 dark:bg-background py-0.5 text-xs text-muted-foreground">
           Humanity {APP_VERSION}
         </p>
       )}

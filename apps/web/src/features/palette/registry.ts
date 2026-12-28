@@ -1,4 +1,5 @@
-import { type ReactNode, useEffect, useSyncExternalStore } from "react"
+import { type ReactNode, useEffect, useId, useSyncExternalStore } from "react"
+import { useIsActivePane } from "@/lib/activePane"
 import { readStored, writeStoredJson } from "@/lib/storage"
 import { modPressed, type ShortcutKey } from "@/lib/shortcuts"
 
@@ -38,18 +39,27 @@ export type PaletteCommand = PaletteCommandBase &
 
 export type PaletteMode = "all" | "actions" | "threads" | "messages" | "files" | "skills"
 
+export const PALETTE_SCOPES: ReadonlyArray<{
+  readonly mode: PaletteMode
+  readonly label: string
+  readonly prefix?: string
+}> = [
+  { mode: "all", label: "All" },
+  { mode: "actions", label: "Actions", prefix: ">" },
+  { mode: "threads", label: "Threads", prefix: "#" },
+  { mode: "messages", label: "Messages", prefix: "?" },
+  { mode: "files", label: "Files", prefix: "@" },
+  { mode: "skills", label: "Skills", prefix: "/" },
+]
+
 export interface PaletteQuery {
   readonly mode: PaletteMode
   readonly text: string
 }
 
-const PREFIXES: ReadonlyArray<readonly [string, PaletteMode]> = [
-  [">", "actions"],
-  ["#", "threads"],
-  ["?", "messages"],
-  ["@", "files"],
-  ["/", "skills"],
-]
+const PREFIXES: ReadonlyArray<readonly [string, PaletteMode]> = PALETTE_SCOPES.flatMap(
+  ({ mode, prefix }) => (prefix === undefined ? [] : [[prefix, mode] as const]),
+)
 
 export const parsePaletteQuery = (input: string): PaletteQuery => {
   const trimmed = input.trimStart()
@@ -227,22 +237,18 @@ export const orderGroups = <A>(
   groups: ReadonlyArray<readonly [string, A]>,
 ): ReadonlyArray<readonly [string, A]> => groups.toSorted(([a], [b]) => rankOf(a) - rankOf(b))
 
-const sources = new Map<string, ReadonlyArray<PaletteCommand>>()
+interface RegisteredCommands {
+  readonly owner: string
+  readonly commands: ReadonlyArray<PaletteCommand>
+}
+
+const sources = new Map<string, RegisteredCommands>()
 const listeners = new Set<() => void>()
 let snapshot: ReadonlyArray<PaletteCommand> = []
 
 const publish = () => {
-  snapshot = [...sources.values()].flat()
+  snapshot = [...sources.values()].flatMap(({ commands }) => commands)
   for (const listener of listeners) listener()
-}
-
-export const setPaletteCommands = (source: string, commands: ReadonlyArray<PaletteCommand>) => {
-  sources.set(source, commands)
-  publish()
-}
-
-export const clearPaletteCommands = (source: string) => {
-  if (sources.delete(source)) publish()
 }
 
 const subscribe = (listener: () => void) => {
@@ -256,10 +262,21 @@ export const useRegisteredCommands = (): ReadonlyArray<PaletteCommand> =>
   useSyncExternalStore(subscribe, () => snapshot)
 
 export const usePaletteCommands = (source: string, commands: ReadonlyArray<PaletteCommand>) => {
+  const active = useIsActivePane()
+  const owner = useId()
   useEffect(() => {
-    setPaletteCommands(source, commands)
-  }, [source, commands])
-  useEffect(() => () => clearPaletteCommands(source), [source])
+    if (!active) return
+    sources.set(source, { owner, commands })
+    publish()
+  }, [active, owner, source, commands])
+  useEffect(() => {
+    if (!active) return
+    return () => {
+      if (sources.get(source)?.owner !== owner) return
+      sources.delete(source)
+      publish()
+    }
+  }, [active, owner, source])
 }
 
 export type PaletteSourceMode = "files" | "skills"
@@ -288,8 +305,9 @@ export const usePaletteSources = (): ReadonlyMap<PaletteSourceMode, PaletteSourc
   useSyncExternalStore(subscribeSources, () => sourceSnapshot)
 
 export const usePaletteSource = (mode: PaletteSourceMode, source: PaletteSource | undefined) => {
+  const active = useIsActivePane()
   useEffect(() => {
-    if (source === undefined) return
+    if (!active || source === undefined) return
     searchSources.set(mode, source)
     publishSources()
     return () => {
@@ -298,5 +316,5 @@ export const usePaletteSource = (mode: PaletteSourceMode, source: PaletteSource 
         publishSources()
       }
     }
-  }, [mode, source])
+  }, [active, mode, source])
 }

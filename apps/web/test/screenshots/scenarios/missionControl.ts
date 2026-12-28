@@ -17,6 +17,7 @@ import {
   toolTurn,
   turnResult,
   userText,
+  openTools,
 } from "../fixtures.ts"
 import { value } from "../mockSocket.ts"
 import { baseHandlers } from "./base.ts"
@@ -222,6 +223,7 @@ const telemetry: ReadonlyArray<ThreadTelemetry> = [
     sessionId: auth.id,
     pending: 3,
     activity: null,
+    backgroundAgents: 0,
     diff: {
       files: 4,
       additions: 86,
@@ -233,47 +235,58 @@ const telemetry: ReadonlyArray<ThreadTelemetry> = [
         "src/reports/queries.ts",
       ],
     },
-    pullRequest: { number: 214, state: "draft", ci: "pending" },
+    toReview: { files: 4, additions: 86, deletions: 31, commits: 0 },
+    pullRequest: { number: 214, state: "draft", ci: "pending", own: true, mergesWhenReady: false },
   },
   {
     sessionId: invoices.id,
     pending: 1,
     activity: null,
+    backgroundAgents: 0,
     diff: { files: 2, additions: 41, deletions: 3, paths: ["src/invoices/csv.ts"] },
+    toReview: { files: 2, additions: 41, deletions: 3, commits: 0 },
     pullRequest: null,
   },
   {
     sessionId: onboarding.id,
     pending: 1,
     activity: null,
+    backgroundAgents: 0,
     diff: null,
+    toReview: null,
     pullRequest: null,
   },
   {
     sessionId: range.id,
     pending: 0,
     activity: "Editing src/reports/ReportsPage.tsx",
+    backgroundAgents: 0,
     diff: {
       files: 3,
       additions: 58,
       deletions: 12,
       paths: ["src/reports/ReportsPage.tsx", "src/reports/range.ts", "src/server/app.ts"],
     },
-    pullRequest: { number: 218, state: "open", ci: "failing" },
+    toReview: { files: 3, additions: 58, deletions: 12, commits: 0 },
+    pullRequest: { number: 218, state: "open", ci: "failing", own: true, mergesWhenReady: false },
   },
   {
     sessionId: flaky.id,
     pending: 0,
     activity: null,
+    backgroundAgents: 0,
     diff: { files: 1, additions: 6, deletions: 9, paths: ["src/components/DatePicker.test.tsx"] },
-    pullRequest: { number: 209, state: "open", ci: "passing" },
+    toReview: { files: 1, additions: 6, deletions: 9, commits: 0 },
+    pullRequest: { number: 209, state: "open", ci: "passing", own: true, mergesWhenReady: false },
   },
   {
     sessionId: docs.id,
     pending: 0,
     activity: null,
+    backgroundAgents: 0,
     diff: null,
-    pullRequest: { number: 77, state: "merged", ci: "passing" },
+    toReview: null,
+    pullRequest: { number: 77, state: "merged", ci: "passing", own: true, mergesWhenReady: false },
   },
 ]
 
@@ -412,8 +425,7 @@ export const sidebarTelemetryAndBulk: Scenario = {
 export const fileOverlapRadar: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   storage: {
-    "humanity.shelf": JSON.stringify({ open: true, tool: "git" }),
-    "humanity.git-view": "changes",
+    ...openTools("s-range", { tool: "git" }),
   },
   handlers: baseHandlers(common),
 }
@@ -421,8 +433,7 @@ export const fileOverlapRadar: Scenario = {
 export const splitShelfLayout: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   storage: {
-    "humanity.shelf": JSON.stringify({ open: true, tool: "git", split: "notes" }),
-    "humanity.git-view": "changes",
+    ...openTools("s-range", { tool: "git", split: "notes" }),
     "humanity.notes.preview": "1",
   },
   handlers: baseHandlers(common),

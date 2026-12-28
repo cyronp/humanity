@@ -21,6 +21,7 @@ import {
 import { type DragEvent, type KeyboardEvent, useRef, useState } from "react"
 import { IconButton } from "@/components/IconButton"
 import { Button } from "@/components/ui/button"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { reorderQueueAtom, sendQueuedNowAtom, unqueueAtom } from "@/features/session/atoms"
 import { formatWhen } from "@/features/session/usage"
 import { useAction } from "@/lib/useAction"
@@ -258,66 +259,68 @@ export function QueuedMessages({
           )}
         </ShelfRow>
         {open && only === undefined && (
-          <div
-            ref={list}
-            role="list"
-            aria-label="Queued messages, in order"
-            className="flex max-h-60 scrollbar-thin flex-col overflow-y-auto pb-1"
-            onDragOver={(event) => {
-              if (!event.dataTransfer.types.includes(QUEUE_DRAG_TYPE)) return
-              event.preventDefault()
-              event.dataTransfer.dropEffect = "move"
-            }}
-            onDrop={(event) => {
-              if (dragged === undefined) return
-              event.preventDefault()
-              dropped.current = true
-              setDragged(undefined)
-              void save(ids)
-            }}
-          >
-            {shown.map((message, index) => (
-              <div
-                key={message.id}
-                role="listitem"
-                className={cn(
-                  "flex min-h-7 min-w-0 items-center gap-2 pr-1.5 pl-3 text-xs/4.5",
-                  dragged === message.id && "opacity-40",
-                )}
-                onDragEnter={() => {
-                  if (dragged !== undefined && dragged !== message.id) {
-                    setOrder(moveTo(ids, dragged, index))
-                  }
-                }}
-              >
-                <button
-                  type="button"
-                  draggable
-                  data-queue-handle={message.id}
-                  aria-label={`Move “${message.text.slice(0, 60)}”, ${index + 1} of ${shown.length}`}
-                  title="Drag to reorder, or use the arrow keys"
-                  className="-mx-0.5 flex shrink-0 cursor-grab rounded-sm text-muted-foreground/60 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 active:cursor-grabbing"
-                  onKeyDown={(event) => onHandleKey(event, message.id, index)}
-                  onDragStart={(event) => onDragStart(event, message.id)}
-                  onDragEnd={() => {
-                    if (!dropped.current) setOrder(undefined)
-                    setDragged(undefined)
+          <ScrollArea viewportClassName="max-h-60">
+            <div
+              ref={list}
+              role="list"
+              aria-label="Queued messages, in order"
+              className="flex flex-col pb-1"
+              onDragOver={(event) => {
+                if (!event.dataTransfer.types.includes(QUEUE_DRAG_TYPE)) return
+                event.preventDefault()
+                event.dataTransfer.dropEffect = "move"
+              }}
+              onDrop={(event) => {
+                if (dragged === undefined) return
+                event.preventDefault()
+                dropped.current = true
+                setDragged(undefined)
+                void save(ids)
+              }}
+            >
+              {shown.map((message, index) => (
+                <div
+                  key={message.id}
+                  role="listitem"
+                  className={cn(
+                    "flex min-h-7 min-w-0 items-center gap-2 pr-1.5 pl-3.75 text-xs/4.5",
+                    dragged === message.id && "opacity-40",
+                  )}
+                  onDragEnter={() => {
+                    if (dragged !== undefined && dragged !== message.id) {
+                      setOrder(moveTo(ids, dragged, index))
+                    }
                   }}
                 >
-                  <GripVertical className="size-3.5" />
-                </button>
-                <span className="min-w-0 flex-1 truncate text-foreground" title={message.text}>
-                  {message.sendAt !== undefined && (
-                    <span className="text-muted-foreground tabular-nums">
-                      {formatWhen(message.sendAt)}{" "}
-                    </span>
-                  )}
-                  {message.text}
-                </span>
-                <div className="flex shrink-0 items-center gap-0.5">{actions(message)}</div>
-              </div>
-            ))}
-          </div>
+                  <button
+                    type="button"
+                    draggable
+                    data-queue-handle={message.id}
+                    aria-label={`Move “${message.text.slice(0, 60)}”, ${index + 1} of ${shown.length}`}
+                    title="Drag to reorder, or use the arrow keys"
+                    className="-mx-0.5 flex shrink-0 cursor-grab rounded-sm text-muted-foreground/60 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 active:cursor-grabbing"
+                    onKeyDown={(event) => onHandleKey(event, message.id, index)}
+                    onDragStart={(event) => onDragStart(event, message.id)}
+                    onDragEnd={() => {
+                      if (!dropped.current) setOrder(undefined)
+                      setDragged(undefined)
+                    }}
+                  >
+                    <GripVertical className="size-3.5" />
+                  </button>
+                  <span className="min-w-0 flex-1 truncate text-foreground" title={message.text}>
+                    {message.sendAt !== undefined && (
+                      <span className="text-muted-foreground tabular-nums">
+                        {formatWhen(message.sendAt)}{" "}
+                      </span>
+                    )}
+                    {message.text}
+                  </span>
+                  <div className="flex shrink-0 items-center gap-0.5">{actions(message)}</div>
+                </div>
+              ))}
+            </div>
+          </ScrollArea>
         )}
       </div>
       <ShelfError

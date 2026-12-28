@@ -1,5 +1,11 @@
 import { useAtomSet } from "@effect/atom-react"
-import { acceptsMessages, DEFAULT_ACCOUNT, PROVIDER_NAMES, type Session } from "@humanity/contracts"
+import {
+  acceptsMessages,
+  DEFAULT_ACCOUNT,
+  isNoProject,
+  PROVIDER_NAMES,
+  type Session,
+} from "@humanity/contracts"
 import { Exit } from "effect"
 import { type RefObject, useEffect, useMemo } from "react"
 import type { ComposerHandle } from "@/features/chat/Composer"
@@ -27,15 +33,25 @@ import { useProviderAccounts, useProviderModels } from "@/features/providers/use
 import { describeCause } from "@/lib/errors"
 import { keys } from "@/lib/rpc"
 import { copyToClipboard } from "@/lib/clipboard"
+import { shortcutLabel } from "@/lib/shortcuts"
 import { openWorkFolderAtom } from "@/features/system/atoms"
 import { pushAtom, syncAtom } from "./atoms.ts"
 import { useCheckSuites, useRunChecks } from "./ChecksButton.tsx"
 import { withSecretsCheck } from "@/features/secrets/secretsPrompt"
+import { chooseScope } from "./panel/diffScope.ts"
+import { requestGitView } from "./panel/gitViewRequest.ts"
+import { REVIEW_CHANGES } from "./panel/reviewRequest.ts"
 
 const outcomeOf = (exit: Exit.Exit<unknown, unknown>): PaletteOutcome =>
   Exit.isSuccess(exit) ? undefined : { error: describeCause(exit.cause) }
 
 const copy = (text: string) => void copyToClipboard(text)
+
+const SCOPE_COMMANDS = [
+  { choice: "uncommitted", title: "Show the uncommitted changes", keywords: ["working tree"] },
+  { choice: "branch", title: "Show the branch's changes", keywords: ["commits", "main", "base"] },
+  { choice: "last-turn", title: "Show the last turn's changes", keywords: ["agent", "edited"] },
+] as const
 
 export function useThreadPalette(
   session: Session,
@@ -53,16 +69,39 @@ export function useThreadPalette(
   const openWorkFolder = useAtomSet(openWorkFolderAtom, { mode: "promiseExit" })
 
   const commands = useMemo((): ReadonlyArray<PaletteCommand> => {
-    const sourceControl: ReadonlyArray<PaletteCommand> = [
-      {
-        id: "thread.open-folder",
-        title: "Open the thread's folder in the file manager",
+    const plain = isNoProject(session.projectId)
+    const openFolder: PaletteCommand = {
+      id: "thread.open-folder",
+      title: "Open the thread's folder in the file manager",
+      group: plain ? "This thread" : "Source control",
+      detail: session.worktreePath,
+      keywords: ["explorer", "finder", "reveal", "worktree", "folder"],
+      run: async () =>
+        outcomeOf(await openWorkFolder({ payload: { sessionId: session.id, projectId: null } })),
+    }
+    const repository = (): ReadonlyArray<PaletteCommand> => [
+      openFolder,
+      ...SCOPE_COMMANDS.map(({ choice, title, keywords }): PaletteCommand => ({
+        id: `git.changes.${choice}`,
+        title,
         group: "Source control",
-        detail: session.worktreePath,
-        keywords: ["explorer", "finder", "reveal", "worktree", "folder"],
-        run: async () =>
-          outcomeOf(await openWorkFolder({ payload: { sessionId: session.id, projectId: null } })),
-      },
+        keywords: ["diff", "changes", "review", ...keywords],
+        run: () => {
+          requestGitView(session.id, "changes")
+          chooseScope(session.id, choice)
+        },
+      })),
+      ...(writable
+        ? [
+            {
+              id: "git.review",
+              title: "Ask for a review of the changes",
+              group: "Source control",
+              keywords: ["code review", "comments", "diff", "agent"],
+              run: () => composer.current?.insert({ kind: "block", text: REVIEW_CHANGES }),
+            } satisfies PaletteCommand,
+          ]
+        : []),
       {
         id: "git.copy-branch",
         title: "Copy the branch name",
@@ -157,6 +196,7 @@ export function useThreadPalette(
             } satisfies PaletteCommand,
           ]),
     ]
+    const sourceControl = plain ? [openFolder] : repository()
     if (!writable) return sourceControl
     const mode = AUTONOMY_OPTIONS.find((option) => option.value === session.autonomy)
     return [
@@ -165,7 +205,8 @@ export function useThreadPalette(
         title: "Permissions",
         group: "This thread",
         detail: mode?.label,
-        keywords: ["mode", "autonomy", "ask me", "accept edits", "auto mode"],
+        shortcut: shortcutLabel("composer.permissions"),
+        keywords: ["mode", "autonomy", "plan first", "ask me", "accept edits", "auto mode"],
         page: {
           title: "Permissions",
           items: AUTONOMY_OPTIONS.map((option): PaletteCommand => ({
@@ -181,6 +222,7 @@ export function useThreadPalette(
         id: "thread.model",
         title: "Change the model",
         group: "This thread",
+        shortcut: shortcutLabel("composer.model"),
         keywords: ["provider", "switch", "agent", "account"],
         page: { title: "Change the model", placeholder: "Search models…", items: modelItems },
       },

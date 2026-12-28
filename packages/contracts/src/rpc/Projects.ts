@@ -13,6 +13,7 @@ import {
   ProjectIcon,
   ProjectId,
   ProjectSettings,
+  RecentFolder,
 } from "../domain/Project.ts"
 import {
   CloneTargetExists,
@@ -50,6 +51,9 @@ export const ProjectsRpcs = RpcGroup.make(
   Rpc.make("Projects.listFolders", {
     payload: { folder: Schema.String, prefix: Schema.String },
     success: Schema.Array(FolderEntry),
+  }),
+  Rpc.make("Projects.recentFolders", {
+    success: Schema.Array(RecentFolder),
   }),
   Rpc.make("Projects.cloneFromGitHub", {
     payload: { fullName: GitHubFullName },

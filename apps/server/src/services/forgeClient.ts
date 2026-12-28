@@ -48,6 +48,72 @@ export interface PictureSample {
   readonly sha: string
 }
 
+export type MergeReadiness =
+  | { readonly kind: "ready" }
+  | { readonly kind: "unsettled" }
+  | { readonly kind: "waiting"; readonly for: string }
+
+const READY: MergeReadiness = { kind: "ready" }
+const UNSETTLED: MergeReadiness = { kind: "unsettled" }
+const waiting = (reason: string): MergeReadiness => ({ kind: "waiting", for: reason })
+
+type MergedBranches = Pick<PullRequest, "head" | "base">
+
+export const githubReadiness = (state: string, { head, base }: MergedBranches): MergeReadiness => {
+  switch (state) {
+    case "clean":
+    case "has_hooks":
+      return READY
+    case "unknown":
+      return UNSETTLED
+    case "blocked":
+      return waiting("an approval or a required check")
+    case "behind":
+      return waiting(`${head} to be updated with ${base}`)
+    case "dirty":
+      return waiting(`its conflicts with ${base} to be resolved`)
+    case "unstable":
+      return waiting("a check that has not passed on GitHub")
+    default:
+      return waiting("GitHub to allow it")
+  }
+}
+
+export const gitlabReadiness = (status: string, { head, base }: MergedBranches): MergeReadiness => {
+  switch (status) {
+    case "mergeable":
+    case "can_be_merged":
+      return READY
+    case "approvals_syncing":
+    case "checking":
+    case "preparing":
+    case "unchecked":
+      return UNSETTLED
+    case "ci_still_running":
+      return waiting("its pipeline to finish")
+    case "ci_must_pass":
+    case "security_policy_pipeline_check":
+      return waiting("its pipeline to pass")
+    case "status_checks_must_pass":
+      return waiting("its status checks to pass")
+    case "not_approved":
+      return waiting("an approval")
+    case "requested_changes":
+      return waiting("the changes a reviewer asked for")
+    case "discussions_not_resolved":
+      return waiting("its open threads to be resolved")
+    case "conflict":
+    case "cannot_be_merged":
+      return waiting(`its conflicts with ${base} to be resolved`)
+    case "need_rebase":
+      return waiting(`${head} to be rebased onto ${base}`)
+    case "merge_request_blocked":
+      return waiting("the merge request that blocks it")
+    default:
+      return waiting("GitLab to allow it")
+  }
+}
+
 export interface ForgeClient extends ForgeTerms {
   readonly hasToken: Effect.Effect<boolean>
   readonly gitEnv: Effect.Effect<Record<string, string>>
@@ -61,6 +127,7 @@ export interface ForgeClient extends ForgeTerms {
   readonly find: (branch: string) => Effect.Effect<Option.Option<PullRequest>, ForgeError>
   readonly create: (pull: NewForgePull) => Effect.Effect<PullRequest, ForgeError>
   readonly comment: (pullRequest: PullRequest, body: string) => Effect.Effect<void, ForgeError>
+  readonly readiness: (pullRequest: PullRequest) => Effect.Effect<MergeReadiness, ForgeError>
   readonly merge: (
     pullRequest: PullRequest,
     method: MergeMethod,
@@ -184,6 +251,10 @@ export const makeForgeClients = Effect.gen(function* () {
     find: (branch) => github.findPullRequest(fullName, branch),
     create: (pull) => github.createPullRequest(fullName, pull),
     comment: (pullRequest, body) => github.commentOnPullRequest(fullName, pullRequest.number, body),
+    readiness: (pullRequest) =>
+      Effect.map(github.mergeState(fullName, pullRequest.number), (state) =>
+        githubReadiness(state, pullRequest),
+      ),
     merge: (pullRequest, method) =>
       github.mergePullRequest(fullName, pullRequest.number, { method, sha: pullRequest.headSha }),
     review: (pullRequest, review) =>
@@ -260,6 +331,10 @@ export const makeForgeClients = Effect.gen(function* () {
       }),
     comment: (pullRequest, body) =>
       gitlab.commentOnMergeRequest(fullPath, pullRequest.number, body),
+    readiness: (pullRequest) =>
+      Effect.map(gitlab.mergeStatus(fullPath, pullRequest.number), (status) =>
+        gitlabReadiness(status, pullRequest),
+      ),
     merge: (pullRequest, method) =>
       gitlab.mergeMergeRequest(fullPath, pullRequest.number, {
         squash: method === "squash",

@@ -110,6 +110,10 @@ export const ItemNotification = Schema.Struct({ item: ThreadItem })
 
 export const AgentMessageDelta = Schema.Struct({ delta: Schema.String })
 
+export const PlanUpdated = Schema.Struct({
+  plan: Schema.Array(Schema.Struct({ step: Schema.String, status: Schema.String })),
+})
+
 export const TurnCompleted = Schema.Struct({
   turn: Schema.Struct({
     id: Schema.String,

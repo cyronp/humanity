@@ -4,15 +4,17 @@ import {
   ChangeId,
   ConfirmationId,
   DEFAULT_PROJECT_SETTINGS,
+  PLAN_TOOL,
   type Project,
   type Session,
   SessionId,
 } from "@humanity/contracts"
 import {
-  approvalSummary,
   bulkPlan,
   inboxThreads,
   nextIndex,
+  positionOf,
+  requestLine,
 } from "../src/features/review/inboxTriage.ts"
 
 const session = (id: string) =>
@@ -64,6 +66,11 @@ const confirmation = (
   },
 })
 
+const proposal = confirmation("p1", "a", PLAN_TOOL, {
+  title: "Pick the report's dates",
+  plan: "1. Read the range from the URL.",
+})
+
 describe("approval inbox triage", () => {
   const approvals = [
     change("c1", "a", "src/app.ts"),
@@ -92,6 +99,13 @@ describe("approval inbox triage", () => {
     expect(bulkPlan(second).flagged.map((flag) => flag.reason)).toEqual(["question"])
   })
 
+  it("never bulk-allows a plan", () => {
+    const [thread] = inboxThreads([proposal], [session("a")], [project])
+    if (thread === undefined) throw new Error("a thread was expected")
+    expect(bulkPlan(thread).allow).toEqual([])
+    expect(bulkPlan(thread).flagged.map((flag) => flag.reason)).toEqual(["plan"])
+  })
+
   it("moves the focus within the list", () => {
     expect(nextIndex(0, 3, -1)).toBe(0)
     expect(nextIndex(1, 3, 1)).toBe(2)
@@ -100,27 +114,54 @@ describe("approval inbox triage", () => {
   })
 })
 
-describe("approvalSummary", () => {
-  it("says what happens to which file of a change, with its folder as the detail", () => {
-    expect(approvalSummary(change("c1", "a", "src/auth/user.ts"))).toEqual({
-      headline: "Edit user.ts",
-      detail: "src/auth/",
-    })
-    expect(approvalSummary(change("c2", "a", "README.md")).detail).toBe("README.md")
-    expect(approvalSummary(change("c3", "a", "src/csv.ts", "create")).headline).toBe(
-      "Create csv.ts",
-    )
+describe("positionOf", () => {
+  it("stays on the same request when another arrives before it", () => {
+    expect(positionOf(["new", "a", "b"], { key: "a", index: 0 })).toBe(1)
   })
 
-  it("uses what the agent says a command does, and shows the command itself", () => {
-    const described = { command: "npm test", description: " Run the tests " }
-    expect(approvalSummary(confirmation("r1", "a", "Bash", described))).toEqual({
-      headline: "Run the tests",
-      detail: "npm test",
+  it("moves to the next request once this one is answered, or back from the end", () => {
+    expect(positionOf(["a", "c"], { key: "b", index: 1 })).toBe(1)
+    expect(positionOf(["a", "b"], { key: "c", index: 2 })).toBe(1)
+    expect(positionOf([], { key: "a", index: 0 })).toBe(0)
+  })
+})
+
+describe("requestLine", () => {
+  it("names a change by its file and a command by its first line", () => {
+    expect(requestLine(change("c1", "a", "src/auth/user.ts"))).toEqual({
+      kind: "change",
+      word: "Change",
+      detail: "user.ts",
     })
-    expect(approvalSummary(confirmation("r2", "a", "Bash", { command: "npm test" }))).toEqual({
-      headline: "Bash",
-      detail: "npm test",
+    expect(
+      requestLine(confirmation("r1", "a", "Bash", { command: "npm test\nnpm run lint" })),
+    ).toEqual({ kind: "command", word: "Command", detail: "npm test" })
+  })
+
+  it("shows a plan by its title", () => {
+    expect(requestLine(proposal)).toEqual({
+      kind: "plan",
+      word: "Plan",
+      detail: "Pick the report's dates",
     })
+  })
+
+  it("shows the question itself, and the server and tool of an MCP call", () => {
+    const questions = [
+      {
+        question: "Which range?",
+        header: "Range",
+        options: [
+          { label: "7 days", description: "" },
+          { label: "30 days", description: "" },
+        ],
+      },
+    ]
+    expect(requestLine(confirmation("r2", "a", "AskUserQuestion", { questions })).detail).toBe(
+      "Which range?",
+    )
+    expect(requestLine(confirmation("r3", "a", "mcp__linear__create_issue", {})).detail).toBe(
+      "linear / create_issue",
+    )
   })
 })

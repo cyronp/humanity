@@ -211,6 +211,21 @@ describe("latestPlan", () => {
     expect(plan).toBe("[x] Reproduce\n[~] Fix\n[ ] Test")
     expect(latestPlan([])).toBeUndefined()
   })
+
+  it("follows a list kept step by step", () => {
+    const plan = latestPlan([
+      {
+        ...call("t1", "TaskCreate", { subject: "Reproduce", description: "" }, "succeeded"),
+        structuredOutput: { task: { id: "1", subject: "Reproduce" } },
+      },
+      {
+        ...call("t2", "TaskCreate", { subject: "Fix", description: "" }, "succeeded"),
+        structuredOutput: { task: { id: "2", subject: "Fix" } },
+      },
+      call("t3", "TaskUpdate", { taskId: "1", status: "completed" }, "succeeded"),
+    ])
+    expect(plan).toBe("[x] Reproduce\n[ ] Fix")
+  })
 })
 
 describe("selectEntries", () => {

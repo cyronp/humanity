@@ -1,4 +1,4 @@
-import { ProjectsRpcs } from "@humanity/contracts"
+import { isNoProject, ProjectNotFound, ProjectsRpcs } from "@humanity/contracts"
 import { Effect } from "effect"
 import { HistoryImport } from "../services/HistoryImport.ts"
 import { ProjectService } from "../services/ProjectService.ts"
@@ -16,12 +16,15 @@ export const ProjectsHandlers = ProjectsRpcs.toLayer(
       "Projects.addLocal": ({ path }) =>
         Effect.tap(projects.addLocal(path), (project) => imports.syncInBackground(project.id)),
       "Projects.listFolders": ({ folder, prefix }) => projects.listFolders(folder, prefix),
+      "Projects.recentFolders": () => imports.recentFolders,
       "Projects.cloneFromGitHub": ({ fullName }) => projects.cloneFromGitHub(fullName),
       "Projects.cloneFromGitLab": ({ fullPath }) => projects.cloneFromGitLab(fullPath),
       "Projects.remove": ({ projectId }) =>
-        Effect.andThen(sessions.stopProject(projectId), projects.remove(projectId)).pipe(
-          Effect.andThen(events.publishListChanged),
-        ),
+        isNoProject(projectId)
+          ? Effect.fail(new ProjectNotFound({ projectId }))
+          : Effect.andThen(sessions.stopProject(projectId), projects.remove(projectId)).pipe(
+              Effect.andThen(events.publishListChanged),
+            ),
       "Projects.icon": ({ projectId }) => projects.icon(projectId),
       "Projects.setDefaultAutonomy": ({ projectId, autonomy }) =>
         projects.setDefaultAutonomy(projectId, autonomy),

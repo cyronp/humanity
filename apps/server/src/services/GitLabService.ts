@@ -108,6 +108,12 @@ const MergeRequestJson = Schema.Struct({
   sha: Schema.optional(Schema.NullOr(Schema.String)),
   author: Schema.optional(Schema.NullOr(Schema.Struct({ username: Schema.String }))),
   created_at: Schema.String,
+  merged_at: Schema.optional(Schema.NullOr(Schema.String)),
+})
+
+const MergeStatusJson = Schema.Struct({
+  detailed_merge_status: Schema.optional(Schema.NullOr(Schema.String)),
+  merge_status: Schema.optional(Schema.NullOr(Schema.String)),
 })
 
 const PipelineJson = Schema.Struct({ id: Schema.Int })
@@ -185,6 +191,7 @@ const toMergeRequest = (mr: typeof MergeRequestJson.Type): PullRequest => ({
   headSha: mr.sha ?? "",
   author: mr.author?.username ?? "ghost",
   createdAt: mr.created_at,
+  mergedAt: mr.merged_at ?? null,
 })
 
 export const gitlabJobStatus = (status: string, allowFailure: boolean): CheckStatus => {
@@ -245,6 +252,7 @@ export class GitLabService extends Context.Service<
       fullPath: string,
       mergeRequest: NewGitLabMergeRequest,
     ) => Effect.Effect<PullRequest, GitLabError>
+    readonly mergeStatus: (fullPath: string, iid: number) => Effect.Effect<string, GitLabError>
     readonly mergeMergeRequest: (
       fullPath: string,
       iid: number,
@@ -548,6 +556,15 @@ ${path}`
           return toMergeRequest(created)
         })
 
+      const mergeStatus = (fullPath: string, iid: number) =>
+        Effect.gen(function* () {
+          const using = yield* credentials
+          const found = yield* get(`${project(fullPath)}/merge_requests/${iid}`, using).pipe(
+            Effect.flatMap(decode(MergeStatusJson)),
+          )
+          return found.detailed_merge_status ?? found.merge_status ?? "unchecked"
+        })
+
       const mergeMergeRequest = (
         fullPath: string,
         iid: number,
@@ -775,6 +792,7 @@ ${path}`
         credentials,
         findMergeRequest,
         createMergeRequest,
+        mergeStatus,
         mergeMergeRequest,
         commentOnMergeRequest,
         reviewMergeRequest,

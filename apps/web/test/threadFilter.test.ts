@@ -7,6 +7,7 @@ import {
   type Session,
   SessionId,
   type SessionStatus,
+  type ThreadTelemetry,
 } from "@humanity/contracts"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import {
@@ -32,6 +33,8 @@ const project = (id: string, name: string): Project => ({
   settings: DEFAULT_PROJECT_SETTINGS,
   createdAt: "2026-11-01T00:00:00.000Z",
 })
+
+const nothing = new Map<string, ThreadTelemetry>()
 
 const web = project("p1", "web-app")
 const api = project("p2", "billing-api")
@@ -212,20 +215,29 @@ describe("pinned, archived and grouped threads", () => {
       DEFAULT_THREAD_FILTER,
     )
     expect(
-      threadSections(shown, "none").map((section) => [section.label, ids(section.threads)]),
+      threadSections(shown, "none", nothing).map((section) => [
+        section.label,
+        ids(section.threads),
+      ]),
     ).toEqual([
       ["Pinned", ["d"]],
       ["Threads", ["b", "a"]],
     ])
     expect(
-      threadSections(shown, "project").map((section) => [section.label, ids(section.threads)]),
+      threadSections(shown, "project", nothing).map((section) => [
+        section.label,
+        ids(section.threads),
+      ]),
     ).toEqual([
       ["Pinned", ["d"]],
       ["billing-api", ["b"]],
       ["web-app", ["a"]],
     ])
     expect(
-      threadSections(shown, "status").map((section) => [section.label, ids(section.threads)]),
+      threadSections(shown, "status", nothing).map((section) => [
+        section.label,
+        ids(section.threads),
+      ]),
     ).toEqual([
       ["Pinned", ["d"]],
       ["Waiting for you", ["b"]],
@@ -239,8 +251,31 @@ describe("attention sections", () => {
     const made = thread(id, web, id, status, "2026-11-10T07:00:00.000Z")
     return { ...made, session: { ...made.session, parentId: SessionId.make(parentId) } }
   }
-  const sections = (shown: ReadonlyArray<Thread>) =>
-    threadSections(shown, "attention").map((section) => [section.label, ids(section.threads)])
+  const sections = (
+    shown: ReadonlyArray<Thread>,
+    telemetry: ReadonlyMap<string, ThreadTelemetry> = nothing,
+  ) =>
+    threadSections(shown, "attention", telemetry).map((section) => [
+      section.label,
+      ids(section.threads),
+    ])
+  const facts = (
+    id: string,
+    extra: Partial<ThreadTelemetry>,
+  ): readonly [string, ThreadTelemetry] => [
+    id,
+    {
+      sessionId: SessionId.make(id),
+      pending: 0,
+      activity: null,
+      backgroundAgents: 0,
+      diff: null,
+      toReview: null,
+      pullRequest: null,
+      ...extra,
+    },
+  ]
+  const changed = { toReview: { files: 1, additions: 1, deletions: 0, commits: 0 } }
 
   it("puts what needs you first, the longest waiting on top, then what runs", () => {
     const waitsLonger = thread(
@@ -262,6 +297,35 @@ describe("attention sections", () => {
     const [a] = threads as [Thread]
     expect(sections([a, child("kid", "a", "waiting_for_human")])).toEqual([
       ["Needs you", ["kid", "a"]],
+    ])
+  })
+
+  it("puts finished work under what needs you, and failing checks at the end of it", () => {
+    const done = thread("done", web, "Done", "idle", "2026-11-10T06:00:00.000Z")
+    const red = thread("red", web, "Red", "idle", "2026-11-10T05:00:00.000Z")
+    const shown = selectThreads([...threads, done, red], "", DEFAULT_THREAD_FILTER)
+    const telemetry = new Map([
+      facts("done", changed),
+      facts("red", {
+        pullRequest: { number: 7, state: "open", ci: "failing", own: true, mergesWhenReady: false },
+      }),
+    ])
+    expect(sections(shown, telemetry)).toEqual([
+      ["Needs you", ["b", "red"]],
+      ["To review", ["done"]],
+      ["Working", ["d"]],
+      ["Recent", ["a"]],
+    ])
+  })
+
+  it("waits for the whole family before calling it ready to review", () => {
+    const [a] = threads as [Thread]
+    const telemetry = new Map([facts("a", changed), facts("kid", changed)])
+    expect(sections([a, child("kid", "a", "running")], telemetry)).toEqual([
+      ["Working", ["a", "kid"]],
+    ])
+    expect(sections([a, child("kid", "a", "idle")], telemetry)).toEqual([
+      ["To review", ["a", "kid"]],
     ])
   })
 

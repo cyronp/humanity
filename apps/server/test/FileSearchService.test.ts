@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Context, Deferred, Effect, Fiber, Layer, Ref } from "effect"
 import { TestClock } from "effect/testing"
+import { ServerConfig, type ServerConfigShape } from "../src/ServerConfig.ts"
 import { FileSearchService } from "../src/services/FileSearchService.ts"
 import { GitService } from "../src/services/GitService.ts"
 
@@ -18,6 +19,7 @@ const setup = (first: ReadonlyArray<string>) =>
       })
     const layer = FileSearchService.layer.pipe(
       Layer.provide(Layer.succeed(GitService, { listFiles } as unknown as GitService["Service"])),
+      Layer.provide(Layer.succeed(ServerConfig, { threadsDir: "/threads" } as ServerConfigShape)),
     )
     const service = Context.get(yield* Layer.build(layer), FileSearchService)
     const paths = (query: string) =>

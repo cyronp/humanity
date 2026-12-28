@@ -1,5 +1,7 @@
 import type { Session, SidebarGroup } from "@humanity/contracts"
+import type { TelemetryById } from "@/features/attention/nextThread"
 import { modPressed, type ShortcutKey } from "@/lib/shortcuts"
+import { foldRunsBy } from "@/features/compare/runs"
 import { layoutThreads, sidebarLayout } from "./sidebarGroups.ts"
 import { selectThreads, type Thread, type ThreadFilter } from "./threadFilter.ts"
 
@@ -18,18 +20,36 @@ export const threadNumberOf = (event: NumberKey, mac: boolean): number | undefin
 export const numberedThreads = (
   threads: ReadonlyArray<Thread>,
   filter: ThreadFilter,
+  telemetry: TelemetryById,
   groups: ReadonlyArray<SidebarGroup> = [],
   closed: ReadonlySet<string> = new Set(),
 ): ReadonlyArray<Session> =>
   layoutThreads(
     sidebarLayout(
-      selectThreads(threads, "", filter),
+      foldRunsBy(selectThreads(threads, "", filter), (thread) => thread.session),
       filter.groupBy,
       groups.length === 0 ? undefined : groups,
       true,
+      telemetry,
     ),
     closed,
   ).map((node) => node.thread.session)
+
+export const threadStep = (
+  threads: ReadonlyArray<Session>,
+  current: Pick<Session, "id" | "groupId"> | undefined,
+  step: 1 | -1,
+): Session | undefined => {
+  const at =
+    current === undefined
+      ? -1
+      : threads.findIndex(
+          (thread) =>
+            thread.id === current.id ||
+            (current.groupId != null && thread.groupId === current.groupId),
+        )
+  return at === -1 && step === -1 ? undefined : threads[at + step]
+}
 
 export const threadAtNumber = (
   threads: ReadonlyArray<Session>,

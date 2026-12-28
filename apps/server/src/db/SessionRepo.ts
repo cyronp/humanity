@@ -21,6 +21,9 @@ import {
   type ThreadTimeSpent,
   timeKindOf,
   type TimeSpent,
+  TODO_TOOLS,
+  type TodoList,
+  todoListOf,
   type ToolCall,
   ToolCallStatus,
   ToolResult,
@@ -62,6 +65,7 @@ const SessionRow = Schema.Struct({
   effort: Schema.NullOr(ReasoningEffort),
   account_id: Schema.optional(Schema.NullOr(Schema.String)),
   autonomy: Autonomy,
+  after_plan: Schema.optional(Schema.NullOr(Autonomy)),
   status: SessionStatus,
   origin: SessionOrigin,
   parent_session_id: Schema.optional(Schema.NullOr(SessionId)),
@@ -91,6 +95,7 @@ const toSession = (row: typeof SessionRow.Type): Session => ({
   effort: row.effort,
   accountId: row.account_id ?? null,
   autonomy: row.autonomy,
+  afterPlan: row.after_plan ?? null,
   status: row.status,
   origin: row.origin,
   parentId: row.parent_session_id ?? null,
@@ -162,6 +167,7 @@ const ToolCallRow = Schema.Struct({
   tool_name: Schema.String,
   input_json: UnknownJson,
   output_json: Schema.NullOr(ToolOutputJson),
+  parent_tool_use_id: Schema.optional(Schema.NullOr(Schema.String)),
   status: ToolCallStatus,
   started_at: Schema.String,
   finished_at: Schema.NullOr(Schema.String),
@@ -177,6 +183,7 @@ const toToolCall = (row: typeof ToolCallRow.Type): ToolCall => ({
   ...(row.output_json?.structured === undefined
     ? {}
     : { structuredOutput: row.output_json.structured }),
+  ...(row.parent_tool_use_id == null ? {} : { parentToolUseId: row.parent_tool_use_id }),
   status: row.status,
   startedAt: row.started_at,
   finishedAt: row.finished_at,
@@ -276,6 +283,7 @@ export class SessionRepo extends Context.Service<
         readonly provider?: AgentProvider
         readonly sdkSessionId?: string | null
         readonly autonomy?: Autonomy
+        readonly afterPlan?: Autonomy | null
         readonly model?: string | null
         readonly effort?: ReasoningEffort | null
         readonly branch?: string
@@ -310,6 +318,10 @@ export class SessionRepo extends Context.Service<
     readonly renameSidebarGroup: (groupId: string, name: string) => Effect.Effect<void>
     readonly removeSidebarGroup: (group: SidebarGroup) => Effect.Effect<void>
     readonly remove: (sessionId: string) => Effect.Effect<void>
+    readonly archivedFor: (
+      sessionId: string,
+    ) => Effect.Effect<{ readonly url: string | null; readonly lastAskedAt: string | null }>
+    readonly setArchivedFor: (sessionId: string, url: string) => Effect.Effect<void>
     readonly setNotes: (sessionId: string, text: string, at: string) => Effect.Effect<SessionNotes>
     readonly importIndex: Effect.Effect<ImportIndex>
     readonly writeImported: (imported: ImportedThreadRows) => Effect.Effect<boolean>
@@ -355,6 +367,7 @@ export class SessionRepo extends Context.Service<
       toolUseId: string,
     ) => Effect.Effect<Option.Option<ToolCall>>
     readonly listToolCalls: (sessionId: string) => Effect.Effect<ReadonlyArray<ToolCall>>
+    readonly todos: (sessionId: string) => Effect.Effect<TodoList | null>
     readonly insertAttachment: (
       sessionId: string,
       attachment: Attachment,
@@ -430,6 +443,12 @@ export class SessionRepo extends Context.Service<
         execute: (sessionId) =>
           sql`SELECT * FROM tool_calls WHERE session_id = ${sessionId} ORDER BY rowid`,
       })
+      const findTodoCalls = SqlSchema.findAll({
+        Request: Schema.String,
+        Result: ToolCallRow,
+        execute: (sessionId) =>
+          sql`SELECT * FROM tool_calls WHERE session_id = ${sessionId} AND parent_tool_use_id IS NULL AND ${sql.in("tool_name", TODO_TOOLS)} ORDER BY rowid`,
+      })
       const findMessagePage = SqlSchema.findAll({
         Request: Schema.Struct({
           sessionId: Schema.String,
@@ -474,6 +493,7 @@ export class SessionRepo extends Context.Service<
             model: session.model,
             effort: session.effort,
             autonomy: session.autonomy,
+            after_plan: session.afterPlan ?? null,
             status: session.status,
             origin: session.origin,
             parent_session_id: session.parentId ?? null,
@@ -526,6 +546,7 @@ export class SessionRepo extends Context.Service<
           readonly provider?: AgentProvider
           readonly sdkSessionId?: string | null
           readonly autonomy?: Autonomy
+          readonly afterPlan?: Autonomy | null
           readonly model?: string | null
           readonly effort?: ReasoningEffort | null
           readonly branch?: string
@@ -704,6 +725,23 @@ export class SessionRepo extends Context.Service<
           yield* sql`DELETE FROM sessions WHERE id = ${sessionId}`
         }).pipe(sql.withTransaction, Effect.orDie)
 
+      const archivedFor = (sessionId: string) =>
+        sql<{ readonly url: string | null; readonly asked: string | null }>`
+          SELECT archived_for AS url,
+            (SELECT MAX(created_at) FROM messages WHERE session_id = sessions.id AND role = 'user')
+              AS asked
+          FROM sessions WHERE id = ${sessionId}
+        `.pipe(
+          Effect.map(([row]) => ({ url: row?.url ?? null, lastAskedAt: row?.asked ?? null })),
+          Effect.orDie,
+        )
+
+      const setArchivedFor = (sessionId: string, url: string) =>
+        sql`UPDATE sessions SET archived_for = ${url} WHERE id = ${sessionId}`.pipe(
+          Effect.asVoid,
+          Effect.orDie,
+        )
+
       const getNotes = (sessionId: string) =>
         sql<{ readonly text: string; readonly updated_at: string }>`
           SELECT text, updated_at FROM session_notes WHERE session_id = ${sessionId}
@@ -746,6 +784,7 @@ export class SessionRepo extends Context.Service<
             ...(changes.provider === undefined ? {} : { provider: changes.provider }),
             ...(changes.sdkSessionId === undefined ? {} : { sdk_session_id: changes.sdkSessionId }),
             ...(changes.autonomy === undefined ? {} : { autonomy: changes.autonomy }),
+            ...(changes.afterPlan === undefined ? {} : { after_plan: changes.afterPlan }),
             ...(changes.model === undefined ? {} : { model: changes.model }),
             ...(changes.effort === undefined ? {} : { effort: changes.effort }),
             ...(changes.branch === undefined ? {} : { branch: changes.branch }),
@@ -1028,6 +1067,7 @@ export class SessionRepo extends Context.Service<
             tool_name: toolCall.toolName,
             input_json: safeJson(toolCall.input),
             output_json: null,
+            parent_tool_use_id: toolCall.parentToolUseId ?? null,
             status: toolCall.status,
             started_at: toolCall.startedAt,
             finished_at: null,
@@ -1072,6 +1112,12 @@ export class SessionRepo extends Context.Service<
       const listToolCalls = (sessionId: string) =>
         findToolCalls(sessionId).pipe(
           Effect.map((rows) => rows.map(toToolCall)),
+          Effect.orDie,
+        )
+
+      const todos = (sessionId: string) =>
+        findTodoCalls(sessionId).pipe(
+          Effect.map((rows) => todoListOf(rows.map(toToolCall))),
           Effect.orDie,
         )
 
@@ -1154,6 +1200,7 @@ export class SessionRepo extends Context.Service<
                 tool_name: toolCall.toolName,
                 input_json: safeJson(toolCall.input),
                 output_json: output,
+                parent_tool_use_id: toolCall.parentToolUseId ?? null,
                 status: toolCall.status,
                 started_at: toolCall.startedAt,
                 finished_at: toolCall.finishedAt,
@@ -1241,6 +1288,7 @@ export class SessionRepo extends Context.Service<
                 tool_name: toolCall.toolName,
                 input_json: safeJson(toolCall.input),
                 output_json: output,
+                parent_tool_use_id: toolCall.parentToolUseId ?? null,
                 status: toolCall.status,
                 started_at: toolCall.startedAt,
                 finished_at: toolCall.finishedAt,
@@ -1318,6 +1366,8 @@ export class SessionRepo extends Context.Service<
         renameSidebarGroup,
         removeSidebarGroup,
         remove,
+        archivedFor,
+        setArchivedFor,
         markTurnUnread,
         getCliCursor,
         setCliCursor,
@@ -1358,6 +1408,7 @@ export class SessionRepo extends Context.Service<
         finishToolCall,
         getToolCall,
         listToolCalls,
+        todos,
         insertAttachment,
         getAttachment,
       })

@@ -5,6 +5,7 @@ import {
   localUrlRanges,
   localUrls,
   type OfferedUrl,
+  parseThreadHref,
   trimTrailing,
 } from "@humanity/contracts"
 
@@ -220,11 +221,17 @@ interface MarkdownNode {
 
 const hasScheme = (url: string) => /^[a-z][a-z0-9+.-]*:/i.test(url) && !/^[a-z]:[\\/]/i.test(url)
 
+const namesFile = (url: string) =>
+  url !== "" &&
+  !url.startsWith("#") &&
+  !url.startsWith("//") &&
+  !hasScheme(url) &&
+  parseThreadHref(url) === undefined
+
 const markFileLinks = (node: MarkdownNode) => {
   if ((node.type === "link" || node.type === "definition") && typeof node.url === "string") {
     const url = node.url.trim()
-    if (url !== "" && !url.startsWith("#") && !url.startsWith("//") && !hasScheme(url))
-      node.url = FILE_LINK + encodeURIComponent(url)
+    if (namesFile(url)) node.url = FILE_LINK + encodeURIComponent(url)
   }
   for (const child of node.children ?? []) markFileLinks(child)
 }

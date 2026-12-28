@@ -7,13 +7,18 @@ import {
   PATCH_TOOL,
   type ReplyPart,
   isShellTool,
+  isTodoTool,
   splitReply,
   TERMINAL_TOOLS,
   THREAD_HISTORY_TOOL,
   plural,
+  type TurnChanges,
 } from "@humanity/contracts"
+import { type Edit, editTotals } from "@/features/tools/edits"
 import { stringField } from "@/features/tools/inputs"
 import { patchFiles } from "@/features/tools/patch"
+import type { StepState } from "@/features/tools/registry"
+import { COMMENT_TOOL } from "@/features/tools/reviewComments"
 
 type Content<Tag extends MessageContent["_tag"]> = Extract<MessageContent, { _tag: Tag }>
 
@@ -30,11 +35,26 @@ export const transcriptItems = (
   messages: ReadonlyArray<ChatMessage>,
 ): ReadonlyArray<TranscriptItem> => {
   const items: Array<TranscriptItem> = []
+  const owners = new Map<string, Array<ChatMessage>>()
   let turn: Array<ChatMessage> | undefined
   let startedAt: string | undefined
+  const own = (message: ChatMessage, owner: Array<ChatMessage>) => {
+    if (message.content._tag !== "assistant") return
+    for (const block of message.content.blocks) {
+      if (block._tag === "tool_use") owners.set(block.toolUseId, owner)
+    }
+  }
   for (const message of messages) {
     const tag = message.content._tag
     if (tag === "tool_results" || tag === "other") continue
+    if (tag === "assistant" && message.content.parentToolUseId !== null) {
+      const owner = owners.get(message.content.parentToolUseId)
+      if (owner !== undefined && owner !== turn) {
+        owner.push(message)
+        own(message, owner)
+        continue
+      }
+    }
     if (tag === "assistant" || tag === "system_init" || tag === "result") {
       if (turn === undefined) {
         turn = []
@@ -46,7 +66,11 @@ export const transcriptItems = (
         })
       }
       turn.push(message)
-      if (tag === "result") turn = undefined
+      own(message, turn)
+      if (tag === "result") {
+        turn = undefined
+        startedAt = undefined
+      }
       continue
     }
     turn = undefined
@@ -253,6 +277,72 @@ export const phaseSummary = (phase: Phase): PhaseSummary => {
     case "other":
     case "notes":
       return { verb: "", object: "" }
+  }
+}
+
+export interface TurnOutcome {
+  readonly files: number
+  readonly lines: { readonly added: number; readonly removed: number } | undefined
+  /** The last command that checks the work, such as a test run. */
+  readonly check: { readonly tool: ToolStep; readonly passed: boolean } | undefined
+  readonly comments: number
+  /** What to say when the turn changed no file and checked nothing. */
+  readonly otherwise: string | undefined
+}
+
+const CHECK_WORDS =
+  /(?:^|[\s:]|\.bin\/)(?:tests?|vitest|jest|pytest|playwright|cypress|lint|eslint|biome|clippy|mypy|tsc|type-?check|checks?|build|verify)(?=$|[\s:])/i
+const FILE_COMMANDS = /^\s*(?:cat|cd|cp|echo|find|git|grep|head|ls|mkdir|mv|rg|rm|sed|tail|touch)\b/
+
+export const checksWork = (command: string): boolean =>
+  command
+    .replace(/(["']).*?\1/g, " ")
+    .split(/&&|\|\|?|;|\n/)
+    .some((part) => !FILE_COMMANDS.test(part) && CHECK_WORDS.test(part))
+
+export const turnOutcome = (
+  steps: ReadonlyArray<Step>,
+  stateOf: (tool: ToolStep) => StepState,
+  changes: TurnChanges | undefined,
+  approvalOf: (tool: ToolStep) => Edit["approval"],
+  commentsOf: (tool: ToolStep) => number = () => 0,
+): TurnOutcome => {
+  const tools = steps.filter(isToolStep).filter((tool) => !isTodoTool(tool.toolName))
+  const edits = tools.filter(
+    (tool) => EDIT_TOOLS.has(tool.toolName) && stateOf(tool) === "succeeded",
+  )
+  const files = changes?.files ?? new Set(edits.flatMap(editedPaths)).size
+  const commands = tools.filter((tool) => isShellTool(tool.toolName))
+  const checked = commands.findLast(
+    (tool) =>
+      (stateOf(tool) === "succeeded" || stateOf(tool) === "failed") &&
+      checksWork(stringField(tool.input, "command") ?? ""),
+  )
+  const explored = tools.filter((tool) => EXPLORE_TOOLS.has(tool.toolName))
+  const comments = tools
+    .filter((tool) => tool.toolName === COMMENT_TOOL && stateOf(tool) === "succeeded")
+    .reduce((sum, tool) => sum + commentsOf(tool), 0)
+  return {
+    files,
+    comments,
+    lines:
+      changes === undefined
+        ? editTotals(edits.map((tool) => ({ ...tool, approval: approvalOf(tool) })))
+        : { added: changes.additions, removed: changes.deletions },
+    check:
+      checked === undefined
+        ? undefined
+        : { tool: checked, passed: stateOf(checked) === "succeeded" },
+    otherwise:
+      files > 0 || checked !== undefined || comments > 0
+        ? undefined
+        : commands.length > 0
+          ? `Ran ${plural(commands.length, "command")}`
+          : tools.length === 0
+            ? undefined
+            : explored.length === tools.length
+              ? `Explored ${phaseSummary({ kind: "explore", steps: explored }).object}`
+              : plural(tools.length, "step"),
   }
 }
 

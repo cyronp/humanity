@@ -1,4 +1,5 @@
 import {
+  type AgentComment,
   type Approval,
   ChangeId,
   type ChatMessage,
@@ -7,13 +8,17 @@ import {
   type FileDiff,
   type MessageContent,
   type Project,
+  type RunningTask,
   ProjectId,
   type Session,
   type SessionEvent,
   SessionId,
+  type TodoList,
   type ToolCall,
+  type TurnChanges,
 } from "@humanity/contracts"
 import { computeHunks } from "@humanity/diff"
+import type { GitView, ShelfState } from "@/features/session/panel/shelf"
 import type { MockHandlers } from "./mockSocket.ts"
 
 const BASE = Math.floor(Date.now() / 60_000) * 60_000
@@ -234,6 +239,10 @@ export const snapshot = (options: {
   readonly toolCalls?: ReadonlyArray<ToolCall>
   readonly approvals?: ReadonlyArray<Approval>
   readonly contextUsed?: number
+  readonly turnChanges?: ReadonlyArray<TurnChanges>
+  readonly todos?: TodoList
+  readonly tasks?: ReadonlyArray<RunningTask>
+  readonly agentComments?: ReadonlyArray<AgentComment>
 }): SessionEvent => ({
   _tag: "Snapshot",
   session: options.session,
@@ -248,8 +257,11 @@ export const snapshot = (options: {
         : { usedTokens: options.contextUsed, maxTokens: 200_000 },
     plan: null,
   },
-  turnChanges: [],
+  turnChanges: options.turnChanges ?? [],
   queued: [],
+  todos: options.todos ?? null,
+  tasks: options.tasks ?? [],
+  agentComments: options.agentComments ?? [],
 })
 
 export interface Scenario {
@@ -259,6 +271,15 @@ export interface Scenario {
   readonly before?: () => void
   readonly after?: () => void
 }
+
+export const openTools = (
+  thread: string,
+  shelf: Omit<ShelfState, "open">,
+  view: GitView = "changes",
+): Readonly<Record<string, string>> => ({
+  "humanity.shelves": JSON.stringify({ [thread]: { open: true, ...shelf } }),
+  "humanity.git-views": JSON.stringify({ [thread]: view }),
+})
 
 export const fileDiff = (
   filePath: string,

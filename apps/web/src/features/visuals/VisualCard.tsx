@@ -19,7 +19,7 @@ export const VisualCard = memo(function VisualCard({ visual }: { readonly visual
   return (
     <figure
       aria-labelledby={titleId}
-      className="flex min-w-0 flex-col gap-4 rounded-lg border p-4 text-foreground"
+      className="flex min-w-0 flex-col gap-4 border p-4 smooth-16 text-foreground"
     >
       <figcaption className="flex min-w-0 items-start gap-1">
         <span id={titleId} className="min-w-0 flex-1 text-sm font-medium text-balance">

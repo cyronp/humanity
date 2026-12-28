@@ -21,6 +21,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { Progress } from "@/components/ui/progress"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { NARROW_HIDDEN } from "@/features/chat/ComposerShelf"
 import { ProviderIcon } from "@/features/providers/ProviderIcon"
 import { useProviderAccounts } from "@/features/providers/useProviderModels"
@@ -115,26 +116,31 @@ export const UsageRing = memo(function UsageRing({
         side="top"
         align="end"
         collisionPadding={8}
-        className="max-h-(--radix-popover-content-available-height) w-84 max-w-[calc(100vw-1rem)] scrollbar-thin gap-3 overflow-y-auto p-3"
+        className="max-h-(--radix-popover-content-available-height) w-84 max-w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0"
       >
-        {context !== null && (
-          <ContextSection
-            sessionId={sessionId}
-            context={context}
-            busy={busy}
-            onStarted={() => setOpen(false)}
-          />
-        )}
-        {plan !== null && (
-          <div className={cn("flex flex-col gap-3", context !== null && "border-t pt-3")}>
-            <PlanUsagePanel
+        <ScrollArea
+          className="min-h-0"
+          viewportClassName="p-3 [&>div]:flex! [&>div]:flex-col [&>div]:gap-3"
+        >
+          {context !== null && (
+            <ContextSection
               sessionId={sessionId}
-              provider={provider}
-              accountId={accountId}
-              rows={rows}
+              context={context}
+              busy={busy}
+              onStarted={() => setOpen(false)}
             />
-          </div>
-        )}
+          )}
+          {plan !== null && (
+            <div className={cn("flex flex-col gap-3", context !== null && "border-t pt-3")}>
+              <PlanUsagePanel
+                sessionId={sessionId}
+                provider={provider}
+                accountId={accountId}
+                rows={rows}
+              />
+            </div>
+          )}
+        </ScrollArea>
       </PopoverContent>
     </Popover>
   )
@@ -322,7 +328,7 @@ function PlanUsagePanel({
         </Button>
       </div>
       <section className="flex flex-col gap-2.5" aria-label="This thread's account">
-        <div className="flex min-w-0 items-center gap-2 text-sm">
+        <div className="flex min-w-0 items-center gap-2 text-2sm">
           <ProviderIcon provider={provider} className="size-3.5" />
           <span className="truncate font-medium">
             {accountLabel(provider, ownName, ownAccounts.length)}
@@ -395,9 +401,7 @@ function OtherAccounts({ state }: { readonly state: Others }) {
     <section className="flex flex-col border-t pt-2.5" aria-label="Other accounts">
       <span className="pb-1 text-xs font-medium text-muted-foreground">Other accounts</span>
       {expanded ? (
-        <div className="max-h-44 scrollbar-thin overflow-y-auto overscroll-contain">
-          {list(accounts)}
-        </div>
+        <ScrollArea viewportClassName="max-h-44 overscroll-contain">{list(accounts)}</ScrollArea>
       ) : (
         list(accounts.slice(0, OTHER_ACCOUNTS_SHOWN))
       )}

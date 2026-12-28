@@ -1,5 +1,8 @@
 import {
+  Archive,
   ChartColumn,
+  CircleStop,
+  Columns2,
   FolderPlus,
   FolderTree,
   GitBranch,
@@ -8,11 +11,13 @@ import {
   Hand,
   Inbox,
   ListChecks,
+  Link,
   type LucideIcon,
   Maximize2,
   MessageSquare,
   Palette,
   PanelRight,
+  Pin,
   ScrollText,
   Settings,
   SquarePen,
@@ -36,18 +41,29 @@ const ICONS: Readonly<Record<string, LucideIcon>> = {
   "shelf.maximize": Maximize2,
   browser: Globe,
   git: GitBranch,
+  panes: Columns2,
   pr: GitPullRequestArrow,
   settings: Settings,
   shelf: PanelRight,
   terminal: SquareTerminal,
   theme: Palette,
   thread: MessageSquare,
+  "thread-action.open": MessageSquare,
+  "thread-action.beside": Columns2,
+  "thread-action.copy-link": Link,
+  "thread-action.copy-branch": GitBranch,
+  "thread-action.pin": Pin,
+  "thread-action.archive": Archive,
+  "thread-action.end": CircleStop,
 }
 
 const iconKey = (id: string): string => {
   const [family = "", name = ""] = id.split(".")
   return [id, `${family}.${name}`].find((key) => key in ICONS) ?? family
 }
+
+export const hasIcon = (command: PaletteCommand): boolean =>
+  command.icon !== undefined || (command.checked === undefined && iconKey(command.id) in ICONS)
 
 export function CommandIcon({ command }: { readonly command: PaletteCommand }) {
   if (command.icon !== undefined) return command.icon

@@ -20,7 +20,7 @@ const pathspecs = (paths: ReadonlyArray<string> | undefined): ReadonlyArray<stri
     ? []
     : ["--", ...paths.map((path) => `:(literal)${path}`)]
 
-const UNSCANNED: SecretFinding = {
+export const UNSCANNED: SecretFinding = {
   file: "All changes",
   line: null,
   kind: "Not scanned",

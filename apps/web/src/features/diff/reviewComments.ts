@@ -14,14 +14,37 @@ export interface CommentAnchor {
   readonly lineText: string
 }
 
-export interface ReviewComment extends CommentAnchor {
+export interface AnsweredComment {
   readonly id: string
   readonly body: string
 }
 
+export interface ReviewComment extends CommentAnchor {
+  readonly id: string
+  readonly body: string
+  readonly scope?: string | undefined
+  readonly answers?: AnsweredComment | undefined
+}
+
+const UNCOMMITTED = "uncommitted"
+
+type Scoped = Pick<ReviewComment, "side" | "scope">
+
+const scopeOf = (comment: Scoped): string => comment.scope ?? UNCOMMITTED
+
+export const endsAtTheFiles = (scope: string): boolean =>
+  scope === UNCOMMITTED || scope === "branch"
+
 const QUOTE_LIMIT = 200
+const ANSWERED_LIMIT = 1_000
 
 const storageKey = (sessionId: string) => `humanity.reviewComments.${sessionId}`
+
+const isAnswered = (value: unknown): value is AnsweredComment => {
+  if (typeof value !== "object" || value === null) return false
+  const fields = value as Record<string, unknown>
+  return typeof fields["id"] === "string" && typeof fields["body"] === "string"
+}
 
 const isComment = (value: unknown): value is ReviewComment => {
   if (typeof value !== "object" || value === null) return false
@@ -32,7 +55,9 @@ const isComment = (value: unknown): value is ReviewComment => {
     (fields["side"] === "new" || fields["side"] === "old") &&
     typeof fields["line"] === "number" &&
     typeof fields["lineText"] === "string" &&
-    typeof fields["body"] === "string"
+    typeof fields["body"] === "string" &&
+    (fields["scope"] === undefined || typeof fields["scope"] === "string") &&
+    (fields["answers"] === undefined || isAnswered(fields["answers"]))
   )
 }
 
@@ -62,8 +87,25 @@ const set = (sessionId: string, next: ReadonlyArray<ReviewComment>) =>
 export const pendingChangeKey = (changeId: string) => `change-${changeId}`
 
 export const reviewComments = (sessionId: string) => ({
-  add: (anchor: CommentAnchor, body: string) =>
-    set(sessionId, [...current(sessionId), { ...anchor, id: crypto.randomUUID(), body }]),
+  add: (
+    { path, side, line, lineText }: CommentAnchor,
+    body: string,
+    scope: string = UNCOMMITTED,
+    answers?: AnsweredComment,
+  ) =>
+    set(sessionId, [
+      ...current(sessionId),
+      {
+        path,
+        side,
+        line,
+        lineText,
+        id: crypto.randomUUID(),
+        body,
+        ...(scope === UNCOMMITTED ? {} : { scope }),
+        ...(answers === undefined ? {} : { answers }),
+      },
+    ]),
   addAll: (comments: ReadonlyArray<ReviewComment>) =>
     set(sessionId, [
       ...current(sessionId),
@@ -85,26 +127,45 @@ export const reviewComments = (sessionId: string) => ({
 export const useReviewComments = (sessionId: string): ReadonlyArray<ReviewComment> =>
   useAtomValue(commentsAtom(sessionId))
 
+export const madeIn = (comment: Scoped, scope: string): boolean => scopeOf(comment) === scope
+
+export const shownIn = (comment: Scoped, scope: string): boolean =>
+  madeIn(comment, scope) ||
+  (comment.side === "new" && endsAtTheFiles(scope) && endsAtTheFiles(scopeOf(comment)))
+
 export const sameAnchor = (comment: CommentAnchor, anchor: CommentAnchor): boolean =>
   comment.path === anchor.path && comment.side === anchor.side && comment.line === anchor.line
 
-const quote = (text: string) => {
+const quote = (text: string, limit = QUOTE_LIMIT) => {
   const line = text.replace(/\s+$/, "")
-  return line.length > QUOTE_LIMIT ? `${line.slice(0, QUOTE_LIMIT)}…` : line
+  return line.length > limit ? `${line.slice(0, limit)}…` : line
 }
 
 const sortKey = (comment: ReviewComment) =>
   `${comment.path}\u0000${String(comment.line).padStart(8, "0")}`
 
+const reviewedWhat = (comments: ReadonlyArray<ReviewComment>): string => {
+  const scopes = new Set(comments.map(scopeOf))
+  if (scopes.size !== 1) return "this thread's changes"
+  return scopes.has(UNCOMMITTED)
+    ? "the uncommitted changes"
+    : scopes.has("branch")
+      ? "this branch's changes"
+      : "one turn's changes"
+}
+
 export const formatReviewComments = (
   comments: ReadonlyArray<ReviewComment>,
-  heading = `My review comments on the uncommitted changes (${comments.length}):`,
+  heading = `My review comments on ${reviewedWhat(comments)} (${comments.length}):`,
 ): string => {
   const sorted = [...comments].sort((a, b) => sortKey(a).localeCompare(sortKey(b)))
   const entries = sorted.map((comment) =>
     [
       `${comment.path}, ${comment.side === "old" ? "removed line" : "line"} ${comment.line}:`,
       `> ${quote(comment.lineText)}`,
+      ...(comment.answers === undefined
+        ? []
+        : [`You commented: "${quote(comment.answers.body.replace(/\s+/g, " "), ANSWERED_LIMIT)}"`]),
       comment.body.trim(),
     ].join("\n"),
   )

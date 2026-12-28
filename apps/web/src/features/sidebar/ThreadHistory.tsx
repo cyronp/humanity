@@ -12,6 +12,7 @@ import {
   SidebarMenu,
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
+import { foldRunsBy } from "@/features/compare/runs"
 import { allSessionsAtom } from "@/features/session/atoms"
 import {
   matchesQuery,
@@ -31,7 +32,7 @@ const FIRST_PAGE = 10
 const NEXT_PAGE = 25
 
 const DIVIDER_BUTTON =
-  "w-full gap-3 px-2 font-normal text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent"
+  "w-full justify-start gap-1.5 px-1.75 text-xs text-muted-foreground hover:bg-transparent hover:text-foreground aria-expanded:bg-transparent dark:hover:bg-transparent"
 
 export function ThreadHistory({
   projects,
@@ -64,12 +65,15 @@ export function ThreadHistory({
     ({ session }) => session.status === "ended" || session.archivedAt != null,
   )
   if (!anyArchived && !drop.accepts) return null
-  const ended = selectHistory(threads, query, filter, messages)
+  const ended = foldRunsBy(
+    selectHistory(threads, query, filter, messages),
+    (thread) => thread.session,
+  )
   const shown = ended.slice(0, limit)
   const remaining = ended.length - shown.length
 
   return (
-    <SidebarGroup className="mt-auto px-3" {...drop.props}>
+    <SidebarGroup className="mt-auto px-2 pt-0 pb-1" {...drop.props}>
       <Button
         variant="ghost"
         size="sm"
@@ -85,8 +89,7 @@ export function ThreadHistory({
         Archived
         <span className="tabular-nums">{ended.length}</span>
         <span className="sr-only"> threads</span>
-        <span aria-hidden className="h-px flex-1 bg-border" />
-        <ChevronDown className={cn("transition-transform", !open && "-rotate-90")} />
+        <ChevronDown className={cn("size-3.5 transition-transform", !open && "-rotate-90")} />
       </Button>
       {open && (
         <SidebarGroupContent id={listId} className="pt-1">
@@ -107,7 +110,7 @@ export function ThreadHistory({
                   <ThreadLink
                     session={thread.session}
                     project={thread.project}
-                    active={thread.session.id === activeId}
+                    activeId={activeId}
                     onNavigate={onNavigate}
                     hit={matchesQuery(thread, query) ? undefined : messages.get(thread.session.id)}
                     inArchive
@@ -124,8 +127,6 @@ export function ThreadHistory({
               onClick={() => setLimit((current) => current + NEXT_PAGE)}
             >
               Show {Math.min(NEXT_PAGE, remaining)} more
-              <span aria-hidden className="h-px flex-1 bg-border" />
-              <ChevronDown />
             </Button>
           )}
           {menu.element}

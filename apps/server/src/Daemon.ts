@@ -13,6 +13,7 @@ import { Antigravity } from "./antigravity/Antigravity.ts"
 import { DatabaseLive } from "./db/Database.ts"
 import { CheckpointStore } from "./checkpoints/CheckpointStore.ts"
 import { CheckpointRepo } from "./db/CheckpointRepo.ts"
+import { AgentCommentRepo } from "./db/AgentCommentRepo.ts"
 import { QueueRepo } from "./db/QueueRepo.ts"
 import { UsageRepo } from "./db/UsageRepo.ts"
 import { DecisionRepo } from "./db/DecisionRepo.ts"
@@ -54,7 +55,10 @@ import { CliTranscripts } from "./services/CliTranscripts.ts"
 import { HistoryImport } from "./services/HistoryImport.ts"
 import { PreferencesService } from "./services/PreferencesService.ts"
 import { ProjectService } from "./services/ProjectService.ts"
+import { PullRequestFollower } from "./services/PullRequestFollower.ts"
 import { PullRequestService } from "./services/PullRequestService.ts"
+import { MergedThreads } from "./services/MergedThreads.ts"
+import { ReadyMerges } from "./services/ReadyMerges.ts"
 import { SessionEvents } from "./services/SessionEvents.ts"
 import { SessionService } from "./services/SessionService.ts"
 import { SystemService } from "./services/SystemService.ts"
@@ -69,7 +73,12 @@ export const Services = Layer.mergeAll(
   Layer.mergeAll(
     HistoryImport.layer,
     FilesService.layer,
-    ThreadTelemetry.layer.pipe(Layer.provideMerge(PullRequestService.layer)),
+    MergedThreads.layer.pipe(
+      Layer.provideMerge(ThreadTelemetry.layer),
+      Layer.provideMerge(PullRequestFollower.layer),
+      Layer.provideMerge(PullRequestService.layer),
+      Layer.provideMerge(ReadyMerges.layer),
+    ),
     UpdateService.layer,
     PreviewFiles.layer,
     SystemService.layer,
@@ -88,7 +97,7 @@ export const Services = Layer.mergeAll(
     Layer.provideMerge(GitService.layer),
     Layer.provideMerge(SessionRepo.layer),
     Layer.provideMerge(CheckpointRepo.layer),
-    Layer.provideMerge(QueueRepo.layer),
+    Layer.provideMerge(Layer.mergeAll(QueueRepo.layer, AgentCommentRepo.layer)),
     Layer.provideMerge(UsageRepo.layer),
     Layer.provideMerge(DecisionRepo.layer),
     Layer.provideMerge(SessionEvents.layer),

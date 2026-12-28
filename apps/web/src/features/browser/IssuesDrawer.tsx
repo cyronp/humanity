@@ -12,6 +12,7 @@ import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import type { InsertBlock } from "@/features/chat/blocks"
 import { cn } from "cn"
 
@@ -61,9 +62,11 @@ function IssueDetails({ issue }: { readonly issue: PageIssue }) {
   if (issue.kind === "console") {
     return (
       <div className="flex flex-col gap-1 pb-2 pl-11 pr-3">
-        <pre className="max-h-48 overflow-auto rounded-md bg-muted/60 p-2 font-mono text-xs whitespace-pre-wrap text-foreground scrollbar-thin">
-          {issue.message}
-        </pre>
+        <ScrollArea className="rounded-md bg-muted/60" viewportClassName="max-h-48">
+          <pre className="p-2 font-mono text-xs wrap-anywhere whitespace-pre-wrap text-foreground">
+            {issue.message}
+          </pre>
+        </ScrollArea>
         {issue.source !== "" && (
           <span className="truncate font-mono text-xs text-muted-foreground">
             {issue.source}
@@ -133,19 +136,18 @@ export function IssuesDrawer({
   }
 
   return (
-    <section
-      aria-label="Page errors"
-      className="flex max-h-[45%] shrink-0 flex-col border-b bg-muted/30"
-    >
-      <div className="flex items-center gap-2 px-3 py-1.5 text-xs">
+    <section aria-label="Page errors" className="flex max-h-[45%] shrink-0 flex-col border-b">
+      <div className="flex items-center gap-1 pr-1 pl-3 text-2sm">
         <button
           type="button"
-          className="flex min-h-6 min-w-0 flex-1 items-center gap-2 text-left"
+          className="flex min-h-9 min-w-0 flex-1 items-center gap-2 text-left"
           aria-expanded={open}
           onClick={() => setOpen((current) => !current)}
         >
           <CircleAlert className="size-3.5 shrink-0 text-destructive" />
-          <span className="min-w-0 truncate font-medium">{issuesSummary(issues)}</span>
+          <span className="min-w-0 truncate">
+            {open ? issuesSummary(issues) : `${plural(issues.length, "error")} on this page`}
+          </span>
           {open ? (
             <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
           ) : (
@@ -154,21 +156,24 @@ export function IssuesDrawer({
         </button>
         {onAdd !== undefined && (
           <Button
-            size="xs"
-            variant={open ? "outline" : "default"}
+            size="sm"
+            variant="ghost"
+            className="rounded-full font-medium"
             title="Put every error of the page in your message, to edit and send"
             onClick={() => add(issues)}
           >
-            Add all to message
+            {open ? "Add all" : "Add to my message"}
           </Button>
         )}
-        <Button variant="ghost" size="xs" onClick={clear}>
-          Clear
-        </Button>
+        {open && (
+          <Button variant="ghost" size="sm" className="rounded-full" onClick={clear}>
+            Clear
+          </Button>
+        )}
       </div>
       {open && (
         <>
-          <div className="flex items-center gap-2 border-t px-3 py-1.5">
+          <div className="flex items-center gap-2 px-3 py-1.5">
             <Checkbox
               className={SMALL_CHECKBOX}
               aria-label="Select every error shown"
@@ -213,55 +218,57 @@ export function IssuesDrawer({
                 disabled={chosen.length === 0}
                 onClick={() => add(chosen)}
               >
-                Add selected to message{chosen.length > 0 ? ` (${chosen.length})` : ""}
+                Add picked{chosen.length > 0 ? ` (${chosen.length})` : ""}
               </Button>
             )}
           </div>
-          <ul className="min-h-0 flex-1 divide-y overflow-y-auto border-t scrollbar-thin">
-            {shown.length === 0 && (
-              <li className="px-3 py-3 text-xs text-muted-foreground">Nothing of this kind.</li>
-            )}
-            {shown.map((issue) => {
-              const isOpen = expanded.has(issue.id)
-              return (
-                <li key={issue.id} className="text-xs">
-                  <div className="flex items-center gap-2 px-3 py-1.5">
-                    <Checkbox
-                      className={SMALL_CHECKBOX}
-                      aria-label={`Select ${issueHeadline(issue)}`}
-                      checked={selected.has(issue.id)}
-                      onCheckedChange={() => setSelected((current) => toggle(current, issue.id))}
-                    />
-                    <button
-                      type="button"
-                      className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                      aria-expanded={isOpen}
-                      onClick={() => setExpanded((current) => toggle(current, issue.id))}
-                    >
-                      {isOpen ? (
-                        <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
-                      ) : (
-                        <ChevronRight className="size-3 shrink-0 text-muted-foreground" />
-                      )}
-                      <IssueBadge issue={issue} />
-                      <span className="min-w-0 flex-1 truncate font-mono text-xs">
-                        {issue.kind === "console"
-                          ? issueHeadline(issue)
-                          : `${issue.method} ${issue.url}`}
-                      </span>
-                      <time
-                        dateTime={issue.at}
-                        className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground"
+          <ScrollArea className="min-h-0 flex-1">
+            <ul className="pb-1">
+              {shown.length === 0 && (
+                <li className="px-3 py-3 text-xs text-muted-foreground">Nothing of this kind.</li>
+              )}
+              {shown.map((issue) => {
+                const isOpen = expanded.has(issue.id)
+                return (
+                  <li key={issue.id} className="text-xs">
+                    <div className="flex items-center gap-2 px-3 py-1.5">
+                      <Checkbox
+                        className={SMALL_CHECKBOX}
+                        aria-label={`Select ${issueHeadline(issue)}`}
+                        checked={selected.has(issue.id)}
+                        onCheckedChange={() => setSelected((current) => toggle(current, issue.id))}
+                      />
+                      <button
+                        type="button"
+                        className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                        aria-expanded={isOpen}
+                        onClick={() => setExpanded((current) => toggle(current, issue.id))}
                       >
-                        {new Date(issue.at).toLocaleTimeString([], { hour12: false })}
-                      </time>
-                    </button>
-                  </div>
-                  {isOpen && <IssueDetails issue={issue} />}
-                </li>
-              )
-            })}
-          </ul>
+                        {isOpen ? (
+                          <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
+                        ) : (
+                          <ChevronRight className="size-3 shrink-0 text-muted-foreground" />
+                        )}
+                        <IssueBadge issue={issue} />
+                        <span className="min-w-0 flex-1 truncate font-mono text-xs">
+                          {issue.kind === "console"
+                            ? issueHeadline(issue)
+                            : `${issue.method} ${issue.url}`}
+                        </span>
+                        <time
+                          dateTime={issue.at}
+                          className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground"
+                        >
+                          {new Date(issue.at).toLocaleTimeString([], { hour12: false })}
+                        </time>
+                      </button>
+                    </div>
+                    {isOpen && <IssueDetails issue={issue} />}
+                  </li>
+                )
+              })}
+            </ul>
+          </ScrollArea>
         </>
       )}
     </section>

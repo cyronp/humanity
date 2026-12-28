@@ -91,6 +91,7 @@ export class CheckpointRepo extends Context.Service<
       messageId: string,
     ) => Effect.Effect<Option.Option<TurnChangesRecord>>
     readonly listTurnChanges: (sessionId: string) => Effect.Effect<ReadonlyArray<TurnChanges>>
+    readonly lastTurnChanges: (sessionId: string) => Effect.Effect<Option.Option<TurnChangesRecord>>
   }
 >()("humanity/CheckpointRepo") {
   static readonly layer = Layer.effect(
@@ -210,6 +211,15 @@ export class CheckpointRepo extends Context.Service<
           Effect.orDie,
         )
 
+      const findLastTurnChanges = SqlSchema.findOneOption({
+        Request: Schema.String,
+        Result: TurnChangesRow,
+        execute: (sessionId) =>
+          sql`SELECT * FROM turn_changes WHERE session_id = ${sessionId} ORDER BY rowid DESC LIMIT 1`,
+      })
+      const lastTurnChanges = (sessionId: string) =>
+        findLastTurnChanges(sessionId).pipe(Effect.map(Option.map(toTurnChanges)), Effect.orDie)
+
       return CheckpointRepo.of({
         insert,
         find,
@@ -219,6 +229,7 @@ export class CheckpointRepo extends Context.Service<
         insertTurnChanges,
         turnChanges,
         listTurnChanges,
+        lastTurnChanges,
       })
     }),
   )

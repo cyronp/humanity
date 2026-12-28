@@ -11,6 +11,7 @@ import { cn } from "cn"
 import { Atom, AsyncResult } from "effect/reactivity"
 import { Camera, CircleAlert, Globe, ScanSearch, Server } from "lucide-react"
 import { requestPreview } from "@/features/browser/browser"
+import { usePaneOwner } from "@/features/layout/pane"
 import { HumanityClient } from "@/lib/rpc"
 import { TerminalOutput } from "../CodeBlock.tsx"
 import { stringField } from "../inputs.ts"
@@ -55,13 +56,14 @@ const serverLinesOf = (output: string) =>
     .map((line) => line.split(" · "))
 
 function PageLink({ url }: { readonly url: string }) {
+  const owner = usePaneOwner()
   return (
     <a
       href={url}
       className="truncate font-mono text-xs text-file-ref underline-offset-2 hover:underline"
       onClick={(event) => {
         if (event.ctrlKey || event.metaKey) return
-        if (requestPreview(url, { explicit: true })) event.preventDefault()
+        if (requestPreview(owner, url, { explicit: true })) event.preventDefault()
       }}
       target="_blank"
       rel="noreferrer"

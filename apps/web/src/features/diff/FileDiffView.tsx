@@ -12,10 +12,12 @@ import {
   FileMinus,
   FilePlus,
   FileSymlink,
+  MessageSquareText,
   Undo2,
 } from "lucide-react"
 import type { DiffHunk } from "@humanity/contracts"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,7 +29,7 @@ import { useExternalEditor } from "@/features/files/useExternalEditor"
 import { editorUrl } from "@/lib/editor"
 import { type ReactNode, useState } from "react"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { FILE_STATUS } from "./FileStatus.tsx"
+import { FILE_STATUS, FileStatusLetter } from "./FileStatus.tsx"
 import {
   type DiffLayout,
   EditorIcon,
@@ -40,8 +42,11 @@ export interface FileReview {
   readonly layout?: DiffLayout | undefined
   readonly viewed?: boolean | undefined
   readonly changedAgain?: boolean | undefined
+  readonly comments?: { readonly count: number; readonly title: string } | undefined
   readonly footer?: ReactNode
   readonly onViewedChange?: ((viewed: boolean) => void) | undefined
+  readonly picked?: boolean | undefined
+  readonly onPickedChange?: ((picked: boolean) => void) | undefined
   readonly onDiscardFile?: (() => void) | undefined
   readonly onDiscardHunk?: ((hunk: DiffHunk) => void) | undefined
   readonly onExpandContext?: (() => void) | undefined
@@ -85,18 +90,30 @@ export function ChangedAgain({ className }: { readonly className?: string }) {
   )
 }
 
+export function CommentCount({ count, title }: { readonly count: number; readonly title: string }) {
+  return (
+    <span
+      className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground tabular-nums"
+      title={title}
+    >
+      <MessageSquareText aria-hidden className="size-3" />
+      {count}
+      <span className="sr-only">{count === 1 ? "comment" : "comments"}</span>
+    </span>
+  )
+}
+
 export function FilePath({ file }: { readonly file: FileDiff }) {
   return (
     <>
       <code
-        className={cn(
-          "flex min-w-0 font-mono text-xs font-medium",
-          file.kind === "delete" && "line-through",
-        )}
+        className={cn("flex min-w-0 font-mono text-xs", file.kind === "delete" && "line-through")}
         title={file.filePath}
       >
-        <span className="truncate text-muted-foreground">{folderOf(file.filePath)}</span>
-        <span className="shrink-0">{nameOf(file.filePath)}</span>
+        <span className="min-w-0 shrink-[999] truncate text-muted-foreground @max-[18rem]/header:hidden">
+          {folderOf(file.filePath)}
+        </span>
+        <span className="min-w-0 truncate">{nameOf(file.filePath)}</span>
       </code>
       {file.previousPath !== undefined && (
         <span className="min-w-0 truncate text-xs text-muted-foreground">
@@ -173,28 +190,27 @@ export function FileDiffView({
   return (
     <Collapsible open={open} onOpenChange={setOpen} asChild>
       <section
-        className={cn(
-          "group/file",
-          flat ? "border-b" : "overflow-hidden rounded-md border bg-card",
-        )}
+        className={cn("group/file", !flat && "overflow-hidden rounded-md border bg-card")}
         aria-label={`Changes to ${file.filePath}`}
       >
         <header
           data-diff-anchor="file"
           tabIndex={-1}
           className={cn(
-            "group/header @container/header flex items-center gap-2 outline-none group-data-[state=open]/file:border-b focus-visible:bg-accent/60",
-            flat ? "px-4 py-2 hover:bg-muted/40" : "bg-muted/50 px-3 py-1.5",
+            "group/header @container/header flex items-center gap-2.5 outline-none",
+            flat
+              ? "min-h-9 rounded-xl px-2.5 group-data-[state=open]/file:bg-selected hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+              : "bg-muted/50 px-3 py-1.5 group-data-[state=open]/file:border-b focus-visible:bg-accent/60",
             flat &&
               review !== undefined &&
-              "group-data-[state=open]/file:sticky group-data-[state=open]/file:top-0 group-data-[state=open]/file:z-10 group-data-[state=open]/file:bg-background",
+              "group-data-[state=open]/file:sticky group-data-[state=open]/file:top-0 group-data-[state=open]/file:z-10",
           )}
         >
-          {review?.onViewedChange !== undefined && (
-            <ViewedToggle
+          {review?.onPickedChange !== undefined && (
+            <PickToggle
               filePath={file.filePath}
-              viewed={review.viewed === true}
-              onChange={review.onViewedChange}
+              picked={review.picked === true}
+              onChange={review.onPickedChange}
             />
           )}
           <CollapsibleTrigger asChild>
@@ -202,17 +218,21 @@ export function FileDiffView({
               type="button"
               className={cn(
                 "flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                flat ? "-my-2 py-2" : "-my-1.5 py-1.5",
-                review?.onViewedChange === undefined && (flat ? "-ml-4 pl-4" : "-ml-3 pl-3"),
+                flat ? "py-2" : "-my-1.5 py-1.5",
+                review?.onPickedChange === undefined && (flat ? "-ml-2.5 pl-2.5" : "-ml-3 pl-3"),
                 review?.viewed === true && "text-muted-foreground",
               )}
               aria-label={`${open ? "Hide" : "Show"} the changes to ${file.filePath}`}
             >
-              <Icon
-                aria-label={FILE_STATUS[file.kind].label}
-                className={`size-4 shrink-0 ${FILE_STATUS[file.kind].color}`}
-              />
+              {!flat && (
+                <Icon
+                  aria-label={FILE_STATUS[file.kind].label}
+                  className={`size-4 shrink-0 ${FILE_STATUS[file.kind].color}`}
+                />
+              )}
               <FilePath file={file} />
+              {flat && file.kind !== "modify" && <FileStatusLetter kind={file.kind} />}
+              {review?.comments !== undefined && <CommentCount {...review.comments} />}
               {review?.changedAgain === true && <ChangedAgain className="ml-auto" />}
             </button>
           </CollapsibleTrigger>
@@ -221,9 +241,18 @@ export function FileDiffView({
           )}
           <FileActions file={file} links={links} onDiscard={review?.onDiscardFile} />
           {notice}
+          {review?.onViewedChange !== undefined && (
+            <ViewedToggle
+              filePath={file.filePath}
+              viewed={review.viewed === true}
+              onChange={review.onViewedChange}
+            />
+          )}
         </header>
         <CollapsibleContent>
-          <FileDiffBody file={file} links={links} comments={comments} review={review} />
+          <div className={cn(flat && "my-1 overflow-hidden smooth-12")}>
+            <FileDiffBody file={file} links={links} comments={comments} review={review} />
+          </div>
           {review?.footer}
         </CollapsibleContent>
       </section>
@@ -246,9 +275,9 @@ export function FileDiffBody({
   return (
     <>
       {file.binary ? (
-        <p className="p-3 text-2sm text-muted-foreground">Binary or too large to show.</p>
+        <p className="px-2.5 py-2 text-2sm text-muted-foreground">Binary or too large to show.</p>
       ) : first === undefined ? (
-        <p className="p-3 text-2sm text-muted-foreground">
+        <p className="px-2.5 py-2 text-2sm text-muted-foreground">
           No line changes (mode change or empty file).
         </p>
       ) : (
@@ -293,7 +322,7 @@ function HunkBar({
     <div
       data-diff-anchor="hunk"
       tabIndex={-1}
-      className="flex items-center justify-between gap-2 border-y bg-muted/30 px-3 py-0.5 outline-none focus-visible:bg-accent/60"
+      className="flex items-center justify-between gap-2 border-y border-border/60 bg-muted/30 pr-1 pl-2.5 py-0.5 outline-none focus-visible:bg-accent/60"
     >
       <code className="font-mono text-xs text-muted-foreground">{hunkHeader(hunk)}</code>
       <div className="flex items-center gap-1">
@@ -312,6 +341,25 @@ function HunkBar({
         )}
       </div>
     </div>
+  )
+}
+
+export function PickToggle({
+  filePath,
+  picked,
+  onChange,
+}: {
+  readonly filePath: string
+  readonly picked: boolean
+  readonly onChange: (picked: boolean) => void
+}) {
+  return (
+    <Checkbox
+      checked={picked}
+      onCheckedChange={(next) => onChange(next === true)}
+      aria-label={`Commit ${filePath}`}
+      title={picked ? "In the next commit" : "Left out of the next commit"}
+    />
   )
 }
 
@@ -334,11 +382,11 @@ export function ViewedToggle({
       title={viewed ? "Viewed" : "Mark as viewed"}
       onClick={() => onChange(!viewed)}
       className={cn(
-        "-ml-1 shrink-0 rounded-full [&_svg]:size-4",
-        viewed ? "text-background" : "text-muted-foreground hover:text-foreground",
+        "-mr-1 shrink-0 rounded-full [&_svg]:size-4",
+        viewed ? "text-success" : "text-muted-foreground hover:text-foreground",
       )}
     >
-      {viewed ? <CircleCheck className="fill-foreground" /> : <Circle />}
+      {viewed ? <CircleCheck /> : <Circle />}
     </Button>
   )
 }

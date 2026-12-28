@@ -23,6 +23,7 @@ import {
   SettingsRows,
 } from "./SettingsLayout.tsx"
 import { SwitchSetting } from "./SettingsFields.tsx"
+import { useThreadPreferences } from "./threadPreferences.ts"
 
 const LAST = "last"
 
@@ -35,6 +36,9 @@ export function ChatSettings() {
       <SettingsPane>
         <SettingsGroup title="New threads">
           <NewThreadDefaults />
+        </SettingsGroup>
+        <SettingsGroup title="Finished threads">
+          <FinishedThreadSettings />
         </SettingsGroup>
         <SettingsGroup title="Composer">
           <ComposerSettings />
@@ -56,11 +60,7 @@ function NewThreadDefaults() {
   return (
     <div className="flex flex-col gap-4">
       <SettingsRows>
-        <SettingsRow
-          label="Model"
-          labelId={modelId}
-          detail="The model a new thread starts on. A project's own default, under Projects, comes first."
-        >
+        <SettingsRow label="Model" labelId={modelId} detail="A project can set its own">
           <ModelDefaultSelect
             value={pinned.model}
             onChange={(model) => void set({ ...pinned, model })}
@@ -90,11 +90,7 @@ function NewThreadDefaults() {
             </SelectContent>
           </Select>
         </SettingsRow>
-        <SettingsRow
-          label="Permissions"
-          labelId={autonomyId}
-          detail="A project's own default, under Projects, comes first. A thread's mode can change while it runs."
-        >
+        <SettingsRow label="Permissions" labelId={autonomyId} detail="A project can set its own">
           <Select
             value={pinned.autonomy ?? LAST}
             onValueChange={(value) =>
@@ -125,6 +121,24 @@ function NewThreadDefaults() {
   )
 }
 
+function FinishedThreadSettings() {
+  const { archivesMerged, ready, setArchivesMerged, error } = useThreadPreferences()
+  return (
+    <div className="flex flex-col gap-4">
+      <SettingsRows>
+        <SwitchSetting
+          label="Archive when the pull request merges"
+          detail="Once the agent has stopped and nothing is left uncommitted. Pinned threads stay"
+          checked={archivesMerged}
+          disabled={!ready}
+          onCheckedChange={(on) => void setArchivesMerged(on)}
+        />
+      </SettingsRows>
+      {error !== undefined && <ErrorNote title="The setting was not saved" message={error} />}
+    </div>
+  )
+}
+
 function ComposerSettings() {
   const [preferences, change] = useUiPreferences()
   const sendId = useId()
@@ -140,8 +154,8 @@ function ComposerSettings() {
         labelId={sendId}
         detail={
           preferences.sendKey === "enter"
-            ? "Shift+Enter starts a new line."
-            : "Enter starts a new line."
+            ? "Shift+Enter starts a new line"
+            : "Enter starts a new line"
         }
       >
         <SettingsChoice

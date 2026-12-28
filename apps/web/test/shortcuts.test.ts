@@ -41,6 +41,24 @@ describe("shortcut registry", () => {
     expect(matchesShortcut("editor.line", press("g", { meta: true }), true)).toBe(false)
   })
 
+  it("reads the arrow keys, and Source control's own key on a Mac", () => {
+    expect(matchesShortcut("thread.step", press("ArrowDown", { alt: true }), false)).toBe(true)
+    expect(matchesShortcut("thread.step", press("ArrowUp", { alt: true }), true)).toBe(true)
+    expect(matchesShortcut("thread.step", press("ArrowDown", {}), false)).toBe(false)
+    expect(matchesShortcut("tool.git", press("G", { ctrl: true, shift: true }), false)).toBe(true)
+    expect(matchesShortcut("tool.git", press("G", { ctrl: true, shift: true }), true)).toBe(true)
+    expect(matchesShortcut("tool.git", press("g", { meta: true, shift: true }), true)).toBe(false)
+    expect(shortcutLabel("thread.step", true)).toBe("⌥↓")
+  })
+
+  it("gives no two actions of the same place the same keys", () => {
+    const everywhere = SHORTCUTS.filter(
+      ({ category }) => category === "Navigation" || category === "Chat & Composer",
+    ).flatMap(({ keys }) => keys.filter((keys) => keys.includes("+")))
+    const alone = everywhere.filter((keys) => keys !== "Shift+Enter")
+    expect(new Set(alone).size).toBe(alone.length)
+  })
+
   it("shows keys the way each platform writes them", () => {
     expect(shortcutCaps("Mod+Shift+P", false)).toEqual(["Ctrl", "Shift", "P"])
     expect(shortcutCaps("Mod+Shift+P", true)).toEqual(["⌘", "⇧", "P"])

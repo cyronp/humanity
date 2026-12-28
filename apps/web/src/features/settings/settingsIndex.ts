@@ -4,6 +4,8 @@ import type { SettingsSection } from "./settings.ts"
 export interface SettingEntry {
   readonly section: SettingsSection
   readonly label: string
+  /** The item of the page to select first, as in one of the repository services. */
+  readonly item?: string
   readonly keywords?: ReadonlyArray<string>
 }
 
@@ -31,10 +33,24 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
   { section: "general", label: "When a thread waits for you", keywords: ["notifications"] },
   { section: "general", label: "When a thread finishes", keywords: ["notifications"] },
   { section: "general", label: "When a thread stops on an error", keywords: ["notifications"] },
+  {
+    section: "general",
+    label: "When checks fail on a pull request",
+    keywords: ["notifications", "ci"],
+  },
   { section: "general", label: "Play a sound", keywords: ["chime", "notifications"] },
   { section: "chat", label: "Model", keywords: ["default model", "new threads"] },
   { section: "chat", label: "Reasoning effort", keywords: ["thinking", "new threads"] },
-  { section: "chat", label: "Permissions", keywords: ["autonomy", "mode", "auto", "ask"] },
+  {
+    section: "chat",
+    label: "Permissions",
+    keywords: ["autonomy", "mode", "auto", "ask", "plan first"],
+  },
+  {
+    section: "chat",
+    label: "Archive when the pull request merges",
+    keywords: ["merged", "auto archive", "finished", "merge request"],
+  },
   { section: "chat", label: "Send with", keywords: ["enter", "send key", "ctrl"] },
   { section: "chat", label: "Show thinking expanded" },
   { section: "chat", label: "Show tool calls expanded" },
@@ -72,6 +88,12 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
   { section: "browser", label: "Point out local addresses", keywords: ["localhost"] },
   { section: "browser", label: "Cookies and cache", keywords: ["clear"] },
   { section: "browser", label: "Recordings", keywords: ["videos"] },
+  {
+    section: "providers",
+    label: "Import my Claude Code threads",
+    item: "claude-code",
+    keywords: ["history", "conversations"],
+  },
   { section: "tools", label: "Terminals", keywords: ["agent tools", "mcp"] },
   {
     section: "tools",
@@ -93,10 +115,19 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
     label: "Visuals in the chat",
     keywords: ["chart", "graph", "comparison", "timeline", "show_chart"],
   },
+  {
+    section: "tools",
+    label: "Comments on the changes",
+    keywords: ["review", "code review", "comment_on_changes", "diff"],
+  },
   { section: "tools", label: "Open new threads", keywords: ["open_thread"] },
   { section: "tools", label: "Skills from your other agents", keywords: ["load_skill"] },
-  { section: "repositories", label: "Repository services", keywords: ["github", "gitlab"] },
-  { section: "repositories", label: "Check origin in the background", keywords: ["fetch"] },
+  {
+    section: "repositories",
+    label: "Check origin in the background",
+    item: "sync",
+    keywords: ["fetch", "sync"],
+  },
   {
     section: "commits",
     label: "Generate with AI",
@@ -107,7 +138,7 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
   {
     section: "projects",
     label: "Permissions for new threads",
-    keywords: ["auto mode", "ask me", "accept edits", "default"],
+    keywords: ["auto mode", "ask me", "accept edits", "plan first", "default"],
   },
   { section: "projects", label: "Model for new threads", keywords: ["default"] },
   { section: "projects", label: "Start new threads in a worktree" },
@@ -132,15 +163,18 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
     label: "Use this repository's Claude Code settings",
     keywords: ["trust", "hooks", "settings.json"],
   },
+  { section: "projects", label: "Sensitive files", keywords: [".env", "secrets", "ask"] },
+  { section: "projects", label: "Environment", keywords: ["variables", "env", "secrets"] },
   { section: "updates", label: "Update track", keywords: ["nightly", "stable"] },
   { section: "updates", label: "Check automatically" },
   { section: "updates", label: "Release notes", keywords: ["changelog"] },
   { section: "about", label: "Version" },
   { section: "about", label: "Data folder", keywords: ["humanity home"] },
   { section: "about", label: "Daemon", keywords: ["address", "port"] },
-  { section: "about", label: "Export settings", keywords: ["move", "another computer", "json"] },
-  { section: "about", label: "Import settings", keywords: ["move", "another computer", "json"] },
-  { section: "about", label: "Back up now", keywords: ["backup", "restore", "database"] },
+  { section: "data", label: "Export settings", keywords: ["move", "another computer", "json"] },
+  { section: "data", label: "Import settings", keywords: ["move", "another computer", "json"] },
+  { section: "data", label: "Back up now", keywords: ["backup", "restore", "database"] },
+  { section: "about", label: "Introduction", keywords: ["tour", "onboarding", "help"] },
   { section: "about", label: "Documentation", keywords: ["docs", "help"] },
   { section: "about", label: "Report an issue", keywords: ["bug"] },
 ]

@@ -70,8 +70,8 @@ export function ProjectName({ project }: { readonly project: Project }) {
 
   return (
     <div className="flex flex-col gap-2 py-2">
-      <div className="flex min-h-10 items-center justify-between gap-6">
-        <dt id={labelId} className="shrink-0 font-medium">
+      <div className="flex min-h-8 items-center justify-between gap-6">
+        <dt id={labelId} className="shrink-0">
           Name
         </dt>
         <dd>
@@ -101,7 +101,7 @@ export function ProjectModel({ project }: { readonly project: Project }) {
       <SettingsRow
         label="Model for new threads"
         labelId={labelId}
-        detail="Comes before your own default under Chat."
+        detail="Comes before your default under Chat"
       >
         <ModelDefaultSelect
           value={project.settings.defaultModel}
@@ -131,17 +131,14 @@ export function ProjectWorktrees({ project }: { readonly project: Project }) {
       <SettingsRows>
         <SwitchSetting
           label="Start new threads in a worktree"
-          detail="Each new thread gets its own worktree and branch, leaving your checkout alone."
+          detail="Leaves your checkout alone"
           checked={settings.worktreeForNewThreads}
           onCheckedChange={(worktreeForNewThreads) => void change({ worktreeForNewThreads })}
         />
         <SettingsRow
           label="Branch prefix"
           labelId={prefixId}
-          detail={
-            prefixError ??
-            `A worktree's branch is named ${settings.branchPrefix}<id>-<title>. Empty leaves no prefix.`
-          }
+          detail={prefixError ?? `As in ${settings.branchPrefix}<id>-<title>`}
         >
           <CommitInput
             aria-labelledby={prefixId}
@@ -164,7 +161,7 @@ export function ProjectWorktrees({ project }: { readonly project: Project }) {
           label="Setup script"
           labelId={scriptId}
           stacked
-          detail="Runs in a terminal of the thread each time a worktree is set up, one command per line, such as installing dependencies. It runs as you, like a command you typed."
+          detail="Runs as you in each new worktree, one command per line"
         >
           <Textarea
             key={settings.setupScript ?? ""}
@@ -187,7 +184,7 @@ export function ProjectWorktrees({ project }: { readonly project: Project }) {
           label="Teardown script"
           labelId={teardownId}
           stacked
-          detail="Runs before a worktree is deleted, from inside it, such as stopping a database it started. It gets HUMANITY_WORKTREE_PATH, HUMANITY_ROOT_PATH, HUMANITY_BRANCH, HUMANITY_SESSION_ID and HUMANITY_PORT_OFFSET, like the setup script."
+          detail="Runs in a worktree before it is deleted. Both scripts get HUMANITY_WORKTREE_PATH, HUMANITY_ROOT_PATH, HUMANITY_BRANCH, HUMANITY_SESSION_ID and HUMANITY_PORT_OFFSET"
         >
           <Textarea
             key={settings.teardownScript ?? ""}
@@ -210,7 +207,7 @@ export function ProjectWorktrees({ project }: { readonly project: Project }) {
           label="Ignored files to copy"
           labelId={copyId}
           stacked
-          detail="Copied from your checkout into each new worktree, one per line, such as .env.local. A * matches within the last part of a path. A file already in the worktree is never replaced."
+          detail="Copied into each new worktree, one per line. A * matches within the last part of a path"
         >
           <Textarea
             key={copied}
@@ -232,7 +229,7 @@ export function ProjectWorktrees({ project }: { readonly project: Project }) {
         <SettingsRow
           label="When a thread ends"
           labelId={endId}
-          detail="What happens to its worktree. Its branch is kept either way."
+          detail="Its branch is kept either way"
         >
           <Select
             value={settings.worktreeOnEnd}
@@ -264,7 +261,7 @@ export function ProjectTrust({ project }: { readonly project: Project }) {
       <SettingsRows>
         <SwitchSetting
           label="Use this repository's Claude Code settings"
-          detail="Its .claude/settings.json can run programs of its own, such as hooks, MCP servers and plugins, before a thread's permissions decide anything. Until you turn this on, a Claude Code thread does not start in a repository whose settings would."
+          detail="They can run hooks, MCP servers and plugins before any permission is asked. While off, Claude Code threads do not start in a repository whose settings would"
           checked={project.settings.trustRepositorySettings}
           onCheckedChange={(trustRepositorySettings) => void change({ trustRepositorySettings })}
         />
@@ -288,8 +285,8 @@ export function ProjectPullRequests({ project }: { readonly project: Project }) 
           labelId={methodId}
           detail={
             gitlab
-              ? "Offered first when you merge. GitLab merges by the project's own method, with or without a squash."
-              : "Offered first when you merge."
+              ? "GitLab merges by the project's own method, with or without a squash"
+              : "Offered first when you merge"
           }
         >
           <Select
@@ -317,7 +314,7 @@ export function ProjectPullRequests({ project }: { readonly project: Project }) 
         </SettingsRow>
         <SwitchSetting
           label="Open as a draft"
-          detail="Checks Draft when you open one. You can still change it each time."
+          detail="You can still change it each time"
           checked={settings.draftPullRequests}
           onCheckedChange={(draftPullRequests) => void change({ draftPullRequests })}
         />
@@ -350,7 +347,7 @@ export function ProjectSensitiveFiles({ project }: { readonly project: Project }
           label="Ask before touching"
           labelId={listId}
           stacked
-          detail="A read, a change or a command that names one of these asks you first, in every mode, Auto mode included. One pattern per line, as in .gitignore: a name matches at any depth, a trailing / matches a folder, and ! leaves a file out."
+          detail="Asks you first in every mode, Auto mode included. One pattern per line, as in .gitignore"
         >
           <Textarea
             key={saved}

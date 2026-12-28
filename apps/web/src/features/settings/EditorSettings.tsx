@@ -39,9 +39,9 @@ const AUTO_SAVE: ReadonlyArray<{ readonly value: EditorAutoSave; readonly label:
 ]
 
 const AUTO_SAVE_DETAIL: Readonly<Record<EditorAutoSave, string>> = {
-  off: "Save with Ctrl+S or the Save button.",
-  afterDelay: "Saves a file once you stop typing for the delay below.",
-  onFocusChange: "Saves a file when you click outside the editor, switch tabs or leave the window.",
+  off: "Save with Ctrl+S or the Save button",
+  afterDelay: "Once you stop typing for the delay below",
+  onFocusChange: "When you click outside the editor, switch tabs or leave the window",
 }
 
 type Toggle = keyof Pick<
@@ -63,7 +63,7 @@ const TOGGLES: Readonly<
     {
       key: "detectIndentation",
       label: "Detect indentation",
-      detail: "Follows the tabs or spaces a file already uses, before the settings below.",
+      detail: "Follows what a file already uses first",
     },
     { key: "insertSpaces", label: "Indent with spaces" },
   ],
@@ -71,8 +71,7 @@ const TOGGLES: Readonly<
     {
       key: "fileIcons",
       label: "File icons",
-      detail:
-        "Shows an icon for each file's kind (TypeScript, Python, …) in the tree and the tabs.",
+      detail: "In the file tree and the tabs",
     },
   ],
 }
@@ -99,18 +98,14 @@ export function EditorSettings() {
   )
 
   return (
-    <SettingsFrame
-      id="settings-editor"
-      title="Editor"
-      description="The editor of the Files tool. Changes apply at once to open files."
-    >
+    <SettingsFrame id="settings-editor" title="Editor">
       <SettingsPane>
         <SettingsGroup title="Saving">
           <SettingsRows>
             <SettingsRow
               label="Auto save"
               labelId={autoSaveId}
-              detail={`${AUTO_SAVE_DETAIL[preferences.autoSave]} A file that changed on disk is never saved over without asking.`}
+              detail={AUTO_SAVE_DETAIL[preferences.autoSave]}
             >
               <SettingsChoice
                 labelledBy={autoSaveId}
@@ -122,7 +117,7 @@ export function EditorSettings() {
             {preferences.autoSave === "afterDelay" && (
               <NumberSetting
                 label="Auto save delay"
-                detail={`In milliseconds, ${EDITOR_AUTO_SAVE_DELAYS.min} to ${EDITOR_AUTO_SAVE_DELAYS.max.toLocaleString()}.`}
+                detail={`In milliseconds, ${EDITOR_AUTO_SAVE_DELAYS.min} to ${EDITOR_AUTO_SAVE_DELAYS.max.toLocaleString()}`}
                 value={preferences.autoSaveDelay}
                 bounds={EDITOR_AUTO_SAVE_DELAYS}
                 step={100}
@@ -134,13 +129,13 @@ export function EditorSettings() {
         <SettingsGroup title="Text">
           <SettingsRows>
             <FontFamilySetting
-              detail="A font installed on this machine. Empty uses the app's monospace font."
+              detail="Empty uses the app's monospace font"
               value={preferences.fontFamily}
               onChange={(fontFamily) => change({ fontFamily })}
             />
             <NumberSetting
               label="Font size"
-              detail={`In pixels, ${EDITOR_FONT_SIZES.min} to ${EDITOR_FONT_SIZES.max}.`}
+              detail={`In pixels, ${EDITOR_FONT_SIZES.min} to ${EDITOR_FONT_SIZES.max}`}
               value={preferences.fontSize}
               bounds={EDITOR_FONT_SIZES}
               onChange={(fontSize) => change({ fontSize })}
@@ -153,7 +148,7 @@ export function EditorSettings() {
             {TOGGLES.indentation.map(toggleRow)}
             <NumberSetting
               label="Tab size"
-              detail={`Columns a tab or an indent takes, ${EDITOR_TAB_SIZES.min} to ${EDITOR_TAB_SIZES.max}.`}
+              detail={`In columns, ${EDITOR_TAB_SIZES.min} to ${EDITOR_TAB_SIZES.max}`}
               value={preferences.tabSize}
               bounds={EDITOR_TAB_SIZES}
               onChange={(tabSize) => change({ tabSize })}
@@ -191,7 +186,7 @@ function ExternalEditorSetting({
       <SettingsRow
         label="Open files in"
         labelId={labelId}
-        detail="Where the editor buttons of diffs open a file, at its line. Files opens it in Humanity."
+        detail="Used by the editor buttons of diffs"
       >
         <Select
           value={preferences.externalEditor}

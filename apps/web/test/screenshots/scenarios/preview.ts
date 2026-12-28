@@ -9,6 +9,7 @@ import {
   toolTurn,
   turnResult,
   userText,
+  openTools,
 } from "../fixtures.ts"
 import { value } from "../mockSocket.ts"
 import { baseHandlers } from "./base.ts"
@@ -65,7 +66,7 @@ const errorsWork = toolTurn(
 export const browserErrorsDrawer: Scenario = {
   path: "/projects/p-acme/sessions/s-reports",
   storage: {
-    "humanity.shelf": JSON.stringify({ open: true, tool: "browser" }),
+    ...openTools("s-reports", { tool: "browser" }),
     "humanity.browser.s-reports": JSON.stringify({
       tabs: [{ id: "tab-reports", url: REPORTS_URL, title: "Reports · Acme", zoom: 1 }],
       active: "tab-reports",

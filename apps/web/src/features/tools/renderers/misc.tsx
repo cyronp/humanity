@@ -1,9 +1,9 @@
 import { parseMcpToolName, parseQuestions, QUESTION_TOOL, SKILL_TOOL } from "@humanity/contracts"
 import { Bot, MessageCircleQuestion, Plug, Sparkles, Wrench } from "lucide-react"
 import { Markdown } from "@/features/chat/Markdown"
-import { describeInput, stringField } from "../inputs.ts"
+import { describeInput, inBackground, stringField } from "../inputs.ts"
 import { said, type ToolCallProps, type ToolRenderer } from "../registry.ts"
-import { DetailSection, JsonBlock, Line, Mono, OutputText } from "./common.tsx"
+import { DetailSection, InBackground, JsonBlock, Line, Mono, OutputText } from "./common.tsx"
 
 function Output({ call }: ToolCallProps) {
   const output = call?.output
@@ -79,6 +79,7 @@ export const subagentRenderer: ToolRenderer = {
       <Line verb="Subagent">
         <span className="truncate">{stringField(input, "description") ?? ""}</span>
         {type !== undefined && <span className="shrink-0 text-muted-foreground">· {type}</span>}
+        {inBackground(input) && <InBackground />}
       </Line>
     )
   },
@@ -88,9 +89,7 @@ export const subagentRenderer: ToolRenderer = {
       <div className="flex flex-col gap-2">
         {prompt !== undefined && (
           <DetailSection label="Task">
-            <div className="rounded-md border bg-muted/40 p-2">
-              <Markdown text={prompt} />
-            </div>
+            <Markdown text={prompt} />
           </DetailSection>
         )}
         {props.nested !== undefined && (
@@ -100,9 +99,7 @@ export const subagentRenderer: ToolRenderer = {
         )}
         {props.call?.output != null && (
           <DetailSection label="Report">
-            <div className="rounded-md border p-2">
-              <Markdown text={props.call.output.content} />
-            </div>
+            <Markdown text={props.call.output.content} />
           </DetailSection>
         )}
       </div>

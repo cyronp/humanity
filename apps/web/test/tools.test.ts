@@ -129,8 +129,15 @@ describe("renderer registry", () => {
   })
 
   it("falls back to the generic renderer for anything else", () => {
-    expect(rendererFor("TodoWrite")).toBe("Generic")
+    expect(rendererFor("ExitPlanMode")).toBe("Generic")
     expect(rendererFor("mcp__broken")).toBe("Generic")
+  })
+
+  it("shows the agent's to-do list and its plan as such", () => {
+    for (const tool of ["TodoWrite", "TaskCreate", "TaskUpdate", "TaskList"]) {
+      expect(rendererFor(tool)).toBe("Todo")
+    }
+    expect(findRenderer(toolRenderers, "ExitPlanMode", { plan: "# Plan" }).name).toBe("Plan")
   })
 
   it("shows a question as a question, and a malformed one as raw input", () => {

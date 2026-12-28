@@ -16,15 +16,18 @@ import "@xterm/xterm/css/xterm.css"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
 import { requestPreview } from "@/features/browser/browser"
+import { usePaneOwner } from "@/features/layout/pane"
 import {
   type Ref,
   useCallback,
   useEffect,
+  useEffectEvent,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
 } from "react"
+import { useIsActivePane } from "@/lib/activePane"
 import { isMac } from "@/lib/shortcuts"
 import {
   ackTerminalAtom,
@@ -124,6 +127,7 @@ export function TerminalView({
   readonly files?: TerminalFileOpener | undefined
   readonly ref?: Ref<TerminalViewHandle>
 }) {
+  const owner = usePaneOwner()
   const container = useRef<HTMLDivElement>(null)
   const [mounted, setMounted] = useState<Mounted | null>(null)
   const [key, setKey] = useState<string | null>(null)
@@ -181,7 +185,7 @@ export function TerminalView({
       new WebLinksAddon((event, uri) => {
         const outside = () => void window.open(uri, "_blank", "noopener,noreferrer")
         if (event.ctrlKey || event.metaKey || event.button === 1) outside()
-        else if (localUrls(uri).length > 0 && !requestPreview(uri)) outside()
+        else if (localUrls(uri).length > 0 && !requestPreview(owner, uri)) outside()
       }),
     )
     terminal.open(element)
@@ -224,7 +228,7 @@ export function TerminalView({
       terminal.dispose()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [terminalId])
+  }, [owner, terminalId])
 
   const replaying = useRef(false)
 
@@ -325,6 +329,10 @@ export function TerminalView({
     return () => webgl?.dispose()
   }, [mounted, active, gpuAcceleration])
 
+  const inActivePane = useIsActivePane()
+  const takeFocus = useEffectEvent((terminal: Terminal) => {
+    if (inActivePane) terminal.focus()
+  })
   const { fontFamily, fontSize, lineHeight, cursorStyle, cursorBlink } = lookOf(preferences)
   useEffect(() => {
     if (mounted === null) return
@@ -343,7 +351,7 @@ export function TerminalView({
       })
     }
     refit()
-    mounted.terminal.focus()
+    takeFocus(mounted.terminal)
     const observer = new ResizeObserver(refit)
     observer.observe(element)
     return () => {

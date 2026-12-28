@@ -165,28 +165,39 @@ describe("linkLocalUrls", () => {
 
 describe("requestPreview", () => {
   it("says no when the page has no Browser, and hands a request to the one that opens", () => {
-    expect(requestPreview("http://localhost:3000/")).toBe(false)
+    expect(requestPreview("one", "http://localhost:3000/")).toBe(false)
     let opened = 0
     let pending = 0
-    const stopOpening = onPreviewOpen(() => opened++)
-    const stopTaking = onPreviewPending(() => pending++)
-    expect(requestPreview("http://localhost:3000/")).toBe(true)
+    const stopOpening = onPreviewOpen("one", () => opened++)
+    const stopTaking = onPreviewPending("one", () => pending++)
+    expect(requestPreview("one", "http://localhost:3000/")).toBe(true)
     expect([opened, pending]).toEqual([1, 1])
-    expect(takePreviewRequest()?.url).toBe("http://localhost:3000/")
-    expect(takePreviewRequest()).toBeUndefined()
+    expect(takePreviewRequest("one")?.url).toBe("http://localhost:3000/")
+    expect(takePreviewRequest("one")).toBeUndefined()
     stopOpening()
     stopTaking()
-    expect(requestPreview("http://localhost:3000/")).toBe(false)
+    expect(requestPreview("one", "http://localhost:3000/")).toBe(false)
+  })
+
+  it("opens a page in the Browser of the thread it was asked in, and no other", () => {
+    const opened: Array<string> = []
+    const stops = ["one", "two"].map((thread) => onPreviewOpen(thread, () => opened.push(thread)))
+    expect(requestPreview("two", "http://localhost:3000/")).toBe(true)
+    expect(opened).toEqual(["two"])
+    expect(takePreviewRequest("one")).toBeUndefined()
+    expect(takePreviewRequest("two")?.url).toBe("http://localhost:3000/")
+    expect(requestPreview(undefined, "http://localhost:3000/")).toBe(false)
+    stops.forEach((stop) => stop())
   })
 
   it("leaves clicked links to the human's browser when they ask for it, but not explicit opens", () => {
-    const stop = onPreviewOpen(() => undefined)
+    const stop = onPreviewOpen("one", () => undefined)
     setLinkTarget("system")
-    expect(requestPreview("http://localhost:3000/")).toBe(false)
-    expect(requestPreview("http://localhost:3000/", { explicit: true })).toBe(true)
+    expect(requestPreview("one", "http://localhost:3000/")).toBe(false)
+    expect(requestPreview("one", "http://localhost:3000/", { explicit: true })).toBe(true)
     setLinkTarget("browser")
-    expect(requestPreview("http://localhost:3000/")).toBe(true)
-    takePreviewRequest()
+    expect(requestPreview("one", "http://localhost:3000/")).toBe(true)
+    takePreviewRequest("one")
     stop()
   })
 })

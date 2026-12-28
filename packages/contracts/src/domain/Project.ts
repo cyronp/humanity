@@ -141,11 +141,34 @@ export const Project = Schema.Struct({
 })
 export type Project = typeof Project.Type
 
+export const NO_PROJECT_ID = ProjectId.make("no-project")
+
+export const NO_PROJECT: Project = {
+  id: NO_PROJECT_ID,
+  name: "No project",
+  localPath: "",
+  githubFullName: null,
+  gitlab: null,
+  defaultBranch: "",
+  defaultAutonomy: null,
+  settings: DEFAULT_PROJECT_SETTINGS,
+  createdAt: "",
+}
+
+export const isNoProject = (projectId: string | undefined): boolean => projectId === NO_PROJECT_ID
+
 export const FolderEntry = Schema.Struct({
   name: Schema.String,
   isRepository: Schema.Boolean,
 })
 export type FolderEntry = typeof FolderEntry.Type
+
+export const RecentFolder = Schema.Struct({
+  name: Schema.String,
+  path: Schema.String,
+  usedAt: Schema.String,
+})
+export type RecentFolder = typeof RecentFolder.Type
 
 export const ProjectIcon = Schema.Struct({
   mimeType: Schema.String,

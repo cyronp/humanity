@@ -1,6 +1,6 @@
 import { isCommandTool, isProtectedPath, isTerminalCommandTool } from "@humanity/contracts"
 import { describe, expect, it } from "vitest"
-import { decisionShortcutKey } from "@/features/review/decisionShortcuts"
+import { decisionShortcutKey, typingGuard } from "@/features/review/decisionShortcuts"
 import {
   clearSessionDrafts,
   EMPTY_COMPOSER_DRAFT,
@@ -40,6 +40,18 @@ describe("decision shortcuts", () => {
     expect(decisionShortcutKey("d")).toBe("deny")
     expect(decisionShortcutKey("c")).toBe("comment")
     expect(decisionShortcutKey("x")).toBeUndefined()
+  })
+
+  it("ignores the letters of someone still typing when a request takes the box away", () => {
+    const guard = typingGuard()
+    expect(guard.stillTyping({ timeStamp: 100 })).toBe(false)
+    guard.typed({ key: "e", timeStamp: 1_000 })
+    expect(guard.stillTyping({ timeStamp: 1_600 })).toBe(true)
+    expect(guard.stillTyping({ timeStamp: 2_400 })).toBe(true)
+    expect(guard.stillTyping({ timeStamp: 3_400 })).toBe(false)
+    guard.typed({ key: "e", timeStamp: 5_000 })
+    guard.typed({ key: "Escape", timeStamp: 5_100 })
+    expect(guard.stillTyping({ timeStamp: 5_200 })).toBe(false)
   })
 })
 

@@ -25,6 +25,8 @@ import {
 import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
 import { IconButton } from "@/components/IconButton"
+import { ScrollArea } from "@/components/ui/scroll-area"
+import { runsOf } from "@/features/compare/runs"
 import { allSessionsAtom, endSessionAtom, setArchivedAtom } from "@/features/session/atoms"
 import { describeCause } from "@/lib/errors"
 import { selectedThreadsAtom, setSidebarGroupAtom, sidebarGroupsAtom } from "./atoms.ts"
@@ -59,8 +61,9 @@ export function BulkBar() {
   }, [selected.size, setSelected])
 
   if (selected.size === 0) return null
-  const sessions = (AsyncResult.isSuccess(all) ? all.value : []).filter((session) =>
-    selected.has(session.id),
+  const known = AsyncResult.isSuccess(all) ? all.value : []
+  const sessions = known.filter((session) =>
+    runsOf(session, known).some((run) => selected.has(run.id)),
   )
   const open = sessions.filter((session) => session.status !== "ended")
   const cleanable = cleanableWorktrees(sessions)
@@ -89,10 +92,10 @@ export function BulkBar() {
     <div
       role="toolbar"
       aria-label="Selected threads"
-      className="mx-2 mb-1 flex flex-col gap-1.5 rounded-lg border bg-sidebar-accent/60 p-2"
+      className="@container/bulk mx-2 mb-1 flex flex-col gap-1 bg-foreground/5 p-1.5 smooth-16 **:data-[slot=button]:rounded-full"
     >
       <div className="flex items-center gap-1">
-        <span className="min-w-0 flex-1 text-xs font-medium">
+        <span className="min-w-0 flex-1 pl-2.25 text-xs font-medium">
           {selected.size} thread{selected.size === 1 ? "" : "s"} selected
         </span>
         <IconButton
@@ -104,10 +107,10 @@ export function BulkBar() {
           <X />
         </IconButton>
       </div>
-      <div className="flex flex-wrap gap-1">
+      <div className="grid justify-items-start gap-x-2 gap-y-0.5 @[14.5rem]/bulk:grid-cols-[auto_1fr]">
         <Button
           size="xs"
-          variant="outline"
+          variant="muted"
           disabled={pending || open.length === 0}
           onClick={() =>
             void runAll(open, (session) =>
@@ -120,12 +123,12 @@ export function BulkBar() {
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button size="xs" variant="outline" disabled={pending || open.length === 0}>
+            <Button size="xs" variant="muted" disabled={pending || open.length === 0}>
               <FolderInput />
               Move to group
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="max-h-80 overflow-y-auto">
+          <DropdownMenuContent align="start" className="max-h-80">
             {choices.length === 0 && (
               <DropdownMenuItem disabled>
                 No groups yet: make one from a thread's menu
@@ -165,7 +168,7 @@ export function BulkBar() {
         </DropdownMenu>
         <Button
           size="xs"
-          variant="outline"
+          variant="muted"
           disabled={pending || open.length === 0}
           onClick={() => {
             setRemoveWorktrees(false)
@@ -177,7 +180,7 @@ export function BulkBar() {
         </Button>
         <Button
           size="xs"
-          variant="outline"
+          variant="muted"
           disabled={pending || cleanable.length === 0}
           title={
             cleanable.length === 0
@@ -212,27 +215,37 @@ export function BulkBar() {
                 : "The worktree folders of these ended threads are deleted, with any uncommitted changes in them. Their branches and conversations are kept."}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <ul className="max-h-40 overflow-y-auto text-sm">
-            {(confirming === "end" ? open : cleanable).map((session) => (
-              <li key={session.id} className="truncate">
-                · {session.title}
-              </li>
-            ))}
-          </ul>
+          <ScrollArea className="well smooth-16" viewportClassName="max-h-40">
+            <ul className="px-3.5 py-2.5 text-2sm leading-6">
+              {(confirming === "end" ? open : cleanable).map((session) => (
+                <li key={session.id} className="truncate">
+                  {session.title}
+                </li>
+              ))}
+            </ul>
+          </ScrollArea>
           {confirming === "end" && open.some((session) => session.inWorktree) && (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 px-3.75 pt-3 pb-2">
               <Checkbox
                 id="bulk-end-worktrees"
                 checked={removeWorktrees}
                 onCheckedChange={(checked) => setRemoveWorktrees(checked === true)}
               />
-              <Label htmlFor="bulk-end-worktrees" className="text-sm font-normal">
+              <Label
+                htmlFor="bulk-end-worktrees"
+                className="text-xs font-normal text-muted-foreground"
+              >
                 Also delete their worktrees, with any uncommitted changes in them
               </Label>
             </div>
           )}
           {error !== undefined && (
-            <p className="text-sm whitespace-pre-line text-destructive">{error}</p>
+            <p
+              role="alert"
+              className="px-3.75 pt-2.5 pb-2 text-2sm whitespace-pre-line text-destructive"
+            >
+              {error}
+            </p>
           )}
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>

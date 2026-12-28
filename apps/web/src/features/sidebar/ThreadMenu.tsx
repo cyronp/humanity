@@ -1,6 +1,12 @@
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
-import { CLI_RESUME_ARGS, PROVIDER_NAMES, type Session } from "@humanity/contracts"
-import { useNavigate, useParams } from "@tanstack/react-router"
+import {
+  CLI_RESUME_ARGS,
+  formatSpan,
+  PROVIDER_NAMES,
+  type Session,
+  type TimeSpent,
+} from "@humanity/contracts"
+import { useNavigate } from "@tanstack/react-router"
 import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
@@ -9,6 +15,9 @@ import {
   Check,
   CircleDot,
   Circle,
+  Columns2,
+  Columns3,
+  Copy,
   FolderInput,
   Pencil,
   Pin,
@@ -30,16 +39,23 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { useSidebar } from "@/components/ui/sidebar"
 import {
   handToCliAtom,
   setArchivedAtom,
   setPinnedAtom,
   setUnreadAtom,
+  timeSpentAtom,
 } from "@/features/session/atoms"
+import { showCompare } from "@/features/compare/compare"
+import { forRuns } from "@/features/compare/useRuns"
+import { roomForTwo, useOpenBeside } from "@/features/panes/openBeside"
+import { useShownThreads } from "@/features/panes/shownThreads"
 import { ProviderIcon } from "@/features/providers/ProviderIcon"
 import { openTerminalDock, showTerminal } from "@/features/terminal/showTerminal"
+import { copyToClipboard } from "@/lib/clipboard"
 import { describeCause } from "@/lib/errors"
-import { isMac } from "@/lib/shortcuts"
+import { isMac, shortcutLabel } from "@/lib/shortcuts"
 import {
   groupNamingAtom,
   setSidebarGroupAtom,
@@ -72,11 +88,14 @@ const ACTION_KEYS: Readonly<Record<string, MenuAction>> = {
 
 const afterMenuCloses = (run: () => void) => void window.setTimeout(run, 0)
 
-export const useThreadMenu = (): {
-  readonly open: (event: MouseEvent, session: Session) => void
-  readonly element: ReactNode
-} => {
-  const [menu, setMenu] = useState<MenuState>()
+/** What a thread's menu can do, for every place that opens one. */
+export const useThreadActions = ({
+  afterClose,
+  onRename,
+}: {
+  readonly afterClose: (run: () => void) => void
+  readonly onRename: (session: Session) => void
+}) => {
   const [error, setError] = useState<string>()
   const [deleting, setDeleting] = useState<Session>()
   const pin = useAtomSet(setPinnedAtom, { mode: "promiseExit" })
@@ -84,57 +103,56 @@ export const useThreadMenu = (): {
   const setUnread = useAtomSet(setUnreadAtom, { mode: "promiseExit" })
   const moveTo = useAtomSet(setSidebarGroupAtom, { mode: "promiseExit" })
   const handToCli = useAtomSet(handToCliAtom, { mode: "promiseExit" })
-  const setRenaming = useAtomSet(threadRenamingAtom)
   const groupsResult = useAtomValue(sidebarGroupsAtom)
   const setNaming = useAtomSet(groupNamingAtom)
   const [filter, setFilter] = useAtom(threadFilterAtom)
   const navigate = useNavigate()
-  const { sessionId: activeId } = useParams({ strict: false })
+  const { isFloating, setOpen, setOpenFloating } = useSidebar()
+  const shownThreads = useShownThreads()
+  const openBeside = useOpenBeside()
   const choices = groupChoices(AsyncResult.isSuccess(groupsResult) ? groupsResult.value : [])
   const report = (exit: Exit.Exit<unknown, unknown>) =>
     setError(Exit.isFailure(exit) ? describeCause(exit.cause) : undefined)
-
-  const open = (event: MouseEvent, session: Session) => {
-    event.preventDefault()
-    setError(undefined)
-    setMenu({ x: event.clientX, y: event.clientY, session })
-  }
 
   const run = (action: MenuAction, session: Session) => {
     const ended = session.status === "ended"
     switch (action) {
       case "pin":
         if (ended) return false
-        void pin({ payload: { sessionId: session.id, pinned: session.pinnedAt == null } }).then(
-          report,
-        )
+        void forRuns(session.id, (sessionId) =>
+          pin({ payload: { sessionId, pinned: session.pinnedAt == null } }),
+        ).then(report)
         return true
       case "unread": {
         const unread = session.unreadAt == null
-        if (unread && session.id === activeId) keepUnread(session.id)
-        void setUnread({ payload: { sessionId: session.id, unread } }).then(report)
+        if (unread && shownThreads.includes(session.id)) keepUnread(session.id)
+        void (
+          unread
+            ? setUnread({ payload: { sessionId: session.id, unread } })
+            : forRuns(session.id, (sessionId) => setUnread({ payload: { sessionId, unread } }))
+        ).then(report)
         return true
       }
       case "rename":
-        afterMenuCloses(() => setRenaming(session.id))
+        afterClose(() => onRename(session))
         return true
       case "archive":
-        void archive({
-          payload: { sessionId: session.id, archived: !isShelved(session) },
-        }).then(report)
+        void forRuns(session.id, (sessionId) =>
+          archive({ payload: { sessionId, archived: !isShelved(session) } }),
+        ).then(report)
         return true
       case "delete":
-        afterMenuCloses(() => setDeleting(session))
+        afterClose(() => setDeleting(session))
         return true
     }
   }
 
-  const onKeyDown = (event: KeyboardEvent, session: Session) => {
+  const onKeyDown = (event: KeyboardEvent, session: Session, close: () => void) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
     const action = ACTION_KEYS[event.key.toLowerCase()]
     if (action === undefined) return
     event.preventDefault()
-    if (run(action, session)) setMenu(undefined)
+    if (run(action, session)) close()
   }
 
   const goTo = (session: Session) =>
@@ -144,7 +162,7 @@ export const useThreadMenu = (): {
     })
 
   const openTerminal = (session: Session) => {
-    openTerminalDock()
+    openTerminalDock(session.id)
     goTo(session)
   }
 
@@ -152,7 +170,201 @@ export const useThreadMenu = (): {
     openTerminal(session)
     const exit = await handToCli({ payload: { sessionId: session.id } })
     report(exit)
-    if (Exit.isSuccess(exit)) showTerminal(exit.value.id)
+    if (Exit.isSuccess(exit)) showTerminal(session.id, exit.value.id)
+  }
+
+  const items = (session: Session): ReactNode => (
+    <>
+      {session.branch !== "" && (
+        <DropdownMenuItem onSelect={() => void copyToClipboard(session.branch)}>
+          <Copy />
+          Copy branch name
+        </DropdownMenuItem>
+      )}
+      {session.groupId != null && (
+        <DropdownMenuItem
+          onSelect={() => afterClose(() => showCompare(session.groupId ?? "", session.id))}
+        >
+          <Columns3 />
+          Compare runs
+        </DropdownMenuItem>
+      )}
+      {shownThreads.length > 0 && !shownThreads.includes(session.id) && roomForTwo() && (
+        <DropdownMenuItem onSelect={() => openBeside(session)}>
+          <Columns2 />
+          Open beside
+          <DropdownMenuShortcut className="tracking-normal">
+            {shortcutLabel("thread.beside")}
+          </DropdownMenuShortcut>
+        </DropdownMenuItem>
+      )}
+      {session.status !== "ended" && (
+        <>
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <SquareArrowOutUpRight />
+              Open in
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              <DropdownMenuItem
+                title="Opens the thread's terminals, in its folder and branch."
+                onSelect={() => openTerminal(session)}
+              >
+                <SquareTerminal />
+                Integrated terminal
+              </DropdownMenuItem>
+              {CLI_RESUME_ARGS[session.provider] !== undefined && (
+                <DropdownMenuItem
+                  disabled={
+                    session.sdkSessionId === null ||
+                    session.status === "running" ||
+                    session.status === "waiting_for_human"
+                  }
+                  title={
+                    session.sdkSessionId === null
+                      ? "Send this thread a message first: it has no session to continue yet."
+                      : `Continues this thread's session in ${PROVIDER_NAMES[session.provider]}, in a terminal of the thread. What you do there shows in the thread, and quitting it brings the thread back.`
+                  }
+                  onSelect={() => void continueInCli(session)}
+                >
+                  <ProviderIcon provider={session.provider} />
+                  {PROVIDER_NAMES[session.provider]} CLI
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+          <DropdownMenuSeparator />
+        </>
+      )}
+      {session.status !== "ended" && (
+        <DropdownMenuItem onSelect={() => run("pin", session)}>
+          {session.pinnedAt == null ? <Pin /> : <PinOff />}
+          {session.pinnedAt == null ? "Pin" : "Unpin"}
+          <DropdownMenuShortcut>P</DropdownMenuShortcut>
+        </DropdownMenuItem>
+      )}
+      <DropdownMenuItem onSelect={() => run("unread", session)}>
+        {session.unreadAt == null ? <CircleDot /> : <Circle />}
+        {session.unreadAt == null ? "Mark as unread" : "Mark as read"}
+        <DropdownMenuShortcut>U</DropdownMenuShortcut>
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => run("rename", session)}>
+        <Pencil />
+        Rename
+        <DropdownMenuShortcut>R</DropdownMenuShortcut>
+      </DropdownMenuItem>
+      {session.status !== "ended" && (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <FolderInput />
+              Move to group
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent className="max-h-80">
+              <DropdownMenuItem
+                onSelect={() => {
+                  if (!showsOwnGroups(filter.groupBy)) {
+                    const next = { ...filter, groupBy: DEFAULT_THREAD_FILTER.groupBy }
+                    setFilter(next)
+                    storeFilter(next)
+                  }
+                  if (isFloating) setOpenFloating(true)
+                  else setOpen(true)
+                  afterClose(() =>
+                    setNaming({ mode: "new", parentId: null, sessionId: session.id }),
+                  )
+                }}
+              >
+                <Plus />
+                New group…
+              </DropdownMenuItem>
+              {choices.length > 0 && <DropdownMenuSeparator />}
+              {choices.map(({ group, depth }) => (
+                <DropdownMenuItem
+                  key={group.id}
+                  style={{ paddingLeft: `${0.625 + depth * 0.875}rem` }}
+                  onSelect={() =>
+                    void forRuns(session.id, (sessionId) =>
+                      moveTo({ payload: { sessionId, groupId: group.id } }),
+                    ).then(report)
+                  }
+                >
+                  <span
+                    className={depth === 0 ? "min-w-0 truncate font-medium" : "min-w-0 truncate"}
+                  >
+                    {group.name}
+                  </span>
+                  {session.sidebarGroupId === group.id && <Check className="ml-auto" />}
+                </DropdownMenuItem>
+              ))}
+              {session.sidebarGroupId != null && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onSelect={() =>
+                      void forRuns(session.id, (sessionId) =>
+                        moveTo({ payload: { sessionId, groupId: null } }),
+                      ).then(report)
+                    }
+                  >
+                    Take out of its group
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        </>
+      )}
+      <DropdownMenuSeparator />
+      <DropdownMenuItem onSelect={() => run("archive", session)}>
+        {isShelved(session) ? <ArchiveRestore /> : <Archive />}
+        {isShelved(session) ? "Unarchive" : "Archive"}
+        <DropdownMenuShortcut>A</DropdownMenuShortcut>
+      </DropdownMenuItem>
+      <DropdownMenuItem variant="destructive" onSelect={() => run("delete", session)}>
+        <Trash2 />
+        Delete
+        <DropdownMenuShortcut className="tracking-normal">
+          {isMac() ? "⌫" : "Backspace"}
+        </DropdownMenuShortcut>
+      </DropdownMenuItem>
+    </>
+  )
+
+  const dialogs = (
+    <>
+      <DeleteThreadDialog session={deleting} onClose={() => setDeleting(undefined)} />
+      {error !== undefined && (
+        <p role="alert" className="px-2 text-xs text-destructive">
+          {error}
+        </p>
+      )}
+    </>
+  )
+  return { items, dialogs, onKeyDown, clearError: () => setError(undefined) }
+}
+
+export const useThreadMenu = (): {
+  readonly open: (event: MouseEvent, session: Session) => void
+  readonly element: ReactNode
+} => {
+  const [menu, setMenu] = useState<MenuState>()
+  const [time, setTime] = useState<{ readonly sessionId: string; readonly spent: TimeSpent }>()
+  const loadTime = useAtomSet(timeSpentAtom, { mode: "promiseExit" })
+  const setRenaming = useAtomSet(threadRenamingAtom)
+  const actions = useThreadActions({
+    afterClose: afterMenuCloses,
+    onRename: (session) => setRenaming(session.id),
+  })
+
+  const open = (event: MouseEvent, session: Session) => {
+    event.preventDefault()
+    actions.clearError()
+    setMenu({ x: event.clientX, y: event.clientY, session })
+    void loadTime({ payload: { sessionId: session.id } }).then((exit) => {
+      if (Exit.isSuccess(exit)) setTime({ sessionId: session.id, spent: exit.value })
+    })
   }
 
   const element = (
@@ -170,146 +382,22 @@ export const useThreadMenu = (): {
             align="start"
             className="min-w-52"
             onCloseAutoFocus={(event) => event.preventDefault()}
-            onKeyDown={(event) => onKeyDown(event, menu.session)}
+            onKeyDown={(event) => actions.onKeyDown(event, menu.session, () => setMenu(undefined))}
           >
-            {menu.session.status !== "ended" && (
-              <>
-                <DropdownMenuSub>
-                  <DropdownMenuSubTrigger>
-                    <SquareArrowOutUpRight />
-                    Open in
-                  </DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent>
-                    <DropdownMenuItem
-                      title="Opens the thread's terminals, in its folder and branch."
-                      onSelect={() => openTerminal(menu.session)}
-                    >
-                      <SquareTerminal />
-                      Integrated terminal
-                    </DropdownMenuItem>
-                    {CLI_RESUME_ARGS[menu.session.provider] !== undefined && (
-                      <DropdownMenuItem
-                        disabled={
-                          menu.session.sdkSessionId === null ||
-                          menu.session.status === "running" ||
-                          menu.session.status === "waiting_for_human"
-                        }
-                        title={
-                          menu.session.sdkSessionId === null
-                            ? "Send this thread a message first: it has no session to continue yet."
-                            : `Continues this thread's session in ${PROVIDER_NAMES[menu.session.provider]}, in a terminal of the thread. What you do there shows in the thread, and quitting it brings the thread back.`
-                        }
-                        onSelect={() => void continueInCli(menu.session)}
-                      >
-                        <ProviderIcon provider={menu.session.provider} />
-                        {PROVIDER_NAMES[menu.session.provider]} CLI
-                      </DropdownMenuItem>
-                    )}
-                  </DropdownMenuSubContent>
-                </DropdownMenuSub>
-                <DropdownMenuSeparator />
-              </>
-            )}
-            {menu.session.status !== "ended" && (
-              <DropdownMenuItem onSelect={() => run("pin", menu.session)}>
-                {menu.session.pinnedAt == null ? <Pin /> : <PinOff />}
-                {menu.session.pinnedAt == null ? "Pin" : "Unpin"}
-                <DropdownMenuShortcut>P</DropdownMenuShortcut>
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuItem onSelect={() => run("unread", menu.session)}>
-              {menu.session.unreadAt == null ? <CircleDot /> : <Circle />}
-              {menu.session.unreadAt == null ? "Mark as unread" : "Mark as read"}
-              <DropdownMenuShortcut>U</DropdownMenuShortcut>
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => run("rename", menu.session)}>
-              <Pencil />
-              Rename
-              <DropdownMenuShortcut>R</DropdownMenuShortcut>
-            </DropdownMenuItem>
-            {menu.session.status !== "ended" && (
+            {actions.items(menu.session)}
+            {time?.sessionId === menu.session.id && (
               <>
                 <DropdownMenuSeparator />
-                <DropdownMenuSub>
-                  <DropdownMenuSubTrigger>
-                    <FolderInput />
-                    Move to group
-                  </DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent className="max-h-80 overflow-y-auto">
-                    <DropdownMenuItem
-                      onSelect={() => {
-                        if (!showsOwnGroups(filter.groupBy)) {
-                          const next = { ...filter, groupBy: DEFAULT_THREAD_FILTER.groupBy }
-                          setFilter(next)
-                          storeFilter(next)
-                        }
-                        setNaming({ mode: "new", parentId: null, sessionId: menu.session.id })
-                      }}
-                    >
-                      <Plus />
-                      New group…
-                    </DropdownMenuItem>
-                    {choices.length > 0 && <DropdownMenuSeparator />}
-                    {choices.map(({ group, depth }) => (
-                      <DropdownMenuItem
-                        key={group.id}
-                        style={{ paddingLeft: `${0.5 + depth * 0.875}rem` }}
-                        onSelect={() =>
-                          void moveTo({
-                            payload: { sessionId: menu.session.id, groupId: group.id },
-                          }).then(report)
-                        }
-                      >
-                        <span
-                          className={
-                            depth === 0 ? "min-w-0 truncate font-medium" : "min-w-0 truncate"
-                          }
-                        >
-                          {group.name}
-                        </span>
-                        {menu.session.sidebarGroupId === group.id && <Check className="ml-auto" />}
-                      </DropdownMenuItem>
-                    ))}
-                    {menu.session.sidebarGroupId != null && (
-                      <>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          onSelect={() =>
-                            void moveTo({
-                              payload: { sessionId: menu.session.id, groupId: null },
-                            }).then(report)
-                          }
-                        >
-                          Take out of its group
-                        </DropdownMenuItem>
-                      </>
-                    )}
-                  </DropdownMenuSubContent>
-                </DropdownMenuSub>
+                <p className="px-2.5 py-1.5 text-xs text-muted-foreground">
+                  Worked {formatSpan(time.spent.workingMs)}, waited on you{" "}
+                  {formatSpan(time.spent.waitingMs)}
+                </p>
               </>
             )}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => run("archive", menu.session)}>
-              {isShelved(menu.session) ? <ArchiveRestore /> : <Archive />}
-              {isShelved(menu.session) ? "Unarchive" : "Archive"}
-              <DropdownMenuShortcut>A</DropdownMenuShortcut>
-            </DropdownMenuItem>
-            <DropdownMenuItem variant="destructive" onSelect={() => run("delete", menu.session)}>
-              <Trash2 />
-              Delete
-              <DropdownMenuShortcut className="tracking-normal">
-                {isMac() ? "⌫" : "Backspace"}
-              </DropdownMenuShortcut>
-            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-      <DeleteThreadDialog session={deleting} onClose={() => setDeleting(undefined)} />
-      {error !== undefined && (
-        <p role="alert" className="px-2 text-xs text-destructive">
-          {error}
-        </p>
-      )}
+      {actions.dialogs}
     </>
   )
   return { open, element }

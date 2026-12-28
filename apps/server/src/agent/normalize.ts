@@ -1,6 +1,7 @@
 import type { AssistantBlock, MessageContent, ToolResult } from "@humanity/contracts"
 import { Option, Schema } from "effect"
 import { decode } from "../unknown.ts"
+import { type TasksChange, tasksChangeOf } from "./runningTasks.ts"
 
 const InitMessage = Schema.Struct({
   type: Schema.Literal("system"),
@@ -101,6 +102,7 @@ export type Normalized =
       readonly structuredResult?: unknown
     }
   | { readonly _tag: "TextDelta"; readonly text: string }
+  | { readonly _tag: "Tasks"; readonly change: TasksChange }
   | { readonly _tag: "Skip" }
 
 const message = (content: MessageContent, extra: Partial<Normalized> = {}): Normalized =>
@@ -224,6 +226,9 @@ export const normalizeSdkMessage = (raw: unknown): Normalized => {
       },
     })
   }
+
+  const tasks = tasksChangeOf(raw)
+  if (tasks !== undefined) return { _tag: "Tasks", change: tasks }
 
   const any = decodeAny(raw)
   if (Option.isSome(any)) {

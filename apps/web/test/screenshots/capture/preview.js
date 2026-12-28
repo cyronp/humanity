@@ -7,7 +7,7 @@
       scenario: "browser-errors-drawer",
       viewport: { width: 1920, height: 1080 },
       act: async () => {
-        await page.getByRole("button", { name: /console errors/ }).click()
+        await page.getByRole("button", { name: /errors on this page/ }).click()
         await page.getByRole("button", { name: /TypeError: Cannot read/ }).click()
         await page.getByRole("checkbox", { name: /TypeError/ }).click()
         await page

@@ -3,6 +3,7 @@ import { at, type Scenario, session } from "../fixtures.ts"
 import { value } from "../mockSocket.ts"
 import { baseHandlers } from "./base.ts"
 import { common } from "./missionControl.ts"
+import { everyProvider } from "./models.ts"
 import { ACME, BILLING } from "./world.ts"
 
 const branch = (name: string, isCurrent: boolean): Branch => ({
@@ -25,6 +26,11 @@ const branches = {
 export const homeWithThreads: Scenario = {
   path: "/",
   handlers: baseHandlers({ ...common, extra: { ...common.extra, ...branches } }),
+}
+
+export const homeWithEveryProvider: Scenario = {
+  path: "/",
+  handlers: baseHandlers({ ...common, extra: { ...common.extra, ...branches, ...everyProvider } }),
 }
 
 export const homeAllQuiet: Scenario = {

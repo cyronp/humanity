@@ -1,3 +1,20 @@
+import {
+  twoThreads,
+  twoThreadsAsking,
+  twoThreadsBeside,
+  twoThreadsBesideTools,
+  twoThreadsQuestion,
+  twoThreadsTerminal,
+} from "./beside.ts"
+import { activity, activityRefused } from "./activity.ts"
+import {
+  threadActions,
+  threadActionsWorking,
+  threadActionsNoCheckpoint,
+  threadActionsManyFiles,
+  threadActionsRefused,
+} from "./threadActions.ts"
+import { compareRuns, compareRunsKept, compareRunsLong, compareRunsWorking } from "./compare.ts"
 import type { Scenario } from "../fixtures.ts"
 import { draftPersistence, protectedPath, terminalPermission } from "./approvalsAndDrafts.ts"
 import { browserErrorsDrawer, previewToolCards, settingsToolsPreview } from "./preview.ts"
@@ -23,11 +40,30 @@ import {
   splitDiffAndTriage,
   transcriptSearchAndMeters,
 } from "./review.ts"
+import { agentReview, agentReviewWide } from "./agentReview.ts"
+import { planScenarios } from "./planFirst.ts"
+import { changesCommitted, changesScopes, changesWide } from "./diffScopes.ts"
 import { agentTrace, agentTraceThinking } from "./trace.ts"
 import { chatVisuals } from "./visuals.ts"
+import { working } from "./working.ts"
+import { attention } from "./attention.ts"
 import { composerScenarios } from "./composer.ts"
-import { homeAllQuiet, homeWithoutProjects, homeWithThreads, threadStatuses } from "./home.ts"
+import {
+  homeAllQuiet,
+  homeWithEveryProvider,
+  homeWithoutProjects,
+  homeWithThreads,
+  threadStatuses,
+} from "./home.ts"
+import { firstSetup, firstSetupNoHistory, firstSetupProjects } from "./onboarding.ts"
 import { editorSymbolAndMarkdown, shortcutsCheatsheet, workspaceFindReplace } from "./editor.ts"
+import {
+  mergeAllPassed,
+  mergeHeld,
+  mergeHeldByFailure,
+  mergeWhileChecksRun,
+  settingsChat,
+} from "./merging.ts"
 import {
   allowMatchingRule,
   budgetGuardrailBanner,
@@ -37,9 +73,23 @@ import {
 
 export const scenarios: Readonly<Record<string, Scenario>> = {
   ...composerScenarios,
+  ...working,
+  ...attention,
+  ...planScenarios,
+  activity,
+  "activity-refused": activityRefused,
+  "thread-actions": threadActions,
+  "thread-actions-working": threadActionsWorking,
+  "thread-actions-no-checkpoint": threadActionsNoCheckpoint,
+  "thread-actions-many-files": threadActionsManyFiles,
+  "thread-actions-refused": threadActionsRefused,
   home: homeWithThreads,
   "home-all-quiet": homeAllQuiet,
+  "home-models": homeWithEveryProvider,
   "home-without-projects": homeWithoutProjects,
+  "first-setup": firstSetup,
+  "first-setup-projects": firstSetupProjects,
+  "first-setup-no-history": firstSetupNoHistory,
   "agent-trace": agentTrace,
   "agent-trace-thinking": agentTraceThinking,
   "chat-visuals": chatVisuals,
@@ -65,7 +115,23 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   "split-shelf-layout": splitShelfLayout,
   "composer-slash-menu": composerSlashMenu,
   "split-diff-and-triage": splitDiffAndTriage,
+  "two-threads": twoThreads,
+  "two-threads-beside": twoThreadsBeside,
+  "two-threads-beside-tools": twoThreadsBesideTools,
+  "two-threads-asking": twoThreadsAsking,
+  "two-threads-question": twoThreadsQuestion,
+  "two-threads-terminal": twoThreadsTerminal,
+  "changes-scopes": changesScopes,
+  "agent-review": agentReview,
+  "agent-review-wide": agentReviewWide,
+  "changes-committed": changesCommitted,
+  "changes-wide": changesWide,
   "commits-diff-and-pr-review": commitsDiffAndPrReview,
+  "merge-while-checks-run": mergeWhileChecksRun,
+  "merge-all-passed": mergeAllPassed,
+  "settings-chat": settingsChat,
+  "merge-held": mergeHeld,
+  "merge-held-by-failure": mergeHeldByFailure,
   "pr-review-verdict": prReviewVerdict,
   "rebase-conflict-helper": rebaseConflictHelper,
   "transcript-search-and-meters": transcriptSearchAndMeters,
@@ -76,4 +142,8 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   "permission-rules-and-budgets": permissionRulesAndBudgets,
   "allow-matching-rule": allowMatchingRule,
   "budget-guardrail-banner": budgetGuardrailBanner,
+  "compare-runs": compareRuns,
+  "compare-runs-long": compareRunsLong,
+  "compare-runs-working": compareRunsWorking,
+  "compare-runs-kept": compareRunsKept,
 }

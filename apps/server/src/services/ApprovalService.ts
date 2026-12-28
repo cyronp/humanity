@@ -3,11 +3,13 @@ import {
   ApprovalAlreadyDecided,
   type ApprovalDecision,
   ApprovalNotFound,
+  type Autonomy,
   ChangeId,
   ConfirmationId,
   ConfirmationStatus,
   Hunk,
   type PendingConfirmation,
+  PLAN_TOOL,
   type ProposedChange,
   ProposedChangeStatus,
   QUESTION_TOOL,
@@ -30,6 +32,7 @@ import {
 } from "effect"
 import { SqlClient, SqlSchema } from "effect/sql"
 import type { PermissionDecision } from "../agent/AgentRunner.ts"
+import { planTurnedDown } from "../agent/planTool.ts"
 import { SessionEvents } from "./SessionEvents.ts"
 
 interface Waiter {
@@ -112,10 +115,23 @@ export const changeDeniedMessage = (filePath: string, comment: string | undefine
     ? `DENIED by the human reviewer: your change to ${filePath} was not applied and the file on disk is unchanged. They said: ${comment}`
     : `DENIED by the human reviewer: your change to ${filePath} was not applied and the file on disk is unchanged. Ask how to proceed if the change is necessary.`
 
+const confirmationDeniedMessage = (toolName: string, comment: string | undefined): string => {
+  if (toolName === PLAN_TOOL) return planTurnedDown(comment)
+  if (comment) return `DENIED by the human reviewer: ${comment}`
+  return toolName === QUESTION_TOOL
+    ? TALK_ABOUT_IT_MESSAGE
+    : `DENIED by the human reviewer: do not run this ${toolName} call. Ask how to proceed if it is necessary.`
+}
+
 export interface DecisionOptions {
   readonly decision: ApprovalDecision
   readonly comment?: string | undefined
   readonly allowForSession?: boolean | undefined
+}
+
+export interface ConfirmationOptions extends DecisionOptions {
+  readonly answers?: QuestionAnswers | undefined
+  readonly startIn?: Autonomy | undefined
 }
 
 const approvalId = (approval: Approval): string =>
@@ -140,9 +156,7 @@ export class ApprovalService extends Context.Service<
     ) => Effect.Effect<ProposedChange, ApprovalNotFound | ApprovalAlreadyDecided>
     readonly decideConfirmation: (
       confirmationId: string,
-      options: DecisionOptions & {
-        readonly answers?: QuestionAnswers | undefined
-      },
+      options: ConfirmationOptions,
     ) => Effect.Effect<PendingConfirmation, ApprovalNotFound | ApprovalAlreadyDecided>
     readonly allowsInSession: (sessionId: string, toolName: string) => boolean
     readonly forgetAllowed: (sessionId: string) => Effect.Effect<void>
@@ -391,10 +405,7 @@ export class ApprovalService extends Context.Service<
           }),
         )
 
-      const decideConfirmation = (
-        confirmationId: string,
-        options: DecisionOptions & { readonly answers?: QuestionAnswers | undefined },
-      ) =>
+      const decideConfirmation = (confirmationId: string, options: ConfirmationOptions) =>
         decisionLock.withPermits(1)(
           Effect.gen(function* () {
             const stored = yield* getConfirmation(confirmationId)
@@ -405,37 +416,39 @@ export class ApprovalService extends Context.Service<
             const confirmation = Option.getOrThrow(stored)
             const comment = options.comment?.trim()
             const isQuestion = confirmation.toolName === QUESTION_TOOL
-            const answers = isQuestion && options.decision === "allow" ? options.answers : undefined
+            const isPlan = confirmation.toolName === PLAN_TOOL
+            const allowed = options.decision === "allow"
+            const answers = isQuestion && allowed ? options.answers : undefined
 
-            if (options.decision === "allow" && options.allowForSession === true && !isQuestion) {
+            if (allowed && options.allowForSession === true && !isQuestion && !isPlan) {
               allowInSession(confirmation.sessionId, confirmation.toolName)
             }
 
             const resolved: PendingConfirmation = {
               ...confirmation,
-              status: options.decision === "allow" ? "allowed" : "denied",
+              status: allowed ? "allowed" : "denied",
               ...(comment ? { comment } : {}),
               ...(answers === undefined ? {} : { answers }),
               decidedAt: yield* now,
             }
             yield* saveConfirmationOutcome(resolved)
             yield* publish({ _tag: "confirmation", confirmation: resolved }, "ApprovalResolved")
-            const decision: PermissionDecision =
-              options.decision === "allow"
-                ? {
-                    behavior: "allow",
-                    ...(answers === undefined
-                      ? {}
-                      : { updatedInput: { ...asRecord(confirmation.input), answers } }),
-                  }
-                : {
-                    behavior: "deny",
-                    message: comment
-                      ? `DENIED by the human reviewer: ${comment}`
-                      : isQuestion
-                        ? TALK_ABOUT_IT_MESSAGE
-                        : `DENIED by the human reviewer: do not run this ${confirmation.toolName} call. Ask how to proceed if it is necessary.`,
-                  }
+            const added = isPlan
+              ? { startIn: options.startIn, note: comment }
+              : answers === undefined
+                ? undefined
+                : { answers }
+            const decision: PermissionDecision = allowed
+              ? {
+                  behavior: "allow",
+                  ...(added === undefined
+                    ? {}
+                    : { updatedInput: { ...asRecord(confirmation.input), ...added } }),
+                }
+              : {
+                  behavior: "deny",
+                  message: confirmationDeniedMessage(confirmation.toolName, comment),
+                }
             yield* Deferred.succeed(waiter.deferred, decision)
             return resolved
           }),

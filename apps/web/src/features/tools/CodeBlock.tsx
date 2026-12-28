@@ -10,6 +10,7 @@ import {
   CodeBlockLine,
 } from "@/components/ui/code-block"
 import { linkLocalUrls, requestPreview } from "@/features/browser/browser"
+import { usePaneOwner } from "@/features/layout/pane"
 import { CodeLine } from "@/components/CodeLine"
 import { isMac } from "@/lib/shortcuts"
 import { useHighlightedLines } from "@/lib/highlighter"
@@ -32,7 +33,7 @@ export function CodeBlock({
   const lines = useMemo(() => all.slice(0, maxLines), [all, maxLines])
   const tokens = useHighlightedLines(lines, language)
   return (
-    <CodeBlockFrame size="sm" className={cn("bg-muted/40", className)}>
+    <CodeBlockFrame size="sm" className={cn("well smooth-12", className)}>
       <CodeBlockActions>
         <CodeBlockCopyButton value={code} />
       </CodeBlockActions>
@@ -110,6 +111,7 @@ const segmentClass = (segment: AnsiSegment) =>
   )
 
 function LocalLink({ url, children }: { readonly url: string; readonly children: string }) {
+  const owner = usePaneOwner()
   return (
     <a
       href={url}
@@ -119,7 +121,7 @@ function LocalLink({ url, children }: { readonly url: string; readonly children:
       className="text-file-ref underline decoration-dotted underline-offset-2 hover:decoration-solid"
       onClick={(event) => {
         if (event.ctrlKey || event.metaKey || event.shiftKey) return
-        if (requestPreview(url)) event.preventDefault()
+        if (requestPreview(owner, url)) event.preventDefault()
       }}
     >
       {children}

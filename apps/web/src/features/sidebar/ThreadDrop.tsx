@@ -34,7 +34,7 @@ export function DropZone({
     <div
       {...drop.props}
       className={cn(
-        "my-1 flex h-9 items-center justify-center rounded-md border border-dashed border-sidebar-border px-2 text-xs text-muted-foreground",
+        "my-1 flex h-9 items-center justify-center rounded-xl border border-dashed border-sidebar-border px-2 text-xs text-muted-foreground",
         drop.over && "border-sidebar-ring bg-sidebar-accent text-foreground",
       )}
     >

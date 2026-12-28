@@ -7,64 +7,49 @@ import {
   GitPullRequestClosed,
   GitPullRequestDraft,
 } from "lucide-react"
-import { Badge } from "@/components/ui/badge"
 
 export const PULL_REQUEST_STATE: Record<
   PullRequestState,
   {
     readonly label: string
     readonly Icon: typeof GitMerge
-    readonly className: string
     readonly tone: string
   }
 > = {
   open: {
     label: "Open",
     Icon: GitPullRequest,
-    className: "bg-git-added text-background",
     tone: "text-git-added",
   },
   draft: {
     label: "Draft",
     Icon: GitPullRequestDraft,
-    className: "bg-git-draft text-background",
     tone: "text-git-draft",
   },
   merged: {
     label: "Merged",
     Icon: GitMerge,
-    className: "bg-git-merged text-background",
     tone: "text-git-merged",
   },
   closed: {
     label: "Closed",
     Icon: GitPullRequestClosed,
-    className: "bg-git-deleted text-background",
     tone: "text-git-deleted",
   },
 }
 
-export function PullRequestStateBadge({ state }: { readonly state: PullRequestState }) {
-  const { label, Icon, className } = PULL_REQUEST_STATE[state]
-  return (
-    <Badge className={cn("shrink-0 font-semibold", className)}>
-      <Icon strokeWidth={2.5} />
-      {label}
-    </Badge>
-  )
-}
-
 export function PullRequestHeading({ pullRequest }: { readonly pullRequest: PullRequest }) {
   const terms = forgeTerms(pullRequest.forge)
+  const { Icon, label, tone } = PULL_REQUEST_STATE[pullRequest.state]
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex items-start gap-2">
-        <PullRequestStateBadge state={pullRequest.state} />
+    <div className="flex items-start gap-2">
+      <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", tone)} />
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <a
           href={pullRequest.url}
           target="_blank"
           rel="noreferrer"
-          className="min-w-0 flex-1 text-sm font-medium text-file-ref underline-offset-2 hover:underline"
+          className="text-sm font-medium underline-offset-2 hover:underline"
           title={`Open this ${terms.noun} on ${terms.site}`}
         >
           {pullRequest.title}{" "}
@@ -74,11 +59,11 @@ export function PullRequestHeading({ pullRequest }: { readonly pullRequest: Pull
           </span>
           <ExternalLink className="ml-1 inline size-3 text-muted-foreground" />
         </a>
+        <p className="text-xs text-muted-foreground">
+          {label} · <code>{pullRequest.head}</code> into <code>{pullRequest.base}</code> · by{" "}
+          {pullRequest.author}
+        </p>
       </div>
-      <p className="text-2sm text-muted-foreground">
-        <code>{pullRequest.head}</code> into <code>{pullRequest.base}</code> · by{" "}
-        {pullRequest.author}
-      </p>
     </div>
   )
 }

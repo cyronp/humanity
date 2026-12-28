@@ -9,8 +9,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary/80",
-        outline:
-          "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
+        outline: "bg-foreground/7 hover:bg-foreground/12 aria-expanded:bg-foreground/12",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklab,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
         ghost:
@@ -38,6 +37,18 @@ const buttonVariants = cva(
         "icon-lg": "size-9",
       },
     },
+    compoundVariants: [
+      {
+        variant: ["default", "outline", "secondary", "destructive", "send", "brand"],
+        size: ["default", "xs", "sm", "lg"],
+        className: "rounded-full",
+      },
+      {
+        variant: "outline",
+        size: ["icon", "icon-xs", "icon-sm", "icon-lg"],
+        className: "rounded-full",
+      },
+    ],
     defaultVariants: {
       variant: "default",
       size: "default",

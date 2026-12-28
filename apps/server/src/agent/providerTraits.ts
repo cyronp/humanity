@@ -8,6 +8,7 @@ export interface ProviderTraits {
   readonly reportsCost: boolean
   readonly refusesPdfs: boolean
   readonly forksOwnThread: boolean
+  readonly startsOwnTurns: boolean
 }
 
 export const PROVIDER_TRAITS: Readonly<Record<AgentProvider, ProviderTraits>> = {
@@ -16,23 +17,27 @@ export const PROVIDER_TRAITS: Readonly<Record<AgentProvider, ProviderTraits>> = 
     reportsCost: true,
     refusesPdfs: false,
     forksOwnThread: false,
+    startsOwnTurns: true,
   },
   codex: {
     normalize: normalizeCodexEvent,
     reportsCost: false,
     refusesPdfs: true,
     forksOwnThread: true,
+    startsOwnTurns: false,
   },
   kiro: {
     normalize: normalizeAcpEvent,
     reportsCost: false,
     refusesPdfs: true,
     forksOwnThread: false,
+    startsOwnTurns: false,
   },
   antigravity: {
     normalize: normalizeAcpEvent,
     reportsCost: false,
     refusesPdfs: true,
     forksOwnThread: false,
+    startsOwnTurns: false,
   },
 }

@@ -12,6 +12,7 @@ import {
 import {
   ArrowRight,
   Eye,
+  GitFork,
   History,
   Info,
   RotateCcw,
@@ -19,8 +20,19 @@ import {
   TriangleAlert,
   Undo2,
 } from "lucide-react"
+import { useAtomValue } from "@effect/atom-react"
 import { cn } from "cn"
-import { type CSSProperties, memo, type ReactNode, useEffect, useMemo, useState } from "react"
+import { AsyncResult } from "effect/reactivity"
+import { allSessionsAtom } from "@/features/session/atoms"
+import {
+  type CSSProperties,
+  Fragment,
+  memo,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useState,
+} from "react"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -37,6 +49,8 @@ import {
 } from "@/components/ui/message-scroller"
 import { modelDisplayName } from "@/features/providers/models"
 import { ProviderIcon } from "@/features/providers/ProviderIcon"
+import { ThreadAnchor } from "@/features/panes/ThreadAnchor"
+import { plansIn, shownPlan, waitingPlan } from "@/features/plans/plans"
 import { useProviderModels } from "@/features/providers/useProviderModels"
 import { CopyButton } from "@/components/CopyButton"
 import { IconButton } from "@/components/IconButton"
@@ -48,6 +62,8 @@ import { MessageAttachments } from "./attachments.tsx"
 import { FileReferenceText } from "./FileReferenceText.tsx"
 import { HandoffDialog } from "./HandoffDialog.tsx"
 import { Markdown } from "./Markdown.tsx"
+import { PlanInView } from "./PlanInView.tsx"
+import { PromptIndex } from "./PromptIndex.tsx"
 import {
   type TranscriptActions,
   TranscriptActionsContext,
@@ -94,6 +110,9 @@ export function MessageList({
   onShowTurnChanges,
   focus,
   onFocusMissing,
+  underPrompt,
+  rewind,
+  startAtTop = false,
 }: {
   readonly messages: ReadonlyArray<ChatMessage>
   readonly toolCalls: Readonly<Record<string, ToolCall>>
@@ -111,12 +130,21 @@ export function MessageList({
   readonly onShowTurnChanges?: ((changes: TurnChanges) => void) | undefined
   readonly focus?: string | undefined
   readonly onFocusMissing?: (() => void) | undefined
+  /** Shown under the first prompt, or above everything while that prompt is not loaded. */
+  readonly underPrompt?: ReactNode
+  /** Asked under a message, with that message and all after it faded. */
+  readonly rewind?: { readonly messageId: string; readonly card: ReactNode } | undefined
+  readonly startAtTop?: boolean
 }) {
   const items = useMemo(() => transcriptItems(messages), [messages])
   const owners = useMemo(() => itemOfMessage(items), [items])
   const delivered = useMemo(() => deliveredSwitches(messages), [messages])
   const undoable = useMemo(() => undoableRewinds(messages), [messages])
   const turns = useMemo(() => turnEnds(messages), [messages])
+  const plans = useMemo(() => plansIn(messages), [messages])
+  const asked = useMemo(() => waitingPlan(approvals.values()), [approvals])
+  const waiting = asked === undefined ? undefined : shownPlan(plans, asked.confirmation)
+  const waitingItem = waiting === undefined ? undefined : owners.get(waiting.messageId)
   const provided = useMemo(() => ({ ...actions, onShowTurnChanges }), [actions, onShowTurnChanges])
   const [highlighted, setHighlighted] = useState<string>()
   useEffect(() => {
@@ -132,20 +160,30 @@ export function MessageList({
       ? last.id
       : undefined
   const focusedItem = focus === undefined ? undefined : owners.get(focus)
+  const firstPrompt =
+    earlier === undefined
+      ? items.find((item) => item._tag === "message" && item.message.content._tag === "user")?.id
+      : undefined
+  const rewindFrom =
+    rewind === undefined ? -1 : items.findIndex((item) => item.id === rewind.messageId)
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
   const [content, setContent] = useState<HTMLDivElement | null>(null)
-  usePinToEndWhileSettling(viewport, content, focus === undefined)
+  const settles = focus === undefined && !startAtTop
+  usePinToEndWhileSettling(viewport, content, settles && waitingItem === undefined)
   useKeepEndVisible(viewport, content, bottomInset + END_GAP)
   return (
     <TranscriptActionsContext value={provided}>
-      <MessageScrollerProvider autoScroll defaultScrollPosition="end">
-        <MessageScroller>
-          <MessageScrollerViewport ref={setViewport}>
+      <MessageScrollerProvider autoScroll defaultScrollPosition={startAtTop ? "start" : "end"}>
+        <MessageScroller className="overflow-visible">
+          <MessageScrollerViewport
+            ref={setViewport}
+            className="w-[calc(100%+var(--under-tools,0px))] pr-(--under-tools,0px)"
+          >
             <MessageScrollerContent
               ref={setContent}
               aria-label="Conversation"
               aria-busy={draft !== "" || working}
-              className="mx-auto w-full max-w-2xl gap-4 px-4 pt-16"
+              className="mx-auto w-full max-w-3xl gap-4 px-4 pt-16"
               style={{
                 paddingBottom: bottomInset + END_GAP,
                 ...(topInset === undefined ? {} : { paddingTop: topInset }),
@@ -166,39 +204,61 @@ export function MessageList({
                   onFocused={setHighlighted}
                 />
               )}
+              {settles && asked !== undefined && waitingItem !== undefined && (
+                <PlanInView
+                  confirmationId={asked.confirmation.id}
+                  itemId={waitingItem}
+                  viewport={viewport}
+                  inset={bottomInset + END_GAP}
+                />
+              )}
+              {underPrompt !== undefined && firstPrompt === undefined && (
+                <MessageScrollerItem messageId="under-prompt">{underPrompt}</MessageScrollerItem>
+              )}
               {items.map((item, index) => (
-                <MessageScrollerItem
-                  key={item.id}
-                  messageId={item.id}
-                  style={index >= items.length - EAGER_ITEMS ? EAGER_STYLE : undefined}
-                  scrollAnchor={item._tag === "message" && item.message.content._tag === "user"}
-                  className={cn(
-                    "rounded-lg ring-offset-4 ring-offset-background transition-shadow duration-700",
-                    item.id === highlighted && "ring-2 ring-primary/40",
+                <Fragment key={item.id}>
+                  <MessageScrollerItem
+                    messageId={item.id}
+                    style={index >= items.length - EAGER_ITEMS ? EAGER_STYLE : undefined}
+                    scrollAnchor={item._tag === "message" && item.message.content._tag === "user"}
+                    className={cn(
+                      "rounded-lg ring-offset-4 ring-offset-background transition-[box-shadow,opacity] duration-[700ms,150ms]",
+                      item.id === highlighted && "ring-2 ring-primary/40",
+                      rewindFrom !== -1 && index >= rewindFrom && "opacity-40",
+                    )}
+                  >
+                    {item._tag === "turn" ? (
+                      <AgentTurn
+                        messages={item.messages}
+                        startedAt={item.startedAt}
+                        live={item.id === liveTurn}
+                        writing={item.id === liveTurn && draft !== ""}
+                        focused={item.id === focusedItem}
+                        end={turnEndOf(item.messages, turns)}
+                        changes={changesOf(item.messages, turnChanges)}
+                        toolCalls={toolCalls}
+                        approvals={approvals}
+                        worktreePath={worktreePath}
+                        latestPlan={plans.at(-1)?.toolUseId}
+                      />
+                    ) : (
+                      <TranscriptEntry
+                        message={item.message}
+                        delivered={delivered.has(item.id)}
+                        undoable={undoable.has(item.id)}
+                        focused={item.id === focusedItem}
+                      />
+                    )}
+                  </MessageScrollerItem>
+                  {rewind !== undefined && index === rewindFrom && (
+                    <MessageScrollerItem messageId="rewind">{rewind.card}</MessageScrollerItem>
                   )}
-                >
-                  {item._tag === "turn" ? (
-                    <AgentTurn
-                      messages={item.messages}
-                      startedAt={item.startedAt}
-                      live={item.id === liveTurn}
-                      writing={item.id === liveTurn && draft !== ""}
-                      focused={item.id === focusedItem}
-                      end={turnEndOf(item.messages, turns)}
-                      changes={changesOf(item.messages, turnChanges)}
-                      toolCalls={toolCalls}
-                      approvals={approvals}
-                      worktreePath={worktreePath}
-                    />
-                  ) : (
-                    <TranscriptEntry
-                      message={item.message}
-                      delivered={delivered.has(item.id)}
-                      undoable={undoable.has(item.id)}
-                      focused={item.id === focusedItem}
-                    />
+                  {underPrompt !== undefined && item.id === firstPrompt && (
+                    <MessageScrollerItem messageId="under-prompt">
+                      {underPrompt}
+                    </MessageScrollerItem>
                   )}
-                </MessageScrollerItem>
+                </Fragment>
               ))}
               {draft !== "" && (
                 <MessageScrollerItem messageId="draft">
@@ -220,6 +280,13 @@ export function MessageList({
             </MessageScrollerContent>
           </MessageScrollerViewport>
           <MessageScrollerButton style={{ bottom: bottomInset + END_GAP }} />
+          <PromptIndex
+            viewport={viewport}
+            items={items}
+            working={working}
+            earlier={earlier}
+            bottomInset={bottomInset}
+          />
         </MessageScroller>
       </MessageScrollerProvider>
     </TranscriptActionsContext>
@@ -279,7 +346,11 @@ const TranscriptEntry = memo(function TranscriptEntry({
         />
       )
     case "notice":
-      return <Notice content={content} />
+      return content.forkedFrom !== undefined && content.level === "info" ? (
+        <ForkLine from={content.forkedFrom} detail={content.text} />
+      ) : (
+        <Notice content={content} />
+      )
     case "provider_switch":
       return (
         <ProviderSwitchLine sessionId={message.sessionId} content={content} delivered={delivered} />
@@ -450,6 +521,35 @@ function Notice({ content }: { readonly content: Content<"notice"> }) {
       {content.level === "info" ? <Info /> : <TriangleAlert />}
       <AlertDescription>{content.text}</AlertDescription>
     </Alert>
+  )
+}
+
+/** Where the copied conversation ends, with the way back to the thread it came from. */
+function ForkLine({ from, detail }: { readonly from: SessionId; readonly detail: string }) {
+  const sessions = useAtomValue(allSessionsAtom)
+  const source = AsyncResult.isSuccess(sessions)
+    ? sessions.value.find((session) => session.id === from)
+    : undefined
+  return (
+    <div role="separator" className="flex items-center gap-3 py-2 text-xs text-muted-foreground">
+      <span className="h-px min-w-4 flex-1 bg-border" />
+      <span className="flex min-w-0 items-center gap-1.5" title={detail}>
+        <GitFork className="size-3.5 shrink-0" aria-hidden />
+        <span className="shrink-0">Forked from</span>
+        {source === undefined ? (
+          <span className="truncate">a thread that is gone</span>
+        ) : (
+          <ThreadAnchor
+            thread={source}
+            title="Alt+click to open beside"
+            className="truncate rounded-sm font-medium text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {source.title}
+          </ThreadAnchor>
+        )}
+      </span>
+      <span className="h-px min-w-4 flex-1 bg-border" />
+    </div>
   )
 }
 

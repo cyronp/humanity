@@ -30,8 +30,18 @@ export const PullRequest = Schema.Struct({
   headSha: Schema.String,
   author: Schema.String,
   createdAt: Schema.String,
+  mergedAt: Schema.NullOr(Schema.String),
 })
 export type PullRequest = typeof PullRequest.Type
+
+export const MergeMethod = Schema.Literals(["squash", "merge", "rebase"])
+export type MergeMethod = typeof MergeMethod.Type
+
+export const MergeWhenReady = Schema.Struct({
+  method: MergeMethod,
+  waitingFor: Schema.NullOr(Schema.String),
+})
+export type MergeWhenReady = typeof MergeWhenReady.Type
 
 export const BranchPublication = Schema.Struct({
   forge: Schema.NullOr(Forge),
@@ -149,6 +159,7 @@ export const PullRequestFeed = Schema.Struct({
   problem: Schema.NullOr(Schema.String),
   pausedUntil: Schema.NullOr(Schema.String),
   needsToken: Schema.Boolean,
+  mergeWhenReady: Schema.NullOr(MergeWhenReady),
 })
 export type PullRequestFeed = typeof PullRequestFeed.Type
 
@@ -186,9 +197,6 @@ export const PullRequestFiles = Schema.Struct({
   files: Schema.Array(FileDiff),
 })
 export type PullRequestFiles = typeof PullRequestFiles.Type
-
-export const MergeMethod = Schema.Literals(["squash", "merge", "rebase"])
-export type MergeMethod = typeof MergeMethod.Type
 
 export const MergePullRequest = Schema.Struct({
   method: MergeMethod,

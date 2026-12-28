@@ -1,36 +1,61 @@
-import type { MessageHit, Project, Session, SessionStatus } from "@humanity/contracts"
-import type { ReactNode } from "react"
+import {
+  attentionLevel,
+  checksFailed,
+  type MessageHit,
+  type Project,
+  type Session,
+  type SessionStatus,
+  isNoProject,
+  NO_PROJECT,
+} from "@humanity/contracts"
+import type { ComponentType, ReactNode, SVGProps } from "react"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import {
   Archive,
   ArchiveRestore,
-  Columns3,
+  CircleAlert,
+  CircleX,
+  FileDiff,
   GitBranch,
   GitFork,
+  GitMerge,
+  MessageCircleQuestionMark,
   Network,
   PencilLine,
-  SquareTerminal,
+  Terminal,
+  Wrench,
 } from "lucide-react"
+import { runsTitle } from "@/features/compare/runs"
+import { useRunsOf } from "@/features/compare/useRuns"
 import { SearchSnippet } from "@/components/SearchSnippet"
-import { ProjectIcon } from "@/features/projects/ProjectIcon"
-import { ProviderIcon, sessionProvider } from "@/features/providers/ProviderIcon"
+import { NoProjectIcon, ProjectIcon } from "@/features/projects/ProjectIcon"
+import { PROVIDERS, sessionProvider } from "@/features/providers/ProviderIcon"
 import { useHasComposerDraft } from "@/features/session/drafts"
-import { STATUS_TONE, TONE_TEXT } from "@/features/session/statusTone"
+import { PixelLoader } from "@/components/brand/PixelLoader"
+import { STATUS_TONE, type StatusTone, TONE_TEXT } from "@/features/session/statusTone"
 import { formatElapsed, useNow } from "@/lib/elapsed"
 import { useUiPreferences } from "@/lib/uiPreferences"
 import { THREAD_STATE, ThreadStatus } from "@/features/session/ThreadStatus"
-import { useThreadTelemetry } from "@/features/telemetry/atoms"
-import { PullRequestDot } from "@/features/telemetry/ThreadBadges"
+import {
+  approvalSession,
+  usePendingApprovals,
+  useThreadTelemetry,
+} from "@/features/telemetry/atoms"
+import { PullRequestIcon } from "@/features/telemetry/ThreadBadges"
 import { useAtom } from "@effect/atom-react"
 import { Checkbox } from "@/components/ui/checkbox"
 import { isShelved } from "./ArchiveThreadButton.tsx"
 import { selectedThreadsAtom, toggleSelected } from "./atoms.ts"
+import { PLAN_ICON } from "@/features/policy/AutonomyPicker"
+import { useOpenBeside } from "@/features/panes/openBeside"
+import { useShownThreads } from "@/features/panes/shownThreads"
+import { type NowKind, threadNow, type ThreadNow } from "./threadNow.ts"
 
 export function ThreadLink({
   session,
   project,
-  active,
+  activeId,
   onNavigate,
   attention,
   hit,
@@ -38,7 +63,7 @@ export function ThreadLink({
 }: {
   readonly session: Session
   readonly project: Project
-  readonly active: boolean
+  readonly activeId: string | undefined
   readonly onNavigate: () => void
   readonly attention?: SessionStatus | undefined
   readonly hit?: MessageHit | undefined
@@ -48,28 +73,44 @@ export function ThreadLink({
   const minimal = threadRows === "minimal"
   const [selected, setSelected] = useAtom(selectedThreadsAtom)
   const selecting = selected.size > 0
-  const isSelected = selected.has(session.id)
+  const runs = useRunsOf(session)
+  const isSelected = runs.some((run) => selected.has(run.id))
+  const shownThreads = useShownThreads()
+  const focused = runs.find((run) => run.id === activeId)
+  const active = focused !== undefined
+  const open = focused ?? runs.find((run) => shownThreads.includes(run.id))
+  const openBeside = useOpenBeside()
   return (
     <Link
       to="/projects/$projectId/sessions/$sessionId"
-      params={{ projectId: project.id, sessionId: session.id }}
+      params={{ projectId: project.id, sessionId: (open ?? session).id }}
       search={hit === undefined ? {} : { message: hit.messageId }}
       onClick={(event) => {
         if (event.shiftKey || selecting) {
           event.preventDefault()
-          setSelected(toggleSelected(selected, session.id))
+          setSelected(
+            isSelected
+              ? new Set([...selected].filter((id) => !runs.some((run) => run.id === id)))
+              : toggleSelected(selected, session.id),
+          )
           return
+        }
+        if (event.altKey) {
+          event.preventDefault()
+          openBeside(open ?? session, hit?.messageId)
         }
         onNavigate()
       }}
       draggable={false}
+      data-thread-link={(open ?? session).id}
       data-active={active}
+      data-beside={open !== undefined && !active}
       data-selected={isSelected}
       aria-current={active ? "page" : undefined}
-      title={minimal ? `${project.name} · ${session.branch}` : undefined}
+      title={threadHint(session, runs, project, shownThreads.length > 0 && open === undefined)}
       className={cn(
-        "flex w-full gap-2 rounded-md text-left ring-sidebar-ring outline-hidden transition-colors data-[selected=true]:bg-sidebar-primary/10 data-[selected=true]:ring-1 data-[selected=true]:ring-sidebar-primary/50 group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 data-[active=true]:bg-sidebar-selected data-[active=true]:text-sidebar-accent-foreground",
-        minimal ? "px-2 py-1.5" : "p-2",
+        "flex w-full scroll-my-6 gap-2 rounded-md text-left ring-sidebar-ring outline-hidden transition-colors data-[selected=true]:bg-sidebar-primary/10 group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 data-[beside=true]:bg-sidebar-selected/60 data-[active=true]:bg-sidebar-selected data-[active=true]:text-sidebar-accent-foreground",
+        "px-2 py-1.5",
       )}
     >
       {selecting && (
@@ -83,6 +124,7 @@ export function ThreadLink({
       {minimal ? (
         <MinimalRow
           session={session}
+          runs={runs}
           attention={attention}
           hit={hit}
           archived={!inArchive && isShelved(session)}
@@ -90,7 +132,9 @@ export function ThreadLink({
       ) : (
         <FullRow
           session={session}
+          runs={runs}
           project={project}
+          open={open !== undefined}
           attention={attention}
           hit={hit}
           archived={!inArchive && isShelved(session)}
@@ -102,22 +146,33 @@ export function ThreadLink({
 
 function TitleLine({
   session,
+  runs,
+  quiet = false,
   children,
 }: {
   readonly session: Session
+  readonly runs: ReadonlyArray<Session>
+  readonly quiet?: boolean
   readonly children?: ReactNode
 }) {
   return (
     <div className="flex items-center gap-2">
       {children}
-      <span className="min-w-0 flex-1 truncate text-2sm font-medium">{session.title}</span>
+      <span
+        className={cn(
+          "min-w-0 flex-1 truncate text-2sm font-medium",
+          quiet && "text-muted-foreground group-hover/menu-item:text-sidebar-accent-foreground",
+        )}
+      >
+        {runsTitle(runs)}
+      </span>
       <DraftMark sessionId={session.id} />
-      {session.unreadAt != null && (
+      {runs.some((run) => run.unreadAt != null) && (
         <span className="size-1.5 shrink-0 rounded-full bg-foreground" title="Unread">
           <span className="sr-only">Unread</span>
         </span>
       )}
-      <span className="grid shrink-0 justify-items-end">
+      <span className="grid min-w-6.5 shrink-0 justify-items-end">
         <ThreadTime session={session} />
         <span
           aria-hidden
@@ -147,19 +202,33 @@ function DraftMark({ sessionId }: { readonly sessionId: string }) {
 
 function MinimalRow({
   session,
+  runs,
   attention,
   hit,
   archived,
 }: {
   readonly session: Session
+  readonly runs: ReadonlyArray<Session>
   readonly attention: SessionStatus | undefined
   readonly hit: MessageHit | undefined
   readonly archived: boolean
 }) {
+  const telemetry = useThreadTelemetry(session.id)
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-      <TitleLine session={session}>
-        <ThreadStatus status={session.status} archived={archived} iconOnly />
+      <TitleLine session={session} runs={runs}>
+        {checksFailed(session, telemetry) ? (
+          <span className="shrink-0 text-destructive" title="Checks failed">
+            <CircleX className="size-3.5" aria-hidden />
+            <span className="sr-only">Checks failed</span>
+          </span>
+        ) : (
+          <ThreadStatus
+            status={attentionLevel(session, telemetry) === "working" ? "running" : session.status}
+            archived={archived}
+            iconOnly
+          />
+        )}
         {attention !== undefined && <ChildAttention status={attention} />}
       </TitleLine>
       {hit !== undefined && (
@@ -172,69 +241,136 @@ function MinimalRow({
   )
 }
 
+const NOW: Readonly<
+  Record<
+    NowKind,
+    { readonly icon: ComponentType<SVGProps<SVGSVGElement>>; readonly tone: StatusTone }
+  >
+> = {
+  change: { icon: PencilLine, tone: "warning" },
+  question: { icon: MessageCircleQuestionMark, tone: "warning" },
+  plan: { icon: PLAN_ICON, tone: "warning" },
+  command: { icon: Terminal, tone: "warning" },
+  tool: { icon: Wrench, tone: "warning" },
+  input: { icon: MessageCircleQuestionMark, tone: "warning" },
+  working: { icon: PixelLoader, tone: "active" },
+  error: { icon: CircleAlert, tone: "destructive" },
+  checks: { icon: CircleX, tone: "destructive" },
+  review: { icon: FileDiff, tone: "success" },
+  merging: { icon: GitMerge, tone: "active" },
+}
+
+const MONO: ReadonlySet<NowKind> = new Set(["change", "command", "tool"])
+
 function FullRow({
   session,
+  runs,
   project,
+  open,
   attention,
   hit,
   archived,
 }: {
   readonly session: Session
+  readonly runs: ReadonlyArray<Session>
   readonly project: Project
+  readonly open: boolean
   readonly attention: SessionStatus | undefined
   readonly hit: MessageHit | undefined
   readonly archived: boolean
 }) {
   const telemetry = useThreadTelemetry(session.id)
+  const requests = usePendingApprovals().filter(
+    (approval) => approvalSession(approval) === session.id,
+  )
+  const line = threadNow(session, telemetry, requests)
+  const quiet = line === undefined && !open && runs.every((run) => run.unreadAt == null)
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-1">
-      <TitleLine session={session} />
-      <ThreadBranch session={session} />
+    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <TitleLine session={session} runs={runs} quiet={quiet}>
+        {(archived || session.status === "interrupted") && (
+          <ThreadStatus status={session.status} archived={archived} iconOnly />
+        )}
+        {attention !== undefined && <ChildAttention status={attention} />}
+      </TitleLine>
+      <div className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+        <ThreadBranch session={session} />
+        {runs.length > 1 && <span className="shrink-0 text-xs">{runs.length} runs</span>}
+        <PullRequestIcon telemetry={telemetry} />
+        {!isNoProject(project.id) && (
+          <span className="shrink-0">
+            <ProjectIcon project={project} className="size-3.5" />
+            <span className="sr-only">{project.name}</span>
+          </span>
+        )}
+      </div>
       {hit !== undefined && (
         <SearchSnippet
           snippet={hit.snippet}
           className="line-clamp-2 text-xs text-muted-foreground"
         />
       )}
-      <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span className="flex min-w-0 items-center gap-1.5">
-          <ThreadStatus status={session.status} archived={archived} />
-          {attention !== undefined && <ChildAttention status={attention} />}
-          <span aria-hidden>·</span>
-          <span className="truncate">{project.name}</span>
-        </span>
-        <span className="flex shrink-0 items-center gap-1.5">
-          <PullRequestDot telemetry={telemetry} />
-          {session.groupId != null && (
-            <span title="One of several runs compared">
-              <Columns3 className="size-3.5" aria-hidden />
-              <span className="sr-only">One of several runs compared</span>
-            </span>
-          )}
-          {session.origin === "claude-code" && (
-            <span title="Started in Claude Code">
-              <SquareTerminal className="size-3.5" aria-hidden />
-              <span className="sr-only">Started in Claude Code</span>
-            </span>
-          )}
-          <ProjectIcon project={project} className="size-3.5" />
-          <ProviderIcon provider={sessionProvider(session)} className="size-3.5" />
-        </span>
-      </div>
+      {line !== undefined && <NowLine line={line} />}
     </div>
   )
 }
 
 function ThreadBranch({ session }: { readonly session: Session }) {
+  if (isNoProject(session.projectId)) {
+    return (
+      <span className="flex min-w-0 flex-1 items-center gap-1 text-xs">
+        <NoProjectIcon className="size-3 shrink-0" aria-hidden />
+        {NO_PROJECT.name}
+      </span>
+    )
+  }
   const Icon = session.inWorktree ? GitFork : GitBranch
   return (
-    <span className="flex min-w-0 items-center gap-1 text-muted-foreground" title={session.branch}>
+    <span className="flex min-w-0 flex-1 items-center gap-1">
       <Icon className="size-3 shrink-0" aria-hidden />
       <span className="sr-only">{session.inWorktree ? "Worktree branch " : "Branch "}</span>
       <span className="min-w-0 truncate font-mono text-xs">{session.branch}</span>
     </span>
   )
 }
+
+function NowLine({ line }: { readonly line: ThreadNow }) {
+  const { icon: Icon, tone } = NOW[line.kind]
+  return (
+    <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+      <span className={cn("flex shrink-0 items-center gap-1", TONE_TEXT[tone])}>
+        <Icon className="size-3.5 shrink-0" aria-hidden />
+        {line.kind === "review" && <span className="sr-only">To review: </span>}
+        {line.word}
+      </span>
+      <span className={cn("min-w-0 truncate tabular-nums", MONO.has(line.kind) && "font-mono")}>
+        {line.detail}
+      </span>
+      {line.more > 0 && (
+        <span className="shrink-0 tabular-nums" title={`${line.more + 1} requests`}>
+          +{line.more}
+        </span>
+      )}
+    </span>
+  )
+}
+
+const threadHint = (
+  session: Session,
+  runs: ReadonlyArray<Session>,
+  project: Project,
+  opensBeside: boolean,
+): string =>
+  [
+    runsTitle(runs),
+    isNoProject(project.id)
+      ? project.name
+      : `${project.name} · ${session.branch}${session.inWorktree ? " (worktree)" : ""}`,
+    PROVIDERS[sessionProvider(session)].name,
+    ...(runs.length < 2 ? [] : [`${runs.length} runs to compare`]),
+    ...(session.origin === "claude-code" ? ["Started in Claude Code"] : []),
+    ...(opensBeside ? ["Alt+click to open beside"] : []),
+  ].join("\n")
 
 const CHILD_ATTENTION: Partial<Record<SessionStatus, string>> = {
   waiting_for_human: "A thread started from it needs input",

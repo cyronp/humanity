@@ -13,12 +13,12 @@ import {
   TERMINAL_CLOSE_TOOL,
   TERMINAL_OPEN_TOOL,
   TERMINAL_RESTART_TOOL,
+  isNoProject,
 } from "@humanity/contracts"
 import { Exit } from "effect"
-import { Globe, ListChecks, ShieldAlert, SquareTerminal } from "lucide-react"
+import { ShieldAlert } from "lucide-react"
 import { memo, type ReactNode } from "react"
 import { ErrorNote } from "@/components/ErrorNote"
-import { Badge } from "@/components/ui/badge"
 import {
   CodeBlock,
   CodeBlockActions,
@@ -30,7 +30,7 @@ import { addPermissionRuleAtom } from "@/features/projects/atoms"
 import { keys } from "@/lib/rpc"
 import { JsonBlock } from "@/features/tools/renderers/common"
 import { DecisionActions, type Guard, type Verdict } from "./DecisionActions.tsx"
-import { DecisionCard, type DecisionLayout } from "./DecisionCard.tsx"
+import { DecisionCard } from "./DecisionCard.tsx"
 import { AsksAlwaysFlag, SecretsFlag } from "./RequestFlag.tsx"
 import { useDecisionShortcuts } from "./decisionShortcuts.ts"
 import { useAction } from "@/lib/useAction"
@@ -38,40 +38,28 @@ import { useAction } from "@/lib/useAction"
 const asRecord = (input: unknown): Record<string, unknown> =>
   input !== null && typeof input === "object" ? (input as Record<string, unknown>) : {}
 
+const BARE =
+  "rounded-none border-0 bg-transparent **:data-[slot=code-block-content]:px-3.5! dark:bg-transparent"
+
 function CallPreview({ confirmation }: { readonly confirmation: PendingConfirmation }) {
   const input = asRecord(confirmation.input)
   const command = input["command"]
-  const url = input["url"]
-  if (confirmation.toolName === PREVIEW_NAVIGATE_TOOL && typeof url === "string") {
-    return (
-      <CodeBlock size="sm" className="bg-muted">
-        <CodeBlockActions>
-          <CodeBlockCopyButton value={url} />
-        </CodeBlockActions>
-        <CodeBlockContent wrap className="break-all">
-          {url}
-        </CodeBlockContent>
-      </CodeBlock>
-    )
-  }
-  if (typeof command === "string") {
-    return (
-      <div className="flex flex-col gap-1">
-        <CodeBlock size="sm" className="bg-muted">
-          <CodeBlockActions>
-            <CodeBlockCopyButton value={command} />
-          </CodeBlockActions>
-          <CodeBlockContent wrap className="break-all">
-            <span>
-              <span className="text-muted-foreground select-none">$ </span>
-              {command}
-            </span>
-          </CodeBlockContent>
-        </CodeBlock>
-      </div>
-    )
-  }
-  return <JsonBlock value={confirmation.input} className="max-h-48" />
+  const url = confirmation.toolName === PREVIEW_NAVIGATE_TOOL ? input["url"] : undefined
+  const text = typeof url === "string" ? url : typeof command === "string" ? command : undefined
+  if (text === undefined) return <JsonBlock value={confirmation.input} className={BARE} />
+  return (
+    <CodeBlock size="sm" className={BARE}>
+      <CodeBlockActions>
+        <CodeBlockCopyButton value={text} />
+      </CodeBlockActions>
+      <CodeBlockContent wrap className="break-all">
+        <span>
+          {text === command && <span className="text-muted-foreground select-none">$ </span>}
+          {text}
+        </span>
+      </CodeBlockContent>
+    </CodeBlock>
+  )
 }
 
 const terminalAction = (name: string) =>
@@ -83,71 +71,26 @@ const terminalAction = (name: string) =>
         ? "restart"
         : "send"
 
-function ToolName({ name, input }: { readonly name: string; readonly input: unknown }) {
+const toolLabel = (name: string, input: unknown): string | undefined => {
+  if (name === SHELL_TOOL || name === RUN_CHECKS_TOOL || name === PREVIEW_NAVIGATE_TOOL)
+    return undefined
   if (isTerminalCommandTool(name)) {
     const terminal = asRecord(input)["terminal"]
-    return (
-      <span className="flex min-w-0 items-center gap-1" title={name}>
-        <Badge variant="outline" className="h-4 gap-0.5 px-1 text-xs">
-          <SquareTerminal className="size-2.5" />
-          Terminal
-        </Badge>
-        <span className="truncate font-mono">
-          {terminalAction(name)}
-          {typeof terminal === "string" && (
-            <span className="text-muted-foreground"> {terminal}</span>
-          )}
-        </span>
-      </span>
-    )
-  }
-  if (name === RUN_CHECKS_TOOL) {
-    return (
-      <span className="flex min-w-0 items-center gap-1" title={name}>
-        <Badge variant="outline" className="h-4 gap-0.5 px-1 text-xs">
-          <ListChecks className="size-2.5" />
-          Checks
-        </Badge>
-        <span className="truncate font-mono">run</span>
-      </span>
-    )
-  }
-  if (name === PREVIEW_NAVIGATE_TOOL) {
-    return (
-      <span className="flex min-w-0 items-center gap-1" title={name}>
-        <Badge variant="outline" className="h-4 gap-0.5 px-1 text-xs">
-          <Globe className="size-2.5" />
-          Browser
-        </Badge>
-        <span className="truncate font-mono">open</span>
-      </span>
-    )
+    return `terminal ${terminalAction(name)}${typeof terminal === "string" ? ` ${terminal}` : ""}`
   }
   const mcp = parseMcpToolName(name)
-  if (mcp === undefined) return <span className="font-mono">{name}</span>
-  return (
-    <span className="flex min-w-0 items-center gap-1">
-      <Badge variant="outline" className="h-4 px-1 text-xs">
-        MCP
-      </Badge>
-      <span className="truncate font-mono">
-        {mcp.server}
-        <span className="text-muted-foreground"> / </span>
-        {mcp.tool}
-      </span>
-    </span>
-  )
+  return mcp === undefined ? name : `${mcp.server} / ${mcp.tool}`
 }
 
 function SecretFindings({ findings }: { readonly findings: ReadonlyArray<SecretFinding> }) {
   return (
-    <ul aria-label="Possible secrets" className="flex flex-col divide-y rounded-lg border text-xs">
+    <ul aria-label="Possible secrets" className="flex flex-col px-3.5 pb-3 text-xs">
       {findings.map((finding, index) => (
         <li
           key={`${finding.file}:${finding.line ?? ""}:${index}`}
-          className="flex items-center gap-3 px-3 py-1.5"
+          className="flex items-center gap-3 py-0.5"
         >
-          <span className="truncate font-mono">
+          <span className="truncate font-mono text-destructive">
             {finding.file}
             {finding.line === null ? "" : `:${finding.line}`}
           </span>
@@ -192,20 +135,21 @@ export const ConfirmationCard = memo(function ConfirmationCard({
   sensitivePath,
   shortcuts = false,
   projectId,
-  layout = "docked",
   pager,
+  shelf,
 }: {
   readonly confirmation: PendingConfirmation
   readonly sensitivePath?: string | undefined
   readonly shortcuts?: boolean
   readonly projectId?: ProjectId | undefined
-  readonly layout?: DecisionLayout
   readonly pager?: ReactNode
+  readonly shelf?: ReactNode
 }) {
   const { run: decide, error, pending } = useAction(decideConfirmationAtom)
   const addRule = useAction(addPermissionRuleAtom)
   const rule =
     projectId === undefined ||
+    isNoProject(projectId) ||
     sensitivePath !== undefined ||
     (confirmation.secrets?.length ?? 0) > 0
       ? undefined
@@ -227,6 +171,8 @@ export const ConfirmationCard = memo(function ConfirmationCard({
 
   const input = asRecord(confirmation.input)
   const description = typeof input["description"] === "string" ? input["description"].trim() : ""
+  const named = isTerminalCommandTool(confirmation.toolName) && description !== ""
+  const tool = named ? undefined : toolLabel(confirmation.toolName, confirmation.input)
   const secrets = confirmation.secrets ?? []
   const carriesSecrets = secrets.length > 0
   const guard: Guard | undefined = carriesSecrets
@@ -239,25 +185,32 @@ export const ConfirmationCard = memo(function ConfirmationCard({
     <DecisionCard
       label={`The agent wants to run ${confirmation.toolName}`}
       data-confirmation-id={confirmation.id}
-      layout={layout}
-      danger={carriesSecrets}
       prompt={promptFor(confirmation, carriesSecrets)}
-      kind={
-        confirmation.toolName === SHELL_TOOL ? undefined : (
-          <ToolName name={confirmation.toolName} input={confirmation.input} />
-        )
+      detail={
+        <>
+          {tool !== undefined && (
+            <span className="font-mono text-xs" title={confirmation.toolName}>
+              {tool}
+            </span>
+          )}
+          {tool !== undefined && description !== "" && " · "}
+          {description}
+        </>
       }
       flag={
         carriesSecrets ? (
           <SecretsFlag count={secrets.length} />
         ) : sensitivePath !== undefined ? (
-          <AsksAlwaysFlag icon={ShieldAlert}>
+          <AsksAlwaysFlag
+            icon={ShieldAlert}
+            why="Calls that name this path ask in every mode, Auto included."
+          >
             Names <span className="font-mono">{sensitivePath}</span>
           </AsksAlwaysFlag>
         ) : undefined
       }
       pager={pager}
-      title={description === "" ? undefined : <p className="text-sm font-medium">{description}</p>}
+      shelf={shelf}
       footer={
         <>
           <DecisionActions
@@ -277,10 +230,8 @@ export const ConfirmationCard = memo(function ConfirmationCard({
         </>
       }
     >
-      <div className="flex flex-col gap-2 px-4 pb-3">
-        <CallPreview confirmation={confirmation} />
-        {carriesSecrets && <SecretFindings findings={secrets} />}
-      </div>
+      <CallPreview confirmation={confirmation} />
+      {carriesSecrets && <SecretFindings findings={secrets} />}
     </DecisionCard>
   )
 })

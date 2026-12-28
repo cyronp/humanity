@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { gitVerbsIn } from "../src/index.ts"
+import { foldersNamedIn, gitVerbsIn } from "../src/index.ts"
 
 describe("git commands in a shell command", () => {
   it("finds a commit or a push anywhere in the line", () => {
@@ -55,5 +55,21 @@ describe("git commands in a shell command", () => {
     expect(gitVerbsIn(`git${" -c".repeat(50_000)}`)).toEqual([])
     expect(gitVerbsIn(`${"git ".repeat(50_000)}`)).toEqual([])
     expect(performance.now() - started).toBeLessThan(1_000)
+  })
+})
+
+describe("the folders a shell command names", () => {
+  it("reads the ones it goes to and the ones git is pointed at", () => {
+    expect(foldersNamedIn("cd app && git push")).toEqual(["app"])
+    expect(foldersNamedIn('cd "/c/my work/api"; git commit -m x')).toEqual(["/c/my work/api"])
+    expect(foldersNamedIn("git -C ~/work/api push")).toEqual(["~/work/api"])
+    expect(foldersNamedIn("git --git-dir=/srv/api/.git push")).toEqual(["/srv/api/.git"])
+    expect(foldersNamedIn("Set-Location C:/work; git push")).toEqual(["C:/work"])
+    expect(foldersNamedIn("bash -c 'cd app && git push'")).toEqual(["app"])
+  })
+
+  it("names none for a command that stays where it is", () => {
+    expect(foldersNamedIn("git add -A && git commit -m wip")).toEqual([])
+    expect(foldersNamedIn("cd - && git push")).toEqual([])
   })
 })

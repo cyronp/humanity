@@ -13,6 +13,7 @@ import { ErrorNote } from "@/components/ErrorNote"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { repoConfigAtom, trustRepoConfigAtom } from "@/features/projects/atoms"
 import { keys } from "@/lib/rpc"
 import { useAction } from "@/lib/useAction"
@@ -101,7 +102,9 @@ export function ProjectRepoConfig({ project }: { readonly project: Project }) {
         {AsyncResult.isFailure(result) ? (
           <ErrorNote title={`${REPO_CONFIG_FILE} could not be read`} message="Try again later." />
         ) : (
-          <Spinner />
+          <p className="flex items-center gap-2 py-2 text-2sm text-muted-foreground">
+            <Spinner /> Reading {REPO_CONFIG_FILE}…
+          </p>
         )}
       </SettingsGroup>
     )
@@ -115,26 +118,27 @@ export function ProjectRepoConfig({ project }: { readonly project: Project }) {
     <SettingsGroup title="Repository config">
       <div
         className={cn(
-          "flex flex-col gap-3 rounded-lg border p-4",
-          status.tone === "warn" && "border-warning/40 bg-warning/5",
+          "flex flex-col gap-3 py-2",
+          status.tone === "warn" && "bg-warning/8 px-3.5 py-3 smooth-16",
         )}
         aria-label={`${REPO_CONFIG_FILE} review`}
       >
         <div className="flex flex-wrap items-center gap-2">
           <FileCog className="size-4 text-muted-foreground" />
-          <span className="font-mono text-sm">{REPO_CONFIG_FILE}</span>
+          <span className="font-mono text-xs">{REPO_CONFIG_FILE}</span>
           <Badge
-            variant="outline"
+            variant="ghost"
             className={cn(
-              status.tone === "ok" && "border-success/40 text-success",
-              status.tone === "warn" && "border-warning/40 text-warning",
+              "px-0 font-normal text-muted-foreground",
+              status.tone === "ok" && "text-success",
+              status.tone === "warn" && "text-warning",
             )}
           >
             {status.label}
           </Badge>
         </div>
         {!state.found ? (
-          <p className="max-w-prose text-sm text-muted-foreground">
+          <p className="max-w-prose text-2sm text-muted-foreground">
             Commit a {REPO_CONFIG_FILE} at the repository's root to share its setup and teardown
             scripts, the ignored files to copy into a worktree, checks, a branch prefix and pull
             request defaults with everyone who opens it in Humanity.
@@ -143,7 +147,7 @@ export function ProjectRepoConfig({ project }: { readonly project: Project }) {
           <ErrorNote title="Nothing from the file is used" message={state.error} />
         ) : (
           <>
-            <p className="max-w-prose text-sm text-muted-foreground">
+            <p className="max-w-prose text-2sm text-muted-foreground">
               {state.changedSinceTrust
                 ? "The file changed since you trusted it, so its scripts and settings are not used until you review it again."
                 : state.trusted
@@ -159,9 +163,11 @@ export function ProjectRepoConfig({ project }: { readonly project: Project }) {
                 {scripts.map((script) => (
                   <div key={script.label} className="flex flex-col gap-1">
                     <span className="font-mono text-xs text-muted-foreground">{script.label}</span>
-                    <pre className="overflow-x-auto rounded-md bg-muted px-3 py-2 font-mono text-xs whitespace-pre-wrap">
-                      {script.text}
-                    </pre>
+                    <ScrollArea orientation="horizontal" className="rounded-xl bg-foreground/5">
+                      <pre className="px-3 py-2 font-mono text-xs whitespace-pre-wrap">
+                        {script.text}
+                      </pre>
+                    </ScrollArea>
                   </div>
                 ))}
               </div>

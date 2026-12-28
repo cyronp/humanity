@@ -18,6 +18,7 @@ export const CompareRun = Schema.Struct({
   session: Session,
   diff: Schema.NullOr(WorkingTreeDiff),
   amount: UsageAmount,
+  workingMs: Schema.Number,
   lastMessage: Schema.NullOr(Schema.String),
 })
 export type CompareRun = typeof CompareRun.Type

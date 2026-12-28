@@ -24,6 +24,10 @@ export function Mono({ children }: { readonly children: string }) {
   )
 }
 
+export function InBackground() {
+  return <span className="shrink-0 text-muted-foreground">in the background</span>
+}
+
 const PATH = "flex min-w-0 font-mono text-xs"
 
 function PathParts({ path }: { readonly path: string }) {
@@ -115,10 +119,7 @@ export function OutputText({
 }) {
   return (
     <ScrollArea
-      className={cn(
-        "rounded-md border",
-        error ? "border-destructive/40 bg-destructive/5 text-destructive" : "bg-muted/40",
-      )}
+      className={cn("well smooth-12", error && "border-destructive/40 text-destructive")}
       viewportClassName="max-h-80"
     >
       <pre className="p-2 font-mono whitespace-pre-wrap break-all">

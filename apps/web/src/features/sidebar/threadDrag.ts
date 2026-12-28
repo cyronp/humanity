@@ -3,6 +3,7 @@ import type { Session, SessionId } from "@humanity/contracts"
 import { Exit } from "effect"
 import { Atom } from "effect/reactivity"
 import type { DragEvent } from "react"
+import { forRuns } from "@/features/compare/useRuns"
 import { setArchivedAtom, setPinnedAtom } from "@/features/session/atoms"
 import { describeCause } from "@/lib/errors"
 import { setSidebarGroupAtom } from "./atoms.ts"
@@ -140,9 +141,9 @@ export const useDropTarget = (target: DropTarget) => {
     }
     for (const step of steps) {
       const exit = await step()
-      if (Exit.isFailure(exit)) return setError(describeCause(exit.cause))
+      if (Exit.isFailure(exit)) return exit
     }
-    setError(undefined)
+    return Exit.void
   }
 
   return {
@@ -172,7 +173,9 @@ export const useDropTarget = (target: DropTarget) => {
         event.stopPropagation()
         setOver(undefined)
         setDragged(undefined)
-        void apply(dragged.sessionId)
+        void forRuns(dragged.sessionId, apply).then((exit) =>
+          setError(Exit.isFailure(exit) ? describeCause(exit.cause) : undefined),
+        )
       },
     },
   }

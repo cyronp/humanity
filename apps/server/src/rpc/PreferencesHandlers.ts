@@ -37,6 +37,8 @@ export const PreferencesHandlers = PreferencesRpcs.toLayer(
         Effect.tap(preferences.setHistory(history), (saved) =>
           saved.importFromCli ? imports.syncAllInBackground : Effect.void,
         ),
+      "Preferences.getThreads": () => preferences.threads,
+      "Preferences.setThreads": ({ threads }) => preferences.setThreads(threads),
       "Preferences.getTerminal": () => preferences.terminal,
       "Preferences.setTerminal": ({ terminal }) => preferences.setTerminal(terminal),
       "Preferences.getEditor": () => preferences.editor,

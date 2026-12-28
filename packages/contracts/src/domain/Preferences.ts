@@ -21,6 +21,13 @@ export const newThreadAutonomy = (
   pinned: Pick<PinnedDefaults, "autonomy">,
 ): Autonomy => project?.defaultAutonomy ?? pinned.autonomy ?? DEFAULT_AUTONOMY
 
+export const autonomyAfterPlan = (
+  project: { readonly defaultAutonomy: Autonomy | null } | undefined,
+  pinned: Pick<PinnedDefaults, "autonomy">,
+): Autonomy =>
+  [project?.defaultAutonomy, pinned.autonomy].find((mode) => mode != null && mode !== "plan") ??
+  DEFAULT_AUTONOMY
+
 export const togglePin = <Key extends keyof PinnedDefaults>(
   pinned: PinnedDefaults,
   key: Key,
@@ -34,6 +41,13 @@ export type HistoryPreferences = typeof HistoryPreferences.Type
 
 export const DEFAULT_HISTORY_PREFERENCES: HistoryPreferences = { importFromCli: true }
 
+export const ThreadPreferences = Schema.Struct({
+  archiveMergedSince: Schema.NullOr(Schema.String),
+})
+export type ThreadPreferences = typeof ThreadPreferences.Type
+
+export const DEFAULT_THREAD_PREFERENCES: ThreadPreferences = { archiveMergedSince: null }
+
 export const ToolsPreferences = Schema.Struct({
   terminals: Schema.Boolean,
   openThread: Schema.Boolean,
@@ -42,6 +56,7 @@ export const ToolsPreferences = Schema.Struct({
   checks: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
   forge: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
   visuals: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
+  review: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
 })
 export type ToolsPreferences = typeof ToolsPreferences.Type
 
@@ -53,6 +68,7 @@ export const DEFAULT_TOOLS_PREFERENCES: ToolsPreferences = {
   checks: true,
   forge: true,
   visuals: true,
+  review: true,
 }
 
 export const WritingPreferences = Schema.Struct({
@@ -132,6 +148,7 @@ export const HUMANITY_TOOL_TOKENS: Readonly<Record<keyof ToolsPreferences, numbe
   checks: 450,
   forge: 650,
   visuals: 1_100,
+  review: 450,
 }
 
 export const HUMANITY_TOKENS_PER_SKILL = 60

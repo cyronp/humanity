@@ -45,6 +45,7 @@ import {
 import { isBusy } from "../state.ts"
 import { CommitRow } from "./CommitsTab.tsx"
 import { fileKey } from "./DiffTab.tsx"
+import { PaneFooter, PaneHeader, PaneWell } from "./Pane.tsx"
 import { Hinted, WAIT_FOR_AGENT, WriteButton } from "./PrimaryAction.tsx"
 import { baseBranches } from "./publication.ts"
 import { useAction } from "@/lib/useAction"
@@ -56,15 +57,15 @@ export function OpenPullRequestPage({
   publication,
   forge,
   branch,
-  titlebarPadding,
   onBack,
+  onOpened,
 }: {
   readonly session: Session
   readonly publication: BranchPublication
   readonly forge: Forge
   readonly branch: string
-  readonly titlebarPadding: string
   readonly onBack: () => void
+  readonly onOpened: () => void
 }) {
   const { run: create, error, pending } = useAction(createPullRequestAtom)
   const branches = useAtomValue(branchesAtom(session.projectId))
@@ -120,7 +121,7 @@ export function OpenPullRequestPage({
     )
     if (Exit.isSuccess(exit)) {
       setPrDraft(EMPTY_PULL_REQUEST_DRAFT)
-      onBack()
+      onOpened()
     }
   }
 
@@ -128,93 +129,92 @@ export function OpenPullRequestPage({
 
   return (
     <>
-      <div
-        className="titlebar flex h-12 shrink-0 items-center gap-1 border-b pl-1.5"
-        style={{ paddingRight: titlebarPadding }}
-      >
+      <PaneHeader className="pl-1">
         <IconButton variant="ghost" size="icon-sm" onClick={onBack} label="Back to Source control">
           <ChevronLeft />
         </IconButton>
-        <h2 className="min-w-0 flex-1 truncate text-sm font-medium">Open a {noun}</h2>
-      </div>
-      <ScrollArea className="min-h-0 flex-1">
-        <div className="flex flex-col gap-4 p-4">
-          <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-            <GitPullRequest className="size-3.5 shrink-0" />
-            <span>Into</span>
-            <Select value={base} onValueChange={setBase}>
-              <SelectTrigger
-                size="sm"
-                className="max-w-48 font-mono text-xs"
-                aria-label="Base branch"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {bases.map((name) => (
-                  <SelectItem key={name} value={name} className="font-mono text-xs">
-                    {name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <span aria-hidden className="text-muted-foreground">
-              ←
-            </span>
-            <code className="min-w-0 font-mono wrap-anywhere">
-              <span className="text-muted-foreground">{branch.slice(0, cut)}</span>
-              <span className="text-foreground">{branch.slice(cut)}</span>
-            </code>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <div className="relative">
-              <Input
-                value={shownTitle}
-                onChange={(event) => setTitle(event.target.value)}
-                placeholder="Title"
-                aria-label="Title"
-                className={cn("h-9 text-md font-medium", writes && "pr-10")}
-                autoFocus
-              />
-              {writes && (
-                <WriteButton
-                  label="Write the title and description"
-                  tooltip="Write a title and description from the commits"
-                  writing={writeDescription.pending}
-                  disabled={false}
-                  onClick={() => void write()}
-                  className="absolute top-1/2 right-1.5 -translate-y-1/2"
+        <h2 className="min-w-0 flex-1 truncate font-medium">Open a {noun}</h2>
+      </PaneHeader>
+      <PaneWell>
+        <ScrollArea className="min-h-0 flex-1">
+          <div className="flex flex-col gap-4 p-4">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+              <GitPullRequest className="size-3.5 shrink-0" />
+              <span>Into</span>
+              <Select value={base} onValueChange={setBase}>
+                <SelectTrigger
+                  size="sm"
+                  className="max-w-48 font-mono text-xs"
+                  aria-label="Base branch"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {bases.map((name) => (
+                    <SelectItem key={name} value={name} className="font-mono text-xs">
+                      {name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <span aria-hidden className="text-muted-foreground">
+                ←
+              </span>
+              <code className="min-w-0 font-mono wrap-anywhere">
+                <span className="text-muted-foreground">{branch.slice(0, cut)}</span>
+                <span className="text-foreground">{branch.slice(cut)}</span>
+              </code>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <div className="relative">
+                <Input
+                  value={shownTitle}
+                  onChange={(event) => setTitle(event.target.value)}
+                  placeholder="Title"
+                  aria-label="Title"
+                  className={cn("h-9 text-md font-medium", writes && "pr-10")}
+                  autoFocus
                 />
+                {writes && (
+                  <WriteButton
+                    label="Write the title and description"
+                    tooltip="Write a title and description from the commits"
+                    writing={writeDescription.pending}
+                    disabled={false}
+                    onClick={() => void write()}
+                    className="absolute top-1/2 right-1.5 -translate-y-1/2"
+                  />
+                )}
+              </div>
+              {writeDescription.error !== undefined && (
+                <p className="text-2sm text-destructive">{writeDescription.error}</p>
               )}
             </div>
-            {writeDescription.error !== undefined && (
-              <p className="text-2sm text-destructive">{writeDescription.error}</p>
+            <Textarea
+              value={body}
+              onChange={(event) => setBody(event.target.value)}
+              rows={5}
+              placeholder="Description (optional). Markdown works."
+              aria-label="Description"
+              className="min-h-28"
+            />
+            {error !== undefined && (
+              <ErrorNote title={`The ${terms.noun} was not opened`} message={error} />
             )}
+            <AsyncView result={comparison} errorTitle={`Could not compare ${branch} with ${base}`}>
+              {(value) => (
+                <Carries
+                  comparison={value}
+                  forge={publication.forge}
+                  editorRoot={session.worktreePath}
+                />
+              )}
+            </AsyncView>
           </div>
-          <Textarea
-            value={body}
-            onChange={(event) => setBody(event.target.value)}
-            rows={5}
-            placeholder="Description (optional). Markdown works."
-            aria-label="Description"
-            className="min-h-28"
-          />
-          {error !== undefined && (
-            <ErrorNote title={`The ${terms.noun} was not opened`} message={error} />
-          )}
-          <AsyncView result={comparison} errorTitle={`Could not compare ${branch} with ${base}`}>
-            {(value) => (
-              <Carries
-                comparison={value}
-                forge={publication.forge}
-                editorRoot={session.worktreePath}
-              />
-            )}
-          </AsyncView>
-        </div>
-      </ScrollArea>
-      <div className="flex shrink-0 items-center gap-2 border-t p-3">
-        <label className="flex items-center gap-2 text-sm">
+        </ScrollArea>
+      </PaneWell>
+      <PaneFooter>
+        <label className="flex items-center gap-2 text-2sm">
           <Checkbox checked={draft} onCheckedChange={(next) => setDraft(next === true)} />
           Draft
         </label>
@@ -232,7 +232,7 @@ export function OpenPullRequestPage({
             {pending ? "Opening…" : draft ? "Open as draft" : `Open ${noun}`}
           </Button>
         </Hinted>
-      </div>
+      </PaneFooter>
     </>
   )
 }
@@ -251,7 +251,7 @@ function Carries({
   const total = countChanges(comparison.files.flatMap((file) => file.hunks))
   if (comparison.commits.length === 0) {
     return (
-      <PanelEmpty className="py-4">
+      <PanelEmpty className="px-0">
         Nothing to carry: this branch has no commits that <code>{comparison.base}</code> lacks.
       </PanelEmpty>
     )
@@ -273,7 +273,7 @@ function Carries({
             {comparison.more ? "+" : ""}
           </span>
         </h3>
-        <ul className="-mx-4 divide-y border-y">
+        <ul className="-mx-2.5">
           {comparison.commits.map((commit) => (
             <CommitRow key={commit.hash} commit={commit} forge={forge} now={now} />
           ))}
@@ -287,7 +287,7 @@ function Carries({
             <ChangeCount {...total} />
           </span>
         </h3>
-        <div className="-mx-4 border-t">
+        <div className="-mx-2.5">
           {comparison.files.map((file) => {
             const key = fileKey(file)
             return (

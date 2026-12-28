@@ -46,6 +46,7 @@ export const TerminalInfo = Schema.Struct({
   state: TerminalState,
   exitCode: Schema.NullOr(Schema.Number),
   busy: Schema.NullOr(Schema.Boolean),
+  busySince: Schema.NullOr(Schema.String),
   lastExitCode: Schema.NullOr(Schema.Number),
   integration: Schema.Boolean,
   urls: Schema.Array(Schema.Struct({ url: Schema.String, seenAt: Schema.String })),

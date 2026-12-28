@@ -205,6 +205,14 @@ export const footerNote = ({
       return muted(`A draft · ${checksPhrase(checks)}`)
     case "merge": {
       const failing = checks.filter((check) => check.status === "failure")
+      const held = feed?.mergeWhenReady ?? null
+      if (held !== null) {
+        return {
+          text:
+            held.waitingFor === null ? "As soon as it is ready" : `Waiting for ${held.waitingFor}`,
+          tone: failing.length > 0 ? "destructive" : "muted",
+        }
+      }
       if (failing.length > 0) {
         return {
           text: `${plural(failing.length, "check")} failing: ${failing.map((check) => check.name).join(", ")}`,

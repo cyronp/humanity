@@ -55,6 +55,33 @@ const isGit = (word: string): boolean => {
   return name === "git" || name === "git.exe" || name === "git.cmd"
 }
 
+const FOLDER_COMMANDS = new Set(["cd", "pushd", "chdir", "set-location", "sl"])
+const FOLDER_OPTIONS = new Set(["-C", "--work-tree", "--git-dir", "-Path", "-LiteralPath"])
+
+const collectFolders = (command: string, depth: number, found: Set<string>): void => {
+  const words = wordsOf(command)
+  words.forEach((word, index) => {
+    if (word === null) return
+    if (/\s/.test(word) && depth < MAX_NESTING) collectFolders(word, depth + 1, found)
+    const inline = /^--(?:work-tree|git-dir)=(.+)$/.exec(word)?.[1]
+    if (inline !== undefined) found.add(inline)
+    const named = words[index + 1]
+    if (named == null || named === "" || named === "-") return
+    if (FOLDER_OPTIONS.has(word)) found.add(named)
+    else if (FOLDER_COMMANDS.has(word.toLowerCase()) && !named.startsWith("-")) found.add(named)
+    else if (word.toLowerCase() === "cd" && (named === "--" || named === "/d")) {
+      const next = words[index + 2]
+      if (next != null) found.add(next)
+    }
+  })
+}
+
+export const foldersNamedIn = (command: string): ReadonlyArray<string> => {
+  const found = new Set<string>()
+  collectFolders(command, 0, found)
+  return [...found]
+}
+
 const collect = (command: string, depth: number, found: Set<GitVerb>): void => {
   const words = wordsOf(command)
   for (let index = 0; index < words.length; index++) {

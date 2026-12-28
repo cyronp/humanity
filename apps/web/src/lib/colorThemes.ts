@@ -11,20 +11,14 @@ import {
   type Rgb,
   rgbToOklch,
 } from "./oklch.ts"
-import { type Hues, type ModeRecipe, THEME_RECIPES, type ThemeRecipe } from "./themeRecipes.ts"
-
-const SURFACES = [
-  "background",
-  "card",
-  "popover",
-  "secondary",
-  "muted",
-  "accent",
-  "selected",
-  "sidebar",
-  "sidebar-accent",
-  "sidebar-selected",
-] as const
+import {
+  type Hues,
+  type ModeRecipe,
+  type Surface,
+  SURFACES,
+  THEME_RECIPES,
+  type ThemeRecipe,
+} from "./themeRecipes.ts"
 
 const COLORS = [
   "chat",
@@ -57,6 +51,11 @@ const COLORS = [
   "warning-foreground",
   "info",
   "paused",
+  "effort-low",
+  "effort-medium",
+  "effort-high",
+  "effort-xhigh",
+  "effort-max",
   "sidebar-foreground",
   "sidebar-primary",
   "sidebar-primary-foreground",
@@ -117,7 +116,7 @@ interface Layer {
 }
 
 interface Palette {
-  readonly surfaces: Readonly<Record<(typeof SURFACES)[number], Oklch>>
+  readonly surfaces: Readonly<Record<Surface, Oklch>>
   readonly colors: Readonly<Record<(typeof COLORS)[number], Oklch>>
   readonly layers: Readonly<Record<(typeof LAYERS)[number], Layer>>
 }
@@ -128,6 +127,7 @@ const DARK_REFERENCE = 0.182
 const BUBBLE_TINT = 0.08
 const GREY_CHROMA = 0.05
 const PAPER_CHROMA = 0.02
+const DEEP_BLUE: Oklch = { l: 0.27, c: 0.12, h: 264 }
 const GREENEST = { from: 135, to: 165 }
 
 const lch = (l: number, c: number, h: number): Oklch => ({ l, c: l >= 1 ? 0 : c, h })
@@ -264,7 +264,7 @@ const paletteOf = (theme: ThemeRecipe, mode: Mode): Palette => {
   const { canvas, tint, accent, hue = canvas.h } = recipe
   const dark = mode === "dark"
   const tone = (l: number, chroma: number) => lch(l, tint * chroma, hue)
-  const surfaces = surfacesOf(recipe, mode)
+  const surfaces = { ...surfacesOf(recipe, mode), ...recipe.surfaces }
   const rows = SURFACES.map((name) => oklchToRgb(surfaces[name]))
   const pages = (["background", "card", "sidebar", "muted"] as const).map((name) =>
     oklchToRgb(surfaces[name]),
@@ -272,8 +272,10 @@ const paletteOf = (theme: ThemeRecipe, mode: Mode): Palette => {
   const page = [oklchToRgb(surfaces.background)]
   const onRows = (color: Oklch) => readableOn(color, rows, TEXT_CONTRAST)
   const onPage = (color: Oklch) => readableOn(color, page, TEXT_CONTRAST)
+  const underWhite = (color: Oklch) => readableOn(color, [oklchToRgb(WHITE)], CONTROL_CONTRAST)
 
   const raw = recipe.hues ?? HUES[mode]
+  const fills = recipe.hues ?? HUES.dark
   const hues = mapHues(raw, onRows)
   const ink = onRows(recipe.ink ?? (dark ? tone(0.946, 0.25) : tone(0.205, 0.95)))
   const quiet = onRows(recipe.quiet ?? (dark ? tone(0.715, 1.1) : tone(0.49, 1.3)))
@@ -333,6 +335,11 @@ const paletteOf = (theme: ThemeRecipe, mode: Mode): Palette => {
       "warning-foreground": dark ? lch(0.16, 0.02, 70) : WHITE,
       info: link,
       paused: hues.purple,
+      "effort-low": underWhite(fills.green),
+      "effort-medium": underWhite(fills.blue),
+      "effort-high": underWhite(fills.purple),
+      "effort-xhigh": underWhite(fills.orange),
+      "effort-max": DEEP_BLUE,
       "sidebar-foreground": ink,
       "sidebar-primary": primary,
       "sidebar-primary-foreground": onPrimary,

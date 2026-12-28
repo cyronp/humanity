@@ -23,8 +23,9 @@
 
 ## Features
 
-- **Threads, side by side.** Run as many agents as you like, across projects and providers. The sidebar shows which are working, which need you and which stopped on an error.
-- **Autonomy per thread.** _Auto mode_ runs everything, _Accept edits_ asks before commands and tools, and _Ask me_ shows every file change as a diff and every command before it runs.
+- **Threads, side by side.** Run as many agents as you like, across projects and providers. The sidebar shows which are working, which need you and which stopped on an error, and <kbd>Alt</kbd>+click opens one beside the thread you're in.
+- **Threads without a project.** Pick _No project_ to research something or run checks on your computer. The thread gets a folder of its own instead of a repository and a branch.
+- **Autonomy per thread.** _Auto mode_ runs everything, _Accept edits_ asks before commands and tools, _Ask me_ shows every file change as a diff and every command before it runs, and _Plan first_ changes no file until you accept the agent's plan.
 - **Every call is visible.** A turn folds into phases (explored, edited, ran) that open into each tool call.
 - **Worktrees in one click.** A thread starts in your checkout and moves into its own branch and worktree whenever you want.
 - **Source control.** Changes, commits, sync, pull requests and their checks on GitHub or GitLab, and review comments that go back to the agent.
@@ -65,8 +66,9 @@ Pick a thread's mode next to the message box. You can change it while the agent 
 | **Auto mode**    | Nothing, except questions from the agent. The default                |
 | **Accept edits** | Commands, web and MCP tools. File changes in the thread's folder run |
 | **Ask me**       | Every file change, command, web and MCP tool                         |
+| **Plan first**   | The plan, before any file changes. Commands, web and MCP tools too   |
 
-Reads never ask. Every other call reaches Humanity's own check, so a CLI's settings file can't pre-approve a tool behind your back. A request is answered with **Allow**, **Always allow in this thread** or **Deny**, with an optional comment for the agent.
+Reads never ask. Every other call reaches Humanity's own check, so a CLI's settings file can't pre-approve a tool behind your back. A request is answered with **Allow**, **Always allow in this thread** or **Deny**, with an optional comment for the agent. A plan is answered with **Start**, in the mode you pick for the work, or with what to change.
 
 ## Privacy
 

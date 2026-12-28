@@ -5,9 +5,7 @@ import {
   type UsageAmount,
   type UsageReport,
 } from "@humanity/contracts"
-import { useAtomValue } from "@effect/atom-react"
-import { Atom } from "effect/reactivity"
-import { registry } from "@/lib/registry"
+import { openSettings } from "@/features/settings/settings"
 import { readStored, writeStored } from "@/lib/storage"
 
 export const USAGE_RANGES = [
@@ -166,36 +164,6 @@ export const limitAccounts = (
 export const aheadOfPace = (window: LimitWindow): boolean =>
   window.elapsed !== undefined && window.used / 100 > window.elapsed + 0.05
 
-export interface LimitTab {
-  readonly provider: AgentProvider
-  readonly accounts: ReadonlyArray<LimitAccount>
-  readonly highest: number
-  readonly ahead: boolean
-}
-
-export const limitTabs = (accounts: ReadonlyArray<LimitAccount>): ReadonlyArray<LimitTab> => {
-  const byProvider = new Map<AgentProvider, Array<LimitAccount>>()
-  for (const account of accounts) {
-    byProvider.set(account.provider, [...(byProvider.get(account.provider) ?? []), account])
-  }
-  return [...byProvider].map(([provider, list]) => {
-    const windows = list.flatMap((account) => account.windows)
-    return {
-      provider,
-      accounts: list,
-      highest: Math.max(0, ...windows.map((window) => window.used)),
-      ahead: windows.some(aheadOfPace),
-    }
-  })
-}
-
-export const firstLimitTab = (
-  tabs: ReadonlyArray<LimitTab>,
-  preferred: AgentProvider | undefined,
-): AgentProvider | undefined =>
-  tabs.find((tab) => tab.provider === preferred)?.provider ??
-  tabs.toSorted((a, b) => Number(b.ahead) - Number(a.ahead) || b.highest - a.highest)[0]?.provider
-
 export const chartProviders = (
   report: UsageReport,
   range: Pick<UsageRange, "hourly">,
@@ -204,27 +172,6 @@ export const chartProviders = (
     (range.hourly ? report.byHour : report.byDay).map((entry) => entry.provider),
   )
   return report.byProvider.map((row) => row.provider).filter((provider) => shown.has(provider))
-}
-
-export interface Page<A> {
-  readonly rows: ReadonlyArray<A>
-  readonly page: number
-  readonly pageCount: number
-  readonly first: number
-  readonly last: number
-}
-
-export const pageOf = <A>(rows: ReadonlyArray<A>, page: number, size: number): Page<A> => {
-  const pageCount = Math.max(1, Math.ceil(rows.length / size))
-  const current = Math.max(0, Math.min(page, pageCount - 1))
-  const shown = rows.slice(current * size, current * size + size)
-  return {
-    rows: shown,
-    page: current,
-    pageCount,
-    first: shown.length === 0 ? 0 : current * size + 1,
-    last: current * size + shown.length,
-  }
 }
 
 export const formatSpan = (ms: number): string => {
@@ -239,10 +186,4 @@ export const formatSpan = (ms: number): string => {
 export const formatAgo = (at: number, now: number): string =>
   now - at < 60_000 ? "just now" : `${formatSpan(now - at)} ago`
 
-const openAtom = Atom.make(false).pipe(Atom.keepAlive)
-
-export const openUsage = (): void => registry.set(openAtom, true)
-
-export const closeUsage = (): void => registry.set(openAtom, false)
-
-export const useUsageOpen = (): boolean => useAtomValue(openAtom)
+export const openUsage = (): void => openSettings("usage")

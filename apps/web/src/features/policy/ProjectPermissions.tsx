@@ -36,7 +36,7 @@ export function ProjectPermissions({ project }: { readonly project: Project }) {
       <SettingsRow
         label="Permissions for new threads"
         labelId="project-permissions"
-        detail="Existing threads keep their own."
+        detail="Existing threads keep their own"
       >
         <Select
           value={project.defaultAutonomy ?? INHERIT}

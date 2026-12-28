@@ -6,7 +6,7 @@ import {
   type ThreadTelemetry,
 } from "@humanity/contracts"
 import { describe, expect, it } from "vitest"
-import { briefingOf, isQuiet } from "@/features/home/briefing"
+import { briefingOf } from "@/features/home/briefing"
 
 const session = (
   id: string,
@@ -42,9 +42,14 @@ const telemetry = (
     sessionId: SessionId.make(sessionId),
     pending: 0,
     activity: null,
-    diff: { files, additions: files, deletions: 0, paths: [] },
-    pullRequest: state === undefined ? null : { number: 1, state, ci: null },
-  } as ThreadTelemetry,
+    backgroundAgents: 0,
+    diff: null,
+    toReview: files === 0 ? null : { files, additions: files, deletions: 0, commits: 0 },
+    pullRequest:
+      state === undefined
+        ? null
+        : { number: 1, state, ci: null, own: true, mergesWhenReady: false },
+  },
 ]
 
 const ids = (sessions: ReadonlyArray<Session>) => sessions.map((each) => each.id)
@@ -77,15 +82,19 @@ describe("briefingOf", () => {
         telemetry("changed", 2),
         telemetry("unread", 1),
         telemetry("draft", 0, "draft"),
-        telemetry("merged", 3, "merged"),
+        telemetry("merged", 0, "merged"),
         telemetry("shelved", 3),
       ]),
     )
     expect(ids(ready)).toEqual(["unread", "changed", "draft"])
   })
 
-  it("is quiet when nothing waits, runs or is ready", () => {
-    expect(isQuiet(briefingOf([session("done", "idle", 9)], new Map()))).toBe(true)
-    expect(isQuiet(briefingOf([session("busy", "running", 9)], new Map()))).toBe(false)
+  it("leaves out finished work with nothing to review", () => {
+    expect(briefingOf([session("done", "idle", 9)], new Map())).toEqual({
+      needsYou: [],
+      working: [],
+      ready: [],
+    })
+    expect(ids(briefingOf([session("busy", "running", 9)], new Map()).working)).toEqual(["busy"])
   })
 })

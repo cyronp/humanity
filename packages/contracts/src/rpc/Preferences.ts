@@ -4,6 +4,7 @@ import {
   CliPathPreferences,
   HistoryPreferences,
   PinnedDefaults,
+  ThreadPreferences,
   ToolsPreferences,
   WritingPreferences,
 } from "../domain/Preferences.ts"
@@ -26,6 +27,13 @@ export const PreferencesRpcs = RpcGroup.make(
   Rpc.make("Preferences.setHistory", {
     payload: { history: HistoryPreferences },
     success: HistoryPreferences,
+  }),
+  Rpc.make("Preferences.getThreads", {
+    success: ThreadPreferences,
+  }),
+  Rpc.make("Preferences.setThreads", {
+    payload: { threads: ThreadPreferences },
+    success: ThreadPreferences,
   }),
   Rpc.make("Preferences.getTerminal", {
     success: TerminalPreferences,

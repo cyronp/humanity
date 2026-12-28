@@ -2,6 +2,8 @@ import {
   type ChatMessage,
   type MessageContent,
   type MessageHit,
+  planIn,
+  planText,
   ProjectId,
   SEARCH_LIMIT,
   SEARCH_MARK_END,
@@ -30,11 +32,13 @@ export const searchEntries = (content: MessageContent): ReadonlyArray<SearchEntr
         .trim()
       return [
         ...(text === "" ? [] : [{ kind: "agent" as const, body: text }]),
-        ...content.blocks.flatMap((block) =>
-          block._tag === "tool_use"
-            ? [{ kind: "tool" as const, body: describeCall(block.toolName, block.input) }]
-            : [],
-        ),
+        ...content.blocks.flatMap((block): ReadonlyArray<SearchEntry> => {
+          if (block._tag !== "tool_use") return []
+          const plan = planIn(block.toolName, block.input)
+          return plan === undefined
+            ? [{ kind: "tool", body: describeCall(block.toolName, block.input) }]
+            : [{ kind: "agent", body: planText(plan) }]
+        }),
       ]
     }
     case "tool_results":

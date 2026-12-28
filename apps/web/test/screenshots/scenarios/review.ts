@@ -18,6 +18,7 @@ import {
   toolTurn,
   turnResult,
   userText,
+  openTools,
 } from "../fixtures.ts"
 import { failure, value } from "../mockSocket.ts"
 import { baseHandlers } from "./base.ts"
@@ -342,7 +343,7 @@ const comment = (overrides: Partial<PullRequestComment> & { readonly id: string 
     ...overrides,
   }) as PullRequestComment
 
-const PULL_REQUEST = {
+export const PULL_REQUEST = {
   forge: "github",
   number: 218,
   title: "Let the reports page pick its date range",
@@ -354,6 +355,7 @@ const PULL_REQUEST = {
   headSha: "51b0c3e9a1",
   author: "dev",
   createdAt: at(-120),
+  mergedAt: null,
 }
 
 const feed = {
@@ -403,8 +405,7 @@ export const composerSlashMenu: Scenario = {
 export const splitDiffAndTriage: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   storage: {
-    "humanity.shelf": JSON.stringify({ open: true, tool: "git", maximized: true }),
-    "humanity.git-view": "changes",
+    ...openTools("s-range", { tool: "git", maximized: true }),
     "humanity.preferences": JSON.stringify({ diffLayout: "split" }),
     "humanity.viewed.s-range": JSON.stringify(VIEWED),
   },
@@ -414,8 +415,7 @@ export const splitDiffAndTriage: Scenario = {
 export const commitsDiffAndPrReview: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   storage: {
-    "humanity.shelf": JSON.stringify({ open: true, tool: "git" }),
-    "humanity.git-view": "commits",
+    ...openTools("s-range", { tool: "git" }, "commits"),
     "humanity.panelWidth": "720",
   },
   handlers: baseHandlers({ ...common, feed: feed as never }),
@@ -424,8 +424,7 @@ export const commitsDiffAndPrReview: Scenario = {
 export const prReviewVerdict: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   storage: {
-    "humanity.shelf": JSON.stringify({ open: true, tool: "git" }),
-    "humanity.git-view": "overview",
+    ...openTools("s-range", { tool: "git" }, "pull-request"),
     "humanity.panelWidth": "720",
   },
   handlers: baseHandlers({ ...common, feed: feed as never }),
@@ -434,8 +433,7 @@ export const prReviewVerdict: Scenario = {
 export const rebaseConflictHelper: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   storage: {
-    "humanity.shelf": JSON.stringify({ open: true, tool: "git" }),
-    "humanity.git-view": "commits",
+    ...openTools("s-range", { tool: "git" }, "commits"),
   },
   handlers: baseHandlers({
     ...common,

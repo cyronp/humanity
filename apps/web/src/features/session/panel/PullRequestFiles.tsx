@@ -111,15 +111,13 @@ export function PullRequestFiles({
         <Button
           variant="ghost"
           size="sm"
-          className="-ml-2 gap-2 px-2 text-sm font-medium"
+          className="-ml-2.25 h-6 gap-1.5 px-2 text-xs font-medium text-muted-foreground"
           aria-expanded={open}
           onClick={toggle}
         >
-          <ChevronDown className={open ? "" : "-rotate-90"} />
           Files changed
-          {loaded !== undefined && (
-            <span className="text-xs font-normal text-muted-foreground">{files.length}</span>
-          )}
+          {loaded !== undefined && <span className="font-normal">{files.length}</span>}
+          <ChevronDown className={open ? "" : "-rotate-90"} />
         </Button>
         {open && (
           <IconButton
@@ -135,9 +133,9 @@ export function PullRequestFiles({
         )}
       </div>
       {posted !== undefined && <p className="text-2sm text-success">{posted}</p>}
-      {error !== undefined && <p className="text-sm text-destructive">{error}</p>}
+      {error !== undefined && <p className="text-2sm text-destructive">{error}</p>}
       {live && (comments.length > 0 || (open && loaded !== undefined && !moved)) && (
-        <div className="flex flex-col gap-2 rounded-md border bg-muted/40 p-2 text-sm">
+        <div className="flex flex-col gap-2.5 bg-foreground/5 p-3 text-2sm smooth-16 **:data-[slot=button]:rounded-full">
           <p className="flex items-center gap-2">
             <MessageSquareText className="size-4 shrink-0 text-muted-foreground" />
             <span className="min-w-0 flex-1">
@@ -205,7 +203,7 @@ export function PullRequestFiles({
         ) : loaded === undefined ? null : files.length === 0 ? (
           <p className="text-2sm text-muted-foreground">The {terms.noun} changes no files.</p>
         ) : (
-          <div className="flex flex-col">
+          <div className="-mx-2.5 flex flex-col">
             {files.map((file) => {
               const fileKey = `${file.kind}:${file.filePath}`
               return (

@@ -4,6 +4,7 @@ import {
   acceptsMessages,
   type ChatMessage,
   isBudgetPause,
+  isNoProject,
   parseQuestions,
   type Project,
   QUESTION_TOOL,
@@ -18,15 +19,15 @@ import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { useBrowser } from "@/features/browser/useBrowser"
 import { Composer, type ComposerHandle } from "@/features/chat/Composer"
-import { ComposerShelf } from "@/features/chat/ComposerShelf"
 import { MessageList } from "@/features/chat/MessageList"
-import { TurnChangesDialog } from "@/features/chat/TurnChangesDialog"
 import { ChatThreadProvider } from "@/features/chat/RichLinks"
 import { WorkspaceFrame } from "@/features/layout/WorkspaceFrame"
+import { PlanPanel } from "@/features/plans/PlanPanel"
+import { plansIn, shownPlan, waitingPlan } from "@/features/plans/plans"
 import { QuestionPanel } from "@/features/questions/QuestionPanel"
 import { DockedRequests } from "@/features/review/DockedRequests"
 import { ToolPanel, ToolRail } from "./panel/SessionPanel.tsx"
-import { SessionHeader } from "./SessionHeader.tsx"
+import { toolsOf } from "./panel/shelf.ts"
 import { StoppedNote } from "./StoppedNote.tsx"
 import {
   approvalsByToolUse,
@@ -34,15 +35,21 @@ import {
   pendingConfirmations,
   type SessionView,
 } from "./state.ts"
+import { activityOfThread } from "./activity.ts"
+import { ThreadActivityContext } from "./activityContext.ts"
+import { ThreadHeader } from "./ThreadHeader.tsx"
 import { ThreadRows } from "./ThreadRows.tsx"
-import { ForkDialog, type ForkTarget } from "./ForkDialog.tsx"
-import { RewindDialog } from "./RewindDialog.tsx"
+import { showTurnChanges } from "./panel/diffScope.ts"
+import { RewindCard } from "./RewindCard.tsx"
+import { useFork } from "./useFork.ts"
 import { budgetAtom, interruptAtom, startFreshAtom, undoRewindAtom } from "./atoms.ts"
 import { useSetupWorktree } from "./panel/useSetupWorktree.ts"
-import { openCompare } from "@/features/compare/compare"
+import { CompareCard, RunFiles } from "@/features/compare/CompareCard"
+import { flippedTo, showCompare } from "@/features/compare/compare"
 import { type PaletteCommand, usePaletteCommands } from "@/features/palette/registry"
 import { TranscriptSearch } from "@/features/chat/TranscriptSearch"
 import { filesActionFor, requestFilesAction } from "@/features/files/openRequest"
+import { useIsActivePane } from "@/lib/activePane"
 import { insideTerminal, isMac, modPressed, modShortcut } from "@/lib/shortcuts"
 import { useThreadPalette } from "./useThreadPalette.tsx"
 import type { TranscriptActions } from "@/features/chat/transcriptActions"
@@ -86,7 +93,10 @@ export function Workspace({
   readonly search: WorkspaceSearch
 }) {
   const { session, approvals } = view
+  const active = useIsActivePane()
   usePreviewAgent(session.id)
+  const groupId = session.groupId ?? undefined
+  const [startAtTop] = useState(() => flippedTo(session.id) !== undefined)
   const changes = useMemo(() => pendingChanges(approvals), [approvals])
   const confirmations = useMemo(() => pendingConfirmations(approvals), [approvals])
   const byToolUse = useMemo(() => approvalsByToolUse(approvals), [approvals])
@@ -95,13 +105,24 @@ export function Workspace({
   const waiting = changes.length + confirmations.length
   const asked = confirmations.find((confirmation) => confirmation.toolName === QUESTION_TOOL)
   const questions = asked === undefined ? undefined : parseQuestions(asked.input)
-  const cards =
-    questions === undefined ? confirmations : confirmations.filter((each) => each !== asked)
+  const proposed = useMemo(() => waitingPlan(approvals), [approvals])
+  const cards = confirmations.filter(
+    (each) => each.id !== proposed?.confirmation.id && (questions === undefined || each !== asked),
+  )
   const docked = cards.length > 0 || changes.length > 0
+  const rows = (
+    <ThreadRows session={session} project={project} queued={view.queued} usage={view.usage} />
+  )
 
+  const { messages: held, todos, tasks, toolCalls } = view
+  const doing = useMemo(
+    () => activityOfThread({ session, messages: held, todos, tasks, toolCalls, approvals }),
+    [session, held, todos, tasks, toolCalls, approvals],
+  )
   const activity = Object.keys(view.toolCalls).length + view.approvals.length
   const composer = useRef<ComposerHandle>(null)
-  const canReference = acceptsMessages(session) && questions === undefined
+  const canReference =
+    acceptsMessages(session) && questions === undefined && proposed === undefined && !docked
   const terminalOwner = useMemo(
     (): TerminalOwner => ({ _tag: "Session", sessionId: session.id }),
     [session.id],
@@ -127,14 +148,25 @@ export function Workspace({
     : true
 
   const [rewinding, setRewinding] = useState<ChatMessage>()
-  const [forking, setForking] = useState<ForkTarget>()
-  const [turnChangesShown, setTurnChangesShown] = useState<TurnChanges>()
+  const fork = useFork(session)
+  const [forkError, setForkError] = useState<string>()
+  const working = session.status === "running" || session.status === "waiting_for_human"
+  const showTurn = useCallback(
+    (changes: TurnChanges) => showTurnChanges(session.id, changes.messageId),
+    [session.id],
+  )
   const [searching, setSearching] = useState(false)
   const [searchFocus, setSearchFocus] = useState<string>()
   const focus = searchFocus ?? search.message
   const messages = useWithoutBudgetPause(session.id, transcript.messages, focus)
+  const planAbove = useMemo(
+    () =>
+      proposed !== undefined && shownPlan(plansIn(messages), proposed.confirmation) !== undefined,
+    [messages, proposed],
+  )
 
   useEffect(() => {
+    if (!active) return
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (!modPressed(event, isMac()) || insideTerminal(event.target)) return
       const files = filesActionFor(event, isMac())
@@ -150,21 +182,23 @@ export function Workspace({
     }
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
-  }, [session.id])
+  }, [active, session.id])
   const undoRewind = useAtomSet(undoRewindAtom, { mode: "promiseExit" })
   const transcriptActions = useMemo(
     (): TranscriptActions | undefined =>
       acceptsMessages(session) && session.status !== "ended"
         ? {
-            onRewind: setRewinding,
-            onFork: (turn) => setForking({ turn }),
+            onRewind: (message) =>
+              setRewinding((current) => (current?.id === message.id ? undefined : message)),
+            onFork: fork,
+            working,
             onUndoRewind: async (messageId) => {
               const exit = await undoRewind({ payload: { sessionId: session.id, messageId } })
               return failureMessage(exit)
             },
           }
         : undefined,
-    [session, undoRewind],
+    [fork, session, undoRewind, working],
   )
   const setupWorktree = useSetupWorktree(session)
   const runSetupWorktree = useRef(setupWorktree.run)
@@ -203,20 +237,29 @@ export function Workspace({
               title: "Compare runs",
               group: "This thread",
               keywords: ["models", "group", "keep"],
-              run: () => openCompare(session.groupId ?? ""),
+              run: () => showCompare(session.groupId ?? "", session.id),
             },
           ]
     if (session.status === "ended") return compare
-    const working = session.status === "running" || session.status === "waiting_for_human"
     return [
       ...compare,
-      {
-        id: "thread.fork",
-        title: "Fork this thread",
-        group: "This thread",
-        keywords: ["branch", "copy", "duplicate"],
-        run: () => setForking({}),
-      },
+      ...(working
+        ? []
+        : [
+            {
+              id: "thread.fork",
+              title: "Fork this thread",
+              group: "This thread",
+              detail: isNoProject(session.projectId)
+                ? "Into a thread and a folder of its own"
+                : "Into a thread and a worktree of its own",
+              keywords: ["branch", "copy", "duplicate"],
+              run: () => {
+                setForkError(undefined)
+                void fork().then(setForkError)
+              },
+            },
+          ]),
       ...(canSetupWorktree && !working
         ? [
             {
@@ -252,7 +295,7 @@ export function Workspace({
           ]
         : []),
     ]
-  }, [canSetupWorktree, interrupt, session, startFresh])
+  }, [canSetupWorktree, fork, interrupt, session, startFresh, working])
   usePaletteCommands("thread", paletteCommands)
   useThreadPalette(session, composer)
   const [dock, setDock] = useState<HTMLDivElement | null>(null)
@@ -269,6 +312,7 @@ export function Workspace({
   }, [dock])
 
   useEffect(() => {
+    if (!active) return
     const previous = document.title
     document.title =
       waiting > 0
@@ -277,7 +321,7 @@ export function Workspace({
     return () => {
       document.title = previous
     }
-  }, [waiting, session.title])
+  }, [active, waiting, session.title])
 
   return (
     <WorkspaceFrame
@@ -286,10 +330,10 @@ export function Workspace({
         unavailable: session.status === "ended" ? "This thread has ended." : undefined,
         files: terminalFiles,
       }}
-      header={(actions) => <SessionHeader project={project} session={session} actions={actions} />}
-      rail={(shelf, onSelect, onSplit, footer) => (
+      header={(actions) => <ThreadHeader project={project} session={session} actions={actions} />}
+      tools={toolsOf(session.projectId)}
+      rail={(shelf, onSelect, onSplit) => (
         <ToolRail
-          footer={footer}
           session={session}
           shelf={shelf}
           browserUnseen={browser.unseen && offerLocalAddresses}
@@ -302,6 +346,8 @@ export function Workspace({
           key={session.id}
           session={session}
           activity={activity}
+          turns={view.turnChanges}
+          agentComments={view.agentComments}
           tool={tool}
           split={split}
           visible={visible}
@@ -324,28 +370,14 @@ export function Workspace({
     >
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div className="min-h-0 flex-1">
-          <ForkDialog session={session} target={forking} onClose={() => setForking(undefined)} />
-          <TurnChangesDialog
-            session={session}
-            changes={turnChangesShown}
-            onClose={() => setTurnChangesShown(undefined)}
-            onReference={
-              canReference
-                ? (reference) => composer.current?.insert({ kind: "reference", reference })
-                : undefined
-            }
-            onInsert={
-              canReference
-                ? (text, label) => composer.current?.insert({ kind: "block", text, label })
-                : undefined
-            }
-          />
-          <RewindDialog
-            session={session}
-            message={rewinding}
-            onClose={() => setRewinding(undefined)}
-            onRewound={(text) => composer.current?.replace(text)}
-          />
+          {forkError !== undefined && (
+            <p
+              role="alert"
+              className="absolute inset-x-0 top-14 z-10 px-4 text-center text-2sm text-destructive"
+            >
+              {forkError}
+            </p>
+          )}
           {searching && (
             <div className="pointer-events-none absolute inset-x-0 top-14 z-20 flex justify-center">
               <TranscriptSearch
@@ -363,6 +395,29 @@ export function Workspace({
           <ChatThreadProvider session={session}>
             <MessageList
               focus={focus}
+              startAtTop={startAtTop}
+              rewind={
+                rewinding === undefined
+                  ? undefined
+                  : {
+                      messageId: rewinding.id,
+                      card: (
+                        <RewindCard
+                          key={rewinding.id}
+                          session={session}
+                          message={rewinding}
+                          bottomInset={dockHeight}
+                          onClose={() => setRewinding(undefined)}
+                          onRewound={(text) => composer.current?.replace(text)}
+                        />
+                      ),
+                    }
+              }
+              underPrompt={
+                groupId === undefined ? undefined : (
+                  <CompareCard session={session} groupId={groupId} project={project} />
+                )
+              }
               onFocusMissing={
                 transcript.hasEarlier && !transcript.loading
                   ? () => void transcript.loadEarlier()
@@ -370,7 +425,7 @@ export function Workspace({
               }
               actions={transcriptActions}
               turnChanges={view.turnChanges}
-              onShowTurnChanges={setTurnChangesShown}
+              onShowTurnChanges={showTurn}
               bottomInset={dockHeight}
               topInset={searching ? SEARCH_TOP_INSET : undefined}
               messages={messages}
@@ -380,7 +435,7 @@ export function Workspace({
               approvals={byToolUse}
               worktreePath={session.worktreePath}
               empty={
-                <p className="py-12 text-center text-sm text-muted-foreground">No messages yet.</p>
+                <p className="py-12 text-center text-2sm text-muted-foreground">No messages yet.</p>
               }
               earlier={
                 transcript.hasEarlier ? (
@@ -411,7 +466,9 @@ export function Workspace({
                         : undefined
                     }
                   />
-                ) : undefined
+                ) : groupId === undefined ? undefined : (
+                  <RunFiles session={session} groupId={groupId} />
+                )
               }
             />
           </ChatThreadProvider>
@@ -420,41 +477,52 @@ export function Workspace({
           ref={attachDock}
           className="pointer-events-none absolute inset-x-0 bottom-0 flex max-h-[calc(100%-3.5rem)] flex-col"
         >
-          <div className="max-h-[calc(100svh-3.5rem)] shrink-0 bg-[linear-gradient(to_bottom,transparent,var(--background)_1.5rem)] scrollbar-thin scrollbar-gutter-stable overflow-y-auto has-[[data-slot=file-mention-menu]]:overflow-visible has-[[data-slot=slash-menu]]:overflow-visible">
-            <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 p-4 *:pointer-events-auto">
-              {(asked !== undefined && questions !== undefined) || docked ? (
-                <div className="@container/composer flex flex-col">
-                  <ComposerShelf>
-                    <ThreadRows
-                      session={session}
-                      project={project}
-                      queued={view.queued}
-                      usage={view.usage}
-                    />
-                  </ComposerShelf>
-                  {asked !== undefined && questions !== undefined ? (
-                    <QuestionPanel key={asked.id} confirmation={asked} questions={questions} />
-                  ) : (
-                    <DockedRequests
-                      confirmations={cards}
-                      changes={changes}
-                      project={project}
-                      worktreePath={session.worktreePath}
-                      file={search.file}
-                    />
-                  )}
-                </div>
-              ) : (
-                <Composer
-                  ref={composer}
-                  session={session}
-                  project={project}
-                  usage={view.usage}
-                  queued={view.queued}
-                  stopped={view.error}
-                  history={history}
-                />
-              )}
+          <div className="max-h-[calc(100svh-3.5rem)] shrink-0 scrollbar-thin scrollbar-gutter-stable overflow-y-auto has-[[data-slot=file-mention-menu]]:overflow-visible has-[[data-slot=slash-menu]]:overflow-visible">
+            <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 p-4 *:pointer-events-auto">
+              <ThreadActivityContext value={doing}>
+                {(asked !== undefined && questions !== undefined) ||
+                proposed !== undefined ||
+                docked ? (
+                  <div className="@container/composer flex flex-col">
+                    {asked !== undefined && questions !== undefined ? (
+                      <QuestionPanel
+                        key={asked.id}
+                        confirmation={asked}
+                        questions={questions}
+                        shelf={rows}
+                      />
+                    ) : proposed !== undefined ? (
+                      <PlanPanel
+                        key={proposed.confirmation.id}
+                        confirmation={proposed.confirmation}
+                        plan={proposed.plan}
+                        session={session}
+                        readsAbove={planAbove}
+                        shelf={rows}
+                      />
+                    ) : (
+                      <DockedRequests
+                        confirmations={cards}
+                        changes={changes}
+                        project={project}
+                        worktreePath={session.worktreePath}
+                        file={search.file}
+                        shelf={rows}
+                      />
+                    )}
+                  </div>
+                ) : (
+                  <Composer
+                    ref={composer}
+                    session={session}
+                    project={project}
+                    usage={view.usage}
+                    queued={view.queued}
+                    stopped={view.error}
+                    history={history}
+                  />
+                )}
+              </ThreadActivityContext>
             </div>
           </div>
         </div>
