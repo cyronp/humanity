@@ -394,7 +394,7 @@ export const Composer = memo(function Composer({
               ) : (
                 <>
                   {busy && !disabled && (
-                    <StopButton quiet onStop={() => void stop()} stopping={stopping.pending} />
+                    <StopButton onStop={() => void stop()} stopping={stopping.pending} />
                   )}
                   {ways.length > 0 && !disabled && !empty ? (
                     <SendMenu

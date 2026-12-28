@@ -180,21 +180,16 @@ export function SendMenu({
 export function StopButton({
   onStop,
   stopping,
-  quiet = false,
 }: {
   readonly onStop: () => void
   readonly stopping: boolean
-  readonly quiet?: boolean
 }) {
   return (
     <InputGroupButton
       type="button"
       size="icon-sm"
-      variant={quiet ? "outline" : "ghost"}
-      className={cn(
-        "rounded-full",
-        !quiet && "bg-secondary text-secondary-foreground hover:bg-selected dark:hover:bg-selected",
-      )}
+      variant="stop"
+      className="rounded-full"
       disabled={stopping}
       onClick={onStop}
       aria-label={stopping ? "Stopping the agent" : "Stop the agent"}
