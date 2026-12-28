@@ -73,6 +73,22 @@ describe("PreferencesService", () => {
     }),
   )
 
+  it.live("suggests the next message until the human turns it off, and keeps the choice", () =>
+    Effect.gen(function* () {
+      const home = yield* tempDir()
+      const read = PreferencesService.use((preferences) => preferences.composer)
+      assert.deepStrictEqual(yield* read.pipe(Effect.provide(services(home))), {
+        suggestPrompts: true,
+      })
+      yield* PreferencesService.use((preferences) =>
+        preferences.setComposer({ suggestPrompts: false }),
+      ).pipe(Effect.provide(services(home)))
+      assert.deepStrictEqual(yield* read.pipe(Effect.provide(services(home))), {
+        suggestPrompts: false,
+      })
+    }),
+  )
+
   it.live("offers every Humanity tool until the human turns one off, and keeps the choice", () =>
     Effect.gen(function* () {
       const home = yield* tempDir()

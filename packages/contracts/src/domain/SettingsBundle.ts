@@ -4,6 +4,7 @@ import { Autonomy } from "./Policy.ts"
 import {
   BrowserPreferences,
   CliPathPreferences,
+  ComposerPreferences,
   HistoryPreferences,
   PinnedDefaults,
   ThreadPreferences,
@@ -37,6 +38,7 @@ export const DaemonSettings = Schema.Struct({
   updates: Schema.optional(UpdatePreferences),
   history: Schema.optional(HistoryPreferences),
   threads: Schema.optional(ThreadPreferences),
+  composer: Schema.optional(ComposerPreferences),
   terminal: Schema.optional(TerminalPreferences),
   editor: Schema.optional(EditorPreferences),
   browser: Schema.optional(BrowserPreferences),

@@ -40,6 +40,21 @@ export const promptHistory = (messages: ReadonlyArray<ChatMessage>): ReadonlyArr
   return prompts
 }
 
+export const takesSuggestion = (event: {
+  readonly key: string
+  readonly shiftKey: boolean
+  readonly ctrlKey: boolean
+  readonly metaKey: boolean
+  readonly altKey: boolean
+  readonly isComposing: boolean
+}): boolean =>
+  event.key === "Tab" &&
+  !event.shiftKey &&
+  !event.ctrlKey &&
+  !event.metaKey &&
+  !event.altKey &&
+  !event.isComposing
+
 export type HistoryCursor = number | undefined
 
 export const stepHistory = (

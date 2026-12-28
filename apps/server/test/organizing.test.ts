@@ -260,7 +260,9 @@ describe("settings export and import", () => {
         })
         const terminal = yield* preferences.terminal
         yield* preferences.setTerminal({ ...terminal, fontSize: terminal.fontSize + 2 })
+        yield* preferences.setComposer({ suggestPrompts: false })
         const bundle = yield* exportSettings(preferences, projects)
+        assert.deepStrictEqual(bundle.daemon.composer, { suggestPrompts: false })
         assert.strictEqual(bundle.projects[0]?.settings.checkScript, "npm test")
 
         yield* preferences.setTerminal(terminal)

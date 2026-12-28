@@ -48,6 +48,13 @@ export type ThreadPreferences = typeof ThreadPreferences.Type
 
 export const DEFAULT_THREAD_PREFERENCES: ThreadPreferences = { archiveMergedSince: null }
 
+export const ComposerPreferences = Schema.Struct({
+  suggestPrompts: Schema.Boolean,
+})
+export type ComposerPreferences = typeof ComposerPreferences.Type
+
+export const DEFAULT_COMPOSER_PREFERENCES: ComposerPreferences = { suggestPrompts: true }
+
 export const ToolsPreferences = Schema.Struct({
   terminals: Schema.Boolean,
   openThread: Schema.Boolean,

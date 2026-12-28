@@ -6,6 +6,7 @@ import {
   rankSkills,
   slashQuery,
   stepHistory,
+  takesSuggestion,
 } from "../src/features/chat/composerKeys.ts"
 
 const skill = (name: string, description: string): Skill =>
@@ -71,5 +72,24 @@ describe("prompt history", () => {
     expect(stepHistory(history, 1, "newer")).toEqual({ cursor: undefined, text: "" })
     expect(stepHistory(history, undefined, "newer")).toBeUndefined()
     expect(stepHistory([], undefined, "older")).toBeUndefined()
+  })
+})
+
+describe("taking a suggested message", () => {
+  const press = {
+    key: "Tab",
+    shiftKey: false,
+    ctrlKey: false,
+    metaKey: false,
+    altKey: false,
+    isComposing: false,
+  }
+
+  it("takes it with Tab alone, so Shift+Tab still moves back", () => {
+    expect(takesSuggestion(press)).toBe(true)
+    expect(takesSuggestion({ ...press, shiftKey: true })).toBe(false)
+    expect(takesSuggestion({ ...press, ctrlKey: true })).toBe(false)
+    expect(takesSuggestion({ ...press, isComposing: true })).toBe(false)
+    expect(takesSuggestion({ ...press, key: "Enter" })).toBe(false)
   })
 })

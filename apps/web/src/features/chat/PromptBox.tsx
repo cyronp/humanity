@@ -39,7 +39,7 @@ import { ShelfError, ShelfRow } from "./ComposerShelf.tsx"
 import { FileMentionMenu, fileMentionIds } from "./FileMentionMenu.tsx"
 import { MentionTextarea } from "./MentionTextarea.tsx"
 import { COMPOSER_MAX_HEIGHT, settledHeight } from "./composerHeight.ts"
-import { type HistoryCursor, stepHistory } from "./composerKeys.ts"
+import { type HistoryCursor, stepHistory, takesSuggestion } from "./composerKeys.ts"
 import { SlashMenu, slashMenuIds } from "./SlashMenu.tsx"
 import { type FileSearch, type SymbolSearch, useFileMention } from "./useFileMention.ts"
 import { useSlashMenu } from "./useSlashMenu.ts"
@@ -166,6 +166,7 @@ export function PromptBox({
   disabled,
   onSubmit,
   placeholder,
+  suggestion,
   label,
   autoFocus,
   minHeight,
@@ -184,6 +185,7 @@ export function PromptBox({
   readonly disabled: boolean
   readonly onSubmit: () => void
   readonly placeholder: string
+  readonly suggestion?: string | undefined
   readonly label: string
   readonly autoFocus?: boolean
   readonly minHeight: number
@@ -202,6 +204,11 @@ export function PromptBox({
   const [pasted, setPasted] = useState<string>()
   const folded = blocks.find((block) => block.id === pasted)
 
+  const fill = (next: string) => {
+    setText(next)
+    requestAnimationFrame(() => textarea.current?.setSelectionRange(next.length, next.length))
+  }
+
   const recall = (event: KeyboardEvent<HTMLTextAreaElement>, direction: "older" | "newer") => {
     if (history === undefined || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) {
       return false
@@ -212,17 +219,24 @@ export function PromptBox({
     if (step === undefined) return false
     event.preventDefault()
     setCursor(step.cursor)
-    setText(step.text)
-    requestAnimationFrame(() => {
-      const length = step.text.length
-      textarea.current?.setSelectionRange(length, length)
-    })
+    fill(step.text)
+    return true
+  }
+
+  const acceptSuggestion = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (suggestion === undefined || text !== "" || sending) return false
+    const { key, shiftKey, ctrlKey, metaKey, altKey } = event
+    const { isComposing } = event.nativeEvent
+    if (!takesSuggestion({ key, shiftKey, ctrlKey, metaKey, altKey, isComposing })) return false
+    event.preventDefault()
+    fill(suggestion)
     return true
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (slash.onKeyDown(event)) return
     if (mentions.onKeyDown(event)) return
+    if (acceptSuggestion(event)) return
     if (event.key === "ArrowUp" && recall(event, "older")) return
     if (event.key === "ArrowDown" && recall(event, "newer")) return
     if (event.key === "Enter" && event.altKey && onAltSend !== undefined) {
@@ -362,7 +376,14 @@ export function PromptBox({
           onKeyDown={onKeyDown}
           onPaste={disabled || sending ? undefined : onPaste}
           placeholder={
-            files.dragging ? "Drop to attach: images, PDFs or text, up to 10 files." : placeholder
+            files.dragging
+              ? "Drop to attach: images, PDFs or text, up to 10 files."
+              : (suggestion ?? placeholder)
+          }
+          aria-description={
+            suggestion !== undefined && text === ""
+              ? "Suggested message. Press Tab to use it."
+              : undefined
           }
           readOnly={sending}
           disabled={disabled}

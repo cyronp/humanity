@@ -32,6 +32,7 @@ export const exportSettings = (
         updates: yield* preferences.updates,
         history: yield* preferences.history,
         threads: yield* preferences.threads,
+        composer: yield* preferences.composer,
         terminal: yield* preferences.terminal,
         editor: yield* preferences.editor,
         browser: yield* preferences.browser,
@@ -79,6 +80,7 @@ export const importSettings = (
         archiveMergedSince: archiveMergedSince === null ? null : new Date().toISOString(),
       }),
     )
+    yield* apply("Composer", daemon.composer, preferences.setComposer)
     yield* apply("Terminal", daemon.terminal, preferences.setTerminal)
     yield* apply("Editor", daemon.editor, preferences.setEditor)
     yield* apply("Browser", daemon.browser, preferences.setBrowser)

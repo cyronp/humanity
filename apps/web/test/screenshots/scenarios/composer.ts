@@ -73,6 +73,7 @@ interface Options {
   readonly draft?: { readonly text?: string; readonly blocks?: ReadonlyArray<DraftBlock> }
   readonly checks?: ReadonlyArray<ChecksResult>
   readonly asks?: string
+  readonly suggestion?: string
 }
 
 const scenario = (options: Options): Scenario => {
@@ -90,6 +91,7 @@ const scenario = (options: Options): Scenario => {
       ),
     ],
     contextUsed: options.contextUsed ?? 84_000,
+    ...(options.suggestion === undefined ? {} : { suggestion: options.suggestion }),
     approvals:
       options.asks === undefined
         ? []
@@ -222,6 +224,11 @@ const MANY_BLOCKS: ReadonlyArray<DraftBlock> = [
 
 export const composerScenarios: Readonly<Record<string, Scenario>> = {
   "composer-quiet": scenario({}),
+  "composer-suggestion": scenario({ suggestion: "now do the same for the PDF export" }),
+  "composer-suggestion-off": scenario({
+    suggestion: "now do the same for the PDF export",
+    handlers: { "Preferences.getComposer": () => value({ suggestPrompts: false }) },
+  }),
   "composer-models": scenario({ handlers: everyProvider }),
   "composer-models-working": scenario({
     thread: { status: "running" },

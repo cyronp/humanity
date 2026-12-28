@@ -97,6 +97,7 @@
   --color-effort-max: var(--effort-max);
   --color-send: var(--send);
   --color-send-foreground: var(--send-foreground);
+  --color-stop: oklch(from var(--destructive) 0.57 0.2 h);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);

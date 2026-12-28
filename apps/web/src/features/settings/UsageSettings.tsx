@@ -25,7 +25,6 @@ import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { threadProjectsAtom } from "@/features/projects/atoms"
-import { modelDisplayName } from "@/features/providers/models"
 import { ProviderIcon } from "@/features/providers/ProviderIcon"
 import { useProviderAccounts } from "@/features/providers/useProviderModels"
 import { allSessionsAtom, usageReportAtom } from "@/features/session/atoms"
@@ -35,6 +34,8 @@ import { IconButton } from "@/components/IconButton"
 import {
   aheadOfPace,
   chartProviders,
+  folderName,
+  formatDay,
   formatAgo,
   formatCost,
   formatCount,
@@ -49,6 +50,7 @@ import {
   storedRange,
   storeRange,
   tokenSeries,
+  usageModelName,
   USAGE_RANGES,
   type UsageRange,
   type UsageRangeId,
@@ -84,6 +86,7 @@ const AHEAD = "text-warning"
 const TOP_ROWS = 5
 const LIMITS_BESIDE = 4
 const ALL = "all"
+const CLI_POLL_MS = 3_000
 
 const bucketLabel = (bucket: unknown): string => {
   const text = String(bucket)
@@ -110,6 +113,7 @@ export function UsageSettings() {
   const [rangeId, setRangeId] = useState<UsageRangeId>(storedRange)
   const [provider, setProvider] = useState<AgentProvider>()
   const [reloads, setReloads] = useState(0)
+  const [polls, setPolls] = useState(0)
   const [loaded, setLoaded] = useState<Loaded>()
   const request = `${rangeId}:${provider ?? ""}:${reloads}`
 
@@ -135,7 +139,14 @@ export function UsageSettings() {
     return () => {
       current = false
     }
-  }, [load, rangeId, provider, request])
+  }, [load, rangeId, provider, request, polls])
+
+  const readingCli = loaded !== undefined && "report" in loaded && loaded.report.cli.reading
+  useEffect(() => {
+    if (!readingCli) return
+    const timer = setTimeout(() => setPolls((count) => count + 1), CLI_POLL_MS)
+    return () => clearTimeout(timer)
+  }, [readingCli, loaded])
 
   const pick = (value: string) => {
     const next = USAGE_RANGES.find((each) => each.id === value)?.id
@@ -245,8 +256,14 @@ function Summary({ report }: { readonly report: UsageReport }) {
       </p>
       <p className="text-2sm text-muted-foreground">
         {report.threads.toLocaleString()} {report.threads === 1 ? "thread" : "threads"}
-        {cost !== undefined && ` · ${cost}${others ? " from Claude Code" : ""}`}
+        {cost !== undefined &&
+          ` · ${cost}${report.cli.counted ? " from Claude Code in Humanity" : others ? " from Claude Code" : ""}`}
       </p>
+      {report.cli.reading && (
+        <p role="status" className="flex items-center gap-2 pt-1.5 text-xs text-muted-foreground">
+          <Spinner className="size-3.5" /> Still adding your CLI history…
+        </p>
+      )}
     </section>
   )
 }
@@ -265,7 +282,7 @@ function Report({
   const tokensOf = (each: AgentProvider): number =>
     series.reduce((sum, row) => sum + (row[each] ?? 0), 0)
 
-  if (report.totals.turns === 0) {
+  if (totalTokens(report.totals) === 0 && report.totals.turns === 0) {
     return (
       <div className="flex flex-col items-center gap-1 py-10 text-center text-2sm text-muted-foreground">
         <p>
@@ -274,7 +291,8 @@ function Report({
             : `No turns on ${PROVIDER_NAMES[provider]} in this range.`}
         </p>
         <p className="text-xs">
-          Each turn that finishes in Humanity counts here, with the tokens its agent reports.
+          Turns in Humanity count here, and so do the ones you run in the Claude Code, Codex and
+          Antigravity CLIs.
         </p>
       </div>
     )
@@ -354,6 +372,7 @@ interface BreakdownRow {
   readonly key: string
   readonly label: string
   readonly detail?: string | undefined
+  readonly path?: string | null | undefined
   readonly provider?: AgentProvider | undefined
   readonly amount: UsageAmount
   readonly open?: (() => void) | undefined
@@ -400,31 +419,47 @@ function Breakdown({ report, total }: { readonly report: UsageReport; readonly t
   const rows: ReadonlyArray<BreakdownRow> =
     view === "models"
       ? report.byModel.map((row) => ({
-          key: `${row.provider}:${row.model ?? ""}`,
-          label: modelDisplayName(
-            accounts[row.provider].flatMap((account) => account.models),
+          key: `${row.providers.join()}:${row.model ?? ""}`,
+          label: usageModelName(
+            row.providers.flatMap((each) => accounts[each].flatMap((account) => account.models)),
             row.model,
           ),
-          detail: PROVIDER_NAMES[row.provider],
-          provider: row.provider,
+          detail: row.providers.map((each) => PROVIDER_NAMES[each]).join(", "),
+          provider: row.providers[0],
           amount: row.amount,
         }))
       : view === "projects"
         ? report.byProject.map((row) => ({
-            key: row.projectId,
-            label: projectNames.get(row.projectId) ?? "A removed project",
+            key: row.projectId ?? `folder:${row.folder ?? ""}`,
+            label:
+              row.projectId === null
+                ? folderName(row.folder)
+                : (projectNames.get(row.projectId) ?? "A removed project"),
+            detail: row.projectId === null ? "CLI" : undefined,
+            path: row.folder,
             amount: row.amount,
           }))
-        : report.bySession.map((row) => {
-            const thread = threads.get(row.sessionId)
+        : report.bySession.map(({ sessionId, projectId, cli, amount }) => {
+            const project = projectId === null ? undefined : projectNames.get(projectId)
+            if (cli !== null) {
+              return {
+                key: `${cli.provider}:${cli.conversationId}`,
+                label: project ?? folderName(cli.folder),
+                detail: `CLI, ${formatDay(cli.lastAt)}`,
+                path: cli.folder,
+                provider: cli.provider,
+                amount,
+              }
+            }
+            const thread = sessionId === null ? undefined : threads.get(sessionId)
             return {
-              key: row.sessionId,
+              key: sessionId ?? "",
               label: thread?.title ?? "A removed thread",
-              detail: projectNames.get(row.projectId),
+              detail: project,
               provider: thread?.provider,
-              amount: row.amount,
+              amount,
               open:
-                thread === undefined ? undefined : () => openThread(row.projectId, row.sessionId),
+                thread === undefined ? undefined : () => openThread(thread.projectId, thread.id),
             }
           })
 
@@ -490,7 +525,8 @@ function BreakdownLine({
   const tokens = totalTokens(row.amount)
   const className =
     "flex min-h-9 w-full items-center gap-2.5 px-2.5 text-left text-2sm outline-none smooth-12"
-  const detail = `${formatShare(tokens, total)} of the tokens, ${plural(row.amount.turns, "turn")}`
+  const share = `${formatShare(tokens, total)} of the tokens, ${plural(row.amount.turns, "turn")}`
+  const title = [row.path ?? row.label, share].join("\n")
   const content = (
     <>
       {row.provider !== undefined && (
@@ -523,7 +559,7 @@ function BreakdownLine({
     </>
   )
   return row.open === undefined ? (
-    <div className={className} title={`${row.label}\n${detail}`}>
+    <div className={className} title={title}>
       {content}
     </div>
   ) : (
@@ -534,7 +570,7 @@ function BreakdownLine({
         "hover:bg-foreground/8 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
       )}
       onClick={row.open}
-      title={`${row.label}\n${detail}`}
+      title={title}
     >
       {content}
     </button>

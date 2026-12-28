@@ -29,6 +29,19 @@ describe("normalizeSdkMessage", () => {
     })
   })
 
+  it("says which model answered, but not for a subagent or a made-up reply", () => {
+    const reply = (model: string, parent: string | null = null) =>
+      normalizeSdkMessage({
+        type: "assistant",
+        message: { id: "msg_1", model, content: [] },
+        parent_tool_use_id: parent,
+        ...base,
+      })
+    expect(reply("claude-opus-5-6")).toMatchObject({ model: "claude-opus-5-6" })
+    expect(reply("claude-haiku-5-5", "toolu_1")).not.toHaveProperty("model")
+    expect(reply("<synthetic>")).not.toHaveProperty("model")
+  })
+
   it("keeps text, thinking and tool_use blocks and drops the rest", () => {
     const normalized = normalizeSdkMessage({
       type: "assistant",
@@ -160,6 +173,13 @@ describe("normalizeSdkMessage", () => {
     expect(
       normalizeSdkMessage({ type: "stream_event", event: { type: "message_stop" }, ...base }),
     ).toEqual({ _tag: "Skip" })
+  })
+
+  it("reads a suggested next message, and skips an empty one", () => {
+    const suggested = (suggestion: string) =>
+      normalizeSdkMessage({ type: "prompt_suggestion", suggestion, ...base })
+    expect(suggested(" run the tests\n")).toEqual({ _tag: "Suggestion", text: "run the tests" })
+    expect(suggested("  ")).toEqual({ _tag: "Skip" })
   })
 
   it("keeps unknown messages as `other` instead of dropping them", () => {

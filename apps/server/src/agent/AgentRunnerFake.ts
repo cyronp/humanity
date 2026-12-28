@@ -32,6 +32,7 @@ export type FakeStep =
     }
   | { readonly hang: true }
   | { readonly wait: true }
+  | { readonly suggestion: string }
   | { readonly raw: Record<string, unknown> }
   | { readonly afterwards: ReadonlyArray<FakeStep> }
 
@@ -142,7 +143,7 @@ export const AgentRunnerFake = (script: FakeScript) =>
           const assistant = (content: ReadonlyArray<unknown>) =>
             emit({
               type: "assistant",
-              message: { content },
+              message: { content, model: "fake-model" },
               parent_tool_use_id: null,
               ...base,
               uuid: `fake-uuid-${runNumber}-${++messageCounter}`,
@@ -206,6 +207,7 @@ export const AgentRunnerFake = (script: FakeScript) =>
             Effect.gen(function* () {
               let lastText: string | undefined
               let afterwards: ReadonlyArray<FakeStep> | undefined
+              let suggestion: string | undefined
               for (const step of steps) {
                 if ("hang" in step) {
                   yield* Effect.never
@@ -213,6 +215,10 @@ export const AgentRunnerFake = (script: FakeScript) =>
                 }
                 if ("wait" in step) {
                   yield* Queue.take(log.wakeUps)
+                  continue
+                }
+                if ("suggestion" in step) {
+                  suggestion = step.suggestion
                   continue
                 }
                 if ("raw" in step) {
@@ -280,6 +286,9 @@ export const AgentRunnerFake = (script: FakeScript) =>
                 usage: { input_tokens: 10, output_tokens: 5 },
                 ...base,
               })
+              if (suggestion !== undefined && options.suggestsPrompts === true) {
+                yield* emit({ type: "prompt_suggestion", suggestion, ...base })
+              }
               if (afterwards === undefined) return
               yield* Queue.take(log.wakeUps)
               const [first, ...rest] = afterwards

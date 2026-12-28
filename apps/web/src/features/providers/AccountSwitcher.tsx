@@ -1,6 +1,6 @@
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
-import { ChartColumn, Check, CircleUserRound, Settings } from "lucide-react"
+import { Check, CircleUserRound, Settings } from "lucide-react"
 import {
   type MouseEvent,
   type PointerEvent,
@@ -15,12 +15,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Spinner } from "@/components/ui/spinner"
 import { openSettings } from "@/features/settings/settings"
-import { openUsage } from "@/features/usage/usage"
 import { describeCause } from "@/lib/errors"
 import { configuredProviders } from "./accounts/configured.ts"
 import { accountLine } from "./accounts/summary.ts"
 import { useAccounts } from "./accounts/useAccounts.ts"
-import { PROVIDER_IDS, type ProviderId, PROVIDERS, ProviderIcon } from "./ProviderIcon.tsx"
+import { PROVIDER_IDS, type ProviderId, PROVIDERS } from "./ProviderIcon.tsx"
 import { useProviderAccountLists } from "./useProviderModels.ts"
 
 const OPEN_DELAY_MS = 150
@@ -77,8 +76,6 @@ function useConfiguredProviders() {
   return configuredProviders(PROVIDER_IDS.map((provider) => [provider, listed[provider]]))
 }
 
-const FOOTER_ROW = "h-8 w-full justify-start gap-2 px-2.5 smooth-12 [&_svg]:size-4"
-
 export function AccountSwitcher({ onNavigate }: { readonly onNavigate?: () => void }) {
   const menu = useHoverOpen()
   const { shown, reading } = useConfiguredProviders()
@@ -93,15 +90,7 @@ export function AccountSwitcher({ onNavigate }: { readonly onNavigate?: () => vo
           className="gap-2 px-2"
           {...menu.hover}
         >
-          {shown.length === 0 ? (
-            <CircleUserRound />
-          ) : (
-            <span className="flex items-center gap-1">
-              {shown.map((provider) => (
-                <ProviderIcon key={provider} provider={provider} className="size-3.5" />
-              ))}
-            </span>
-          )}
+          <CircleUserRound className="size-4" />
           Accounts
         </Button>
       </PopoverTrigger>
@@ -137,20 +126,7 @@ export function AccountSwitcher({ onNavigate }: { readonly onNavigate?: () => vo
           <Button
             variant="ghost"
             size="sm"
-            className={FOOTER_ROW}
-            onClick={() => {
-              menu.close()
-              onNavigate?.()
-              openUsage()
-            }}
-          >
-            <ChartColumn />
-            Usage
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className={FOOTER_ROW}
+            className="h-8 w-full justify-start gap-2 px-2.5 smooth-12 [&_svg]:size-4"
             onClick={() => {
               menu.close()
               onNavigate?.()

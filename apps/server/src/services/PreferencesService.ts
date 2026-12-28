@@ -5,8 +5,10 @@ import {
   DEFAULT_EDITOR_PREFERENCES,
   EditorPreferences,
   CliPathPreferences,
+  ComposerPreferences,
   DEFAULT_BROWSER_PREFERENCES,
   DEFAULT_CLI_PATH_PREFERENCES,
+  DEFAULT_COMPOSER_PREFERENCES,
   DEFAULT_HISTORY_PREFERENCES,
   DEFAULT_TERMINAL_PREFERENCES,
   DEFAULT_THREAD_PREFERENCES,
@@ -54,6 +56,8 @@ export class PreferencesService extends Context.Service<
     readonly setHistory: (preferences: HistoryPreferences) => Effect.Effect<HistoryPreferences>
     readonly threads: Effect.Effect<ThreadPreferences>
     readonly setThreads: (preferences: ThreadPreferences) => Effect.Effect<ThreadPreferences>
+    readonly composer: Effect.Effect<ComposerPreferences>
+    readonly setComposer: (preferences: ComposerPreferences) => Effect.Effect<ComposerPreferences>
     readonly terminal: Effect.Effect<TerminalPreferences>
     readonly setTerminal: (preferences: TerminalPreferences) => Effect.Effect<TerminalPreferences>
     readonly tools: Effect.Effect<ToolsPreferences>
@@ -126,6 +130,12 @@ export class PreferencesService extends Context.Service<
         DEFAULT_THREAD_PREFERENCES,
         "thread preferences",
       )
+      const composer = stored(
+        "composer",
+        ComposerPreferences,
+        DEFAULT_COMPOSER_PREFERENCES,
+        "composer preferences",
+      )
       const terminal = stored(
         "terminal",
         TerminalPreferences,
@@ -174,6 +184,8 @@ export class PreferencesService extends Context.Service<
         setHistory: history.set,
         threads: threads.get,
         setThreads: threads.set,
+        composer: composer.get,
+        setComposer: composer.set,
         terminal: terminal.get,
         setTerminal: terminal.set,
         tools: tools.get,

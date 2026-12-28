@@ -243,6 +243,7 @@ export const snapshot = (options: {
   readonly todos?: TodoList
   readonly tasks?: ReadonlyArray<RunningTask>
   readonly agentComments?: ReadonlyArray<AgentComment>
+  readonly suggestion?: string
 }): SessionEvent => ({
   _tag: "Snapshot",
   session: options.session,
@@ -262,6 +263,7 @@ export const snapshot = (options: {
   todos: options.todos ?? null,
   tasks: options.tasks ?? [],
   agentComments: options.agentComments ?? [],
+  suggestion: options.suggestion ?? null,
 })
 
 export interface Scenario {

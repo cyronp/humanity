@@ -17,7 +17,10 @@ const InitMessage = Schema.Struct({
 
 const AssistantMessage = Schema.Struct({
   type: Schema.Literal("assistant"),
-  message: Schema.Struct({ content: Schema.Array(Schema.Unknown) }),
+  message: Schema.Struct({
+    content: Schema.Array(Schema.Unknown),
+    model: Schema.optional(Schema.NullOr(Schema.String)),
+  }),
   parent_tool_use_id: Schema.optional(Schema.NullOr(Schema.String)),
 })
 
@@ -58,6 +61,11 @@ const TextDeltaEvent = Schema.Struct({
   }),
 })
 
+const SuggestionMessage = Schema.Struct({
+  type: Schema.Literal("prompt_suggestion"),
+  suggestion: Schema.String,
+})
+
 const AnyMessage = Schema.Struct({
   type: Schema.String,
   subtype: Schema.optional(Schema.String),
@@ -83,10 +91,13 @@ const ToolResultContent = Schema.Struct({
 const TypedBlock = Schema.Struct({ type: Schema.String })
 
 const decodeInit = decode(InitMessage)
+const NO_MODEL = "<synthetic>"
+
 const decodeAssistant = decode(AssistantMessage)
 const decodeUser = decode(UserMessage)
 const decodeResult = decode(ResultMessage)
 const decodeDelta = decode(TextDeltaEvent)
+const decodeSuggestion = decode(SuggestionMessage)
 const decodeAny = decode(AnyMessage)
 const decodeText = decode(TextContent)
 const decodeThinking = decode(ThinkingContent)
@@ -99,10 +110,12 @@ export type Normalized =
       readonly _tag: "Message"
       readonly content: MessageContent
       readonly sdkSessionId?: string
+      readonly model?: string
       readonly structuredResult?: unknown
     }
   | { readonly _tag: "TextDelta"; readonly text: string }
   | { readonly _tag: "Tasks"; readonly change: TasksChange }
+  | { readonly _tag: "Suggestion"; readonly text: string }
   | { readonly _tag: "Skip" }
 
 const message = (content: MessageContent, extra: Partial<Normalized> = {}): Normalized =>
@@ -163,6 +176,12 @@ export const normalizeSdkMessage = (raw: unknown): Normalized => {
       : { _tag: "Skip" }
   }
 
+  const suggestion = decodeSuggestion(raw)
+  if (Option.isSome(suggestion)) {
+    const text = suggestion.value.suggestion.trim()
+    return text === "" ? { _tag: "Skip" } : { _tag: "Suggestion", text }
+  }
+
   const init = decodeInit(raw)
   if (Option.isSome(init)) {
     return message(
@@ -179,11 +198,12 @@ export const normalizeSdkMessage = (raw: unknown): Normalized => {
 
   const assistant = decodeAssistant(raw)
   if (Option.isSome(assistant)) {
-    return message({
-      _tag: "assistant",
-      blocks: assistantBlocks(assistant.value.message.content),
-      parentToolUseId: assistant.value.parent_tool_use_id ?? null,
-    })
+    const { content, model } = assistant.value.message
+    const parentToolUseId = assistant.value.parent_tool_use_id ?? null
+    return message(
+      { _tag: "assistant", blocks: assistantBlocks(content), parentToolUseId },
+      parentToolUseId === null && model != null && model !== NO_MODEL ? { model } : {},
+    )
   }
 
   const user = decodeUser(raw)
