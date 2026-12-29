@@ -53,6 +53,7 @@ export type RateLimitsResponse = typeof RateLimitsResponse.Type
 export const ThreadResponse = Schema.Struct({
   thread: Schema.Struct({ id: Schema.String }),
   model: Schema.String,
+  reasoningEffort: nullable(Schema.String),
 })
 
 export const TurnResponse = Schema.Struct({ turn: Schema.Struct({ id: Schema.String }) })
@@ -102,6 +103,10 @@ export const ThreadItem = Schema.Struct({
   result: nullable(Schema.Struct({ content: Schema.Array(Schema.Unknown) })),
   error: nullable(Schema.Struct({ message: Schema.String })),
   query: Schema.optional(Schema.String),
+  path: Schema.optional(Schema.String),
+  prompt: Schema.optional(Schema.String),
+  contentItems: Schema.optional(Schema.Array(Schema.Unknown)),
+  success: nullable(Schema.Boolean),
   status: Schema.optional(Schema.String),
 })
 export type ThreadItem = typeof ThreadItem.Type
@@ -109,6 +114,13 @@ export type ThreadItem = typeof ThreadItem.Type
 export const ItemNotification = Schema.Struct({ item: ThreadItem })
 
 export const AgentMessageDelta = Schema.Struct({ delta: Schema.String })
+
+export const CommandOutputDelta = Schema.Struct({
+  itemId: Schema.String,
+  delta: Schema.String,
+})
+
+export const ReasoningDelta = Schema.Struct({ delta: Schema.String })
 
 export const PlanUpdated = Schema.Struct({
   plan: Schema.Array(Schema.Struct({ step: Schema.String, status: Schema.String })),

@@ -227,6 +227,37 @@ describe("normalizeCodexEvent", () => {
     })
   })
 
+  it("streams live command output and reasoning deltas, and normalizes extra Codex item types", () => {
+    expect(
+      normalizeCodexEvent(
+        codexEvent("item/commandExecution/outputDelta", { ...scope, itemId: "c1", delta: "ok\n" }),
+      ),
+    ).toEqual({ _tag: "ToolOutputDelta", toolUseId: "c1", text: "ok\n" })
+    expect(
+      normalizeCodexEvent(
+        codexEvent("item/reasoning/summaryTextDelta", { ...scope, delta: "Checking" }),
+      ),
+    ).toEqual({ _tag: "ThinkingDelta", text: "Checking" })
+    expect(started({ type: "imageView", id: "img1", path: "/repo/shot.png" })).toMatchObject({
+      content: { blocks: [{ toolName: "Read", input: { file_path: "/repo/shot.png" } }] },
+    })
+    expect(
+      started({ type: "collabAgentToolCall", id: "sub1", tool: "explore", prompt: "Find auth" }),
+    ).toMatchObject({
+      content: {
+        blocks: [{ toolName: "Agent", input: { description: "explore", prompt: "Find auth" } }],
+      },
+    })
+    expect(completed({ type: "contextCompaction", id: "cmp1" })).toEqual({
+      _tag: "Message",
+      content: {
+        _tag: "notice",
+        level: "info",
+        text: "Codex compacted the conversation to free context.",
+      },
+    })
+  })
+
   it("skips what Humanity does not show", () => {
     expect(started({ type: "userMessage", id: "u1" })).toEqual({ _tag: "Skip" })
     expect(normalizeCodexEvent(codexEvent("thread/status/changed", {}))).toEqual({ _tag: "Skip" })

@@ -2,8 +2,10 @@ import { PATCH_TOOL, SHELL_TOOL, TODO_WRITE_TOOL } from "@humanity/contracts"
 import { Option, Schema } from "effect"
 import {
   AgentMessageDelta,
+  CommandOutputDelta,
   ItemNotification,
   PlanUpdated,
+  ReasoningDelta,
   type ThreadItem,
   TurnCompleted,
 } from "../codex/protocol.ts"
@@ -53,6 +55,8 @@ const decodeEvent = decode(Event)
 const decodeReady = decode(Ready)
 const decodeItem = decode(ItemNotification)
 const decodeDelta = decode(AgentMessageDelta)
+const decodeCommandOutputDelta = decode(CommandOutputDelta)
+const decodeReasoningDelta = decode(ReasoningDelta)
 const decodeTurn = decode(TurnCompleted)
 const decodePlan = decode(PlanEvent)
 
@@ -103,6 +107,26 @@ export const codexToolCall = (
       }
     case "webSearch":
       return { toolName: "WebSearch", input: { query: item.query ?? "" } }
+    case "imageView":
+      return item.path === undefined
+        ? undefined
+        : { toolName: "Read", input: { file_path: item.path } }
+    case "collabAgentToolCall":
+      return {
+        toolName: "Agent",
+        input: {
+          description: item.tool ?? "Sub-agent",
+          ...(item.prompt === undefined ? {} : { prompt: item.prompt }),
+        },
+      }
+    case "dynamicToolCall":
+      return {
+        toolName: item.tool ?? "Tool",
+        input:
+          typeof item.arguments === "object" && item.arguments !== null
+            ? (item.arguments as Record<string, unknown>)
+            : {},
+      }
     default:
       return undefined
   }
@@ -138,6 +162,11 @@ const toolResult = (item: ThreadItem): { readonly content: string; readonly isEr
         isError: failed || item.status !== "completed",
       }
     }
+    case "dynamicToolCall":
+      return {
+        content: toolResultText(item.contentItems),
+        isError: item.success === false || item.status === "failed",
+      }
     default:
       return { content: "", isError: item.status === "failed" }
   }
@@ -208,6 +237,19 @@ export const normalizeCodexEvent = (raw: unknown): Normalized => {
       const delta = decodeDelta(params)
       return Option.isSome(delta) ? { _tag: "TextDelta", text: delta.value.delta } : skip
     }
+    case "item/commandExecution/outputDelta": {
+      const delta = decodeCommandOutputDelta(params)
+      return Option.isSome(delta) && delta.value.delta !== ""
+        ? { _tag: "ToolOutputDelta", toolUseId: delta.value.itemId, text: delta.value.delta }
+        : skip
+    }
+    case "item/reasoning/summaryTextDelta":
+    case "item/reasoning/textDelta": {
+      const delta = decodeReasoningDelta(params)
+      return Option.isSome(delta) && delta.value.delta !== ""
+        ? { _tag: "ThinkingDelta", text: delta.value.delta }
+        : skip
+    }
     case "item/started": {
       const started = decodeItem(params)
       if (Option.isNone(started)) return skip
@@ -243,6 +285,16 @@ export const normalizeCodexEvent = (raw: unknown): Normalized => {
             _tag: "assistant",
             blocks: [{ _tag: "thinking", text }],
             parentToolUseId: null,
+          },
+        }
+      }
+      if (item.type === "contextCompaction") {
+        return {
+          _tag: "Message",
+          content: {
+            _tag: "notice",
+            level: "info",
+            text: "Codex compacted the conversation to free context.",
           },
         }
       }

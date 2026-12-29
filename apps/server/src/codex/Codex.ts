@@ -110,6 +110,7 @@ export class Codex extends Context.Service<
       readonly codexHome?: string | undefined
       readonly environment?: Readonly<Record<string, string>> | undefined
       readonly onRequest: (request: ServerMessage) => Effect.Effect<ServerReply, CodexFailed>
+      readonly onNotification?: ((notification: ServerMessage) => Effect.Effect<void>) | undefined
     }) => Effect.Effect<AppServer, CodexFailed, Scope.Scope>
     readonly probe: (codexHome?: string) => Effect.Effect<CodexProbe, CodexFailed>
     readonly planUsage: (codexHome?: string) => Effect.Effect<PlanUsage | undefined, CodexFailed>
@@ -140,6 +141,7 @@ export class Codex extends Context.Service<
         readonly codexHome?: string | undefined
         readonly environment?: Readonly<Record<string, string>> | undefined
         readonly onRequest: (request: ServerMessage) => Effect.Effect<ServerReply, CodexFailed>
+        readonly onNotification?: ((notification: ServerMessage) => Effect.Effect<void>) | undefined
       }) =>
         Effect.suspend(() => {
           const found = launch()
@@ -158,12 +160,13 @@ export class Codex extends Context.Service<
             executable: found.command,
             args: found.args,
             env: {
-              ...options.environment,
               ...env,
+              ...options.environment,
               ...(options.codexHome === undefined ? {} : { CODEX_HOME: options.codexHome }),
             },
             cwd: options.cwd,
             onRequest: options.onRequest,
+            onNotification: options.onNotification,
           })
         }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner))
 

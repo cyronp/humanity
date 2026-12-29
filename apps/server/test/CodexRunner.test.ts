@@ -390,6 +390,26 @@ describe("a Codex run", () => {
     }).pipe(Effect.scoped),
   )
 
+  it.live("passes ephemeral to thread/start and resets model back to the thread default", () =>
+    Effect.gen(function* () {
+      const codex = yield* fakeCodex
+      const run = yield* startCodexRun(codex.connect)(runOptions(allow, { ephemeral: true }))
+      yield* waitFor(codex)("thread/start")
+      assert.strictEqual(codex.called("thread/start")[0]?.params["ephemeral"], true)
+
+      yield* run.setModel("gpt-custom")
+      yield* run.send({ text: "First", attachments: [] })
+      const first = yield* waitFor(codex)("turn/start")
+      assert.strictEqual(first?.params["model"], "gpt-custom")
+      yield* codex.endTurn("turn-1")
+
+      yield* run.setModel(undefined)
+      yield* run.send({ text: "Second", attachments: [] })
+      const second = yield* waitFor(codex)("turn/start", 2)
+      assert.strictEqual(second?.params["model"], "gpt-test")
+    }).pipe(Effect.scoped),
+  )
+
   it.live("fails the run with Codex's reason when Codex cannot start", () =>
     Effect.gen(function* () {
       const connect: CodexConnect = () =>
