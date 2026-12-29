@@ -14,6 +14,7 @@ import {
 import { StoredProjectSettings } from "./Project.ts"
 import { TerminalPreferences } from "./Terminal.ts"
 import { UpdatePreferences } from "./Updates.ts"
+import { WorkflowPreferences } from "./Workflow.ts"
 
 export const SETTINGS_BUNDLE_FORMAT = "humanity-settings"
 
@@ -44,6 +45,7 @@ export const DaemonSettings = Schema.Struct({
   browser: Schema.optional(BrowserPreferences),
   tools: Schema.optional(ToolsPreferences),
   writing: Schema.optional(WritingPreferences),
+  workflow: Schema.optional(WorkflowPreferences),
   cliPaths: Schema.optional(CliPathPreferences),
 })
 export type DaemonSettings = typeof DaemonSettings.Type

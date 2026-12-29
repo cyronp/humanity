@@ -14,6 +14,8 @@ import {
   DEFAULT_THREAD_PREFERENCES,
   DEFAULT_TOOLS_PREFERENCES,
   DEFAULT_WRITING_PREFERENCES,
+  DEFAULT_WORKFLOW_PREFERENCES,
+  WorkflowPreferences,
   WritingPreferences,
   DEFAULT_UPDATE_PREFERENCES,
   HistoryPreferences,
@@ -68,6 +70,8 @@ export class PreferencesService extends Context.Service<
     readonly setEditor: (preferences: EditorPreferences) => Effect.Effect<EditorPreferences>
     readonly browser: Effect.Effect<BrowserPreferences>
     readonly setBrowser: (preferences: BrowserPreferences) => Effect.Effect<BrowserPreferences>
+    readonly workflow: Effect.Effect<WorkflowPreferences>
+    readonly setWorkflow: (preferences: WorkflowPreferences) => Effect.Effect<WorkflowPreferences>
     readonly cliPaths: Effect.Effect<CliPathPreferences>
     readonly setCliPaths: (preferences: CliPathPreferences) => Effect.Effect<CliPathPreferences>
   }
@@ -166,6 +170,12 @@ export class PreferencesService extends Context.Service<
         DEFAULT_BROWSER_PREFERENCES,
         "browser preferences",
       )
+      const workflow = stored(
+        "workflow",
+        WorkflowPreferences,
+        DEFAULT_WORKFLOW_PREFERENCES,
+        "workflow preferences",
+      )
       const cliPaths = stored(
         "cli_paths",
         CliPathPreferences,
@@ -196,6 +206,8 @@ export class PreferencesService extends Context.Service<
         setEditor: editor.set,
         browser: browser.get,
         setBrowser: browser.set,
+        workflow: workflow.get,
+        setWorkflow: workflow.set,
         cliPaths: cliPaths.get,
         setCliPaths: (paths) =>
           Effect.tap(cliPaths.set(paths), (saved) => Effect.sync(() => applyCliPaths(saved))),
