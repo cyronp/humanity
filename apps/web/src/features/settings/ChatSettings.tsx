@@ -116,7 +116,7 @@ function NewThreadDefaults() {
         <SettingsRow
           label="Permissions"
           labelId={autonomyId}
-          detail="What the agent does alone, and what it asks you first. A project can set its own"
+          detail="A project can set its own"
           stacked
         >
           <PictureChoice
@@ -140,7 +140,7 @@ function FinishedThreadSettings() {
       <SettingsRows>
         <SwitchSetting
           label="Archive when the pull request merges"
-          detail="Once the agent has stopped and nothing is left uncommitted. Pinned threads stay"
+          detail="Only when everything is committed. Pinned threads stay"
           checked={archivesMerged}
           disabled={!ready}
           onCheckedChange={(on) => void setArchivesMerged(on)}
@@ -181,7 +181,7 @@ function ComposerSettings() {
         </SettingsRow>
         <SwitchSetting
           label="Suggest the next message"
-          detail="Tab puts it in the message box. Claude Code only, and paused near your plan's limit"
+          detail="Press Tab to use it. Claude Code only"
           checked={suggestPrompts}
           disabled={!ready}
           onCheckedChange={(on) => void setSuggestPrompts(on)}
@@ -201,7 +201,7 @@ function DisplaySettings() {
       <SettingsRow
         label="Thinking"
         labelId={thinkingId}
-        detail="What the agent thinks before it acts"
+
         stacked
       >
         <PictureChoice
@@ -214,7 +214,7 @@ function DisplaySettings() {
       <SettingsRow
         label="Tool calls"
         labelId={toolsId}
-        detail="The commands it runs and the files it changes"
+
         stacked
       >
         <PictureChoice

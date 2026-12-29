@@ -139,9 +139,7 @@ export function ProjectRepoConfig({ project }: { readonly project: Project }) {
         </div>
         {!state.found ? (
           <p className="max-w-prose text-2sm text-muted-foreground">
-            Commit a {REPO_CONFIG_FILE} at the repository's root to share its setup and teardown
-            scripts, the ignored files to copy into a worktree, checks, a branch prefix and pull
-            request defaults with everyone who opens it in Humanity.
+            Add a {REPO_CONFIG_FILE} to share scripts, checks and defaults with your team.
           </p>
         ) : state.error !== null ? (
           <ErrorNote title="Nothing from the file is used" message={state.error} />

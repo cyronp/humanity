@@ -132,7 +132,7 @@ export function ArenaApplyPanel({
             <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 p-2 text-warning">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
               <span>
-                This candidate edited baseline test or harness files:{" "}
+                This run changed your tests:{" "}
                 <span className="font-mono">
                   {preview.tamperedPaths.map((item) => item.path).join(", ")}
                 </span>
@@ -152,10 +152,7 @@ export function ArenaApplyPanel({
           {preview.canApplyCleanly && (
             <div className="flex items-center gap-1.5 text-success">
               <CheckCircle2 className="size-3.5 shrink-0" />
-              <span>
-                Applies cleanly without overwriting unrelated uncommitted edits. Alternative runs
-                stay available.
-              </span>
+              <span>Applies cleanly. The other runs stay.</span>
             </div>
           )}
 

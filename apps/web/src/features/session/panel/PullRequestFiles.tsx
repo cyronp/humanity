@@ -185,7 +185,7 @@ export function PullRequestFiles({
               disabled={
                 posting || loaded === undefined || moved || stale.size > 0 || blocker !== undefined
               }
-              title={blocker ?? `Post the review on ${terms.site}, under your account`}
+              title={blocker ?? `Post on ${terms.site} as you`}
               onClick={() => void submit()}
             >
               {posting && <Spinner />}

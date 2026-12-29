@@ -93,7 +93,7 @@ export function ChangeCard({
         guarded ? (
           <AsksAlwaysFlag
             icon={Lock}
-            why="Files like this one make things run (git hooks, agent and editor settings, MCP servers), so Auto mode doesn't cover them."
+            why="This file can make commands run, so Auto mode asks first."
           />
         ) : undefined
       }
@@ -119,8 +119,7 @@ export function ChangeCard({
           />
           {comments.length > 0 && (
             <p className="px-3.75 pt-1 pb-1.5 text-2sm text-muted-foreground">
-              Line comments go to the agent if you deny. If you allow, they wait in Source control,
-              under Changes.
+              Deny sends your comments to the agent. Allow keeps them under Changes.
             </p>
           )}
           {error !== undefined && <ErrorNote title="The decision was not sent" message={error} />}

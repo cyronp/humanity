@@ -386,7 +386,7 @@ function ForkButton({
         size="xs"
         variant="outline"
         disabled={fork.pending}
-        title="Opens another thread with these files. This one stays as it is."
+        title="Open a new thread with these files"
         onClick={() =>
           void fork
             .run({
@@ -428,8 +428,7 @@ function States({
       {(revisions) =>
         revisions.length < 2 ? (
           <p className="px-4 py-10 text-center text-2sm text-pretty text-muted-foreground">
-            Fewer than two states of the files were kept, so there is nothing to compare. Humanity
-            keeps one before each message and after each turn.
+            Nothing to compare yet. A version is saved at each turn.
           </p>
         ) : (
           <Comparison session={session} revisions={revisions} initial={initial} leave={leave} />
@@ -705,8 +704,7 @@ function BreakRow({
       )}
       {interval._tag === "Interval" && report.approved && !active && (
         <p className="text-xs text-muted-foreground">
-          Runs the check on kept states of the files, in a folder of its own. Your work stays as it
-          is.
+          Runs the check on earlier versions. Your files don&apos;t change.
         </p>
       )}
       {investigation !== null && <Probes investigation={investigation} revisions={revisions} />}

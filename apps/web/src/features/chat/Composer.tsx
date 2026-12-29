@@ -228,8 +228,8 @@ export const Composer = memo(function Composer({
           detail: steers
             ? "Joins the running turn."
             : PROVIDER_STEERS[provider]
-              ? "A message with attachments waits for the turn to end."
-              : `${PROVIDER_NAMES[provider]} cannot take a message while it works.`,
+              ? "Files are sent when the turn ends."
+              : `Not available in ${PROVIDER_NAMES[provider]}.`,
           keys: ALT_ENTER,
           disabled: !steers,
           onSelect: () => void submit("steer"),
@@ -271,10 +271,10 @@ export const Composer = memo(function Composer({
       timed={sendAt !== undefined}
       label={
         busy
-          ? "Queue, to send when the agent finishes"
+          ? "Send when the agent finishes"
           : sendAt === undefined
             ? "Send"
-            : `Send at ${formatWhen(sendAt)}, when the limit resets`
+            : `Send at ${formatWhen(sendAt)}`
       }
       {...(ways.length > 0 && !empty ? { className: "rounded-r-none" } : {})}
     />

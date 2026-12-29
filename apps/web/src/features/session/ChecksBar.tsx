@@ -133,7 +133,6 @@ export function ChecksBar({
           {results !== undefined && fixable && (
             <Button
               size="xs"
-              title="Put the failing output in your message, to edit and send"
               onClick={() => {
                 onInsert?.(checksMessage(results), checksLabel(results))
                 setChecksState(sessionId, undefined)

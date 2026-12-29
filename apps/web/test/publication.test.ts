@@ -180,7 +180,7 @@ describe("feedNotice", () => {
     const notice = feedNotice(feed({ needsToken: true, fetchedAt: null }), "github")
     expect(notice?.tone).toBe("note")
     expect(notice?.title).toBe("No GitHub token connected")
-    expect(notice?.message).toContain("only when you press Refresh")
+    expect(notice?.message).toContain("Press Refresh")
   })
 })
 

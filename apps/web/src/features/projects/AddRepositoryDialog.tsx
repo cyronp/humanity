@@ -199,10 +199,7 @@ function AddRepository() {
       <div className="flex flex-col gap-3 p-3">
         <div>
           <h3 className="text-sm font-medium">Set up checks for {project.name}</h3>
-          <p className="text-xs text-muted-foreground">
-            Choose which discovered scripts Humanity can run for Proof of Work and Arena. You can
-            change these later in Settings.
-          </p>
+          <p className="text-xs text-muted-foreground">Choose which scripts to use as checks.</p>
         </div>
         <CheckSetupPicker
           suggestions={suggestions}

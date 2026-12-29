@@ -95,8 +95,7 @@ export function HandoffDialog({
         <DialogHeader>
           <DialogTitle>Context for {target}</DialogTitle>
           <DialogDescription>
-            What the agent reads in front of your next message. Untick an entry to leave it out; the
-            agent is told it was left out by you.
+            Sent with your next message. Untick what to leave out.
           </DialogDescription>
         </DialogHeader>
         {preview === undefined ? (
@@ -169,7 +168,7 @@ function HandoffBody({
           </ToggleGroup>
         ) : (
           <span className="pl-1 text-xs text-muted-foreground">
-            This handoff came from a rewind or a fork, so it can be read but not changed.
+            Read only: it came from a rewind or a fork.
           </span>
         )}
         <span

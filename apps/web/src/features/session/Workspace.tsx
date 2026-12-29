@@ -242,7 +242,7 @@ export function Workspace({
       title: "Search this thread",
       group: "This thread",
       shortcut: modShortcut("F"),
-      detail: "Find text, prompts, file edits and errors in the conversation",
+      detail: "Find in this thread",
       keywords: ["find", "transcript", "outline", "turns"],
       run: () => setSearching(true),
     }

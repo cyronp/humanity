@@ -302,10 +302,7 @@ function Report({
             ? "No turns in this range yet."
             : `No turns on ${PROVIDER_NAMES[provider]} in this range.`}
         </p>
-        <p className="text-xs">
-          Turns in Humanity count here, and so do the ones you run in the Claude Code, Codex and
-          Antigravity CLIs.
-        </p>
+        <p className="text-xs">Includes turns you run in the CLIs.</p>
       </div>
     )
   }

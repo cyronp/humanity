@@ -510,7 +510,7 @@ export function PromptBox({
           onPaste={disabled || sending ? undefined : onPaste}
           placeholder={
             files.dragging
-              ? "Drop to attach: images, PDFs or text, up to 10 files."
+              ? "Drop up to 10 images, PDFs or text files"
               : (suggestion ?? placeholder)
           }
           aria-description={

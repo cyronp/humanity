@@ -64,13 +64,13 @@ const THREAD_ROW_OPTIONS: ReadonlyArray<PictureOption<ThreadRows>> = [
   {
     value: "full",
     label: "Default",
-    detail: "With each thread's branch, project and what it is doing",
+    detail: "Branch, project and activity",
     picture: <ThreadRowsPicture rows="full" />,
   },
   {
     value: "minimal",
     label: "Minimal",
-    detail: "One line: state, title and last activity",
+    detail: "One line per thread",
     picture: <ThreadRowsPicture rows="minimal" />,
   },
 ]
@@ -185,11 +185,7 @@ function NotificationSettings() {
   const note = describePermission(permission)
   return (
     <div className="flex flex-col gap-1">
-      <SettingsNote>
-        Only while you look at another app, tab or thread. What happens at the same time comes as
-        one notification.
-        {updates && " The Updates button in the sidebar lists it all, with these on or off."}
-      </SettingsNote>
+      <SettingsNote>Only when you're looking at something else.</SettingsNote>
       <SettingsRows>
         <SettingsRow label="Notify me about" labelId={levelId}>
           <SettingsChoice

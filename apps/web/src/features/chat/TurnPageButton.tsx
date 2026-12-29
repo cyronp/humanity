@@ -19,7 +19,7 @@ export function TurnPageButton({ resultId }: { readonly resultId: string | undef
         type="button"
         className="flex shrink-0 items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         onClick={() => setOpen(true)}
-        title="Show the Browser's page before and after this turn"
+        title="The page before and after"
       >
         <Images className="size-3.5" />
         Page
@@ -28,10 +28,7 @@ export function TurnPageButton({ resultId }: { readonly resultId: string | undef
         <DialogContent className="sm:max-w-5xl">
           <DialogHeader>
             <DialogTitle>The page before and after this turn</DialogTitle>
-            <DialogDescription>
-              Screenshots of the Browser's open page, taken when the turn started and when it ended.
-              They are kept in this window only.
-            </DialogDescription>
+            <DialogDescription>Lost when you close this window.</DialogDescription>
           </DialogHeader>
           <div className="well grid min-h-0 gap-3 p-3.5 smooth-16 sm:grid-cols-2">
             <Shot label="Before" shot={shots.before} />

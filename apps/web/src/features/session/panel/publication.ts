@@ -112,7 +112,7 @@ export const feedNotice = (feed: PullRequestFeed, forge: Forge): FeedNotice | nu
     return {
       tone: "note",
       title: `No ${site} token connected`,
-      message: `Updated only when you press Refresh. Connect a token in Settings → Repositories to keep it current.`,
+      message: "Press Refresh to update, or connect a token in Settings.",
     }
   }
   return null

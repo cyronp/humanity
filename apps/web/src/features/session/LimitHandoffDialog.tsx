@@ -56,8 +56,8 @@ export function LimitHandoffDialog({
         <DialogHeader>
           <DialogTitle>Continue somewhere else</DialogTitle>
           <DialogDescription>
-            {PROVIDER_NAMES[session.provider]}&apos;s plan is used up. This is what the next agent
-            would get. Nothing leaves until you confirm.
+            {PROVIDER_NAMES[session.provider]}&apos;s plan is used up. Check what the next agent
+            gets.
           </DialogDescription>
         </DialogHeader>
         {open && (
@@ -191,7 +191,7 @@ function Review({
           <LabeledField
             label="Your message to it"
             htmlFor={`${id}-message`}
-            hint="Sent once, when you confirm. Permissions stay as they are in this thread."
+            hint="Permissions stay the same."
           >
             <Textarea
               id={`${id}-message`}

@@ -179,10 +179,9 @@ export function CompareView({
       {error !== undefined && <InlineError className="px-3 pb-2">{error}</InlineError>}
       {pair === undefined ? (
         <p className="px-4 py-10 text-center text-2sm text-pretty text-muted-foreground">
-          Take a picture before the change and one after it. Humanity opens the same page at the
-          same size and scroll position for the second one.
+          Take one picture before the change and one after.
           {stage === undefined &&
-            " Taking pictures needs a page open in the desktop app's Browser. You can add your own instead."}
+            " Open a page in the desktop app's Browser first, or add your own."}
         </p>
       ) : (
         <PairView

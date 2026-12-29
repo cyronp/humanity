@@ -159,7 +159,6 @@ export function IssuesDrawer({
             size="sm"
             variant="ghost"
             className="rounded-full font-medium"
-            title="Put every error of the page in your message, to edit and send"
             onClick={() => add(issues)}
           >
             {open ? "Add all" : "Add to my message"}

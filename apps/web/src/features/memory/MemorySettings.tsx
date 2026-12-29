@@ -86,8 +86,7 @@ export function MemorySettings() {
     >
       <SettingsScroll>
         <p className="pb-4 text-2sm text-muted-foreground">
-          What new threads are told about your projects, whichever agent runs them. Suggestions wait
-          for you to keep them.
+          What every new thread knows about your projects.
         </p>
         {adding && (
           <KeepCard

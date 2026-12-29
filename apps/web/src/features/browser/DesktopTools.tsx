@@ -381,7 +381,7 @@ export function CaptureTools({
             size="sm"
             variant={picking ? "secondary" : "ghost"}
             aria-pressed={picking}
-            title={picking ? "Stop picking (Esc in the page)" : "Pick an element for your message"}
+            title={picking ? "Stop picking (Esc)" : "Pick an element"}
             onClick={onPick}
           >
             <Crosshair />
@@ -392,11 +392,7 @@ export function CaptureTools({
               size="sm"
               variant={adjusting ? "secondary" : "ghost"}
               aria-pressed={adjusting}
-              title={
-                adjusting
-                  ? "Put the change in your message (Enter in the page)"
-                  : "Pick elements and drag them to where they should be"
-              }
+              title={adjusting ? "Add to message (Enter)" : "Move elements"}
               disabled={picking}
               onClick={onAdjust}
             >
@@ -417,7 +413,7 @@ export function CaptureTools({
           <Button
             size="sm"
             variant="ghost"
-            title="Draw on a screenshot, then add it to your message"
+            title="Draw on a screenshot"
             disabled={busy}
             onClick={onAnnotate}
           >

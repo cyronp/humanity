@@ -93,7 +93,7 @@ export function KeepButton({
       size="icon-xs"
       className={className}
       label="Keep this"
-      tooltip="Keep this, or the part you select"
+
       aria-expanded={open}
       // Else the click drops the selection.
       onMouseDown={(event) => event.preventDefault()}

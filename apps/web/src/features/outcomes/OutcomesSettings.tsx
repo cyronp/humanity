@@ -71,7 +71,7 @@ export function OutcomesSettings() {
     <SettingsFrame
       id="settings-outcomes"
       title="Outcomes"
-      description="How each model did on your own work, by the checks of your projects. All of it stays on this computer."
+      description="How each model did on your work. Stays on this computer."
     >
       <SettingsPane>
         <SettingsGroup title="Results">
@@ -128,8 +128,7 @@ function Outcomes({ history }: { readonly history: OutcomeHistory }) {
   if (history.attempts.length === 0) {
     return (
       <p className="py-4 text-2sm text-muted-foreground">
-        Nothing yet. A thread counts once its project&apos;s checks ran on a finished turn. Set
-        checks under Projects, or run the same prompt on several models with “Compare models”.
+        Nothing yet. Set up checks under Projects to start.
       </p>
     )
   }

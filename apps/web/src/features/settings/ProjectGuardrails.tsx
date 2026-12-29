@@ -157,10 +157,8 @@ export function ProjectRules({ project }: { readonly project: Project }) {
   return (
     <SettingsGroup title="Permission rules">
       <SettingsNote>
-        Decides a command or an MCP tool before the thread's mode does, as in{" "}
-        <span className="font-mono text-xs">npm test*</span>. Deny and Ask win over Allow, which
-        covers a single command, never a chain. Protected paths, sensitive files and secrets still
-        ask.
+        Rules for commands and tools, like <span className="font-mono text-xs">npm test*</span>.
+        Deny and Ask win over Allow. Secrets and protected files always ask.
       </SettingsNote>
       {rules.length === 0 ? (
         <p className="py-3 text-2sm text-muted-foreground">
@@ -254,9 +252,7 @@ export function ProjectSpendCaps({ project }: { readonly project: Project }) {
 
   return (
     <SettingsGroup title="Spend caps">
-      <SettingsNote>
-        At a cap, a thread finishes its turn and holds your next message until you raise it.
-      </SettingsNote>
+      <SettingsNote>At the cap, new messages wait until you raise it.</SettingsNote>
       <SettingsRows>
         {CAPS.map((cap) => (
           <SettingsRow

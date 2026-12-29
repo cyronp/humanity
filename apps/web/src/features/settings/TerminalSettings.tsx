@@ -82,8 +82,7 @@ const ADVANCED: ReadonlyArray<{
   {
     key: "shellIntegration",
     label: "Shell integration",
-    detail:
-      "Shows what runs and lets the agent wait for it. Turn it off if it clashes with your shell's startup files. Applies to new terminals",
+    detail: "Lets the agent see when commands finish. Applies to new terminals",
   },
 ]
 

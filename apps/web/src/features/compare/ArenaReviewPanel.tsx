@@ -196,9 +196,8 @@ export function ArenaReviewPanel({
       ) : (
         <>
           <p className="text-muted-foreground">
-            {preview.accountName} gets this text and nothing else, about{" "}
-            {formatTokens(Math.ceil(text.length / 4))} tokens. The runs are not named, so their
-            makers don&apos;t sway it.
+            Sends about {formatTokens(Math.ceil(text.length / 4))} tokens to {preview.accountName}.
+            Model names are hidden.
           </p>
           <label htmlFor={`${id}-prompt`} className="sr-only">
             What it gets

@@ -545,11 +545,7 @@ function CompareToggle({
       size="icon-sm"
       side="top"
       label="Compare models"
-      tooltip={
-        pressed
-          ? "Back to one model"
-          : `Compare up to ${max} models on this prompt, each in its own worktree`
-      }
+      tooltip={pressed ? "Back to one model" : `Compare up to ${max} models`}
       aria-pressed={pressed}
       className={cn(
         "shrink-0 rounded-full text-muted-foreground",
@@ -645,11 +641,8 @@ function Reasoning({
           </span>
         )}
         <RowToggle
-          label={
-            pinned
-              ? `Unpin ${effortLabel(effort)} as the default for new threads`
-              : `Pin ${effortLabel(effort)} as the default for new threads`
-          }
+          name={effortLabel(effort)}
+          label={pinned ? "Unpin" : "Pin as default"}
           pressed={pinned}
           disabled={!pins.ready}
           onToggle={() => void pins.toggle("effort", selected)}

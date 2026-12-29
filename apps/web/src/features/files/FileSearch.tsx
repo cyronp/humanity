@@ -451,7 +451,7 @@ export function FileSearch({
                 : `Replace ${plural(result.matches, "result")} in ${plural(result.files.length, "file")}?`}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {`“${query}” becomes “${replacement}”. Files with unsaved edits in the editor are left alone; you can undo the rest right after.`}
+              {`“${query}” becomes “${replacement}”. Skips files with unsaved edits. You can undo this.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

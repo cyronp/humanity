@@ -83,8 +83,7 @@ export function ArenaCombinePanel({
         </Button>
       </div>
       <p className="text-muted-foreground">
-        Choose which candidate supplies each file. Overlapping files are resolved per file, then
-        verified against the Arena checks.
+        Pick a run for each file. The result is checked again.
       </p>
 
       {error !== undefined && (

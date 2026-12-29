@@ -185,9 +185,8 @@ function TokenOption({
                   Create a token
                 </a>
               )}{" "}
-              with the <code>read_api</code> and <code>read_repository</code> scopes. Humanity
-              checks it with that instance and only ever sends it there, then keeps it in a file in
-              its data folder, never in its database.
+              with the <code>read_api</code> and <code>read_repository</code> scopes. Stored only on
+              this computer.
             </FieldDescription>
           </Field>
         </form>

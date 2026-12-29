@@ -348,7 +348,7 @@ function Conversations({
         <SidebarGroupTree nodes={layout.groups} renderThread={renderThread} />
       )}
       {showsGroups && layout.tail.length === 0 && (
-        <DropZone target={{ kind: "ungrouped" }} label="Drop here to take it out of its group" />
+        <DropZone target={{ kind: "ungrouped" }} label="Drop here to ungroup" />
       )}
       {layout.tail.map((section) =>
         showsGroups ? (

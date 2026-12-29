@@ -907,12 +907,7 @@ function RecordingNotice({
       {state._tag === "Saved" && (
         <>
           {onAdd !== undefined && (
-            <Button
-              variant="ghost"
-              size="xs"
-              title="Put the recording's path in your message"
-              onClick={() => onAdd(state.path)}
-            >
+            <Button variant="ghost" size="xs" onClick={() => onAdd(state.path)}>
               Add to message
             </Button>
           )}
@@ -1022,7 +1017,7 @@ function FrameFooter({
       {trouble !== undefined && <TriangleAlert className="size-3.5 shrink-0 text-warning" />}
       <span
         role="status"
-        title={trouble ?? "Back, forward, DevTools, screenshots and any site need the desktop app."}
+        title={trouble ?? "Screenshots and DevTools need the desktop app."}
         className="line-clamp-2 min-w-0 flex-1 py-0.5 text-xs text-muted-foreground"
       >
         {trouble ?? "Blank? Some pages refuse to show here."}
@@ -1062,8 +1057,8 @@ function Offers({
           <EmptyTitle>Preview a local app</EmptyTitle>
           <EmptyDescription>
             {offers.length === 0 && servers.length === 0
-              ? "Type an address above, such as localhost:3000. Servers your terminals start, and addresses the agent's commands print, show up here."
-              : "Pick a running server or an address the terminals and the agent's commands printed."}
+              ? "Type an address, like localhost:3000. Running servers show up here."
+              : "Pick a running server or address."}
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent className="max-w-md">

@@ -128,7 +128,7 @@ function Conversations({
           </p>
           <p className="py-2 text-2sm">
             {candidate.resume === "native"
-              ? "The next message goes on in the same conversation. Humanity has no snapshots of the work before now, so that part can be read and not restored."
+              ? "Continues the same conversation. You can't rewind to before now."
               : `${candidate.resumeNote ?? "It can't go on in the same conversation."} A new conversation starts instead, with this one as a record.`}
           </p>
           {candidate.resume === "handoff" && (

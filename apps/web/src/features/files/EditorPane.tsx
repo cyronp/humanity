@@ -746,7 +746,6 @@ function FileFooter({
         <Button
           size="sm"
           variant={unsaved ? "ghost" : "default"}
-          title="Points your next message at this file, or at the lines picked"
           onClick={() => {
             onReference()
             setAdded(picked)
@@ -830,10 +829,10 @@ function ConflictBar({
         <AlertTriangle className="size-4 shrink-0 text-warning" />
         <span className="min-w-0 flex-1">
           {deleted
-            ? "Deleted on disk, by the agent or another program."
+            ? "Deleted on disk."
             : dirty
-              ? "Changed on disk, by the agent or another program, while you had unsaved changes."
-              : "Changed on disk, by the agent or another program, since you last saved."}
+              ? "Changed on disk while you had unsaved changes."
+              : "Changed on disk since you last saved."}
         </span>
       </p>
       <div className="flex flex-wrap items-center justify-end gap-1 [&>button]:rounded-full">

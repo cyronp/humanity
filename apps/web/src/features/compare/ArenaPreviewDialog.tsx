@@ -30,7 +30,7 @@ export function ArenaPreviewDialog() {
     <FeatureDialog
       state={arenaPreviewDialog}
       title="Compare the runs side by side"
-      description="Each run's own server, at the same page and size. Cookies and storage are kept apart, and forgotten when you close the app."
+      description="The same page in every run."
       className="max-h-[88vh] has-[[data-pages]]:h-[88vh] has-[[data-pages]]:w-[min(96vw,1400px)] has-[[data-pages]]:max-w-none"
     >
       {(request) => <Setup key={request.groupId} request={request} />}

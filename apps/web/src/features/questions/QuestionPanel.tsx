@@ -220,7 +220,7 @@ export function QuestionPanel({
                     size="sm"
                     onClick={() => void send({ decision: "deny" })}
                     disabled={pending}
-                    title="Skip and discuss it in the chat"
+                    title="Skips the question"
                     className={cn(TRAY_BUTTON, "px-2.75")}
                   >
                     Talk about it

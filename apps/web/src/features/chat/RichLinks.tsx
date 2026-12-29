@@ -81,6 +81,8 @@ const textOf = (node: ReactNode): string => {
 }
 
 const modified = (event: MouseEvent) => event.ctrlKey || event.metaKey || event.shiftKey
+const hostOf = (url: string): string => new URL(url).hostname
+
 const modifierKey = () => (isMac() ? "⌘-click" : "Ctrl+click")
 
 function InlineAction({
@@ -263,8 +265,8 @@ function CommitReference({
   if (commit === undefined) return <DefaultCode {...code} />
   const pushed = commit.pushed && commit.url !== null
   const title = pushed
-    ? `${commit.subject} · Open in Source control (${modifierKey()}: open on the forge)`
-    : `${commit.subject} · Open in Source control (not pushed yet)`
+    ? `${commit.subject} · ${modifierKey()} for ${hostOf(commit.url)}`
+    : `${commit.subject} · Not pushed yet`
   const label = (
     <>
       <GitCommitHorizontal className={cn(INLINE_ICON, "text-muted-foreground")} aria-hidden />
@@ -308,7 +310,7 @@ function LocalAddress({
       href={url}
       target="_blank"
       rel="noreferrer noopener"
-      title={`Preview ${url} in the Browser (${modifierKey()}: open in my browser)`}
+      title={`${url} · ${modifierKey()} for your browser`}
       onClick={(event) => {
         if (modified(event)) return
         if (requestPreview(owner, url, { explicit: true })) event.preventDefault()
@@ -417,7 +419,7 @@ function OwnPullRequest({
   return (
     <DefaultLink
       {...link}
-      title={`${pullRequest.title} · Open in Source control (${modifierKey()}: open on ${terms.site})`}
+      title={`${pullRequest.title} · ${modifierKey()} for ${terms.site}`}
       onClick={(event: MouseEvent<HTMLAnchorElement>) => {
         if (modified(event)) return
         if (requestGitView(sessionId, "pull-request")) event.preventDefault()

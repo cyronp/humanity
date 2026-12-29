@@ -56,9 +56,7 @@ export function ContextInspector({
       <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>What the agent reads</DialogTitle>
-          <DialogDescription>
-            What Humanity knows of the context. Sizes marked with ~ are estimates.
-          </DialogDescription>
+          <DialogDescription>Sizes with ~ are estimates.</DialogDescription>
         </DialogHeader>
         {open && (
           <ScrollArea className="well min-h-0 flex-1 smooth-16" viewportClassName="px-3.5 py-3">
@@ -261,9 +259,7 @@ function SentBefore({
         </details>
       ))}
       {hasEarlier && (
-        <p className="text-xs text-muted-foreground">
-          Counts the part of the conversation that is loaded here. There are earlier messages.
-        </p>
+        <p className="text-xs text-muted-foreground">Earlier messages aren&apos;t counted.</p>
       )}
     </Section>
   )
@@ -285,9 +281,8 @@ function Reported({ session, usage }: { readonly session: Session; readonly usag
       <Part name="Its own instructions, tools and summaries" size="Unknown" />
       <p className="text-xs text-muted-foreground">
         {context === null
-          ? `${name} has not said how much context it uses. `
-          : "The agent may have shortened what was sent before. "}
-        Humanity can&apos;t see inside the provider.
+          ? `${name} doesn't report this.`
+          : "The agent may have shortened what was sent before."}
       </p>
     </Section>
   )

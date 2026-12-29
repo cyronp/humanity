@@ -17,11 +17,8 @@ export function PinDefaultButton({
 }) {
   return (
     <RowToggle
-      label={
-        pinned
-          ? `Unpin ${label} as the default for new threads`
-          : `Pin ${label} as the default for new threads`
-      }
+      name={label}
+      label={pinned ? "Unpin" : "Pin as default"}
       pressed={pinned}
       disabled={disabled}
       onToggle={onToggle}

@@ -81,7 +81,7 @@ function OverlapPopover({
         <div className="border-b px-3 py-2">
           <p className="text-2sm font-medium">Files other threads also changed</p>
           <p className="text-2sm text-muted-foreground">
-            Their uncommitted changes touch the same files; merging both may conflict.
+            They change the same files, so merging may conflict.
           </p>
         </div>
         <ScrollArea viewportClassName="max-h-80">

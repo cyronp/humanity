@@ -194,7 +194,7 @@ function Backups() {
       <SettingsRows>
         <SettingsRow
           label="Back up now"
-          detail="Threads, settings, MCP servers and environments, not worktrees or accounts. Keeps the last 10"
+          detail="Doesn't include worktrees or accounts. Keeps the last 10"
         >
           <Button
             variant="outline"

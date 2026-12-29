@@ -131,11 +131,7 @@ function ForkButton({
         size="icon-xs"
         className={cn(!pending && REVEAL_TURN, "aria-disabled:text-muted-foreground/50")}
         label="Fork from here"
-        tooltip={
-          working
-            ? "The agent is working. Stop it to fork from here."
-            : "Fork from here, into a thread and a worktree of its own"
-        }
+        tooltip={working ? "Stop the agent to fork" : "Fork from here"}
         aria-disabled={working || pending}
         onClick={() => void fork()}
       >

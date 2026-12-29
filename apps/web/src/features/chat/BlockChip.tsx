@@ -68,7 +68,7 @@ export function BlockChip({
           <button
             type="button"
             aria-label={`${block.title}: read it`}
-            title="Read what goes with your message"
+            title="Preview"
             className="flex min-w-0 flex-1 items-center gap-2 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
           >
             <AttachmentMedia className={CHIP_MEDIA}>

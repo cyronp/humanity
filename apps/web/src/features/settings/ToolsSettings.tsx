@@ -119,9 +119,8 @@ function ToolsView({ preferences }: { readonly preferences: ToolsPreferences }) 
     <SettingsGroup>
       <SettingsNote>
         {total === 0
-          ? "With every tool off, threads get no Humanity tools at all. "
-          : `Each tool takes up room in the agent's context: about ${total.toLocaleString()} tokens now${preferences.skills ? `, plus ${HUMANITY_TOKENS_PER_SKILL} per skill` : ""}. `}
-        Changes apply to new threads.
+          ? "With every tool off, threads get no Humanity tools."
+          : `About ${total.toLocaleString()} tokens in each new thread${preferences.skills ? `, plus ${HUMANITY_TOKENS_PER_SKILL} per skill` : ""}.`}
       </SettingsNote>
       {error !== undefined && <ErrorNote title="Couldn't save the tool settings" message={error} />}
       <SettingsCards>

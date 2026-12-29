@@ -16,7 +16,7 @@ describe("sendNowHint", () => {
   it("offers it during a turn only to agents that take a message mid-turn, without files", () => {
     expect(sendNowHint("claude-code", true, message())).toBeUndefined()
     expect(sendNowHint("codex", true, message())).toBeUndefined()
-    expect(sendNowHint("antigravity", true, message())).toMatch(/cannot take a message/)
-    expect(sendNowHint("claude-code", true, message(["a.png"]))).toMatch(/attachments/)
+    expect(sendNowHint("antigravity", true, message())).toBe("Sends when the turn ends")
+    expect(sendNowHint("claude-code", true, message(["a.png"]))).toBe("Sends when the turn ends")
   })
 })

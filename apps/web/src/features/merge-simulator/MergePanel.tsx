@@ -332,9 +332,7 @@ function Branches({
   return (
     <ScrollArea className="min-h-0 flex-1" viewportClassName="px-3.5 py-3">
       <div className="flex flex-col gap-4 text-2sm">
-        <p className="text-pretty text-muted-foreground">
-          The branches are combined in a temporary folder. Yours stay as they are.
-        </p>
+        <p className="text-pretty text-muted-foreground">Your branches don&apos;t change.</p>
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-2">
             <span className="shrink-0">Merge into</span>

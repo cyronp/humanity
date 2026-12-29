@@ -71,7 +71,6 @@ function RunnableBlock({
           setError(undefined)
           void run(code).then(setError)
         }}
-        title="Type this command in the thread's terminal and run it"
         className="absolute top-[9px] right-20 z-10 flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
         <SquareTerminal className="size-3.5" />
