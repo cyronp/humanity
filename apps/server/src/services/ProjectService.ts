@@ -3,6 +3,7 @@ import {
   type CloneEvent,
   CloneTargetExists,
   DEFAULT_PROJECT_SETTINGS,
+  type DiscoveredChecks,
   type EnvironmentInvalid,
   type FolderEntry,
   GITLAB_DEFAULT_HOST,
@@ -48,6 +49,7 @@ import { type GitLabError, GitLabService } from "./GitLabService.ts"
 import { credentialEnv } from "./gitCredentials.ts"
 import { type GitError, GitService, parseGitHubFullName, parseGitLabRemote } from "./GitService.ts"
 import { iconCandidates, iconMimeType, MAX_ICON_BYTES, WORKSPACE_ROOTS } from "./projectIcon.ts"
+import { discoverProjectChecks } from "../checks/discover.ts"
 
 const ProjectRow = Schema.Struct({
   id: ProjectId,
@@ -174,6 +176,7 @@ export class ProjectService extends Context.Service<
       projectId: string,
       settings: ProjectSettings,
     ) => Effect.Effect<Project, ProjectNotFound>
+    readonly discoverChecks: (projectId: string) => Effect.Effect<DiscoveredChecks, ProjectNotFound>
     readonly repoConfig: (projectId: string) => Effect.Effect<RepoConfigState, ProjectNotFound>
     readonly trustRepoConfig: (
       projectId: string,
@@ -539,6 +542,14 @@ export class ProjectService extends Context.Service<
         return null
       })
 
+      const discoverChecks = Effect.fn("ProjectService.discoverChecks")(function* (
+        projectId: string,
+      ) {
+        if (isNoProject(projectId)) return { suggestions: [] } satisfies DiscoveredChecks
+        const project = yield* get(projectId)
+        return yield* discoverProjectChecks(project.localPath)
+      })
+
       const cloneInto = Effect.fn("ProjectService.cloneInto")(function* (
         cloneUrl: string,
         target: string,
@@ -607,6 +618,7 @@ export class ProjectService extends Context.Service<
         setDefaultAutonomy,
         rename,
         setSettings,
+        discoverChecks,
         repoConfig,
         trustRepoConfig,
         addPermissionRule,

@@ -32,6 +32,7 @@ export const ProjectsHandlers = ProjectsRpcs.toLayer(
         Effect.tap(projects.rename(projectId, name), () => events.publishListChanged),
       "Projects.setSettings": ({ projectId, settings }) =>
         projects.setSettings(projectId, settings),
+      "Projects.discoverChecks": ({ projectId }) => projects.discoverChecks(projectId),
       "Projects.repoConfig": ({ projectId }) => projects.repoConfig(projectId),
       "Projects.trustRepoConfig": ({ projectId, hash }) =>
         projects.trustRepoConfig(projectId, hash),

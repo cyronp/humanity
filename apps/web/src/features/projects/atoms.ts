@@ -60,6 +60,7 @@ export const trustRepoConfigAtom = HumanityClient.mutation("Projects.trustRepoCo
 export const addPermissionRuleAtom = HumanityClient.mutation("Projects.addPermissionRule")
 
 export const setProjectSettingsAtom = HumanityClient.mutation("Projects.setSettings")
+export const discoverProjectChecksAtom = HumanityClient.mutation("Projects.discoverChecks")
 
 export const useProject = (projectId: string): Project | undefined => {
   const result = useAtomValue(threadProjectsAtom)

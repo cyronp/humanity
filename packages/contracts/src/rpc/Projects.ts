@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
+import { DiscoveredChecks } from "../domain/Checks.ts"
 import { ProjectEnvironment } from "../domain/Environment.ts"
 import { CloneEvent, GitHubFullName } from "../domain/GitHub.ts"
 import { GitLabFullPath } from "../domain/GitLab.ts"
@@ -112,6 +113,11 @@ export const ProjectsRpcs = RpcGroup.make(
   Rpc.make("Projects.setSettings", {
     payload: { projectId: ProjectId, settings: ProjectSettings },
     success: Project,
+    error: ProjectNotFound,
+  }),
+  Rpc.make("Projects.discoverChecks", {
+    payload: { projectId: ProjectId },
+    success: DiscoveredChecks,
     error: ProjectNotFound,
   }),
   Rpc.make("Projects.repoConfig", {

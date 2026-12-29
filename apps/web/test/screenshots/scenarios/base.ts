@@ -91,6 +91,7 @@ export interface BaseOptions {
 
 export const baseHandlers = (options: BaseOptions): MockHandlers => ({
   "Projects.environment": () => value({ variables: [] }),
+  "Projects.discoverChecks": () => value({ suggestions: [] }),
   "Projects.list": () => value(options.projects),
   "Projects.icon": () => value(null),
   "Sessions.watchAll": () => stream(options.sessions),

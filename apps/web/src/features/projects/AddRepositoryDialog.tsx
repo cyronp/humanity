@@ -1,5 +1,8 @@
 import { useAtom, useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
+  checkSuitesOf,
+  type CheckSuite,
+  type DiscoveredCheck,
   GITLAB_DEFAULT_HOST,
   type GitHubRepo,
   type GitLabRepo,
@@ -56,12 +59,20 @@ import {
 } from "@/features/github/repoInput"
 import { gitlabConnectionAtom, gitlabReposAtom } from "@/features/gitlab/atoms"
 import { isGitLabConnected } from "@/features/gitlab/connection"
+import { CheckSetupPicker } from "@/features/settings/CheckSetupPicker"
 import { openSettings } from "@/features/settings/settings"
 import { formatTimeAgo, useNow } from "@/lib/elapsed"
 import { describeCause } from "@/lib/errors"
 import { keys } from "@/lib/rpc"
 import { closeAddRepository, useAddRepositoryOpen } from "./addRepository.ts"
-import { addLocalProjectAtom, folderQueryAtom, foldersAtom, projectsAtom } from "./atoms.ts"
+import {
+  addLocalProjectAtom,
+  discoverProjectChecksAtom,
+  folderQueryAtom,
+  foldersAtom,
+  projectsAtom,
+  setProjectSettingsAtom,
+} from "./atoms.ts"
 
 export function AddRepositoryDialog() {
   const open = useAddRepositoryOpen()
@@ -87,8 +98,16 @@ function AddRepository() {
   const [job, setJob] = useState<Job>()
   const [folder, setFolder] = useState<string>()
   const [localError, setLocalError] = useState<string>()
+  const [setupChecks, setSetupChecks] = useState<{
+    readonly project: Project
+    readonly suggestions: ReadonlyArray<DiscoveredCheck>
+  }>()
+  const [savingChecks, setSavingChecks] = useState(false)
+  const [saveError, setSaveError] = useState<string>()
   const [clone, startClone] = useAtom(cloneAtom)
   const addLocal = useAtomSet(addLocalProjectAtom, { mode: "promiseExit" })
+  const discoverChecks = useAtomSet(discoverProjectChecksAtom, { mode: "promiseExit" })
+  const saveSettings = useAtomSet(setProjectSettingsAtom, { mode: "promiseExit" })
   const refreshProjects = useAtomRefresh(projectsAtom)
   const navigate = useNavigate()
 
@@ -102,14 +121,43 @@ function AddRepository() {
     void navigate({ to: "/", search: { project: project.id } })
   }
 
+  const finishWithDiscovery = async (project: Project) => {
+    if (checkSuitesOf(project.settings).length > 0) {
+      open(project)
+      return
+    }
+    const found = await discoverChecks({ payload: { projectId: project.id } })
+    if (Exit.isSuccess(found) && found.value.suggestions.length > 0) {
+      setSetupChecks({ project, suggestions: found.value.suggestions })
+      return
+    }
+    open(project)
+  }
+
   const cloned =
     job?.kind === "clone" && AsyncResult.isSuccess(clone) ? clone.value.project : undefined
   useEffect(() => {
     if (cloned === undefined) return
+    let live = true
     refreshProjects()
-    closeAddRepository()
-    void navigate({ to: "/", search: { project: cloned.id } })
-  }, [cloned, navigate, refreshProjects])
+    if (checkSuitesOf(cloned.settings).length > 0) {
+      closeAddRepository()
+      void navigate({ to: "/", search: { project: cloned.id } })
+      return
+    }
+    void discoverChecks({ payload: { projectId: cloned.id } }).then((found) => {
+      if (!live) return
+      if (Exit.isSuccess(found) && found.value.suggestions.length > 0) {
+        setSetupChecks({ project: cloned, suggestions: found.value.suggestions })
+        return
+      }
+      closeAddRepository()
+      void navigate({ to: "/", search: { project: cloned.id } })
+    })
+    return () => {
+      live = false
+    }
+  }, [cloned, discoverChecks, navigate, refreshProjects])
 
   const startCloning = (target: CloneTarget) => {
     setJob({ kind: "clone", target })
@@ -119,8 +167,56 @@ function AddRepository() {
   const addFolder = async (path: string) => {
     setJob({ kind: "local", path })
     const exit = await addLocal({ payload: { path }, reactivityKeys: [keys.projects] })
-    if (Exit.isSuccess(exit)) open(exit.value)
+    if (Exit.isSuccess(exit)) await finishWithDiscovery(exit.value)
     else setLocalError(describeCause(exit.cause))
+  }
+
+  const saveDiscoveredChecks = async (
+    project: Project,
+    suites: ReadonlyArray<CheckSuite>,
+    autoVerify: boolean,
+  ) => {
+    setSavingChecks(true)
+    setSaveError(undefined)
+    const exit = await saveSettings({
+      payload: {
+        projectId: project.id,
+        settings: { ...project.settings, checks: suites, checkScript: null, autoVerify },
+      },
+      reactivityKeys: [keys.projects],
+    })
+    setSavingChecks(false)
+    if (Exit.isFailure(exit)) {
+      setSaveError(describeCause(exit.cause))
+      return
+    }
+    open(exit.value)
+  }
+
+  if (setupChecks !== undefined) {
+    const { project, suggestions } = setupChecks
+    return (
+      <div className="flex flex-col gap-3 p-3">
+        <div>
+          <h3 className="text-sm font-medium">Set up checks for {project.name}</h3>
+          <p className="text-xs text-muted-foreground">
+            Choose which discovered scripts Humanity can run for Proof of Work and Arena. You can
+            change these later in Settings.
+          </p>
+        </div>
+        <CheckSetupPicker
+          suggestions={suggestions}
+          existing={checkSuitesOf(project.settings)}
+          initialAutoVerify
+          submitLabel="Save checks & open"
+          skipLabel="Skip for now"
+          saving={savingChecks}
+          onSave={(suites, autoVerify) => void saveDiscoveredChecks(project, suites, autoVerify)}
+          onSkip={() => open(project)}
+        />
+        {saveError !== undefined && <ErrorNote title="Could not save checks" message={saveError} />}
+      </div>
+    )
   }
 
   if (job === undefined && folder !== undefined) {
