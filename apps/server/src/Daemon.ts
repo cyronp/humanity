@@ -51,6 +51,7 @@ import { GitLabToken } from "./services/GitLabToken.ts"
 import { FileSearchService } from "./services/FileSearchService.ts"
 import { FilesService } from "./services/FilesService.ts"
 import { GitService } from "./services/GitService.ts"
+import { MergeSimulator } from "./services/MergeSimulator.ts"
 import { CliUsage } from "./services/CliUsage.ts"
 import { CliTranscripts } from "./services/CliTranscripts.ts"
 import { HistoryImport } from "./services/HistoryImport.ts"
@@ -74,6 +75,7 @@ export const Services = Layer.mergeAll(
   Layer.mergeAll(
     HistoryImport.layer,
     FilesService.layer,
+    MergeSimulator.layer,
     MergedThreads.layer.pipe(
       Layer.provideMerge(ThreadTelemetry.layer),
       Layer.provideMerge(PullRequestFollower.layer),

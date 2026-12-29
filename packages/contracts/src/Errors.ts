@@ -641,3 +641,12 @@ export class SidebarGroupTooDeep extends Schema.TaggedError<SidebarGroupTooDeep>
     return `Groups go at most ${this.maxDepth} levels deep.`
   }
 }
+
+export class MergeSimulationUnavailable extends Schema.TaggedError<MergeSimulationUnavailable>()(
+  "MergeSimulationUnavailable",
+  { reason: Schema.String },
+) {
+  override get message() {
+    return this.reason
+  }
+}
