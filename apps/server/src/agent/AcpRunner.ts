@@ -24,6 +24,7 @@ import {
   PermissionRequest,
   PromptResponse,
   SessionResponse,
+  type SessionModels,
   type SessionModes,
   SessionUpdate,
   ToolCallFields,
@@ -41,6 +42,7 @@ import {
   ACP_TEXT,
   ACP_TEXT_DELTA,
   ACP_THOUGHT,
+  ACP_THOUGHT_DELTA,
   ACP_TOOL_COMPLETED,
   ACP_TOOL_STARTED,
   ACP_TURN_COMPLETED,
@@ -92,7 +94,7 @@ export interface AcpProfile {
   readonly mode?: string
   readonly sessionMeta?: (agent: InitializeResponse) => Record<string, unknown> | undefined
   readonly question?: (call: ToolCallFields) => boolean
-  readonly instructionsInPrompt?: string
+  readonly instructionsInPrompt?: string | ((agent: InitializeResponse) => string | undefined)
 }
 
 interface OptionKind {
@@ -294,15 +296,19 @@ export const startAcpRun =
       const notes: Array<string> = []
       let model = options.model
       let effort = options.effort
+      let defaultModel: string | undefined
+      let defaultEffort: string | undefined
+      let modelOverridden = options.model !== undefined
+      let effortOverridden = options.effort !== undefined
       let connection: AcpConnection | undefined
       let sessionId: string | undefined
       let replaying = false
       let configOptions: ReadonlyArray<ConfigOption> = []
       let modes: SessionModes | undefined
+      let models: SessionModels | undefined
       let configWaiters: Array<Deferred.Deferred<void>> = []
       let context: ContextUsage | undefined
-      let pendingInstructions: string | undefined =
-        options.resume === undefined ? profile.instructionsInPrompt : undefined
+      let pendingInstructions: string | undefined
       let turn: Turn | undefined
       const planRun = randomUUID()
       let plans = 0
@@ -538,7 +544,7 @@ export const startAcpRun =
               if (chunk === "" || inSubtask) return
               yield* flushText
               thought += chunk
-              return
+              return yield* emit(ACP_THOUGHT_DELTA, { text: chunk })
             }
             case "tool_call":
             case "tool_call_update": {
@@ -579,6 +585,8 @@ export const startAcpRun =
               }
               return
             }
+            case "available_commands_update":
+              return
           }
         })
 
@@ -594,7 +602,15 @@ export const startAcpRun =
             value,
           })
           const now = Option.getOrUndefined(decodeSession(response))?.configOptions
-          if (now !== null && now !== undefined) yield* setConfigOptions(now)
+          if (now !== null && now !== undefined) {
+            yield* setConfigOptions(now)
+          } else if (configOptions.some((option) => option.id === id)) {
+            yield* setConfigOptions(
+              configOptions.map((option) =>
+                option.id === id ? { ...option, currentValue: value } : option,
+              ),
+            )
+          }
         })
 
       const awaitOption = (kind: OptionKind) =>
@@ -608,25 +624,33 @@ export const startAcpRun =
 
       const chooseModel = (connected: AcpConnection, session: string) =>
         Effect.gen(function* () {
-          if (model === undefined) return false
+          const target = model ?? (modelOverridden ? defaultModel : undefined)
+          if (target === undefined) return false
           const option = optionFor(MODEL_OPTION)
           const id = option?.id ?? profile.lateModelOption
-          if (id === undefined || option?.currentValue === model) return false
-          yield* setOption(connected, session, id, model)
+          if (id !== undefined) {
+            if (option?.currentValue === target) return false
+            yield* setOption(connected, session, id, target)
+            return true
+          }
+          if (models === undefined || models.currentModelId === target) return false
+          yield* connected.request("session/set_model", { sessionId: session, modelId: target })
+          models = { ...models, currentModelId: target }
           return true
         })
 
       const chooseEffort = (connected: AcpConnection, session: string, modelWritten: boolean) =>
         Effect.gen(function* () {
-          if (effort === undefined) return
+          const target = effort ?? (effortOverridden ? defaultEffort : undefined)
+          if (target === undefined) return
           if (modelWritten && profile.lateModelOption !== undefined) {
             yield* awaitOption(EFFORT_OPTION)
           }
           const option = optionFor(EFFORT_OPTION)
-          if (option === undefined || option.currentValue === effort) return
+          if (option === undefined || option.currentValue === target) return
           const offered = acpOptionValues(option)
-          if (offered !== undefined && offered.length > 0 && !offered.includes(effort)) return
-          yield* setOption(connected, session, option.id, effort)
+          if (offered !== undefined && offered.length > 0 && !offered.includes(target)) return
+          yield* setOption(connected, session, option.id, target)
         })
 
       const holdSettings = (connected: AcpConnection, session: string) =>
@@ -768,9 +792,23 @@ export const startAcpRun =
           } satisfies AcpTurnCompleted)
         })
 
-      const reopen = (connected: AcpConnection, session: string, settings: object) =>
+      const reopen = (connected: AcpConnection, session: string, settings: object, fork: boolean) =>
         Effect.gen(function* () {
           const can = connected.agent.agentCapabilities
+          if (fork) {
+            const forks =
+              can?.sessionCapabilities?.fork !== undefined && can.sessionCapabilities.fork !== null
+            if (!forks) {
+              return yield* new AcpFailed({
+                reason: `${product} cannot fork an existing session.`,
+              })
+            }
+            const response = yield* connected.request("session/fork", {
+              sessionId: session,
+              ...settings,
+            })
+            return Option.getOrUndefined(decodeSession(response))
+          }
           const resumes =
             can?.sessionCapabilities?.resume !== undefined &&
             can.sessionCapabilities.resume !== null
@@ -799,28 +837,49 @@ export const startAcpRun =
           onNotification,
         })
         connection = connected
+        if (options.resume === undefined && profile.instructionsInPrompt !== undefined) {
+          pendingInstructions =
+            typeof profile.instructionsInPrompt === "function"
+              ? profile.instructionsInPrompt(connected.agent)
+              : profile.instructionsInPrompt
+        }
         const meta = profile.sessionMeta?.(connected.agent)
         const settings = {
           cwd: options.cwd,
           mcpServers: acpMcpServers(options.extensions, connected.agent),
           ...(meta === undefined ? {} : { _meta: meta }),
         }
+        const forking = options.resume !== undefined && options.forkAt !== undefined
         const opened =
           options.resume === undefined
             ? Option.getOrUndefined(
                 decodeSession(yield* connected.request("session/new", settings)),
               )
-            : yield* reopen(connected, options.resume, settings)
-        const session = options.resume ?? opened?.sessionId ?? undefined
+            : yield* reopen(connected, options.resume, settings, forking)
+        const session = forking
+          ? (opened?.sessionId ?? undefined)
+          : (options.resume ?? opened?.sessionId ?? undefined)
         if (session === undefined) {
           return yield* new AcpFailed({ reason: `${product} did not say which session it opened.` })
         }
         sessionId = session
+        const closes = connected.agent.agentCapabilities?.sessionCapabilities?.close
+        if (closes !== undefined && closes !== null) {
+          yield* Effect.addFinalizer(() =>
+            connected
+              .request("session/close", { sessionId: session })
+              .pipe(Effect.timeoutOption("2 seconds"), Effect.ignore),
+          )
+        }
         const listed = opened?.configOptions
         if (listed !== null && listed !== undefined) yield* setConfigOptions(listed)
         modes = opened?.modes ?? undefined
+        models = opened?.models ?? undefined
         yield* holdAll(connected, session)
-        const running = optionFor(MODEL_OPTION)?.currentValue
+        const running = optionFor(MODEL_OPTION)?.currentValue ?? models?.currentModelId
+        const runningEffort = optionFor(EFFORT_OPTION)?.currentValue
+        if (typeof running === "string" && running !== "") defaultModel = running
+        if (typeof runningEffort === "string" && runningEffort !== "") defaultEffort = runningEffort
         yield* emit(ACP_READY, {
           sessionId: session,
           model: model ?? (typeof running === "string" ? running : ""),
@@ -865,12 +924,44 @@ export const startAcpRun =
         ...(profile.steer === undefined ? {} : { steer: steerTurn }),
         interrupt: interruptTurn,
         setModel: (next: string | undefined) =>
-          Effect.sync(() => {
+          Effect.gen(function* () {
+            if (next === undefined && modelOverridden && defaultModel === undefined) {
+              return yield* new AgentRunError({
+                message: `${product} needs a fresh session to return to its default model.`,
+              })
+            }
+            const previous = model
             model = next
+            if (next !== undefined) modelOverridden = true
+            if (connection === undefined || sessionId === undefined || turn !== undefined) return
+            yield* chooseModel(connection, sessionId).pipe(
+              Effect.tapError(() =>
+                Effect.sync(() => {
+                  model = previous
+                }),
+              ),
+              Effect.mapError((error) => new AgentRunError({ message: error.reason })),
+            )
           }),
         setEffort: (next: ReasoningEffort | undefined) =>
-          Effect.sync(() => {
+          Effect.gen(function* () {
+            if (next === undefined && effortOverridden && defaultEffort === undefined) {
+              return yield* new AgentRunError({
+                message: `${product} needs a fresh session to return to its default reasoning effort.`,
+              })
+            }
+            const previous = effort
             effort = next
+            if (next !== undefined) effortOverridden = true
+            if (connection === undefined || sessionId === undefined || turn !== undefined) return
+            yield* chooseEffort(connection, sessionId, false).pipe(
+              Effect.tapError(() =>
+                Effect.sync(() => {
+                  effort = previous
+                }),
+              ),
+              Effect.mapError((error) => new AgentRunError({ message: error.reason })),
+            )
           }),
         applyExtensions: () =>
           Effect.fail(

@@ -10,6 +10,7 @@ import { decode, isRecord } from "../unknown.ts"
 export const ACP_READY = "humanity/ready"
 export const ACP_TEXT_DELTA = "message/delta"
 export const ACP_TEXT = "message"
+export const ACP_THOUGHT_DELTA = "thought/delta"
 export const ACP_THOUGHT = "thought"
 export const ACP_TOOL_STARTED = "tool/started"
 export const ACP_TOOL_COMPLETED = "tool/completed"
@@ -145,9 +146,25 @@ export const acpToolCall = (call: ToolCallFields): NamedTool => {
 export const acpToolOutput = (call: ToolCallFields): string => {
   const parts: Array<string> = []
   for (const part of call.content ?? []) {
-    if (part.type !== "content") continue
-    const text = part.content?.text
-    if (typeof text === "string" && text !== "") parts.push(text)
+    if (part.type !== "content" || part.content === null || part.content === undefined) continue
+    const block = part.content
+    if (typeof block.text === "string" && block.text !== "") {
+      parts.push(block.text)
+    } else if (
+      block.type === "resource" &&
+      block.resource !== null &&
+      block.resource !== undefined
+    ) {
+      if (typeof block.resource.text === "string" && block.resource.text !== "") {
+        parts.push(block.resource.text)
+      } else {
+        parts.push(`[resource: ${block.resource.uri}]`)
+      }
+    } else if (block.type === "resource_link" && typeof block.uri === "string") {
+      parts.push(block.name ? `[${block.name} (${block.uri})]` : `[${block.uri}]`)
+    } else if (block.type === "image" || block.type === "audio") {
+      parts.push(block.mimeType ? `[${block.mimeType}]` : `[${block.type}]`)
+    }
   }
   if (parts.length > 0) return parts.join("\n")
   if (typeof call.rawOutput === "string") return call.rawOutput
@@ -227,6 +244,12 @@ export const normalizeAcpEvent = (raw: unknown): Normalized => {
     case ACP_TEXT_DELTA: {
       const delta = decodeText(params)
       return Option.isSome(delta) ? { _tag: "TextDelta", text: delta.value.text } : skip
+    }
+    case ACP_THOUGHT_DELTA: {
+      const delta = decodeText(params)
+      return Option.isSome(delta) && delta.value.text !== ""
+        ? { _tag: "ThinkingDelta", text: delta.value.text }
+        : skip
     }
     case ACP_TEXT:
     case ACP_THOUGHT: {

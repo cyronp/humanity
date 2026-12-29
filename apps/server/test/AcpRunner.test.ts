@@ -22,6 +22,7 @@ import {
   ACP_TEXT,
   ACP_TEXT_DELTA,
   ACP_THOUGHT,
+  ACP_THOUGHT_DELTA,
   ACP_TOOL_COMPLETED,
   ACP_TOOL_STARTED,
   ACP_TURN_COMPLETED,
@@ -254,11 +255,13 @@ describe("an ACP run", () => {
         usage: { totalTokens: 30, inputTokens: 20, outputTokens: 10, cachedReadTokens: 5 },
       })
 
-      const events = yield* take(run, 10)
+      const events = yield* take(run, 12)
       assert.deepStrictEqual(
         events.map((event) => event.method),
         [
           ACP_READY,
+          ACP_THOUGHT_DELTA,
+          ACP_THOUGHT_DELTA,
           ACP_THOUGHT,
           ACP_TEXT_DELTA,
           ACP_TEXT_DELTA,
@@ -270,17 +273,18 @@ describe("an ACP run", () => {
           ACP_TURN_COMPLETED,
         ],
       )
-      assert.deepStrictEqual(events[1]?.params, { text: "Let me look." })
-      assert.deepStrictEqual(events[4]?.params, { text: "I will list the files." })
-      const started = events[5]?.params as Record<string, unknown>
+      assert.deepStrictEqual(events[1]?.params, { text: "Let me " })
+      assert.deepStrictEqual(events[3]?.params, { text: "Let me look." })
+      assert.deepStrictEqual(events[6]?.params, { text: "I will list the files." })
+      const started = events[7]?.params as Record<string, unknown>
       assert.strictEqual(started["toolCallId"], "t1")
       assert.strictEqual(started["toolName"], "Bash")
       assert.deepStrictEqual(started["input"], { command: "ls", description: "Running" })
-      const completed = events[6]?.params as Record<string, unknown>
+      const completed = events[8]?.params as Record<string, unknown>
       assert.strictEqual(completed["content"], "a.ts\nb.ts")
       assert.strictEqual(completed["isError"], false)
-      assert.deepStrictEqual(events[8]?.params, { text: "Two files." })
-      const turn = events[9]?.params as Record<string, unknown>
+      assert.deepStrictEqual(events[10]?.params, { text: "Two files." })
+      const turn = events[11]?.params as Record<string, unknown>
       assert.strictEqual(turn["stopReason"], "end_turn")
       assert.strictEqual(turn["error"], null)
       assert.deepStrictEqual(turn["usage"], {
@@ -911,6 +915,78 @@ describe("an ACP run", () => {
       const second = yield* waitFor(agent)("session/prompt", 2)
       const prompt = second?.params["prompt"] as ReadonlyArray<{ readonly text: string }>
       assert.include(prompt[0]?.text, "Neither, use files")
+    }),
+  )
+
+  it.live("applies model and effort changes immediately when idle and resets back to default", () =>
+    Effect.gen(function* () {
+      const agent = yield* fakeAgent()
+      const run = yield* startAcpRun(agent.connect, profile)(runOptions(allow))
+      yield* take(run, 1)
+
+      yield* run.setModel("sonnet")
+      yield* run.setEffort("high")
+      yield* run.setModel(undefined)
+      yield* run.setEffort(undefined)
+
+      assert.deepStrictEqual(
+        agent.called("session/set_config_option").map((call) => call.params),
+        [
+          { sessionId: SESSION, configId: "model", value: "sonnet" },
+          { sessionId: SESSION, configId: "effortLevel", value: "high" },
+          { sessionId: SESSION, configId: "model", value: "auto" },
+          { sessionId: SESSION, configId: "effortLevel", value: "medium" },
+        ],
+      )
+    }),
+  )
+
+  it.live(
+    "calls session/close on teardown when advertised, and falls back to session/set_model",
+    () =>
+      Effect.gen(function* () {
+        const agent = yield* fakeAgent({
+          agentCapabilities: { sessionCapabilities: { close: {} } },
+        })
+        agent.answers["session/new"] = () => ({
+          sessionId: SESSION,
+          models: {
+            currentModelId: "default-m",
+            availableModels: [{ modelId: "default-m" }, { modelId: "fast-m" }],
+          },
+        })
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const run = yield* startAcpRun(agent.connect, profile)(runOptions(allow))
+            yield* take(run, 1)
+            yield* run.setModel("fast-m")
+            assert.deepStrictEqual(agent.called("session/set_model")[0]?.params, {
+              sessionId: SESSION,
+              modelId: "fast-m",
+            })
+          }),
+        )
+        assert.deepStrictEqual(agent.called("session/close")[0]?.params, { sessionId: SESSION })
+      }),
+  )
+
+  it.live("forks a session natively via session/fork when advertised", () =>
+    Effect.gen(function* () {
+      const agent = yield* fakeAgent({
+        agentCapabilities: { sessionCapabilities: { fork: {} } },
+      })
+      agent.answers["session/fork"] = () => ({ sessionId: "session-forked" })
+      const run = yield* startAcpRun(
+        agent.connect,
+        profile,
+      )(runOptions(allow, { resume: "session-old", forkAt: "turn-1" }))
+      const [ready] = yield* take(run, 1)
+      assert.deepStrictEqual(agent.called("session/fork")[0]?.params, {
+        sessionId: "session-old",
+        cwd: "/work/repo",
+        mcpServers: [],
+      })
+      assert.deepStrictEqual(ready?.params, { sessionId: "session-forked", model: "" })
     }),
   )
 })

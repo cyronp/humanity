@@ -7,6 +7,7 @@ import {
   ACP_TEXT,
   ACP_TEXT_DELTA,
   ACP_THOUGHT,
+  ACP_THOUGHT_DELTA,
   ACP_TOOL_COMPLETED,
   ACP_TOOL_STARTED,
   ACP_TURN_COMPLETED,
@@ -155,6 +156,23 @@ describe("acpToolOutput", () => {
     ).toBe("one\ntwo")
     expect(acpToolOutput(call({ rawOutput: "done" }))).toBe("done")
     expect(acpToolOutput(call({ rawOutput: { code: 0 } }))).toBe('{\n  "code": 0\n}')
+    expect(
+      acpToolOutput(
+        call({
+          content: [
+            { type: "content", content: { type: "image", mimeType: "image/png" } },
+            {
+              type: "content",
+              content: { type: "resource", resource: { uri: "file:///a.ts", text: "code" } },
+            },
+            {
+              type: "content",
+              content: { type: "resource_link", uri: "https://example.com", name: "Docs" },
+            },
+          ],
+        }),
+      ),
+    ).toBe("[image/png]\ncode\n[Docs (https://example.com)]")
     expect(acpToolOutput(call({}))).toBe("")
   })
 })
@@ -172,6 +190,10 @@ describe("normalizeAcpEvent", () => {
     expect(normalizeAcpEvent(acpEvent(ACP_TEXT_DELTA, { text: "Hi" }))).toEqual({
       _tag: "TextDelta",
       text: "Hi",
+    })
+    expect(normalizeAcpEvent(acpEvent(ACP_THOUGHT_DELTA, { text: "Hm" }))).toEqual({
+      _tag: "ThinkingDelta",
+      text: "Hm",
     })
     expect(normalizeAcpEvent(acpEvent(ACP_TEXT, { text: "Hi there" }))).toEqual({
       _tag: "Message",

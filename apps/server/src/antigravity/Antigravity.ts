@@ -350,6 +350,10 @@ export const antigravityProfile =
             },
           }
         : undefined,
+    instructionsInPrompt: (agent) =>
+      antigravityTakesSystemPrompt(agent)
+        ? undefined
+        : systemPromptAppend(run.offersOpenThread, run.workspace),
     question: (call) => call.toolCallId.startsWith(QUESTION_PREFIX),
     toolCall: (call) =>
       Effect.gen(function* () {
@@ -391,12 +395,19 @@ export class Antigravity extends Context.Service<
             installUrl: CLI_INSTALL_URLS.antigravity,
           }).message,
         })
-      const envFor = (geminiHome: string | undefined) => ({
-        ...env,
+      const forcedEnv = (geminiHome: string | undefined): Record<string, string> => ({
         AGY_CLI_DISABLE_AUTO_UPDATE: "1",
         ...(geminiHome === undefined
           ? {}
-          : { GEMINI_HOME: geminiHome, AGY_ACP_FORCE_FILE_STORAGE: "1" }),
+          : {
+              GEMINI_HOME: geminiHome,
+              AGY_ACP_FORCE_FILE_STORAGE: "1",
+              AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1",
+            }),
+      })
+      const envFor = (geminiHome: string | undefined) => ({
+        ...env,
+        ...forcedEnv(geminiHome),
       })
 
       const readFile = (path: string) =>
@@ -412,7 +423,7 @@ export class Antigravity extends Context.Service<
             executable: found.command,
             args: [...found.args, ...args],
             cwd: options.cwd,
-            env: { ...options.environment, ...envFor(options.configDir) },
+            env: { ...env, ...options.environment, ...forcedEnv(options.configDir) },
             onRequest: options.onRequest,
             onNotification: options.onNotification,
           })

@@ -231,14 +231,25 @@ describe("antigravityProfile", () => {
     assert.isFalse(profile.question?.(call({ toolCallId: "call_7" })))
   })
 
-  it("adds Humanity's instructions only where the agent takes them", () => {
+  it("adds Humanity's instructions in sessionMeta when supported, and falls back to the prompt otherwise", () => {
     assert.isUndefined(profile.sessionMeta?.({}))
-    const meta = profile.sessionMeta?.({
+    const fallback =
+      typeof profile.instructionsInPrompt === "function"
+        ? profile.instructionsInPrompt({})
+        : profile.instructionsInPrompt
+    assert.include(fallback ?? "", "running inside Humanity")
+    const supported = {
       agentCapabilities: { _meta: { antigravity: { systemPrompt: { append: true } } } },
-    })
+    }
+    const meta = profile.sessionMeta?.(supported)
     const append = (meta?.["antigravity"] as { systemPrompt: { append: string } }).systemPrompt
       .append
     assert.include(append, "running inside Humanity")
     assert.notInclude(append, "open_thread")
+    assert.isUndefined(
+      typeof profile.instructionsInPrompt === "function"
+        ? profile.instructionsInPrompt(supported)
+        : undefined,
+    )
   })
 })
