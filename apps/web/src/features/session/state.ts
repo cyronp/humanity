@@ -32,6 +32,7 @@ export interface SessionView {
   readonly skills: ReadonlyArray<SkillLoad>
   readonly approvals: ReadonlyArray<Approval>
   readonly draft: string
+  readonly thinkingDraft: string
   readonly error: string | null
   readonly usage: SessionUsage
   readonly turnChanges: Readonly<Record<string, TurnChanges>>
@@ -78,6 +79,7 @@ export const reduceSessionEvent = (
       skills: skillsFrom(event.toolCalls),
       approvals: event.approvals,
       draft: "",
+      thinkingDraft: "",
       error: null,
       usage: event.usage,
       turnChanges: byMessageId(event.turnChanges),
@@ -98,6 +100,7 @@ export const reduceSessionEvent = (
         ...next,
         error: event.status === "error" ? event.error : null,
         draft: settled ? "" : next.draft,
+        thinkingDraft: settled ? "" : next.thinkingDraft,
       }
     }
     case "SessionUpdated":
@@ -139,14 +142,41 @@ export const reduceSessionEvent = (
         (content._tag === "assistant" &&
           content.parentToolUseId === null &&
           content.blocks.some((block) => block._tag === "text"))
+      const endsThinking =
+        content._tag === "result" ||
+        (content._tag === "assistant" &&
+          content.parentToolUseId === null &&
+          content.blocks.some(
+            (block) =>
+              block._tag === "thinking" || block._tag === "text" || block._tag === "tool_use",
+          ))
       return {
         ...view,
         messages: [...view.messages, event.message],
         draft: endsDraft ? "" : view.draft,
+        thinkingDraft: endsThinking ? "" : view.thinkingDraft,
       }
     }
     case "TextDelta":
-      return { ...view, draft: view.draft + event.text }
+      return { ...view, draft: view.draft + event.text, thinkingDraft: "" }
+    case "ThinkingDelta":
+      return { ...view, thinkingDraft: view.thinkingDraft + event.text }
+    case "ToolOutputDelta": {
+      const existing = view.toolCalls[event.toolUseId]
+      if (existing === undefined || existing.status !== "running") return view
+      const combined = (existing.output?.content ?? "") + event.text
+      const content = combined.length > 200_000 ? combined.slice(-200_000) : combined
+      return {
+        ...view,
+        toolCalls: {
+          ...view.toolCalls,
+          [event.toolUseId]: {
+            ...existing,
+            output: { toolUseId: existing.toolUseId, content, isError: false },
+          },
+        },
+      }
+    }
     case "ToolCallStarted":
     case "ToolCallFinished":
       return {

@@ -171,6 +171,36 @@ describe("normalizeSdkMessage", () => {
     expect(normalizeSdkMessage(delta(null))).toEqual({ _tag: "TextDelta", text: "Hi" })
     expect(normalizeSdkMessage(delta("toolu_9"))).toEqual({ _tag: "Skip" })
     expect(
+      normalizeSdkMessage({
+        type: "stream_event",
+        event: {
+          type: "content_block_delta",
+          index: 0,
+          delta: { type: "thinking_delta", thinking: "Step 1" },
+        },
+        parent_tool_use_id: null,
+        ...base,
+      }),
+    ).toEqual({ _tag: "ThinkingDelta", text: "Step 1" })
+    expect(
+      normalizeSdkMessage({
+        type: "rate_limit_event",
+        rate_limit_info: {
+          status: "allowed_warning",
+          rateLimitType: "five_hour",
+          utilization: 0.92,
+          resetsAt: 1_800_000_000,
+        },
+        ...base,
+      }),
+    ).toEqual({
+      _tag: "RateLimit",
+      status: "allowed_warning",
+      rateLimitType: "five_hour",
+      utilization: 0.92,
+      resetsAt: "2027-01-15T08:00:00.000Z",
+    })
+    expect(
       normalizeSdkMessage({ type: "stream_event", event: { type: "message_stop" }, ...base }),
     ).toEqual({ _tag: "Skip" })
   })

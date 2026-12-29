@@ -208,7 +208,13 @@ function Thought({ text }: { readonly text: string }) {
 }
 
 export function LiveStep({ thought }: { readonly thought?: string | undefined }) {
-  return <StepRow running label={thought === undefined ? "Thinking" : thoughtPreview(thought)} />
+  const [{ expandThinking }] = useUiPreferences()
+  if (thought === undefined) return <StepRow running label="Thinking" />
+  return (
+    <StepRow running label={thoughtPreview(thought)} startOpen={expandThinking}>
+      <p className="text-2sm whitespace-pre-wrap text-muted-foreground">{thought}</p>
+    </StepRow>
+  )
 }
 
 export function StartedWith({

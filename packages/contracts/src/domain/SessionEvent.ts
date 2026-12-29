@@ -53,6 +53,8 @@ export const SessionEvent = Schema.Union([
   Schema.TaggedStruct("MessageRemoved", { messageId: Schema.String }),
   Schema.TaggedStruct("MessageUpdated", { message: ChatMessage }),
   Schema.TaggedStruct("TextDelta", { text: Schema.String }),
+  Schema.TaggedStruct("ThinkingDelta", { text: Schema.String }),
+  Schema.TaggedStruct("ToolOutputDelta", { toolUseId: Schema.String, text: Schema.String }),
   Schema.TaggedStruct("ToolCallStarted", { toolCall: ToolCall }),
   Schema.TaggedStruct("ToolCallFinished", { toolCall: ToolCall }),
   Schema.TaggedStruct("ApprovalRequested", { approval: Approval }),

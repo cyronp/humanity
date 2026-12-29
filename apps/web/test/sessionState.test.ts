@@ -232,6 +232,24 @@ describe("reduceSessionEvent", () => {
     expect(only?.content._tag === "provider_switch" && only.content.model).toBe("gpt-5.6-terra")
   })
 
+  it("accumulates streamed thinking and live tool output deltas, clearing when settled", () => {
+    const running = fold([
+      snapshot(),
+      { _tag: "SessionStatusChanged", status: "running", error: null },
+      { _tag: "ThinkingDelta", text: "First " },
+      { _tag: "ThinkingDelta", text: "check" },
+      { _tag: "ToolCallStarted", toolCall: toolCall("running") },
+      { _tag: "ToolOutputDelta", toolUseId: "toolu_1", text: "line 1\n" },
+      { _tag: "ToolOutputDelta", toolUseId: "toolu_1", text: "line 2\n" },
+    ])
+    expect(running?.thinkingDraft).toBe("First check")
+    expect(running?.toolCalls["toolu_1"]?.output?.content).toBe("line 1\nline 2\n")
+
+    const speaking = fold([{ _tag: "TextDelta", text: "Done." }], running)
+    expect(speaking?.thinkingDraft).toBe("")
+    expect(speaking?.draft).toBe("Done.")
+  })
+
   it("updates tool calls as they start and finish", () => {
     const view = fold([
       snapshot(),
