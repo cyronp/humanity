@@ -28,6 +28,7 @@ import { PlanPanel } from "@/features/plans/PlanPanel"
 import { plansIn, shownPlan, waitingPlan } from "@/features/plans/plans"
 import { QuestionPanel } from "@/features/questions/QuestionPanel"
 import { DockedRequests } from "@/features/review/DockedRequests"
+import { useTool } from "@/features/workflow/useWorkflow"
 import { ToolPanel, ToolRail } from "./panel/SessionPanel.tsx"
 import { toolsOf } from "./panel/shelf.ts"
 import { StoppedNote } from "./StoppedNote.tsx"
@@ -41,6 +42,7 @@ import {
 } from "./state.ts"
 import { activityOfThread } from "./activity.ts"
 import { ThreadActivityContext } from "./activityContext.ts"
+import { ContextInspector } from "./ContextInspector.tsx"
 import { ThreadHeader } from "./ThreadHeader.tsx"
 import { ThreadRows } from "./ThreadRows.tsx"
 import { showTurnChanges } from "./panel/diffScope.ts"
@@ -96,6 +98,7 @@ export function Workspace({
   readonly view: SessionView
   readonly search: WorkspaceSearch
 }) {
+  const proves = useTool("proof")
   const { session, approvals } = view
   const active = useIsActivePane()
   usePreviewAgent(session.id)
@@ -115,7 +118,13 @@ export function Workspace({
   )
   const docked = cards.length > 0 || changes.length > 0
   const rows = (
-    <ThreadRows session={session} project={project} queued={view.queued} usage={view.usage} />
+    <ThreadRows
+      session={session}
+      project={project}
+      queued={view.queued}
+      usage={view.usage}
+      toolCalls={view.toolCalls}
+    />
   )
 
   const { messages: held, todos, tasks, toolCalls } = view
@@ -137,6 +146,10 @@ export function Workspace({
     return registerComposer(session.id, {
       block: (text, label) => composer.current?.insert({ kind: "block", text, label }),
       attach: (files) => composer.current?.attach(files),
+      text: () => composer.current?.text() ?? "",
+      fill: (text, files) => composer.current?.fill(text, files),
+      pickModel: (choice) => composer.current?.changeModel(choice),
+      dropAttachment: (id) => composer.current?.dropAttachment(id),
     })
   }, [canReference, session.id])
 
@@ -384,6 +397,12 @@ export function Workspace({
         />
       )}
     >
+      <ContextInspector
+        session={session}
+        messages={transcript.messages}
+        usage={view.usage}
+        hasEarlier={transcript.hasEarlier}
+      />
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div className="min-h-0 flex-1">
           {forkError !== undefined && (
@@ -484,7 +503,7 @@ export function Workspace({
                   />
                 ) : (
                   <>
-                    {lastResult?.content._tag === "result" && (
+                    {proves && lastResult?.content._tag === "result" && (
                       <ProofOfWorkCard
                         key={lastResult.id}
                         session={session}
@@ -548,6 +567,7 @@ export function Workspace({
                     stopped={view.error}
                     suggestion={view.suggestion}
                     history={history}
+                    toolCalls={view.toolCalls}
                   />
                 )}
               </ThreadActivityContext>

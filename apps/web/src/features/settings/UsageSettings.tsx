@@ -6,6 +6,7 @@ import {
   PROVIDER_NAMES,
   totalTokens,
   type UsageAmount,
+  type UsageForecast,
   type UsageReport,
 } from "@humanity/contracts"
 import { useNavigate } from "@tanstack/react-router"
@@ -56,6 +57,7 @@ import {
   type UsageRangeId,
   WINDOW_LABEL,
 } from "@/features/usage/usage"
+import { LimitForecast, useForecasts } from "@/features/usage/LimitForecasts"
 import { closeSettings } from "./settings.ts"
 import { SettingsFrame, SettingsScroll } from "./SettingsLayout.tsx"
 
@@ -596,8 +598,9 @@ function Limits({
       ),
     [report.limits, now, provider],
   )
+  const readAt = Math.max(0, ...read.map((account) => account.readAt))
+  const forecasts = useForecasts(readAt)
   if (read.length === 0) return null
-  const readAt = Math.max(...read.map((account) => account.readAt))
   const stale = now - readAt > STALE_AFTER_MS
   const nameOf = (row: LimitAccount): string => {
     const listed = accounts[row.provider]
@@ -630,6 +633,11 @@ function Limits({
               provider={account.provider}
               name={name}
               window={window}
+              forecast={forecasts.find(
+                (each) =>
+                  `${each.provider}:${each.accountKey}` === account.key &&
+                  each.window === window.window,
+              )}
               now={now}
             />
           ))}
@@ -643,11 +651,13 @@ function LimitBar({
   provider,
   name,
   window,
+  forecast,
   now,
 }: {
   readonly provider: AgentProvider
   readonly name: string
   readonly window: LimitWindow
+  readonly forecast: UsageForecast | undefined
   readonly now: number
 }) {
   const used = Math.round(window.used)
@@ -695,6 +705,7 @@ function LimitBar({
           />
         )}
       </div>
+      <LimitForecast forecast={forecast} now={now} />
     </div>
   )
 }

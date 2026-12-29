@@ -15,7 +15,11 @@ import { Onboarding } from "@/features/onboarding/Onboarding"
 import { useOnboarding } from "@/features/onboarding/state"
 import { AddRepositoryDialog } from "@/features/projects/AddRepositoryDialog"
 import { ActivityDialog } from "@/features/activity/ActivityDialog"
+import { BugReportDialog } from "@/features/bug-report/BugReportDialog"
+import { ImportDialog } from "@/features/imports/ImportDialog"
 import { FocusMode } from "@/features/focus/FocusMode"
+import { BookmarkDialogs } from "@/features/library/BookmarkDialogs"
+import { TemplatesDialog } from "@/features/library/TemplatesDialog"
 import { DecisionDialog } from "@/features/memory/DecisionDialog"
 import { MemoryFilesDialog } from "@/features/memory/MemoryFilesDialog"
 import { SaveMemoryDialog } from "@/features/memory/SaveMemoryDialog"
@@ -99,7 +103,11 @@ function RootLayout() {
       <SaveMemoryDialog />
       <DecisionDialog />
       <MemoryFilesDialog />
+      <BookmarkDialogs />
+      <TemplatesDialog />
       <ActivityDialog />
+      <ImportDialog />
+      <BugReportDialog />
       <CommandPalette messages={MESSAGE_SEARCH} />
       <SecretsDialog />
     </SidebarProvider>

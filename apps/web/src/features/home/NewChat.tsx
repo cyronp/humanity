@@ -11,7 +11,7 @@ import { Link, useNavigate } from "@tanstack/react-router"
 import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { COMPARE_RUNS, isNoProject, NO_PROJECT, NO_PROJECT_ID } from "@humanity/contracts"
-import { Columns3, FolderPlus, RotateCcw } from "lucide-react"
+import { Columns3, FolderPlus, History, RotateCcw } from "lucide-react"
 import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from "react"
 import { DitherHorizon } from "@/components/brand/DitherHorizon"
 import { LivingMark } from "@/components/brand/LivingMark"
@@ -46,6 +46,11 @@ import { HomePulse } from "./HomePulse.tsx"
 import { SinceAway } from "./SinceAway.tsx"
 import { usePinnedDefaults } from "./pinnedDefaults.ts"
 import { type ThreadDefaults, threadDefaults } from "./threadDefaults.ts"
+import { importDialog } from "@/features/imports/ImportDialog"
+import { templatesDialog } from "@/features/library/atoms"
+import { useTemplatesCommand } from "@/features/library/useTemplatesCommand"
+import { NewThreadMemory } from "@/features/memory/NewThreadMemory"
+import { VoiceButton } from "@/features/voice/VoiceButton"
 import { registerComposer } from "@/features/chat/composerBus"
 
 const MARK_SIZE = 72
@@ -215,12 +220,16 @@ function NewChatForm({
   const createGroup = useAtomSet(createGroupAtom, { mode: "promiseExit" })
   const plain = isNoProject(project.id)
   const [chosenExtra, setExtra] = useState<ReadonlyArray<ModelChoice>>([])
-  const extra = plain ? NO_RUNS : chosenExtra
+  const compares = useTool("arena") && !plain
+  const templates = useTool("library")
+  const dictation = useTool("dictation")
+  const remembers = useTool("memory")
+  const extra = compares ? chosenExtra : NO_RUNS
   const navigate = useNavigate()
   const [chosenModel, setModel] = useState<ModelChoice>()
   const [chosenEffort, setEffort] = useState<ReasoningEffort | null>()
   const [chosenAutonomy, setAutonomy] = useState<Autonomy>()
-  const { provider, model } = chosenModel ?? defaults
+  const [excludedMemories, setExcludedMemories] = useState<ReadonlyArray<string>>([])
   const effort = chosenEffort === undefined ? defaults.effort : chosenEffort
   const autonomy = chosenAutonomy ?? defaults.autonomy
   const [chosenBranch, setChosenBranch] = useState<{ projectId: ProjectId; name: string }>()
@@ -236,16 +245,26 @@ function NewChatForm({
     projectId: project.id,
   })
   const { files, insert } = draft
+  const { provider, model } = chosenModel ?? defaults
   const lost = useConnectionLost()
   const fileAdd = files.add
+  const { fill, text } = draft
+  const composerKey = `project-${project.id}`
   useEffect(
     () =>
-      registerComposer(`project-${project.id}`, {
+      registerComposer(composerKey, {
         block: (block, label) => insert({ kind: "block", text: block, label }),
         attach: (added) => void fileAdd(added),
+        text: () => text,
+        fill,
+        pickModel: setModel,
+        dropAttachment: files.remove,
       }),
-    [project.id, insert, fileAdd],
+    [composerKey, insert, fileAdd, files.remove, fill, text],
   )
+  const openTemplates = () =>
+    templatesDialog.show({ projectId: project.id, composerKey, draft: text })
+  useTemplatesCommand(openTemplates, templates)
 
   const branches = useAtomValue(branchesAtom(project.id))
   const chosen = chosenBranch?.projectId === project.id ? chosenBranch.name : undefined
@@ -270,6 +289,7 @@ function NewChatForm({
           prompt,
           ...draft.extras,
           autonomy,
+          excludedMemories,
           runs: [...compareRuns({ provider, model }, extra, effort)],
         },
         reactivityKeys: [keys.sessions(project.id), keys.git(project.id)],
@@ -297,6 +317,7 @@ function NewChatForm({
         prompt,
         ...draft.extras,
         autonomy,
+        excludedMemories,
         provider,
         ...(model === null ? {} : { model }),
         ...(effort === null ? {} : { effort }),
@@ -374,6 +395,7 @@ function NewChatForm({
                 projectId={project.id}
                 onFiles={(picked) => void files.add(picked)}
                 onInsert={insert}
+                onTemplates={templates ? openTemplates : undefined}
                 disabled={pending}
               />
               {!plain && (
@@ -391,6 +413,7 @@ function NewChatForm({
                 disabled={pending}
               />
               <div className="ml-auto flex min-w-0 items-center gap-1">
+                {dictation && <VoiceButton onDictated={draft.dictate} disabled={pending} />}
                 <ModelPicker
                   provider={provider}
                   value={model}
@@ -399,9 +422,9 @@ function NewChatForm({
                   onEffortChange={setEffort}
                   disabled={pending}
                   compare={
-                    plain
-                      ? undefined
-                      : { others: extra, max: COMPARE_RUNS.max, onOthersChange: setExtra }
+                    compares
+                      ? { others: extra, max: COMPARE_RUNS.max, onOthersChange: setExtra }
+                      : undefined
                   }
                 />
                 <SendButton
@@ -423,6 +446,29 @@ function NewChatForm({
       </form>
       <UnderComposer>
         {!pending && <KeyHint typing={prompt !== ""} className="flex justify-center" />}
+        {!pending && (
+          <div className="flex flex-wrap justify-center gap-1 pt-1">
+            {!plain && (
+              <Button
+                type="button"
+                variant="muted"
+                size="sm"
+                onClick={() => importDialog.show({ projectId: project.id })}
+              >
+                <History />
+                Continue from the terminal
+              </Button>
+            )}
+            {remembers && (
+              <NewThreadMemory
+                projectId={project.id}
+                provider={provider}
+                excluded={excludedMemories}
+                onExcludedChange={setExcludedMemories}
+              />
+            )}
+          </div>
+        )}
       </UnderComposer>
     </>
   )

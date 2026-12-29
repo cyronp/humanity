@@ -2,7 +2,7 @@ import { useAtomRefresh, useAtomValue } from "@effect/atom-react"
 import { isNoProject, type McpServer, type ProjectId, type Skill } from "@humanity/contracts"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
-import { CircleDot, Paperclip, Plus, Server, Settings2, Sparkles } from "lucide-react"
+import { CircleDot, NotepadText, Paperclip, Plus, Server, Settings2, Sparkles } from "lucide-react"
 import { useRef, useState } from "react"
 import { InlineError } from "@/components/InlineError"
 import { Badge } from "@/components/ui/badge"
@@ -44,11 +44,13 @@ export function AddMenu({
   projectId,
   onFiles,
   onInsert,
+  onTemplates,
   disabled = false,
 }: {
   readonly projectId: ProjectId
   readonly onFiles: (files: ReadonlyArray<File>) => void
   readonly onInsert: (insertion: PromptInsertion) => void
+  readonly onTemplates: (() => void) | undefined
   readonly disabled?: boolean
 }) {
   const offersIssues = !isNoProject(projectId)
@@ -174,6 +176,26 @@ export function AddMenu({
                         <span>Add an issue…</span>
                         <span className="text-xs text-muted-foreground">
                           An open issue of this repository, with its comments.
+                        </span>
+                      </span>
+                    </CommandItem>
+                  )}
+                  {onTemplates !== undefined && (
+                    <CommandItem
+                      value="use a template"
+                      keywords={["Use a template", "prompt saved reuse"]}
+                      onSelect={() => {
+                        picked.current = true
+                        setOpen(false)
+                        onTemplates()
+                      }}
+                      className="items-start"
+                    >
+                      <NotepadText className="mt-0.5 text-muted-foreground" />
+                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span>Use a template…</span>
+                        <span className="text-xs text-muted-foreground">
+                          A prompt you saved, with its blanks to fill in.
                         </span>
                       </span>
                     </CommandItem>

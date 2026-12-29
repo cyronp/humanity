@@ -19,6 +19,7 @@ import {
   writeComposerDraft,
 } from "@/features/session/drafts"
 import { usePromptInsert } from "@/features/extensions/usePromptInsert"
+import { withDictation } from "@/features/voice/speech"
 import {
   AttachmentTray,
   dropTargetClass,
@@ -113,6 +114,21 @@ export const usePromptDraft = ({
     disabled,
     initialChosen: restored.chosen,
   })
+  const fill = (next: string, mentioned: ReadonlyArray<string> = []) => {
+    if (mentioned.length > 0) mentions.choose(mentioned)
+    setText(next)
+    focusAt(next.length)
+  }
+  const dictate = (dictated: string) => {
+    const next = withDictation(
+      // Words may have been typed since the recording started.
+      textarea.current?.value ?? text,
+      textarea.current?.selectionEnd ?? text.length,
+      dictated,
+    )
+    setText(next.text)
+    focusAt(next.caret)
+  }
   const slash = useSlashMenu({ projectId, text, setText, textarea, disabled })
   const { chosen } = mentions
   const items = files.items
@@ -150,6 +166,8 @@ export const usePromptDraft = ({
     files,
     textarea,
     insert,
+    fill,
+    dictate,
     mentions,
     slash,
     extras,

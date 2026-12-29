@@ -61,6 +61,9 @@ const planNoteAtom = Atom.family((_confirmationId: string) => Atom.make("").pipe
 export const readComposerDraft = (sessionId: string): ComposerDraft =>
   registry.get(composerDraftAtom(sessionId))
 
+export const useComposerDraft = (sessionId: string): ComposerDraft =>
+  useAtomValue(composerDraftAtom(sessionId))
+
 export const writeComposerDraft = (sessionId: string, draft: ComposerDraft): void =>
   registry.set(composerDraftAtom(sessionId), draft)
 

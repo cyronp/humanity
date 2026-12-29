@@ -5,6 +5,7 @@ import { useState } from "react"
 import { Spinner } from "@/components/ui/spinner"
 import { CopyButton } from "@/components/CopyButton"
 import { IconButton } from "@/components/IconButton"
+import { MessageMore } from "@/features/library/MessageMore"
 import { formatTokens } from "@/features/session/usage"
 import { type TranscriptActions, type TurnEnd, useTranscriptActions } from "./transcriptActions.ts"
 import { TurnPageButton } from "./TurnPageButton.tsx"
@@ -30,7 +31,7 @@ export function TurnFooter({
     <div className="-ml-1.5 flex min-h-6 min-w-0 flex-wrap items-center gap-1">
       {changes !== undefined && <TurnChangesButton changes={changes} />}
       <TurnPageButton resultId={resultId} />
-      <TurnActions turn={end} />
+      <TurnActions turn={end} resultId={resultId} />
       {result !== undefined && <TurnUsagePill result={result} />}
     </div>
   )
@@ -79,7 +80,13 @@ function TurnUsagePill({ result }: { readonly result: TurnResult }) {
 
 const formatCost = (usd: number) => (usd < 0.01 ? "<$0.01" : `$${usd.toFixed(2)}`)
 
-function TurnActions({ turn }: { readonly turn: TurnEnd | undefined }) {
+function TurnActions({
+  turn,
+  resultId,
+}: {
+  readonly turn: TurnEnd | undefined
+  readonly resultId: string | undefined
+}) {
   const { onFork } = useTranscriptActions()
   if (turn === undefined) return null
   return (
@@ -88,6 +95,13 @@ function TurnActions({ turn }: { readonly turn: TurnEnd | undefined }) {
         <CopyButton text={turn.reply} label="Copy response" className={REVEAL_TURN} />
       )}
       {onFork !== undefined && <ForkButton turn={turn} onFork={onFork} />}
+      {turn.reply !== "" && resultId !== undefined && (
+        <MessageMore
+          messageId={resultId}
+          text={turn.reply}
+          className={cn(REVEAL_TURN, "aria-expanded:opacity-100")}
+        />
+      )}
     </div>
   )
 }

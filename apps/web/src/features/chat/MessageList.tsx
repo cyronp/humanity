@@ -52,6 +52,7 @@ import { ProviderIcon } from "@/features/providers/ProviderIcon"
 import { ThreadAnchor } from "@/features/panes/ThreadAnchor"
 import { plansIn, shownPlan, waitingPlan } from "@/features/plans/plans"
 import { useProviderModels } from "@/features/providers/useProviderModels"
+import { MessageMore } from "@/features/library/MessageMore"
 import { CopyButton } from "@/components/CopyButton"
 import { IconButton } from "@/components/IconButton"
 import { StepRow } from "@/features/tools/StepRow"
@@ -393,6 +394,11 @@ function UserMessage({
           <MessageAttachments sessionId={sessionId} attachments={attachments} />
         )}
         <div className="flex items-start justify-end gap-1">
+          <MessageMore
+            messageId={message.id}
+            text={text}
+            className={cn("mt-1.5 aria-expanded:opacity-100", REVEAL_USER)}
+          />
           <CopyButton text={text} label="Copy message" className={cn("mt-1.5", REVEAL_USER)} />
           {onRewind !== undefined && (
             <IconButton

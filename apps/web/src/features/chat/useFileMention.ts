@@ -214,5 +214,8 @@ export function useFileMention({
     setChosen([])
   }
 
-  return { menu, onKeyDown, textareaProps, picked, chosen, sent }
+  const choose = (paths: ReadonlyArray<string>) =>
+    setChosen((current) => [...new Set([...current, ...paths])])
+
+  return { menu, onKeyDown, textareaProps, picked, chosen, choose, sent }
 }

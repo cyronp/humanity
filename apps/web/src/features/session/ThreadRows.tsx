@@ -7,6 +7,7 @@ import {
   type QueuedMessage,
   type Session,
   type SessionUsage,
+  type ToolCall,
 } from "@humanity/contracts"
 import { useNavigate } from "@tanstack/react-router"
 import {
@@ -31,11 +32,14 @@ import { showTerminal } from "@/features/terminal/showTerminal"
 import { useClaimed } from "@/lib/claims"
 import { useClaimConnectionNotice, useConnectionLost } from "@/lib/connectionNotice"
 import { useAction } from "@/lib/useAction"
+import { useTool } from "@/features/workflow/useWorkflow"
 import { ActivityRow } from "./ActivityRow.tsx"
 import { startFreshAtom } from "./atoms.ts"
 import { checksBarClaims, failedResults, setChecksState, useChecksState } from "./checks.ts"
 import { CliRow } from "./CliRow.tsx"
+import { LimitHandoffDialog } from "./LimitHandoffDialog.tsx"
 import { isBusy } from "./state.ts"
+import { StuckRow } from "./StuckRow.tsx"
 import { contextPercentUsed, formatWhen, type UsageLimit } from "./usage.ts"
 
 export interface ComposerActions {
@@ -51,6 +55,8 @@ export function ThreadRows({
   queued,
   usage,
   limit,
+  exhausted = false,
+  toolCalls,
   actions,
 }: {
   readonly session: Session
@@ -58,17 +64,33 @@ export function ThreadRows({
   readonly queued: ReadonlyArray<QueuedMessage>
   readonly usage: SessionUsage
   readonly limit?: UsageLimit | undefined
+  /** The provider said the plan is used up, not only that it is busy. */
+  readonly exhausted?: boolean
+  readonly toolCalls: Readonly<Record<string, ToolCall>>
   readonly actions?: ComposerActions | undefined
 }) {
   const busy = isBusy(session.status)
   const open = acceptsMessages(session)
+  const noticesStuck = useTool("stuck")
   return (
     <>
       <ReconnectingRow />
       {actions !== undefined && !open && <EndedRow session={session} />}
       {session.cliSince != null && <CliRow session={session} />}
       {actions !== undefined && open && limit !== undefined && (
-        <LimitRow session={session} limit={limit} onSwitch={actions.openModelPicker} />
+        <LimitRow
+          session={session}
+          limit={limit}
+          exhausted={exhausted}
+          onSwitch={actions.openModelPicker}
+        />
+      )}
+      {open && noticesStuck && (
+        <StuckRow
+          session={session}
+          toolCalls={toolCalls}
+          onSwitch={actions === undefined ? undefined : actions.openModelPicker}
+        />
       )}
       <BudgetRow sessionId={session.id} project={project} queued={queued} usage={usage} />
       {actions !== undefined && open && (
@@ -119,12 +141,17 @@ function EndedRow({ session }: { readonly session: Session }) {
 function LimitRow({
   session,
   limit,
+  exhausted,
   onSwitch,
 }: {
   readonly session: Session
   readonly limit: UsageLimit
+  readonly exhausted: boolean
   readonly onSwitch: () => void
 }) {
+  const handsOff = useTool("limitHandoff")
+  const [reviewing, setReviewing] = useState(false)
+  const [waiting, setWaiting] = useState(false)
   return (
     <ShelfRow
       icon={<Gauge />}
@@ -136,10 +163,23 @@ function LimitRow({
           : `Resets at ${formatWhen(limit.resetsAt)}. What you send now goes then.`
       }
     >
-      <Button type="button" variant="outline" size="xs" onClick={onSwitch}>
-        <ArrowLeftRight />
-        Other model
-      </Button>
+      {handsOff && exhausted && !waiting ? (
+        <>
+          <Button type="button" variant="outline" size="xs" onClick={() => setReviewing(true)}>
+            <ArrowRight />
+            Review and continue
+          </Button>
+          <Button type="button" variant="muted" size="xs" onClick={() => setWaiting(true)}>
+            Wait for reset
+          </Button>
+          <LimitHandoffDialog session={session} open={reviewing} onOpenChange={setReviewing} />
+        </>
+      ) : (
+        <Button type="button" variant="outline" size="xs" onClick={onSwitch}>
+          <ArrowLeftRight />
+          Other model
+        </Button>
+      )}
     </ShelfRow>
   )
 }
