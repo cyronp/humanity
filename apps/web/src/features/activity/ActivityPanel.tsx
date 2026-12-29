@@ -13,18 +13,15 @@ import { GitMerge, TriangleAlert } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 import { AsyncView } from "@/components/AsyncView"
 import { Choice } from "@/components/Choice"
-import { FeatureDialog } from "@/components/FeatureDialog"
 import { Pills } from "@/components/Pills"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { openMergeSimulator } from "@/features/merge-simulator/state"
-import { type PaletteCommand, usePaletteCommands } from "@/features/palette/registry"
 import { projectsAtom } from "@/features/projects/atoms"
 import { allSessionsAtom } from "@/features/session/atoms"
+import { GuestHeader, PaneWell } from "@/features/session/panel/Pane"
 import { requestGitView } from "@/features/session/panel/gitViewRequest"
-import { dialogState } from "@/lib/dialogState"
 import { HumanityClient } from "@/lib/rpc"
-import { useTool } from "@/features/workflow/useWorkflow"
 import {
   ACTIVITY_VIEW_LABELS,
   ACTIVITY_VIEWS,
@@ -33,46 +30,22 @@ import {
   overlapBranches,
 } from "./activity.ts"
 
-export const activityDialog = dialogState<{ readonly projectId?: ProjectId | undefined }>()
-
 const activityAtom = Atom.family((projectId: ProjectId) =>
   HumanityClient.query("Activity.map", { projectId }),
 )
 
 const REFRESH_MS = 4_000
 
-const COMMANDS: ReadonlyArray<PaletteCommand> = [
-  {
-    id: "activity.map",
-    title: "See which files the agents work on",
-    group: "General",
-    keywords: ["activity", "map", "overlap", "conflict", "worktree"],
-    run: () => activityDialog.show({}),
-  },
-]
-
-const NONE: ReadonlyArray<PaletteCommand> = []
-
-export function ActivityDialog() {
-  usePaletteCommands("activity", useTool("mergeTools") ? COMMANDS : NONE)
-  return (
-    <FeatureDialog
-      state={activityDialog}
-      title="What the agents work on"
-      description="Files being changed now, and uncommitted changes in every folder threads work in."
-      className="sm:max-w-3xl"
-    >
-      {(value, close) => <Projects initial={value.projectId} close={close} />}
-    </FeatureDialog>
-  )
-}
-
-function Projects({
+/** Files being changed now, and uncommitted changes in every folder threads work in. */
+function ActivityPanel({
   initial,
-  close,
+  onClose,
+  leave,
 }: {
   readonly initial: ProjectId | undefined
-  readonly close: () => void
+  readonly onClose: () => void
+  /** Uncovers the page, where the panel covers it. */
+  readonly leave: () => void
 }) {
   const result = useAtomValue(projectsAtom)
   const [chosen, setChosen] = useState(initial)
@@ -80,36 +53,39 @@ function Projects({
     (project) => !isNoProject(project.id),
   )
   const project = projects.find((each) => each.id === chosen) ?? projects[0]
-  if (project === undefined) {
-    return (
-      <p className="well px-3.5 py-6 text-center text-2sm text-muted-foreground smooth-16">
-        Add a project to see its threads here.
-      </p>
-    )
-  }
   return (
     <>
-      {projects.length > 1 && (
-        <div className="px-1.5 pb-2">
+      <GuestHeader name="What the agents work on" onClose={onClose}>
+        <span className="pl-1.5 font-medium">What the agents work on</span>
+        {projects.length > 1 && project !== undefined && (
           <Choice
             label="Project"
+            className="max-w-44"
             value={project.id as string}
             options={projects.map((each) => ({ value: each.id as string, label: each.name }))}
             onChange={(id) => setChosen(projects.find((each) => each.id === id)?.id)}
           />
-        </div>
-      )}
-      <Loaded key={project.id} projectId={project.id} close={close} />
+        )}
+      </GuestHeader>
+      <PaneWell>
+        {project === undefined ? (
+          <p className="px-3.5 py-6 text-center text-2sm text-muted-foreground">
+            Add a project to see its threads here.
+          </p>
+        ) : (
+          <Loaded key={project.id} projectId={project.id} leave={leave} />
+        )}
+      </PaneWell>
     </>
   )
 }
 
 function Loaded({
   projectId,
-  close,
+  leave,
 }: {
   readonly projectId: ProjectId
-  readonly close: () => void
+  readonly leave: () => void
 }) {
   const atom = activityAtom(projectId)
   const result = useAtomValue(atom)
@@ -120,7 +96,7 @@ function Loaded({
   }, [refresh])
   return (
     <AsyncView result={result} errorTitle="Could not read the activity">
-      {(map) => <MapView map={map} projectId={projectId} close={close} />}
+      {(map) => <MapView map={map} projectId={projectId} leave={leave} />}
     </AsyncView>
   )
 }
@@ -128,11 +104,11 @@ function Loaded({
 function MapView({
   map,
   projectId,
-  close,
+  leave,
 }: {
   readonly map: ActivityMap
   readonly projectId: ProjectId
-  readonly close: () => void
+  readonly leave: () => void
 }) {
   const [view, setView] = useState<ActivityView>("files")
   const all = useAtomValue(allSessionsAtom)
@@ -145,7 +121,7 @@ function MapView({
   const overlaps = map.files.filter((file) => file.overlap).length
 
   const openChanges = (session: Session) => {
-    close()
+    leave()
     void navigate({
       to: "/projects/$projectId/sessions/$sessionId",
       params: { projectId: session.projectId, sessionId: session.id },
@@ -210,14 +186,14 @@ function MapView({
 
   if (map.threads.length === 0) {
     return (
-      <p className="well px-3.5 py-6 text-center text-2sm text-muted-foreground smooth-16">
+      <p className="px-3.5 py-6 text-center text-2sm text-muted-foreground">
         No open threads in this project.
       </p>
     )
   }
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-2 px-1.5 pb-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 p-1.5">
         <Pills
           label="Group"
           value={view}
@@ -228,17 +204,17 @@ function MapView({
           <Button
             size="sm"
             variant="outline"
-            onClick={() => {
-              close()
-              openMergeSimulator({ projectId, branches })
-            }}
+            onClick={() => openMergeSimulator({ projectId, branches })}
           >
             <GitMerge />
             Try merging the {branches.length} that overlap
           </Button>
         )}
       </div>
-      <ScrollArea className="well min-h-0 flex-1 smooth-16" viewportClassName="px-3.5 py-2">
+      <ScrollArea
+        className="min-h-0 flex-1 border-t border-(--frame)"
+        viewportClassName="px-3.5 py-2"
+      >
         {map.files.length === 0 ? (
           <p className="py-6 text-center text-2sm text-muted-foreground">
             No uncommitted changes in {map.threads.length === 1 ? "this thread" : "these threads"}.
@@ -276,7 +252,7 @@ function MapView({
           ))
         )}
       </ScrollArea>
-      <p className="px-3 pt-2 text-xs text-muted-foreground">
+      <p className="border-t border-(--frame) px-3.5 py-2 text-xs text-muted-foreground">
         {overlaps === 0
           ? "No file is changed in two places."
           : `${overlaps} ${overlaps === 1 ? "file is" : "files are"} changed in more than one place.`}
@@ -285,3 +261,5 @@ function MapView({
     </>
   )
 }
+
+export default ActivityPanel

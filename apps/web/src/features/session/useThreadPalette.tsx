@@ -38,10 +38,10 @@ import { shortcutLabel } from "@/lib/shortcuts"
 import { openWorkFolderAtom } from "@/features/system/atoms"
 import { useTool } from "@/features/workflow/useWorkflow"
 import { pushAtom, syncAtom } from "./atoms.ts"
-import { bugReportDialog } from "@/features/bug-report/BugReportDialog"
+import { bugReportPanel } from "@/features/bug-report/request"
 import { openKeep, threadPlace } from "@/features/keep/atoms"
 import { openReplay } from "@/features/replay/atoms"
-import { visualDialog } from "@/features/visual/atoms"
+import { visualPanel } from "@/features/visual/atoms"
 import { contextInspector } from "./contextParts.ts"
 import { useCheckSuites, useRunChecks } from "./ChecksButton.tsx"
 import { withSecretsCheck } from "@/features/secrets/secretsPrompt"
@@ -107,7 +107,7 @@ export function useThreadPalette(
         title: "Open the visual checks",
         group: "This thread",
         keywords: ["screenshot", "before", "after", "responsive", "viewport"],
-        run: () => visualDialog.show({ sessionId: session.id }),
+        run: () => visualPanel.show({ sessionId: session.id }),
       },
       {
         id: "thread.context",
@@ -121,7 +121,7 @@ export function useThreadPalette(
         title: "Report a bug",
         group: "This thread",
         keywords: ["issue", "markdown", "steps", "reproduce"],
-        run: () => bugReportDialog.show({ sessionId: session.id, from: { title: "" } }),
+        run: () => bugReportPanel.show({ sessionId: session.id, from: { title: "" } }),
       },
       {
         id: "thread.remember",

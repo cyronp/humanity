@@ -1,6 +1,7 @@
 import type { CaptureFrame, SessionId, VisualStep } from "@humanity/contracts"
 import { Atom } from "effect/reactivity"
-import { dialogState } from "@/lib/dialogState"
+import { useSyncExternalStore } from "react"
+import { guestPanel } from "@/features/session/panel/guests"
 import { HumanityClient, keys } from "@/lib/rpc"
 
 export const evidenceAtom = Atom.family((sessionId: SessionId) =>
@@ -35,7 +36,7 @@ export interface VisualRequest {
   readonly left?: number | undefined
 }
 
-export const visualDialog = dialogState<VisualRequest>()
+export const visualPanel = guestPanel<VisualRequest>("visual")
 
 export interface PageCapture {
   readonly png: Uint8Array
@@ -53,12 +54,26 @@ export interface PageStage {
 }
 
 const stages = new Map<string, PageStage>()
+const watchers = new Set<() => void>()
+const changed = () => watchers.forEach((watcher) => watcher())
 
 export const registerStage = (sessionId: string, stage: PageStage): (() => void) => {
   stages.set(sessionId, stage)
+  changed()
   return () => {
-    if (stages.get(sessionId) === stage) stages.delete(sessionId)
+    if (stages.get(sessionId) !== stage) return
+    stages.delete(sessionId)
+    changed()
   }
 }
 
-export const pageStage = (sessionId: string): PageStage | undefined => stages.get(sessionId)
+const watch = (watcher: () => void) => {
+  watchers.add(watcher)
+  return () => {
+    watchers.delete(watcher)
+  }
+}
+
+/** Follows the Browser: it may open or close its page while the pictures are shown. */
+export const usePageStage = (sessionId: string): PageStage | undefined =>
+  useSyncExternalStore(watch, () => stages.get(sessionId))

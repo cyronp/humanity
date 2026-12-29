@@ -19,7 +19,7 @@ import { IconButton } from "@/components/IconButton"
 import { ResizeHandle } from "@/components/ResizeHandle"
 import { useSidebarYields } from "@/components/ui/sidebar"
 import { AppHeaderHost } from "@/features/layout/AppHeader"
-import { SharedWindow } from "@/features/layout/pane"
+import { SharedWindow, useSharesWindow } from "@/features/layout/pane"
 import { type PaletteCommand, usePaletteCommands } from "@/features/palette/registry"
 import { useProject } from "@/features/projects/useProject"
 import { allSessionsAtom } from "@/features/session/atoms"
@@ -165,13 +165,15 @@ export function ThreadPanes({
     ),
   )
 
+  // A panel of the app takes room from the threads too.
+  const crowded = useSharesWindow()
   const [storedShare, setShare] = useStoredWidth("humanity.threadSplit")
   const share = shareOf(storedShare)
   const firstPane = useRef<HTMLElement>(null)
   const room = () => (row.current?.clientWidth ?? 0) - DIVIDER_WIDTH
 
   return (
-    <SharedWindow value={both}>
+    <SharedWindow value={both || crowded}>
       <div ref={row} className="flex min-h-0 flex-1">
         {next.map(({ key, thread }, at) => {
           const active = thread === sessionId

@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react"
 import { plural, type Session } from "@humanity/contracts"
 import { AsyncResult } from "effect/reactivity"
 import { Button } from "@/components/ui/button"
-import { evidenceAtom, visualDialog } from "./atoms.ts"
+import { evidenceAtom, visualPanel } from "./atoms.ts"
 import { pairsOf } from "./pairs.ts"
 import { latestResults, ResultLine } from "./StepsView.tsx"
 
@@ -12,7 +12,7 @@ export function VisualProof({ session }: { readonly session: Session }) {
   if (!AsyncResult.isSuccess(result)) return null
   const { captures, flows, results } = result.value
   const pairs = pairsOf(captures)
-  const open = (view: "compare" | "steps") => visualDialog.show({ sessionId: session.id, view })
+  const open = (view: "compare" | "steps") => visualPanel.show({ sessionId: session.id, view })
   return (
     <div className="space-y-2 border-t pt-2">
       <div className="flex items-center justify-between">

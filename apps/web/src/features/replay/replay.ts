@@ -1,4 +1,4 @@
-import type { BreakReport, ChecksOutcome, ReplayRevision } from "@humanity/contracts"
+import type { BreakReport, ChecksOutcome, ReplayPage, ReplayRevision } from "@humanity/contracts"
 
 export const revisionName = (revision: ReplayRevision): string =>
   `${revision.latest ? "Now" : revision.kind === "before_message" ? "Before" : "After"}: ${
@@ -44,5 +44,17 @@ export const breakSummary = (
           ? ["The same files both passed and failed, so the edits may not be the cause."]
           : []),
       ].join(" ")
+  }
+}
+
+/** The newest page, with the earlier entries that were already read before it. */
+export const joinPages = (known: ReplayPage | undefined, next: ReplayPage): ReplayPage => {
+  const start = next.entries[0]?.id
+  const at = known?.entries.findIndex((entry) => entry.id === start) ?? -1
+  if (known === undefined || at <= 0) return next
+  return {
+    ...next,
+    before: known.before,
+    entries: [...known.entries.slice(0, at), ...next.entries],
   }
 }

@@ -46,7 +46,7 @@ import { HomePulse } from "./HomePulse.tsx"
 import { SinceAway } from "./SinceAway.tsx"
 import { usePinnedDefaults } from "./pinnedDefaults.ts"
 import { type ThreadDefaults, threadDefaults } from "./threadDefaults.ts"
-import { importDialog } from "@/features/imports/ImportDialog"
+import { appPanel } from "@/features/layout/appPanelState"
 import { SaveTemplateRow, TemplateModelRow } from "@/features/library/TemplateRows"
 import { useWantedModel } from "@/features/library/templates"
 import { useTemplateCommands } from "@/features/library/useTemplates"
@@ -461,7 +461,7 @@ function NewChatForm({
                 type="button"
                 variant="muted"
                 size="sm"
-                onClick={() => importDialog.show({ projectId: project.id })}
+                onClick={() => appPanel.show({ kind: "import", projectId: project.id })}
               >
                 <History />
                 Continue from the terminal

@@ -334,6 +334,9 @@ export function FindBar({
   )
 }
 
+/** In a narrow Browser only the icons are left. Their names stay for screen readers. */
+const NARROW_NAME = "@max-[27rem]/capture:sr-only"
+
 export function CaptureTools({
   canAttach,
   picking,
@@ -382,7 +385,7 @@ export function CaptureTools({
             onClick={onPick}
           >
             <Crosshair />
-            Pick
+            <span className={NARROW_NAME}>Pick</span>
           </Button>
           {onAdjust !== undefined && (
             <Button
@@ -398,7 +401,7 @@ export function CaptureTools({
               onClick={onAdjust}
             >
               <Move />
-              {adjusting ? "Done" : "Adjust"}
+              <span className={NARROW_NAME}>{adjusting ? "Done" : "Adjust"}</span>
             </Button>
           )}
           <Button
@@ -409,7 +412,7 @@ export function CaptureTools({
             onClick={onScreenshot}
           >
             <Camera />
-            Screenshot
+            <span className={NARROW_NAME}>Screenshot</span>
           </Button>
           <Button
             size="sm"
@@ -419,7 +422,7 @@ export function CaptureTools({
             onClick={onAnnotate}
           >
             <PenLine />
-            Draw
+            <span className={NARROW_NAME}>Draw</span>
           </Button>
         </>
       )}

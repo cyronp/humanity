@@ -1,6 +1,8 @@
 import { type BranchPublication, NO_PROJECT_ID, type WorkingTreeDiff } from "@humanity/contracts"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { dismissGuest, guestPanel, onGuestArrival } from "@/features/session/panel/guests"
 import {
+  closeTool,
   DEFAULT_SHELF,
   fitShelf,
   gitViews,
@@ -204,5 +206,34 @@ describe("the tools of a thread without a project", () => {
     const shelf = { open: true, tool: "browser", split: "files" } as const
     expect(fitShelf(shelf, tools)).toBe(shelf)
     expect(fitShelf(DEFAULT_SHELF, toolsOf("p1"))).toBe(DEFAULT_SHELF)
+  })
+})
+
+describe("tools that join the shelf", () => {
+  it("remembers one that was open, and drops it once it cannot be shown", () => {
+    const stored = { open: true, tool: "replay" } as const
+    expect(parseShelf(stored)).toEqual(stored)
+    expect(fitShelf(stored, [...toolsOf("p"), "replay"])).toBe(stored)
+    expect(fitShelf(stored, toolsOf("p")).tool).toBe("files")
+  })
+
+  it("closes one, and keeps what was beside it", () => {
+    const both = { open: true, tool: "browser", split: "visual" } as const
+    expect(closeTool(both, "visual")).toEqual({ open: true, tool: "browser" })
+    expect(closeTool(both, "browser")).toEqual({ open: true, tool: "visual" })
+    expect(closeTool({ open: true, tool: "bug" }, "bug").open).toBe(false)
+    expect(closeTool(both, "bug")).toBe(both)
+  })
+
+  it("opens in a thread that comes on screen later, once", () => {
+    const panel = guestPanel<{ readonly sessionId: string; readonly note?: string }>("replay")
+    const heard = vi.fn()
+    panel.show({ sessionId: "s-later" }, { beside: true })
+    const stop = onGuestArrival("s-later", heard)
+    expect(heard).toHaveBeenCalledExactlyOnceWith({ tool: "replay", beside: true })
+    stop()
+    onGuestArrival("s-later", heard)()
+    expect(heard).toHaveBeenCalledTimes(1)
+    dismissGuest("s-later", "replay")
   })
 })

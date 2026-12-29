@@ -2,6 +2,7 @@ import { createRootRoute, Link, Outlet } from "@tanstack/react-router"
 import type { CSSProperties } from "react"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { AppHeaderHost } from "@/features/layout/AppHeader"
+import { WithAppPanel } from "@/features/layout/AppPanel"
 import { NextThreadShortcut } from "@/features/attention/NextThreadShortcut"
 import { NewThreadShortcut } from "@/features/home/NewThreadShortcut"
 import { ShortcutsCheatsheet } from "@/features/shortcuts/ShortcutsCheatsheet"
@@ -14,12 +15,7 @@ import { SecretsDialog } from "@/features/secrets/SecretsDialog"
 import { Onboarding } from "@/features/onboarding/Onboarding"
 import { useOnboarding } from "@/features/onboarding/state"
 import { AddRepositoryDialog } from "@/features/projects/AddRepositoryDialog"
-import { ActivityDialog } from "@/features/activity/ActivityDialog"
-import { BugReportDialog } from "@/features/bug-report/BugReportDialog"
 import { ArenaPreviewDialog } from "@/features/compare/ArenaPreviewDialog"
-import { ImportDialog } from "@/features/imports/ImportDialog"
-import { ReplayDialog } from "@/features/replay/ReplayDialog"
-import { VisualDialog } from "@/features/visual/VisualDialog"
 import { FocusMode } from "@/features/focus/FocusMode"
 import { BookmarkDialogs } from "@/features/library/BookmarkDialogs"
 import { MemoryFilesDialog } from "@/features/memory/MemoryFilesDialog"
@@ -81,12 +77,14 @@ function RootLayout() {
       />
       <SidebarInset className="relative min-h-0 overflow-hidden [--background:var(--chat)]">
         <AppHeaderHost>
-          <ScrollArea
-            className="min-h-0 flex-1"
-            viewportClassName="[&>div]:flex! [&>div]:h-full [&>div]:flex-col"
-          >
-            {onboarding.open ? <Onboarding step={onboarding.step} /> : <Outlet />}
-          </ScrollArea>
+          <WithAppPanel hidden={onboarding.open}>
+            <ScrollArea
+              className="min-h-0 flex-1"
+              viewportClassName="[&>div]:flex! [&>div]:h-full [&>div]:flex-col"
+            >
+              {onboarding.open ? <Onboarding step={onboarding.step} /> : <Outlet />}
+            </ScrollArea>
+          </WithAppPanel>
         </AppHeaderHost>
       </SidebarInset>
       <SettingsDialog />
@@ -102,11 +100,6 @@ function RootLayout() {
       <FocusMode />
       <MemoryFilesDialog />
       <BookmarkDialogs />
-      <ActivityDialog />
-      <ImportDialog />
-      <BugReportDialog />
-      <ReplayDialog />
-      <VisualDialog />
       <ArenaPreviewDialog />
       <CommandPalette messages={MESSAGE_SEARCH} />
       <SecretsDialog />

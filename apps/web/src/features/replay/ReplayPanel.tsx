@@ -19,27 +19,27 @@ import { cn } from "cn"
 import { Exit } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { GitFork, RotateCcw, SearchCheck, Square } from "lucide-react"
-import { type ReactNode, useCallback, useEffect, useState } from "react"
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { AsyncView } from "@/components/AsyncView"
 import { Choice } from "@/components/Choice"
-import { FeatureDialog } from "@/components/FeatureDialog"
 import { InlineError } from "@/components/InlineError"
 import { Pills } from "@/components/Pills"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Spinner } from "@/components/ui/spinner"
 import { FileDiffView } from "@/features/diff/FileDiffView"
-import { allSessionsAtom, forkAtom } from "@/features/session/atoms"
+import { GuestHeader, PaneWell } from "@/features/session/panel/Pane"
+import { forkAtom } from "@/features/session/atoms"
 import { showTerminal } from "@/features/terminal/showTerminal"
-import { visualDialog } from "@/features/visual/atoms"
+import { visualPanel } from "@/features/visual/atoms"
 import { describeCause } from "@/lib/errors"
 import { registry } from "@/lib/registry"
 import { HumanityClient, keys } from "@/lib/rpc"
 import { useAction } from "@/lib/useAction"
 import { whenOf } from "@/lib/when"
 import { useTool } from "@/features/workflow/useWorkflow"
-import { type ReplayRequest, replayDialog } from "./atoms.ts"
-import { breakSummary, outcomeName, revisionName } from "./replay.ts"
+import { replayPanel } from "./atoms.ts"
+import { breakSummary, joinPages, outcomeName, revisionName } from "./replay.ts"
 
 const timelineAtom = HumanityClient.mutation("Replay.timeline")
 const revisionsAtom = Atom.family((sessionId: SessionId) =>
@@ -68,55 +68,92 @@ const VIEWS: ReadonlyArray<{ readonly value: View; readonly label: string }> = [
   { value: "breaks", label: "What broke it" },
 ]
 
-export function ReplayDialog() {
+/** What was recorded in a thread, next to the thread itself. Reading it changes nothing. */
+function ReplayPanel({
+  session,
+  activity,
+  visible,
+  onClose,
+  onLeave,
+}: {
+  readonly session: Session
+  /** Goes up as the agent works. */
+  readonly activity: number
+  readonly visible: boolean
+  readonly onClose: () => void
+  readonly onLeave: (() => void) | undefined
+}) {
+  const { request, at } = replayPanel.use(session.id)
   return (
-    <FeatureDialog
-      state={replayDialog}
-      title="Replay"
-      description="What was recorded in this thread. Looking at it runs nothing and changes nothing."
-      className="h-[85vh] sm:max-w-3xl"
-    >
-      {(request, close) => <Thread key={request.sessionId} request={request} close={close} />}
-    </FeatureDialog>
+    <Thread
+      key={at}
+      session={session}
+      entryId={request?.entryId}
+      moment={useMoment(`${activity} ${session.status}`, visible)}
+      onClose={onClose}
+      leave={onLeave ?? ignoreLeave}
+    />
   )
 }
 
+const ignoreLeave = () => undefined
+
+const SETTLE_MS = 800
+
+/** The last moment to read again for. It waits for a pause, and for the panel to be on screen. */
+const useMoment = (moment: string, visible: boolean): string => {
+  const [settled, setSettled] = useState(moment)
+  useEffect(() => {
+    if (!visible) return
+    const timer = setTimeout(() => setSettled(moment), SETTLE_MS)
+    return () => clearTimeout(timer)
+  }, [moment, visible])
+  return settled
+}
+
 function Thread({
-  request,
-  close,
+  session,
+  entryId,
+  moment,
+  onClose,
+  leave,
 }: {
-  readonly request: ReplayRequest
-  readonly close: () => void
+  readonly session: Session
+  readonly entryId: string | undefined
+  readonly moment: string
+  readonly onClose: () => void
+  readonly leave: () => void
 }) {
   const [view, setView] = useState<View>("timeline")
   const [states, setStates] = useState<{ readonly from?: string; readonly to?: string }>({})
-  const sessions = useAtomValue(allSessionsAtom)
-  const session = AsyncResult.isSuccess(sessions)
-    ? sessions.value.find((each) => each.id === request.sessionId)
-    : undefined
-  if (session === undefined) {
-    return (
-      <p className="well px-3.5 py-6 text-center text-2sm text-muted-foreground smooth-16">
-        This thread is gone.
-      </p>
-    )
-  }
+  useEffect(() => {
+    registry.refresh(revisionsAtom(session.id))
+    registry.refresh(breaksAtom(session.id))
+  }, [session.id, moment])
   const compare = (from: string | undefined, to: string | undefined) => {
     setStates({ ...(from === undefined ? {} : { from }), ...(to === undefined ? {} : { to }) })
     setView("states")
   }
   return (
     <>
-      <div className="px-1.5 pb-2">
+      <GuestHeader name="Replay" onClose={onClose}>
         <Pills label="View" value={view} onChange={setView} options={VIEWS} />
-      </div>
-      {view === "timeline" ? (
-        <Timeline session={session} first={request.entryId} close={close} onCompare={compare} />
-      ) : view === "states" ? (
-        <States session={session} initial={states} close={close} />
-      ) : (
-        <Breaks session={session} close={close} onCompare={compare} />
-      )}
+      </GuestHeader>
+      <PaneWell>
+        {view === "timeline" ? (
+          <Timeline
+            session={session}
+            first={entryId}
+            moment={moment}
+            leave={leave}
+            onCompare={compare}
+          />
+        ) : view === "states" ? (
+          <States session={session} initial={states} leave={leave} />
+        ) : (
+          <Breaks session={session} onCompare={compare} />
+        )}
+      </PaneWell>
     </>
   )
 }
@@ -131,12 +168,14 @@ const TONE: Readonly<Record<ReplayEntry["tone"], string>> = {
 function Timeline({
   session,
   first,
-  close,
+  moment,
+  leave,
   onCompare,
 }: {
   readonly session: Session
   readonly first: string | undefined
-  readonly close: () => void
+  readonly moment: string
+  readonly leave: () => void
   readonly onCompare: (from: string | undefined, to: string | undefined) => void
 }) {
   const visualChecks = useTool("visualChecks")
@@ -164,12 +203,24 @@ function Timeline({
       if (!current) return
       if (Exit.isFailure(exit)) return setError(describeCause(exit.cause))
       setError(undefined)
-      setPage(exit.value)
+      setPage((known) => joinPages(known, exit.value))
     })
     return () => {
       current = false
     }
-  }, [read])
+  }, [read, moment])
+
+  // Opens at the entry that was asked for, or at what happened last. After that it stays put.
+  const list = useRef<HTMLOListElement>(null)
+  const placed = useRef(false)
+  useEffect(() => {
+    if (page === undefined || placed.current) return
+    placed.current = true
+    const entries = [...(list.current?.children ?? [])]
+    const asked = entries[page.entries.findIndex((entry) => entry.id === first)]
+    if (asked === undefined) entries.at(-1)?.scrollIntoView({ block: "end" })
+    else asked.scrollIntoView({ block: "center" })
+  }, [page, first])
 
   const earlier = async () => {
     if (page?.before == null) return
@@ -181,7 +232,7 @@ function Timeline({
   }
 
   const goTo = (message: string) => {
-    close()
+    leave()
     void navigate({
       to: "/projects/$projectId/sessions/$sessionId",
       params: { projectId: session.projectId, sessionId: session.id },
@@ -191,19 +242,21 @@ function Timeline({
 
   return (
     <>
-      <div role="group" aria-label="Show only" className="flex flex-wrap gap-0.5 px-1.5 pb-2">
+      <div role="group" aria-label="Show only" className="flex flex-wrap gap-0.5 p-1.5">
         {REPLAY_KINDS.map((kind) => (
           <button
             key={kind}
             type="button"
             aria-pressed={kinds.includes(kind)}
-            onClick={() =>
+            onClick={() => {
+              setPage(undefined)
+              placed.current = false
               setKinds((current) =>
                 current.includes(kind)
                   ? current.filter((each) => each !== kind)
                   : [...current, kind],
               )
-            }
+            }}
             className={cn(
               "rounded-full px-2 py-0.5 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
               kinds.includes(kind) && "bg-foreground/10 text-foreground",
@@ -214,7 +267,10 @@ function Timeline({
         ))}
       </div>
       {error !== undefined && <InlineError className="px-3 pb-2">{error}</InlineError>}
-      <ScrollArea className="well min-h-0 flex-1 smooth-16" viewportClassName="px-3.5 py-2">
+      <ScrollArea
+        className="min-h-0 flex-1 border-t border-(--frame)"
+        viewportClassName="px-3.5 py-2"
+      >
         {page === undefined ? (
           error === undefined && <Spinner />
         ) : page.entries.length === 0 ? (
@@ -235,13 +291,10 @@ function Timeline({
                 Show earlier, {page.total - page.entries.length} more
               </Button>
             )}
-            <ol>
+            <ol ref={list}>
               {page.entries.map((entry) => (
                 <li
                   key={entry.id}
-                  ref={(element) => {
-                    if (entry.id === first) element?.scrollIntoView({ block: "center" })
-                  }}
                   className={cn(
                     "group flex gap-3 rounded-lg px-1.5 py-1.5",
                     entry.id === first && "bg-accent",
@@ -276,7 +329,7 @@ function Timeline({
                           size="xs"
                           variant="muted"
                           onClick={() => {
-                            close()
+                            leave()
                             showTerminal(session.id, entry.terminalId ?? "")
                           }}
                         >
@@ -287,10 +340,9 @@ function Timeline({
                         <Button
                           size="xs"
                           variant="muted"
-                          onClick={() => {
-                            close()
-                            visualDialog.show({ sessionId: session.id })
-                          }}
+                          onClick={() =>
+                            visualPanel.show({ sessionId: session.id }, { beside: true })
+                          }
                         >
                           Its picture
                         </Button>
@@ -320,12 +372,10 @@ function ForkButton({
   session,
   revision,
   label = "New thread from here",
-  close,
 }: {
   readonly label?: string
   readonly session: Session
   readonly revision: ReplayRevision
-  readonly close: () => void
 }) {
   const fork = useAction(forkAtom)
   const navigate = useNavigate()
@@ -348,7 +398,6 @@ function ForkButton({
             })
             .then((exit) => {
               if (Exit.isFailure(exit)) return
-              close()
               void navigate({
                 to: "/projects/$projectId/sessions/$sessionId",
                 params: { projectId: exit.value.projectId, sessionId: exit.value.id },
@@ -367,23 +416,23 @@ function ForkButton({
 function States({
   session,
   initial,
-  close,
+  leave,
 }: {
   readonly session: Session
   readonly initial: { readonly from?: string; readonly to?: string }
-  readonly close: () => void
+  readonly leave: () => void
 }) {
   const result = useAtomValue(revisionsAtom(session.id))
   return (
     <AsyncView result={result} errorTitle="Could not read the states of the files">
       {(revisions) =>
         revisions.length < 2 ? (
-          <p className="well px-4 py-10 text-center text-2sm text-pretty text-muted-foreground smooth-16">
+          <p className="px-4 py-10 text-center text-2sm text-pretty text-muted-foreground">
             Fewer than two states of the files were kept, so there is nothing to compare. Humanity
             keeps one before each message and after each turn.
           </p>
         ) : (
-          <Comparison session={session} revisions={revisions} initial={initial} close={close} />
+          <Comparison session={session} revisions={revisions} initial={initial} leave={leave} />
         )
       }
     </AsyncView>
@@ -394,12 +443,12 @@ function Comparison({
   session,
   revisions,
   initial,
-  close,
+  leave,
 }: {
   readonly session: Session
   readonly revisions: ReadonlyArray<ReplayRevision>
   readonly initial: { readonly from?: string; readonly to?: string }
-  readonly close: () => void
+  readonly leave: () => void
 }) {
   const known = (id: string | undefined) => revisions.find((each) => each.id === id)?.id
   const [from, setFrom] = useState(known(initial.from) ?? revisions[0]!.id)
@@ -445,9 +494,9 @@ function Comparison({
           <>
             <Checks checks={revision.checks} />
             <span className="flex flex-wrap gap-1">
-              <ForkButton session={session} revision={revision} close={close} />
+              <ForkButton session={session} revision={revision} />
               {revision.forkMessageId !== null && !revision.latest && (
-                <RewindLink session={session} message={revision.forkMessageId} close={close} />
+                <RewindLink session={session} message={revision.forkMessageId} leave={leave} />
               )}
             </span>
           </>
@@ -457,11 +506,11 @@ function Comparison({
   }
   return (
     <>
-      <div className="grid gap-3 px-1.5 pb-2 sm:grid-cols-2">
+      <div className="grid gap-3 p-2 @sm/tools:grid-cols-2">
         {side("From", from, setFrom)}
         {side("To", to, setTo)}
       </div>
-      <ScrollArea className="well min-h-0 flex-1 smooth-16" viewportClassName="p-2">
+      <ScrollArea className="min-h-0 flex-1 border-t border-(--frame)" viewportClassName="p-2">
         {shown === undefined ? (
           <Spinner />
         ) : shown.value === undefined ? (
@@ -484,11 +533,11 @@ function Comparison({
 function RewindLink({
   session,
   message,
-  close,
+  leave,
 }: {
   readonly session: Session
   readonly message: string
-  readonly close: () => void
+  readonly leave: () => void
 }) {
   const navigate = useNavigate()
   return (
@@ -497,7 +546,7 @@ function RewindLink({
       variant="muted"
       title="Opens the message in the thread, where you can rewind to before it"
       onClick={() => {
-        close()
+        leave()
         void navigate({
           to: "/projects/$projectId/sessions/$sessionId",
           params: { projectId: session.projectId, sessionId: session.id },
@@ -546,11 +595,9 @@ const POLL_MS = 2_000
 
 function Breaks({
   session,
-  close,
   onCompare,
 }: {
   readonly session: Session
-  readonly close: () => void
   readonly onCompare: (from: string | undefined, to: string | undefined) => void
 }) {
   const atom = breaksAtom(session.id)
@@ -568,7 +615,7 @@ function Breaks({
   return (
     <AsyncView result={result} errorTitle="Could not read the checks">
       {(reports) => (
-        <ScrollArea className="well min-h-0 flex-1 smooth-16" viewportClassName="px-3.5 py-1">
+        <ScrollArea className="min-h-0 flex-1" viewportClassName="px-3.5 py-1">
           {reports.length === 0 ? (
             <p className="py-10 text-center text-2sm text-muted-foreground">
               No check has run in this thread. Set one up in the project&apos;s settings.
@@ -582,7 +629,6 @@ function Breaks({
                   report={report}
                   revisions={list}
                   busy={running}
-                  close={close}
                   onCompare={onCompare}
                 />
               ))}
@@ -599,14 +645,12 @@ function BreakRow({
   report,
   revisions,
   busy,
-  close,
   onCompare,
 }: {
   readonly session: Session
   readonly report: BreakReport
   readonly revisions: ReadonlyArray<ReplayRevision>
   readonly busy: boolean
-  readonly close: () => void
   readonly onCompare: (from: string | undefined, to: string | undefined) => void
 }) {
   const investigate = useAction(investigateAtom)
@@ -683,7 +727,6 @@ function BreakRow({
                 session={session}
                 revision={revision}
                 label="New thread from the last pass"
-                close={close}
               />
             ))}
         </span>
@@ -732,3 +775,5 @@ function Probes({
     </div>
   )
 }
+
+export default ReplayPanel

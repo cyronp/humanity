@@ -1,5 +1,7 @@
 import { cn } from "cn"
-import type { ComponentProps } from "react"
+import { X } from "lucide-react"
+import type { ComponentProps, ReactNode } from "react"
+import { IconButton } from "@/components/IconButton"
 
 export function PaneHeader({ className, ...props }: ComponentProps<"div">) {
   return (
@@ -10,6 +12,35 @@ export function PaneHeader({ className, ...props }: ComponentProps<"div">) {
       )}
       {...props}
     />
+  )
+}
+
+/** The top of a tool that was opened, and can be closed for good. */
+export function GuestHeader({
+  name,
+  onClose,
+  children,
+}: {
+  readonly name: string
+  readonly onClose: () => void
+  readonly children: ReactNode
+}) {
+  return (
+    <PaneHeader className="pl-2">
+      <h2 className="sr-only">{name}</h2>
+      <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto scroll-fade-e scrollbar-none">
+        {children}
+      </div>
+      <IconButton
+        variant="ghost"
+        size="icon-sm"
+        label={`Close ${name.toLowerCase()}`}
+        className="shrink-0 text-muted-foreground"
+        onClick={onClose}
+      >
+        <X />
+      </IconButton>
+    </PaneHeader>
   )
 }
 

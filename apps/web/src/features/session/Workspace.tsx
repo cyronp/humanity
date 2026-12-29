@@ -30,6 +30,7 @@ import { QuestionPanel } from "@/features/questions/QuestionPanel"
 import { DockedRequests } from "@/features/review/DockedRequests"
 import { useTool } from "@/features/workflow/useWorkflow"
 import { ToolPanel, ToolRail } from "./panel/SessionPanel.tsx"
+import { useGuestTools } from "./panel/guests.ts"
 import { toolsOf } from "./panel/shelf.ts"
 import { StoppedNote } from "./StoppedNote.tsx"
 import { ProofOfWorkCard } from "./ProofOfWorkCard.tsx"
@@ -99,6 +100,7 @@ export function Workspace({
   readonly search: WorkspaceSearch
 }) {
   const proves = useTool("proof")
+  const guests = useGuestTools()
   const { session, approvals } = view
   const active = useIsActivePane()
   usePreviewAgent(session.id)
@@ -358,16 +360,18 @@ export function Workspace({
       }}
       header={(actions) => <ThreadHeader project={project} session={session} actions={actions} />}
       tools={toolsOf(session.projectId)}
+      guests={guests}
       rail={(shelf, onSelect, onSplit) => (
         <ToolRail
           session={session}
           shelf={shelf}
+          guests={guests}
           browserUnseen={browser.unseen && offerLocalAddresses}
           onSelect={onSelect}
           onSplit={onSplit}
         />
       )}
-      panel={({ tool, split, visible }) => (
+      panel={({ tool, split, visible, onClose, onLeave }) => (
         <ToolPanel
           key={session.id}
           session={session}
@@ -377,6 +381,8 @@ export function Workspace({
           tool={tool}
           split={split}
           visible={visible}
+          onClose={onClose}
+          onLeave={onLeave}
           browser={browser}
           onCapture={
             canReference

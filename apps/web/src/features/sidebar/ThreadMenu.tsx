@@ -186,7 +186,14 @@ export const useThreadActions = ({
         </DropdownMenuItem>
       )}
       {replays && (
-        <DropdownMenuItem onSelect={() => afterClose(() => openReplay({ sessionId: session.id }))}>
+        <DropdownMenuItem
+          onSelect={() =>
+            afterClose(() => {
+              openReplay({ sessionId: session.id })
+              goTo(session)
+            })
+          }
+        >
           <History />
           Replay
         </DropdownMenuItem>

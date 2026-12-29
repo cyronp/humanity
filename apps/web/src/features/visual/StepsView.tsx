@@ -79,12 +79,15 @@ export function StepsView({
   evidence,
   server,
   canRun,
+  onKept,
 }: {
   readonly request: VisualRequest
   readonly evidence: VisualEvidence
   /** The address of the page the Browser shows. */
   readonly server: string | undefined
   readonly canRun: boolean
+  /** The steps the request brought were saved or let go. */
+  readonly onKept: () => void
 }) {
   const { sessionId } = request
   const [draft, setDraft] = useState<Draft | undefined>(() =>
@@ -100,7 +103,10 @@ export function StepsView({
         sessionId={sessionId}
         initial={draft}
         left={request.left ?? 0}
-        onDone={() => setDraft(undefined)}
+        onDone={() => {
+          setDraft(undefined)
+          if (request.steps !== undefined) onKept()
+        }}
       />
     )
   }
@@ -116,7 +122,7 @@ export function StepsView({
   }
   return (
     <>
-      <div className="flex justify-end px-1.5 pb-2">
+      <div className="flex justify-end p-1.5">
         <Button
           size="sm"
           variant="outline"
@@ -126,7 +132,10 @@ export function StepsView({
           Write steps
         </Button>
       </div>
-      <ScrollArea className="well min-h-0 flex-1 smooth-16" viewportClassName="px-3.5 py-1">
+      <ScrollArea
+        className="min-h-0 flex-1 border-t border-(--frame)"
+        viewportClassName="px-3.5 py-1"
+      >
         {evidence.flows.length === 0 ? (
           <p className="py-10 text-center text-2sm text-pretty text-muted-foreground">
             No steps yet. In the Browser&apos;s menu, Record steps keeps what you click. Then add
@@ -287,7 +296,7 @@ function Editor({
   const problem = error ?? save.error
   return (
     <>
-      <div className="flex items-center gap-2 px-1.5 pb-2">
+      <div className="flex items-center gap-2 p-2">
         <Input
           aria-label="Name"
           placeholder="Name, such as Add to cart"
@@ -302,7 +311,7 @@ function Editor({
           {left === 1 ? "was" : "were"} left out. Nothing you typed was recorded.
         </p>
       )}
-      <ScrollArea className="well min-h-0 flex-1 smooth-16" viewportClassName="p-3">
+      <ScrollArea className="min-h-0 flex-1 border-t border-(--frame)" viewportClassName="p-3">
         <ol className="flex flex-col gap-3">
           {rows.map(({ key, step }, index) => (
             <li key={key} className="flex items-start gap-2">
@@ -373,7 +382,7 @@ function Editor({
         </Button>
       </ScrollArea>
       {problem !== undefined && <InlineError className="px-3 pt-2">{problem}</InlineError>}
-      <div className="flex justify-end gap-2 p-1.5 pt-3">
+      <div className="flex justify-end gap-2 border-t border-(--frame) p-1.5">
         <Button variant="muted" onClick={onDone}>
           Cancel
         </Button>
@@ -578,7 +587,7 @@ function Player({
   }
   const error = record.error ?? add.error
   return (
-    <>
+    <div className="flex min-h-0 flex-1 flex-col p-1.5">
       <div className="flex flex-wrap items-center gap-2 px-1.5 pb-2">
         <p className="min-w-0 flex-1 truncate text-sm font-medium">{flow.name}</p>
         {running ? (
@@ -643,6 +652,6 @@ function Player({
           )
         }}
       />
-    </>
+    </div>
   )
 }

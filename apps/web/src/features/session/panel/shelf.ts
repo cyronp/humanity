@@ -3,13 +3,22 @@ import type { ShortcutId } from "@/lib/shortcuts"
 import { threadMemory, type ThreadMemory } from "@/lib/threadMemory"
 
 export const SHELF_TOOLS = ["files", "git", "browser", "notes"] as const
-export type ShelfTool = (typeof SHELF_TOOLS)[number]
+export type RailTool = (typeof SHELF_TOOLS)[number]
 
-export const NO_PROJECT_TOOLS: ReadonlyArray<ShelfTool> = SHELF_TOOLS.filter(
+/** Tools that join the shelf when they are opened, and leave it when they are closed. */
+export const GUEST_TOOLS = ["replay", "visual", "bug"] as const
+export type GuestTool = (typeof GUEST_TOOLS)[number]
+
+export type ShelfTool = RailTool | GuestTool
+
+export const isGuest = (tool: ShelfTool): tool is GuestTool =>
+  GUEST_TOOLS.some((guest) => guest === tool)
+
+export const NO_PROJECT_TOOLS: ReadonlyArray<RailTool> = SHELF_TOOLS.filter(
   (tool) => tool !== "git",
 )
 
-export const toolsOf = (projectId: string): ReadonlyArray<ShelfTool> =>
+export const toolsOf = (projectId: string): ReadonlyArray<RailTool> =>
   isNoProject(projectId) ? NO_PROJECT_TOOLS : SHELF_TOOLS
 
 export const SHELF_LABELS: Readonly<Record<ShelfTool, string>> = {
@@ -17,6 +26,9 @@ export const SHELF_LABELS: Readonly<Record<ShelfTool, string>> = {
   git: "Source control",
   browser: "Browser",
   notes: "Notes",
+  replay: "Replay",
+  visual: "Visual checks",
+  bug: "Bug report",
 }
 
 export const SHELF_SHORTCUTS: Partial<Record<ShelfTool, ShortcutId>> = {
@@ -43,7 +55,8 @@ export interface ShelfState {
 
 export const DEFAULT_SHELF: ShelfState = { open: false, tool: "git" }
 
-const isTool = (value: unknown): value is ShelfTool => SHELF_TOOLS.some((tool) => tool === value)
+const isTool = (value: unknown): value is ShelfTool =>
+  [...SHELF_TOOLS, ...GUEST_TOOLS].some((tool) => tool === value)
 
 export const parseShelf = (value: unknown): ShelfState => {
   if (typeof value !== "object" || value === null) return DEFAULT_SHELF
@@ -98,6 +111,10 @@ export const toggleTool = (shelf: ShelfState, tool: ShelfTool): ShelfState => {
   }
   return { ...shelf, tool }
 }
+
+/** Takes one tool off the shelf. What was beside it stays. */
+export const closeTool = (shelf: ShelfState, tool: ShelfTool): ShelfState =>
+  shelf.open && shelfTools(shelf).includes(tool) ? toggleTool(shelf, tool) : shelf
 
 export const openTool = (shelf: ShelfState, tool: ShelfTool): ShelfState =>
   shelf.open && (shelf.tool === tool || shelf.split === tool)

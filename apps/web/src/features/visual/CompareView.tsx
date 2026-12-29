@@ -140,8 +140,8 @@ export function CompareView({
   const busy = taking || add.pending
   const error = trouble ?? add.error ?? remove.error
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-center gap-2 px-1.5 pb-2">
+    <div className="@container flex min-h-0 flex-1 flex-col">
+      <div className="flex flex-wrap items-center gap-2 p-1.5">
         {pairs.length > 1 && pair !== undefined && (
           <Choice
             label="Pictures"
@@ -178,7 +178,7 @@ export function CompareView({
       </div>
       {error !== undefined && <InlineError className="px-3 pb-2">{error}</InlineError>}
       {pair === undefined ? (
-        <p className="well px-4 py-10 text-center text-2sm text-pretty text-muted-foreground smooth-16">
+        <p className="px-4 py-10 text-center text-2sm text-pretty text-muted-foreground">
           Take a picture before the change and one after it. Humanity opens the same page at the
           same size and scroll position for the second one.
           {stage === undefined &&
@@ -346,7 +346,7 @@ function PairView({
     })
   }
 
-  // A phone's picture is not blown up to the width of the dialog.
+  // A phone's picture is not blown up to the width of the panel.
   const maxWidth = after?.frame.width
   const picture = (capture: Capture | undefined, side: typeof first, name: string) => (
     <figure className="flex min-w-0 flex-col gap-1.5">
@@ -421,9 +421,9 @@ function PairView({
       {saveMasks.error !== undefined && (
         <InlineError className="px-3 pb-2">{saveMasks.error}</InlineError>
       )}
-      <ScrollArea className="well min-h-0 flex-1 smooth-16" viewportClassName="p-3">
+      <ScrollArea className="min-h-0 flex-1 border-t border-(--frame)" viewportClassName="p-3">
         {mode === "side" ? (
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 @lg:grid-cols-2">
             {picture(before, first, "Before")}
             {picture(after, second, "After")}
           </div>

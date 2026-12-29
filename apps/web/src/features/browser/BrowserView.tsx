@@ -41,12 +41,12 @@ import {
 import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { daemonAddress } from "@/lib/connection"
-import { bugReportDialog } from "@/features/bug-report/BugReportDialog"
+import { bugReportPanel } from "@/features/bug-report/request"
 import { pageReport } from "@/features/bug-report/excerpts"
 import {
   type PageStage,
   registerStage,
-  visualDialog,
+  visualPanel,
   type VisualRequest,
 } from "@/features/visual/atoms"
 import { adjustmentMessage, onServer, pathOf } from "@/features/visual/flow"
@@ -471,7 +471,7 @@ export function BrowserView({
 
   const visualChecks = useTool("visualChecks")
   const openVisual = (more: Partial<VisualRequest> = {}) =>
-    visualDialog.show({ sessionId, ...more })
+    visualPanel.show({ sessionId, ...more }, { beside: true })
   const steps = useStepRecorder(control, ({ steps, left }) =>
     openVisual({ view: "steps", steps, left }),
   )
@@ -511,15 +511,18 @@ export function BrowserView({
         ? undefined
         : await bridge.capture(guest).catch(() => undefined)
     const size = tab === undefined ? undefined : viewportSize(tab.viewport)
-    bugReportDialog.show({
-      sessionId,
-      from: pageReport(
-        tabUrl ?? "",
-        size === undefined ? undefined : `${size.width}×${size.height}`,
-        live.issues,
-      ),
-      ...(png === undefined ? {} : { screenshot: await imageFile(png, "bug") }),
-    })
+    bugReportPanel.show(
+      {
+        sessionId,
+        from: pageReport(
+          tabUrl ?? "",
+          size === undefined ? undefined : `${size.width}×${size.height}`,
+          live.issues,
+        ),
+        ...(png === undefined ? {} : { screenshot: await imageFile(png, "bug") }),
+      },
+      { beside: true },
+    )
   }
 
   const pageTabs = memory.tabs.filter((each) => each.url !== null)
@@ -829,7 +832,7 @@ export function BrowserView({
       {tabUrl !== null &&
         tab !== undefined &&
         (native ? (
-          <PaneFooter className="gap-0.5">
+          <PaneFooter className="@container/capture gap-0.5">
             <span role="status" className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
               {picking
                 ? "Click something on the page"

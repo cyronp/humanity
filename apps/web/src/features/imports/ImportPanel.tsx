@@ -14,22 +14,17 @@ import { AsyncResult, Atom } from "effect/reactivity"
 import { useState } from "react"
 import { AsyncView } from "@/components/AsyncView"
 import { Choice } from "@/components/Choice"
-import { FeatureDialog } from "@/components/FeatureDialog"
 import { InlineError } from "@/components/InlineError"
 import { Button } from "@/components/ui/button"
-import { DialogFooter } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Spinner } from "@/components/ui/spinner"
-import { type PaletteCommand, usePaletteCommands } from "@/features/palette/registry"
 import { projectsAtom } from "@/features/projects/atoms"
 import { ProviderIcon } from "@/features/providers/ProviderIcon"
-import { dialogState } from "@/lib/dialogState"
+import { GuestHeader, PaneFooter, PaneWell } from "@/features/session/panel/Pane"
 import { HumanityClient, keys } from "@/lib/rpc"
 import { useAction } from "@/lib/useAction"
 import { matchesCandidate, resumeLabel } from "./imports.ts"
-
-export const importDialog = dialogState<{ readonly projectId?: string | undefined }>()
 
 const listAtom = Atom.family((projectId: Project["id"]) =>
   HumanityClient.query(
@@ -41,36 +36,13 @@ const listAtom = Atom.family((projectId: Project["id"]) =>
 const previewAtom = HumanityClient.mutation("Imports.preview")
 const runAtom = HumanityClient.mutation("Imports.run")
 
-const COMMANDS: ReadonlyArray<PaletteCommand> = [
-  {
-    id: "imports.open",
-    title: "Continue a conversation from the terminal",
-    group: "New",
-    keywords: ["import", "claude", "codex", "cli", "resume", "session"],
-    run: () => importDialog.show({}),
-  },
-]
-
-export function ImportDialog() {
-  usePaletteCommands("imports", COMMANDS)
-  return (
-    <FeatureDialog
-      state={importDialog}
-      title="Continue a conversation from the terminal"
-      description="Conversations Claude Code and Codex kept for this project's folder. Kiro and Antigravity don't let Humanity list theirs."
-      className="sm:max-w-2xl"
-    >
-      {(value, close) => <Picker initial={value.projectId} close={close} />}
-    </FeatureDialog>
-  )
-}
-
-function Picker({
+/** Conversations Claude Code and Codex kept for a project, to go on with as threads. */
+function ImportPanel({
   initial,
-  close,
+  onClose: close,
 }: {
   readonly initial: string | undefined
-  readonly close: () => void
+  readonly onClose: () => void
 }) {
   const result = useAtomValue(projectsAtom)
   const [chosen, setChosen] = useState(initial)
@@ -78,24 +50,29 @@ function Picker({
     (project) => !isNoProject(project.id),
   )
   const project = projects.find((each) => each.id === chosen) ?? projects[0]
-  if (project === undefined) {
-    return (
-      <p className="well px-3.5 py-6 text-center text-2sm text-muted-foreground smooth-16">
-        Add the project the conversation was about first.
-      </p>
-    )
-  }
   return (
     <>
-      <div className="px-1.5 pb-2">
-        <Choice
-          label="Project"
-          value={project.id as string}
-          options={projects.map((each) => ({ value: each.id as string, label: each.name }))}
-          onChange={setChosen}
-        />
-      </div>
-      <Conversations key={project.id} project={project} close={close} />
+      <GuestHeader name="Continue from the terminal" onClose={close}>
+        <span className="pl-1.5 font-medium">Continue from the terminal</span>
+        {projects.length > 1 && project !== undefined && (
+          <Choice
+            label="Project"
+            className="max-w-44"
+            value={project.id as string}
+            options={projects.map((each) => ({ value: each.id as string, label: each.name }))}
+            onChange={setChosen}
+          />
+        )}
+      </GuestHeader>
+      <PaneWell>
+        {project === undefined ? (
+          <p className="px-3.5 py-6 text-center text-2sm text-muted-foreground">
+            Add the project the conversation was about first.
+          </p>
+        ) : (
+          <Conversations key={project.id} project={project} close={close} />
+        )}
+      </PaneWell>
     </>
   )
 }
@@ -142,7 +119,7 @@ function Conversations({
     const { candidate } = preview
     return (
       <>
-        <ScrollArea className="well min-h-0 flex-1 smooth-16" viewportClassName="p-3.5">
+        <ScrollArea className="min-h-0 flex-1" viewportClassName="p-3.5">
           <h3 className="text-sm font-medium wrap-anywhere">{candidate.title}</h3>
           <p className="text-2sm text-muted-foreground">
             {preview.messages} messages, {preview.toolCalls} tool calls.
@@ -172,8 +149,8 @@ function Conversations({
             ))}
           </ol>
         </ScrollArea>
-        {run.error !== undefined && <InlineError className="px-3 pt-2">{run.error}</InlineError>}
-        <DialogFooter>
+        {run.error !== undefined && <InlineError className="px-3.5 py-2">{run.error}</InlineError>}
+        <PaneFooter className="justify-end">
           <Button variant="muted" onClick={() => setPreview(undefined)}>
             Back
           </Button>
@@ -181,7 +158,7 @@ function Conversations({
             {run.pending && <Spinner />}
             Import as a thread
           </Button>
-        </DialogFooter>
+        </PaneFooter>
       </>
     )
   }
@@ -193,7 +170,7 @@ function Conversations({
         return (
           <>
             {candidates.length > 6 && (
-              <div className="px-1.5 pb-2">
+              <div className="border-b border-(--frame) p-1.5">
                 <Input
                   type="search"
                   aria-label="Search the conversations"
@@ -203,7 +180,7 @@ function Conversations({
                 />
               </div>
             )}
-            <ScrollArea className="well min-h-0 flex-1 smooth-16" viewportClassName="p-1.5">
+            <ScrollArea className="min-h-0 flex-1" viewportClassName="p-1.5">
               {shown.length === 0 ? (
                 <p className="py-6 text-center text-2sm text-muted-foreground">
                   {candidates.length === 0
@@ -252,16 +229,21 @@ function Conversations({
               )}
             </ScrollArea>
             {problems.map((problem) => (
-              <p key={problem} className="px-3 pt-2 text-xs text-warning">
+              <p key={problem} className="px-3.5 py-2 text-xs text-warning">
                 {problem}
               </p>
             ))}
             {read.error !== undefined && (
-              <InlineError className="px-3 pt-2">{read.error}</InlineError>
+              <InlineError className="px-3.5 py-2">{read.error}</InlineError>
             )}
+            <p className="border-t border-(--frame) px-3.5 py-2 text-xs text-muted-foreground">
+              From Claude Code and Codex. Kiro and Antigravity don&apos;t let Humanity list theirs.
+            </p>
           </>
         )
       }}
     </AsyncView>
   )
 }
+
+export default ImportPanel

@@ -25,7 +25,7 @@ import { allSessionsAtom } from "@/features/session/atoms"
 import { AccountSwitcher } from "@/features/providers/AccountSwitcher"
 import { openSettings } from "@/features/settings/settings"
 import { useAllTelemetry } from "@/features/telemetry/atoms"
-import { activityDialog } from "@/features/activity/ActivityDialog"
+import { appPanel } from "@/features/layout/appPanelState"
 import { UpdatesButton } from "@/features/notifications/UpdatesButton"
 import { openMergeSimulator } from "@/features/merge-simulator/state"
 import { openUsage } from "@/features/usage/usage"
@@ -188,7 +188,7 @@ export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode
                 label="What the agents work on"
                 onClick={() => {
                   close()
-                  activityDialog.show({})
+                  appPanel.show({ kind: "activity" })
                 }}
               >
                 <Waypoints />

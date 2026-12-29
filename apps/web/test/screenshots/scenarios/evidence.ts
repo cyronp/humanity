@@ -493,25 +493,25 @@ export const evidenceScenarios: Readonly<Record<string, Scenario>> = {
   "visual-checks": inThread(
     () =>
       void import("@/features/visual/atoms").then((all) =>
-        all.visualDialog.show({ sessionId: THREAD }),
+        all.visualPanel.show({ sessionId: THREAD }),
       ),
   ),
   "activity-map": inThread(
     () =>
-      void import("@/features/activity/ActivityDialog").then((all) =>
-        all.activityDialog.show({ projectId: ProjectId.make(ACME) }),
+      void import("@/features/layout/appPanelState").then((all) =>
+        all.appPanel.show({ kind: "activity", projectId: ProjectId.make(ACME) }),
       ),
   ),
   "import-conversation": inThread(
     () =>
-      void import("@/features/imports/ImportDialog").then((all) =>
-        all.importDialog.show({ projectId: ProjectId.make(ACME) }),
+      void import("@/features/layout/appPanelState").then((all) =>
+        all.appPanel.show({ kind: "import", projectId: ProjectId.make(ACME) }),
       ),
   ),
   "bug-report": inThread(
     () =>
-      void import("@/features/bug-report/BugReportDialog").then((all) =>
-        all.bugReportDialog.show({
+      void import("@/features/bug-report/request").then((all) =>
+        all.bugReportPanel.show({
           sessionId: THREAD,
           from: {
             title: "test fails",
