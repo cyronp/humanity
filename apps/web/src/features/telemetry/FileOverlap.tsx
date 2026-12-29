@@ -6,7 +6,7 @@ import { type ReactNode, useMemo } from "react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { openMergeSimulator } from "@/features/merge-simulator/state"
+import { appPanel } from "@/features/layout/appPanelState"
 import { allSessionsAtom } from "@/features/session/atoms"
 import { requestOpenFile } from "@/features/files/openRequest"
 import { ThreadAnchor } from "@/features/panes/ThreadAnchor"
@@ -63,7 +63,8 @@ function OverlapPopover({
 }) {
   const simulates = useTool("mergeTools")
   const simulate = () =>
-    openMergeSimulator({
+    appPanel.show({
+      kind: "merge",
       projectId: session.projectId,
       branches: [
         session.branch!,

@@ -3,6 +3,7 @@ import { cn } from "cn"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { InlineError } from "@/components/InlineError"
 import { Button } from "@/components/ui/button"
+import { appPanel } from "@/features/layout/appPanelState"
 import { useMessageScroller } from "@/components/ui/message-scroller"
 import { useChatThread } from "@/features/chat/RichLinks"
 import { removeBookmarkAtom } from "@/features/library/atoms"
@@ -219,6 +220,11 @@ function Receipt({
           <Button size="xs" variant="muted" disabled={pending} onClick={() => void remove()}>
             Remove
           </Button>
+          {kept.kind === "bookmark" && (
+            <Button size="xs" variant="muted" onClick={() => appPanel.show({ kind: "bookmarks" })}>
+              See all
+            </Button>
+          )}
         </span>
       </div>
       {error !== undefined && <InlineError>{error}</InlineError>}

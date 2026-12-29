@@ -527,8 +527,8 @@ export const insightScenarios: Readonly<Record<string, Scenario>> = {
     { extra: { "Library.bookmarks": () => value(BOOKMARKS) } },
     {
       after: () =>
-        void import("@/features/library/atoms").then((all) =>
-          all.bookmarksDialog.show({ projectId: undefined }),
+        void import("@/features/layout/appPanelState").then((all) =>
+          all.appPanel.show({ kind: "bookmarks" }),
         ),
     },
   ),

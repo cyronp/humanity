@@ -5,11 +5,13 @@ import { type PaletteCommand, usePaletteCommands } from "@/features/palette/regi
 import { useTool } from "@/features/workflow/useWorkflow"
 import { useIsBelowWidth } from "@/hooks/use-below-width"
 import { useStoredWidth } from "@/lib/resize"
-import { appPanel } from "./appPanelState.ts"
+import { appPanel, type AppPanelRequest } from "./appPanelState.ts"
 import { SharedWindow } from "./pane.ts"
 
 const ActivityPanel = lazy(() => import("@/features/activity/ActivityPanel"))
 const ImportPanel = lazy(() => import("@/features/imports/ImportPanel"))
+const MergePanel = lazy(() => import("@/features/merge-simulator/MergePanel"))
+const BookmarksPanel = lazy(() => import("@/features/library/BookmarksPanel"))
 
 const DEFAULT_WIDTH = 416
 const MIN_WIDTH = 320
@@ -33,6 +35,29 @@ const ACTIVITY: PaletteCommand = {
   run: () => appPanel.show({ kind: "activity" }),
 }
 
+const MERGE: PaletteCommand = {
+  id: "merge.try",
+  title: "Try a merge",
+  group: "General",
+  keywords: ["merge", "simulator", "branches", "combine", "conflict"],
+  run: () => appPanel.show({ kind: "merge" }),
+}
+
+const BOOKMARKS: PaletteCommand = {
+  id: "bookmarks.open",
+  title: "Bookmarks",
+  group: "View",
+  keywords: ["saved", "messages", "notes", "favorites"],
+  run: () => appPanel.show({ kind: "bookmarks" }),
+}
+
+const NAMES: Readonly<Record<AppPanelRequest["kind"], string>> = {
+  activity: "What the agents work on",
+  import: "Continue from the terminal",
+  merge: "Try a merge",
+  bookmarks: "Bookmarks",
+}
+
 /** The page, with the app's own panel at its side while one is open. */
 export function WithAppPanel({
   hidden,
@@ -42,12 +67,17 @@ export function WithAppPanel({
   readonly children: ReactNode
 }) {
   const maps = useTool("mergeTools")
+  const library = useTool("library")
   usePaletteCommands(
     "app-panel",
-    useMemo(() => (maps ? [IMPORT, ACTIVITY] : [IMPORT]), [maps]),
+    useMemo(
+      () => [IMPORT, ...(maps ? [ACTIVITY, MERGE] : []), ...(library ? [BOOKMARKS] : [])],
+      [maps, library],
+    ),
   )
   const asked = appPanel.use()
-  const request = hidden || (asked?.kind === "activity" && !maps) ? undefined : asked
+  const offered = { import: true, activity: maps, merge: maps, bookmarks: library }
+  const request = hidden || asked === undefined || !offered[asked.kind] ? undefined : asked
   const covers = useIsBelowWidth(BESIDE_MIN_WIDTH)
   const [stored, setWidth] = useStoredWidth("humanity.appPanelWidth")
   const width = Math.max(MIN_WIDTH, stored ?? DEFAULT_WIDTH)
@@ -63,7 +93,7 @@ export function WithAppPanel({
       </SharedWindow>
       {request !== undefined && (
         <aside
-          aria-label={request.kind === "activity" ? "What the agents work on" : "Import"}
+          aria-label={NAMES[request.kind]}
           className="panel relative z-30 mt-12 flex min-h-0 shrink-0 flex-col border-t border-l max-md:absolute max-md:inset-x-0 max-md:top-12 max-md:bottom-0 max-md:mt-0 max-md:border-l-0"
           style={covers ? undefined : { width, maxWidth: `${MAX_SHARE * 100}%` }}
         >
@@ -80,23 +110,36 @@ export function WithAppPanel({
             />
           )}
           <Suspense fallback={null}>
-            {request.kind === "activity" ? (
-              <ActivityPanel
-                key={request.projectId}
-                initial={request.projectId}
-                onClose={appPanel.close}
-                leave={leave}
-              />
-            ) : (
-              <ImportPanel
-                key={request.projectId}
-                initial={request.projectId}
-                onClose={appPanel.close}
-              />
-            )}
+            <Content
+              key={JSON.stringify(request)}
+              request={request}
+              onClose={appPanel.close}
+              leave={leave}
+            />
           </Suspense>
         </aside>
       )}
     </div>
   )
+}
+
+function Content({
+  request,
+  onClose,
+  leave,
+}: {
+  readonly request: AppPanelRequest
+  readonly onClose: () => void
+  readonly leave: () => void
+}) {
+  switch (request.kind) {
+    case "activity":
+      return <ActivityPanel initial={request.projectId} onClose={onClose} leave={leave} />
+    case "import":
+      return <ImportPanel initial={request.projectId} onClose={onClose} />
+    case "merge":
+      return <MergePanel request={request} onClose={onClose} leave={leave} />
+    case "bookmarks":
+      return <BookmarksPanel projectId={request.projectId} onClose={onClose} leave={leave} />
+  }
 }

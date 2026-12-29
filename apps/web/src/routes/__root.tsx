@@ -17,9 +17,7 @@ import { useOnboarding } from "@/features/onboarding/state"
 import { AddRepositoryDialog } from "@/features/projects/AddRepositoryDialog"
 import { ArenaPreviewDialog } from "@/features/compare/ArenaPreviewDialog"
 import { FocusMode } from "@/features/focus/FocusMode"
-import { BookmarkDialogs } from "@/features/library/BookmarkDialogs"
 import { MemoryFilesDialog } from "@/features/memory/MemoryFilesDialog"
-import { MergeSimulatorDialog } from "@/features/merge-simulator/MergeSimulatorDialog"
 import { SettingsDialog } from "@/features/settings/SettingsDialog"
 import { AppSidebar } from "@/features/sidebar/AppSidebar"
 import { ThreadNumberShortcuts } from "@/features/sidebar/ThreadNumberShortcuts"
@@ -96,10 +94,8 @@ function RootLayout() {
       <ApprovalInbox />
       <ThreadNumberShortcuts />
       <AddRepositoryDialog />
-      <MergeSimulatorDialog />
       <FocusMode />
       <MemoryFilesDialog />
-      <BookmarkDialogs />
       <ArenaPreviewDialog />
       <CommandPalette messages={MESSAGE_SEARCH} />
       <SecretsDialog />

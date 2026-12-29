@@ -7,10 +7,11 @@ import {
   type ReplayRevision,
   type Session,
   SessionId,
+  TerminalId,
 } from "@humanity/contracts"
 import { describe, expect, it } from "vitest"
 import { groupActivity, overlapBranches } from "../src/features/activity/activity.ts"
-import { sameServer } from "../src/features/compare/previews.ts"
+import { runServers, sameServer } from "../src/features/compare/previews.ts"
 import { matchesCandidate, resumeLabel } from "../src/features/imports/imports.ts"
 import {
   breakSummary,
@@ -90,6 +91,18 @@ describe("what broke a check", () => {
     expect(revisionName(revision("a", { latest: true }))).toBe("Now: a")
     expect(outcomeName("timeout")).toBe("timed out")
     expect(outcomeName(null)).toBe("could not run")
+  })
+})
+
+describe("runServers", () => {
+  it("finds the server each run started, and none for the others", () => {
+    const server = (terminalId: string | null, port: number) => ({
+      terminalId: terminalId === null ? null : TerminalId.make(terminalId),
+      url: `http://localhost:${port}/`,
+    })
+    expect(
+      runServers([server(null, 3000), server("t2", 3001)], { a: ["t1"], b: ["t2", "t3"] }),
+    ).toEqual({ a: undefined, b: "http://localhost:3001/" })
   })
 })
 

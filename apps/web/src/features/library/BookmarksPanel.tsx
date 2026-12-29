@@ -2,22 +2,21 @@ import { useAtomValue } from "@effect/atom-react"
 import { type Bookmark, type BookmarkKind, matchesBookmark } from "@humanity/contracts"
 import { useNavigate } from "@tanstack/react-router"
 import { AsyncResult } from "effect/reactivity"
-import { useDeferredValue, useMemo, useState } from "react"
+import { useDeferredValue, useState } from "react"
 import { AsyncView } from "@/components/AsyncView"
 import { Choice } from "@/components/Choice"
-import { FeatureDialog } from "@/components/FeatureDialog"
 import { InlineError } from "@/components/InlineError"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { EditKept } from "@/features/keep/KeptHere"
-import { type PaletteCommand, usePaletteCommands } from "@/features/palette/registry"
 import { threadProjectsAtom } from "@/features/projects/atoms"
+import { GuestHeader, PaneWell } from "@/features/session/panel/Pane"
 import { openReplay } from "@/features/replay/atoms"
 import { keys } from "@/lib/rpc"
 import { useAction } from "@/lib/useAction"
 import { useTool } from "@/features/workflow/useWorkflow"
-import { bookmarksAtom, bookmarksDialog, removeBookmarkAtom } from "./atoms.ts"
+import { bookmarksAtom, removeBookmarkAtom } from "./atoms.ts"
 
 const EVERY = "every"
 const REFRESH = { reactivityKeys: [keys.bookmarks] }
@@ -28,43 +27,16 @@ const KIND: Readonly<Record<BookmarkKind, string>> = {
   replay: "Replay",
 }
 
-const NONE: ReadonlyArray<PaletteCommand> = []
-
-export function BookmarkDialogs() {
-  const commands = useMemo(
-    (): ReadonlyArray<PaletteCommand> => [
-      {
-        id: "bookmarks.open",
-        title: "Bookmarks",
-        group: "View",
-        keywords: ["saved", "messages", "notes", "favorites"],
-        run: () => bookmarksDialog.show({ projectId: undefined }),
-      },
-    ],
-    [],
-  )
-  usePaletteCommands("bookmarks", useTool("library") ? commands : NONE)
-  return (
-    <>
-      <FeatureDialog
-        state={bookmarksDialog}
-        title="Bookmarks"
-        description="What you kept from your threads."
-      >
-        {({ projectId }, close) => (
-          <BookmarkList key={projectId ?? EVERY} projectId={projectId} onDone={close} />
-        )}
-      </FeatureDialog>
-    </>
-  )
-}
-
-function BookmarkList({
+/** What you kept from your threads. It stays open while you go from one to the next. */
+export default function BookmarksPanel({
   projectId,
-  onDone,
+  onClose,
+  leave,
 }: {
   readonly projectId: string | undefined
-  readonly onDone: () => void
+  readonly onClose: () => void
+  /** Uncovers the page, where the panel covers it. */
+  readonly leave: () => void
 }) {
   const result = useAtomValue(bookmarksAtom)
   const projects = useAtomValue(threadProjectsAtom)
@@ -74,9 +46,11 @@ function BookmarkList({
   const sought = useDeferredValue(query.trim())
   return (
     <>
-      <div className="flex flex-wrap gap-2 px-1 pb-2">
+      <GuestHeader name="Bookmarks" onClose={onClose}>
+        <span className="pl-1.5 font-medium">Bookmarks</span>
         <Choice
           label="Project"
+          className="max-w-44"
           value={scope}
           onChange={setScope}
           options={[
@@ -84,42 +58,45 @@ function BookmarkList({
             ...list.map((project) => ({ value: project.id as string, label: project.name })),
           ]}
         />
-        <Input
-          type="search"
-          aria-label="Search bookmarks"
-          placeholder="Search titles and notes"
-          className="min-w-40 flex-1"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-      </div>
-      <ScrollArea className="well min-h-0 flex-1 smooth-16" viewportClassName="px-3.5 py-1">
-        <AsyncView result={result} errorTitle="Could not read the bookmarks">
-          {(bookmarks) => {
-            const shown = bookmarks.filter(
-              (each) =>
-                (scope === EVERY || each.projectId === scope) &&
-                (sought === "" || matchesBookmark(each, sought)),
-            )
-            if (shown.length === 0) {
-              return (
-                <p className="py-6 text-center text-2sm text-muted-foreground">
-                  {bookmarks.length === 0
-                    ? "None yet. Use “Keep this” on a message."
-                    : "No bookmark matches."}
-                </p>
+      </GuestHeader>
+      <PaneWell>
+        <div className="border-b border-(--frame) p-1.5">
+          <Input
+            type="search"
+            aria-label="Search bookmarks"
+            placeholder="Search titles and notes"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </div>
+        <ScrollArea className="min-h-0 flex-1" viewportClassName="px-3.5 py-1">
+          <AsyncView result={result} errorTitle="Could not read the bookmarks">
+            {(bookmarks) => {
+              const shown = bookmarks.filter(
+                (each) =>
+                  (scope === EVERY || each.projectId === scope) &&
+                  (sought === "" || matchesBookmark(each, sought)),
               )
-            }
-            return (
-              <ul className="divide-y divide-border/60">
-                {shown.map((bookmark) => (
-                  <BookmarkRow key={bookmark.id} bookmark={bookmark} onOpened={onDone} />
-                ))}
-              </ul>
-            )
-          }}
-        </AsyncView>
-      </ScrollArea>
+              if (shown.length === 0) {
+                return (
+                  <p className="py-6 text-center text-2sm text-muted-foreground">
+                    {bookmarks.length === 0
+                      ? "None yet. Use “Keep this” on a message."
+                      : "No bookmark matches."}
+                  </p>
+                )
+              }
+              return (
+                <ul className="divide-y divide-border/60">
+                  {shown.map((bookmark) => (
+                    <BookmarkRow key={bookmark.id} bookmark={bookmark} onOpened={leave} />
+                  ))}
+                </ul>
+              )
+            }}
+          </AsyncView>
+        </ScrollArea>
+      </PaneWell>
     </>
   )
 }

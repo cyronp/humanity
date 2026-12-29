@@ -16,7 +16,7 @@ import { Choice } from "@/components/Choice"
 import { Pills } from "@/components/Pills"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { openMergeSimulator } from "@/features/merge-simulator/state"
+import { appPanel } from "@/features/layout/appPanelState"
 import { projectsAtom } from "@/features/projects/atoms"
 import { allSessionsAtom } from "@/features/session/atoms"
 import { GuestHeader, PaneWell } from "@/features/session/panel/Pane"
@@ -204,7 +204,7 @@ function MapView({
           <Button
             size="sm"
             variant="outline"
-            onClick={() => openMergeSimulator({ projectId, branches })}
+            onClick={() => appPanel.show({ kind: "merge", projectId, branches, fromMap: true })}
           >
             <GitMerge />
             Try merging the {branches.length} that overlap

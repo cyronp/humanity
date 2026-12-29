@@ -4,6 +4,8 @@ import {
   type Capture,
   MANUAL_SOURCE,
   type Memory,
+  type MergeSimulation,
+  type MergeSimulationCandidate,
   ProjectId,
   type PromptTemplate,
   type PromptTemplateDraft,
@@ -13,10 +15,11 @@ import {
 } from "@humanity/contracts"
 import { installFakeDesktop } from "../fakeDesktop.ts"
 import { at, fileDiff, type Scenario } from "../fixtures.ts"
-import { type MockHandlers, value } from "../mockSocket.ts"
+import { type MockHandlers, stream, value } from "../mockSocket.ts"
 import { reportsPage } from "../reportsPage.ts"
 import { baseHandlers } from "./base.ts"
 import { compareRuns, RUNS } from "./compare.ts"
+import { terminal } from "./crossPanel.ts"
 import { common } from "./missionControl.ts"
 import { ACME, BILLING } from "./world.ts"
 
@@ -484,6 +487,159 @@ const settings = (section: "memory" | "outcomes" | "templates", scope?: string) 
       ),
   )
 
+const PORTS = [5173, 5174, 5175]
+
+const arenaPreviews = (started: number): Scenario => ({
+  ...compareRuns,
+  handlers: {
+    ...compareRuns.handlers,
+    "Terminals.watch": ({ owner }: { readonly owner: { readonly sessionId?: string } }) =>
+      stream([terminal({ id: `term-${owner.sessionId}`, title: "dev" })]),
+    "Preview.servers": () =>
+      stream(
+        RUNS.slice(0, started).map((run, index) => ({
+          port: PORTS[index],
+          url: `http://localhost:${PORTS[index]}/`,
+          pid: 4000 + index,
+          processName: "node",
+          terminalId: `term-${run.id}`,
+        })),
+      ),
+    "Preview.probe": () => value({ _tag: "Ok", status: 200 }),
+  },
+  before: () =>
+    installFakeDesktop(
+      Object.fromEntries(
+        PORTS.map((port, index) => [
+          `http://localhost:${port}`,
+          {
+            title: `Run ${index + 1}`,
+            html: reportsPage(index === 1 ? "30 days ▾" : undefined),
+            live: true,
+          },
+        ]),
+      ),
+    ),
+  after: () =>
+    void import("@/features/compare/ArenaPreviewDialog").then((all) =>
+      all.arenaPreviewDialog.show({
+        groupId: "group-1",
+        runs: RUNS.map((run) => ({ session: run, name: run.model ?? "default" })),
+      }),
+    ),
+})
+
+const CANDIDATES: ReadonlyArray<MergeSimulationCandidate> = [
+  ["main", null, []],
+  ["humanity/51b0-reports-range", "Let the reports page pick its date range", ["src/range.ts"]],
+  ["humanity/a41c-refactor-auth", "Refactor auth middleware to use sessions", []],
+  ["humanity/e81a-flaky-picker", "Fix flaky date picker test", []],
+  ["spike/new-charts", null, []],
+].map(([branch, sessionTitle, uncommittedFiles], index) => ({
+  branch: branch as string,
+  commit: `${index}f3a9c1d2e`,
+  isDefault: index === 0,
+  isCurrent: index === 0,
+  sessionId: null,
+  sessionTitle: sessionTitle as string | null,
+  uncommittedFiles: uncommittedFiles as ReadonlyArray<string>,
+}))
+
+const PICKED = CANDIDATES.slice(1, 3)
+
+const CLEAN_MERGE: MergeSimulation = {
+  id: "merge-1",
+  projectId: ProjectId.make(ACME),
+  targetBranch: "main",
+  targetCommit: "0f3a9c1d2e",
+  targetUncommittedFiles: [],
+  branches: PICKED.map(({ branch, commit }) => ({
+    branch,
+    commit,
+    sessionId: null,
+    uncommittedFiles: [],
+  })),
+  status: "passed",
+  stale: true,
+  movedBranches: ["main"],
+  steps: PICKED.map(({ branch, commit }) => ({
+    branch,
+    commit,
+    outcome: "merged" as const,
+    conflictingFiles: [],
+    detail: null,
+  })),
+  baseline: [],
+  suites: [],
+  combinations: [],
+  error: null,
+  startedAt: at(-30),
+  endedAt: at(-29),
+}
+
+const FAILED_MERGE: MergeSimulation = {
+  ...CLEAN_MERGE,
+  id: "merge-2",
+  status: "checks_failed",
+  stale: false,
+  movedBranches: [],
+  branches: PICKED.map(({ branch, commit, uncommittedFiles }) => ({
+    branch,
+    commit,
+    sessionId: null,
+    uncommittedFiles,
+  })),
+  suites: [
+    {
+      suite: "test",
+      result: {
+        suite: "test",
+        terminalId: null,
+        command: "npm test",
+        outcome: "failed",
+        exitCode: 1,
+        durationMs: 8_400,
+        output: "FAIL src/server/app.test.ts\n  expected 200, got 401 for /reports?days=30",
+      },
+      cause: "combination_only",
+      baselineOutcome: "passed",
+      individualOutcomes: PICKED.map(({ branch }) => ({ branch, outcome: "passed" as const })),
+    },
+  ],
+}
+
+const tryingMerges = (before: ReadonlyArray<MergeSimulation>): Scenario => {
+  const scenario = inThread(
+    () =>
+      void import("@/features/layout/appPanelState").then((all) =>
+        all.appPanel.show({
+          kind: "merge",
+          projectId: ProjectId.make(ACME),
+          branches: PICKED.map(({ branch }) => branch),
+          fromMap: true,
+        }),
+      ),
+  )
+  let tries = before
+  const start = () => {
+    tries = [
+      { ...CLEAN_MERGE, id: "merge-3", status: "running", stale: false, steps: [] },
+      ...before,
+    ]
+    setTimeout(() => (tries = [{ ...FAILED_MERGE, id: "merge-3" }, ...before]), 2000)
+    return value(tries[0])
+  }
+  return {
+    ...scenario,
+    handlers: {
+      ...scenario.handlers,
+      "Git.simulationCandidates": () => value(CANDIDATES),
+      "Git.listSimulations": () => value(tries),
+      "Git.runMergeSimulation": start,
+    },
+  }
+}
+
 export const evidenceScenarios: Readonly<Record<string, Scenario>> = {
   "home-since-away": { ...inThread(), path: "/" },
   replay: inThread(
@@ -570,19 +726,8 @@ export const evidenceScenarios: Readonly<Record<string, Scenario>> = {
         ]),
     },
   },
-  "arena-previews": {
-    ...compareRuns,
-    before: () =>
-      installFakeDesktop({
-        "http://localhost:5173": { title: "Run A", html: reportsPage(), live: true },
-        "http://localhost:5174": { title: "Run B", html: reportsPage("30 days ▾"), live: true },
-      }),
-    after: () =>
-      void import("@/features/compare/ArenaPreviewDialog").then((all) =>
-        all.arenaPreviewDialog.show({
-          groupId: "group-1",
-          runs: RUNS.map((run) => ({ session: run, name: run.model ?? "default" })),
-        }),
-      ),
-  },
+  "arena-previews": arenaPreviews(RUNS.length),
+  "arena-previews-one-missing": arenaPreviews(RUNS.length - 1),
+  "merge-branches": tryingMerges([]),
+  "merge-tried": tryingMerges([FAILED_MERGE, CLEAN_MERGE]),
 }

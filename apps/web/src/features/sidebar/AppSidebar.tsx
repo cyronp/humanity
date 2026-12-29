@@ -27,7 +27,6 @@ import { openSettings } from "@/features/settings/settings"
 import { useAllTelemetry } from "@/features/telemetry/atoms"
 import { appPanel } from "@/features/layout/appPanelState"
 import { UpdatesButton } from "@/features/notifications/UpdatesButton"
-import { openMergeSimulator } from "@/features/merge-simulator/state"
 import { openUsage } from "@/features/usage/usage"
 import { useTool } from "@/features/workflow/useWorkflow"
 import { ArchiveThreadButton } from "./ArchiveThreadButton.tsx"
@@ -197,10 +196,10 @@ export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode
                 variant="muted"
                 size="icon-sm"
                 side="top"
-                label="Merge simulator"
+                label="Try a merge"
                 onClick={() => {
                   close()
-                  openMergeSimulator()
+                  appPanel.show({ kind: "merge" })
                 }}
               >
                 <GitMerge />
