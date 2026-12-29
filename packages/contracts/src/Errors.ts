@@ -683,3 +683,14 @@ export class CaptureUnavailable extends Schema.TaggedError<CaptureUnavailable>()
     return this.reason
   }
 }
+
+export class ImportUnavailable extends Schema.TaggedError<ImportUnavailable>()(
+  "ImportUnavailable",
+  {
+    reason: Schema.String,
+  },
+) {
+  override get message() {
+    return this.reason
+  }
+}

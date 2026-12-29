@@ -424,7 +424,7 @@ export interface HandoffSource {
   readonly reason?: HandoffReason | undefined
 }
 
-export type HandoffReason = "switch" | "rewind" | "fork" | "fresh"
+export type HandoffReason = "switch" | "rewind" | "fork" | "fresh" | "import"
 
 export const buildHandoff = (options: {
   readonly entries: ReadonlyArray<HistoryEntry>
@@ -460,9 +460,11 @@ export const buildHandoff = (options: {
         ? `[Humanity] The human started a fresh session in this thread to free up context, and it continues with you on ${to}. You did not see the conversation below in this session: it is what the human and the agent said and did so far, as Humanity recorded it, for you to pick up from. Their thinking and the full output of their tools are not included.`
         : reason === "fork"
           ? `[Humanity] This thread was forked from another thread, and continues with you on ${to}. You did not take part in the conversation below: it is what the human and the agent said and did in that thread up to the fork, as Humanity recorded it, for you to pick up from. Their thinking and the full output of their tools are not included.`
-          : options.resumed
-            ? `[Humanity] You are back in this thread on ${to}. While you were away it continued with another agent; below is what the human and that agent said and did since your last turn, as Humanity recorded it.`
-            : `[Humanity] This thread ran on ${from} until now and continues with you on ${to}. You did not take part in the conversation below: it is what the human and the previous agent said and did, as Humanity recorded it, for you to pick up from. Their thinking and the full output of their tools are not included.`
+          : reason === "import"
+            ? `[Humanity] The human imported this conversation from ${from} on their computer, and it continues with you on ${to} in a new session. You did not take part in the conversation below: it is what the human and the agent said and did there, for you to pick up from. It may have happened in another folder. Their thinking and the full output of their tools are not included.`
+            : options.resumed
+              ? `[Humanity] You are back in this thread on ${to}. While you were away it continued with another agent; below is what the human and that agent said and did since your last turn, as Humanity recorded it.`
+              : `[Humanity] This thread ran on ${from} until now and continues with you on ${to}. You did not take part in the conversation below: it is what the human and the previous agent said and did, as Humanity recorded it, for you to pick up from. Their thinking and the full output of their tools are not included.`
   const left =
     omitted === 0
       ? ""

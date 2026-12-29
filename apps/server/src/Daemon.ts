@@ -32,6 +32,14 @@ import { GitHandlers } from "./rpc/GitHandlers.ts"
 import { GitHubHandlers } from "./rpc/GitHubHandlers.ts"
 import { GitLabHandlers } from "./rpc/GitLabHandlers.ts"
 import { MemoryHandlers } from "./rpc/MemoryHandlers.ts"
+import {
+  ActivityHandlers,
+  ArenaReviewHandlers,
+  BriefingHandlers,
+  ImportsHandlers,
+  LibraryHandlers,
+  LimitHandoffHandlers,
+} from "./rpc/InsightsHandlers.ts"
 import { OutcomesHandlers } from "./rpc/OutcomesHandlers.ts"
 import { PreferencesHandlers } from "./rpc/PreferencesHandlers.ts"
 import { PreviewHandlers } from "./rpc/PreviewHandlers.ts"
@@ -44,7 +52,12 @@ import { TerminalsHandlers } from "./rpc/TerminalsHandlers.ts"
 import { UpdatesHandlers } from "./rpc/UpdatesHandlers.ts"
 import { ServerConfig } from "./ServerConfig.ts"
 import { AgentCliService } from "./services/AgentCliService.ts"
+import { ArenaReviewService } from "./services/ArenaReviewService.ts"
+import { BriefingService } from "./services/BriefingService.ts"
 import { CaptureService } from "./services/CaptureService.ts"
+import { ImportService } from "./services/ImportService.ts"
+import { LibraryService } from "./services/LibraryService.ts"
+import { LimitHandoffService } from "./services/LimitHandoffService.ts"
 import { ReplayService } from "./services/ReplayService.ts"
 import { ApprovalService } from "./services/ApprovalService.ts"
 import { ExtensionsService } from "./services/ExtensionsService.ts"
@@ -84,9 +97,14 @@ export const Services = Layer.mergeAll(
     FilesService.layer,
     MergeSimulator.layer,
     ReplayService.layer.pipe(Layer.provideMerge(CaptureService.layer)),
+    LibraryService.layer,
+    ImportService.layer,
+    LimitHandoffService.layer,
+    ArenaReviewService.layer,
     MergedThreads.layer.pipe(
       Layer.provideMerge(ThreadTelemetry.layer),
       Layer.provideMerge(PullRequestFollower.layer),
+      Layer.provideMerge(BriefingService.layer),
       Layer.provideMerge(PullRequestService.layer),
       Layer.provideMerge(ReadyMerges.layer),
     ),
@@ -140,6 +158,12 @@ export const RpcHandlers = Layer.mergeAll(
   OutcomesHandlers,
   ReplayHandlers,
   CapturesHandlers,
+  LibraryHandlers,
+  BriefingHandlers,
+  ActivityHandlers,
+  ImportsHandlers,
+  LimitHandoffHandlers,
+  ArenaReviewHandlers,
 )
 
 export const App = HttpApp.pipe(Layer.provide(RpcHandlers), Layer.provideMerge(Services))

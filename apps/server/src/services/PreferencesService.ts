@@ -78,6 +78,8 @@ export class PreferencesService extends Context.Service<
     ) => Effect.Effect<ModelIntelligencePreferences>
     readonly workflow: Effect.Effect<WorkflowPreferences>
     readonly setWorkflow: (preferences: WorkflowPreferences) => Effect.Effect<WorkflowPreferences>
+    readonly briefingRead: Effect.Effect<string | null>
+    readonly setBriefingRead: (at: string | null) => Effect.Effect<string | null>
     readonly cliPaths: Effect.Effect<CliPathPreferences>
     readonly setCliPaths: (preferences: CliPathPreferences) => Effect.Effect<CliPathPreferences>
   }
@@ -188,6 +190,12 @@ export class PreferencesService extends Context.Service<
         DEFAULT_WORKFLOW_PREFERENCES,
         "workflow preferences",
       )
+      const briefingRead = stored(
+        "briefing_read",
+        Schema.NullOr(Schema.String),
+        null as string | null,
+        "briefing time",
+      )
       const cliPaths = stored(
         "cli_paths",
         CliPathPreferences,
@@ -222,6 +230,8 @@ export class PreferencesService extends Context.Service<
         setModels: models.set,
         workflow: workflow.get,
         setWorkflow: workflow.set,
+        briefingRead: briefingRead.get,
+        setBriefingRead: briefingRead.set,
         cliPaths: cliPaths.get,
         setCliPaths: (paths) =>
           Effect.tap(cliPaths.set(paths), (saved) => Effect.sync(() => applyCliPaths(saved))),

@@ -1,0 +1,107 @@
+import type { ToolCall } from "./Session.ts"
+
+export const STUCK_REPETITIONS = 3
+
+export interface StuckRun {
+  readonly key: string
+  readonly command: string
+  readonly count: number
+  readonly failure: string
+  readonly attempts: ReadonlyArray<string>
+}
+
+const SHELL_TOOLS = new Set(["Bash", "PowerShell"])
+const CHECK_TOOL = "mcp__humanity__run_checks"
+
+const WAITING =
+  /\b(--watch(?:All)?\b(?!=false)|watch|tail\s+-f|sleep|Start-Sleep|wait-on|until|while|ping|curl[^|;&]*(?:health|localhost|127\.0\.0\.1)|gh\s+(?:run|pr)\s+(?:watch|checks|view)|glab\s+ci\s+(?:status|view)|kubectl\s+(?:get|wait|rollout)|docker\s+(?:ps|inspect|logs)|nc\s+-z|Test-NetConnection)\b/i
+
+const field = (input: unknown, key: string): string | undefined => {
+  if (typeof input !== "object" || input === null) return undefined
+  const value = (input as Record<string, unknown>)[key]
+  return typeof value === "string" ? value : undefined
+}
+
+export const normalizedCommand = (command: string): string =>
+  command
+    .trim()
+    .replace(/^cd\s+(?:"[^"]*"|'[^']*'|\S+)\s*(?:&&|;)\s*/, "")
+    .replace(/\s*2>&1\s*/g, " ")
+    .replace(/\s*\|\s*(?:tail|head|Select-Object)\b[^|]*$/i, "")
+    .replace(/\s+/g, " ")
+    .trim()
+
+/** An output without what changes on every run: times, addresses, ids, colors. */
+export const failureSignature = (output: string): string => {
+  const lines = output
+    // eslint-disable-next-line no-control-regex
+    .replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "")
+    .split(/\r?\n/)
+    .map((line) =>
+      line
+        .replace(/\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:[.,]\d+)?(?:Z|[+-]\d\d:?\d\d)?/g, "<time>")
+        .replace(/\b\d\d?:\d\d:\d\d\b(?:\s?[AP]M)?/gi, "<time>")
+        .replace(/\b\d+(?:\.\d+)?\s?(?:ms|s|sec|seconds|m|min)\b/gi, "<duration>")
+        .replace(/0x[0-9a-f]+/gi, "<address>")
+        .replace(/\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b/gi, "<id>")
+        .replace(/\bpid[ =:]*\d+/gi, "<pid>")
+        .trim(),
+    )
+    .filter((line) => line !== "")
+  const errors = lines.filter((line) =>
+    /error|fail|cannot|not found|exception|expected|assert|denied|undefined|✗|×/i.test(line),
+  )
+  return (errors.length > 0 ? errors : lines.slice(-20)).slice(0, 40).join("\n")
+}
+
+const headlineOf = (signature: string) => {
+  const [first = "It failed the same way."] = signature.split("\n")
+  return first.length > 160 ? `${first.slice(0, 159)}…` : first
+}
+
+/** The newest streak of one command failing the same way, when it is long enough to say so. */
+export const stuckRunOf = (
+  calls: ReadonlyArray<ToolCall>,
+  threshold = STUCK_REPETITIONS,
+): StuckRun | undefined => {
+  const streaks = new Map<string, { signature: string; attempts: Array<string>; last: number }>()
+  calls.forEach((call, index) => {
+    if (call.status !== "failed" && call.status !== "succeeded") return
+    const command =
+      call.toolName === CHECK_TOOL
+        ? "Run checks"
+        : SHELL_TOOLS.has(call.toolName)
+          ? normalizedCommand(field(call.input, "command") ?? "")
+          : ""
+    if (command === "" || WAITING.test(command)) return
+    const output = call.output?.content ?? ""
+    const failed =
+      call.status === "failed" ||
+      call.output?.isError === true ||
+      (call.toolName === CHECK_TOOL && /\b(?:failed|timed out)\b/i.test(output))
+    if (!failed) {
+      // A command that passes is progress, whatever failed before it.
+      streaks.delete(command)
+      if (call.toolName === CHECK_TOOL) streaks.clear()
+      return
+    }
+    const signature = failureSignature(output)
+    const streak = streaks.get(command)
+    if (streak !== undefined && streak.signature === signature) {
+      streak.attempts.push(call.toolUseId)
+      streak.last = index
+    } else streaks.set(command, { signature, attempts: [call.toolUseId], last: index })
+  })
+  const [longest] = [...streaks]
+    .filter(([, streak]) => streak.attempts.length >= threshold)
+    .toSorted(([, a], [, b]) => b.last - a.last)
+  if (longest === undefined) return undefined
+  const [command, streak] = longest
+  return {
+    key: `${command}\n${streak.attempts[0] ?? ""}`,
+    command,
+    count: streak.attempts.length,
+    failure: headlineOf(streak.signature),
+    attempts: streak.attempts,
+  }
+}

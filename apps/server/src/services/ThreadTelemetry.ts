@@ -1,12 +1,16 @@
 import {
+  type ActivityMap,
+  activityMap,
   activityOf,
   type Approval,
   ciStateOf,
+  editedPathsOf,
   isNoProject,
   type PullRequestFeed,
   type Session,
   THREAD_FILES_LIMIT,
   type ThreadTelemetry as Telemetry,
+  type ThreadWork,
   SessionId,
 } from "@humanity/contracts"
 import { countChanges } from "@humanity/diff"
@@ -21,7 +25,7 @@ import {
   Schedule,
   Stream,
 } from "effect"
-import { join } from "node:path"
+import { isAbsolute, join, relative } from "node:path"
 import { CheckpointStore } from "../checkpoints/CheckpointStore.ts"
 import { CheckpointRepo } from "../db/CheckpointRepo.ts"
 import { SessionRepo } from "../db/SessionRepo.ts"
@@ -53,6 +57,8 @@ export const TelemetryPace = Context.Reference<{
 }>("humanity/TelemetryPace", {
   defaultValue: () => ({ refresh: "3 seconds", outside: "10 seconds" }),
 })
+
+const MAX_TURNS_READ = 30
 
 const totalsOf = (files: ReadonlyArray<ChangedFile>) => ({
   files: files.length,
@@ -102,6 +108,7 @@ export class ThreadTelemetry extends Context.Service<
   {
     readonly watch: Stream.Stream<ReadonlyArray<Telemetry>>
     readonly nothingLeft: (session: Session) => Effect.Effect<boolean>
+    readonly activityMap: (projectId: string) => Effect.Effect<ActivityMap>
   }
 >()("humanity/ThreadTelemetry") {
   static readonly layer = Layer.effect(
@@ -120,6 +127,7 @@ export class ThreadTelemetry extends Context.Service<
       const pace = yield* TelemetryPace
 
       const activity = new Map<string, { readonly toolUseId: string; readonly text: string }>()
+      const editing = new Map<string, Map<string, ReadonlyArray<string>>>()
       const backgroundAgents = new Map<string, number>()
       const works = new Map<string, Work>()
       const pulses = new Map<string, string>()
@@ -160,6 +168,22 @@ export class ThreadTelemetry extends Context.Service<
             ),
           )
         }).pipe(Effect.orElseSucceed(() => new Set<string>()))
+
+      const everTouched = (session: Session) =>
+        Effect.gen(function* () {
+          const turns = (yield* checkpointRepo.listTurnRecords(session.id))
+            .filter((turn) => turn.folder === session.worktreePath)
+            .slice(-MAX_TURNS_READ)
+          const paths = yield* Effect.forEach(
+            turns,
+            (turn) =>
+              checkpoints
+                .changedPaths(session.id, turn.folder, turn.startCommit, turn.endCommit)
+                .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => [])),
+            { concurrency: 4 },
+          )
+          return new Set(paths.flat())
+        })
 
       const commitsOf = (session: Session) =>
         Effect.gen(function* () {
@@ -342,9 +366,18 @@ export class ThreadTelemetry extends Context.Service<
                       toolUseId: event.toolCall.toolUseId,
                       text: activityOf(event.toolCall.toolName, event.toolCall.input),
                     })
+                    {
+                      const paths = editedPathsOf(event.toolCall.toolName, event.toolCall.input)
+                      if (paths.length > 0) {
+                        const own = editing.get(sessionId) ?? new Map()
+                        own.set(event.toolCall.toolUseId, paths)
+                        editing.set(sessionId, own)
+                      }
+                    }
                     return yield* notify
                   case "ToolCallFinished":
                     dirty.add(sessionId)
+                    editing.get(sessionId)?.delete(event.toolCall.toolUseId)
                     if (activity.get(sessionId)?.toolUseId === event.toolCall.toolUseId) {
                       activity.delete(sessionId)
                     }
@@ -355,6 +388,7 @@ export class ThreadTelemetry extends Context.Service<
                     dirty.add(sessionId)
                     if (event._tag === "SessionStatusChanged" && event.status !== "running") {
                       activity.delete(sessionId)
+                      if (event.status !== "waiting_for_human") editing.delete(sessionId)
                     }
                     return yield* notify
                   case "TasksChanged": {
@@ -395,7 +429,59 @@ export class ThreadTelemetry extends Context.Service<
         }),
       )
 
-      return ThreadTelemetry.of({ watch, nothingLeft })
+      const insideOf = (folder: string, path: string) => {
+        const own = isAbsolute(path) ? relative(folder, path) : path
+        return own === "" || own.startsWith("..") || isAbsolute(own)
+          ? undefined
+          : own.replaceAll("\\", "/")
+      }
+
+      const projectMap = (projectId: string) =>
+        Effect.gen(function* () {
+          const sessions = (yield* repo.listAll).filter(
+            (session) => live(session) && session.projectId === projectId,
+          )
+          const folders = new Map<string, ReadonlyArray<string>>()
+          for (const { worktreePath } of sessions) {
+            if (folders.has(worktreePath)) continue
+            folders.set(
+              worktreePath,
+              isNoProject(projectId)
+                ? []
+                : (yield* changedIn(worktreePath)).map((file) => file.path),
+            )
+          }
+          const threads = yield* Effect.forEach(
+            sessions,
+            (session) =>
+              Effect.gen(function* () {
+                const folder = session.worktreePath
+                const changed = folders.get(folder) ?? []
+                const alone = sessions.filter((each) => each.worktreePath === folder).length === 1
+                return {
+                  sessionId: session.id,
+                  worktree: folder,
+                  inWorktree: session.inWorktree,
+                  activity:
+                    session.status === "running" ? (activity.get(session.id)?.text ?? null) : null,
+                  editing: [...(editing.get(session.id)?.values() ?? [])]
+                    .flat()
+                    .flatMap((path) => insideOf(folder, path) ?? []),
+                  changed,
+                  touched: alone || changed.length === 0 ? [] : [...(yield* everTouched(session))],
+                } satisfies ThreadWork
+              }),
+            { concurrency: 4 },
+          )
+          return activityMap(
+            threads.filter(
+              (thread) =>
+                thread.activity !== null || thread.editing.length > 0 || thread.changed.length > 0,
+            ),
+          )
+        })
+
+      return ThreadTelemetry.of({ watch, nothingLeft, activityMap: projectMap })
     }),
   )
 }
