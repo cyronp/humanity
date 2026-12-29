@@ -53,6 +53,7 @@ import { useAction } from "@/lib/useAction"
 import { withSecretsCheck } from "@/features/secrets/secretsPrompt"
 import { EMPTY_PULL_REQUEST_DRAFT, usePullRequestDraft } from "../drafts.ts"
 import { useCheckSuites } from "../ChecksButton.tsx"
+import { useTool } from "@/features/workflow/useWorkflow"
 import { proofMarkdown } from "../proof.ts"
 
 export function OpenPullRequestPage({
@@ -82,6 +83,7 @@ export function OpenPullRequestPage({
   const setTitle = (next: string | null) => setPrDraft((current) => ({ ...current, title: next }))
   const setBody = (next: string) => setPrDraft((current) => ({ ...current, body: next }))
   const writeDescription = useAction(writeDescriptionAtom)
+  const proves = useTool("proof")
   const proof = useAction(proofOfWorkAtom)
   const suites = useCheckSuites(session)
   const [summary, setSummary] = useState<string>()
@@ -238,15 +240,17 @@ export function OpenPullRequestPage({
                 </div>
               </div>
             ) : (
-              <Button
-                className="self-start"
-                size="xs"
-                variant="muted"
-                disabled={pending || proof.pending || writeDescription.pending || busy}
-                onClick={() => void previewProof()}
-              >
-                {proof.pending ? "Reading checks…" : "Preview proof of work"}
-              </Button>
+              proves && (
+                <Button
+                  className="self-start"
+                  size="xs"
+                  variant="muted"
+                  disabled={pending || proof.pending || writeDescription.pending || busy}
+                  onClick={() => void previewProof()}
+                >
+                  {proof.pending ? "Reading checks…" : "Preview proof of work"}
+                </Button>
+              )
             )}
             {proof.error && (
               <p role="alert" className="text-2sm text-destructive">

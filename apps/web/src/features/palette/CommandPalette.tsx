@@ -48,6 +48,7 @@ import { describeCause } from "@/lib/errors"
 import { keys } from "@/lib/rpc"
 import { useColorTheme, useThemeChoice } from "@/lib/theme"
 import { copyToClipboard } from "@/lib/clipboard"
+import { useHiddenSections } from "@/features/workflow/useWorkflow"
 import {
   applySuggestion,
   asksForEnded,
@@ -218,6 +219,7 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
   const opensBeside = (session: Session) =>
     shownThreads.length > 0 && !shownThreads.includes(session.id) && roomForTwo()
 
+  const hidden = useHiddenSections()
   const builtIn = useMemo(
     (): ReadonlyArray<PaletteCommand> => [
       {
@@ -284,22 +286,22 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
           })),
         },
       },
-      ...SETTINGS_SECTIONS.filter((section) => section !== "usage" && section !== "decisions").map(
-        (section): PaletteCommand => ({
-          id: `settings.${section}`,
-          title: `Settings: ${SECTION_INFO[section].label}`,
-          group: "Settings",
-          keywords: [...SECTION_INFO[section].keywords],
-          run: () => openSettings(section),
-        }),
-      ),
+      ...SETTINGS_SECTIONS.filter(
+        (section) => section !== "usage" && section !== "decisions" && !hidden.has(section),
+      ).map((section): PaletteCommand => ({
+        id: `settings.${section}`,
+        title: `Settings: ${SECTION_INFO[section].label}`,
+        group: "Settings",
+        keywords: [...SECTION_INFO[section].keywords],
+        run: () => openSettings(section),
+      })),
     ],
-    [chooseColorTheme, chooseScheme, colorTheme, navigate, scheme],
+    [chooseColorTheme, chooseScheme, colorTheme, hidden, navigate, scheme],
   )
 
   const settingCommands = useMemo(
     (): ReadonlyArray<PaletteCommand> =>
-      SETTINGS_INDEX.map((entry) => ({
+      SETTINGS_INDEX.filter((entry) => !hidden.has(entry.section)).map((entry) => ({
         id: `setting.${entry.section}.${entry.label}`,
         title: entry.label,
         group: "Settings",
@@ -307,7 +309,7 @@ export function CommandPalette({ messages }: { readonly messages?: MessageSearch
         keywords: [SECTION_INFO[entry.section].label, "settings", ...(entry.keywords ?? [])],
         run: () => openSetting(entry.section, entry.label, entry.item),
       })),
-    [],
+    [hidden],
   )
 
   const commands = useMemo(() => [...builtIn, ...registered], [registered, builtIn])

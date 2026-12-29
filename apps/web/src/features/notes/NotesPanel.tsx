@@ -1,7 +1,7 @@
 import { useAtomSet } from "@effect/atom-react"
 import { MAX_NOTES_LENGTH, type Session } from "@humanity/contracts"
 import { Exit } from "effect"
-import { Copy, Ellipsis, FileText, ListChecks } from "lucide-react"
+import { Brain, Copy, Ellipsis, FileText, ListChecks } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { InlineError } from "@/components/InlineError"
 import { Button } from "@/components/ui/button"
@@ -11,6 +11,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { memoryDialog } from "@/features/memory/atoms"
+import { statementFrom } from "@/features/memory/memories"
 import { copyToClipboard } from "@/lib/clipboard"
 import { PaneFooter, PaneHeader, PaneWell } from "@/features/session/panel/Pane"
 import { sendToComposer, useHasComposer } from "@/features/chat/composerBus"
@@ -19,6 +21,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { sessionNotesAtom, setSessionNotesAtom } from "@/features/session/atoms"
 import { describeCause } from "@/lib/errors"
 import { useStoredFlag } from "@/features/terminal/dock"
+import { useTool } from "@/features/workflow/useWorkflow"
 import { taskCounts } from "./checklist.ts"
 import { NotesList } from "./NotesList.tsx"
 
@@ -50,6 +53,8 @@ export function NotesPanel({ session }: { readonly session: Session }) {
   const [added, setAdded] = useState(false)
   const well = useRef<HTMLDivElement>(null)
   const hasComposer = useHasComposer(sessionId)
+  // The menu takes the focus, so what was selected is read before it opens.
+  const picked = useRef("")
   const counts = taskCounts(text)
 
   const selection = () => {
@@ -66,6 +71,14 @@ export function NotesPanel({ session }: { readonly session: Session }) {
     if (body.trim() === "") return
     setAdded(sendToComposer(sessionId, notesMessage(body, part)))
   }
+
+  const remembers = useTool("memory")
+  const saveToMemory = () =>
+    memoryDialog.show({
+      projectId: session.projectId,
+      statement: statementFrom(picked.current.trim() === "" ? text : picked.current),
+      source: { kind: "note", sessionId, messageId: null, label: session.title.slice(0, 300) },
+    })
 
   const flush = useRef(async () => {})
   useLayoutEffect(() => {
@@ -127,6 +140,8 @@ export function NotesPanel({ session }: { readonly session: Session }) {
               variant="ghost"
               size="icon-sm"
               aria-label="More for the notes"
+              onPointerDown={() => (picked.current = selection())}
+              onKeyDown={() => (picked.current = "")}
               title="More"
               className="text-muted-foreground"
             >
@@ -145,6 +160,12 @@ export function NotesPanel({ session }: { readonly session: Session }) {
               <Copy />
               Copy all
             </DropdownMenuItem>
+            {remembers && (
+              <DropdownMenuItem disabled={text.trim() === ""} onSelect={saveToMemory}>
+                <Brain />
+                Save to memory…
+              </DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </PaneHeader>

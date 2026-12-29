@@ -1,4 +1,5 @@
 import { COLOR_THEMES } from "@/lib/colorThemes"
+import { WORKFLOW_GROUPS } from "@/features/workflow/tools"
 import type { SettingsSection } from "./settings.ts"
 
 export interface SettingEntry {
@@ -39,6 +40,9 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
     keywords: ["notifications", "ci"],
   },
   { section: "general", label: "Play a sound", keywords: ["chime", "notifications"] },
+  ...WORKFLOW_GROUPS.flatMap(({ tools }) =>
+    tools.map(({ label, keywords }): SettingEntry => ({ section: "workflow", label, keywords })),
+  ),
   { section: "chat", label: "Model", keywords: ["default model", "new threads"] },
   { section: "chat", label: "Reasoning effort", keywords: ["thinking", "new threads"] },
   {

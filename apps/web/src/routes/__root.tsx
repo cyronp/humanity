@@ -14,6 +14,9 @@ import { SecretsDialog } from "@/features/secrets/SecretsDialog"
 import { Onboarding } from "@/features/onboarding/Onboarding"
 import { useOnboarding } from "@/features/onboarding/state"
 import { AddRepositoryDialog } from "@/features/projects/AddRepositoryDialog"
+import { DecisionDialog } from "@/features/memory/DecisionDialog"
+import { MemoryFilesDialog } from "@/features/memory/MemoryFilesDialog"
+import { SaveMemoryDialog } from "@/features/memory/SaveMemoryDialog"
 import { MergeSimulatorDialog } from "@/features/merge-simulator/MergeSimulatorDialog"
 import { SettingsDialog } from "@/features/settings/SettingsDialog"
 import { AppSidebar } from "@/features/sidebar/AppSidebar"
@@ -90,6 +93,9 @@ function RootLayout() {
       <ThreadNumberShortcuts />
       <AddRepositoryDialog />
       <MergeSimulatorDialog />
+      <SaveMemoryDialog />
+      <DecisionDialog />
+      <MemoryFilesDialog />
       <CommandPalette messages={MESSAGE_SEARCH} />
       <SecretsDialog />
     </SidebarProvider>

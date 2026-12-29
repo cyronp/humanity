@@ -10,8 +10,9 @@ import { cn } from "cn"
 import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Download, RefreshCw } from "lucide-react"
-import { useCallback, useEffect, useState } from "react"
+import { type ReactNode, useCallback, useEffect, useState } from "react"
 import { IconButton } from "@/components/IconButton"
+import { Pills } from "@/components/Pills"
 import { Button } from "@/components/ui/button"
 import {
   Select,
@@ -31,6 +32,9 @@ import {
   useDecisionsScope,
 } from "@/features/decisions/decisions"
 import { byDay } from "@/features/decisions/days"
+import { ArchitectureDecisions } from "@/features/memory/ArchitectureDecisions"
+import { EVERY_PROJECT } from "@/features/memory/atoms"
+import { useTool } from "@/features/workflow/useWorkflow"
 import { closeSettings } from "./settings.ts"
 import { SettingsFrame, SettingsScroll } from "./SettingsLayout.tsx"
 
@@ -47,7 +51,41 @@ type Page =
   | { readonly records: ReadonlyArray<DecisionRecord>; readonly more: boolean }
   | { readonly error: string }
 
+type View = "permissions" | "architecture"
+
+/** What agents were allowed to do, and what the human decided about the code: never mixed. */
 export function DecisionsSettings() {
+  const { projectId, view: opened } = useDecisionsScope()
+  const [chosen, setChosen] = useState<View>()
+  const keepsDecisions = useTool("memory")
+  const view = keepsDecisions ? (chosen ?? opened ?? "permissions") : "permissions"
+  const views = keepsDecisions && (
+    <Pills
+      label="Kind of decision"
+      value={view}
+      onChange={setChosen}
+      options={[
+        { value: "permissions", label: "Permissions" },
+        { value: "architecture", label: "Architecture" },
+      ]}
+    />
+  )
+  if (view === "permissions") return <PermissionDecisions views={views} />
+  return (
+    <SettingsFrame id="settings-decisions" title="Decisions" item={views}>
+      <SettingsScroll>
+        <ArchitectureDecisions
+          scope={projectId ?? EVERY_PROJECT}
+          onScopeChange={(scope) =>
+            showDecisionsOf(scope === EVERY_PROJECT ? {} : { projectId: scope as ProjectId })
+          }
+        />
+      </SettingsScroll>
+    </SettingsFrame>
+  )
+}
+
+function PermissionDecisions({ views }: { readonly views: ReactNode }) {
   const { projectId, sessionId } = useDecisionsScope()
   const load = useAtomSet(decisionHistoryAtom, { mode: "promiseExit" })
   const projects = useAtomValue(threadProjectsAtom)
@@ -129,7 +167,9 @@ export function DecisionsSettings() {
       id="settings-decisions"
       title="Decisions"
       item={
-        <span className="ml-auto flex items-center">
+        <span className="flex min-w-0 flex-1 items-center">
+          {views}
+          <span className="ml-auto" />
           <IconButton
             variant="ghost"
             size="icon-sm"
