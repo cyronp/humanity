@@ -184,7 +184,7 @@ export function HunkButtons({
           variant="ghost"
           size="xs"
           onClick={() => onReference(hunkReference(filePath, hunk))}
-          title="Reference this hunk in your next message"
+          title="Add to message"
         >
           <AtSign />
           Reference
@@ -284,7 +284,7 @@ export function HunkLines({
                             data-comment-line={row.kind}
                             className={LINE_ACTION}
                             aria-label={`Comment on line ${anchor.line} for the agent`}
-                            title="Comment on this line for the agent"
+                            title="Comment"
                           >
                             <MessageSquarePlus className="size-3" />
                           </button>
@@ -402,7 +402,7 @@ function SplitLines({
                 data-comment-line={row.kind}
                 className={LINE_ACTION}
                 aria-label={`Comment on line ${anchor.line} for the agent`}
-                title="Comment on this line for the agent"
+                title="Comment"
               >
                 <MessageSquarePlus className="size-3" />
               </button>
@@ -559,7 +559,7 @@ function AgentCommentCard({
                     size="xs"
                     className="text-foreground"
                     onClick={() => answer(comment, FIX_THIS)}
-                    title="Ask the agent to fix it, with your next message"
+                    title="Sent with your next message"
                   >
                     Fix this
                   </Button>
@@ -705,7 +705,7 @@ function ReferenceLine({
       onClick={() => onReference(reference)}
       className={LINE_ACTION}
       aria-label={`Reference ${reference} in your next message`}
-      title={`Reference ${reference} in your next message`}
+      title="Add to message"
     >
       <AtSign className="size-3" />
     </button>

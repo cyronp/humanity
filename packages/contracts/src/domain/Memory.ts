@@ -32,6 +32,7 @@ export const MemorySourceKind = Schema.Literals([
   "manual",
   "import",
   "correction",
+  "agent",
 ])
 export type MemorySourceKind = typeof MemorySourceKind.Type
 

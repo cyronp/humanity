@@ -334,6 +334,9 @@ export function FindBar({
   )
 }
 
+/** In a narrow Browser only the icons are left. Their names stay for screen readers. */
+const NARROW_NAME = "@max-[27rem]/capture:sr-only"
+
 export function CaptureTools({
   canAttach,
   picking,
@@ -378,27 +381,23 @@ export function CaptureTools({
             size="sm"
             variant={picking ? "secondary" : "ghost"}
             aria-pressed={picking}
-            title={picking ? "Stop picking (Esc in the page)" : "Pick an element for your message"}
+            title={picking ? "Stop picking (Esc)" : "Pick an element"}
             onClick={onPick}
           >
             <Crosshair />
-            Pick
+            <span className={NARROW_NAME}>Pick</span>
           </Button>
           {onAdjust !== undefined && (
             <Button
               size="sm"
               variant={adjusting ? "secondary" : "ghost"}
               aria-pressed={adjusting}
-              title={
-                adjusting
-                  ? "Put the change in your message (Enter in the page)"
-                  : "Pick elements and drag them to where they should be"
-              }
+              title={adjusting ? "Add to message (Enter)" : "Move elements"}
               disabled={picking}
               onClick={onAdjust}
             >
               <Move />
-              {adjusting ? "Done" : "Adjust"}
+              <span className={NARROW_NAME}>{adjusting ? "Done" : "Adjust"}</span>
             </Button>
           )}
           <Button
@@ -409,17 +408,17 @@ export function CaptureTools({
             onClick={onScreenshot}
           >
             <Camera />
-            Screenshot
+            <span className={NARROW_NAME}>Screenshot</span>
           </Button>
           <Button
             size="sm"
             variant="ghost"
-            title="Draw on a screenshot, then add it to your message"
+            title="Draw on a screenshot"
             disabled={busy}
             onClick={onAnnotate}
           >
             <PenLine />
-            Draw
+            <span className={NARROW_NAME}>Draw</span>
           </Button>
         </>
       )}

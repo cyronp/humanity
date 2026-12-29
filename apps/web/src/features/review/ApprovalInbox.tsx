@@ -404,9 +404,7 @@ function AllowAllDialog({
             Allow {plan.allow.length} request{plan.allow.length === 1 ? "" : "s"} in “
             {thread.session.title}”?
           </AlertDialogTitle>
-          <AlertDialogDescription>
-            Each is allowed once, as if you clicked Allow on it.
-          </AlertDialogDescription>
+          <AlertDialogDescription>Each is allowed once.</AlertDialogDescription>
         </AlertDialogHeader>
         <ScrollArea className="well smooth-16" viewportClassName="max-h-40">
           <ul className="px-3.5 py-2.5 font-mono text-xs leading-5">

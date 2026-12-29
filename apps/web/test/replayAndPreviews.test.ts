@@ -3,15 +3,22 @@ import {
   type BreakReport,
   type ImportCandidate,
   type Investigation,
+  type ReplayPage,
   type ReplayRevision,
   type Session,
   SessionId,
+  TerminalId,
 } from "@humanity/contracts"
 import { describe, expect, it } from "vitest"
 import { groupActivity, overlapBranches } from "../src/features/activity/activity.ts"
-import { sameServer } from "../src/features/compare/previews.ts"
+import { runServers, sameServer } from "../src/features/compare/previews.ts"
 import { matchesCandidate, resumeLabel } from "../src/features/imports/imports.ts"
-import { breakSummary, outcomeName, revisionName } from "../src/features/replay/replay.ts"
+import {
+  breakSummary,
+  joinPages,
+  outcomeName,
+  revisionName,
+} from "../src/features/replay/replay.ts"
 
 const revision = (id: string, more: Partial<ReplayRevision> = {}): ReplayRevision => ({
   id,
@@ -87,6 +94,18 @@ describe("what broke a check", () => {
   })
 })
 
+describe("runServers", () => {
+  it("finds the server each run started, and none for the others", () => {
+    const server = (terminalId: string | null, port: number) => ({
+      terminalId: terminalId === null ? null : TerminalId.make(terminalId),
+      url: `http://localhost:${port}/`,
+    })
+    expect(
+      runServers([server(null, 3000), server("t2", 3001)], { a: ["t1"], b: ["t2", "t3"] }),
+    ).toEqual({ a: undefined, b: "http://localhost:3001/" })
+  })
+})
+
 describe("sameServer", () => {
   it("sees one server under two names", () => {
     expect(sameServer(["http://localhost:3000/a", "http://127.0.0.1:3000/b"])).toBe(true)
@@ -156,5 +175,37 @@ describe("imports", () => {
     expect(resumeLabel(candidate)).toBe("Can go on")
     expect(resumeLabel({ ...candidate, resume: "handoff" })).toBe("As a record")
     expect(resumeLabel({ ...candidate, imported: SessionId.make("s") })).toBe("Open the thread")
+  })
+})
+
+describe("the timeline while the agent works", () => {
+  const page = (ids: ReadonlyArray<string>, before: string | null): ReplayPage => ({
+    entries: ids.map((id) => ({
+      id,
+      kind: "turn",
+      at: "2026-01-01T12:00:00.000Z",
+      title: id,
+      detail: null,
+      tone: "neutral",
+      messageId: null,
+      revisionId: null,
+      terminalId: null,
+      captureId: null,
+    })),
+    before,
+    total: 9,
+    restorable: 0,
+  })
+  const ids = (joined: ReplayPage) => joined.entries.map((entry) => entry.id).join("")
+
+  it("keeps the earlier entries that were read", () => {
+    const joined = joinPages(page(["a", "b", "c"], "a"), page(["b", "c", "d"], "b"))
+    expect(ids(joined)).toBe("abcd")
+    expect(joined.before).toBe("a")
+  })
+
+  it("starts from the newest page when the two do not meet", () => {
+    expect(ids(joinPages(page(["a"], null), page(["x", "y"], "x")))).toBe("xy")
+    expect(ids(joinPages(undefined, page(["x"], null)))).toBe("x")
   })
 })

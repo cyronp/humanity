@@ -16,7 +16,7 @@ import {
 } from "lucide-react"
 import { IconButton } from "@/components/IconButton"
 import { Button } from "@/components/ui/button"
-import { bugReportDialog } from "@/features/bug-report/BugReportDialog"
+import { bugReportPanel } from "@/features/bug-report/request"
 import { checksReport } from "@/features/bug-report/excerpts"
 import { checksLabel, type InsertBlock } from "@/features/chat/blocks"
 import { showTerminal } from "@/features/terminal/showTerminal"
@@ -133,7 +133,6 @@ export function ChecksBar({
           {results !== undefined && fixable && (
             <Button
               size="xs"
-              title="Put the failing output in your message, to edit and send"
               onClick={() => {
                 onInsert?.(checksMessage(results), checksLabel(results))
                 setChecksState(sessionId, undefined)
@@ -146,7 +145,7 @@ export function ChecksBar({
             <Button
               variant="muted"
               size="xs"
-              onClick={() => bugReportDialog.show({ sessionId, from: checksReport(results) })}
+              onClick={() => bugReportPanel.show({ sessionId, from: checksReport(results) })}
             >
               <Bug />
               Report a bug

@@ -190,7 +190,7 @@ export function VoiceButton({
           </InputGroupButton>
         </TooltipTrigger>
         <TooltipContent>
-          {problem ?? "Hold to talk, or press once to start and again to stop. Audio stays here."}
+          {problem ?? "Press or hold to talk. Audio stays on this device."}
         </TooltipContent>
       </Tooltip>
     </>

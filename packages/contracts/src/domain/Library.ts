@@ -65,29 +65,28 @@ export type PromptTemplate = typeof PromptTemplate.Type
 
 const VARIABLE = /\{\{\s*([\p{L}_][\p{L}\p{N}_ -]{0,39}?)\s*\}\}/gu
 
-export const templateVariables = (text: string): ReadonlyArray<string> => [
-  ...new Set([...text.matchAll(VARIABLE)].map((match) => match[1] ?? "")),
-]
-
-export interface ExpandedTemplate {
-  readonly text: string
-  readonly missing: ReadonlyArray<string>
+export interface TemplateBlank {
+  readonly name: string
+  readonly start: number
+  readonly end: number
 }
 
-/** The template as a draft. A value is put in as it is: it is never read as another variable. */
-export const expandTemplate = (
-  template: Pick<PromptTemplate, "text" | "files">,
-  values: Readonly<Record<string, string>>,
-): ExpandedTemplate => {
-  const missing = templateVariables(template.text).filter(
-    (name) => (values[name] ?? "").trim() === "",
-  )
-  const text = template.text.replace(VARIABLE, (found, name: string) => {
-    const value = values[name] ?? ""
-    return value.trim() === "" ? found : value
-  })
+/** Where a text holds blanks, like `{{ticket}}`. */
+export const templateBlanks = (text: string): ReadonlyArray<TemplateBlank> =>
+  [...text.matchAll(VARIABLE)].map((match) => ({
+    name: match[1] ?? "",
+    start: match.index,
+    end: match.index + match[0].length,
+  }))
+
+export const templateVariables = (text: string): ReadonlyArray<string> => [
+  ...new Set(templateBlanks(text).map((blank) => blank.name)),
+]
+
+/** The template as a draft, with its blanks still in it and its files mentioned. */
+export const templateDraft = (template: Pick<PromptTemplate, "text" | "files">): string => {
   const mentions = template.files
     .map((file) => `@${file}`)
-    .filter((mention) => !text.includes(mention))
-  return { text: mentions.length === 0 ? text : `${text}\n\n${mentions.join(" ")}`, missing }
+    .filter((mention) => !template.text.includes(mention))
+  return mentions.length === 0 ? template.text : `${template.text}\n\n${mentions.join(" ")}`
 }

@@ -4,6 +4,7 @@ import { Toggle } from "@/components/ui/toggle"
 
 export function RowToggle({
   label,
+  name,
   pressed,
   disabled = false,
   onToggle,
@@ -11,6 +12,8 @@ export function RowToggle({
   children,
 }: {
   readonly label: string
+  /** What the row is about, for screen readers. */
+  readonly name?: string
   readonly pressed: boolean
   readonly disabled?: boolean
   readonly onToggle: () => void
@@ -19,7 +22,7 @@ export function RowToggle({
 }) {
   return (
     <Toggle
-      aria-label={label}
+      aria-label={name === undefined ? label : `${label}: ${name}`}
       title={label}
       pressed={pressed}
       onPressedChange={() => {

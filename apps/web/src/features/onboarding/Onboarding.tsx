@@ -34,7 +34,12 @@ export function Onboarding({ step }: { readonly step: OnboardingStep }) {
   return (
     <>
       <AppHeader>{null}</AppHeader>
-      <div className="m-auto flex w-full max-w-lg flex-col items-center px-4 pt-14 pb-[max(1.5rem,8svh)]">
+      <div
+        className={cn(
+          "m-auto flex w-full flex-col items-center px-4 pt-14 pb-[max(1.5rem,8svh)]",
+          step === "workflow" ? "max-w-2xl" : "max-w-lg",
+        )}
+      >
         <LivingMark size={48} />
         <h1 className="mt-5 mb-6 text-center text-2xl font-semibold tracking-tight text-balance">
           {TITLES[step]}
@@ -76,7 +81,7 @@ function WorkflowStep() {
   return (
     <>
       <div className="well overflow-hidden smooth-16">
-        <ScrollArea viewportClassName="scroll-fade-y max-h-[min(24rem,55svh)]">
+        <ScrollArea viewportClassName="scroll-fade-y max-h-[min(34rem,58svh)]">
           <div className="settings-fields flex flex-col px-3.5 py-3">
             <WorkflowSwitches />
           </div>

@@ -8,13 +8,14 @@ import { Choice } from "@/components/Choice"
 import { ConfirmRemove } from "@/components/ConfirmRemove"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { KeepCard } from "@/features/keep/KeepCard"
+import { EditKept } from "@/features/keep/KeptHere"
 import { projectsAtom } from "@/features/projects/atoms"
 import { failureMessage } from "@/lib/errors"
 import { keys } from "@/lib/rpc"
 import { useAction } from "@/lib/useAction"
 import {
   architectureDecisionsAtom,
-  decisionDialog,
   EVERY_PROJECT,
   openMemories,
   removeArchitectureDecisionAtom,
@@ -42,6 +43,7 @@ export function ArchitectureDecisions({
   const result = useAtomValue(architectureDecisionsAtom(scope))
   const [query, setQuery] = useState("")
   const sought = useDeferredValue(query.trim())
+  const [adding, setAdding] = useState(false)
   return (
     <>
       <div className="flex flex-wrap gap-2 pb-2">
@@ -63,28 +65,28 @@ export function ArchitectureDecisions({
           onChange={(event) => setQuery(event.target.value)}
         />
         {scope !== EVERY_PROJECT && (
-          <Button
-            variant="outline"
-            onClick={() =>
-              decisionDialog.show({
-                projectId: ProjectId.make(scope),
-                title: "",
-                source: MANUAL_SOURCE,
-              })
-            }
-          >
+          <Button variant="outline" aria-expanded={adding} onClick={() => setAdding(true)}>
             <Plus />
             Add
           </Button>
         )}
       </div>
+      {adding && scope !== EVERY_PROJECT && (
+        <KeepCard
+          key={scope}
+          request={{ projectId: ProjectId.make(scope), text: "", source: MANUAL_SOURCE }}
+          kinds={["decision"]}
+          onDone={() => setAdding(false)}
+          className="mt-1 mb-3"
+        />
+      )}
       <AsyncView result={result} errorTitle="Could not read the decisions">
         {(decisions) => {
           const shown = decisions.filter((each) => sought === "" || matchesDecision(each, sought))
           if (decisions.length === 0) {
             return (
               <p className="py-6 text-2sm text-muted-foreground">
-                No architecture decision saved yet. Use “Save as a decision” on a message
+                No architecture decision saved yet. Use “Keep this” on a message
                 {scope === EVERY_PROJECT ? ", or pick a project to add one." : ", or add one here."}
               </p>
             )
@@ -133,7 +135,16 @@ function DecisionRow({
   readonly before: ReadonlyArray<ArchitectureDecision>
 }) {
   const remove = useAction(removeArchitectureDecisionAtom)
-  const { source, projectId, title } = decision
+  const { projectId, title } = decision
+  const [open, setOpen] = useState<"edit" | "replace">()
+  const close = () => setOpen(undefined)
+  if (open === "edit") {
+    return (
+      <li className="py-3">
+        <EditKept kept={{ kind: "decision", decision }} onDone={close} />
+      </li>
+    )
+  }
   return (
     <li
       id={`decision-${decision.id}`}
@@ -158,26 +169,11 @@ function DecisionRow({
         <Related key={each.id} label="Replaces" decision={each} />
       ))}
       <div className="-ml-2 flex flex-wrap items-center gap-1">
-        <Button
-          size="xs"
-          variant="ghost"
-          onClick={() => decisionDialog.show({ projectId, title, source, editing: decision })}
-        >
+        <Button size="xs" variant="ghost" onClick={() => setOpen("edit")}>
           Edit
         </Button>
         {next === undefined && (
-          <Button
-            size="xs"
-            variant="ghost"
-            onClick={() =>
-              decisionDialog.show({
-                projectId,
-                title: "",
-                source: MANUAL_SOURCE,
-                replaces: decision,
-              })
-            }
-          >
+          <Button size="xs" variant="ghost" onClick={() => setOpen("replace")}>
             Replace
           </Button>
         )}
@@ -198,6 +194,15 @@ function DecisionRow({
           }
         />
       </div>
+      {open === "replace" && (
+        <KeepCard
+          request={{ projectId, text: "", source: MANUAL_SOURCE }}
+          kinds={["decision"]}
+          replaces={decision}
+          onDone={close}
+          className="mt-1"
+        />
+      )}
     </li>
   )
 }

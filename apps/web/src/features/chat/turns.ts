@@ -105,6 +105,10 @@ export type ToolStep = Extract<Step, { _tag: "tool" }>
 
 export const isToolStep = (step: Step): step is ToolStep => step._tag === "tool"
 
+/** The last thing the agent wrote before it went back to work. */
+export const lastSaid = (steps: ReadonlyArray<Step>): string | undefined =>
+  steps.findLast((step) => step._tag === "text")?.text
+
 export interface TurnParts {
   readonly init: Content<"system_init"> | undefined
   readonly steps: ReadonlyArray<Step>
@@ -118,7 +122,7 @@ const stepOf = (block: AssistantBlock): Step | undefined => {
     case "text":
       return block.text.trim() === "" ? undefined : { _tag: "text", text: block.text }
     case "thinking":
-      return block.text === "" ? undefined : { _tag: "thinking", text: block.text }
+      return block.text.trim() === "" ? undefined : { _tag: "thinking", text: block.text }
     case "tool_use":
       return {
         _tag: "tool",

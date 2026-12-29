@@ -60,7 +60,7 @@ export function StuckRow({
             variant="muted"
             size="icon-xs"
             label="Pause"
-            tooltip="Pause the agent. Your next message goes on from here."
+            tooltip="Pause the agent"
             disabled={pause.pending}
             onClick={() => void pause.run({ payload: { sessionId: session.id } })}
           >

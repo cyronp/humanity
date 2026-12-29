@@ -6,7 +6,7 @@ export function WorkflowSettings() {
     <SettingsFrame
       id="settings-workflow"
       title="Workflow"
-      description="Optional tools. One that is off is hidden and does nothing. What you saved in it stays for when you turn it back on."
+      description="Turn on what you need. Turning one off keeps its data."
     >
       <SettingsPane>
         <WorkflowSwitches />

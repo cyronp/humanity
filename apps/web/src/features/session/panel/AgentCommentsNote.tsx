@@ -34,7 +34,7 @@ export function AgentCommentsNote({
             size="xs"
             className="text-foreground"
             onClick={onFixAll}
-            title="Put them in your message, to edit and send"
+            title="Adds them to your message"
           >
             {comments.length === 1 ? "Fix it" : "Fix all"}
           </Button>

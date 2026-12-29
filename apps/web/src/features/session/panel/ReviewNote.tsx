@@ -41,13 +41,7 @@ export function ReviewNote({
       {comments > 0 && (
         <div className="flex items-center gap-1">
           {onAdd !== undefined && (
-            <Button
-              variant="ghost"
-              size="xs"
-              className="text-foreground"
-              onClick={onAdd}
-              title="Put the comments in your message, to edit and send"
-            >
+            <Button variant="ghost" size="xs" className="text-foreground" onClick={onAdd}>
               Add to my message
             </Button>
           )}

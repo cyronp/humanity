@@ -4,7 +4,6 @@ import {
   type BriefingEntry,
   briefingEntries,
   editedPathsOf,
-  expandTemplate,
   forecastUsage,
   limitHandoffMessage,
   type LimitSample,
@@ -13,6 +12,8 @@ import {
   quotaExhausted,
   SessionId,
   stuckRunOf,
+  templateBlanks,
+  templateDraft,
   templateVariables,
   type ThreadWork,
   type ToolCall,
@@ -194,17 +195,14 @@ describe("stuckRunOf", () => {
 describe("templates", () => {
   const template = { text: "Fix {{ issue }} in {{area}}", files: ["docs/a.md"] }
 
-  it("names what is missing and fills in the rest", () => {
+  it("has its blanks named and placed", () => {
     expect(templateVariables(template.text)).toEqual(["issue", "area"])
-    expect(expandTemplate(template, { issue: "#4" })).toEqual({
-      text: "Fix #4 in {{area}}\n\n@docs/a.md",
-      missing: ["area"],
-    })
+    expect(templateBlanks(template.text)[1]).toEqual({ name: "area", start: 19, end: 27 })
   })
 
-  it("puts a value in as it is", () => {
-    const filled = expandTemplate(template, { issue: "$& {{area}} $(rm)", area: "web" })
-    expect(filled.text).toContain("Fix $& {{area}} $(rm) in web")
+  it("mentions its files once", () => {
+    expect(templateDraft(template)).toBe("Fix {{ issue }} in {{area}}\n\n@docs/a.md")
+    expect(templateDraft({ ...template, text: "Read @docs/a.md" })).toBe("Read @docs/a.md")
   })
 })
 

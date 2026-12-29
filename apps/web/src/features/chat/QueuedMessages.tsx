@@ -38,12 +38,8 @@ export const sendNowHint = (
   busy: boolean,
   message: QueuedMessage,
 ): string | undefined => {
-  if (!busy) return undefined
-  if (!PROVIDER_STEERS[provider]) {
-    return `${PROVIDER_NAMES[provider]} cannot take a message while it works. This one goes when the turn ends.`
-  }
-  if (message.attachments.length > 0) return "A message with attachments goes when the turn ends."
-  return undefined
+  const joinsTurn = PROVIDER_STEERS[provider] && message.attachments.length === 0
+  return busy && !joinsTurn ? "Sends when the turn ends" : undefined
 }
 
 export interface QueueLine {
@@ -155,7 +151,7 @@ export function QueuedMessages({
             type="button"
             variant="muted"
             size="icon-xs"
-            label={busy ? "Send now, into the running turn" : "Send now"}
+            label="Send now"
             disabled={disabled}
             onClick={() => void send(message)}
           >
@@ -168,7 +164,7 @@ export function QueuedMessages({
             variant="muted"
             size="icon-xs"
             label="Edit"
-            tooltip="Take it back into the box to edit"
+
             disabled={disabled}
             onClick={() => void take(message, true)}
           >
@@ -232,11 +228,7 @@ export function QueuedMessages({
               size="xs"
               className="mr-0.5"
               disabled={disabled}
-              title={
-                only === undefined
-                  ? "Send the next one. The others follow, turn by turn."
-                  : undefined
-              }
+              title={only === undefined ? "Sends only the next one" : undefined}
               onClick={() => void send(next)}
             >
               <ArrowUp />
@@ -297,7 +289,7 @@ export function QueuedMessages({
                     draggable
                     data-queue-handle={message.id}
                     aria-label={`Move “${message.text.slice(0, 60)}”, ${index + 1} of ${shown.length}`}
-                    title="Drag to reorder, or use the arrow keys"
+                    title="Drag to reorder"
                     className="-mx-0.5 flex shrink-0 cursor-grab rounded-sm text-muted-foreground/60 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 active:cursor-grabbing"
                     onKeyDown={(event) => onHandleKey(event, message.id, index)}
                     onDragStart={(event) => onDragStart(event, message.id)}

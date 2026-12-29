@@ -90,11 +90,7 @@ export function BudgetRow({
           variant="outline"
           size="xs"
           disabled={save.pending || sendNow.pending}
-          title={
-            first === undefined
-              ? "Raise this project's cap"
-              : "Raise this project's cap and send the message that waits"
-          }
+          title={first === undefined ? "Raise this project's cap" : "Raise the cap and send"}
           onClick={() => void raise()}
         >
           Raise to {formatBudget(status.unit, next)}

@@ -56,6 +56,11 @@ describe("matchSettings", () => {
     ])
   })
 
+  it("finds what starts open or folded in the chat", () => {
+    expect(found("expanded")).toEqual([["chat", ["Thinking", "Tool calls"]]])
+    expect(found("folded")).toEqual([["chat", ["Thinking", "Tool calls"]]])
+  })
+
   it("narrows by the page's name, in any order", () => {
     expect(found("editor font size")).toEqual([["editor", ["Font size"]]])
     expect(found("size font terminal")).toEqual([["terminal", ["Font size"]]])

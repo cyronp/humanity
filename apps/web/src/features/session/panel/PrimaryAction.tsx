@@ -366,7 +366,6 @@ export function CommitBar({
             size="sm"
             disabled={writing || picked.length === 0}
             onClick={() => void write()}
-            title="Write a commit message from the files picked"
             className="mr-auto -ml-1 text-muted-foreground"
           >
             {writing ? <Spinner className="size-3.5" /> : <Sparkles />}
@@ -580,7 +579,7 @@ function MergeAction({
             </span>
             <span className="text-2sm text-muted-foreground">
               {held.waitingFor === null ? "" : `Waiting for ${held.waitingFor}. `}
-              New commits turn it off, and Humanity must be running.
+              Keep Humanity open. New commits turn it off.
             </span>
           </p>
           <Button

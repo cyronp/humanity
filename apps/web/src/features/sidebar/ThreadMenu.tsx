@@ -186,7 +186,14 @@ export const useThreadActions = ({
         </DropdownMenuItem>
       )}
       {replays && (
-        <DropdownMenuItem onSelect={() => afterClose(() => openReplay({ sessionId: session.id }))}>
+        <DropdownMenuItem
+          onSelect={() =>
+            afterClose(() => {
+              openReplay({ sessionId: session.id })
+              goTo(session)
+            })
+          }
+        >
           <History />
           Replay
         </DropdownMenuItem>
@@ -216,10 +223,7 @@ export const useThreadActions = ({
               Open in
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent>
-              <DropdownMenuItem
-                title="Opens the thread's terminals, in its folder and branch."
-                onSelect={() => openTerminal(session)}
-              >
+              <DropdownMenuItem onSelect={() => openTerminal(session)}>
                 <SquareTerminal />
                 Integrated terminal
               </DropdownMenuItem>
@@ -232,8 +236,8 @@ export const useThreadActions = ({
                   }
                   title={
                     session.sdkSessionId === null
-                      ? "Send this thread a message first: it has no session to continue yet."
-                      : `Continues this thread's session in ${PROVIDER_NAMES[session.provider]}, in a terminal of the thread. What you do there shows in the thread, and quitting it brings the thread back.`
+                      ? "Send a message first"
+                      : `Continue in the ${PROVIDER_NAMES[session.provider]} CLI. Quit it to come back.`
                   }
                   onSelect={() => void continueInCli(session)}
                 >

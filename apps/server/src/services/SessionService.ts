@@ -247,6 +247,7 @@ import {
 } from "../agent/threadTools.ts"
 import { makeReviewTools } from "../agent/reviewTools.ts"
 import { showVisual } from "../agent/visualTools.ts"
+import { makeSuggestTool } from "../agent/suggestTool.ts"
 import { ForgeTools, makeForgeTools } from "../forge/agentTools.ts"
 import { repositoriesOf } from "./plainFolder.ts"
 import { scanUncommitted, scanUnpushed, UNSCANNED } from "./secretScan.ts"
@@ -1549,6 +1550,7 @@ export class SessionService extends Context.Service<
             const scope = yield* Scope.fork(serviceScope)
             const denied = new Set<string>()
             const offered = yield* preferences.tools
+            const remembers = (yield* preferences.workflow).memory
             const configDir = yield* accountDir(session)
             const currentSkills = extensions
               .skillsForThread({
@@ -1636,6 +1638,13 @@ export class SessionService extends Context.Service<
                   : {}),
                 ...(offered.forge ? { forge: makeForgeTools(session.id, forgeTools.source) } : {}),
                 ...(offered.visuals ? { visuals: showVisual } : {}),
+                ...(remembers && !isNoProject(session.projectId)
+                  ? {
+                      suggest: makeSuggestTool((suggestion) =>
+                        memories.suggest(session, suggestion),
+                      ),
+                    }
+                  : {}),
                 ...(offered.review ? { review: reviewTools(session) } : {}),
                 ...(offered.preview
                   ? {

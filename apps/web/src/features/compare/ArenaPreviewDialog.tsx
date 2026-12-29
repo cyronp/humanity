@@ -1,27 +1,22 @@
 import { useAtomValue } from "@effect/atom-react"
-import {
-  isolatedPartition,
-  type LocalServer,
-  previewTarget,
-  type Session,
-  type SessionId,
-} from "@humanity/contracts"
-import { AsyncResult } from "effect/reactivity"
-import { useEffect, useEffectEvent, useId, useState } from "react"
+import { isolatedPartition, previewTarget, type Session } from "@humanity/contracts"
+import { AsyncResult, Atom } from "effect/reactivity"
+import { useId, useMemo, useState } from "react"
 import { Choice } from "@/components/Choice"
 import { FeatureDialog } from "@/components/FeatureDialog"
 import { InlineError } from "@/components/InlineError"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Spinner } from "@/components/ui/spinner"
+import { localServersAtom } from "@/features/browser/atoms"
 import { refusedPorts } from "@/features/browser/browser"
 import { desktopPreview } from "@/features/browser/desktop"
-import { useLocalServers } from "@/features/browser/ServerList"
 import { terminalsAtom } from "@/features/terminal/atoms"
 import { pathOf, VIEWPORTS } from "@/features/visual/flow"
 import { SyncedPages } from "@/features/visual/SyncedPages"
 import { daemonAddress } from "@/lib/connection"
 import { dialogState } from "@/lib/dialogState"
-import { sameServer } from "./previews.ts"
+import { runServers, sameServer } from "./previews.ts"
 
 export interface ArenaPreviewRequest {
   readonly groupId: string
@@ -35,27 +30,43 @@ export function ArenaPreviewDialog() {
     <FeatureDialog
       state={arenaPreviewDialog}
       title="Compare the runs side by side"
-      description="Each run's own server, at the same page and size. Cookies and storage are kept apart, and forgotten when you close the app."
-      className="h-[88vh] max-h-[88vh] w-[min(96vw,1400px)] max-w-none sm:max-w-none"
+      description="The same page in every run."
+      className="max-h-[88vh] has-[[data-pages]]:h-[88vh] has-[[data-pages]]:w-[min(96vw,1400px)] has-[[data-pages]]:max-w-none"
     >
       {(request) => <Setup key={request.groupId} request={request} />}
     </FeatureDialog>
   )
 }
 
-const useServerOf = (sessionId: SessionId, servers: ReadonlyArray<LocalServer>) => {
-  const terminals = useAtomValue(terminalsAtom(JSON.stringify({ _tag: "Session", sessionId })))
-  if (!AsyncResult.isSuccess(terminals)) return undefined
-  const own = new Set<string>(terminals.value.map((terminal) => terminal.id))
-  return servers.find((server) => server.terminalId !== null && own.has(server.terminalId))?.url
-}
+type Urls = Readonly<Record<string, string | undefined>>
+
+/** The server each run started in its own terminals. Undefined until that is known. */
+const runServersAtom = Atom.family((ids: string) =>
+  Atom.make((get): Urls | undefined => {
+    const servers = get(localServersAtom(true))
+    if (AsyncResult.isInitial(servers)) return undefined
+    const terminals: Record<string, ReadonlyArray<string>> = {}
+    for (const id of ids.split("\n")) {
+      const owned = get(terminalsAtom(JSON.stringify({ _tag: "Session", sessionId: id })))
+      if (AsyncResult.isInitial(owned)) return undefined
+      terminals[id] = AsyncResult.isSuccess(owned) ? owned.value.map((each) => each.id) : []
+    }
+    const refused = refusedPorts(window.location, daemonAddress())
+    return runServers(
+      AsyncResult.isSuccess(servers)
+        ? servers.value.filter((server) => !refused.has(server.port))
+        : [],
+      terminals,
+    )
+  }),
+)
 
 function Setup({ request }: { readonly request: ArenaPreviewRequest }) {
-  const servers = useLocalServers(true)
-  const [found, setFound] = useState<Readonly<Record<string, string>>>({})
+  const { runs } = request
+  const found = useAtomValue(runServersAtom(runs.map(({ session }) => session.id).join("\n")))
   const [typed, setTyped] = useState<Readonly<Record<string, string>>>({})
-  const [size, setSize] = useState<(typeof VIEWPORTS)[number]["id"]>("desktop")
-  const [shown, setShown] = useState<Readonly<Record<string, string | undefined>>>()
+  const [shown, setShown] = useState<Urls>()
+  const [changing, setChanging] = useState(false)
   const [error, setError] = useState<string>()
 
   if (desktopPreview() === undefined) {
@@ -66,13 +77,39 @@ function Setup({ request }: { readonly request: ArenaPreviewRequest }) {
       </p>
     )
   }
-  const viewport = VIEWPORTS.find((each) => each.id === size) ?? VIEWPORTS[0]
+  if (shown !== undefined) {
+    return (
+      <Pages
+        request={request}
+        urls={shown}
+        onChange={() => {
+          setChanging(true)
+          setShown(undefined)
+        }}
+      />
+    )
+  }
+  if (found === undefined) {
+    return (
+      <p
+        role="status"
+        className="well flex items-center justify-center gap-2 px-4 py-10 text-2sm text-muted-foreground smooth-16"
+      >
+        <Spinner /> Looking for each run&apos;s server
+      </p>
+    )
+  }
+
+  const all = Object.values(found)
+  if (!changing && !all.includes(undefined) && !sameServer(all)) setShown(found)
   const valueOf = (id: string) => typed[id] ?? found[id] ?? ""
+  const asked = changing ? runs : runs.filter(({ session }) => found[session.id] === undefined)
+  const known = runs.filter((run) => !asked.includes(run)).map(({ name }) => name)
 
   const open = () => {
     const refused = refusedPorts(window.location, daemonAddress())
     const urls: Record<string, string | undefined> = {}
-    for (const { session, name } of request.runs) {
+    for (const { session, name } of runs) {
       const value = valueOf(session.id).trim()
       if (value === "") {
         urls[session.id] = undefined
@@ -92,80 +129,50 @@ function Setup({ request }: { readonly request: ArenaPreviewRequest }) {
     setShown(urls)
   }
 
-  if (shown !== undefined) {
-    return (
-      <Pages
-        request={request}
-        urls={shown}
-        viewport={viewport}
-        onBack={() => setShown(undefined)}
-      />
-    )
-  }
   return (
-    <>
+    <form
+      className="flex min-h-0 flex-col"
+      onSubmit={(event) => {
+        event.preventDefault()
+        open()
+      }}
+    >
       <div className="well flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3.5 smooth-16">
-        {request.runs.map(({ session, name }) => (
+        {!changing && asked.length > 0 && (
+          <p className="text-2sm text-pretty text-muted-foreground">
+            {known.length === 0
+              ? "No run has a server going yet. Start one in its terminal, or type an address."
+              : `Humanity found the address of ${known.join(" and ")}. Type the rest.`}
+          </p>
+        )}
+        {asked.map(({ session, name }) => (
           <Address
             key={session.id}
             name={name}
-            sessionId={session.id}
-            servers={servers}
             value={valueOf(session.id)}
-            onFound={(url) =>
-              setFound((current) =>
-                current[session.id] === url ? current : { ...current, [session.id]: url },
-              )
-            }
             onChange={(url) => setTyped((current) => ({ ...current, [session.id]: url }))}
           />
         ))}
-        <div className="flex items-center gap-3 text-2sm">
-          <span className="w-40 shrink-0">Size</span>
-          <Choice
-            label="Size"
-            value={size}
-            onChange={setSize}
-            options={VIEWPORTS.map(({ id, label, width, height }) => ({
-              value: id,
-              label: `${label}, ${width}×${height}`,
-            }))}
-          />
-        </div>
-        <p className="text-xs text-muted-foreground">
-          Servers started in a run&apos;s terminals are filled in. One left empty is shown as
-          missing.
-        </p>
+        <p className="text-xs text-muted-foreground">One left empty is shown as missing.</p>
       </div>
       {error !== undefined && <InlineError className="px-3 pt-2">{error}</InlineError>}
       <div className="flex justify-end p-1.5 pt-3">
-        <Button onClick={open}>Open the pages</Button>
+        <Button type="submit">Open the pages</Button>
       </div>
-    </>
+    </form>
   )
 }
 
 function Address({
   name,
-  sessionId,
-  servers,
   value,
-  onFound,
   onChange,
 }: {
   readonly name: string
-  readonly sessionId: SessionId
-  readonly servers: ReadonlyArray<LocalServer>
   readonly value: string
-  readonly onFound: (url: string) => void
   readonly onChange: (url: string) => void
 }) {
   const id = useId()
-  const server = useServerOf(sessionId, servers)
-  const found = useEffectEvent(onFound)
-  useEffect(() => {
-    if (server !== undefined) found(server)
-  }, [server])
   return (
     <div className="flex items-center gap-3 text-2sm">
       <label htmlFor={id} className="w-40 shrink-0 truncate">
@@ -174,7 +181,7 @@ function Address({
       <Input
         id={id}
         className="font-mono text-xs md:text-xs"
-        placeholder={server ?? "localhost:3000"}
+        placeholder="localhost:3000"
         spellCheck={false}
         value={value}
         onChange={(event) => onChange(event.target.value)}
@@ -186,33 +193,43 @@ function Address({
 function Pages({
   request,
   urls,
-  viewport,
-  onBack,
+  onChange,
 }: {
   readonly request: ArenaPreviewRequest
-  readonly urls: Readonly<Record<string, string | undefined>>
-  readonly viewport: (typeof VIEWPORTS)[number]
-  readonly onBack: () => void
+  readonly urls: Urls
+  readonly onChange: () => void
 }) {
-  const [pages] = useState(() =>
-    request.runs.map(({ session, name }) => ({
+  const [size, setSize] = useState<(typeof VIEWPORTS)[number]["id"]>("desktop")
+  const [runs] = useState(request.runs)
+  const pages = useMemo(() => {
+    const { width, height } = VIEWPORTS.find((each) => each.id === size) ?? VIEWPORTS[0]
+    return runs.map(({ session, name }) => ({
       id: session.id as string,
       label: name,
       server: urls[session.id],
-      width: viewport.width,
-      height: viewport.height,
+      width,
+      height,
       partition: isolatedPartition(session.id),
-    })),
-  )
+    }))
+  }, [runs, size, urls])
   const first = Object.values(urls).find((url) => url !== undefined)
   return (
-    <>
-      <div className="px-1.5 pb-2">
-        <Button size="xs" variant="muted" onClick={onBack}>
+    <div data-pages className="flex min-h-0 flex-1 flex-col">
+      <div className="flex items-center gap-2 px-1.5 pb-2">
+        <Choice
+          label="Size"
+          value={size}
+          onChange={setSize}
+          options={VIEWPORTS.map(({ id, label, width, height }) => ({
+            value: id,
+            label: `${label}, ${width}×${height}`,
+          }))}
+        />
+        <Button size="sm" variant="muted" className="ml-auto" onClick={onChange}>
           Change the addresses
         </Button>
       </div>
       <SyncedPages pages={pages} initialPath={first === undefined ? "/" : pathOf(first)} />
-    </>
+    </div>
   )
 }

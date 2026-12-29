@@ -182,11 +182,7 @@ export function BulkBar() {
           size="xs"
           variant="muted"
           disabled={pending || cleanable.length === 0}
-          title={
-            cleanable.length === 0
-              ? "Only ended threads in a worktree have one to clean up"
-              : undefined
-          }
+          title={cleanable.length === 0 ? "Only for ended threads with a worktree" : undefined}
           onClick={() => setConfirming("cleanup")}
         >
           <FolderX />

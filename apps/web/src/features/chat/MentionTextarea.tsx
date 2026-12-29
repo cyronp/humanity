@@ -1,6 +1,7 @@
 import { cn } from "cn"
 import { type ComponentProps, useMemo, useRef } from "react"
 import { InputGroupTextarea } from "@/components/ui/input-group"
+import { splitBlanks } from "@/features/library/blanks"
 import { splitMentions } from "./fileMention.ts"
 import { FileTypeIcon } from "./FileTypeIcon.tsx"
 
@@ -11,8 +12,13 @@ export function MentionTextarea({
   value,
   onScroll,
   mentions,
+  blanks,
   ...props
-}: ComponentProps<typeof InputGroupTextarea> & { readonly mentions: ReadonlyArray<string> }) {
+}: ComponentProps<typeof InputGroupTextarea> & {
+  readonly mentions: ReadonlyArray<string>
+  /** The blanks of a template still to be written. */
+  readonly blanks: ReadonlyArray<string>
+}) {
   const mirror = useRef<HTMLDivElement>(null)
   const text = typeof value === "string" ? value : ""
   const segments = useMemo(() => splitMentions(text, new Set(mentions)), [text, mentions])
@@ -29,7 +35,15 @@ export function MentionTextarea({
       >
         {segments.map((segment, index) =>
           segment.kind === "text" ? (
-            segment.text
+            splitBlanks(segment.text, blanks).map((part, at) =>
+              part.kind === "plain" ? (
+                part.text
+              ) : (
+                <span key={at} className="rounded-sm bg-primary/15 ring-1 ring-primary/30">
+                  {part.text}
+                </span>
+              ),
+            )
           ) : (
             <span key={index} className="text-file-ref">
               <span className="relative text-transparent">

@@ -94,8 +94,7 @@ export function SkillsSettings({
           <div className="flex flex-col gap-1">
             <h3 className={SETTINGS_HEADING}>From your agents</h3>
             <p className="text-2sm text-muted-foreground">
-              Found in the folders of the CLIs on this computer, read where they are. Each agent
-              gets the ones it doesn't load itself, while Skills is on in Agent → Tools.
+              Found on this computer. Shared between agents while Skills is on under Tools.
             </p>
           </div>
           {groupByLocation(personal).map(([location, skills]) => (

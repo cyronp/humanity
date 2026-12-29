@@ -219,7 +219,7 @@ function ContextRow({
             variant="outline"
             size="xs"
             disabled={fresh.pending}
-            title="Start over with Humanity's record of this thread, sent with your next message"
+            title="Keeps a record of this thread"
             onClick={() => void start()}
           >
             <RotateCcw />
@@ -296,7 +296,6 @@ function ChecksRow({
         type="button"
         variant="outline"
         size="xs"
-        title="Put the failing output in your message, folded"
         onClick={() => {
           onInsert(checksMessage(results), checksLabel(results))
           setChecksState(sessionId, undefined)

@@ -27,6 +27,8 @@ import {
 import { Input } from "@/components/ui/input"
 import { projectsAtom } from "@/features/projects/atoms"
 import { allSessionsAtom } from "@/features/session/atoms"
+import { KeepCard } from "@/features/keep/KeepCard"
+import { EditKept } from "@/features/keep/KeptHere"
 import { closeSettings, selectSettingsItem, useSettings } from "@/features/settings/settings"
 import { SettingsFrame, SettingsScroll } from "@/features/settings/SettingsLayout"
 import { keys } from "@/lib/rpc"
@@ -35,7 +37,6 @@ import {
   changeMemoryAtom,
   EVERY_PROJECT,
   memoriesAtom,
-  memoryDialog,
   memoryFilesDialog,
   removeMemoryAtom,
 } from "./atoms.ts"
@@ -51,6 +52,7 @@ export function MemorySettings() {
   const result = useAtomValue(memoriesAtom(scope))
   const [query, setQuery] = useState("")
   const sought = useDeferredValue(query.trim())
+  const [adding, setAdding] = useState(false)
 
   return (
     <SettingsFrame
@@ -73,7 +75,8 @@ export function MemorySettings() {
             variant="ghost"
             size="sm"
             className="rounded-full"
-            onClick={() => memoryDialog.show({ projectId, statement: "", source: MANUAL_SOURCE })}
+            aria-expanded={adding}
+            onClick={() => setAdding(true)}
           >
             <Plus />
             Add
@@ -83,9 +86,17 @@ export function MemorySettings() {
     >
       <SettingsScroll>
         <p className="pb-4 text-2sm text-muted-foreground">
-          What new threads are told about your projects, whichever agent runs them. Suggestions wait
-          for your approval.
+          What every new thread knows about your projects.
         </p>
+        {adding && (
+          <KeepCard
+            key={scope}
+            request={{ projectId, text: "", source: MANUAL_SOURCE }}
+            kinds={projectId === null ? ["rule"] : ["rule", "decision"]}
+            onDone={() => setAdding(false)}
+            className="mb-4"
+          />
+        )}
         <div className="flex flex-wrap gap-2 pb-2">
           <Choice
             label="Project"
@@ -131,7 +142,7 @@ export function MemorySettings() {
             if (memories.length === 0) {
               return (
                 <p className="py-6 text-2sm text-muted-foreground">
-                  Nothing saved yet. Use “Save to memory” on a message, or add an entry here.
+                  Nothing kept yet. Use “Keep this” on a message, or add an entry here.
                 </p>
               )
             }
@@ -184,13 +195,7 @@ function MemoryRow({
   const apply = (next: MemoryChange) =>
     change.run({ payload: { id: memory.id, change: next }, reactivityKeys: [keys.memory] })
   const drop = (id: string) => remove.run({ payload: { id }, reactivityKeys: [keys.memory] })
-  const edit = () =>
-    memoryDialog.show({
-      projectId: memory.projectId,
-      statement: memory.statement,
-      source: memory.source,
-      editing: memory,
-    })
+  const [editing, setEditing] = useState(false)
   const pending = change.pending || remove.pending
   const suggested = memory.state === "suggested"
   const error = change.error ?? remove.error
@@ -204,6 +209,13 @@ function MemoryRow({
     new Date(memory.updatedAt).toLocaleDateString(),
   ].filter((part) => part !== undefined)
 
+  if (editing) {
+    return (
+      <li className="py-2.5">
+        <EditKept kept={{ kind: "rule", memory }} onDone={() => setEditing(false)} />
+      </li>
+    )
+  }
   return (
     <li className="flex flex-col gap-1.5 py-2.5">
       <div className="flex items-start gap-2">
@@ -237,7 +249,7 @@ function MemoryRow({
               disabled={pending}
               onClick={() => void apply({ _tag: "Approve" })}
             >
-              Approve
+              Keep
             </Button>
             <Button
               size="xs"
@@ -245,7 +257,7 @@ function MemoryRow({
               disabled={pending}
               onClick={() => void drop(memory.id)}
             >
-              Reject
+              Dismiss
             </Button>
           </>
         )}
@@ -261,7 +273,7 @@ function MemoryRow({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-48">
-            <DropdownMenuItem onSelect={edit}>Edit…</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setEditing(true)}>Edit</DropdownMenuItem>
             {memory.state === "approved" && (
               <>
                 <DropdownMenuItem

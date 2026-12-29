@@ -15,7 +15,7 @@ import { cn } from "cn"
 import type { InsertBlock } from "@/features/chat/blocks"
 import { copyToClipboard } from "@/lib/clipboard"
 import { Exit } from "effect"
-import { Download, Globe, RotateCw, Square, TriangleAlert, Video, X } from "lucide-react"
+import { Columns2, Download, Globe, RotateCw, Square, TriangleAlert, Video, X } from "lucide-react"
 import {
   type FormEvent,
   type KeyboardEvent,
@@ -41,12 +41,12 @@ import {
 import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { daemonAddress } from "@/lib/connection"
-import { bugReportDialog } from "@/features/bug-report/BugReportDialog"
+import { bugReportPanel } from "@/features/bug-report/request"
 import { pageReport } from "@/features/bug-report/excerpts"
 import {
   type PageStage,
   registerStage,
-  visualDialog,
+  visualPanel,
   type VisualRequest,
 } from "@/features/visual/atoms"
 import { adjustmentMessage, onServer, pathOf } from "@/features/visual/flow"
@@ -59,6 +59,7 @@ import {
   settleScript,
 } from "@/features/visual/scripts"
 import { useStepRecorder } from "@/features/visual/useStepRecorder"
+import { ToolOffer } from "@/features/workflow/ToolOffer"
 import { useTool } from "@/features/workflow/useWorkflow"
 import { probeAtom } from "./atoms.ts"
 import { registerPreviewExecutor } from "./agentBridge.ts"
@@ -470,7 +471,7 @@ export function BrowserView({
 
   const visualChecks = useTool("visualChecks")
   const openVisual = (more: Partial<VisualRequest> = {}) =>
-    visualDialog.show({ sessionId, ...more })
+    visualPanel.show({ sessionId, ...more }, { beside: true })
   const steps = useStepRecorder(control, ({ steps, left }) =>
     openVisual({ view: "steps", steps, left }),
   )
@@ -510,15 +511,18 @@ export function BrowserView({
         ? undefined
         : await bridge.capture(guest).catch(() => undefined)
     const size = tab === undefined ? undefined : viewportSize(tab.viewport)
-    bugReportDialog.show({
-      sessionId,
-      from: pageReport(
-        tabUrl ?? "",
-        size === undefined ? undefined : `${size.width}×${size.height}`,
-        live.issues,
-      ),
-      ...(png === undefined ? {} : { screenshot: await imageFile(png, "bug") }),
-    })
+    bugReportPanel.show(
+      {
+        sessionId,
+        from: pageReport(
+          tabUrl ?? "",
+          size === undefined ? undefined : `${size.width}×${size.height}`,
+          live.issues,
+        ),
+        ...(png === undefined ? {} : { screenshot: await imageFile(png, "bug") }),
+      },
+      { beside: true },
+    )
   }
 
   const pageTabs = memory.tabs.filter((each) => each.url !== null)
@@ -692,6 +696,17 @@ export function BrowserView({
         {native && finding && tabUrl !== null && (
           <FindBar key={tab?.id} live={live} control={control} onClose={() => setFinding(false)} />
         )}
+        {showsPage && added?.what === "Screenshot" && added.url === tabUrl && (
+          <ToolOffer
+            tool="visualChecks"
+            icon={<Columns2 />}
+            action="Try it"
+            onTurnedOn={() => openVisual()}
+            className="border-b py-0.5 pr-1.5 pl-3"
+          >
+            See this page before and after a change, side by side.
+          </ToolOffer>
+        )}
         {error !== undefined && (
           <p role="alert" className="border-b px-3 py-2 text-xs text-destructive">
             {error}
@@ -817,7 +832,7 @@ export function BrowserView({
       {tabUrl !== null &&
         tab !== undefined &&
         (native ? (
-          <PaneFooter className="gap-0.5">
+          <PaneFooter className="@container/capture gap-0.5">
             <span role="status" className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
               {picking
                 ? "Click something on the page"
@@ -892,12 +907,7 @@ function RecordingNotice({
       {state._tag === "Saved" && (
         <>
           {onAdd !== undefined && (
-            <Button
-              variant="ghost"
-              size="xs"
-              title="Put the recording's path in your message"
-              onClick={() => onAdd(state.path)}
-            >
+            <Button variant="ghost" size="xs" onClick={() => onAdd(state.path)}>
               Add to message
             </Button>
           )}
@@ -1007,7 +1017,7 @@ function FrameFooter({
       {trouble !== undefined && <TriangleAlert className="size-3.5 shrink-0 text-warning" />}
       <span
         role="status"
-        title={trouble ?? "Back, forward, DevTools, screenshots and any site need the desktop app."}
+        title={trouble ?? "Screenshots and DevTools need the desktop app."}
         className="line-clamp-2 min-w-0 flex-1 py-0.5 text-xs text-muted-foreground"
       >
         {trouble ?? "Blank? Some pages refuse to show here."}
@@ -1047,8 +1057,8 @@ function Offers({
           <EmptyTitle>Preview a local app</EmptyTitle>
           <EmptyDescription>
             {offers.length === 0 && servers.length === 0
-              ? "Type an address above, such as localhost:3000. Servers your terminals start, and addresses the agent's commands print, show up here."
-              : "Pick a running server or an address the terminals and the agent's commands printed."}
+              ? "Type an address, like localhost:3000. Running servers show up here."
+              : "Pick a running server or address."}
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent className="max-w-md">

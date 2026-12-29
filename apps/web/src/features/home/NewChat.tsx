@@ -46,9 +46,10 @@ import { HomePulse } from "./HomePulse.tsx"
 import { SinceAway } from "./SinceAway.tsx"
 import { usePinnedDefaults } from "./pinnedDefaults.ts"
 import { type ThreadDefaults, threadDefaults } from "./threadDefaults.ts"
-import { importDialog } from "@/features/imports/ImportDialog"
-import { templatesDialog } from "@/features/library/atoms"
-import { useTemplatesCommand } from "@/features/library/useTemplatesCommand"
+import { appPanel } from "@/features/layout/appPanelState"
+import { SaveTemplateRow, TemplateModelRow } from "@/features/library/TemplateRows"
+import { useWantedModel } from "@/features/library/templates"
+import { useTemplateCommands } from "@/features/library/useTemplates"
 import { NewThreadMemory } from "@/features/memory/NewThreadMemory"
 import { VoiceButton } from "@/features/voice/VoiceButton"
 import { registerComposer } from "@/features/chat/composerBus"
@@ -221,7 +222,8 @@ function NewChatForm({
   const plain = isNoProject(project.id)
   const [chosenExtra, setExtra] = useState<ReadonlyArray<ModelChoice>>([])
   const compares = useTool("arena") && !plain
-  const templates = useTool("library")
+  const library = useTool("library")
+  const about = useWantedModel()
   const dictation = useTool("dictation")
   const remembers = useTool("memory")
   const extra = compares ? chosenExtra : NO_RUNS
@@ -243,28 +245,25 @@ function NewChatForm({
     recentScope: project.id,
     disabled: pending,
     projectId: project.id,
+    onTemplate: ({ model: wanted }) => {
+      if (wanted !== null && about(wanted).available) setModel(wanted)
+    },
   })
   const { files, insert } = draft
   const { provider, model } = chosenModel ?? defaults
   const lost = useConnectionLost()
   const fileAdd = files.add
-  const { fill, text } = draft
   const composerKey = `project-${project.id}`
   useEffect(
     () =>
       registerComposer(composerKey, {
         block: (block, label) => insert({ kind: "block", text: block, label }),
         attach: (added) => void fileAdd(added),
-        text: () => text,
-        fill,
-        pickModel: setModel,
         dropAttachment: files.remove,
       }),
-    [composerKey, insert, fileAdd, files.remove, fill, text],
+    [composerKey, insert, fileAdd, files.remove],
   )
-  const openTemplates = () =>
-    templatesDialog.show({ projectId: project.id, composerKey, draft: text })
-  useTemplatesCommand(openTemplates, templates)
+  useTemplateCommands(draft.templates, draft.applyTemplate)
 
   const branches = useAtomValue(branchesAtom(project.id))
   const chosen = chosenBranch?.projectId === project.id ? chosenBranch.name : undefined
@@ -278,7 +277,7 @@ function NewChatForm({
 
   const submit = async (event?: FormEvent) => {
     event?.preventDefault()
-    if (blocked) return
+    if (blocked || draft.holdForBlanks()) return
     setPending(true)
     setError(undefined)
     if (extra.length > 0) {
@@ -365,6 +364,12 @@ function NewChatForm({
                   detail={extra.length > 0 ? "Each gets a worktree of its own." : undefined}
                 />
               )}
+              <TemplateModelRow
+                draft={draft}
+                current={{ provider, model }}
+                onSwitch={(wanted) => setModel(wanted)}
+              />
+              {library && draft.saving && <SaveTemplateRow draft={draft} projectId={project.id} />}
               <ShelfError
                 title="The thread was not started."
                 message={error}
@@ -395,7 +400,9 @@ function NewChatForm({
                 projectId={project.id}
                 onFiles={(picked) => void files.add(picked)}
                 onInsert={insert}
-                onTemplates={templates ? openTemplates : undefined}
+                templates={library ? draft.templates : undefined}
+                onTemplate={draft.applyTemplate}
+                onSaveTemplate={draft.text.trim() === "" ? undefined : () => draft.setSaving(true)}
                 disabled={pending}
               />
               {!plain && (
@@ -413,7 +420,6 @@ function NewChatForm({
                 disabled={pending}
               />
               <div className="ml-auto flex min-w-0 items-center gap-1">
-                {dictation && <VoiceButton onDictated={draft.dictate} disabled={pending} />}
                 <ModelPicker
                   provider={provider}
                   value={model}
@@ -421,12 +427,14 @@ function NewChatForm({
                   effort={effort}
                   onEffortChange={setEffort}
                   disabled={pending}
+                  offersCompare={!plain}
                   compare={
                     compares
                       ? { others: extra, max: COMPARE_RUNS.max, onOthersChange: setExtra }
                       : undefined
                   }
                 />
+                {dictation && <VoiceButton onDictated={draft.dictate} disabled={pending} />}
                 <SendButton
                   ready={!blocked}
                   disabled={blocked}
@@ -453,7 +461,7 @@ function NewChatForm({
                 type="button"
                 variant="muted"
                 size="sm"
-                onClick={() => importDialog.show({ projectId: project.id })}
+                onClick={() => appPanel.show({ kind: "import", projectId: project.id })}
               >
                 <History />
                 Continue from the terminal

@@ -1,6 +1,7 @@
 import { InlineError } from "@/components/InlineError"
-import { SwitchSetting } from "@/features/settings/SettingsFields"
-import { SettingsGroup } from "@/features/settings/SettingsLayout"
+import { SwitchCard } from "@/features/settings/SettingsFields"
+import { SettingsCards, SettingsGroup } from "@/features/settings/SettingsLayout"
+import { ToolPreview } from "./ToolPreview.tsx"
 import { WORKFLOW_GROUPS } from "./tools.ts"
 import { useWorkflowSettings } from "./useWorkflow.ts"
 
@@ -11,16 +12,19 @@ export function WorkflowSwitches() {
       {error !== undefined && <InlineError>{error}</InlineError>}
       {WORKFLOW_GROUPS.map(({ title, tools }) => (
         <SettingsGroup key={title} title={title}>
-          {tools.map(({ tool, label, detail }) => (
-            <SwitchSetting
-              key={tool}
-              label={label}
-              detail={detail}
-              checked={workflow[tool]}
-              disabled={!ready}
-              onCheckedChange={(on) => void change(tool, on)}
-            />
-          ))}
+          <SettingsCards>
+            {tools.map(({ tool, label, detail }) => (
+              <SwitchCard
+                key={tool}
+                label={label}
+                detail={detail}
+                picture={<ToolPreview tool={tool} />}
+                checked={workflow[tool]}
+                disabled={!ready}
+                onCheckedChange={(on) => void change(tool, on)}
+              />
+            ))}
+          </SettingsCards>
         </SettingsGroup>
       ))}
     </>

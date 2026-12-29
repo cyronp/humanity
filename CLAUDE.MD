@@ -52,3 +52,9 @@ Before considering any task done, `lint`, `typecheck` and `test` must all pass.
 
 - When a library's docs and its installed API disagree, follow the installed API and say so in the end-of-task summary.
 - When a decision isn't covered by these rules or the existing code, **stop and ask** instead of guessing.
+
+## Text in the app
+
+- Say what the user wants to know at that moment, in as few words as it takes. Leave out how it works inside.
+- A button or menu item whose label already says it gets no tooltip. An icon's tooltip names the action: "Fork from here".
+- Add a second sentence only when it changes what the user would do, as when something is lost for good, leaves the computer or runs without asking.

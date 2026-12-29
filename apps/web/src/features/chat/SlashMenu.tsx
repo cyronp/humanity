@@ -1,10 +1,11 @@
-import type { Skill } from "@humanity/contracts"
+import type { PromptTemplate, Skill } from "@humanity/contracts"
 import { cn } from "cn"
-import { Sparkles } from "lucide-react"
+import { NotepadText, Sparkles } from "lucide-react"
 import { useEffect } from "react"
 import { Badge } from "@/components/ui/badge"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { TAG } from "@/features/extensions/styles"
+import { TemplateText } from "@/features/library/TemplateText"
 import type { SlashMenuState } from "./useSlashMenu.ts"
 
 export const slashMenuIds = (base: string) => ({
@@ -38,51 +39,82 @@ export function SlashMenu({
       className="absolute inset-x-0 bottom-[calc(100%-1.75rem)] overflow-hidden rounded-t-[25px] border border-b-0 border-border/60 bg-card pb-7 text-sm text-card-foreground shadow-md"
     >
       <ScrollArea viewportClassName="max-h-80 scroll-fade-y scroll-py-4">
-        <div id={ids.list} role="listbox" aria-label="Skills" className="p-1.5">
-          {menu.skills.length === 0 ? (
+        <div id={ids.list} role="listbox" aria-label="Templates and skills" className="p-1.5">
+          {menu.options.length === 0 ? (
             <p className="px-3.75 py-2 text-2sm text-muted-foreground" role="status">
-              No skill matches.
+              Nothing matches.
             </p>
           ) : (
-            menu.skills.map((skill, index) => (
+            menu.options.map((option, index) => (
               <div
-                key={`${skill.source}:${skill.location}:${skill.name}`}
+                key={
+                  option.type === "template"
+                    ? option.template.id
+                    : `${option.skill.source}:${option.skill.location}:${option.skill.name}`
+                }
                 id={ids.option(index)}
                 role="option"
                 aria-selected={index === menu.highlighted}
                 onMouseEnter={() => menu.highlight(index)}
-                onClick={() => menu.pick(skill)}
+                onClick={() => menu.pick(option)}
                 className={cn(
                   "flex cursor-default items-start gap-2.5 px-3.75 py-1.75 select-none smooth-12",
                   index === menu.highlighted && "bg-foreground/10",
                 )}
               >
-                <Sparkles className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span className="truncate font-mono text-xs font-medium">
-                      {skill.invocation.startsWith("/") ? skill.invocation : `/${skill.name}`}
-                    </span>
-                    <Badge variant="secondary" className={cn(TAG, "shrink-0 px-1 text-xs")}>
-                      {SOURCE_LABEL[skill.source]}
-                    </Badge>
-                    {!skill.invocation.startsWith("/") && (
-                      <span className="truncate text-xs text-muted-foreground">
-                        sent as “{skill.invocation}”
-                      </span>
-                    )}
-                  </span>
-                  {skill.description !== "" && (
-                    <span className="line-clamp-2 text-xs text-muted-foreground">
-                      {skill.description}
-                    </span>
-                  )}
-                </span>
+                {option.type === "template" ? (
+                  <TemplateOption template={option.template} />
+                ) : (
+                  <SkillOption skill={option.skill} />
+                )}
               </div>
             ))
           )}
         </div>
       </ScrollArea>
     </div>
+  )
+}
+
+function SkillOption({ skill }: { readonly skill: Skill }) {
+  return (
+    <>
+      <Sparkles className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="truncate font-mono text-xs font-medium">
+            {skill.invocation.startsWith("/") ? skill.invocation : `/${skill.name}`}
+          </span>
+          <Badge variant="secondary" className={cn(TAG, "shrink-0 px-1 text-xs")}>
+            {SOURCE_LABEL[skill.source]}
+          </Badge>
+          {!skill.invocation.startsWith("/") && (
+            <span className="truncate text-xs text-muted-foreground">
+              sent as “{skill.invocation}”
+            </span>
+          )}
+        </span>
+        {skill.description !== "" && (
+          <span className="line-clamp-2 text-xs text-muted-foreground">{skill.description}</span>
+        )}
+      </span>
+    </>
+  )
+}
+
+function TemplateOption({ template }: { readonly template: PromptTemplate }) {
+  return (
+    <>
+      <NotepadText className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="truncate text-xs font-medium">{template.name}</span>
+          <Badge variant="secondary" className={cn(TAG, "shrink-0 px-1 text-xs")}>
+            template
+          </Badge>
+        </span>
+        <TemplateText text={template.text} className="line-clamp-2 text-xs" />
+      </span>
+    </>
   )
 }

@@ -1,5 +1,5 @@
 import type { SessionId } from "@humanity/contracts"
-import { dialogState } from "@/lib/dialogState"
+import { guestPanel } from "@/features/session/panel/guests"
 
 export interface ReplayRequest {
   readonly sessionId: SessionId
@@ -7,5 +7,5 @@ export interface ReplayRequest {
   readonly entryId?: string | undefined
 }
 
-export const replayDialog = dialogState<ReplayRequest>()
-export const openReplay = replayDialog.show
+export const replayPanel = guestPanel<ReplayRequest>("replay")
+export const openReplay = replayPanel.show

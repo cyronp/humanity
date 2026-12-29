@@ -147,7 +147,7 @@ function EntryForm({
         <DialogTitle className="wrap-anywhere">{title}</DialogTitle>
         <DialogDescription>
           {action.kind === "new"
-            ? "A path in the thread’s folder. Folders in it are made as needed."
+            ? "Missing folders are created."
             : action.kind === "rename"
               ? "Change the name, or the path to move it."
               : deleteNote(action, files, tracked)}

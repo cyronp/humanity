@@ -3,6 +3,7 @@ import { useAtomValue } from "@effect/atom-react"
 import { Atom } from "effect/reactivity"
 import { type SetStateAction, useCallback, useState } from "react"
 import type { DraftBlock } from "@/features/chat/blocks"
+import type { UsedTemplate } from "@/features/library/blanks"
 import { registry } from "@/lib/registry"
 
 export interface StoredAttachment {
@@ -18,6 +19,7 @@ export interface ComposerDraft {
   readonly chosen: ReadonlyArray<string>
   readonly attachments: ReadonlyArray<StoredAttachment>
   readonly blocks: ReadonlyArray<DraftBlock>
+  readonly template?: UsedTemplate | undefined
 }
 
 export interface CommitDraft {

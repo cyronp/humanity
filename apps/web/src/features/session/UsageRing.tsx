@@ -205,9 +205,8 @@ function ContextSection({
         indicatorClassName={cn("rounded-full", BAR_CLASS[level])}
       />
       <p className="text-xs text-muted-foreground tabular-nums">
-        {formatTokens(context.usedTokens)} of {formatTokens(context.maxTokens)} tokens used. When it
-        is full, the agent compacts or forgets the oldest part. A fresh session starts over with
-        Humanity&apos;s record of this thread, sent with your next message.
+        {formatTokens(context.usedTokens)} of {formatTokens(context.maxTokens)} tokens used. When
+        full, the agent forgets the oldest part. A fresh session keeps a record of this thread.
       </p>
       <Button
         size="sm"

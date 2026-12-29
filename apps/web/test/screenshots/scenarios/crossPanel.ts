@@ -46,7 +46,7 @@ const rangeThread = session({
   updatedAt: at(-1),
 })
 
-const terminal = (
+export const terminal = (
   overrides: Omit<Partial<TerminalInfo>, "id"> & { readonly id: string },
 ): TerminalInfo => ({
   owner: { _tag: "Session", sessionId: rangeThread.id },

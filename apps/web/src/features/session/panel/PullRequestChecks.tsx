@@ -141,7 +141,7 @@ function AddLogButton({
         size="xs"
         disabled={pending}
         onClick={() => void add()}
-        title="Puts the end of its log in your message, to edit and send"
+        title="Adds the log to your message"
       >
         {pending && <Spinner />}
         {added ? "Added to your message" : "Ask the agent to fix it"}

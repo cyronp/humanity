@@ -269,12 +269,7 @@ function CommentEntry({
             )}
           >
             {onAdd !== undefined && (
-              <IconButton
-                variant="ghost"
-                size="icon-xs"
-                label="Add this comment to my message"
-                onClick={onAdd}
-              >
+              <IconButton variant="ghost" size="icon-xs" label="Add to message" onClick={onAdd}>
                 <MessageSquarePlus />
               </IconButton>
             )}

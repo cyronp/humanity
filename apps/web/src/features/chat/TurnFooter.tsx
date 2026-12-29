@@ -5,7 +5,7 @@ import { useState } from "react"
 import { Spinner } from "@/components/ui/spinner"
 import { CopyButton } from "@/components/CopyButton"
 import { IconButton } from "@/components/IconButton"
-import { MessageMore } from "@/features/library/MessageMore"
+import { KeepButton } from "@/features/keep/KeepButton"
 import { formatTokens } from "@/features/session/usage"
 import { type TranscriptActions, type TurnEnd, useTranscriptActions } from "./transcriptActions.ts"
 import { TurnPageButton } from "./TurnPageButton.tsx"
@@ -96,9 +96,10 @@ function TurnActions({
       )}
       {onFork !== undefined && <ForkButton turn={turn} onFork={onFork} />}
       {turn.reply !== "" && resultId !== undefined && (
-        <MessageMore
+        <KeepButton
           messageId={resultId}
           text={turn.reply}
+          from="agent"
           className={cn(REVEAL_TURN, "aria-expanded:opacity-100")}
         />
       )}
@@ -130,11 +131,7 @@ function ForkButton({
         size="icon-xs"
         className={cn(!pending && REVEAL_TURN, "aria-disabled:text-muted-foreground/50")}
         label="Fork from here"
-        tooltip={
-          working
-            ? "The agent is working. Stop it to fork from here."
-            : "Fork from here, into a thread and a worktree of its own"
-        }
+        tooltip={working ? "Stop the agent to fork" : "Fork from here"}
         aria-disabled={working || pending}
         onClick={() => void fork()}
       >

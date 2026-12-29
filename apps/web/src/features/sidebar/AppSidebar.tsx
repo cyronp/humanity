@@ -25,9 +25,8 @@ import { allSessionsAtom } from "@/features/session/atoms"
 import { AccountSwitcher } from "@/features/providers/AccountSwitcher"
 import { openSettings } from "@/features/settings/settings"
 import { useAllTelemetry } from "@/features/telemetry/atoms"
-import { activityDialog } from "@/features/activity/ActivityDialog"
+import { appPanel } from "@/features/layout/appPanelState"
 import { UpdatesButton } from "@/features/notifications/UpdatesButton"
-import { openMergeSimulator } from "@/features/merge-simulator/state"
 import { openUsage } from "@/features/usage/usage"
 import { useTool } from "@/features/workflow/useWorkflow"
 import { ArchiveThreadButton } from "./ArchiveThreadButton.tsx"
@@ -188,7 +187,7 @@ export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode
                 label="What the agents work on"
                 onClick={() => {
                   close()
-                  activityDialog.show({})
+                  appPanel.show({ kind: "activity" })
                 }}
               >
                 <Waypoints />
@@ -197,10 +196,10 @@ export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode
                 variant="muted"
                 size="icon-sm"
                 side="top"
-                label="Merge simulator"
+                label="Try a merge"
                 onClick={() => {
                   close()
-                  openMergeSimulator()
+                  appPanel.show({ kind: "merge" })
                 }}
               >
                 <GitMerge />
@@ -349,7 +348,7 @@ function Conversations({
         <SidebarGroupTree nodes={layout.groups} renderThread={renderThread} />
       )}
       {showsGroups && layout.tail.length === 0 && (
-        <DropZone target={{ kind: "ungrouped" }} label="Drop here to take it out of its group" />
+        <DropZone target={{ kind: "ungrouped" }} label="Drop here to ungroup" />
       )}
       {layout.tail.map((section) =>
         showsGroups ? (

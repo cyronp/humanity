@@ -48,6 +48,11 @@ function MessageScrollerViewport({
   )
 }
 
+/**
+ * The chat follows its end, or stays where the reader left it. The library can also move a new
+ * prompt to the top with an empty space under it, but it picks the wrong prompt when one row takes
+ * the place of another, so nothing here is marked as an anchor and that space is never shown.
+ */
 function MessageScrollerContent({
   className,
   ...props
@@ -55,6 +60,7 @@ function MessageScrollerContent({
   return (
     <MessageScrollerPrimitive.Content
       data-slot="message-scroller-content"
+      spacerClassName="hidden"
       className={cn("flex h-max min-h-full flex-col gap-6", className)}
       {...props}
     />
@@ -63,13 +69,11 @@ function MessageScrollerContent({
 
 function MessageScrollerItem({
   className,
-  scrollAnchor = false,
   ...props
-}: React.ComponentProps<typeof MessageScrollerPrimitive.Item>) {
+}: Omit<React.ComponentProps<typeof MessageScrollerPrimitive.Item>, "scrollAnchor">) {
   return (
     <MessageScrollerPrimitive.Item
       data-slot="message-scroller-item"
-      scrollAnchor={scrollAnchor}
       className={cn(
         "min-w-0 shrink-0 [contain-intrinsic-size:auto_10rem] [content-visibility:auto]",
         className,

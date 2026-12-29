@@ -1,5 +1,5 @@
 import { type Autonomy, DEFAULT_AUTONOMY, type PinnedEffort } from "@humanity/contracts"
-import { useId } from "react"
+import { type ReactNode, useId } from "react"
 import { ErrorNote } from "@/components/ErrorNote"
 import {
   Select,
@@ -13,7 +13,10 @@ import { AUTONOMY_OPTIONS } from "@/features/policy/AutonomyPicker"
 import { EFFORT_OPTIONS } from "@/features/providers/effort"
 import { modKey } from "@/lib/shortcuts"
 import { type SendKey, useUiPreferences } from "@/lib/uiPreferences"
+import { ThinkingPicture, ToolCallsPicture } from "./DisplayPictures.tsx"
 import { ModelDefaultSelect } from "./ModelDefaultSelect.tsx"
+import { PermissionPicture } from "./PermissionPicture.tsx"
+import { PictureChoice, type PictureOption } from "./PictureChoice.tsx"
 import {
   SettingsChoice,
   SettingsFrame,
@@ -28,8 +31,27 @@ import { useThreadPreferences } from "./threadPreferences.ts"
 
 const LAST = "last"
 
-const autonomyLabel = (value: Autonomy) =>
-  AUTONOMY_OPTIONS.find((option) => option.value === value)?.label ?? value
+const PERMISSIONS = AUTONOMY_OPTIONS.map(
+  ({ value, label, description }): PictureOption<Autonomy> => ({
+    value,
+    label,
+    tag: value === DEFAULT_AUTONOMY ? "default" : undefined,
+    detail: description,
+    picture: <PermissionPicture autonomy={value} />,
+  }),
+)
+
+type Folding = "folded" | "open"
+
+const foldOptions = (
+  picture: (open: boolean) => ReactNode,
+): ReadonlyArray<PictureOption<Folding>> => [
+  { value: "folded", label: "Folded", picture: picture(false) },
+  { value: "open", label: "Open", picture: picture(true) },
+]
+
+const THINKING = foldOptions((open) => <ThinkingPicture open={open} />)
+const TOOL_CALLS = foldOptions((open) => <ToolCallsPicture open={open} />)
 
 export function ChatSettings() {
   return (
@@ -91,30 +113,19 @@ function NewThreadDefaults() {
             </SelectContent>
           </Select>
         </SettingsRow>
-        <SettingsRow label="Permissions" labelId={autonomyId} detail="A project can set its own">
-          <Select
-            value={pinned.autonomy ?? LAST}
-            onValueChange={(value) =>
-              void set({
-                ...pinned,
-                autonomy: AUTONOMY_OPTIONS.find((option) => option.value === value)?.value ?? null,
-              })
-            }
+        <SettingsRow
+          label="Permissions"
+          labelId={autonomyId}
+          detail="A project can set its own"
+          stacked
+        >
+          <PictureChoice
+            labelledBy={autonomyId}
+            options={PERMISSIONS}
+            value={pinned.autonomy ?? DEFAULT_AUTONOMY}
+            onChange={(autonomy) => void set({ ...pinned, autonomy })}
             disabled={!ready}
-          >
-            <SelectTrigger className="w-64" aria-labelledby={autonomyId}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={LAST}>{autonomyLabel(DEFAULT_AUTONOMY)} (default)</SelectItem>
-              {AUTONOMY_OPTIONS.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  <option.icon />
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          />
         </SettingsRow>
       </SettingsRows>
       {error !== undefined && <ErrorNote title="The default was not saved" message={error} />}
@@ -129,7 +140,7 @@ function FinishedThreadSettings() {
       <SettingsRows>
         <SwitchSetting
           label="Archive when the pull request merges"
-          detail="Once the agent has stopped and nothing is left uncommitted. Pinned threads stay"
+          detail="Only when everything is committed. Pinned threads stay"
           checked={archivesMerged}
           disabled={!ready}
           onCheckedChange={(on) => void setArchivesMerged(on)}
@@ -170,7 +181,7 @@ function ComposerSettings() {
         </SettingsRow>
         <SwitchSetting
           label="Suggest the next message"
-          detail="Tab puts it in the message box. Claude Code only, and paused near your plan's limit"
+          detail="Press Tab to use it. Claude Code only"
           checked={suggestPrompts}
           disabled={!ready}
           onCheckedChange={(on) => void setSuggestPrompts(on)}
@@ -183,18 +194,36 @@ function ComposerSettings() {
 
 function DisplaySettings() {
   const [preferences, change] = useUiPreferences()
+  const thinkingId = useId()
+  const toolsId = useId()
   return (
     <SettingsRows>
-      <SwitchSetting
-        label="Show thinking expanded"
-        checked={preferences.expandThinking}
-        onCheckedChange={(expandThinking) => change({ expandThinking })}
-      />
-      <SwitchSetting
-        label="Show tool calls expanded"
-        checked={preferences.expandToolCalls}
-        onCheckedChange={(expandToolCalls) => change({ expandToolCalls })}
-      />
+      <SettingsRow
+        label="Thinking"
+        labelId={thinkingId}
+
+        stacked
+      >
+        <PictureChoice
+          labelledBy={thinkingId}
+          options={THINKING}
+          value={preferences.expandThinking ? "open" : "folded"}
+          onChange={(next) => change({ expandThinking: next === "open" })}
+        />
+      </SettingsRow>
+      <SettingsRow
+        label="Tool calls"
+        labelId={toolsId}
+
+        stacked
+      >
+        <PictureChoice
+          labelledBy={toolsId}
+          options={TOOL_CALLS}
+          value={preferences.expandToolCalls ? "open" : "folded"}
+          onChange={(next) => change({ expandToolCalls: next === "open" })}
+        />
+      </SettingsRow>
     </SettingsRows>
   )
 }

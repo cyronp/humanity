@@ -31,6 +31,7 @@ import {
   SettingsRows,
 } from "./SettingsLayout.tsx"
 import { FontFamilySetting, NumberSetting, SwitchSetting } from "./SettingsFields.tsx"
+import { EditorPreview } from "./TextPreviews.tsx"
 
 const AUTO_SAVE: ReadonlyArray<{ readonly value: EditorAutoSave; readonly label: string }> = [
   { value: "off", label: "Off" },
@@ -100,33 +101,8 @@ export function EditorSettings() {
   return (
     <SettingsFrame id="settings-editor" title="Editor">
       <SettingsPane>
-        <SettingsGroup title="Saving">
-          <SettingsRows>
-            <SettingsRow
-              label="Auto save"
-              labelId={autoSaveId}
-              detail={AUTO_SAVE_DETAIL[preferences.autoSave]}
-            >
-              <SettingsChoice
-                labelledBy={autoSaveId}
-                options={AUTO_SAVE}
-                value={preferences.autoSave}
-                onChange={(autoSave) => change({ autoSave })}
-              />
-            </SettingsRow>
-            {preferences.autoSave === "afterDelay" && (
-              <NumberSetting
-                label="Auto save delay"
-                detail={`In milliseconds, ${EDITOR_AUTO_SAVE_DELAYS.min} to ${EDITOR_AUTO_SAVE_DELAYS.max.toLocaleString()}`}
-                value={preferences.autoSaveDelay}
-                bounds={EDITOR_AUTO_SAVE_DELAYS}
-                step={100}
-                onChange={(autoSaveDelay) => change({ autoSaveDelay })}
-              />
-            )}
-          </SettingsRows>
-        </SettingsGroup>
         <SettingsGroup title="Text">
+          <EditorPreview preferences={preferences} />
           <SettingsRows>
             <FontFamilySetting
               detail="Empty uses the app's monospace font"
@@ -153,6 +129,32 @@ export function EditorSettings() {
               bounds={EDITOR_TAB_SIZES}
               onChange={(tabSize) => change({ tabSize })}
             />
+          </SettingsRows>
+        </SettingsGroup>
+        <SettingsGroup title="Saving">
+          <SettingsRows>
+            <SettingsRow
+              label="Auto save"
+              labelId={autoSaveId}
+              detail={AUTO_SAVE_DETAIL[preferences.autoSave]}
+            >
+              <SettingsChoice
+                labelledBy={autoSaveId}
+                options={AUTO_SAVE}
+                value={preferences.autoSave}
+                onChange={(autoSave) => change({ autoSave })}
+              />
+            </SettingsRow>
+            {preferences.autoSave === "afterDelay" && (
+              <NumberSetting
+                label="Auto save delay"
+                detail={`In milliseconds, ${EDITOR_AUTO_SAVE_DELAYS.min} to ${EDITOR_AUTO_SAVE_DELAYS.max.toLocaleString()}`}
+                value={preferences.autoSaveDelay}
+                bounds={EDITOR_AUTO_SAVE_DELAYS}
+                step={100}
+                onChange={(autoSaveDelay) => change({ autoSaveDelay })}
+              />
+            )}
           </SettingsRows>
         </SettingsGroup>
         <SettingsGroup title="Files">
