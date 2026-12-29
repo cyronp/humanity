@@ -42,8 +42,8 @@ import { describeCause } from "@/lib/errors"
 import { isMac, modKey } from "@/lib/shortcuts"
 import { useUiPreferences } from "@/lib/uiPreferences"
 import { useAction } from "@/lib/useAction"
-import { templatesDialog } from "@/features/library/atoms"
-import { useTemplatesCommand } from "@/features/library/useTemplatesCommand"
+import { SaveTemplateRow, TemplateModelRow } from "@/features/library/TemplateRows"
+import { useTemplateCommands } from "@/features/library/useTemplates"
 import { VoiceButton } from "@/features/voice/VoiceButton"
 import { useTool } from "@/features/workflow/useWorkflow"
 import { AddMenu } from "./AddMenu.tsx"
@@ -56,8 +56,6 @@ export interface ComposerHandle {
   readonly dropAttachment: (id: string) => void
   readonly attach: (files: ReadonlyArray<File>) => void
   readonly openModelPicker: () => void
-  readonly text: () => string
-  readonly fill: (text: string, files?: ReadonlyArray<string>) => void
   readonly replace: (text: string) => void
   readonly changeAutonomy: (autonomy: Autonomy) => void
   readonly changeModel: (choice: ModelChoice) => void
@@ -137,8 +135,6 @@ export const Composer = memo(function Composer({
     dropAttachment: files.remove,
     attach: (added) => void files.add(added),
     openModelPicker: () => setPickerOpen(true),
-    text: () => text,
-    fill: draft.fill,
     replace: (next) => {
       setText(next)
       textarea.current?.focus()
@@ -148,11 +144,9 @@ export const Composer = memo(function Composer({
     changeEffort: (next) => void changeEffort(next),
   }))
 
-  const openTemplates = () =>
-    templatesDialog.show({ projectId, composerKey: sessionId, draft: text })
-  const templates = useTool("library")
+  const library = useTool("library")
   const dictation = useTool("dictation")
-  useTemplatesCommand(openTemplates, templates)
+  useTemplateCommands(draft.templates, draft.applyTemplate)
 
   const empty = message === ""
   const suggests = useSuggestsPrompts()
@@ -163,7 +157,7 @@ export const Composer = memo(function Composer({
   const blocked = disabled || pending || lost || files.reading || empty
 
   const submit = async (way: Way = "usual") => {
-    if (blocked) return
+    if (blocked || draft.holdForBlanks()) return
     setLastWay(way)
     const exit = await send({
       payload: {
@@ -337,6 +331,12 @@ export const Composer = memo(function Composer({
                 openModelPicker: () => setPickerOpen(true),
               }}
             />
+            <TemplateModelRow
+              draft={draft}
+              current={{ provider, model }}
+              onSwitch={(wanted) => void changeModel(wanted)}
+            />
+            {library && draft.saving && <SaveTemplateRow draft={draft} projectId={projectId} />}
             <ShelfError
               title="Not sent."
               message={error}
@@ -387,7 +387,9 @@ export const Composer = memo(function Composer({
               projectId={projectId}
               onFiles={(picked) => void files.add(picked)}
               onInsert={insert}
-              onTemplates={templates ? openTemplates : undefined}
+              templates={library ? draft.templates : undefined}
+              onTemplate={draft.applyTemplate}
+              onSaveTemplate={text.trim() === "" ? undefined : () => draft.setSaving(true)}
               disabled={disabled || pending}
             />
             <AutonomyPicker

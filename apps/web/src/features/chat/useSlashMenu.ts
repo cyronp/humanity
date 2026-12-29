@@ -1,18 +1,19 @@
 import { useAtomValue } from "@effect/atom-react"
-import type { ProjectId, Skill } from "@humanity/contracts"
+import type { ProjectId, PromptTemplate, Skill } from "@humanity/contracts"
 import { AsyncResult } from "effect/reactivity"
 import { type KeyboardEvent, type RefObject, useState } from "react"
 import { extensionsAtom } from "@/features/extensions/atoms"
-import { applySlashSkill, rankSkills, slashQuery } from "./composerKeys.ts"
+import { applySlashSkill, type SlashOption, slashOptions, slashQuery } from "./composerKeys.ts"
 
 export interface SlashMenuState {
-  readonly skills: ReadonlyArray<Skill>
+  readonly options: ReadonlyArray<SlashOption>
   readonly highlighted: number
   readonly highlight: (index: number) => void
-  readonly pick: (skill: Skill) => void
+  readonly pick: (option: SlashOption) => void
 }
 
 const NO_SKILLS: ReadonlyArray<Skill> = []
+const NO_OPTIONS: ReadonlyArray<SlashOption> = []
 
 export const useSlashMenu = ({
   projectId,
@@ -20,12 +21,16 @@ export const useSlashMenu = ({
   setText,
   textarea,
   disabled,
+  templates,
+  onTemplate,
 }: {
   readonly projectId: ProjectId | undefined
   readonly text: string
   readonly setText: (text: string) => void
   readonly textarea: RefObject<HTMLTextAreaElement | null>
   readonly disabled: boolean
+  readonly templates: ReadonlyArray<PromptTemplate>
+  readonly onTemplate: (template: PromptTemplate) => void
 }) => {
   const result = useAtomValue(extensionsAtom(projectId ?? null))
   const all =
@@ -33,12 +38,14 @@ export const useSlashMenu = ({
   const [dismissed, setDismissed] = useState<string>()
   const [highlight, setHighlight] = useState({ query: "", index: 0 })
   const query = disabled || dismissed === text ? undefined : slashQuery(text, text.length)
-  const skills = query === undefined ? NO_SKILLS : rankSkills(all, query).slice(0, 40)
+  const options =
+    query === undefined ? NO_OPTIONS : slashOptions(templates, all, query).slice(0, 40)
   const index =
-    highlight.query === query ? Math.min(highlight.index, Math.max(0, skills.length - 1)) : 0
+    highlight.query === query ? Math.min(highlight.index, Math.max(0, options.length - 1)) : 0
 
-  const pick = (skill: Skill) => {
-    const next = applySlashSkill(text, skill.invocation)
+  const pick = (option: SlashOption) => {
+    if (option.type === "template") return onTemplate(option.template)
+    const next = applySlashSkill(text, option.skill.invocation)
     setText(next.text)
     requestAnimationFrame(() => {
       textarea.current?.focus()
@@ -47,10 +54,10 @@ export const useSlashMenu = ({
   }
 
   const menu: SlashMenuState | undefined =
-    query === undefined || all.length === 0
+    query === undefined || all.length + templates.length === 0
       ? undefined
       : {
-          skills,
+          options,
           highlighted: index,
           highlight: (next) => setHighlight({ query, index: next }),
           pick,
@@ -63,18 +70,18 @@ export const useSlashMenu = ({
       setDismissed(text)
       return true
     }
-    if (skills.length === 0) return false
+    if (options.length === 0) return false
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault()
       const step = event.key === "ArrowDown" ? 1 : -1
-      setHighlight({ query, index: (index + step + skills.length) % skills.length })
+      setHighlight({ query, index: (index + step + options.length) % options.length })
       return true
     }
     if ((event.key === "Enter" && !event.shiftKey) || event.key === "Tab") {
-      const skill = skills[index]
-      if (skill === undefined) return false
+      const option = options[index]
+      if (option === undefined) return false
       event.preventDefault()
-      pick(skill)
+      pick(option)
       return true
     }
     return false

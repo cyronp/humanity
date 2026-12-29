@@ -15,13 +15,3 @@ export const saveTemplateAtom = HumanityClient.mutation("Library.saveTemplate")
 export const removeTemplateAtom = HumanityClient.mutation("Library.removeTemplate")
 
 export const bookmarksDialog = dialogState<{ readonly projectId: ProjectId | undefined }>()
-
-export interface TemplatesRequest {
-  readonly projectId: ProjectId
-  /** The message box that gets the text. */
-  readonly composerKey: string
-  /** What is written there now, offered as the text of a new template. */
-  readonly draft: string
-}
-
-export const templatesDialog = dialogState<TemplatesRequest>()

@@ -11,6 +11,7 @@ import {
   HardDrive,
   Info,
   MessageSquare,
+  NotepadText,
   Plug,
   RefreshCw,
   ScrollText,
@@ -34,6 +35,7 @@ import {
 } from "react"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { TemplateSettings } from "@/features/library/TemplateSettings"
 import { MemorySettings } from "@/features/memory/MemorySettings"
 import { OutcomesSettings } from "@/features/outcomes/OutcomesSettings"
 import { useHiddenSections } from "@/features/workflow/useWorkflow"
@@ -97,6 +99,7 @@ const SECTION_VIEWS: Record<
   projects: { icon: FolderCog, View: ProjectsSettings },
   mcp: { icon: McpIcon, View: McpSettings },
   skills: { icon: Blocks, View: SkillSettings },
+  templates: { icon: NotepadText, View: TemplateSettings },
   data: { icon: HardDrive, View: DataSettings },
   updates: { icon: RefreshCw, View: UpdatesSettings },
   about: { icon: Info, View: AboutSettings },

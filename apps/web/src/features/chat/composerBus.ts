@@ -1,14 +1,9 @@
 import { useSyncExternalStore } from "react"
-import type { ModelChoice } from "@/features/providers/models"
 import type { BlockLabel, InsertBlock } from "./blocks.ts"
 
 export interface ComposerTarget {
   readonly block: InsertBlock
   readonly attach: (files: ReadonlyArray<File>) => void
-  readonly text: () => string
-  /** Puts this text in place of the draft's, mentioning these files of the project. */
-  readonly fill: (text: string, files?: ReadonlyArray<string>) => void
-  readonly pickModel: (choice: ModelChoice) => void
   readonly dropAttachment: (id: string) => void
 }
 

@@ -19,6 +19,7 @@ import {
   useState,
 } from "react"
 import { InlineError } from "@/components/InlineError"
+import { InlineChoice, InlineMenu } from "@/components/InlineMenu"
 import { Pills } from "@/components/Pills"
 import { Button } from "@/components/ui/button"
 import { DropdownMenuCheckboxItem } from "@/components/ui/dropdown-menu"
@@ -26,7 +27,6 @@ import { Switch } from "@/components/ui/switch"
 import { EVERY_PROJECT } from "@/features/memory/atoms"
 import { projectsAtom } from "@/features/projects/atoms"
 import { PROVIDER_IDS } from "@/features/providers/ProviderIcon"
-import { InlineChoice, InlineMenu } from "./InlineMenu.tsx"
 import { agentsLabel, KEEP_LABELS, KEEP_LIMITS, type KeepKind } from "./keeping.ts"
 import { type KeepForm, type KeepOptions, useKeep } from "./useKeep.ts"
 

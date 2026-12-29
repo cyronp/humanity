@@ -18,6 +18,7 @@ export const SETTINGS_SECTIONS = [
   "tools",
   "mcp",
   "skills",
+  "templates",
   "projects",
   "repositories",
   "commits",
@@ -33,7 +34,7 @@ export const SECTION_GROUPS: ReadonlyArray<{
 }> = [
   { label: "Activity", sections: ["usage", "outcomes", "decisions", "memory"] },
   { label: "App", sections: ["general", "workflow", "chat", "editor", "terminal", "browser"] },
-  { label: "Agent", sections: ["providers", "tools", "mcp", "skills"] },
+  { label: "Agent", sections: ["providers", "tools", "mcp", "skills", "templates"] },
   { label: "Workspace", sections: ["projects", "repositories", "commits"] },
   { label: "Humanity", sections: ["data", "updates", "about"] },
 ]
@@ -248,6 +249,10 @@ export const SECTION_INFO: Record<
   skills: {
     label: "Skills",
     keywords: ["slash commands", "instructions", "know-how", "extensions"],
+  },
+  templates: {
+    label: "Templates",
+    keywords: ["prompts", "saved", "reuse", "blanks", "variables"],
   },
   updates: {
     label: "Updates",

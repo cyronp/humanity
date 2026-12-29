@@ -146,9 +146,6 @@ export function Workspace({
     return registerComposer(session.id, {
       block: (text, label) => composer.current?.insert({ kind: "block", text, label }),
       attach: (files) => composer.current?.attach(files),
-      text: () => composer.current?.text() ?? "",
-      fill: (text, files) => composer.current?.fill(text, files),
-      pickModel: (choice) => composer.current?.changeModel(choice),
       dropAttachment: (id) => composer.current?.dropAttachment(id),
     })
   }, [canReference, session.id])

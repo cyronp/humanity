@@ -5,6 +5,8 @@ import {
   MANUAL_SOURCE,
   type Memory,
   ProjectId,
+  type PromptTemplate,
+  type PromptTemplateDraft,
   type ReplayEntry,
   type ReplayRevision,
   SessionId,
@@ -339,6 +341,48 @@ const candidate = {
   imported: null,
 } as const
 
+const TEMPLATES: ReadonlyArray<PromptTemplate> = [
+  {
+    id: "t1",
+    projectId: null,
+    name: "Review a branch",
+    text: "Review {{branch}} against {{base}} and list what could break. Do not push {{branch}}.",
+    files: [],
+    model: null,
+    updatedAt: at(-900),
+  },
+  {
+    id: "t2",
+    projectId: ProjectId.make(ACME),
+    name: "Fix a ticket",
+    text: "Fix {{ticket}}. Write a failing test first, then the smallest change that makes it pass.",
+    files: ["docs/testing.md"],
+    model: { provider: "claude-code", model: "sonnet" },
+    updatedAt: at(-700),
+  },
+]
+
+/** Templates that can be saved and removed, to try the whole way through. */
+const savedTemplates = (): MockHandlers => {
+  let saved = TEMPLATES
+  return {
+    "Library.templates": () => value(saved),
+    "Library.saveTemplate": (payload: { readonly template: PromptTemplateDraft }) => {
+      const made: PromptTemplate = {
+        ...payload.template,
+        id: payload.template.id ?? `t${saved.length + 1}`,
+        updatedAt: at(0),
+      }
+      saved = [...saved.filter((each) => each.id !== made.id), made]
+      return value(made)
+    },
+    "Library.removeTemplate": (payload: { readonly id: string }) => {
+      saved = saved.filter((each) => each.id !== payload.id)
+      return value(undefined)
+    },
+  }
+}
+
 export const more: MockHandlers = {
   ...replay,
   ...visual,
@@ -423,19 +467,7 @@ export const more: MockHandlers = {
       ],
       handoff: "Record of an earlier conversation…",
     }),
-  "Library.templates": () =>
-    value([
-      {
-        id: "t1",
-        projectId: null,
-        name: "Review a branch",
-        text: "Review {{branch}} and list what could break.",
-        files: [],
-        checks: [],
-        model: null,
-        updatedAt: at(-900),
-      },
-    ]),
+  "Library.templates": () => value(TEMPLATES),
 }
 
 const inThread = (after?: () => void): Scenario => ({
@@ -444,7 +476,7 @@ const inThread = (after?: () => void): Scenario => ({
   ...(after === undefined ? {} : { after }),
 })
 
-const settings = (section: "memory" | "outcomes", scope?: string) =>
+const settings = (section: "memory" | "outcomes" | "templates", scope?: string) =>
   inThread(
     () =>
       void import("@/features/settings/settings").then(({ openSettings }) =>
@@ -495,16 +527,13 @@ export const evidenceScenarios: Readonly<Record<string, Scenario>> = {
         all.contextInspector.show({ sessionId: THREAD }),
       ),
   ),
-  "prompt-templates": inThread(
-    () =>
-      void import("@/features/library/atoms").then((all) =>
-        all.templatesDialog.show({
-          projectId: ProjectId.make(ACME),
-          composerKey: THREAD,
-          draft: "",
-        }),
-      ),
-  ),
+  "prompt-templates": { ...inThread(), handlers: { ...inThread().handlers, ...savedTemplates() } },
+  "prompt-templates-home": {
+    ...inThread(),
+    path: "/",
+    handlers: { ...inThread().handlers, ...savedTemplates() },
+  },
+  "settings-templates": settings("templates"),
   "settings-memory": settings("memory", ACME),
   "settings-outcomes": settings("outcomes"),
   "focus-mode": inThread(
