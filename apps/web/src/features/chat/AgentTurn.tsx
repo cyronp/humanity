@@ -13,6 +13,7 @@ import { PlanCard } from "@/features/plans/PlanCard"
 import { planRequest, planState } from "@/features/plans/plans"
 import { VisualCard } from "@/features/visuals/VisualCard"
 import { StepContent } from "@/features/tools/StepRow"
+import { useFocusMode } from "@/features/focus/focusState"
 import { useUiPreferences } from "@/lib/uiPreferences"
 import { Markdown } from "./Markdown.tsx"
 import type { TurnEnd } from "./transcriptActions.ts"
@@ -96,7 +97,10 @@ export const AgentTurn = memo(function AgentTurn({
     [approvals, parts, planned],
   )
   const [chosen, setChosen] = useState<boolean>()
-  const open = chosen ?? (focused || expandToolCalls)
+  // Focus mode folds every turn, and leaves alone which ones were open before it.
+  const focusing = useFocusMode()
+  const [chosenInFocus, setChosenInFocus] = useState<boolean>()
+  const open = (focusing ? chosenInFocus : chosen) ?? (focused || (expandToolCalls && !focusing))
   const context: StepContext = {
     toolCalls,
     approvals,
@@ -120,7 +124,11 @@ export const AgentTurn = memo(function AgentTurn({
   return (
     <div className="group/turn flex min-w-0 flex-col gap-3">
       {folded && (
-        <Collapsible open={open} onOpenChange={setChosen} className="min-w-0">
+        <Collapsible
+          open={open}
+          onOpenChange={focusing ? setChosenInFocus : setChosen}
+          className="min-w-0"
+        >
           <TurnLine
             open={open}
             live={live}

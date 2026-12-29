@@ -72,6 +72,7 @@ import {
   showTerminal,
 } from "@/features/terminal/showTerminal"
 import { type DockCommands, TerminalDock } from "@/features/terminal/TerminalDock"
+import { setFocusMode, useFocusMode } from "@/features/focus/focusState"
 import { prefersReducedMotion } from "@/lib/motion"
 import { useStoredWidth } from "@/lib/resize"
 import { useThreadMemory } from "@/lib/threadMemory"
@@ -187,7 +188,8 @@ export function WorkspaceFrame({
     [changeStoredShelf, steppedAside],
   )
   const [storedRailShown, setRailShown] = useStoredFlag(RAIL_SHOWN_KEY, true)
-  const railShown = storedRailShown && rail !== undefined
+  const focusing = useFocusMode()
+  const railShown = storedRailShown && rail !== undefined && !focusing
   const [widePanel, setWidePanel] = useState(false)
   const [chat, setChat] = useState<HTMLDivElement | null>(null)
   const [chatWidth, setChatWidth] = useState<number | null>(null)
@@ -206,6 +208,7 @@ export function WorkspaceFrame({
   const terminalShown =
     terminals !== undefined &&
     terminalsOpen &&
+    !focusing &&
     measured &&
     (place === "bottom" || !railed || shelfMounted)
   const terminalInDock = terminalShown && place === "right"
@@ -220,8 +223,14 @@ export function WorkspaceFrame({
   const [historyOpen, setHistoryOpen] = useState(false)
   const [showRequest, setShowRequest] = useState<ShowTerminalRequest>()
 
+  const toggleRail = useCallback(() => {
+    setFocusMode(false)
+    setRailShown(!railShown)
+  }, [railShown, setRailShown])
+
   const setTerminalsOpen = useCallback(
     (open: boolean) => {
+      if (open) setFocusMode(false)
       changeTerminalsOpen(() => open)
       if (open && place === "right") setRailShown(true)
       changeStoredShelf((current) => {
@@ -233,12 +242,15 @@ export function WorkspaceFrame({
   )
   const showTool = useCallback(
     (change: (shelf: ShelfState) => ShelfState) => {
+      // Asking for a tool is asking to see it.
+      setFocusMode(false)
       setRailShown(true)
       changeShelf(change)
     },
     [changeShelf, setRailShown],
   )
-  const terminalsVisible = terminalsOpen && (place === "bottom" || !railed || railShown)
+  const terminalsVisible =
+    terminalsOpen && !focusing && (place === "bottom" || !railed || railShown)
   const toggleTerminals = () => setTerminalsOpen(!terminalsVisible)
   const moveTerminals = () => {
     const next = place === "right" ? "bottom" : "right"
@@ -343,7 +355,7 @@ export function WorkspaceFrame({
               title: railShown ? "Hide the tool shelf" : "Show the tool shelf",
               group: "View",
               keywords: ["rail", "panel", "sidebar"],
-              run: () => setRailShown(!railShown),
+              run: toggleRail,
             },
           ]
         : []),
@@ -405,7 +417,7 @@ export function WorkspaceFrame({
       railShown,
       setPlace,
       storedPlace,
-      setRailShown,
+      toggleRail,
       setTerminalsOpen,
       shelf.maximized,
       showTool,
@@ -556,7 +568,7 @@ export function WorkspaceFrame({
             terminalsOpen={terminalsVisible}
             railShown={railShown}
             onToggleTerminals={toggleTerminals}
-            onToggleRail={hasRail ? () => setRailShown(!railShown) : undefined}
+            onToggleRail={hasRail ? toggleRail : undefined}
           />,
         )}
         <div

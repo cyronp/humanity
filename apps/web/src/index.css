@@ -569,3 +569,8 @@
     animation: none;
   }
 }
+
+/* Focus mode hides the sidebar where it stands, so its scroll and open groups are kept. */
+[data-focus-mode] [data-slot="sidebar"] {
+  display: none;
+}

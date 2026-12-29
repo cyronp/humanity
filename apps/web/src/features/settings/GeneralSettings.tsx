@@ -5,6 +5,14 @@ import {
   playChime,
   requestNotifications,
 } from "@/features/notifications/notify"
+import {
+  FILTER_LABELS,
+  LEVEL_FLAGS,
+  type NotifyLevel,
+  notifyLevelOf,
+  UPDATE_FILTERS,
+} from "@/features/notifications/triage"
+import { Input } from "@/components/ui/input"
 import { useColorTheme, useThemeChoice } from "@/lib/theme"
 import {
   INTERFACE_SCALES,
@@ -14,6 +22,7 @@ import {
   useUiPreferences,
 } from "@/lib/uiPreferences"
 import { IconButton } from "@/components/IconButton"
+import { useTool } from "@/features/workflow/useWorkflow"
 import {
   SettingsChoice,
   SettingsFrame,
@@ -138,6 +147,12 @@ const NOTIFY_ROWS: ReadonlyArray<{
   { key: "notifyChecks", label: "When checks fail on a pull request" },
 ]
 
+const LEVELS: ReadonlyArray<{ readonly value: NotifyLevel; readonly label: string }> = [
+  { value: "off", label: "Nothing" },
+  ...UPDATE_FILTERS.map((value) => ({ value, label: FILTER_LABELS[value] })),
+]
+const CUSTOM_LEVEL = { value: "custom", label: "My own choice" } as const
+
 const describePermission = (permission: ReturnType<typeof notificationPermission>) =>
   permission === "unsupported"
     ? "This browser can't show notifications, so only the sound plays."
@@ -154,11 +169,32 @@ function NotificationSettings() {
     if (on) setPermission(await requestNotifications())
   }
 
+  const levelId = useId()
+  const updates = useTool("briefing")
+  const level = notifyLevelOf(preferences)
+  const chooseLevel = async (next: NotifyLevel) => {
+    if (next === "custom") return
+    change(LEVEL_FLAGS[next])
+    if (next !== "off") setPermission(await requestNotifications())
+  }
+
   const note = describePermission(permission)
   return (
     <div className="flex flex-col gap-1">
-      <SettingsNote>Only while you look at another app, tab or thread.</SettingsNote>
+      <SettingsNote>
+        Only while you look at another app, tab or thread. What happens at the same time comes as
+        one notification.
+        {updates && " The Updates button in the sidebar lists it all, with these on or off."}
+      </SettingsNote>
       <SettingsRows>
+        <SettingsRow label="Notify me about" labelId={levelId}>
+          <SettingsChoice
+            labelledBy={levelId}
+            value={level}
+            options={level === "custom" ? [...LEVELS, CUSTOM_LEVEL] : LEVELS}
+            onChange={(next) => void chooseLevel(next)}
+          />
+        </SettingsRow>
         {NOTIFY_ROWS.map(({ key, label, detail }) => (
           <SwitchSetting
             key={key}
@@ -176,6 +212,39 @@ function NotificationSettings() {
             <IconButton variant="ghost" size="icon-sm" onClick={playChime} label="Play the sound">
               <Volume2 />
             </IconButton>
+          }
+        />
+        <SwitchSetting
+          label="Quiet hours"
+          detail={`No notification and no sound.${updates ? " Updates still lists what happened." : ""}`}
+          checked={preferences.quietHours}
+          onCheckedChange={(quietHours) => change({ quietHours })}
+          before={
+            preferences.quietHours && (
+              <span className="flex items-center gap-1.5 text-2sm">
+                <Input
+                  type="time"
+                  required
+                  aria-label="Quiet hours start"
+                  className="w-32"
+                  value={preferences.quietFrom}
+                  onChange={(event) =>
+                    event.target.value !== "" && change({ quietFrom: event.target.value })
+                  }
+                />
+                to
+                <Input
+                  type="time"
+                  required
+                  aria-label="Quiet hours end"
+                  className="w-32"
+                  value={preferences.quietTo}
+                  onChange={(event) =>
+                    event.target.value !== "" && change({ quietTo: event.target.value })
+                  }
+                />
+              </span>
+            )
           }
         />
       </SettingsRows>

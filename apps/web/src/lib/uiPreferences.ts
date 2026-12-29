@@ -22,6 +22,10 @@ export interface UiPreferences {
   readonly notifyFailed: boolean
   readonly notifyChecks: boolean
   readonly notifySound: boolean
+  readonly quietHours: boolean
+  /** Local clock times, as 22:00. */
+  readonly quietFrom: string
+  readonly quietTo: string
   readonly sendKey: SendKey
   readonly expandThinking: boolean
   readonly expandToolCalls: boolean
@@ -38,6 +42,9 @@ export const DEFAULT_UI_PREFERENCES: UiPreferences = {
   notifyFailed: false,
   notifyChecks: false,
   notifySound: false,
+  quietHours: false,
+  quietFrom: "22:00",
+  quietTo: "08:00",
   sendKey: "enter",
   expandThinking: false,
   expandToolCalls: false,
@@ -56,6 +63,9 @@ const pick = <T>(value: unknown, allowed: ReadonlyArray<T>, fallback: T): T =>
 const flag = (value: unknown, fallback: boolean): boolean =>
   typeof value === "boolean" ? value : fallback
 
+const clock = (value: unknown, fallback: string): string =>
+  typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value) ? value : fallback
+
 export const parseUiPreferences = (raw: string | null): UiPreferences => {
   let parsed: unknown
   try {
@@ -72,6 +82,9 @@ export const parseUiPreferences = (raw: string | null): UiPreferences => {
     notifyFailed: flag(record["notifyFailed"], fallback.notifyFailed),
     notifyChecks: flag(record["notifyChecks"], fallback.notifyChecks),
     notifySound: flag(record["notifySound"], fallback.notifySound),
+    quietHours: flag(record["quietHours"], fallback.quietHours),
+    quietFrom: clock(record["quietFrom"], fallback.quietFrom),
+    quietTo: clock(record["quietTo"], fallback.quietTo),
     sendKey: pick(record["sendKey"], SEND_KEYS, fallback.sendKey),
     expandThinking: flag(record["expandThinking"], fallback.expandThinking),
     expandToolCalls: flag(record["expandToolCalls"], fallback.expandToolCalls),

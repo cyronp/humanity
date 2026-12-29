@@ -3,7 +3,7 @@ import { isNoProject, NO_PROJECT, type Project, type Session } from "@humanity/c
 import { Link, useNavigate, useParams } from "@tanstack/react-router"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
-import { ChartColumn, GitMerge, Search, Settings, SquarePen, X } from "lucide-react"
+import { ChartColumn, GitMerge, Search, Settings, SquarePen, Waypoints, X } from "lucide-react"
 import { type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import { BrandMark } from "@/components/brand/BrandMark"
 import { IconButton } from "@/components/IconButton"
@@ -25,8 +25,11 @@ import { allSessionsAtom } from "@/features/session/atoms"
 import { AccountSwitcher } from "@/features/providers/AccountSwitcher"
 import { openSettings } from "@/features/settings/settings"
 import { useAllTelemetry } from "@/features/telemetry/atoms"
+import { activityDialog } from "@/features/activity/ActivityDialog"
+import { UpdatesButton } from "@/features/notifications/UpdatesButton"
 import { openMergeSimulator } from "@/features/merge-simulator/state"
 import { openUsage } from "@/features/usage/usage"
+import { useTool } from "@/features/workflow/useWorkflow"
 import { ArchiveThreadButton } from "./ArchiveThreadButton.tsx"
 import { BulkBar } from "./BulkBar.tsx"
 import { InboxButton } from "@/features/review/ApprovalInbox"
@@ -60,6 +63,8 @@ import {
 const COUNTED: ReadonlySet<string> = new Set([NEEDS_YOU_KEY, REVIEW_KEY, WORKING_KEY])
 
 export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode }) {
+  const briefing = useTool("briefing")
+  const mergeTools = useTool("mergeTools")
   const { setOpenFloating, isFloating, state } = useSidebar()
   const navigate = useNavigate()
   const close = () => setOpenFloating(false)
@@ -124,6 +129,7 @@ export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode
             <X />
           </IconButton>
         )}
+        {briefing && <UpdatesButton />}
         <InboxButton />
         <ThreadFilterMenu
           filter={filter}
@@ -173,18 +179,34 @@ export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode
       <div className="flex shrink-0 items-center justify-between p-2">
         <AccountSwitcher onNavigate={close} />
         <div className="flex items-center gap-0.5">
-          <IconButton
-            variant="muted"
-            size="icon-sm"
-            side="top"
-            label="Merge simulator"
-            onClick={() => {
-              close()
-              openMergeSimulator()
-            }}
-          >
-            <GitMerge />
-          </IconButton>
+          {mergeTools && (
+            <>
+              <IconButton
+                variant="muted"
+                size="icon-sm"
+                side="top"
+                label="What the agents work on"
+                onClick={() => {
+                  close()
+                  activityDialog.show({})
+                }}
+              >
+                <Waypoints />
+              </IconButton>
+              <IconButton
+                variant="muted"
+                size="icon-sm"
+                side="top"
+                label="Merge simulator"
+                onClick={() => {
+                  close()
+                  openMergeSimulator()
+                }}
+              >
+                <GitMerge />
+              </IconButton>
+            </>
+          )}
           <IconButton
             variant="muted"
             size="icon-sm"

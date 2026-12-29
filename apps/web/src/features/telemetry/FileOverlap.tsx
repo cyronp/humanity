@@ -10,6 +10,7 @@ import { openMergeSimulator } from "@/features/merge-simulator/state"
 import { allSessionsAtom } from "@/features/session/atoms"
 import { requestOpenFile } from "@/features/files/openRequest"
 import { ThreadAnchor } from "@/features/panes/ThreadAnchor"
+import { useTool } from "@/features/workflow/useWorkflow"
 import { useAllTelemetry } from "./atoms.ts"
 import { fileOverlapSummary, type ThreadOverlap, threadOverlaps } from "./overlaps.ts"
 
@@ -59,6 +60,7 @@ function OverlapPopover({
   readonly overlaps: ReadonlyArray<ThreadOverlap>
   readonly children: ReactNode
 }) {
+  const simulates = useTool("mergeTools")
   return (
     <Popover>
       <PopoverTrigger asChild>{children}</PopoverTrigger>
@@ -102,29 +104,31 @@ function OverlapPopover({
             ))}
           </div>
         </ScrollArea>
-        {session.branch !== null && overlaps.some((o) => o.session.branch !== null) && (
-          <div className="border-t px-3 py-2">
-            <Button
-              variant="outline"
-              size="xs"
-              className="w-full"
-              onClick={() =>
-                openMergeSimulator({
-                  projectId: session.projectId,
-                  branches: [
-                    session.branch!,
-                    ...overlaps
-                      .map((o) => o.session.branch)
-                      .filter((b): b is string => b !== null && b !== session.branch),
-                  ],
-                })
-              }
-            >
-              <GitMerge className="size-3.5" />
-              Simulate merge together
-            </Button>
-          </div>
-        )}
+        {simulates &&
+          session.branch !== null &&
+          overlaps.some((o) => o.session.branch !== null) && (
+            <div className="border-t px-3 py-2">
+              <Button
+                variant="outline"
+                size="xs"
+                className="w-full"
+                onClick={() =>
+                  openMergeSimulator({
+                    projectId: session.projectId,
+                    branches: [
+                      session.branch!,
+                      ...overlaps
+                        .map((o) => o.session.branch)
+                        .filter((b): b is string => b !== null && b !== session.branch),
+                    ],
+                  })
+                }
+              >
+                <GitMerge className="size-3.5" />
+                Simulate merge together
+              </Button>
+            </div>
+          )}
       </PopoverContent>
     </Popover>
   )

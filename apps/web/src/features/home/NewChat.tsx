@@ -41,7 +41,9 @@ import { describeCause } from "@/lib/errors"
 import { keys } from "@/lib/rpc"
 import { PROVIDER_IDS } from "@/features/providers/ProviderIcon"
 import { useProviderStatuses } from "@/features/providers/useProviderModels"
+import { useTool } from "@/features/workflow/useWorkflow"
 import { HomePulse } from "./HomePulse.tsx"
+import { SinceAway } from "./SinceAway.tsx"
 import { usePinnedDefaults } from "./pinnedDefaults.ts"
 import { type ThreadDefaults, threadDefaults } from "./threadDefaults.ts"
 import { registerComposer } from "@/features/chat/composerBus"
@@ -160,10 +162,12 @@ const lastPrompted = (sessions: ReadonlyArray<Session>): ProjectId | undefined =
   sessions[0]?.projectId
 
 function UnderComposer({ children }: { readonly children?: ReactNode }) {
+  const briefing = useTool("briefing")
   return (
     <div className="flex max-w-full grow basis-0 flex-col items-center pt-3 pb-10">
       {children}
       <HomePulse />
+      {briefing && <SinceAway />}
     </div>
   )
 }

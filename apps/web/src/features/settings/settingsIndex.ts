@@ -40,6 +40,16 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
     keywords: ["notifications", "ci"],
   },
   { section: "general", label: "Play a sound", keywords: ["chime", "notifications"] },
+  {
+    section: "general",
+    label: "Notify me about",
+    keywords: ["notifications", "needs me", "failures", "updates"],
+  },
+  {
+    section: "general",
+    label: "Quiet hours",
+    keywords: ["notifications", "do not disturb", "night"],
+  },
   ...WORKFLOW_GROUPS.flatMap(({ tools }) =>
     tools.map(({ label, keywords }): SettingEntry => ({ section: "workflow", label, keywords })),
   ),

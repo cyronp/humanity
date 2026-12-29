@@ -14,6 +14,8 @@ import { SecretsDialog } from "@/features/secrets/SecretsDialog"
 import { Onboarding } from "@/features/onboarding/Onboarding"
 import { useOnboarding } from "@/features/onboarding/state"
 import { AddRepositoryDialog } from "@/features/projects/AddRepositoryDialog"
+import { ActivityDialog } from "@/features/activity/ActivityDialog"
+import { FocusMode } from "@/features/focus/FocusMode"
 import { DecisionDialog } from "@/features/memory/DecisionDialog"
 import { MemoryFilesDialog } from "@/features/memory/MemoryFilesDialog"
 import { SaveMemoryDialog } from "@/features/memory/SaveMemoryDialog"
@@ -93,9 +95,11 @@ function RootLayout() {
       <ThreadNumberShortcuts />
       <AddRepositoryDialog />
       <MergeSimulatorDialog />
+      <FocusMode />
       <SaveMemoryDialog />
       <DecisionDialog />
       <MemoryFilesDialog />
+      <ActivityDialog />
       <CommandPalette messages={MESSAGE_SEARCH} />
       <SecretsDialog />
     </SidebarProvider>
