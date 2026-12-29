@@ -117,8 +117,7 @@ export function RewindCard({
     >
       <h2 className="px-2.5 pt-2 text-sm font-medium">Rewind to before this message?</h2>
       <p className="px-2.5 pt-0.5 pb-2 text-2sm text-muted-foreground">
-        What is faded goes away, and the agent forgets it. Your message goes back into the box
-        below.
+        The faded part is removed. Your message goes back into the box.
         {preview !== undefined && !restores && ` ${filesStay(preview)}`}
       </p>
       {preview === undefined

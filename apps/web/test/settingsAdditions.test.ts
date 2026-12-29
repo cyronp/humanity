@@ -7,8 +7,7 @@ import { checksNotificationFor, notificationFor } from "@/features/notifications
 import { mergeOptions, preferMergeMethod } from "@/features/session/panel/publication"
 import { diagnosticsText } from "@/features/system/diagnostics"
 import { formatBytes } from "@/features/system/atoms"
-import { terminalFontFamily } from "@/features/terminal/TerminalView"
-import { TERMINAL_FONT_FAMILY } from "@/features/terminal/theme"
+import { TERMINAL_FONT_FAMILY, terminalFontFamily } from "@/features/terminal/theme"
 import { DEFAULT_UI_PREFERENCES, parseUiPreferences } from "@/lib/uiPreferences"
 
 describe("the app's own preferences", () => {

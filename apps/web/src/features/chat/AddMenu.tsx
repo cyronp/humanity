@@ -1,8 +1,14 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react"
-import { isNoProject, type McpServer, type ProjectId, type Skill } from "@humanity/contracts"
+import {
+  isNoProject,
+  type McpServer,
+  type ProjectId,
+  type PromptTemplate,
+  type Skill,
+} from "@humanity/contracts"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
-import { CircleDot, Paperclip, Plus, Server, Settings2, Sparkles } from "lucide-react"
+import { CircleDot, NotepadText, Paperclip, Plus, Server, Settings2, Sparkles } from "lucide-react"
 import { useRef, useState } from "react"
 import { InlineError } from "@/components/InlineError"
 import { Badge } from "@/components/ui/badge"
@@ -32,6 +38,7 @@ import {
 } from "@/features/extensions/prompt"
 import { ComposerMenuAnchor } from "./ComposerMenuAnchor.tsx"
 import { COMPOSER_MENU_GAP } from "./composerMenu.ts"
+import { TemplateText } from "@/features/library/TemplateText"
 import { TAG } from "@/features/extensions/styles"
 import { openSettings } from "@/features/settings/settings"
 import { describeCause } from "@/lib/errors"
@@ -44,11 +51,19 @@ export function AddMenu({
   projectId,
   onFiles,
   onInsert,
+  templates,
+  onTemplate,
+  onSaveTemplate,
   disabled = false,
 }: {
   readonly projectId: ProjectId
   readonly onFiles: (files: ReadonlyArray<File>) => void
   readonly onInsert: (insertion: PromptInsertion) => void
+  /** Undefined while templates are turned off. */
+  readonly templates: ReadonlyArray<PromptTemplate> | undefined
+  readonly onTemplate: (template: PromptTemplate) => void
+  /** Undefined while there is no draft to save. */
+  readonly onSaveTemplate: (() => void) | undefined
   readonly disabled?: boolean
 }) {
   const offersIssues = !isNoProject(projectId)
@@ -142,7 +157,7 @@ export function AddMenu({
           }}
         >
           <Command filter={filter}>
-            <CommandInput placeholder="Search skills and MCP servers…" />
+            <CommandInput placeholder="Search templates, skills and MCP servers…" />
             <MenuDivider />
             <div className="-mx-1">
               <CommandList
@@ -178,7 +193,53 @@ export function AddMenu({
                       </span>
                     </CommandItem>
                   )}
+                  {templates !== undefined && onSaveTemplate !== undefined && (
+                    <CommandItem
+                      value="save this as a template"
+                      keywords={["Save this as a template", "prompt reuse blanks"]}
+                      onSelect={() => {
+                        picked.current = true
+                        setOpen(false)
+                        onSaveTemplate()
+                      }}
+                      className="items-start"
+                    >
+                      <NotepadText className="mt-0.5 text-muted-foreground" />
+                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span>Save this as a template…</span>
+                        <span className="text-xs text-muted-foreground">
+                          What you wrote, to use again.
+                        </span>
+                      </span>
+                    </CommandItem>
+                  )}
                 </CommandGroup>
+                {templates !== undefined && templates.length > 0 && (
+                  <>
+                    <CommandSeparator />
+                    <CommandGroup heading="Templates">
+                      {templates.map((template) => (
+                        <CommandItem
+                          key={template.id}
+                          value={`template ${template.id}`}
+                          keywords={[template.name, template.text]}
+                          onSelect={() => {
+                            picked.current = true
+                            setOpen(false)
+                            onTemplate(template)
+                          }}
+                          className="items-start"
+                        >
+                          <NotepadText className="mt-0.5 text-muted-foreground" />
+                          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                            <span className="truncate">{template.name}</span>
+                            <TemplateText text={template.text} className="line-clamp-2 text-xs" />
+                          </span>
+                        </CommandItem>
+                      ))}
+                    </CommandGroup>
+                  </>
+                )}
                 <CommandSeparator />
                 {AsyncResult.match(result, {
                   onInitial: () => (

@@ -1,7 +1,7 @@
 import { useAtomSet } from "@effect/atom-react"
 import { MAX_NOTES_LENGTH, type Session } from "@humanity/contracts"
 import { Exit } from "effect"
-import { Copy, Ellipsis, FileText, ListChecks } from "lucide-react"
+import { Brain, Copy, Ellipsis, FileText, ListChecks } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { InlineError } from "@/components/InlineError"
 import { Button } from "@/components/ui/button"
@@ -11,6 +11,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import type { KeepRequest } from "@/features/keep/atoms"
+import { KeepCard } from "@/features/keep/KeepCard"
+import { useKeepKinds } from "@/features/keep/KeepButton"
 import { copyToClipboard } from "@/lib/clipboard"
 import { PaneFooter, PaneHeader, PaneWell } from "@/features/session/panel/Pane"
 import { sendToComposer, useHasComposer } from "@/features/chat/composerBus"
@@ -50,6 +53,8 @@ export function NotesPanel({ session }: { readonly session: Session }) {
   const [added, setAdded] = useState(false)
   const well = useRef<HTMLDivElement>(null)
   const hasComposer = useHasComposer(sessionId)
+  // The menu takes the focus, so what was selected is read before it opens.
+  const picked = useRef("")
   const counts = taskCounts(text)
 
   const selection = () => {
@@ -66,6 +71,15 @@ export function NotesPanel({ session }: { readonly session: Session }) {
     if (body.trim() === "") return
     setAdded(sendToComposer(sessionId, notesMessage(body, part)))
   }
+
+  const kinds = useKeepKinds(session).filter((kind) => kind !== "bookmark")
+  const [keeping, setKeeping] = useState<KeepRequest>()
+  const keep = () =>
+    setKeeping({
+      projectId: session.projectId,
+      text: picked.current.trim() === "" ? text : picked.current,
+      source: { kind: "note", sessionId, messageId: null, label: session.title.slice(0, 300) },
+    })
 
   const flush = useRef(async () => {})
   useLayoutEffect(() => {
@@ -127,6 +141,8 @@ export function NotesPanel({ session }: { readonly session: Session }) {
               variant="ghost"
               size="icon-sm"
               aria-label="More for the notes"
+              onPointerDown={() => (picked.current = selection())}
+              onKeyDown={() => (picked.current = "")}
               title="More"
               className="text-muted-foreground"
             >
@@ -145,9 +161,24 @@ export function NotesPanel({ session }: { readonly session: Session }) {
               <Copy />
               Copy all
             </DropdownMenuItem>
+            {kinds.length > 0 && (
+              <DropdownMenuItem disabled={text.trim() === ""} onSelect={keep}>
+                <Brain />
+                Keep a rule or a decision
+              </DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </PaneHeader>
+      {keeping !== undefined && (
+        <KeepCard
+          key={keeping.text}
+          request={keeping}
+          kinds={kinds}
+          onDone={() => setKeeping(undefined)}
+          className="mx-1.5 mb-1.5"
+        />
+      )}
       <PaneWell ref={well}>
         {typeof saving === "object" && (
           <InlineError className="border-b px-3.5 py-2 text-2sm">{saving.error}</InlineError>

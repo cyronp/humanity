@@ -1,5 +1,7 @@
 import { useAtomSet } from "@effect/atom-react"
 import {
+  filterPageIssues,
+  freeViewport,
   type LocalServer,
   type OfferedUrl,
   plural,
@@ -7,12 +9,13 @@ import {
   type PreviewAgentOutcome,
   type PreviewProbe,
   previewTarget,
+  viewportSize,
 } from "@humanity/contracts"
 import { cn } from "cn"
 import type { InsertBlock } from "@/features/chat/blocks"
 import { copyToClipboard } from "@/lib/clipboard"
 import { Exit } from "effect"
-import { Download, Globe, RotateCw, TriangleAlert, Video, X } from "lucide-react"
+import { Columns2, Download, Globe, RotateCw, Square, TriangleAlert, Video, X } from "lucide-react"
 import {
   type FormEvent,
   type KeyboardEvent,
@@ -38,6 +41,26 @@ import {
 import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { daemonAddress } from "@/lib/connection"
+import { bugReportPanel } from "@/features/bug-report/request"
+import { pageReport } from "@/features/bug-report/excerpts"
+import {
+  type PageStage,
+  registerStage,
+  visualPanel,
+  type VisualRequest,
+} from "@/features/visual/atoms"
+import { adjustmentMessage, onServer, pathOf } from "@/features/visual/flow"
+import {
+  ADJUST_SCRIPT,
+  type Adjustment,
+  FINISH_ADJUST_SCRIPT,
+  FRAME_SCRIPT,
+  type PageFrame,
+  settleScript,
+} from "@/features/visual/scripts"
+import { useStepRecorder } from "@/features/visual/useStepRecorder"
+import { ToolOffer } from "@/features/workflow/ToolOffer"
+import { useTool } from "@/features/workflow/useWorkflow"
 import { probeAtom } from "./atoms.ts"
 import { registerPreviewExecutor } from "./agentBridge.ts"
 import {
@@ -89,6 +112,9 @@ const DOWNLOAD_NOTICE_MS = 6_000
 
 const NAVIGATE_WAIT_MS = 15_000
 
+/** So a picture never catches a blinking caret. */
+const HOLD_STILL_SCRIPT = `document.activeElement instanceof HTMLElement && document.activeElement.blur(); true`
+
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 export interface CaptureTarget {
@@ -118,6 +144,7 @@ export function BrowserView({
   const [finding, setFinding] = useState(false)
   const [download, setDownload] = useState<string>()
   const [picking, setPicking] = useState(false)
+  const [adjusting, setAdjusting] = useState(false)
   const [capturing, setCapturing] = useState(false)
   const [annotating, setAnnotating] = useState<string>()
   const [added, setAdded] = useState<{ readonly what: string; readonly url: string | null }>()
@@ -391,6 +418,113 @@ export function BrowserView({
       else keepTurnEnd(sessionId, lastResultId, shot)
     })
   }, [lastResultId, sessionId])
+  const stage = useEffectEvent((): PageStage => ({
+    url: () => activeTab(latest.current)?.url ?? null,
+    capture: async () => {
+      const page = currentPage()
+      const guest = page?.control?.guestId()
+      if (bridge === undefined || page?.control === undefined || guest === undefined) {
+        throw new Error("The Browser shows no page.")
+      }
+      await page.control.execute(HOLD_STILL_SCRIPT)
+      const frame = (await page.control.execute(FRAME_SCRIPT)) as PageFrame
+      const png = await bridge.capture(guest)
+      const size = pngSize(png)
+      const network = filterPageIssues(page.live.issues, "network").length
+      return {
+        png,
+        frame: {
+          ...frame,
+          scale: Math.round(((size?.width ?? frame.width) / frame.width) * 100) / 100,
+        },
+        consoleErrors: page.live.issues.length - network,
+        networkErrors: network,
+      }
+    },
+    match: async (frame) => {
+      const current = activeTab(latest.current)
+      if (current === undefined || current.url === null) {
+        throw new Error("The Browser shows no page.")
+      }
+      const id = current.id
+      const url = onServer(current.url, pathOf(frame.url))
+      change((memory) =>
+        updateTab(memory, id, { url, viewport: freeViewport(frame.width, frame.height) }),
+      )
+      const started = Date.now()
+      await wait(400)
+      while (Date.now() - started < NAVIGATE_WAIT_MS && currentPage()?.live.loading !== false) {
+        await wait(100)
+      }
+      const page = currentPage()
+      if (page?.live.failure !== undefined) {
+        throw new Error(`The page did not load: ${page.live.failure.description}.`)
+      }
+      await page?.control?.execute(settleScript(frame.scrollX, frame.scrollY))
+    },
+  }))
+  const showsPage = native && tabUrl !== null
+  useEffect(
+    () => (showsPage ? registerStage(sessionId, stage()) : undefined),
+    [showsPage, sessionId],
+  )
+
+  const visualChecks = useTool("visualChecks")
+  const openVisual = (more: Partial<VisualRequest> = {}) =>
+    visualPanel.show({ sessionId, ...more }, { beside: true })
+  const steps = useStepRecorder(control, ({ steps, left }) =>
+    openVisual({ view: "steps", steps, left }),
+  )
+
+  const adjust = async () => {
+    const page = control()
+    if (page === undefined || onCapture === undefined) return
+    if (adjusting) {
+      await page.execute(FINISH_ADJUST_SCRIPT).catch(() => undefined)
+      return
+    }
+    setError(undefined)
+    setAdjusting(true)
+    page.focus()
+    try {
+      const adjustment = (await page.execute(ADJUST_SCRIPT)) as Adjustment | null
+      if (adjustment !== null) {
+        const what = plural(adjustment.elements.length, "element")
+        onCapture.block(adjustmentMessage(adjustment), {
+          kind: "element",
+          title: "Layout change",
+          detail: what,
+        })
+        setAdded({ what: "Layout change", url: tabUrl })
+      }
+    } catch (cause) {
+      fail(cause)
+    } finally {
+      setAdjusting(false)
+    }
+  }
+
+  const reportBug = async () => {
+    const guest = control()?.guestId()
+    const png =
+      bridge === undefined || guest === undefined
+        ? undefined
+        : await bridge.capture(guest).catch(() => undefined)
+    const size = tab === undefined ? undefined : viewportSize(tab.viewport)
+    bugReportPanel.show(
+      {
+        sessionId,
+        from: pageReport(
+          tabUrl ?? "",
+          size === undefined ? undefined : `${size.width}×${size.height}`,
+          live.issues,
+        ),
+        ...(png === undefined ? {} : { screenshot: await imageFile(png, "bug") }),
+      },
+      { beside: true },
+    )
+  }
+
   const pageTabs = memory.tabs.filter((each) => each.url !== null)
 
   const fail = (cause: unknown) =>
@@ -516,6 +650,14 @@ export function BrowserView({
               : undefined
           }
           onNewTab={newTab}
+          onVisual={visualChecks ? () => openVisual() : undefined}
+          onReport={tabUrl === null ? undefined : () => void reportBug()}
+          recordingSteps={steps.count !== undefined}
+          onRecordSteps={
+            showsPage && visualChecks
+              ? () => void (steps.count === undefined ? steps.start(tabUrl) : steps.stop())
+              : undefined
+          }
           onZoom={(zoom) =>
             tab !== undefined && change((memory) => updateTab(memory, tab.id, { zoom }))
           }
@@ -553,6 +695,17 @@ export function BrowserView({
         />
         {native && finding && tabUrl !== null && (
           <FindBar key={tab?.id} live={live} control={control} onClose={() => setFinding(false)} />
+        )}
+        {showsPage && added?.what === "Screenshot" && added.url === tabUrl && (
+          <ToolOffer
+            tool="visualChecks"
+            icon={<Columns2 />}
+            action="Try it"
+            onTurnedOn={() => openVisual()}
+            className="border-b py-0.5 pr-1.5 pl-3"
+          >
+            See this page before and after a change, side by side.
+          </ToolOffer>
         )}
         {error !== undefined && (
           <p role="alert" className="border-b px-3 py-2 text-xs text-destructive">
@@ -679,17 +832,27 @@ export function BrowserView({
       {tabUrl !== null &&
         tab !== undefined &&
         (native ? (
-          <PaneFooter className="gap-0.5">
+          <PaneFooter className="@container/capture gap-0.5">
             <span role="status" className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
               {picking
                 ? "Click something on the page"
-                : capturing
-                  ? "Taking the picture…"
-                  : added === undefined || added.url !== tabUrl
-                    ? ""
-                    : `${added.what} added`}
+                : adjusting
+                  ? "Pick elements and drag them, then press Done"
+                  : capturing
+                    ? "Taking the picture…"
+                    : added === undefined || added.url !== tabUrl
+                      ? ""
+                      : `${added.what} added`}
             </span>
+            {steps.count !== undefined && (
+              <Button size="sm" variant="outline" onClick={() => void steps.stop()}>
+                <Square />
+                Stop after {plural(steps.count, "step")}
+              </Button>
+            )}
             <CaptureTools
+              adjusting={adjusting}
+              onAdjust={visualChecks ? () => void adjust() : undefined}
               canAttach={onCapture !== undefined}
               recording={recorder.elapsed}
               onRecord={record}
@@ -744,12 +907,7 @@ function RecordingNotice({
       {state._tag === "Saved" && (
         <>
           {onAdd !== undefined && (
-            <Button
-              variant="ghost"
-              size="xs"
-              title="Put the recording's path in your message"
-              onClick={() => onAdd(state.path)}
-            >
+            <Button variant="ghost" size="xs" onClick={() => onAdd(state.path)}>
               Add to message
             </Button>
           )}
@@ -859,7 +1017,7 @@ function FrameFooter({
       {trouble !== undefined && <TriangleAlert className="size-3.5 shrink-0 text-warning" />}
       <span
         role="status"
-        title={trouble ?? "Back, forward, DevTools, screenshots and any site need the desktop app."}
+        title={trouble ?? "Screenshots and DevTools need the desktop app."}
         className="line-clamp-2 min-w-0 flex-1 py-0.5 text-xs text-muted-foreground"
       >
         {trouble ?? "Blank? Some pages refuse to show here."}
@@ -899,8 +1057,8 @@ function Offers({
           <EmptyTitle>Preview a local app</EmptyTitle>
           <EmptyDescription>
             {offers.length === 0 && servers.length === 0
-              ? "Type an address above, such as localhost:3000. Servers your terminals start, and addresses the agent's commands print, show up here."
-              : "Pick a running server or an address the terminals and the agent's commands printed."}
+              ? "Type an address, like localhost:3000. Running servers show up here."
+              : "Pick a running server or address."}
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent className="max-w-md">

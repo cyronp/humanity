@@ -3,6 +3,7 @@ import {
   acceptsMessages,
   DEFAULT_ACCOUNT,
   isNoProject,
+  MANUAL_SOURCE,
   PROVIDER_NAMES,
   type Session,
 } from "@humanity/contracts"
@@ -35,7 +36,13 @@ import { keys } from "@/lib/rpc"
 import { copyToClipboard } from "@/lib/clipboard"
 import { shortcutLabel } from "@/lib/shortcuts"
 import { openWorkFolderAtom } from "@/features/system/atoms"
+import { useTool } from "@/features/workflow/useWorkflow"
 import { pushAtom, syncAtom } from "./atoms.ts"
+import { bugReportPanel } from "@/features/bug-report/request"
+import { openKeep, threadPlace } from "@/features/keep/atoms"
+import { openReplay } from "@/features/replay/atoms"
+import { visualPanel } from "@/features/visual/atoms"
+import { contextInspector } from "./contextParts.ts"
 import { useCheckSuites, useRunChecks } from "./ChecksButton.tsx"
 import { withSecretsCheck } from "@/features/secrets/secretsPrompt"
 import { chooseScope } from "./panel/diffScope.ts"
@@ -67,6 +74,9 @@ export function useThreadPalette(
   const suites = useCheckSuites(session)
   const runChecks = useRunChecks(session)
   const openWorkFolder = useAtomSet(openWorkFolderAtom, { mode: "promiseExit" })
+  const replays = useTool("replay")
+  const visualChecks = useTool("visualChecks")
+  const remembers = useTool("memory")
 
   const commands = useMemo((): ReadonlyArray<PaletteCommand> => {
     const plain = isNoProject(session.projectId)
@@ -79,6 +89,54 @@ export function useThreadPalette(
       run: async () =>
         outcomeOf(await openWorkFolder({ payload: { sessionId: session.id, projectId: null } })),
     }
+    const off = new Set([
+      ...(replays ? [] : ["thread.replay"]),
+      ...(visualChecks ? [] : ["thread.visual"]),
+      ...(remembers ? [] : ["thread.remember"]),
+    ])
+    const tools: ReadonlyArray<PaletteCommand> = [
+      {
+        id: "thread.replay",
+        title: "Replay this thread",
+        group: "This thread",
+        keywords: ["timeline", "history", "checkpoint", "bisect", "what broke"],
+        run: () => openReplay({ sessionId: session.id }),
+      },
+      {
+        id: "thread.visual",
+        title: "Open the visual checks",
+        group: "This thread",
+        keywords: ["screenshot", "before", "after", "responsive", "viewport"],
+        run: () => visualPanel.show({ sessionId: session.id }),
+      },
+      {
+        id: "thread.context",
+        title: "See what the agent reads",
+        group: "This thread",
+        keywords: ["context", "tokens", "inspector", "memory"],
+        run: () => contextInspector.show({ sessionId: session.id }),
+      },
+      {
+        id: "thread.bug",
+        title: "Report a bug",
+        group: "This thread",
+        keywords: ["issue", "markdown", "steps", "reproduce"],
+        run: () => bugReportPanel.show({ sessionId: session.id, from: { title: "" } }),
+      },
+      {
+        id: "thread.remember",
+        title: "Keep a rule or a decision",
+        group: "This thread",
+        keywords: ["memory", "remember", "save", "preference"],
+        run: () =>
+          openKeep(threadPlace(session.id), {
+            projectId: session.projectId,
+            text: "",
+            source: MANUAL_SOURCE,
+          }),
+      },
+    ]
+    const evidence = tools.filter(({ id }) => !off.has(id))
     const repository = (): ReadonlyArray<PaletteCommand> => [
       openFolder,
       ...SCOPE_COMMANDS.map(({ choice, title, keywords }): PaletteCommand => ({
@@ -197,9 +255,10 @@ export function useThreadPalette(
           ]),
     ]
     const sourceControl = plain ? [openFolder] : repository()
-    if (!writable) return sourceControl
+    if (!writable) return [...evidence, ...sourceControl]
     const mode = AUTONOMY_OPTIONS.find((option) => option.value === session.autonomy)
     return [
+      ...evidence,
       {
         id: "thread.mode",
         title: "Permissions",
@@ -248,7 +307,20 @@ export function useThreadPalette(
       },
       ...sourceControl,
     ]
-  }, [suites, composer, modelItems, openWorkFolder, push, runChecks, session, sync, writable])
+  }, [
+    suites,
+    composer,
+    modelItems,
+    openWorkFolder,
+    push,
+    remembers,
+    replays,
+    runChecks,
+    session,
+    sync,
+    visualChecks,
+    writable,
+  ])
   usePaletteCommands("thread-extras", commands)
 
   const files = useMemo(

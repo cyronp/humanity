@@ -4,12 +4,14 @@ import {
   type Autonomy,
   DEFAULT_ACCOUNT,
   type Project,
+  quotaExhausted,
   PROVIDER_NAMES,
   PROVIDER_STEERS,
   type QueuedMessage,
   type ReasoningEffort,
   type Session,
   type SessionUsage,
+  type ToolCall,
 } from "@humanity/contracts"
 import { Exit } from "effect"
 import { ArrowUp, Clock, CornerDownLeft, RotateCcw, Square } from "lucide-react"
@@ -40,13 +42,19 @@ import { describeCause } from "@/lib/errors"
 import { isMac, modKey } from "@/lib/shortcuts"
 import { useUiPreferences } from "@/lib/uiPreferences"
 import { useAction } from "@/lib/useAction"
+import { SaveTemplateRow, TemplateModelRow } from "@/features/library/TemplateRows"
+import { useTemplateCommands } from "@/features/library/useTemplates"
+import { VoiceButton } from "@/features/voice/VoiceButton"
+import { useTool } from "@/features/workflow/useWorkflow"
 import { AddMenu } from "./AddMenu.tsx"
 import { KeyHint, SendButton, SendMenu, type SendWay, StopButton } from "./ChatBox.tsx"
 import { ShelfError } from "./ComposerShelf.tsx"
+import { sentMessage } from "./sentMessage.ts"
 import { PromptBox, usePromptDraft } from "./PromptBox.tsx"
 
 export interface ComposerHandle {
   readonly insert: (insertion: PromptInsertion) => void
+  readonly dropAttachment: (id: string) => void
   readonly attach: (files: ReadonlyArray<File>) => void
   readonly openModelPicker: () => void
   readonly replace: (text: string) => void
@@ -67,6 +75,7 @@ export const Composer = memo(function Composer({
   stopped,
   suggestion,
   history,
+  toolCalls,
   ref,
 }: {
   readonly session: Session
@@ -76,6 +85,7 @@ export const Composer = memo(function Composer({
   readonly stopped: string | null
   readonly suggestion: string | null
   readonly history?: ReadonlyArray<string> | undefined
+  readonly toolCalls: Readonly<Record<string, ToolCall>>
   readonly ref?: Ref<ComposerHandle>
 }) {
   const { id: sessionId, projectId, autonomy, provider, model, effort } = session
@@ -123,6 +133,7 @@ export const Composer = memo(function Composer({
   }
   useImperativeHandle(ref, () => ({
     insert,
+    dropAttachment: files.remove,
     attach: (added) => void files.add(added),
     openModelPicker: () => setPickerOpen(true),
     replace: (next) => {
@@ -134,6 +145,10 @@ export const Composer = memo(function Composer({
     changeEffort: (next) => void changeEffort(next),
   }))
 
+  const library = useTool("library")
+  const dictation = useTool("dictation")
+  useTemplateCommands(draft.templates, draft.applyTemplate)
+
   const empty = message === ""
   const suggests = useSuggestsPrompts()
   const suggested =
@@ -143,7 +158,7 @@ export const Composer = memo(function Composer({
   const blocked = disabled || pending || lost || files.reading || empty
 
   const submit = async (way: Way = "usual") => {
-    if (blocked) return
+    if (blocked || draft.holdForBlanks()) return
     setLastWay(way)
     const exit = await send({
       payload: {
@@ -155,7 +170,11 @@ export const Composer = memo(function Composer({
         ...(way === "usual" && sendAt !== undefined ? { sendAt } : {}),
       },
     })
-    if (Exit.isSuccess(exit)) draft.sent()
+    if (Exit.isSuccess(exit)) {
+      draft.sent()
+      const waits = way === "usual" && (busy || sendAt !== undefined)
+      if (!waits) sentMessage.send(sessionId)
+    }
     focus()
   }
 
@@ -209,8 +228,8 @@ export const Composer = memo(function Composer({
           detail: steers
             ? "Joins the running turn."
             : PROVIDER_STEERS[provider]
-              ? "A message with attachments waits for the turn to end."
-              : `${PROVIDER_NAMES[provider]} cannot take a message while it works.`,
+              ? "Files are sent when the turn ends."
+              : `Not available in ${PROVIDER_NAMES[provider]}.`,
           keys: ALT_ENTER,
           disabled: !steers,
           onSelect: () => void submit("steer"),
@@ -252,10 +271,10 @@ export const Composer = memo(function Composer({
       timed={sendAt !== undefined}
       label={
         busy
-          ? "Queue, to send when the agent finishes"
+          ? "Send when the agent finishes"
           : sendAt === undefined
             ? "Send"
-            : `Send at ${formatWhen(sendAt)}, when the limit resets`
+            : `Send at ${formatWhen(sendAt)}`
       }
       {...(ways.length > 0 && !empty ? { className: "rounded-r-none" } : {})}
     />
@@ -304,6 +323,8 @@ export const Composer = memo(function Composer({
               queued={queued}
               usage={usage}
               limit={limit}
+              exhausted={limit !== undefined && quotaExhausted(stopped, usage.plan, new Date())}
+              toolCalls={toolCalls}
               actions={{
                 insert: (block, label) => insert({ kind: "block", text: block, label }),
                 edit: (queuedText, attached) => {
@@ -315,6 +336,12 @@ export const Composer = memo(function Composer({
                 openModelPicker: () => setPickerOpen(true),
               }}
             />
+            <TemplateModelRow
+              draft={draft}
+              current={{ provider, model }}
+              onSwitch={(wanted) => void changeModel(wanted)}
+            />
+            {library && draft.saving && <SaveTemplateRow draft={draft} projectId={projectId} />}
             <ShelfError
               title="Not sent."
               message={error}
@@ -365,6 +392,9 @@ export const Composer = memo(function Composer({
               projectId={projectId}
               onFiles={(picked) => void files.add(picked)}
               onInsert={insert}
+              templates={library ? draft.templates : undefined}
+              onTemplate={draft.applyTemplate}
+              onSaveTemplate={text.trim() === "" ? undefined : () => draft.setSaving(true)}
               disabled={disabled || pending}
             />
             <AutonomyPicker
@@ -376,7 +406,7 @@ export const Composer = memo(function Composer({
             <KeyHint
               typing={!disabled && !empty}
               suggesting={suggested !== undefined && text === ""}
-              className="mx-auto hidden @2xl/composer:flex"
+              className="mx-auto hidden min-w-0 shrink-999 overflow-hidden @2xl/composer:flex"
             />
             <div className="ml-auto flex min-w-0 items-center gap-1">
               {!disabled && (
@@ -402,6 +432,9 @@ export const Composer = memo(function Composer({
                 onOpenChange={setPickerOpen}
                 disabled={disabled || pending}
               />
+              {!disabled && dictation && (
+                <VoiceButton onDictated={draft.dictate} disabled={pending} />
+              )}
               {busy && !disabled && empty ? (
                 <StopButton onStop={() => void stop()} stopping={stopping.pending} />
               ) : (

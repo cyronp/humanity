@@ -47,11 +47,7 @@ export function CliRow({ session }: { readonly session: Session }) {
           size="icon-xs"
           variant="muted"
           label="Sync"
-          tooltip={
-            live
-              ? "Its turns show here as they happen. Sync reads them now."
-              : "Bring the CLI's turns here"
-          }
+          tooltip={live ? "Sync now" : "Bring the CLI's turns here"}
           disabled={sync.pending}
           onClick={() => void sync.run(payload)}
         >

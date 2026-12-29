@@ -9,17 +9,19 @@ import { TriangleAlert } from "lucide-react"
 import { memo, useMemo, useState } from "react"
 import { Collapsible } from "@/components/ui/collapsible"
 import { isCurrent } from "@/features/tools/registry"
+import { SuggestedKeep } from "@/features/keep/KeptHere"
 import { PlanCard } from "@/features/plans/PlanCard"
 import { planRequest, planState } from "@/features/plans/plans"
 import { VisualCard } from "@/features/visuals/VisualCard"
 import { StepContent } from "@/features/tools/StepRow"
+import { useFocusMode } from "@/features/focus/focusState"
 import { useUiPreferences } from "@/lib/uiPreferences"
 import { Markdown } from "./Markdown.tsx"
 import type { TurnEnd } from "./transcriptActions.ts"
 import { TurnFooter } from "./TurnFooter.tsx"
 import { TurnLine } from "./TurnLine.tsx"
 import { LiveStep, StartedWith, stateOf, type StepContext, TurnSteps } from "./TurnTrace.tsx"
-import { isToolStep, type Step, turnParts, workedMs } from "./turns.ts"
+import { isToolStep, lastSaid, type Step, turnParts, workedMs } from "./turns.ts"
 
 export interface AgentTurnProps {
   readonly messages: ReadonlyArray<ChatMessage>
@@ -96,7 +98,10 @@ export const AgentTurn = memo(function AgentTurn({
     [approvals, parts, planned],
   )
   const [chosen, setChosen] = useState<boolean>()
-  const open = chosen ?? (focused || expandToolCalls)
+  // Focus mode folds every turn, and leaves alone which ones were open before it.
+  const focusing = useFocusMode()
+  const [chosenInFocus, setChosenInFocus] = useState<boolean>()
+  const open = (focusing ? chosenInFocus : chosen) ?? (focused || (expandToolCalls && !focusing))
   const context: StepContext = {
     toolCalls,
     approvals,
@@ -114,13 +119,20 @@ export const AgentTurn = memo(function AgentTurn({
     [parts.steps, thought],
   )
   const folded = live || parts.init !== undefined || parts.steps.length > 0
+  // Folding it away while the agent works would leave a hole where it was being read.
+  const said =
+    live && !writing && !open && parts.reply.length === 0 ? lastSaid(parts.steps) : undefined
   const error = parts.result?.isError === true ? parts.result : undefined
   const resultId = messages.find((message) => message.content._tag === "result")?.id
 
   return (
     <div className="group/turn flex min-w-0 flex-col gap-3">
       {folded && (
-        <Collapsible open={open} onOpenChange={setChosen} className="min-w-0">
+        <Collapsible
+          open={open}
+          onOpenChange={focusing ? setChosenInFocus : setChosen}
+          className="min-w-0"
+        >
           <TurnLine
             open={open}
             live={live}
@@ -143,6 +155,7 @@ export const AgentTurn = memo(function AgentTurn({
           </StepContent>
         </Collapsible>
       )}
+      {said !== undefined && <Markdown text={said} size="reading" />}
       {parts.reply.map((part, index) =>
         part._tag === "text" ? (
           <Markdown key={index} text={part.text} size="reading" />
@@ -155,6 +168,12 @@ export const AgentTurn = memo(function AgentTurn({
             call={toolCalls[part.toolUseId]}
             live={live}
             latest={part.toolUseId === latestPlan}
+          />
+        ) : part._tag === "suggestion" ? (
+          <SuggestedKeep
+            key={part.toolUseId}
+            suggestion={part.suggestion}
+            call={toolCalls[part.toolUseId]}
           />
         ) : (
           <VisualCard key={part.toolUseId} visual={part.visual} />

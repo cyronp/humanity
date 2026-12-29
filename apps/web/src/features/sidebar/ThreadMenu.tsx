@@ -19,6 +19,7 @@ import {
   Columns3,
   Copy,
   FolderInput,
+  History,
   Pencil,
   Pin,
   PinOff,
@@ -47,6 +48,7 @@ import {
   setUnreadAtom,
   timeSpentAtom,
 } from "@/features/session/atoms"
+import { openReplay } from "@/features/replay/atoms"
 import { showCompare } from "@/features/compare/compare"
 import { forRuns } from "@/features/compare/useRuns"
 import { roomForTwo, useOpenBeside } from "@/features/panes/openBeside"
@@ -56,6 +58,7 @@ import { openTerminalDock, showTerminal } from "@/features/terminal/showTerminal
 import { copyToClipboard } from "@/lib/clipboard"
 import { describeCause } from "@/lib/errors"
 import { isMac, shortcutLabel } from "@/lib/shortcuts"
+import { useTool } from "@/features/workflow/useWorkflow"
 import {
   groupNamingAtom,
   setSidebarGroupAtom,
@@ -166,6 +169,7 @@ export const useThreadActions = ({
     goTo(session)
   }
 
+  const replays = useTool("replay")
   const continueInCli = async (session: Session) => {
     openTerminal(session)
     const exit = await handToCli({ payload: { sessionId: session.id } })
@@ -179,6 +183,19 @@ export const useThreadActions = ({
         <DropdownMenuItem onSelect={() => void copyToClipboard(session.branch)}>
           <Copy />
           Copy branch name
+        </DropdownMenuItem>
+      )}
+      {replays && (
+        <DropdownMenuItem
+          onSelect={() =>
+            afterClose(() => {
+              openReplay({ sessionId: session.id })
+              goTo(session)
+            })
+          }
+        >
+          <History />
+          Replay
         </DropdownMenuItem>
       )}
       {session.groupId != null && (
@@ -206,10 +223,7 @@ export const useThreadActions = ({
               Open in
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent>
-              <DropdownMenuItem
-                title="Opens the thread's terminals, in its folder and branch."
-                onSelect={() => openTerminal(session)}
-              >
+              <DropdownMenuItem onSelect={() => openTerminal(session)}>
                 <SquareTerminal />
                 Integrated terminal
               </DropdownMenuItem>
@@ -222,8 +236,8 @@ export const useThreadActions = ({
                   }
                   title={
                     session.sdkSessionId === null
-                      ? "Send this thread a message first: it has no session to continue yet."
-                      : `Continues this thread's session in ${PROVIDER_NAMES[session.provider]}, in a terminal of the thread. What you do there shows in the thread, and quitting it brings the thread back.`
+                      ? "Send a message first"
+                      : `Continue in the ${PROVIDER_NAMES[session.provider]} CLI. Quit it to come back.`
                   }
                   onSelect={() => void continueInCli(session)}
                 >

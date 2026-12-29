@@ -102,9 +102,7 @@ export function IssuePicker({
             <CircleDot className="size-4 text-muted-foreground" />
             Add an issue
           </DialogTitle>
-          <DialogDescription>
-            Its description and comments go into your message, to edit before you send it.
-          </DialogDescription>
+          <DialogDescription>Adds the issue and its comments to your message.</DialogDescription>
         </DialogHeader>
         <Command>
           <CommandInput placeholder="Search open issues by title, number, label or author…" />

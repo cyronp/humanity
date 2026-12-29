@@ -31,16 +31,34 @@ import { FilesHandlers } from "./rpc/FilesHandlers.ts"
 import { GitHandlers } from "./rpc/GitHandlers.ts"
 import { GitHubHandlers } from "./rpc/GitHubHandlers.ts"
 import { GitLabHandlers } from "./rpc/GitLabHandlers.ts"
+import { MemoryHandlers } from "./rpc/MemoryHandlers.ts"
+import {
+  ActivityHandlers,
+  ArenaReviewHandlers,
+  BriefingHandlers,
+  ImportsHandlers,
+  LibraryHandlers,
+  LimitHandoffHandlers,
+} from "./rpc/InsightsHandlers.ts"
+import { OutcomesHandlers } from "./rpc/OutcomesHandlers.ts"
 import { PreferencesHandlers } from "./rpc/PreferencesHandlers.ts"
 import { PreviewHandlers } from "./rpc/PreviewHandlers.ts"
 import { ProjectsHandlers } from "./rpc/ProjectsHandlers.ts"
 import { PullRequestsHandlers } from "./rpc/PullRequestsHandlers.ts"
+import { CapturesHandlers, ReplayHandlers } from "./rpc/ReplayHandlers.ts"
 import { SessionsHandlers } from "./rpc/SessionsHandlers.ts"
 import { SystemHandlers } from "./rpc/SystemHandlers.ts"
 import { TerminalsHandlers } from "./rpc/TerminalsHandlers.ts"
 import { UpdatesHandlers } from "./rpc/UpdatesHandlers.ts"
 import { ServerConfig } from "./ServerConfig.ts"
 import { AgentCliService } from "./services/AgentCliService.ts"
+import { ArenaReviewService } from "./services/ArenaReviewService.ts"
+import { BriefingService } from "./services/BriefingService.ts"
+import { CaptureService } from "./services/CaptureService.ts"
+import { ImportService } from "./services/ImportService.ts"
+import { LibraryService } from "./services/LibraryService.ts"
+import { LimitHandoffService } from "./services/LimitHandoffService.ts"
+import { ReplayService } from "./services/ReplayService.ts"
 import { ApprovalService } from "./services/ApprovalService.ts"
 import { ExtensionsService } from "./services/ExtensionsService.ts"
 import { ForgeSync } from "./services/ForgeSync.ts"
@@ -51,6 +69,8 @@ import { GitLabToken } from "./services/GitLabToken.ts"
 import { FileSearchService } from "./services/FileSearchService.ts"
 import { FilesService } from "./services/FilesService.ts"
 import { GitService } from "./services/GitService.ts"
+import { MemoryService } from "./services/MemoryService.ts"
+import { OutcomeService } from "./services/OutcomeService.ts"
 import { MergeSimulator } from "./services/MergeSimulator.ts"
 import { CliUsage } from "./services/CliUsage.ts"
 import { CliTranscripts } from "./services/CliTranscripts.ts"
@@ -76,9 +96,15 @@ export const Services = Layer.mergeAll(
     HistoryImport.layer,
     FilesService.layer,
     MergeSimulator.layer,
+    ReplayService.layer.pipe(Layer.provideMerge(CaptureService.layer)),
+    LibraryService.layer,
+    ImportService.layer,
+    LimitHandoffService.layer,
+    ArenaReviewService.layer,
     MergedThreads.layer.pipe(
       Layer.provideMerge(ThreadTelemetry.layer),
       Layer.provideMerge(PullRequestFollower.layer),
+      Layer.provideMerge(BriefingService.layer),
       Layer.provideMerge(PullRequestService.layer),
       Layer.provideMerge(ReadyMerges.layer),
     ),
@@ -91,6 +117,7 @@ export const Services = Layer.mergeAll(
     Layer.provideMerge(
       Layer.mergeAll(PreviewService.layer(), PreviewBridge.layer, ForgeTools.layer),
     ),
+    Layer.provideMerge(Layer.mergeAll(MemoryService.layer, OutcomeService.layer)),
     Layer.provideMerge(CheckpointStore.layer),
     Layer.provideMerge(TerminalService.layer()),
     Layer.provideMerge(ApprovalService.layer),
@@ -127,6 +154,16 @@ export const RpcHandlers = Layer.mergeAll(
   TerminalsHandlers,
   PreviewHandlers,
   SystemHandlers,
+  MemoryHandlers,
+  OutcomesHandlers,
+  ReplayHandlers,
+  CapturesHandlers,
+  LibraryHandlers,
+  BriefingHandlers,
+  ActivityHandlers,
+  ImportsHandlers,
+  LimitHandoffHandlers,
+  ArenaReviewHandlers,
 )
 
 export const App = HttpApp.pipe(Layer.provide(RpcHandlers), Layer.provideMerge(Services))

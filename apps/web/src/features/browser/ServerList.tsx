@@ -140,8 +140,7 @@ export function ServerList({
               Stop {asking?.processName ?? "this server"} on port {asking?.port}?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              No terminal of Humanity's started it. Stopping it ends that program and everything it
-              started.
+              Started outside Humanity. This stops the whole program.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

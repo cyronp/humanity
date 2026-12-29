@@ -89,12 +89,7 @@ export function CommandHistoryDialog({
             <History className="size-4 text-muted-foreground" />
             Command history
           </DialogTitle>
-          <DialogDescription>
-            {owner._tag === "Home"
-              ? "Commands run in your own terminals, newest first."
-              : "Commands run in this project's terminals and its threads', newest first."}{" "}
-            Secrets are masked, and a command that starts with a space is not kept.
-          </DialogDescription>
+          <DialogDescription>Newest first. Secrets are hidden.</DialogDescription>
         </DialogHeader>
         <Command shouldFilter={false}>
           <CommandInput value={query} onValueChange={setQuery} placeholder="Search the commands…" />

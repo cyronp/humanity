@@ -21,6 +21,8 @@ export interface FakeRequestFailure {
 export interface FakePage {
   readonly title: string
   readonly html: string
+  /** Runs what Humanity runs in a page, for scenarios that look into it. */
+  readonly live?: boolean
   readonly consoleErrors?: ReadonlyArray<FakeConsoleError>
   readonly failures?: ReadonlyArray<FakeRequestFailure>
 }
@@ -120,14 +122,26 @@ export const installFakeDesktop = (pages: Readonly<Record<string, FakePage>>) =>
       return 0
     }
     stopFindInPage() {}
-    setZoomFactor() {}
+    setZoomFactor(zoom: number) {
+      if (this.frame === undefined || firePage(pages, this.url)?.live !== true) return
+      Object.assign(this.frame.style, {
+        width: `${100 / zoom}%`,
+        height: `${100 / zoom}%`,
+        transform: `scale(${zoom})`,
+        flex: "none",
+        transformOrigin: "0 0",
+      })
+    }
     setAudioMuted() {}
     openDevTools() {}
     getWebContentsId() {
       return this.contentsId
     }
-    executeJavaScript() {
-      return this.ready ? Promise.resolve(null) : Promise.reject(new Error("not ready"))
+    async executeJavaScript(code: string): Promise<unknown> {
+      if (!this.ready) throw new Error("not ready")
+      if (firePage(pages, this.url)?.live !== true) return null
+      const view = this.frame?.contentWindow as (Window & typeof globalThis) | null | undefined
+      return view?.eval(code) as unknown
     }
   }
 

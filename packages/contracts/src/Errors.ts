@@ -650,3 +650,47 @@ export class MergeSimulationUnavailable extends Schema.TaggedError<MergeSimulati
     return this.reason
   }
 }
+
+export class MemoryUnavailable extends Schema.TaggedError<MemoryUnavailable>()(
+  "MemoryUnavailable",
+  {
+    reason: Schema.String,
+  },
+) {
+  override get message() {
+    return this.reason
+  }
+}
+
+export class ReplayUnavailable extends Schema.TaggedError<ReplayUnavailable>()(
+  "ReplayUnavailable",
+  {
+    reason: Schema.String,
+  },
+) {
+  override get message() {
+    return this.reason
+  }
+}
+
+export class CaptureUnavailable extends Schema.TaggedError<CaptureUnavailable>()(
+  "CaptureUnavailable",
+  {
+    reason: Schema.String,
+  },
+) {
+  override get message() {
+    return this.reason
+  }
+}
+
+export class ImportUnavailable extends Schema.TaggedError<ImportUnavailable>()(
+  "ImportUnavailable",
+  {
+    reason: Schema.String,
+  },
+) {
+  override get message() {
+    return this.reason
+  }
+}

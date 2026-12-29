@@ -5,8 +5,11 @@ import { SETTINGS_INDEX } from "./settingsIndex.ts"
 
 export const SETTINGS_SECTIONS = [
   "usage",
+  "outcomes",
   "decisions",
+  "memory",
   "general",
+  "workflow",
   "chat",
   "editor",
   "terminal",
@@ -15,6 +18,7 @@ export const SETTINGS_SECTIONS = [
   "tools",
   "mcp",
   "skills",
+  "templates",
   "projects",
   "repositories",
   "commits",
@@ -28,9 +32,9 @@ export const SECTION_GROUPS: ReadonlyArray<{
   readonly label?: string
   readonly sections: ReadonlyArray<SettingsSection>
 }> = [
-  { label: "Activity", sections: ["usage", "decisions"] },
-  { label: "App", sections: ["general", "chat", "editor", "terminal", "browser"] },
-  { label: "Agent", sections: ["providers", "tools", "mcp", "skills"] },
+  { label: "Activity", sections: ["usage", "outcomes", "decisions", "memory"] },
+  { label: "App", sections: ["general", "workflow", "chat", "editor", "terminal", "browser"] },
+  { label: "Agent", sections: ["providers", "tools", "mcp", "skills", "templates"] },
   { label: "Workspace", sections: ["projects", "repositories", "commits"] },
   { label: "Humanity", sections: ["data", "updates", "about"] },
 ]
@@ -46,9 +50,26 @@ export const SECTION_INFO: Record<
     label: "Usage",
     keywords: ["tokens", "cost", "spend", "plan limits", "dashboard"],
   },
+  outcomes: {
+    label: "Outcomes",
+    keywords: ["models", "success", "compare", "statistics"],
+  },
   decisions: {
     label: "Decisions",
-    keywords: ["audit", "log", "history", "allowed", "denied", "export csv"],
+    keywords: [
+      "audit",
+      "log",
+      "history",
+      "allowed",
+      "denied",
+      "export csv",
+      "architecture",
+      "rationale",
+    ],
+  },
+  memory: {
+    label: "Memory",
+    keywords: ["remember", "conventions", "preferences", "notes", "rules", "export", "import"],
   },
   general: {
     label: "General",
@@ -71,6 +92,10 @@ export const SECTION_INFO: Record<
       "sound",
       "alerts",
     ],
+  },
+  workflow: {
+    label: "Workflow",
+    keywords: ["optional tools", "features", "turn off", "disable"],
   },
   chat: {
     label: "Chat",
@@ -224,6 +249,10 @@ export const SECTION_INFO: Record<
   skills: {
     label: "Skills",
     keywords: ["slash commands", "instructions", "know-how", "extensions"],
+  },
+  templates: {
+    label: "Templates",
+    keywords: ["prompts", "saved", "reuse", "blanks", "variables"],
   },
   updates: {
     label: "Updates",

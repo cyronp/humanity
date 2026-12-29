@@ -11,6 +11,7 @@ import {
 } from "../domain/Preferences.ts"
 import { EditorPreferences } from "../domain/Files.ts"
 import { TerminalPreferences } from "../domain/Terminal.ts"
+import { WorkflowPreferences } from "../domain/Workflow.ts"
 import { CliPathNotFound } from "../Errors.ts"
 import { SettingsBundle, SettingsImportReport } from "../domain/SettingsBundle.ts"
 
@@ -28,6 +29,13 @@ export const PreferencesRpcs = RpcGroup.make(
   Rpc.make("Preferences.setHistory", {
     payload: { history: HistoryPreferences },
     success: HistoryPreferences,
+  }),
+  Rpc.make("Preferences.getWorkflow", {
+    success: WorkflowPreferences,
+  }),
+  Rpc.make("Preferences.setWorkflow", {
+    payload: { workflow: WorkflowPreferences },
+    success: WorkflowPreferences,
   }),
   Rpc.make("Preferences.getThreads", {
     success: ThreadPreferences,

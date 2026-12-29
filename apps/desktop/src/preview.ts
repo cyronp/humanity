@@ -25,6 +25,7 @@ import {
   isAppShortcut,
   isRecording,
   makeNetworkTracker,
+  previewPartitionOf,
   recordingPath,
 } from "./previewRules.ts"
 
@@ -38,21 +39,27 @@ export const installPreview = (options: {
   readonly isAppContents: (contents: WebContents) => boolean
 }) => {
   const { appOrigin, home } = options
-  const partition = session.fromPartition(PREVIEW_PARTITION)
-
-  partition.setPermissionRequestHandler((_contents, permission, callback) =>
-    callback(ALLOWED_PERMISSIONS.has(permission)),
-  )
-  partition.setPermissionCheckHandler((_contents, permission) =>
-    ALLOWED_PERMISSIONS.has(permission),
-  )
-  partition.on("will-download", (event, item, contents) => {
-    event.preventDefault()
-    const url = item.getURL()
-    if (url.startsWith("http:") || url.startsWith("https:")) void shell.openExternal(url)
-    const download: PreviewDownload = { url, fileName: item.getFilename() }
-    contents.hostWebContents?.send(PREVIEW_CHANNELS.download, download)
-  })
+  const confined = new Set<string>()
+  const confinePartition = (name: string) => {
+    const partition = session.fromPartition(name)
+    if (confined.has(name)) return partition
+    confined.add(name)
+    partition.setPermissionRequestHandler((_contents, permission, callback) =>
+      callback(ALLOWED_PERMISSIONS.has(permission)),
+    )
+    partition.setPermissionCheckHandler((_contents, permission) =>
+      ALLOWED_PERMISSIONS.has(permission),
+    )
+    partition.on("will-download", (event, item, contents) => {
+      event.preventDefault()
+      const url = item.getURL()
+      if (url.startsWith("http:") || url.startsWith("https:")) void shell.openExternal(url)
+      const download: PreviewDownload = { url, fileName: item.getFilename() }
+      contents.hostWebContents?.send(PREVIEW_CHANNELS.download, download)
+    })
+    return partition
+  }
+  const partition = confinePartition(PREVIEW_PARTITION)
 
   const hardenHost = (host: WebContents) => {
     host.on("will-attach-webview", (event, webPreferences, params) => {
@@ -63,8 +70,10 @@ export const installPreview = (options: {
       webPreferences.sandbox = true
       webPreferences.webSecurity = true
       webPreferences.allowRunningInsecureContent = false
-      webPreferences.partition = PREVIEW_PARTITION
-      params.partition = PREVIEW_PARTITION
+      const name = previewPartitionOf(params.partition)
+      confinePartition(name)
+      webPreferences.partition = name
+      params.partition = name
       if (guestDestinationOf(params.src ?? "", appOrigin) !== "page") event.preventDefault()
     })
   }

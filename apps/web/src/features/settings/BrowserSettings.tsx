@@ -111,7 +111,7 @@ function BrowserView({ preferences }: { readonly preferences: BrowserPreferences
           </SettingsRow>
           <SwitchSetting
             label="Point out local addresses"
-            detail="Badges the Browser when a terminal prints one you haven't opened"
+            detail="Shows a badge for new ones"
             checked={preferences.offerLocalAddresses}
             onCheckedChange={(offerLocalAddresses) => void change({ offerLocalAddresses })}
           />

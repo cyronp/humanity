@@ -491,12 +491,17 @@ export class ProjectService extends Context.Service<
         yield* removeProjectEnvironment(fs, config, projectId)
         yield* Effect.forEach(
           worktrees,
-          (row) => {
-            const dir = join(config.attachmentsDir, row.id)
-            return isInsideDir(config.attachmentsDir, dir)
-              ? fs.remove(dir, { recursive: true }).pipe(Effect.ignore)
-              : Effect.void
-          },
+          (row) =>
+            Effect.forEach(
+              [config.attachmentsDir, config.screenshotsDir, config.capturesDir],
+              (root) => {
+                const dir = join(root, row.id)
+                return isInsideDir(root, dir)
+                  ? fs.remove(dir, { recursive: true }).pipe(Effect.ignore)
+                  : Effect.void
+              },
+              { discard: true },
+            ),
           { discard: true },
         )
       })

@@ -114,6 +114,11 @@ export class CheckpointStore extends Context.Service<
       from: string,
       to: string,
     ) => Effect.Effect<ReadonlyArray<string>, CheckpointFailed>
+    /** The tree of each of these commits whose files are still kept. */
+    readonly trees: (
+      sessionId: string,
+      commits: ReadonlyArray<string>,
+    ) => Effect.Effect<ReadonlyMap<string, string>>
     readonly remove: (sessionId: string) => Effect.Effect<void>
   }
 >()("humanity/CheckpointStore") {
@@ -316,6 +321,22 @@ export class CheckpointStore extends Context.Service<
           }).pipe(Effect.ensuring(fs.remove(index, { force: true }).pipe(Effect.ignore)))
         })
 
+      const trees = (sessionId: string, commits: ReadonlyArray<string>) =>
+        Effect.gen(function* () {
+          const dir = shadowDir(sessionId)
+          if (!(yield* fs.exists(join(dir, "HEAD")))) return new Map<string, string>()
+          const found = yield* Effect.forEach(
+            [...new Set(commits)],
+            (commit) =>
+              Effect.map(
+                git.execResult(dir, ["rev-parse", "--verify", "--quiet", `${commit}^{tree}`]),
+                (result) => [commit, result.exitCode === 0 ? result.stdout.trim() : ""] as const,
+              ),
+            { concurrency: 4 },
+          )
+          return new Map(found.filter(([, tree]) => tree !== ""))
+        }).pipe(Effect.orElseSucceed(() => new Map<string, string>()))
+
       const remove = (sessionId: string) =>
         fs.remove(shadowDir(sessionId), { recursive: true, force: true }).pipe(Effect.ignore)
 
@@ -357,6 +378,7 @@ export class CheckpointStore extends Context.Service<
         materialize,
         fileDiffs,
         changedPaths,
+        trees,
         remove,
       })
     }),

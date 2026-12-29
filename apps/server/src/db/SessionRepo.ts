@@ -49,7 +49,7 @@ const HandoffSourceJson = Schema.Struct({
   plan: Schema.optional(Schema.String),
   entryCount: Schema.Number,
   excluded: Schema.Array(Schema.Number),
-  reason: Schema.optional(Schema.Literals(["switch", "rewind", "fork", "fresh"])),
+  reason: Schema.optional(Schema.Literals(["switch", "rewind", "fork", "fresh", "import"])),
 })
 
 const SessionRow = Schema.Struct({
@@ -211,7 +211,8 @@ export interface ImportIndex {
 export interface ImportedThreadRows {
   readonly session: Session
   readonly sourceId: string
-  readonly mtime: number
+  /** Null once nothing may write over it. */
+  readonly mtime: number | null
   readonly messages: ReadonlyArray<{ readonly message: ChatMessage; readonly raw: unknown }>
   readonly toolCalls: ReadonlyArray<ToolCall>
 }

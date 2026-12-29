@@ -34,7 +34,7 @@ export function ChecksLine({
           ? tone === "passed"
             ? "all passed"
             : "ended without saying how"
-          : `${plural(failed, "check")} failed · the agent reads why with your next message`}
+          : `${plural(failed, "check")} failed · sent with your next message`}
       </span>
       <span className="flex flex-wrap gap-1.5 sm:ml-auto">
         {content.results.map((result) => (

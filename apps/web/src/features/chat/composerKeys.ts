@@ -1,4 +1,4 @@
-import type { ChatMessage, Skill } from "@humanity/contracts"
+import type { ChatMessage, PromptTemplate, Skill } from "@humanity/contracts"
 import { menuScore } from "@/features/extensions/prompt"
 
 export const slashQuery = (text: string, caret: number): string | undefined => {
@@ -19,6 +19,30 @@ export const rankSkills = (skills: ReadonlyArray<Skill>, query: string): Readonl
     })
     .sort((a, b) => b.score - a.score || a.skill.name.localeCompare(b.skill.name))
     .map(({ skill }) => skill)
+
+/** What the menu under a slash offers: the human's own templates, then the skills. */
+export type SlashOption =
+  | { readonly type: "template"; readonly template: PromptTemplate }
+  | { readonly type: "skill"; readonly skill: Skill }
+
+export const rankTemplates = (
+  templates: ReadonlyArray<PromptTemplate>,
+  query: string,
+): ReadonlyArray<PromptTemplate> =>
+  templates
+    .map((template) => ({ template, score: menuScore(template.name, [template.text], query) }))
+    .filter(({ score }) => score > 0)
+    .sort((a, b) => b.score - a.score || a.template.name.localeCompare(b.template.name))
+    .map(({ template }) => template)
+
+export const slashOptions = (
+  templates: ReadonlyArray<PromptTemplate>,
+  skills: ReadonlyArray<Skill>,
+  query: string,
+): ReadonlyArray<SlashOption> => [
+  ...rankTemplates(templates, query).map((template) => ({ type: "template" as const, template })),
+  ...rankSkills(skills, query).map((skill) => ({ type: "skill" as const, skill })),
+]
 
 export const applySlashSkill = (
   text: string,

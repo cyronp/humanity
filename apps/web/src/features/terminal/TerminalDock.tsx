@@ -575,7 +575,7 @@ function DockFooter({
       ) : (
         failed &&
         canSend && (
-          <Button size="sm" title="Puts the log in your message" onClick={onSendFailed}>
+          <Button size="sm" title="Adds the log to your message" onClick={onSendFailed}>
             Ask the agent to fix it
           </Button>
         )

@@ -1,6 +1,7 @@
 import {
   AgentProvider,
   type CliConversation,
+  type LimitSample,
   NO_PROJECT_ID,
   type PlanUsage,
   PlanWindowName,
@@ -181,6 +182,7 @@ export class UsageRepo extends Context.Service<
       plan: PlanUsage,
       sampledAt: string,
     ) => Effect.Effect<void>
+    readonly planSamples: (since: string) => Effect.Effect<ReadonlyArray<LimitSample>>
     readonly cliFiles: Effect.Effect<ReadonlyMap<string, CliUsageFile>>
     readonly recordCli: (
       file: CliUsageFile,
@@ -432,6 +434,34 @@ export class UsageRepo extends Context.Service<
             [range.from, range.to, ...scoped(range).params],
           ),
       })
+      const findPlanSamples = SqlSchema.findAll({
+        Request: Schema.String,
+        Result: Schema.Struct({
+          provider: AgentProvider,
+          account_key: Schema.String,
+          window: PlanWindowName,
+          utilization: Schema.Number,
+          resets_at: Schema.NullOr(Schema.String),
+          sampled_at: Schema.String,
+        }),
+        execute: (since) =>
+          sql`SELECT provider, account_key, window, utilization, resets_at, sampled_at FROM plan_usage_samples WHERE sampled_at >= ${since} ORDER BY sampled_at`,
+      })
+      const planSamples = (since: string) =>
+        findPlanSamples(since).pipe(
+          Effect.map((rows) =>
+            rows.map((row): LimitSample => ({
+              provider: row.provider,
+              accountKey: row.account_key,
+              window: row.window,
+              utilization: row.utilization,
+              resetsAt: row.resets_at,
+              sampledAt: row.sampled_at,
+            })),
+          ),
+          Effect.orDie,
+        )
+
       const latestPlanSamples = SqlSchema.findAll({
         Request: Schema.Void,
         Result: Schema.Struct({
@@ -654,6 +684,7 @@ export class UsageRepo extends Context.Service<
       return UsageRepo.of({
         recordTurn,
         recordPlan,
+        planSamples,
         cliFiles,
         recordCli,
         humanityConversations,

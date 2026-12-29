@@ -128,3 +128,10 @@ export const TERMINAL_FONT_FAMILY = [
 ]
   .map((family) => (family.includes(" ") ? `"${family}"` : family))
   .join(", ")
+
+export const terminalFontFamily = (custom: string | null): string => {
+  const family = custom?.trim() ?? ""
+  if (family === "") return TERMINAL_FONT_FAMILY
+  const quoted = /^["'].*["']$/.test(family) || !family.includes(" ") ? family : `"${family}"`
+  return `${quoted}, ${TERMINAL_FONT_FAMILY}`
+}

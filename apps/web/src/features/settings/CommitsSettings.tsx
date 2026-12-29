@@ -63,11 +63,7 @@ function CommitsView({ preferences }: { readonly preferences: WritingPreferences
           checked={preferences.enabled}
           onCheckedChange={(enabled) => void change({ enabled })}
         />
-        <SettingsRow
-          label="Model"
-          labelId={modelId}
-          detail="Writes the drafts, and reads your repository to do it"
-        >
+        <SettingsRow label="Model" labelId={modelId}>
           <ModelDefaultSelect
             value={preferences.model}
             onChange={(model) => void change({ model, effort: null })}
@@ -76,11 +72,7 @@ function CommitsView({ preferences }: { readonly preferences: WritingPreferences
             disabled={off}
           />
         </SettingsRow>
-        <SettingsRow
-          label="Reasoning effort"
-          labelId={effortId}
-          detail="Higher takes longer and uses more of your plan"
-        >
+        <SettingsRow label="Reasoning effort" labelId={effortId}>
           <Select
             value={preferences.effort ?? DEFAULT_EFFORT}
             onValueChange={(value) =>

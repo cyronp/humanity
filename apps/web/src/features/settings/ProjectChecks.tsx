@@ -101,9 +101,7 @@ export function ProjectChecks({ project }: { readonly project: Project }) {
 
   return (
     <SettingsGroup title="Checks">
-      <SettingsNote>
-        Commands that verify a thread's work. Each runs in its terminal, as you.
-      </SettingsNote>
+      <SettingsNote>Commands that check a thread's work, like tests or lint.</SettingsNote>
       {activeDiscovery !== undefined && (
         <div className="pt-2">
           <CheckSetupPicker

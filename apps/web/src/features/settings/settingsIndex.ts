@@ -1,4 +1,5 @@
 import { COLOR_THEMES } from "@/lib/colorThemes"
+import { WORKFLOW_GROUPS } from "@/features/workflow/tools"
 import type { SettingsSection } from "./settings.ts"
 
 export interface SettingEntry {
@@ -39,6 +40,19 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
     keywords: ["notifications", "ci"],
   },
   { section: "general", label: "Play a sound", keywords: ["chime", "notifications"] },
+  {
+    section: "general",
+    label: "Notify me about",
+    keywords: ["notifications", "needs me", "failures", "updates"],
+  },
+  {
+    section: "general",
+    label: "Quiet hours",
+    keywords: ["notifications", "do not disturb", "night"],
+  },
+  ...WORKFLOW_GROUPS.flatMap(({ tools }) =>
+    tools.map(({ label, keywords }): SettingEntry => ({ section: "workflow", label, keywords })),
+  ),
   { section: "chat", label: "Model", keywords: ["default model", "new threads"] },
   { section: "chat", label: "Reasoning effort", keywords: ["thinking", "new threads"] },
   {
@@ -57,8 +71,16 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
     label: "Suggest the next message",
     keywords: ["suggestions", "prompt", "autocomplete", "tab", "composer"],
   },
-  { section: "chat", label: "Show thinking expanded" },
-  { section: "chat", label: "Show tool calls expanded" },
+  {
+    section: "chat",
+    label: "Thinking",
+    keywords: ["show thinking expanded", "folded", "collapsed", "open"],
+  },
+  {
+    section: "chat",
+    label: "Tool calls",
+    keywords: ["show tool calls expanded", "folded", "collapsed", "open", "commands"],
+  },
   { section: "editor", label: "Auto save" },
   { section: "editor", label: "Auto save delay" },
   { section: "editor", label: "Font", keywords: ["typeface", "editor font"] },

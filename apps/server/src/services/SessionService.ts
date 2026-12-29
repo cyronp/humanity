@@ -179,7 +179,7 @@ import {
   rebuildHandoff,
 } from "../agent/handoff.ts"
 import { FORK_SEARCH_LIMIT, forkPoint } from "../agent/forkPoint.ts"
-import { CheckpointStore, diffTotals, parseNulList } from "../checkpoints/CheckpointStore.ts"
+import { CheckpointStore, diffTotals } from "../checkpoints/CheckpointStore.ts"
 import { CheckpointRepo } from "../db/CheckpointRepo.ts"
 import {
   cleanCommitMessage,
@@ -209,7 +209,10 @@ import { type DiffOptions, type GitError, GitService } from "./GitService.ts"
 import type { LoggedCommit } from "./gitParsers.ts"
 import { type HumanFileChange, humanChangesNote, humanEditsNote } from "../files/humanEdits.ts"
 import { ExtensionsService } from "./ExtensionsService.ts"
+import { removeUnlisted } from "./detachedWorktree.ts"
 import { FileSearchService } from "./FileSearchService.ts"
+import { MemoryService } from "./MemoryService.ts"
+import { OutcomeService } from "./OutcomeService.ts"
 import { PreferencesService } from "./PreferencesService.ts"
 import { ProjectService } from "./ProjectService.ts"
 import { SessionEvents } from "./SessionEvents.ts"
@@ -244,6 +247,7 @@ import {
 } from "../agent/threadTools.ts"
 import { makeReviewTools } from "../agent/reviewTools.ts"
 import { showVisual } from "../agent/visualTools.ts"
+import { makeSuggestTool } from "../agent/suggestTool.ts"
 import { ForgeTools, makeForgeTools } from "../forge/agentTools.ts"
 import { repositoriesOf } from "./plainFolder.ts"
 import { scanUncommitted, scanUnpushed, UNSCANNED } from "./secretScan.ts"
@@ -372,6 +376,7 @@ export class SessionService extends Context.Service<
       readonly worktreeBase?: string | undefined
       readonly groupId?: string | undefined
       readonly accountId?: string | undefined
+      readonly excludedMemories?: ReadonlyArray<string> | undefined
     }) => Effect.Effect<
       Session,
       | ProjectNotFound
@@ -711,6 +716,8 @@ export class SessionService extends Context.Service<
       const serviceScope = yield* Effect.scope
       const usage = yield* makeSessionUsage
       const cliTranscripts = yield* CliTranscripts
+      const memories = yield* MemoryService
+      const outcomes = yield* OutcomeService
 
       const active = new Map<string, ActiveRun>()
 
@@ -1448,6 +1455,7 @@ export class SessionService extends Context.Service<
             durationMs: content.durationMs,
             endedAt: yield* now,
           })
+          yield* outcomes.turnEnded(current, answeredBy ?? current.model)
         })
 
       const recordTurnChanges = (sessionId: string, messageId: string) =>
@@ -1542,6 +1550,7 @@ export class SessionService extends Context.Service<
             const scope = yield* Scope.fork(serviceScope)
             const denied = new Set<string>()
             const offered = yield* preferences.tools
+            const remembers = (yield* preferences.workflow).memory
             const configDir = yield* accountDir(session)
             const currentSkills = extensions
               .skillsForThread({
@@ -1629,6 +1638,13 @@ export class SessionService extends Context.Service<
                   : {}),
                 ...(offered.forge ? { forge: makeForgeTools(session.id, forgeTools.source) } : {}),
                 ...(offered.visuals ? { visuals: showVisual } : {}),
+                ...(remembers && !isNoProject(session.projectId)
+                  ? {
+                      suggest: makeSuggestTool((suggestion) =>
+                        memories.suggest(session, suggestion),
+                      ),
+                    }
+                  : {}),
                 ...(offered.review ? { review: reviewTools(session) } : {}),
                 ...(offered.preview
                   ? {
@@ -1978,9 +1994,16 @@ export class SessionService extends Context.Service<
           const context = pendingContext(session)
           context.clear()
           const handoff = yield* repo.getPendingHandoff(session.id)
-          const forAgent = [...(handoff === null ? [] : [handoff]), ...context.notes, text].join(
-            "\n\n",
+          const memory = yield* memories.prepare(
+            session,
+            session.sdkSessionId === null || handoff !== null,
           )
+          const forAgent = [
+            ...(handoff === null ? [] : [handoff]),
+            ...(memory === undefined ? [] : [memory.text]),
+            ...context.notes,
+            text,
+          ].join("\n\n")
           const stored = yield* storeAttachments(session.id, files)
           const mentioned = mentionedPaths(text, mentions)
           const sent = yield* addMessage(session.id, {
@@ -1989,6 +2012,10 @@ export class SessionService extends Context.Service<
             ...(stored.length === 0 ? {} : { attachments: stored }),
             ...(mentioned.length === 0 ? {} : { mentions: mentioned }),
           })
+          yield* outcomes.submitted(session, text)
+          if (session.sdkSessionId !== null) {
+            yield* memories.noticeCorrection(session, text, sent.id)
+          }
           const start = yield* takeCheckpoint(session, sent.id)
           if (start === undefined) turnStarts.delete(session.id)
           else turnStarts.set(session.id, { commit: start, folder: session.worktreePath })
@@ -2002,6 +2029,7 @@ export class SessionService extends Context.Service<
             attachments: files.map(toAgentAttachment),
             ...(mentioned.length === 0 ? {} : { mentions: mentioned }),
           })
+          if (memory !== undefined) yield* memory.sent(sent.id)
         })
 
       const publishQueue = (sessionId: string) =>
@@ -2429,6 +2457,7 @@ export class SessionService extends Context.Service<
         readonly worktree?: boolean | undefined
         readonly groupId?: string | undefined
         readonly accountId?: string | undefined
+        readonly excludedMemories?: ReadonlyArray<string> | undefined
       }) {
         const project: Project = yield* projects.get(options.projectId)
         const files = yield* prepareAttachments(options.attachments ?? [])
@@ -2499,6 +2528,9 @@ export class SessionService extends Context.Service<
         yield* repo.insert(session)
         const accountId = options.accountId ?? (yield* accountsOf(provider).activeId)
         if (accountId !== DEFAULT_ACCOUNT) yield* repo.setAccountId(id, accountId)
+        for (const memoryId of options.excludedMemories ?? []) {
+          yield* memories.exclude(id, memoryId, true)
+        }
         yield* events.publishListChanged
         if (
           !plain &&
@@ -2903,7 +2935,16 @@ export class SessionService extends Context.Service<
         Effect.gen(function* () {
           const runner = yield* suiteRunner(session)
           const patterns = yield* sensitivePatterns(session)
-          return yield* verification.run(runner, session, suites, patterns, trigger, resultId)
+          const results = yield* verification.run(
+            runner,
+            session,
+            suites,
+            patterns,
+            trigger,
+            resultId,
+          )
+          yield* outcomes.evaluated(session.id)
+          return results
         }).pipe(Effect.mapError((error) => `Could not finish the checks: ${String(error)}`))
 
       const suitesFor = (session: Session) =>
@@ -2945,6 +2986,7 @@ export class SessionService extends Context.Service<
           const project = yield* projects.get(session.projectId)
           const patterns = yield* sensitivePatterns(session)
           yield* arena.evaluateCandidate(session.groupId, session, project, patterns)
+          yield* outcomes.evaluated(sessionId)
         }).pipe(
           Effect.catch((error) =>
             Effect.logWarning("could not evaluate Arena candidate", {
@@ -3043,6 +3085,7 @@ export class SessionService extends Context.Service<
         const model = requested?.trim() || null
         if (session.model === model) return session
         yield* repo.update(sessionId, { model, updatedAt: session.updatedAt })
+        yield* outcomes.moved(sessionId)
         const unsent = unsentSwitch(yield* repo.listMessages(sessionId))
         if (unsent !== undefined && unsent.content.model !== model) {
           const message: ChatMessage = { ...unsent, content: { ...unsent.content, model } }
@@ -3085,6 +3128,7 @@ export class SessionService extends Context.Service<
         if (!acceptsMessages(session)) return yield* new SessionEnded({ sessionId })
         if (session.effort === effort) return session
         yield* repo.update(sessionId, { effort, updatedAt: session.updatedAt })
+        yield* outcomes.moved(sessionId)
         const state = active.get(sessionId)
         if (state !== undefined) {
           yield* state.run.setEffort(effort ?? undefined).pipe(
@@ -3264,6 +3308,7 @@ export class SessionService extends Context.Service<
           updatedAt: timestamp,
         })
         yield* repo.setAccountId(sessionId, accountId)
+        yield* outcomes.moved(sessionId)
         yield* repo.setUsage(sessionId, NO_USAGE)
         yield* events.publish(sessionId, { _tag: "UsageUpdated", usage: NO_USAGE })
         if (Option.isSome(parked) && whole !== undefined) {
@@ -3590,6 +3635,10 @@ export class SessionService extends Context.Service<
         const screenshots = join(config.screenshotsDir, sessionId)
         if (isInsideDir(config.screenshotsDir, screenshots)) {
           yield* fs.remove(screenshots, { recursive: true }).pipe(Effect.ignore)
+        }
+        const captures = join(config.capturesDir, sessionId)
+        if (isInsideDir(config.capturesDir, captures)) {
+          yield* fs.remove(captures, { recursive: true }).pipe(Effect.ignore)
         }
         humanEdits.delete(sessionId)
         humanChanges.delete(sessionId)
@@ -4175,27 +4224,7 @@ export class SessionService extends Context.Service<
         })
 
       const matchFiles = (target: string, listed: ReadonlyArray<string>) =>
-        Effect.gen(function* () {
-          const tracked = parseNulList(yield* git.exec(target, ["ls-files", "-z"]))
-          const ignored = new Set(
-            parseNulList(
-              yield* git.exec(target, [
-                "ls-files",
-                "-z",
-                "--cached",
-                "--ignored",
-                "--exclude-standard",
-              ]),
-            ),
-          )
-          const kept = new Set(listed)
-          for (const path of tracked) {
-            if (kept.has(path) || ignored.has(path)) continue
-            const absolute = join(target, path)
-            if (!isInsideDir(target, absolute)) continue
-            yield* fs.remove(absolute, { force: true }).pipe(Effect.ignore)
-          }
-        })
+        removeUnlisted(git, fs, target, listed)
 
       const fork = Effect.fn("SessionService.fork")(function* (
         sessionId: string,
@@ -4341,6 +4370,7 @@ export class SessionService extends Context.Service<
         readonly attachments?: ReadonlyArray<AttachmentUpload> | undefined
         readonly mentions?: ReadonlyArray<string> | undefined
         readonly autonomy?: Autonomy | undefined
+        readonly excludedMemories?: ReadonlyArray<string> | undefined
         readonly runs: ReadonlyArray<CompareRunRequest>
       }) {
         const refuse = (reason: string) => new CompareUnavailable({ reason })
@@ -4391,6 +4421,7 @@ export class SessionService extends Context.Service<
             prompt,
             attachments: options.attachments,
             mentions: options.mentions,
+            excludedMemories: options.excludedMemories,
             provider: run.provider,
             model: run.model,
             effort: run.effort,
@@ -4560,7 +4591,11 @@ export class SessionService extends Context.Service<
         const patterns = effectiveSettingsOf(project).sensitivePaths
         yield* Effect.forEach(
           targets,
-          (session) => arena.evaluateCandidate(groupId, session, project, patterns),
+          (session) =>
+            Effect.andThen(
+              arena.evaluateCandidate(groupId, session, project, patterns),
+              outcomes.evaluated(session.id),
+            ),
           { concurrency: 2 },
         )
         return yield* compareGroup(groupId)
@@ -4728,7 +4763,9 @@ export class SessionService extends Context.Service<
           prompt: "",
           suites,
         })
+        yield* outcomes.combined(combined.id)
         yield* arena.evaluateCandidate(options.groupId, combined, project, patterns)
+        yield* outcomes.evaluated(combined.id)
         const sourceSessions = [...new Set(options.picks.map((pick) => pick.sessionId))]
         yield* arena.recordDecision(options.groupId, {
           kind: "combined",

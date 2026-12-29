@@ -17,10 +17,10 @@ import { SessionService } from "../src/services/SessionService.ts"
 import { makeFakePtyHost } from "../src/terminal/PtyHost.ts"
 import { baseLayer, tempDir, tempRepo } from "./helpers.ts"
 
-const noClaude = (planUsage?: PlanUsageProbe) =>
+const noClaude = (configDir: string, planUsage?: PlanUsageProbe) =>
   ClaudeCode.layerTest(
     Effect.fail(new ClaudeProbeFailed({ reason: "Claude Code is not used by session tests." })),
-    planUsage === undefined ? {} : { planUsage },
+    { configDir, ...(planUsage === undefined ? {} : { planUsage }) },
   )
 
 export type PlanUsageProbe = (
@@ -41,7 +41,7 @@ export const services = (
     Layer.provideMerge(AgentRunnerFake(script)),
     Layer.provideMerge(HumanityMcp.layer),
     Layer.provideMerge(CliTranscripts.layerWith({ claudeHome: join(home, "claude-cli") })),
-    Layer.provide(noClaude(planUsage)),
+    Layer.provide(noClaude(join(home, "claude-cli"), planUsage)),
     Layer.provide(Codex.layerTest()),
     Layer.provide(kiro),
     Layer.provide(Antigravity.layerTest()),

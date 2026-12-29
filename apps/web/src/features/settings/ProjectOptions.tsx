@@ -12,7 +12,7 @@ import {
   type ProjectSettings,
   type WorktreeOnEnd,
 } from "@humanity/contracts"
-import { useId, useState } from "react"
+import { Fragment, useId, useState } from "react"
 import { ErrorNote } from "@/components/ErrorNote"
 import { Button } from "@/components/ui/button"
 import { openDecisions } from "@/features/decisions/decisions"
@@ -184,7 +184,7 @@ export function ProjectWorktrees({ project }: { readonly project: Project }) {
           label="Teardown script"
           labelId={teardownId}
           stacked
-          detail="Runs in a worktree before it is deleted. Both scripts get HUMANITY_WORKTREE_PATH, HUMANITY_ROOT_PATH, HUMANITY_BRANCH, HUMANITY_SESSION_ID and HUMANITY_PORT_OFFSET"
+          detail="Runs in a worktree before it is deleted"
         >
           <Textarea
             key={settings.teardownScript ?? ""}
@@ -202,6 +202,7 @@ export function ProjectWorktrees({ project }: { readonly project: Project }) {
               }
             }}
           />
+          <ScriptVariables />
         </SettingsRow>
         <SettingsRow
           label="Ignored files to copy"
@@ -253,6 +254,32 @@ export function ProjectWorktrees({ project }: { readonly project: Project }) {
   )
 }
 
+const SCRIPT_VARIABLES = [
+  ["HUMANITY_WORKTREE_PATH", "The worktree's folder"],
+  ["HUMANITY_ROOT_PATH", "The project's folder"],
+  ["HUMANITY_BRANCH", "The thread's branch"],
+  ["HUMANITY_SESSION_ID", "The thread's id"],
+  ["HUMANITY_PORT_OFFSET", "Add it to a port, so threads don't clash"],
+] as const
+
+function ScriptVariables() {
+  return (
+    <details className="text-2sm text-muted-foreground">
+      <summary className="w-fit cursor-pointer rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+        Variables for both scripts
+      </summary>
+      <dl className="grid gap-x-4 gap-y-1 pt-2 sm:grid-cols-[auto_1fr]">
+        {SCRIPT_VARIABLES.map(([name, meaning]) => (
+          <Fragment key={name}>
+            <dt className="font-mono text-xs leading-5 text-foreground">{name}</dt>
+            <dd>{meaning}</dd>
+          </Fragment>
+        ))}
+      </dl>
+    </details>
+  )
+}
+
 export function ProjectTrust({ project }: { readonly project: Project }) {
   const { change, error } = useProjectSettings(project)
 
@@ -261,7 +288,7 @@ export function ProjectTrust({ project }: { readonly project: Project }) {
       <SettingsRows>
         <SwitchSetting
           label="Use this repository's Claude Code settings"
-          detail="They can run hooks, MCP servers and plugins before any permission is asked. While off, Claude Code threads do not start in a repository whose settings would"
+          detail="They can run code without asking. While off, Claude Code won't start in repositories that need them"
           checked={project.settings.trustRepositorySettings}
           onCheckedChange={(trustRepositorySettings) => void change({ trustRepositorySettings })}
         />
@@ -347,7 +374,7 @@ export function ProjectSensitiveFiles({ project }: { readonly project: Project }
           label="Ask before touching"
           labelId={listId}
           stacked
-          detail="Asks you first in every mode, Auto mode included. One pattern per line, as in .gitignore"
+          detail="Always asks, even in Auto mode. One pattern per line"
         >
           <Textarea
             key={saved}

@@ -6,13 +6,14 @@ import {
   PROVIDER_NAMES,
   totalTokens,
   type UsageAmount,
+  type UsageForecast,
   type UsageReport,
 } from "@humanity/contracts"
 import { useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
 import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { RefreshCw } from "lucide-react"
+import { RefreshCw, Target } from "lucide-react"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
 import {
@@ -29,6 +30,7 @@ import { ProviderIcon } from "@/features/providers/ProviderIcon"
 import { useProviderAccounts } from "@/features/providers/useProviderModels"
 import { allSessionsAtom, usageReportAtom } from "@/features/session/atoms"
 import { type UsageLevel, usageLevel } from "@/features/session/usage"
+import { ToolOffer } from "@/features/workflow/ToolOffer"
 import { describeCause } from "@/lib/errors"
 import { IconButton } from "@/components/IconButton"
 import {
@@ -56,7 +58,8 @@ import {
   type UsageRangeId,
   WINDOW_LABEL,
 } from "@/features/usage/usage"
-import { closeSettings } from "./settings.ts"
+import { LimitForecast, useForecasts } from "@/features/usage/LimitForecasts"
+import { closeSettings, openSettings } from "./settings.ts"
 import { SettingsFrame, SettingsScroll } from "./SettingsLayout.tsx"
 
 const PROVIDER_COLOR: Record<AgentProvider, string> = {
@@ -229,6 +232,15 @@ export function UsageSettings() {
               <Summary report={loaded.report} />
               <Limits report={loaded.report} now={loaded.at} provider={provider} />
             </div>
+            <ToolOffer
+              tool="outcomes"
+              icon={<Target />}
+              action="Show"
+              onTurnedOn={() => openSettings("outcomes")}
+              className="border py-0.5 pr-1.5 pl-3.5 smooth-12"
+            >
+              See which model does best on your work, by your own checks.
+            </ToolOffer>
             <Report report={loaded.report} range={loaded.range} provider={loaded.provider} />
           </div>
         )}
@@ -290,10 +302,7 @@ function Report({
             ? "No turns in this range yet."
             : `No turns on ${PROVIDER_NAMES[provider]} in this range.`}
         </p>
-        <p className="text-xs">
-          Turns in Humanity count here, and so do the ones you run in the Claude Code, Codex and
-          Antigravity CLIs.
-        </p>
+        <p className="text-xs">Includes turns you run in the CLIs.</p>
       </div>
     )
   }
@@ -596,8 +605,9 @@ function Limits({
       ),
     [report.limits, now, provider],
   )
+  const readAt = Math.max(0, ...read.map((account) => account.readAt))
+  const forecasts = useForecasts(readAt)
   if (read.length === 0) return null
-  const readAt = Math.max(...read.map((account) => account.readAt))
   const stale = now - readAt > STALE_AFTER_MS
   const nameOf = (row: LimitAccount): string => {
     const listed = accounts[row.provider]
@@ -630,6 +640,11 @@ function Limits({
               provider={account.provider}
               name={name}
               window={window}
+              forecast={forecasts.find(
+                (each) =>
+                  `${each.provider}:${each.accountKey}` === account.key &&
+                  each.window === window.window,
+              )}
               now={now}
             />
           ))}
@@ -643,11 +658,13 @@ function LimitBar({
   provider,
   name,
   window,
+  forecast,
   now,
 }: {
   readonly provider: AgentProvider
   readonly name: string
   readonly window: LimitWindow
+  readonly forecast: UsageForecast | undefined
   readonly now: number
 }) {
   const used = Math.round(window.used)
@@ -695,6 +712,7 @@ function LimitBar({
           />
         )}
       </div>
+      <LimitForecast forecast={forecast} now={now} />
     </div>
   )
 }

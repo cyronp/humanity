@@ -201,10 +201,7 @@ export const ConfirmationCard = memo(function ConfirmationCard({
         carriesSecrets ? (
           <SecretsFlag count={secrets.length} />
         ) : sensitivePath !== undefined ? (
-          <AsksAlwaysFlag
-            icon={ShieldAlert}
-            why="Calls that name this path ask in every mode, Auto included."
-          >
+          <AsksAlwaysFlag icon={ShieldAlert} why="This path always asks.">
             Names <span className="font-mono">{sensitivePath}</span>
           </AsksAlwaysFlag>
         ) : undefined

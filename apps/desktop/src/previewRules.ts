@@ -1,5 +1,15 @@
-import { DEFAULT_DAEMON_PORT, DEFAULT_DESKTOP_PORT, isLoopbackHost } from "@humanity/contracts"
+import {
+  DEFAULT_DAEMON_PORT,
+  DEFAULT_DESKTOP_PORT,
+  isIsolatedPartition,
+  isLoopbackHost,
+  PREVIEW_PARTITION,
+} from "@humanity/contracts"
 import { isAbsolute, join, relative, resolve } from "node:path"
+
+/** The page state a webview gets. Whatever else it asks for, it gets the Browser's own. */
+export const previewPartitionOf = (asked: unknown): string =>
+  isIsolatedPartition(asked) ? asked : PREVIEW_PARTITION
 
 export type GuestDestination = "page" | "own" | "external" | "blocked"
 

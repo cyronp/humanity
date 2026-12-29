@@ -144,9 +144,8 @@ function TokenOption({
               >
                 Create a fine-grained token
               </a>{" "}
-              with read access to the contents and metadata of the repositories you want. Humanity
-              checks it with GitHub, then keeps it in a file in its data folder, never in its
-              database.
+              with read access to the contents and metadata of the repositories you want. Stored
+              only on this computer.
             </FieldDescription>
           </Field>
         </form>

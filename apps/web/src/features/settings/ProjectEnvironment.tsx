@@ -98,8 +98,7 @@ export function ProjectEnvironment({ project }: { readonly project: Project }) {
   return (
     <SettingsGroup title="Environment">
       <SettingsNote>
-        Variables for this project's agents, terminals and scripts, from the next one on. Kept in a
-        file only you can read.
+        For this project's new agents, terminals and scripts. Stored in a file only you can read.
       </SettingsNote>
       <SettingsRows>
         {current === undefined ? (

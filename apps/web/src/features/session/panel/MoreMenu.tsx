@@ -202,9 +202,7 @@ export function MoreMenu({
         <Labelled
           label={worktree.pending ? "Setting up worktree…" : "Set up worktree"}
           detail={
-            worktree.busy
-              ? "Available when the agent finishes"
-              : `Move off ${session.branch} onto a branch of its own`
+            worktree.busy ? "Available when the agent finishes" : "Gives this thread its own branch"
           }
         />
       </DropdownMenuItem>,
@@ -228,13 +226,9 @@ export function MoreMenu({
   )
   if (suites.length === 0 && session.status !== "ended") {
     items.push(
-      <DropdownMenuItem
-        key="checks"
-        className={TWO_LINES}
-        onSelect={() => openSettings("projects", session.projectId)}
-      >
+      <DropdownMenuItem key="checks" onSelect={() => openSettings("projects", session.projectId)}>
         <ListChecks />
-        <Labelled label="Set up checks…" detail="Commands that verify the agent's work" />
+        Set up checks…
       </DropdownMenuItem>,
     )
   }

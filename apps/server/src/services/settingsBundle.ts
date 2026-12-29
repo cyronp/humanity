@@ -38,6 +38,7 @@ export const exportSettings = (
         browser: yield* preferences.browser,
         tools: yield* preferences.tools,
         writing: yield* preferences.writing,
+        workflow: yield* preferences.workflow,
         cliPaths: yield* preferences.cliPaths,
       },
       projects: listed.map((project) => ({
@@ -86,6 +87,7 @@ export const importSettings = (
     yield* apply("Browser", daemon.browser, preferences.setBrowser)
     yield* apply("Agent tools", daemon.tools, preferences.setTools)
     yield* apply("Commits", daemon.writing, preferences.setWriting)
+    yield* apply("Workflow", daemon.workflow, preferences.setWorkflow)
     if (daemon.cliPaths !== undefined) {
       yield* checkCliPaths(daemon.cliPaths).pipe(
         Effect.flatMap(preferences.setCliPaths),

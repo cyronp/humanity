@@ -11,7 +11,7 @@ import { Link, useNavigate } from "@tanstack/react-router"
 import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { COMPARE_RUNS, isNoProject, NO_PROJECT, NO_PROJECT_ID } from "@humanity/contracts"
-import { Columns3, FolderPlus, RotateCcw } from "lucide-react"
+import { Columns3, FolderPlus, History, RotateCcw } from "lucide-react"
 import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from "react"
 import { DitherHorizon } from "@/components/brand/DitherHorizon"
 import { LivingMark } from "@/components/brand/LivingMark"
@@ -41,9 +41,17 @@ import { describeCause } from "@/lib/errors"
 import { keys } from "@/lib/rpc"
 import { PROVIDER_IDS } from "@/features/providers/ProviderIcon"
 import { useProviderStatuses } from "@/features/providers/useProviderModels"
+import { useTool } from "@/features/workflow/useWorkflow"
 import { HomePulse } from "./HomePulse.tsx"
+import { SinceAway } from "./SinceAway.tsx"
 import { usePinnedDefaults } from "./pinnedDefaults.ts"
 import { type ThreadDefaults, threadDefaults } from "./threadDefaults.ts"
+import { appPanel } from "@/features/layout/appPanelState"
+import { SaveTemplateRow, TemplateModelRow } from "@/features/library/TemplateRows"
+import { useWantedModel } from "@/features/library/templates"
+import { useTemplateCommands } from "@/features/library/useTemplates"
+import { NewThreadMemory } from "@/features/memory/NewThreadMemory"
+import { VoiceButton } from "@/features/voice/VoiceButton"
 import { registerComposer } from "@/features/chat/composerBus"
 
 const MARK_SIZE = 72
@@ -160,10 +168,12 @@ const lastPrompted = (sessions: ReadonlyArray<Session>): ProjectId | undefined =
   sessions[0]?.projectId
 
 function UnderComposer({ children }: { readonly children?: ReactNode }) {
+  const briefing = useTool("briefing")
   return (
     <div className="flex max-w-full grow basis-0 flex-col items-center pt-3 pb-10">
       {children}
       <HomePulse />
+      {briefing && <SinceAway />}
     </div>
   )
 }
@@ -211,12 +221,17 @@ function NewChatForm({
   const createGroup = useAtomSet(createGroupAtom, { mode: "promiseExit" })
   const plain = isNoProject(project.id)
   const [chosenExtra, setExtra] = useState<ReadonlyArray<ModelChoice>>([])
-  const extra = plain ? NO_RUNS : chosenExtra
+  const compares = useTool("arena") && !plain
+  const library = useTool("library")
+  const about = useWantedModel()
+  const dictation = useTool("dictation")
+  const remembers = useTool("memory")
+  const extra = compares ? chosenExtra : NO_RUNS
   const navigate = useNavigate()
   const [chosenModel, setModel] = useState<ModelChoice>()
   const [chosenEffort, setEffort] = useState<ReasoningEffort | null>()
   const [chosenAutonomy, setAutonomy] = useState<Autonomy>()
-  const { provider, model } = chosenModel ?? defaults
+  const [excludedMemories, setExcludedMemories] = useState<ReadonlyArray<string>>([])
   const effort = chosenEffort === undefined ? defaults.effort : chosenEffort
   const autonomy = chosenAutonomy ?? defaults.autonomy
   const [chosenBranch, setChosenBranch] = useState<{ projectId: ProjectId; name: string }>()
@@ -230,18 +245,25 @@ function NewChatForm({
     recentScope: project.id,
     disabled: pending,
     projectId: project.id,
+    onTemplate: ({ model: wanted }) => {
+      if (wanted !== null && about(wanted).available) setModel(wanted)
+    },
   })
   const { files, insert } = draft
+  const { provider, model } = chosenModel ?? defaults
   const lost = useConnectionLost()
   const fileAdd = files.add
+  const composerKey = `project-${project.id}`
   useEffect(
     () =>
-      registerComposer(`project-${project.id}`, {
+      registerComposer(composerKey, {
         block: (block, label) => insert({ kind: "block", text: block, label }),
         attach: (added) => void fileAdd(added),
+        dropAttachment: files.remove,
       }),
-    [project.id, insert, fileAdd],
+    [composerKey, insert, fileAdd, files.remove],
   )
+  useTemplateCommands(draft.templates, draft.applyTemplate)
 
   const branches = useAtomValue(branchesAtom(project.id))
   const chosen = chosenBranch?.projectId === project.id ? chosenBranch.name : undefined
@@ -255,7 +277,7 @@ function NewChatForm({
 
   const submit = async (event?: FormEvent) => {
     event?.preventDefault()
-    if (blocked) return
+    if (blocked || draft.holdForBlanks()) return
     setPending(true)
     setError(undefined)
     if (extra.length > 0) {
@@ -266,6 +288,7 @@ function NewChatForm({
           prompt,
           ...draft.extras,
           autonomy,
+          excludedMemories,
           runs: [...compareRuns({ provider, model }, extra, effort)],
         },
         reactivityKeys: [keys.sessions(project.id), keys.git(project.id)],
@@ -293,6 +316,7 @@ function NewChatForm({
         prompt,
         ...draft.extras,
         autonomy,
+        excludedMemories,
         provider,
         ...(model === null ? {} : { model }),
         ...(effort === null ? {} : { effort }),
@@ -340,6 +364,12 @@ function NewChatForm({
                   detail={extra.length > 0 ? "Each gets a worktree of its own." : undefined}
                 />
               )}
+              <TemplateModelRow
+                draft={draft}
+                current={{ provider, model }}
+                onSwitch={(wanted) => setModel(wanted)}
+              />
+              {library && draft.saving && <SaveTemplateRow draft={draft} projectId={project.id} />}
               <ShelfError
                 title="The thread was not started."
                 message={error}
@@ -370,6 +400,9 @@ function NewChatForm({
                 projectId={project.id}
                 onFiles={(picked) => void files.add(picked)}
                 onInsert={insert}
+                templates={library ? draft.templates : undefined}
+                onTemplate={draft.applyTemplate}
+                onSaveTemplate={draft.text.trim() === "" ? undefined : () => draft.setSaving(true)}
                 disabled={pending}
               />
               {!plain && (
@@ -394,12 +427,14 @@ function NewChatForm({
                   effort={effort}
                   onEffortChange={setEffort}
                   disabled={pending}
+                  offersCompare={!plain}
                   compare={
-                    plain
-                      ? undefined
-                      : { others: extra, max: COMPARE_RUNS.max, onOthersChange: setExtra }
+                    compares
+                      ? { others: extra, max: COMPARE_RUNS.max, onOthersChange: setExtra }
+                      : undefined
                   }
                 />
+                {dictation && <VoiceButton onDictated={draft.dictate} disabled={pending} />}
                 <SendButton
                   ready={!blocked}
                   disabled={blocked}
@@ -419,6 +454,29 @@ function NewChatForm({
       </form>
       <UnderComposer>
         {!pending && <KeyHint typing={prompt !== ""} className="flex justify-center" />}
+        {!pending && (
+          <div className="flex flex-wrap justify-center gap-1 pt-1">
+            {!plain && (
+              <Button
+                type="button"
+                variant="muted"
+                size="sm"
+                onClick={() => appPanel.show({ kind: "import", projectId: project.id })}
+              >
+                <History />
+                Continue from the terminal
+              </Button>
+            )}
+            {remembers && (
+              <NewThreadMemory
+                projectId={project.id}
+                provider={provider}
+                excluded={excludedMemories}
+                onExcludedChange={setExcludedMemories}
+              />
+            )}
+          </div>
+        )}
       </UnderComposer>
     </>
   )

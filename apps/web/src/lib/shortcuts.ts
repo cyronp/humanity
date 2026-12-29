@@ -61,6 +61,12 @@ export const SHORTCUTS = [
     keys: ["Mod+B"],
   },
   {
+    id: "focus.toggle",
+    category: "Navigation",
+    title: "Enter or leave focus mode",
+    keys: ["Mod+."],
+  },
+  {
     id: "thread.number",
     category: "Navigation",
     title: "Go to a thread by its place in the sidebar",

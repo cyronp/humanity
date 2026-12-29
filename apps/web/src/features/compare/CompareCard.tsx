@@ -18,8 +18,10 @@ import {
   AlertTriangle,
   ChevronRight,
   CircleCheck,
+  Columns3,
   GitBranch,
   GitMerge,
+  MessageCircleQuestion,
   RefreshCw,
   ShieldAlert,
   Sparkles,
@@ -56,6 +58,9 @@ import {
 import { ArenaApplyPanel } from "./ArenaApplyPanel.tsx"
 import { ArenaCombinePanel } from "./ArenaCombinePanel.tsx"
 import { ArenaEvidenceDrawer } from "./ArenaEvidenceDrawer.tsx"
+import { useTool } from "@/features/workflow/useWorkflow"
+import { arenaPreviewDialog } from "./ArenaPreviewDialog.tsx"
+import { ArenaReviewPanel, ArenaReviews } from "./ArenaReviewPanel.tsx"
 import {
   compareCardId,
   flippedTo,
@@ -99,7 +104,7 @@ const useHeldPlace = (sessionId: string) => {
   return card
 }
 
-type ActivePanel = "none" | "keep" | "apply" | "combine" | "cleanup"
+type ActivePanel = "none" | "keep" | "apply" | "combine" | "cleanup" | "review"
 
 interface InspectedEvidence {
   readonly sessionId: string
@@ -116,6 +121,7 @@ export function CompareCard({
   readonly groupId: string
   readonly project: Project
 }) {
+  const offersMore = useTool("arena")
   const runs = useGroupRuns(groupId)
   const comparison = useComparison(groupId)
   const load = useAtomSet(compareGroupAtom, { mode: "promiseExit" })
@@ -283,7 +289,39 @@ export function CompareCard({
         >
           {baselineBadge.label}
         </span>
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex flex-wrap items-center gap-1">
+          {offersMore && (
+            <>
+              <Button
+                variant="muted"
+                size="xs"
+                className="h-7 rounded-full"
+                onClick={() =>
+                  arenaPreviewDialog.show({
+                    groupId,
+                    runs: runs
+                      .filter((run) => run.status !== "ended")
+                      .map((run) => ({ session: run, name: nameOf(run) })),
+                  })
+                }
+              >
+                <Columns3 className="size-3" />
+                Previews
+              </Button>
+              <Button
+                variant="muted"
+                size="xs"
+                className="h-7 rounded-full"
+                aria-expanded={panel === "review"}
+                disabled={working}
+                title={working ? "When every run is done" : "Ask another agent to compare the runs"}
+                onClick={() => setPanel(panel === "review" ? "none" : "review")}
+              >
+                <MessageCircleQuestion className="size-3" />
+                Opinion
+              </Button>
+            </>
+          )}
           {suites.length > 0 ? (
             <Button
               variant="muted"
@@ -409,6 +447,11 @@ export function CompareCard({
           onClose={() => setInspected(undefined)}
         />
       )}
+
+      {panel === "review" && (
+        <ArenaReviewPanel groupId={groupId} session={session} onClose={() => setPanel("none")} />
+      )}
+      <ArenaReviews groupId={groupId} project={project.id} />
 
       {panel === "apply" && session.status !== "ended" && (
         <ArenaApplyPanel

@@ -293,10 +293,9 @@ export function FileDiffBody({
                   type="button"
                   onClick={review.onExpandContext}
                   className="flex w-full items-center justify-center gap-1.5 border-t bg-muted/20 py-0.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
-                  title="Show 20 more lines around every change"
                 >
                   <ChevronsUpDown className="size-3" />
-                  Expand context (+20 lines)
+                  Show 20 more lines
                 </button>
               )}
               <HunkBar hunk={hunk} links={links} review={review} />
@@ -333,7 +332,6 @@ function HunkBar({
             variant="ghost"
             size="xs"
             onClick={() => review.onDiscardHunk?.(hunk)}
-            title="Put this hunk back as it was in the last commit"
           >
             <Undo2 />
             Discard hunk

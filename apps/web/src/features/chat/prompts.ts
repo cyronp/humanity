@@ -30,6 +30,19 @@ export const promptsIn = (items: ReadonlyArray<TranscriptItem>): ReadonlyArray<I
   return prompts
 }
 
+/** The prompts in view, and the ones whose reply is. */
+export const promptsOnScreen = (
+  prompts: ReadonlyArray<IndexedPrompt>,
+  visible: ReadonlyArray<string>,
+): ReadonlySet<string> => {
+  const shown = new Set(visible)
+  return new Set(
+    prompts
+      .filter(({ id, turns }) => shown.has(id) || turns.some((turn) => shown.has(turn.id)))
+      .map(({ id }) => id),
+  )
+}
+
 export const replyOf = (prompt: IndexedPrompt): string | undefined => {
   for (const turn of prompt.turns.toReversed()) {
     const text = thoughtPreview(replyText(turnParts(turn.messages).reply))

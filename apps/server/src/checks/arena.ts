@@ -1044,7 +1044,7 @@ export const makeArena = Effect.gen(function* () {
   const recordDecision = (groupId: string, decision: ArenaDecision) =>
     sql`
       UPDATE arena_groups
-      SET decision_json = ${JSON.stringify(decision)}
+      SET decision_json = ${JSON.stringify(decision)}, undone_at = NULL
       WHERE group_id = ${groupId}
     `.pipe(Effect.asVoid, Effect.orDie)
 

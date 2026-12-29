@@ -4,7 +4,10 @@ import type { BlockLabel, InsertBlock } from "./blocks.ts"
 export interface ComposerTarget {
   readonly block: InsertBlock
   readonly attach: (files: ReadonlyArray<File>) => void
+  readonly dropAttachment: (id: string) => void
 }
+
+export const composerTarget = (key: string): ComposerTarget | undefined => targets.get(key)
 
 const targets = new Map<string, ComposerTarget>()
 const listeners = new Set<() => void>()

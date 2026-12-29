@@ -32,6 +32,7 @@ import {
   SettingsRows,
 } from "./SettingsLayout.tsx"
 import { FontFamilySetting, NumberSetting, SwitchSetting } from "./SettingsFields.tsx"
+import { TerminalPreview } from "./TextPreviews.tsx"
 
 const SYSTEM_DEFAULT = "system"
 
@@ -81,8 +82,7 @@ const ADVANCED: ReadonlyArray<{
   {
     key: "shellIntegration",
     label: "Shell integration",
-    detail:
-      "Shows what runs and lets the agent wait for it. Turn it off if it clashes with your shell's startup files",
+    detail: "Lets the agent see when commands finish. Applies to new terminals",
   },
 ]
 
@@ -108,26 +108,10 @@ export function TerminalSettings() {
   )
 
   return (
-    <SettingsFrame
-      id="settings-terminal"
-      title="Terminal"
-      description="The shell, scrollback and shell integration apply to new terminals."
-    >
+    <SettingsFrame id="settings-terminal" title="Terminal">
       <SettingsPane>
-        <SettingsGroup>
-          <SettingsRows>
-            <ShellSetting value={preferences.shell} onChange={(shell) => change({ shell })} />
-            <NumberSetting
-              label="Scrollback"
-              detail={`Lines kept above the screen, ${TERMINAL_SCROLLBACK.min.toLocaleString()} to ${TERMINAL_SCROLLBACK.max.toLocaleString()}`}
-              value={preferences.scrollback}
-              bounds={TERMINAL_SCROLLBACK}
-              step={1000}
-              onChange={(scrollback) => change({ scrollback })}
-            />
-          </SettingsRows>
-        </SettingsGroup>
         <SettingsGroup title="Text">
+          <TerminalPreview preferences={preferences} />
           <SettingsRows>
             <FontFamilySetting
               detail="Empty uses a Nerd Font when you have one"
@@ -161,6 +145,19 @@ export function TerminalSettings() {
               label="Blinking cursor"
               checked={preferences.cursorBlink}
               onCheckedChange={(cursorBlink) => change({ cursorBlink })}
+            />
+          </SettingsRows>
+        </SettingsGroup>
+        <SettingsGroup title="New terminals">
+          <SettingsRows>
+            <ShellSetting value={preferences.shell} onChange={(shell) => change({ shell })} />
+            <NumberSetting
+              label="Scrollback"
+              detail={`Lines kept above the screen, ${TERMINAL_SCROLLBACK.min.toLocaleString()} to ${TERMINAL_SCROLLBACK.max.toLocaleString()}`}
+              value={preferences.scrollback}
+              bounds={TERMINAL_SCROLLBACK}
+              step={1000}
+              onChange={(scrollback) => change({ scrollback })}
             />
           </SettingsRows>
         </SettingsGroup>

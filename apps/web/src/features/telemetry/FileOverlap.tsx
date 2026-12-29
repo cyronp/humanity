@@ -6,10 +6,12 @@ import { type ReactNode, useMemo } from "react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { openMergeSimulator } from "@/features/merge-simulator/state"
+import { appPanel } from "@/features/layout/appPanelState"
 import { allSessionsAtom } from "@/features/session/atoms"
 import { requestOpenFile } from "@/features/files/openRequest"
 import { ThreadAnchor } from "@/features/panes/ThreadAnchor"
+import { ToolOffer } from "@/features/workflow/ToolOffer"
+import { useTool } from "@/features/workflow/useWorkflow"
 import { useAllTelemetry } from "./atoms.ts"
 import { fileOverlapSummary, type ThreadOverlap, threadOverlaps } from "./overlaps.ts"
 
@@ -59,6 +61,19 @@ function OverlapPopover({
   readonly overlaps: ReadonlyArray<ThreadOverlap>
   readonly children: ReactNode
 }) {
+  const simulates = useTool("mergeTools")
+  const simulate = () =>
+    appPanel.show({
+      kind: "merge",
+      projectId: session.projectId,
+      branches: [
+        session.branch!,
+        ...overlaps
+          .map((o) => o.session.branch)
+          .filter((b): b is string => b !== null && b !== session.branch),
+      ],
+    })
+  const mergeable = session.branch !== null && overlaps.some((o) => o.session.branch !== null)
   return (
     <Popover>
       <PopoverTrigger asChild>{children}</PopoverTrigger>
@@ -66,7 +81,7 @@ function OverlapPopover({
         <div className="border-b px-3 py-2">
           <p className="text-2sm font-medium">Files other threads also changed</p>
           <p className="text-2sm text-muted-foreground">
-            Their uncommitted changes touch the same files; merging both may conflict.
+            They change the same files, so merging may conflict.
           </p>
         </div>
         <ScrollArea viewportClassName="max-h-80">
@@ -102,29 +117,25 @@ function OverlapPopover({
             ))}
           </div>
         </ScrollArea>
-        {session.branch !== null && overlaps.some((o) => o.session.branch !== null) && (
-          <div className="border-t px-3 py-2">
-            <Button
-              variant="outline"
-              size="xs"
-              className="w-full"
-              onClick={() =>
-                openMergeSimulator({
-                  projectId: session.projectId,
-                  branches: [
-                    session.branch!,
-                    ...overlaps
-                      .map((o) => o.session.branch)
-                      .filter((b): b is string => b !== null && b !== session.branch),
-                  ],
-                })
-              }
+        {mergeable &&
+          (simulates ? (
+            <div className="border-t px-3 py-2">
+              <Button variant="outline" size="xs" className="w-full" onClick={simulate}>
+                <GitMerge className="size-3.5" />
+                Simulate merge together
+              </Button>
+            </div>
+          ) : (
+            <ToolOffer
+              tool="mergeTools"
+              icon={<GitMerge />}
+              action="Try it"
+              onTurnedOn={simulate}
+              className="border-t py-0.5 pr-1.5 pl-3"
             >
-              <GitMerge className="size-3.5" />
-              Simulate merge together
-            </Button>
-          </div>
-        )}
+              Find out now whether they merge.
+            </ToolOffer>
+          ))}
       </PopoverContent>
     </Popover>
   )

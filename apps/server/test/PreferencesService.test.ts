@@ -4,16 +4,44 @@ import {
   DEFAULT_EDITOR_PREFERENCES,
   DEFAULT_TERMINAL_PREFERENCES,
   DEFAULT_TOOLS_PREFERENCES,
+  DEFAULT_WORKFLOW_PREFERENCES,
   NO_PINS,
   type PinnedDefaults,
 } from "@humanity/contracts"
 import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
+import workflowTools from "../src/db/migrations/0058_workflow_tools.ts"
 import { PreferencesService } from "../src/services/PreferencesService.ts"
 import { baseLayer, tempDir } from "./helpers.ts"
 
 const services = (home: string) =>
   PreferencesService.layer.pipe(Layer.provideMerge(baseLayer(home)))
+
+describe("optional tools", () => {
+  it.live("start with the defaults, and keep on what was used before they were optional", () =>
+    Effect.gen(function* () {
+      const home = yield* tempDir()
+      yield* Effect.gen(function* () {
+        const preferences = yield* PreferencesService
+        const sql = yield* SqlClient.SqlClient
+        assert.deepStrictEqual(yield* preferences.workflow, DEFAULT_WORKFLOW_PREFERENCES)
+
+        yield* sql`
+          INSERT INTO prompt_templates (id, name, text, updated_at)
+          VALUES ('t1', 'Review', 'Review this', '2026-12-01T00:00:00.000Z')
+        `
+        yield* workflowTools
+        const kept = { ...DEFAULT_WORKFLOW_PREFERENCES, library: true }
+        assert.deepStrictEqual(yield* preferences.workflow, kept)
+
+        const chosen = { ...kept, library: false, replay: false }
+        yield* preferences.setWorkflow(chosen)
+        yield* workflowTools
+        assert.deepStrictEqual(yield* preferences.workflow, chosen)
+      }).pipe(Effect.provide(services(home)))
+    }),
+  )
+})
 
 describe("PreferencesService", () => {
   it.live("has nothing pinned until the human pins", () =>

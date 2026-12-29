@@ -1,6 +1,7 @@
 import { cn } from "cn"
 import {
   Blocks,
+  Brain,
   ChartColumn,
   FileCode,
   FolderCog,
@@ -10,12 +11,15 @@ import {
   HardDrive,
   Info,
   MessageSquare,
+  NotepadText,
   Plug,
   RefreshCw,
   ScrollText,
   Search,
   SlidersHorizontal,
   SquareTerminal,
+  Target,
+  Workflow,
   Wrench,
 } from "lucide-react"
 import {
@@ -31,6 +35,10 @@ import {
 } from "react"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { TemplateSettings } from "@/features/library/TemplateSettings"
+import { MemorySettings } from "@/features/memory/MemorySettings"
+import { OutcomesSettings } from "@/features/outcomes/OutcomesSettings"
+import { useHiddenSections } from "@/features/workflow/useWorkflow"
 import { McpIcon } from "@/features/extensions/McpIcon"
 import { AboutSettings } from "./AboutSettings.tsx"
 import { showDecisionsOf } from "@/features/decisions/decisions"
@@ -47,6 +55,7 @@ import { EditorSettings } from "./EditorSettings.tsx"
 import { TerminalSettings } from "./TerminalSettings.tsx"
 import { BrowserSettings } from "./BrowserSettings.tsx"
 import { ToolsSettings } from "./ToolsSettings.tsx"
+import { WorkflowSettings } from "./WorkflowSettings.tsx"
 import {
   closeSettings,
   matchSections,
@@ -74,8 +83,11 @@ const SECTION_VIEWS: Record<
   }
 > = {
   usage: { icon: ChartColumn, View: UsageSettings },
+  outcomes: { icon: Target, View: OutcomesSettings },
   decisions: { icon: ScrollText, View: DecisionsSettings },
+  memory: { icon: Brain, View: MemorySettings },
   general: { icon: SlidersHorizontal, View: GeneralSettings },
+  workflow: { icon: Workflow, View: WorkflowSettings },
   chat: { icon: MessageSquare, View: ChatSettings },
   editor: { icon: FileCode, View: EditorSettings },
   terminal: { icon: SquareTerminal, View: TerminalSettings },
@@ -87,6 +99,7 @@ const SECTION_VIEWS: Record<
   projects: { icon: FolderCog, View: ProjectsSettings },
   mcp: { icon: McpIcon, View: McpSettings },
   skills: { icon: Blocks, View: SkillSettings },
+  templates: { icon: NotepadText, View: TemplateSettings },
   data: { icon: HardDrive, View: DataSettings },
   updates: { icon: RefreshCw, View: UpdatesSettings },
   about: { icon: Info, View: AboutSettings },
@@ -97,7 +110,9 @@ const SECTION_ICONS = Object.fromEntries(
 ) as Record<SettingsSection, (typeof SECTION_VIEWS)[SettingsSection]["icon"]>
 
 export function SettingsDialog() {
-  const { open, section, focus } = useSettings()
+  const { open, section: chosen, focus } = useSettings()
+  const hidden = useHiddenSections()
+  const section = hidden.has(chosen) ? "workflow" : chosen
   const [query, setQuery] = useState("")
   const sought = useDeferredValue(query)
   const { View } = SECTION_VIEWS[section]
@@ -160,7 +175,7 @@ export function SettingsDialog() {
                 className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
               />
             </label>
-            <SectionList current={searching ? undefined : section} onOpen={show} />
+            <SectionList current={searching ? undefined : section} hidden={hidden} onOpen={show} />
           </nav>
 
           <div
@@ -168,7 +183,11 @@ export function SettingsDialog() {
             className="well settings-fields flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden smooth-20"
           >
             <Suspense fallback={null}>
-              {searching ? <SearchResults query={sought} onOpen={show} /> : <View />}
+              {searching ? (
+                <SearchResults query={sought} hidden={hidden} onOpen={show} />
+              ) : (
+                <View />
+              )}
             </Suspense>
           </div>
         </div>
@@ -179,13 +198,18 @@ export function SettingsDialog() {
 
 function SearchResults({
   query,
+  hidden,
   onOpen,
 }: {
   readonly query: string
+  readonly hidden: ReadonlySet<SettingsSection>
   readonly onOpen: (section: SettingsSection) => void
 }) {
-  const found = matchSettings(query)
-  const pages = matchSections(query).filter((section) => !found.has(section))
+  const matches = matchSettings(query)
+  const found = new Map([...matches].filter(([section]) => !hidden.has(section)))
+  const pages = matchSections(query).filter(
+    (section) => !found.has(section) && !hidden.has(section),
+  )
   return (
     <section
       aria-labelledby="settings-results"
@@ -221,9 +245,11 @@ function SearchResults({
 
 function SectionList({
   current,
+  hidden,
   onOpen,
 }: {
   readonly current: SettingsSection | undefined
+  readonly hidden: ReadonlySet<SettingsSection>
   readonly onOpen: (section: SettingsSection) => void
 }) {
   return (
@@ -247,6 +273,7 @@ function SectionList({
               </li>
             )}
             {sections.map((id) => {
+              if (hidden.has(id)) return null
               const { icon: Icon } = SECTION_VIEWS[id]
               const active = id === current
               return (

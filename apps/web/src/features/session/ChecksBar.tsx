@@ -1,8 +1,23 @@
-import { type ChecksResult, checksMessage, formatDuration } from "@humanity/contracts"
+import {
+  type ChecksResult,
+  checksMessage,
+  formatDuration,
+  type SessionId,
+} from "@humanity/contracts"
 import { cn } from "cn"
-import { CircleAlert, CircleCheck, CircleHelp, LoaderCircle, SquareTerminal, X } from "lucide-react"
+import {
+  Bug,
+  CircleAlert,
+  CircleCheck,
+  CircleHelp,
+  LoaderCircle,
+  SquareTerminal,
+  X,
+} from "lucide-react"
 import { IconButton } from "@/components/IconButton"
 import { Button } from "@/components/ui/button"
+import { bugReportPanel } from "@/features/bug-report/request"
+import { checksReport } from "@/features/bug-report/excerpts"
 import { checksLabel, type InsertBlock } from "@/features/chat/blocks"
 import { showTerminal } from "@/features/terminal/showTerminal"
 import { usePaneOwner } from "@/features/layout/pane"
@@ -65,7 +80,7 @@ export function ChecksBar({
   sessionId,
   onInsert,
 }: {
-  readonly sessionId: string
+  readonly sessionId: SessionId
   readonly onInsert?: InsertBlock | undefined
 }) {
   useClaim(checksBarClaims(sessionId))
@@ -113,18 +128,27 @@ export function ChecksBar({
           ))}
         </div>
       )}
-      {(firstTerminal !== null || fixable) && (
+      {(firstTerminal !== null || tone === "failed") && (
         <div className="flex flex-wrap items-center gap-1 pl-6">
           {results !== undefined && fixable && (
             <Button
               size="xs"
-              title="Put the failing output in your message, to edit and send"
               onClick={() => {
                 onInsert?.(checksMessage(results), checksLabel(results))
                 setChecksState(sessionId, undefined)
               }}
             >
               Add to my message
+            </Button>
+          )}
+          {results !== undefined && tone === "failed" && (
+            <Button
+              variant="muted"
+              size="xs"
+              onClick={() => bugReportPanel.show({ sessionId, from: checksReport(results) })}
+            >
+              <Bug />
+              Report a bug
             </Button>
           )}
           {firstTerminal !== null && (

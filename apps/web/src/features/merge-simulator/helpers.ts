@@ -9,17 +9,17 @@ export type SimTone = "success" | "destructive" | "warning" | "muted"
 export const simulationStatusLabel = (status: MergeSimulationStatus): string => {
   switch (status) {
     case "running":
-      return "Simulating…"
+      return "Trying the merge…"
     case "passed":
-      return "Passed"
+      return "They go together"
     case "conflict":
-      return "Git conflict"
+      return "They conflict"
     case "setup_error":
-      return "Setup error"
+      return "Could not be tried"
     case "checks_failed":
       return "Checks failed"
     case "cancelled":
-      return "Cancelled"
+      return "Stopped"
     case "interrupted":
       return "Interrupted"
   }
@@ -46,11 +46,11 @@ export const causeLabel = (cause: SimulationCheckCause): string => {
     case "passed":
       return "Passed"
     case "baseline_failure":
-      return "Known baseline failure"
+      return "Already failed before"
     case "combination_only":
       return "Failed only in combination"
     case "branch_failure":
-      return "Fails on an individual branch"
+      return "Fails on one branch alone"
     case "unknown":
       return "Cause unknown"
   }

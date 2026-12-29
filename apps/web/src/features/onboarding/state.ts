@@ -7,7 +7,7 @@ const STORAGE_KEY = "humanity.onboarding.completed"
 
 const DEBUG_PARAM = "onboarding"
 
-export const ONBOARDING_STEPS = ["agents", "projects"] as const
+export const ONBOARDING_STEPS = ["agents", "workflow", "projects"] as const
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number]
 
 export const parseStep = (value: unknown): OnboardingStep | undefined =>

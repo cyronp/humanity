@@ -1,8 +1,12 @@
 import type { PreviewColorScheme, PreviewViewport } from "@humanity/contracts"
 import {
   ArrowLeft,
+  Bug,
   Camera,
   Crosshair,
+  ListVideo,
+  Move,
+  ScanEye,
   PenLine,
   Square,
   Video,
@@ -118,6 +122,10 @@ export function BrowserMenu({
   url,
   page,
   onNewTab,
+  onVisual,
+  onReport,
+  recordingSteps,
+  onRecordSteps,
   onZoom,
   onViewport,
   onOpenOutside,
@@ -127,6 +135,10 @@ export function BrowserMenu({
   /** What only the desktop app can do with the page shown. */
   readonly page: DesktopPage | undefined
   readonly onNewTab: () => void
+  readonly onVisual: (() => void) | undefined
+  readonly onReport: (() => void) | undefined
+  readonly recordingSteps: boolean
+  readonly onRecordSteps: (() => void) | undefined
   readonly onZoom: (zoom: number) => void
   readonly onViewport: (viewport: PreviewViewport) => void
   readonly onOpenOutside: (url: string) => void
@@ -174,6 +186,24 @@ export function BrowserMenu({
               {page.recording ? "Stop recording" : "Record the page"}
             </DropdownMenuItem>
           </>
+        )}
+        {onRecordSteps !== undefined && (
+          <DropdownMenuItem onSelect={onRecordSteps}>
+            {recordingSteps ? <Square /> : <ListVideo />}
+            {recordingSteps ? "Stop recording steps" : "Record steps"}
+          </DropdownMenuItem>
+        )}
+        {onVisual !== undefined && (
+          <DropdownMenuItem onSelect={() => after(onVisual)}>
+            <ScanEye />
+            Visual checks
+          </DropdownMenuItem>
+        )}
+        {onReport !== undefined && (
+          <DropdownMenuItem onSelect={() => after(onReport)}>
+            <Bug />
+            Report a bug
+          </DropdownMenuItem>
         )}
         {url !== null && (
           <DropdownMenuItem onSelect={() => onOpenOutside(url)} title={url}>
@@ -304,21 +334,28 @@ export function FindBar({
   )
 }
 
+/** In a narrow Browser only the icons are left. Their names stay for screen readers. */
+const NARROW_NAME = "@max-[27rem]/capture:sr-only"
+
 export function CaptureTools({
   canAttach,
   picking,
+  adjusting,
   busy,
   recording,
   onPick,
+  onAdjust,
   onScreenshot,
   onAnnotate,
   onRecord,
 }: {
   readonly canAttach: boolean
   readonly picking: boolean
+  readonly adjusting: boolean
   readonly busy: boolean
   readonly recording: string | undefined
   readonly onPick: () => void
+  readonly onAdjust: (() => void) | undefined
   readonly onScreenshot: () => void
   readonly onAnnotate: () => void
   readonly onRecord: () => void
@@ -344,12 +381,25 @@ export function CaptureTools({
             size="sm"
             variant={picking ? "secondary" : "ghost"}
             aria-pressed={picking}
-            title={picking ? "Stop picking (Esc in the page)" : "Pick an element for your message"}
+            title={picking ? "Stop picking (Esc)" : "Pick an element"}
             onClick={onPick}
           >
             <Crosshair />
-            Pick
+            <span className={NARROW_NAME}>Pick</span>
           </Button>
+          {onAdjust !== undefined && (
+            <Button
+              size="sm"
+              variant={adjusting ? "secondary" : "ghost"}
+              aria-pressed={adjusting}
+              title={adjusting ? "Add to message (Enter)" : "Move elements"}
+              disabled={picking}
+              onClick={onAdjust}
+            >
+              <Move />
+              <span className={NARROW_NAME}>{adjusting ? "Done" : "Adjust"}</span>
+            </Button>
+          )}
           <Button
             size="sm"
             variant="ghost"
@@ -358,17 +408,17 @@ export function CaptureTools({
             onClick={onScreenshot}
           >
             <Camera />
-            Screenshot
+            <span className={NARROW_NAME}>Screenshot</span>
           </Button>
           <Button
             size="sm"
             variant="ghost"
-            title="Draw on a screenshot, then add it to your message"
+            title="Draw on a screenshot"
             disabled={busy}
             onClick={onAnnotate}
           >
             <PenLine />
-            Draw
+            <span className={NARROW_NAME}>Draw</span>
           </Button>
         </>
       )}

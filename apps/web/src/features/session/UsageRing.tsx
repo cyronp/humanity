@@ -3,12 +3,13 @@ import {
   type AccountUsage,
   type AgentProvider,
   type ContextUsage,
+  PROVIDER_NAMES,
   type SessionId,
   type SessionUsage,
 } from "@humanity/contracts"
 import { cn } from "cn"
 import { Exit } from "effect"
-import { ChevronDown, RefreshCw, RotateCcw } from "lucide-react"
+import { ChevronDown, RefreshCw, RotateCcw, ScanText } from "lucide-react"
 import { memo, useCallback, useEffect, useRef, useState } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -27,6 +28,7 @@ import { ProviderIcon } from "@/features/providers/ProviderIcon"
 import { useProviderAccounts } from "@/features/providers/useProviderModels"
 import { describeCause } from "@/lib/errors"
 import { useAction } from "@/lib/useAction"
+import { contextInspector } from "./contextParts.ts"
 import { otherAccountsUsageAtom, refreshUsageAtom, startFreshAtom } from "./atoms.ts"
 import {
   accountLabel,
@@ -70,8 +72,6 @@ export const UsageRing = memo(function UsageRing({
 }) {
   const [open, setOpen] = useState(false)
   const { context, plan } = usage
-  if (context === null && plan === null) return null
-
   const rows = planRows(plan, new Date())
   const used = context === null ? 0 : contextPercentUsed(context)
   const left = Math.round(100 - used)
@@ -92,7 +92,7 @@ export const UsageRing = memo(function UsageRing({
     headline === undefined
       ? undefined
       : `${headline.label} ${Math.round(headline.utilization)}% used`
-  const summary = [context === null ? undefined : `${left}% of the context left`, planText]
+  const summary = [context === null ? "context unknown" : `${left}% of the context left`, planText]
     .filter((part) => part !== undefined)
     .join(", ")
 
@@ -103,8 +103,8 @@ export const UsageRing = memo(function UsageRing({
           variant="muted"
           size="sm"
           className={cn("shrink-0 px-2 tabular-nums", tone)}
-          aria-label={`Context and plan: ${summary === "" ? "usage" : summary}`}
-          title={summary === "" ? "Context and plan" : summary}
+          aria-label={`Context and plan: ${summary}`}
+          title={summary}
         >
           <Ring percent={used} />
           {shown !== undefined && (
@@ -122,7 +122,19 @@ export const UsageRing = memo(function UsageRing({
           className="min-h-0"
           viewportClassName="p-3 [&>div]:flex! [&>div]:flex-col [&>div]:gap-3"
         >
-          {context !== null && (
+          {context === null ? (
+            <section className="flex flex-col gap-1.5" aria-label="Context">
+              <div className="flex items-baseline justify-between gap-2">
+                <PopoverHeader>
+                  <PopoverTitle>Context</PopoverTitle>
+                </PopoverHeader>
+                <span className="text-xs text-muted-foreground">Unknown</span>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {PROVIDER_NAMES[provider]} has not said how much context this thread uses.
+              </p>
+            </section>
+          ) : (
             <ContextSection
               sessionId={sessionId}
               context={context}
@@ -130,8 +142,20 @@ export const UsageRing = memo(function UsageRing({
               onStarted={() => setOpen(false)}
             />
           )}
+          <Button
+            size="sm"
+            variant="outline"
+            className="self-start"
+            onClick={() => {
+              setOpen(false)
+              contextInspector.show({ sessionId })
+            }}
+          >
+            <ScanText />
+            See what the agent reads
+          </Button>
           {plan !== null && (
-            <div className={cn("flex flex-col gap-3", context !== null && "border-t pt-3")}>
+            <div className="flex flex-col gap-3 border-t pt-3">
               <PlanUsagePanel
                 sessionId={sessionId}
                 provider={provider}
@@ -181,9 +205,8 @@ function ContextSection({
         indicatorClassName={cn("rounded-full", BAR_CLASS[level])}
       />
       <p className="text-xs text-muted-foreground tabular-nums">
-        {formatTokens(context.usedTokens)} of {formatTokens(context.maxTokens)} tokens used. When it
-        is full, the agent compacts or forgets the oldest part. A fresh session starts over with
-        Humanity&apos;s record of this thread, sent with your next message.
+        {formatTokens(context.usedTokens)} of {formatTokens(context.maxTokens)} tokens used. When
+        full, the agent forgets the oldest part. A fresh session keeps a record of this thread.
       </p>
       <Button
         size="sm"

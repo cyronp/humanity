@@ -54,6 +54,13 @@ import turnModels from "./migrations/0048_turn_models.ts"
 import checkRuns from "./migrations/0049_check_runs.ts"
 import arenaVerification from "./migrations/0050_arena_verification.ts"
 import mergeSimulations from "./migrations/0051_merge_simulations.ts"
+import memories from "./migrations/0052_memories.ts"
+import attempts from "./migrations/0053_attempts.ts"
+import investigations from "./migrations/0054_investigations.ts"
+import captures from "./migrations/0055_captures.ts"
+import library from "./migrations/0056_library.ts"
+import arenaReviews from "./migrations/0057_arena_reviews.ts"
+import workflowTools from "./migrations/0058_workflow_tools.ts"
 
 const migrations = {
   "0001_initial": initial,
@@ -107,6 +114,13 @@ const migrations = {
   "0049_check_runs": checkRuns,
   "0050_arena_verification": arenaVerification,
   "0051_merge_simulations": mergeSimulations,
+  "0052_memories": memories,
+  "0053_attempts": attempts,
+  "0054_investigations": investigations,
+  "0055_captures": captures,
+  "0056_library": library,
+  "0057_arena_reviews": arenaReviews,
+  "0058_workflow_tools": workflowTools,
 }
 
 const LATEST_MIGRATION = Math.max(

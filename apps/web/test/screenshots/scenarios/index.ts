@@ -40,11 +40,15 @@ import {
   splitDiffAndTriage,
   transcriptSearchAndMeters,
 } from "./review.ts"
+import { evidenceScenarios } from "./evidence.ts"
+import { keepScenarios } from "./keep.ts"
+import { insightScenarios } from "./insights.ts"
 import { agentReview, agentReviewWide } from "./agentReview.ts"
 import { planScenarios } from "./planFirst.ts"
 import { changesCommitted, changesScopes, changesWide } from "./diffScopes.ts"
 import { agentTrace, agentTraceThinking } from "./trace.ts"
 import { chatVisuals } from "./visuals.ts"
+import { liveTurn } from "./liveTurn.ts"
 import { working } from "./working.ts"
 import { attention } from "./attention.ts"
 import { composerScenarios } from "./composer.ts"
@@ -72,7 +76,11 @@ import {
 } from "./guardrails.ts"
 
 export const scenarios: Readonly<Record<string, Scenario>> = {
+  ...evidenceScenarios,
+  ...keepScenarios,
+  ...insightScenarios,
   ...composerScenarios,
+  ...liveTurn,
   ...working,
   ...attention,
   ...planScenarios,

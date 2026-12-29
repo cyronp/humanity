@@ -8,6 +8,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react"
 import { LivingMark } from "@/components/brand/LivingMark"
 import { InlineError } from "@/components/InlineError"
 import { Button } from "@/components/ui/button"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { Spinner } from "@/components/ui/spinner"
 import { cloneProjectAtom } from "@/features/github/atoms"
 import { AppHeader } from "@/features/layout/AppHeader"
@@ -15,10 +16,17 @@ import { addLocalProjectAtom, projectsAtom } from "@/features/projects/atoms"
 import { useProviderStatuses } from "@/features/providers/useProviderModels"
 import { describeCause } from "@/lib/errors"
 import { keys } from "@/lib/rpc"
+import { WorkflowSwitches } from "@/features/workflow/WorkflowSwitches"
 import { AgentsStep } from "./AgentsStep.tsx"
 import { closeOnboarding, type OnboardingStep, openOnboarding } from "./state.ts"
 import { type Pick, togglePick } from "./picks.ts"
 import { ProjectsStep } from "./ProjectsStep.tsx"
+
+const TITLES: Readonly<Record<OnboardingStep, string>> = {
+  agents: "Which agents do you use?",
+  workflow: "Which tools do you want?",
+  projects: "What do you want to work on?",
+}
 
 export function Onboarding({ step }: { readonly step: OnboardingStep }) {
   const [picks, setPicks] = useState<ReadonlyArray<Pick>>([])
@@ -26,13 +34,20 @@ export function Onboarding({ step }: { readonly step: OnboardingStep }) {
   return (
     <>
       <AppHeader>{null}</AppHeader>
-      <div className="m-auto flex w-full max-w-lg flex-col items-center px-4 pt-14 pb-[max(1.5rem,8svh)]">
+      <div
+        className={cn(
+          "m-auto flex w-full flex-col items-center px-4 pt-14 pb-[max(1.5rem,8svh)]",
+          step === "workflow" ? "max-w-2xl" : "max-w-lg",
+        )}
+      >
         <LivingMark size={48} />
         <h1 className="mt-5 mb-6 text-center text-2xl font-semibold tracking-tight text-balance">
-          {step === "agents" ? "Which agents do you use?" : "What do you want to work on?"}
+          {TITLES[step]}
         </h1>
         <section aria-label="First-time setup" className="tray w-full border p-1 smooth-20">
-          {step === "agents" ? <Agents /> : <Projects picks={picks} onPicks={setPicks} />}
+          {step === "agents" && <Agents />}
+          {step === "workflow" && <WorkflowStep />}
+          {step === "projects" && <Projects picks={picks} onPicks={setPicks} />}
         </section>
       </div>
     </>
@@ -48,13 +63,43 @@ function Agents() {
   return (
     <>
       <AgentsStep claudeReady={connected.includes("claude-code")} />
-      <Footer note={ready ? "1 of 2" : "Sign in to one to continue"}>
+      <Footer note={ready ? "1 of 3" : "Sign in to one to continue"}>
         {!ready && <SkipButton />}
         <Button
           className="rounded-full px-3.5 text-2sm"
           disabled={!ready}
-          onClick={() => openOnboarding("projects")}
+          onClick={() => openOnboarding("workflow")}
         >
+          Continue
+        </Button>
+      </Footer>
+    </>
+  )
+}
+
+function WorkflowStep() {
+  return (
+    <>
+      <div className="well overflow-hidden smooth-16">
+        <ScrollArea viewportClassName="scroll-fade-y max-h-[min(34rem,58svh)]">
+          <div className="settings-fields flex flex-col px-3.5 py-3">
+            <WorkflowSwitches />
+          </div>
+        </ScrollArea>
+      </div>
+      <Footer
+        start={
+          <Button
+            variant="muted"
+            className="rounded-full px-3.5 text-2sm"
+            onClick={() => openOnboarding("agents")}
+          >
+            Back
+          </Button>
+        }
+        note="2 of 3. Settings has these too."
+      >
+        <Button className="rounded-full px-3.5 text-2sm" onClick={() => openOnboarding("projects")}>
           Continue
         </Button>
       </Footer>
@@ -138,7 +183,7 @@ function Projects({
             variant="muted"
             className="rounded-full px-3.5 text-2sm"
             disabled={adding !== undefined}
-            onClick={() => openOnboarding("agents")}
+            onClick={() => openOnboarding("workflow")}
           >
             Back
           </Button>

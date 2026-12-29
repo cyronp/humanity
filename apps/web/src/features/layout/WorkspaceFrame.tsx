@@ -38,10 +38,14 @@ import { ServerResults } from "@/features/browser/ServerResults"
 import { useAppHeaderInsetEnd } from "@/features/layout/AppHeader"
 import { WidePanel } from "@/features/layout/panelWidth"
 import { RailButton } from "@/components/RailButton"
+import { onGuestArrival } from "@/features/session/panel/guests"
 import { onGitViewRequest } from "@/features/session/panel/gitViewRequest"
 import {
+  closeTool,
   openBeside,
   openTool,
+  type GuestTool,
+  type RailTool,
   fitShelf,
   SHELF_LABELS,
   SHELF_SHORTCUTS,
@@ -72,6 +76,7 @@ import {
   showTerminal,
 } from "@/features/terminal/showTerminal"
 import { type DockCommands, TerminalDock } from "@/features/terminal/TerminalDock"
+import { setFocusMode, useFocusMode } from "@/features/focus/focusState"
 import { prefersReducedMotion } from "@/lib/motion"
 import { useStoredWidth } from "@/lib/resize"
 import { useThreadMemory } from "@/lib/threadMemory"
@@ -82,7 +87,7 @@ import { useIsBelowWidth } from "@/hooks/use-below-width"
 import { useIsActivePane } from "@/lib/activePane"
 import { PaneOwner, useSharesWindow } from "./pane.ts"
 
-const SHELF_KEYWORDS: Readonly<Record<ShelfTool, ReadonlyArray<string>>> = {
+const SHELF_KEYWORDS: Readonly<Record<RailTool, ReadonlyArray<string>>> = {
   files: ["editor", "tree", "explorer"],
   git: ["commit", "push", "pull request", "changes", "diff", "commits", "checks", "merge"],
   browser: ["preview", "localhost", "web", "page"],
@@ -100,10 +105,15 @@ export interface PanelProps {
   readonly tool: ShelfTool
   readonly split: ShelfTool | undefined
   readonly visible: boolean
+  readonly onClose: (tool: ShelfTool) => void
+  /** Uncovers the chat, for something shown there. Undefined where the two are side by side. */
+  readonly onLeave: (() => void) | undefined
 }
 
 const RETAINED_PANEL =
   "pointer-events-none fixed top-0 left-[-200vw] flex h-dvh w-[min(55vw,60rem)] flex-col"
+
+const NO_GUESTS: ReadonlyArray<GuestTool> = []
 
 const ignoreWidePanel = () => undefined
 
@@ -137,6 +147,7 @@ export function WorkspaceFrame({
   rail,
   panel,
   tools = SHELF_TOOLS,
+  guests = NO_GUESTS,
   children,
 }: {
   readonly terminals:
@@ -155,7 +166,9 @@ export function WorkspaceFrame({
       ) => ReactNode)
     | undefined
   readonly panel?: ((props: PanelProps) => ReactNode) | undefined
-  readonly tools?: ReadonlyArray<ShelfTool> | undefined
+  readonly tools?: ReadonlyArray<RailTool> | undefined
+  /** Tools that are only on the shelf once something opened them. */
+  readonly guests?: ReadonlyArray<GuestTool> | undefined
   readonly children: ReactNode
 }) {
   const owner = terminals === undefined ? "" : terminalOwnerKey(terminals.owner)
@@ -176,7 +189,8 @@ export function WorkspaceFrame({
     setWasCramped(cramped)
     setAskedOver(false)
   }
-  const [storedShelf, changeStoredShelf] = useShelf(owner, tools)
+  const fitting = useMemo((): ReadonlyArray<ShelfTool> => [...tools, ...guests], [tools, guests])
+  const [storedShelf, changeStoredShelf] = useShelf(owner, fitting)
   const steppedAside = cramped && !askedOver
   const shelf = steppedAside ? { ...storedShelf, open: false } : storedShelf
   const changeShelf = useCallback(
@@ -187,7 +201,8 @@ export function WorkspaceFrame({
     [changeStoredShelf, steppedAside],
   )
   const [storedRailShown, setRailShown] = useStoredFlag(RAIL_SHOWN_KEY, true)
-  const railShown = storedRailShown && rail !== undefined
+  const focusing = useFocusMode()
+  const railShown = storedRailShown && rail !== undefined && !focusing
   const [widePanel, setWidePanel] = useState(false)
   const [chat, setChat] = useState<HTMLDivElement | null>(null)
   const [chatWidth, setChatWidth] = useState<number | null>(null)
@@ -206,6 +221,7 @@ export function WorkspaceFrame({
   const terminalShown =
     terminals !== undefined &&
     terminalsOpen &&
+    !focusing &&
     measured &&
     (place === "bottom" || !railed || shelfMounted)
   const terminalInDock = terminalShown && place === "right"
@@ -220,8 +236,14 @@ export function WorkspaceFrame({
   const [historyOpen, setHistoryOpen] = useState(false)
   const [showRequest, setShowRequest] = useState<ShowTerminalRequest>()
 
+  const toggleRail = useCallback(() => {
+    setFocusMode(false)
+    setRailShown(!railShown)
+  }, [railShown, setRailShown])
+
   const setTerminalsOpen = useCallback(
     (open: boolean) => {
+      if (open) setFocusMode(false)
       changeTerminalsOpen(() => open)
       if (open && place === "right") setRailShown(true)
       changeStoredShelf((current) => {
@@ -233,12 +255,15 @@ export function WorkspaceFrame({
   )
   const showTool = useCallback(
     (change: (shelf: ShelfState) => ShelfState) => {
+      // Asking for a tool is asking to see it.
+      setFocusMode(false)
       setRailShown(true)
       changeShelf(change)
     },
     [changeShelf, setRailShown],
   )
-  const terminalsVisible = terminalsOpen && (place === "bottom" || !railed || railShown)
+  const terminalsVisible =
+    terminalsOpen && !focusing && (place === "bottom" || !railed || railShown)
   const toggleTerminals = () => setTerminalsOpen(!terminalsVisible)
   const moveTerminals = () => {
     const next = place === "right" ? "bottom" : "right"
@@ -274,7 +299,7 @@ export function WorkspaceFrame({
   const hasPanel = panel !== undefined
   const hasRail = rail !== undefined
   const hasTerminals = terminals !== undefined
-  const toggleShown = (tool: ShelfTool) =>
+  const toggleShown = (tool: RailTool) =>
     hasRail && hasPanel
       ? () => {
           if (panelOpen && railShown && shelfTools(shelf).includes(tool))
@@ -343,7 +368,7 @@ export function WorkspaceFrame({
               title: railShown ? "Hide the tool shelf" : "Show the tool shelf",
               group: "View",
               keywords: ["rail", "panel", "sidebar"],
-              run: () => setRailShown(!railShown),
+              run: toggleRail,
             },
           ]
         : []),
@@ -405,7 +430,7 @@ export function WorkspaceFrame({
       railShown,
       setPlace,
       storedPlace,
-      setRailShown,
+      toggleRail,
       setTerminalsOpen,
       shelf.maximized,
       showTool,
@@ -422,6 +447,9 @@ export function WorkspaceFrame({
       onOpenFileRequest(owner, open("files")),
       ...(tools.includes("git") ? [onGitViewRequest(owner, open("git"))] : []),
       onPreviewOpen(owner, open("browser")),
+      onGuestArrival(owner, ({ tool, beside }) =>
+        showTool((current) => (beside ? openBeside : openTool)(current, tool)),
+      ),
     ]
     return () => stops.forEach((stop) => stop())
   }, [hasPanel, owner, showTool, tools])
@@ -556,7 +584,7 @@ export function WorkspaceFrame({
             terminalsOpen={terminalsVisible}
             railShown={railShown}
             onToggleTerminals={toggleTerminals}
-            onToggleRail={hasRail ? () => setRailShown(!railShown) : undefined}
+            onToggleRail={hasRail ? toggleRail : undefined}
           />,
         )}
         <div
@@ -644,7 +672,15 @@ export function WorkspaceFrame({
                     }
                   >
                     <WidePanel.Provider value={panelOpen ? setWidePanel : ignoreWidePanel}>
-                      {panel({ tool: shelf.tool, split: shelf.split, visible: panelOpen })}
+                      {panel({
+                        tool: shelf.tool,
+                        split: shelf.split,
+                        visible: panelOpen,
+                        onClose: (tool) => changeShelf((current) => closeTool(current, tool)),
+                        onLeave: narrow
+                          ? () => changeShelf((current) => ({ ...current, open: false }))
+                          : undefined,
+                      })}
                     </WidePanel.Provider>
                   </div>
                 )}

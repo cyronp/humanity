@@ -14,6 +14,10 @@ import {
   DEFAULT_THREAD_PREFERENCES,
   DEFAULT_TOOLS_PREFERENCES,
   DEFAULT_WRITING_PREFERENCES,
+  DEFAULT_MODEL_INTELLIGENCE,
+  ModelIntelligencePreferences,
+  DEFAULT_WORKFLOW_PREFERENCES,
+  WorkflowPreferences,
   WritingPreferences,
   DEFAULT_UPDATE_PREFERENCES,
   HistoryPreferences,
@@ -68,6 +72,14 @@ export class PreferencesService extends Context.Service<
     readonly setEditor: (preferences: EditorPreferences) => Effect.Effect<EditorPreferences>
     readonly browser: Effect.Effect<BrowserPreferences>
     readonly setBrowser: (preferences: BrowserPreferences) => Effect.Effect<BrowserPreferences>
+    readonly models: Effect.Effect<ModelIntelligencePreferences>
+    readonly setModels: (
+      preferences: ModelIntelligencePreferences,
+    ) => Effect.Effect<ModelIntelligencePreferences>
+    readonly workflow: Effect.Effect<WorkflowPreferences>
+    readonly setWorkflow: (preferences: WorkflowPreferences) => Effect.Effect<WorkflowPreferences>
+    readonly briefingRead: Effect.Effect<string | null>
+    readonly setBriefingRead: (at: string | null) => Effect.Effect<string | null>
     readonly cliPaths: Effect.Effect<CliPathPreferences>
     readonly setCliPaths: (preferences: CliPathPreferences) => Effect.Effect<CliPathPreferences>
   }
@@ -166,6 +178,24 @@ export class PreferencesService extends Context.Service<
         DEFAULT_BROWSER_PREFERENCES,
         "browser preferences",
       )
+      const models = stored(
+        "model_intelligence",
+        ModelIntelligencePreferences,
+        DEFAULT_MODEL_INTELLIGENCE,
+        "model preferences",
+      )
+      const workflow = stored(
+        "workflow",
+        WorkflowPreferences,
+        DEFAULT_WORKFLOW_PREFERENCES,
+        "workflow preferences",
+      )
+      const briefingRead = stored(
+        "briefing_read",
+        Schema.NullOr(Schema.String),
+        null as string | null,
+        "briefing time",
+      )
       const cliPaths = stored(
         "cli_paths",
         CliPathPreferences,
@@ -196,6 +226,12 @@ export class PreferencesService extends Context.Service<
         setEditor: editor.set,
         browser: browser.get,
         setBrowser: browser.set,
+        models: models.get,
+        setModels: models.set,
+        workflow: workflow.get,
+        setWorkflow: workflow.set,
+        briefingRead: briefingRead.get,
+        setBriefingRead: briefingRead.set,
         cliPaths: cliPaths.get,
         setCliPaths: (paths) =>
           Effect.tap(cliPaths.set(paths), (saved) => Effect.sync(() => applyCliPaths(saved))),
