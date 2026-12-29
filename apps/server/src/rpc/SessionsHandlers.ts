@@ -102,6 +102,12 @@ export const SessionsHandlers = SessionsRpcs.toLayer(
         sessions.trimHandoff(sessionId, excluded),
       "Sessions.createGroup": (payload) => sessions.createGroup(payload),
       "Sessions.compareGroup": ({ groupId }) => sessions.compareGroup(groupId),
+      "Sessions.verifyArena": ({ groupId, sessionId }) => sessions.verifyArena(groupId, sessionId),
+      "Sessions.keepArenaRun": (payload) => sessions.keepArenaRun(payload),
+      "Sessions.previewArenaApply": ({ groupId, sessionId }) =>
+        sessions.previewArenaApply(groupId, sessionId),
+      "Sessions.applyArenaRun": (payload) => sessions.applyArenaRun(payload),
+      "Sessions.combineArenaRuns": (payload) => sessions.combineArenaRuns(payload),
       "Sessions.usageReport": (payload) => sessions.usageReport(payload),
       "Sessions.subscribe": ({ sessionId }) => sessions.subscribe(sessionId),
     })

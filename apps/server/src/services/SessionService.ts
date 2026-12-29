@@ -42,6 +42,9 @@ import {
   type FileEntry,
   BranchNotCheckedOut,
   ChangeId,
+  type ArenaApplyPreview,
+  type ArenaApplyResult,
+  type ArenaCombinePick,
   COMPARE_RUNS,
   type CompareRunRequest,
   CompareUnavailable,
@@ -228,6 +231,7 @@ import { CliTranscripts } from "./CliTranscripts.ts"
 import { makeCliHandover } from "./sessionCli.ts"
 import { lastLines, shellReady } from "./sessionScripts.ts"
 import { makeProofOfWork } from "../checks/proofOfWork.ts"
+import { makeArena } from "../checks/arena.ts"
 import { makeCheckTools } from "../checks/agentTools.ts"
 import {
   decodeThreadId,
@@ -610,6 +614,37 @@ export class SessionService extends Context.Service<
       | AttachmentRejected
     >
     readonly compareGroup: (groupId: string) => Effect.Effect<GroupComparison, CompareUnavailable>
+    readonly verifyArena: (
+      groupId: string,
+      sessionId?: string | undefined,
+    ) => Effect.Effect<GroupComparison, CompareUnavailable>
+    readonly keepArenaRun: (options: {
+      readonly groupId: string
+      readonly sessionId: string
+      readonly endOthers: boolean
+      readonly removeWorktrees: boolean
+    }) => Effect.Effect<GroupComparison, CompareUnavailable | SessionNotFound | GitError>
+    readonly previewArenaApply: (
+      groupId: string,
+      sessionId: string,
+    ) => Effect.Effect<ArenaApplyPreview, CompareUnavailable | SessionNotFound>
+    readonly applyArenaRun: (options: {
+      readonly groupId: string
+      readonly sessionId: string
+      readonly createRecoveryPoint: boolean
+    }) => Effect.Effect<ArenaApplyResult, CompareUnavailable | SessionNotFound>
+    readonly combineArenaRuns: (options: {
+      readonly groupId: string
+      readonly picks: ReadonlyArray<ArenaCombinePick>
+    }) => Effect.Effect<
+      Session,
+      | CompareUnavailable
+      | ProjectNotFound
+      | GitError
+      | GitBranchExists
+      | GitInvalidBranchName
+      | GitRefNotFound
+    >
     readonly fork: (
       sessionId: string,
       messageId: string | undefined,
@@ -652,6 +687,7 @@ export class SessionService extends Context.Service<
       const projects = yield* ProjectService
       const git = yield* GitService
       const verification = yield* makeProofOfWork
+      const arena = yield* makeArena
       const terminals = yield* TerminalService
       const previewBridge = yield* PreviewBridge
       const previewService = yield* PreviewService
@@ -1371,15 +1407,18 @@ export class SessionService extends Context.Service<
             yield* followBranch(session.id)
             if (state.interrupted) {
               yield* setStatus(session.id, "interrupted")
+              yield* scheduleArenaEvaluation(session.id)
             } else if (content.isError) {
               yield* setStatus(
                 session.id,
                 "error",
                 content.text ?? `The agent stopped: ${content.subtype}.`,
               )
+              yield* scheduleArenaEvaluation(session.id)
             } else {
               yield* setStatus(session.id, "idle")
               if (changedFiles) yield* autoVerify(session.id, added.id)
+              yield* scheduleArenaEvaluation(session.id)
               yield* deliverNextQueued(session.id)
             }
             state.interrupted = false
@@ -1690,6 +1729,7 @@ export class SessionService extends Context.Service<
                       })
                     }
                     yield* setStatus(session.id, "error", reason)
+                    yield* scheduleArenaEvaluation(session.id)
                   }),
               }),
               Effect.ensuring(
@@ -2897,6 +2937,24 @@ export class SessionService extends Context.Service<
         const chosen = names == null ? suites : suites.filter((each) => names.includes(each.name))
         return yield* runSuitesFor(session, chosen, "human").pipe(Effect.mapError(refused))
       })
+
+      const scheduleArenaEvaluation = (sessionId: string) =>
+        Effect.gen(function* () {
+          const session = yield* get(sessionId)
+          if (session.groupId == null) return
+          const project = yield* projects.get(session.projectId)
+          const patterns = yield* sensitivePatterns(session)
+          yield* arena.evaluateCandidate(session.groupId, session, project, patterns)
+        }).pipe(
+          Effect.catch((error) =>
+            Effect.logWarning("could not evaluate Arena candidate", {
+              sessionId,
+              error: String(error),
+            }),
+          ),
+          Effect.forkIn(serviceScope),
+          Effect.asVoid,
+        )
 
       const autoVerify = (sessionId: string, resultId: string) =>
         Effect.gen(function* () {
@@ -4305,8 +4363,21 @@ export class SessionService extends Context.Service<
             "The repository has no commit yet, so there is nothing to start from.",
           )
         }
+        const baseBranch =
+          (yield* git
+            .currentBranch(project.localPath)
+            .pipe(Effect.orElseSucceed(() => undefined))) ?? null
+        const suites = checkSuitesOf(effectiveSettingsOf(project))
         const title = options.title?.trim() || prompt.split("\n")[0]?.slice(0, 60) || "Compare"
         const groupId = randomUUID()
+        yield* arena.initGroup({
+          groupId,
+          project,
+          baseCommit: base,
+          baseBranch,
+          prompt,
+          suites,
+        })
         const created: Array<Session> = []
         const undo = Effect.forEach(
           created,
@@ -4331,6 +4402,17 @@ export class SessionService extends Context.Service<
           yield* repo.setGroupBase(session.id, base)
           created.push(session)
         }
+        if (suites.length > 0) {
+          yield* arena.runBaseline(groupId, project).pipe(
+            Effect.catch((error) =>
+              Effect.logWarning("could not run Arena baseline", {
+                groupId,
+                error: String(error),
+              }),
+            ),
+            Effect.forkIn(serviceScope),
+          )
+        }
         yield* events.publishListChanged
         return created
       })
@@ -4348,14 +4430,31 @@ export class SessionService extends Context.Service<
         return null
       }
 
+      const loadGroupContext = (groupId: string) =>
+        Effect.gen(function* () {
+          const { sessions, base } = yield* repo.listGroup(groupId)
+          if (sessions.length === 0) {
+            return yield* new CompareUnavailable({
+              reason: "These runs are not in Humanity any more.",
+            })
+          }
+          const first = sessions[0]!
+          const project = yield* projects
+            .get(first.projectId)
+            .pipe(
+              Effect.mapError(
+                () => new CompareUnavailable({ reason: "This Arena's project is gone." }),
+              ),
+            )
+          return { sessions, base, project }
+        })
+
       const compareGroup = Effect.fn("SessionService.compareGroup")(function* (groupId: string) {
-        const { sessions, base } = yield* repo.listGroup(groupId)
-        if (sessions.length === 0) {
-          return yield* new CompareUnavailable({
-            reason: "These runs are not in Humanity any more.",
-          })
-        }
-        const runs = yield* Effect.forEach(
+        const { sessions, base, project } = yield* loadGroupContext(groupId)
+        const currentSuites = checkSuitesOf(effectiveSettingsOf(project))
+        const extraUserMessages = new Map<string, number>()
+        const setupNotes = new Map<string, string>()
+        const perRun = yield* Effect.forEach(
           sessions,
           (session) =>
             Effect.gen(function* () {
@@ -4365,17 +4464,282 @@ export class SessionService extends Context.Service<
                   : yield* git
                       .diff(session.worktreePath, base)
                       .pipe(Effect.orElseSucceed(() => null))
+              const messages = yield* repo.listMessages(session.id)
+              const userCount = messages.filter((item) => item.content._tag === "user").length
+              if (userCount > 1) extraUserMessages.set(session.id, userCount - 1)
+              const setup = setups.get(session.id)
+              if (setup?.status === "failed") {
+                const label = session.model ?? PROVIDER_NAMES[session.provider]
+                setupNotes.set(session.id, `Worktree setup failed for ${label}.`)
+              }
               return {
                 session,
                 diff,
                 amount: yield* usageRepo.sessionTotal(session.id),
                 workingMs: (yield* repo.timeSpent(session.id, yield* now)).workingMs,
-                lastMessage: lastAgentText(yield* repo.listMessages(session.id)),
+                lastMessage: lastAgentText(messages),
               }
             }),
           { concurrency: 4 },
         )
-        return { groupId, base, runs } satisfies GroupComparison
+        const patterns = effectiveSettingsOf(project).sensitivePaths
+        if (base !== null) {
+          const baseBranch =
+            (yield* git
+              .currentBranch(project.localPath)
+              .pipe(Effect.orElseSucceed(() => undefined))) ?? null
+          yield* arena.ensureGroup({
+            groupId,
+            project,
+            baseCommit: base,
+            baseBranch,
+            prompt: "",
+            suites: currentSuites,
+          })
+        }
+        const inspected = yield* arena.inspect({
+          groupId,
+          project,
+          sessions,
+          currentSuites,
+          patterns,
+          extraUserMessages,
+          setupNotes,
+        })
+        const runs = perRun.map((run) => ({
+          ...run,
+          evaluation: inspected.evaluations.get(run.session.id) ?? null,
+        }))
+        return { groupId, base, runs, arena: inspected.arena } satisfies GroupComparison
+      })
+
+      const verifyArena = Effect.fn("SessionService.verifyArena")(function* (
+        groupId: string,
+        sessionId?: string | undefined,
+      ) {
+        const { sessions, base, project } = yield* loadGroupContext(groupId)
+        if (base === null) {
+          return yield* new CompareUnavailable({
+            reason: "This Arena has no recorded base commit to verify against.",
+          })
+        }
+        const suites = checkSuitesOf(effectiveSettingsOf(project))
+        const baseBranch =
+          (yield* git
+            .currentBranch(project.localPath)
+            .pipe(Effect.orElseSucceed(() => undefined))) ?? null
+        yield* arena.ensureGroup({
+          groupId,
+          project,
+          baseCommit: base,
+          baseBranch,
+          prompt: "",
+          suites,
+        })
+        yield* arena.syncSuitesIfEmpty(groupId, suites)
+        if (suites.length === 0) {
+          return yield* new CompareUnavailable({
+            reason: `No checks are set for ${project.name}. Add them in Settings, under Projects.`,
+          })
+        }
+        const targets =
+          sessionId === undefined
+            ? sessions.filter(
+                (session) =>
+                  session.status !== "running" &&
+                  session.status !== "waiting_for_human" &&
+                  session.status !== "ended",
+              )
+            : sessions.filter((session) => session.id === sessionId)
+        if (sessionId !== undefined && targets.length === 0) {
+          return yield* new CompareUnavailable({
+            reason: "That candidate is not part of this Arena.",
+          })
+        }
+        yield* arena.runBaseline(groupId, project)
+        const patterns = effectiveSettingsOf(project).sensitivePaths
+        yield* Effect.forEach(
+          targets,
+          (session) => arena.evaluateCandidate(groupId, session, project, patterns),
+          { concurrency: 2 },
+        )
+        return yield* compareGroup(groupId)
+      })
+
+      const keepArenaRun = Effect.fn("SessionService.keepArenaRun")(function* (options: {
+        readonly groupId: string
+        readonly sessionId: string
+        readonly endOthers: boolean
+        readonly removeWorktrees: boolean
+      }) {
+        const { sessions, base, project } = yield* loadGroupContext(options.groupId)
+        const kept = sessions.find((session) => session.id === options.sessionId)
+        if (kept === undefined) {
+          return yield* new CompareUnavailable({
+            reason: "That candidate is not part of this Arena.",
+          })
+        }
+        if (base !== null) {
+          const baseBranch =
+            (yield* git
+              .currentBranch(project.localPath)
+              .pipe(Effect.orElseSucceed(() => undefined))) ?? null
+          yield* arena.ensureGroup({
+            groupId: options.groupId,
+            project,
+            baseCommit: base,
+            baseBranch,
+            prompt: "",
+            suites: checkSuitesOf(effectiveSettingsOf(project)),
+          })
+        }
+        if (options.endOthers) {
+          const others = sessions.filter(
+            (session) => session.id !== kept.id && session.status !== "ended",
+          )
+          for (const other of others) {
+            yield* end(other.id, { removeWorktree: other.inWorktree && options.removeWorktrees })
+          }
+        }
+        yield* arena.recordDecision(options.groupId, {
+          kind: "kept",
+          sessionId: kept.id,
+          decidedAt: yield* now,
+          targetBranch: kept.branch,
+          recoveryRef: null,
+          sourceSessions: [kept.id],
+        })
+        return yield* compareGroup(options.groupId)
+      })
+
+      const previewArenaApply = Effect.fn("SessionService.previewArenaApply")(function* (
+        groupId: string,
+        sessionId: string,
+      ) {
+        const { sessions, base, project } = yield* loadGroupContext(groupId)
+        if (base === null) {
+          return yield* new CompareUnavailable({
+            reason: "This Arena has no recorded base commit.",
+          })
+        }
+        const candidate = sessions.find((session) => session.id === sessionId)
+        if (candidate === undefined) {
+          return yield* new CompareUnavailable({
+            reason: "That candidate is not part of this Arena.",
+          })
+        }
+        return yield* arena.previewApply(groupId, candidate, project, base)
+      })
+
+      const applyArenaRun = Effect.fn("SessionService.applyArenaRun")(function* (options: {
+        readonly groupId: string
+        readonly sessionId: string
+        readonly createRecoveryPoint: boolean
+      }) {
+        const { sessions, base, project } = yield* loadGroupContext(options.groupId)
+        if (base === null) {
+          return yield* new CompareUnavailable({
+            reason: "This Arena has no recorded base commit.",
+          })
+        }
+        const candidate = sessions.find((session) => session.id === options.sessionId)
+        if (candidate === undefined) {
+          return yield* new CompareUnavailable({
+            reason: "That candidate is not part of this Arena.",
+          })
+        }
+        const baseBranch =
+          (yield* git
+            .currentBranch(project.localPath)
+            .pipe(Effect.orElseSucceed(() => undefined))) ?? null
+        yield* arena.ensureGroup({
+          groupId: options.groupId,
+          project,
+          baseCommit: base,
+          baseBranch,
+          prompt: "",
+          suites: checkSuitesOf(effectiveSettingsOf(project)),
+        })
+        return yield* arena.applyToOriginalBranch(
+          options.groupId,
+          candidate,
+          project,
+          base,
+          options.createRecoveryPoint,
+        )
+      })
+
+      const combineArenaRuns = Effect.fn("SessionService.combineArenaRuns")(function* (options: {
+        readonly groupId: string
+        readonly picks: ReadonlyArray<ArenaCombinePick>
+      }) {
+        const { sessions, base, project } = yield* loadGroupContext(options.groupId)
+        if (base === null) {
+          return yield* new CompareUnavailable({
+            reason: "This Arena has no recorded base commit.",
+          })
+        }
+        if (options.picks.length === 0) {
+          return yield* new CompareUnavailable({
+            reason: "Select at least one file to combine.",
+          })
+        }
+        const seen = new Set<string>()
+        for (const pick of options.picks) {
+          if (seen.has(pick.filePath)) {
+            return yield* new CompareUnavailable({
+              reason: `Choose only one candidate for "${pick.filePath}".`,
+            })
+          }
+          seen.add(pick.filePath)
+        }
+        const byId = new Map(sessions.map((session) => [session.id as string, session]))
+        const first = sessions[0]!
+        const baseTitle = first.title.includes(" · ")
+          ? first.title.slice(0, first.title.lastIndexOf(" · "))
+          : first.title
+        const combined = yield* create({
+          projectId: project.id,
+          title: `${baseTitle} · Combined`,
+          provider: first.provider,
+          model: first.model ?? undefined,
+          effort: first.effort ?? undefined,
+          autonomy: first.autonomy,
+          worktreeBase: base,
+          groupId: options.groupId,
+        }).pipe(Effect.catchTag("AttachmentRejected", Effect.die))
+        yield* repo.setGroupBase(combined.id, base)
+        yield* arena
+          .combineFiles(combined.worktreePath, byId, base, options.picks)
+          .pipe(
+            Effect.tapError(() => end(combined.id, { removeWorktree: true }).pipe(Effect.ignore)),
+          )
+        const patterns = effectiveSettingsOf(project).sensitivePaths
+        const suites = checkSuitesOf(effectiveSettingsOf(project))
+        const baseBranch =
+          (yield* git
+            .currentBranch(project.localPath)
+            .pipe(Effect.orElseSucceed(() => undefined))) ?? null
+        yield* arena.ensureGroup({
+          groupId: options.groupId,
+          project,
+          baseCommit: base,
+          baseBranch,
+          prompt: "",
+          suites,
+        })
+        yield* arena.evaluateCandidate(options.groupId, combined, project, patterns)
+        const sourceSessions = [...new Set(options.picks.map((pick) => pick.sessionId))]
+        yield* arena.recordDecision(options.groupId, {
+          kind: "combined",
+          sessionId: combined.id,
+          decidedAt: yield* now,
+          targetBranch: combined.branch,
+          recoveryRef: null,
+          sourceSessions,
+        })
+        yield* events.publishListChanged
+        return combined
       })
 
       const subscribe = (sessionId: string) =>
@@ -4503,6 +4867,11 @@ export class SessionService extends Context.Service<
         fork,
         createGroup,
         compareGroup,
+        verifyArena,
+        keepArenaRun,
+        previewArenaApply,
+        applyArenaRun,
+        combineArenaRuns,
         search: repo.search,
         usageReport: (options) =>
           Effect.gen(function* () {

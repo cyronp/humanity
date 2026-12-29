@@ -1,6 +1,10 @@
 import { useAtomSet } from "@effect/atom-react"
 import {
+  type ArenaApplyResult,
+  type ArenaCandidateEvaluation,
+  type ArenaInfo,
   type CompareRun,
+  type GroupComparison,
   plural,
   type Project,
   type Session,
@@ -10,8 +14,17 @@ import {
 import { useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
 import { Exit } from "effect"
-import { ChevronRight, CircleCheck } from "lucide-react"
-import { type ReactNode, useEffect, useId, useRef, useState } from "react"
+import {
+  AlertTriangle,
+  ChevronRight,
+  CircleCheck,
+  GitBranch,
+  GitMerge,
+  RefreshCw,
+  ShieldAlert,
+  Sparkles,
+} from "lucide-react"
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
@@ -20,11 +33,29 @@ import { ChangeCount, FileDiffView } from "@/features/diff/FileDiffView"
 import { modelDisplayName } from "@/features/providers/models"
 import { ProviderIcon, PROVIDERS } from "@/features/providers/ProviderIcon"
 import { useProviderModels } from "@/features/providers/useProviderModels"
-import { compareGroupAtom, endSessionAtom, renameSessionAtom } from "@/features/session/atoms"
+import {
+  compareGroupAtom,
+  endSessionAtom,
+  keepArenaRunAtom,
+  renameSessionAtom,
+  verifyArenaAtom,
+} from "@/features/session/atoms"
 import { ThreadStatus } from "@/features/session/ThreadStatus"
+import { openSettings } from "@/features/settings/settings"
 import { formatCost, formatCount, formatSpan } from "@/features/usage/usage"
 import { describeCause } from "@/lib/errors"
 import { keys } from "@/lib/rpc"
+import {
+  baselineSummary,
+  collectCombinableFiles,
+  evaluationHeadline,
+  suiteStatusLabel,
+  suiteTone,
+  tonePillClass,
+} from "./arena.ts"
+import { ArenaApplyPanel } from "./ArenaApplyPanel.tsx"
+import { ArenaCombinePanel } from "./ArenaCombinePanel.tsx"
+import { ArenaEvidenceDrawer } from "./ArenaEvidenceDrawer.tsx"
 import {
   compareCardId,
   flippedTo,
@@ -45,6 +76,7 @@ const isWorking = (run: Session): boolean =>
 const useRunName = (): ((run: Session) => string) => {
   const { models } = useProviderModels()
   return (run) => {
+    if (run.title.endsWith(" · Combined")) return "Combined"
     const name = modelDisplayName(models[run.provider], run.model)
     return name === "Default" ? PROVIDERS[run.provider].name : name
   }
@@ -67,7 +99,14 @@ const useHeldPlace = (sessionId: string) => {
   return card
 }
 
-/** The runs of one prompt, under that prompt. Pick one to read it; keep one to end the others. */
+type ActivePanel = "none" | "keep" | "apply" | "combine" | "cleanup"
+
+interface InspectedEvidence {
+  readonly sessionId: string
+  readonly suiteName?: string | undefined
+}
+
+/** The runs of one prompt, under that prompt. Compare verified results and choose what to keep or apply. */
 export function CompareCard({
   session,
   groupId,
@@ -80,16 +119,31 @@ export function CompareCard({
   const runs = useGroupRuns(groupId)
   const comparison = useComparison(groupId)
   const load = useAtomSet(compareGroupAtom, { mode: "promiseExit" })
+  const verify = useAtomSet(verifyArenaAtom, { mode: "promiseExit" })
   const [error, setError] = useState<string>()
-  const [asking, setAsking] = useState(false)
+  const [verifying, setVerifying] = useState(false)
+  const [panel, setPanel] = useState<ActivePanel>("none")
+  const [inspected, setInspected] = useState<InspectedEvidence>()
+  const [appliedBanner, setAppliedBanner] = useState<ArenaApplyResult>()
   const { view, change } = useCompareView(groupId)
   const navigate = useNavigate()
   const nameOf = useRunName()
   const card = useHeldPlace(session.id)
   const listId = useId()
 
-  const working = runs.some(isWorking)
+  const arena = comparison?.arena ?? null
+  const evaluating =
+    arena?.baseline.state === "running" ||
+    comparison?.runs.some((run) => run.evaluation?.state === "running") === true
+  const working = runs.some(isWorking) || evaluating
   const statuses = runs.map((run) => run.status).join()
+
+  const refreshComparison = async () => {
+    const exit = await load({ payload: { groupId } })
+    setError(Exit.isFailure(exit) ? describeCause(exit.cause) : undefined)
+    if (Exit.isSuccess(exit)) storeComparison(exit.value)
+  }
+
   useEffect(() => {
     let current = true
     const refresh = () =>
@@ -106,10 +160,23 @@ export function CompareCard({
     }
   }, [groupId, load, statuses, working])
 
+  const combinable = useMemo(
+    () => collectCombinableFiles(comparison?.runs ?? []),
+    [comparison?.runs],
+  )
+  const canCombine = useMemo(() => {
+    const activeWithDiff = (comparison?.runs ?? []).filter(
+      (run) => run.session.status !== "ended" && (run.diff?.files.length ?? 0) > 0,
+    )
+    return activeWithDiff.length >= 2 && combinable.length > 0
+  }, [comparison?.runs, combinable.length])
+
   if (runs.length < 2) return null
   const open = runs.filter((run) => run.status !== "ended")
   const decided = open.length < 2
   const figures = new Map(comparison?.runs.map((run) => [run.session.id as string, run]))
+  const suites = arena?.suites ?? []
+  const baselineBadge = baselineSummary(arena?.baseline, suites.length)
 
   const pick = (run: Session) => {
     if (run.id === session.id) return
@@ -119,6 +186,29 @@ export function CompareCard({
       to: "/projects/$projectId/sessions/$sessionId",
       params: { projectId: run.projectId, sessionId: run.id },
       replace: true,
+    })
+  }
+
+  const runVerification = async () => {
+    setVerifying(true)
+    setError(undefined)
+    const exit = await verify({ payload: { groupId } })
+    setVerifying(false)
+    if (Exit.isFailure(exit)) {
+      setError(describeCause(exit.cause))
+      return
+    }
+    storeComparison(exit.value)
+  }
+
+  const openFileDiff = (run: Session, filePath?: string) => {
+    if (filePath !== undefined) change({ file: filePath })
+    if (run.id !== session.id) pick(run)
+    requestAnimationFrame(() => {
+      document.getElementById(`arena-files-${groupId}`)?.scrollIntoView({
+        block: "nearest",
+        behavior: "smooth",
+      })
     })
   }
 
@@ -150,6 +240,20 @@ export function CompareCard({
     )
   }
 
+  const inspectedRun =
+    inspected === undefined ? undefined : runs.find((run) => run.id === inspected.sessionId)
+  const inspectedEval =
+    inspected === undefined
+      ? undefined
+      : (figures.get(inspected.sessionId)?.evaluation ?? undefined)
+  const inspectedSuite =
+    inspected?.suiteName === undefined
+      ? undefined
+      : inspectedEval?.suites.find((item) => item.suite === inspected.suiteName)
+
+  const currentFigure = figures.get(session.id)
+  const currentHasChanges = (currentFigure?.diff?.files.length ?? 0) > 0
+
   return (
     <section
       id={compareCardId(session.id)}
@@ -157,44 +261,200 @@ export function CompareCard({
       aria-label="Compared runs"
       className="tray flex flex-col border p-1 smooth-20"
     >
-      <div className="flex min-h-9 items-center pr-1 pl-3.75">
-        <h2 id={listId} className="min-w-0 flex-1 truncate text-2sm font-medium">
-          Same prompt, {plural(runs.length, "model")}
+      <div className="flex min-h-9 flex-wrap items-center gap-2 pr-1 pl-3.75">
+        <h2 id={listId} className="min-w-0 truncate text-2sm font-medium">
+          Arena · {plural(runs.length, "model")}
         </h2>
-        {decided && (
-          <Button
-            variant="muted"
-            size="sm"
-            className="h-7 rounded-full"
-            aria-expanded
-            onClick={() => change({ unfolded: false })}
-          >
-            Hide
-          </Button>
+        {comparison?.base != null && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 font-mono text-[11px] text-muted-foreground">
+            <GitBranch className="size-3" />
+            <span>
+              {arena?.baseBranch ? `${arena.baseBranch} @ ` : ""}
+              {comparison.base.slice(0, 7)}
+            </span>
+          </span>
         )}
+        <span
+          className={cn(
+            "rounded-full px-2 py-0.5 text-[11px] font-medium",
+            tonePillClass(baselineBadge.tone),
+          )}
+          title={arena?.baseline.error ?? undefined}
+        >
+          {baselineBadge.label}
+        </span>
+        <div className="ml-auto flex items-center gap-1">
+          {suites.length > 0 ? (
+            <Button
+              variant="muted"
+              size="xs"
+              className="h-7 rounded-full"
+              disabled={verifying || evaluating}
+              onClick={() => void runVerification()}
+            >
+              {verifying || evaluating ? <Spinner /> : <RefreshCw className="size-3" />}
+              <span>{evaluating ? "Verifying" : "Verify"}</span>
+            </Button>
+          ) : (
+            <Button
+              variant="muted"
+              size="xs"
+              className="h-7 rounded-full"
+              onClick={() => openSettings("projects", project.id)}
+            >
+              Set up checks
+            </Button>
+          )}
+          {decided && (
+            <Button
+              variant="muted"
+              size="sm"
+              className="h-7 rounded-full"
+              aria-expanded
+              onClick={() => change({ unfolded: false })}
+            >
+              Hide
+            </Button>
+          )}
+        </div>
       </div>
-      <ul aria-labelledby={listId} className="well flex flex-col p-1 smooth-16">
-        {runs.map((run) => (
-          <li key={run.id}>
-            <RunRow
-              run={run}
-              name={nameOf(run)}
-              figures={figures.get(run.id)}
-              picked={run.id === session.id}
-              onPick={() => pick(run)}
-            />
-          </li>
-        ))}
-      </ul>
-      {!decided && session.status !== "ended" && (
-        <KeepFooter
+
+      {arena !== null && arena.differences.length > 0 && (
+        <div className="mx-1 mb-1 flex items-start gap-2 rounded-xl border border-warning/25 bg-warning/10 px-3 py-2 text-xs text-warning">
+          <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+          <div className="space-y-0.5">
+            {arena.differences.map((note) => (
+              <p key={note}>{note}</p>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {appliedBanner !== undefined && (
+        <div className="mx-1 mb-1 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-success/30 bg-success/10 px-3 py-2 text-xs text-success">
+          <span>
+            Applied {plural(appliedBanner.appliedFiles.length, "file")} to{" "}
+            <span className="font-mono">{appliedBanner.targetBranch ?? "checkout"}</span>.
+            {appliedBanner.recoveryRef !== null && (
+              <>
+                {" "}
+                Recovery ref: <code className="font-mono">{appliedBanner.recoveryRef}</code>
+              </>
+            )}
+          </span>
+          <Button
+            variant="ghost"
+            size="xs"
+            className="h-6 text-xs"
+            onClick={() => setAppliedBanner(undefined)}
+          >
+            Dismiss
+          </Button>
+        </div>
+      )}
+
+      {arena?.decision != null && appliedBanner === undefined && (
+        <DecisionBanner decision={arena.decision} runs={runs} nameOf={nameOf} />
+      )}
+
+      <div className="well overflow-x-auto p-1 smooth-16">
+        <table aria-labelledby={listId} className="w-full border-collapse text-left text-xs">
+          <thead>
+            <tr className="border-b border-border/50 text-[11px] font-medium text-muted-foreground">
+              <th className="py-1.5 pr-2 pl-2.5 font-medium">Model</th>
+              {suites.length > 0 ? (
+                suites.map((suite) => (
+                  <th key={suite.name} className="px-2 py-1.5 font-mono font-medium">
+                    {suite.name}
+                  </th>
+                ))
+              ) : (
+                <th className="px-2 py-1.5 font-medium">Verification</th>
+              )}
+              <th className="px-2 py-1.5 text-right font-medium">Changes</th>
+              <th className="px-2 py-1.5 text-right font-medium">Time</th>
+              <th className="py-1.5 pr-2.5 pl-2 text-right font-medium">Usage</th>
+            </tr>
+          </thead>
+          <tbody>
+            {runs.map((run) => (
+              <ArenaRow
+                key={run.id}
+                run={run}
+                name={nameOf(run)}
+                figures={figures.get(run.id)}
+                suites={suites}
+                picked={run.id === session.id}
+                onPick={() => pick(run)}
+                onInspect={(suiteName) =>
+                  setInspected((prev) =>
+                    prev?.sessionId === run.id && prev.suiteName === suiteName
+                      ? undefined
+                      : { sessionId: run.id, suiteName },
+                  )
+                }
+                onOpenDiff={() => openFileDiff(run)}
+              />
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {inspected !== undefined && inspectedRun !== undefined && inspectedEval !== undefined && (
+        <ArenaEvidenceDrawer
+          modelName={nameOf(inspectedRun)}
+          evaluation={inspectedEval}
+          suite={inspectedSuite}
+          onOpenFile={(filePath) => openFileDiff(inspectedRun, filePath)}
+          onClose={() => setInspected(undefined)}
+        />
+      )}
+
+      {panel === "apply" && session.status !== "ended" && (
+        <ArenaApplyPanel
           key={session.id}
+          groupId={groupId}
+          session={session}
+          modelName={nameOf(session)}
+          onApplied={(result) => {
+            setAppliedBanner(result)
+            setPanel("none")
+            void refreshComparison()
+          }}
+          onClose={() => setPanel("none")}
+        />
+      )}
+
+      {panel === "combine" && comparison !== undefined && (
+        <ArenaCombinePanel
+          groupId={groupId}
+          projectId={project.id}
+          runs={comparison.runs}
+          nameOf={nameOf}
+          onCombined={(combined) => {
+            setPanel("none")
+            void refreshComparison()
+            pick(combined)
+          }}
+          onClose={() => setPanel("none")}
+        />
+      )}
+
+      {!decided && session.status !== "ended" && (
+        <ArenaFooter
+          key={session.id}
+          groupId={groupId}
           kept={session}
           name={nameOf(session)}
           runs={runs}
+          baseBranch={arena?.baseBranch ?? null}
+          decision={arena?.decision ?? null}
           onEnd={project.settings.worktreeOnEnd}
-          asking={asking}
-          onAsk={setAsking}
+          canApply={!isWorking(session) && currentHasChanges}
+          canCombine={canCombine}
+          panel={panel}
+          onPanel={setPanel}
+          onUpdated={(next) => storeComparison(next)}
         />
       )}
       {error !== undefined && (
@@ -206,50 +466,202 @@ export function CompareCard({
   )
 }
 
-function RunRow({
+function DecisionBanner({
+  decision,
+  runs,
+  nameOf,
+}: {
+  readonly decision: NonNullable<ArenaInfo["decision"]>
+  readonly runs: ReadonlyArray<Session>
+  readonly nameOf: (run: Session) => string
+}) {
+  const chosen = runs.find((run) => run.id === decision.sessionId)
+  const label = chosen === undefined ? "selected run" : nameOf(chosen)
+  const text =
+    decision.kind === "applied"
+      ? `Applied ${label} to ${decision.targetBranch ?? "checkout"}${decision.recoveryRef ? ` · recovery ${decision.recoveryRef}` : ""}`
+      : decision.kind === "combined"
+        ? `Combined files from ${plural(decision.sourceSessions.length, "candidate")} into ${label}`
+        : `Kept ${label}`
+  return (
+    <div className="mx-1 mb-1 flex items-center gap-1.5 rounded-xl bg-muted/60 px-3 py-1.5 text-xs text-muted-foreground">
+      <Sparkles className="size-3.5 shrink-0 text-primary" />
+      <span className="truncate">{text}</span>
+    </div>
+  )
+}
+
+function ArenaRow({
   run,
   name,
   figures,
+  suites,
   picked,
   onPick,
+  onInspect,
+  onOpenDiff,
 }: {
   readonly run: Session
   readonly name: string
   readonly figures: CompareRun | undefined
+  readonly suites: ArenaInfo["suites"]
   readonly picked: boolean
   readonly onPick: () => void
+  readonly onInspect: (suiteName?: string) => void
+  readonly onOpenDiff: () => void
 }) {
   const changes = figures === undefined ? undefined : runChanges(figures)
+  const evaluation = figures?.evaluation ?? null
+  const headline = evaluationHeadline(evaluation)
+  const spent =
+    figures === undefined || figures.workingMs === 0 ? "—" : formatSpan(figures.workingMs)
+  const tokens = figures === undefined ? 0 : totalTokens(figures.amount)
+  const usage =
+    figures === undefined
+      ? "—"
+      : (formatCost(figures.amount) ?? (tokens === 0 ? "—" : `${formatCount(tokens)} tok`))
+
   return (
-    <button
-      type="button"
-      aria-pressed={picked}
-      onClick={onPick}
+    <tr
       className={cn(
-        "flex min-h-12 w-full items-center gap-3 px-2.5 text-left outline-none smooth-12 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
+        "border-b border-border/30 last:border-b-0 transition-colors hover:bg-accent/60",
         picked && "bg-accent",
       )}
     >
-      <ProviderIcon provider={run.provider} className="size-4 shrink-0" />
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-sm font-medium">{name}</span>
-        <span className="truncate text-xs text-muted-foreground">{noteOf(run, figures)}</span>
-      </span>
-      {run.status !== "running" && changes !== undefined && (
-        <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-          <span>{plural(changes.files, "file")}</span>
-          {changes.files > 0 && <ChangeCount added={changes.added} removed={changes.removed} />}
-        </span>
+      <td className="py-1.5 pr-2 pl-1.5">
+        <button
+          type="button"
+          aria-pressed={picked}
+          onClick={onPick}
+          className="flex min-w-0 items-center gap-2 rounded-lg px-1 py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <ProviderIcon provider={run.provider} className="size-4 shrink-0" />
+          <span className="flex min-w-0 flex-col">
+            <span className="flex items-center gap-1.5">
+              <span className="truncate text-sm font-medium text-foreground">{name}</span>
+              {run.effort != null && (
+                <span className="rounded bg-muted px-1 py-0.25 text-[10px] text-muted-foreground">
+                  {run.effort}
+                </span>
+              )}
+              {run.status !== "idle" && run.status !== "ended" && (
+                <ThreadStatus status={run.status} iconOnly />
+              )}
+              {run.unreadAt != null && !picked && (
+                <span className="size-1.5 shrink-0 rounded-full bg-foreground" title="Unread">
+                  <span className="sr-only">Unread</span>
+                </span>
+              )}
+            </span>
+            <span className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+              {statusSubnote(run, evaluation)}
+            </span>
+          </span>
+        </button>
+        {evaluation != null && evaluation.tamperedPaths.length > 0 && (
+          <button
+            type="button"
+            onClick={() => onInspect(evaluation.suites[0]?.suite)}
+            className="mt-0.5 ml-7 inline-flex items-center gap-1 rounded-full bg-warning/15 px-1.5 py-0.5 text-[10px] font-medium text-warning hover:bg-warning/25"
+            title="Modified baseline tests or harness; evaluated against preserved baseline tests"
+          >
+            <ShieldAlert className="size-3" />
+            <span>
+              {evaluation.tamperedPaths.some((p) => p.kind === "test")
+                ? "Test edited"
+                : "Harness edited"}
+            </span>
+          </button>
+        )}
+      </td>
+
+      {suites.length > 0 ? (
+        suites.map((suite) => {
+          const suiteEval = evaluation?.suites.find((item) => item.suite === suite.name)
+          return (
+            <td key={suite.name} className="px-2 py-1.5 align-middle">
+              {evaluation == null ? (
+                <span className="text-muted-foreground">{isWorking(run) ? "…" : "—"}</span>
+              ) : evaluation.state === "running" ? (
+                <span className="inline-flex items-center gap-1 text-muted-foreground">
+                  <Spinner className="size-3" />
+                </span>
+              ) : evaluation.comparability === "incomplete" ? (
+                <button
+                  type="button"
+                  onClick={() => onInspect(suite.name)}
+                  className={cn(
+                    "rounded-full px-2 py-0.5 text-[11px] font-medium",
+                    tonePillClass("warning"),
+                  )}
+                >
+                  Incomplete
+                </button>
+              ) : suiteEval !== undefined ? (
+                <button
+                  type="button"
+                  onClick={() => onInspect(suite.name)}
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium transition-opacity hover:opacity-85",
+                    tonePillClass(suiteTone(suiteEval.comparison)),
+                  )}
+                >
+                  <span>{suiteStatusLabel(suiteEval.comparison)}</span>
+                  {evaluation.freshness === "outdated" && (
+                    <span className="opacity-75" title="Candidate changed after verification">
+                      *
+                    </span>
+                  )}
+                </button>
+              ) : (
+                <span className="text-muted-foreground">—</span>
+              )}
+            </td>
+          )
+        })
+      ) : (
+        <td className="px-2 py-1.5 align-middle">
+          {headline !== undefined ? (
+            <button
+              type="button"
+              onClick={() => onInspect(undefined)}
+              className={cn(
+                "rounded-full px-2 py-0.5 text-[11px] font-medium",
+                tonePillClass(headline.tone),
+              )}
+            >
+              {headline.label}
+            </button>
+          ) : (
+            <span className="text-muted-foreground">No checks</span>
+          )}
+        </td>
       )}
-      {run.status !== "idle" && run.status !== "ended" && (
-        <ThreadStatus status={run.status} iconOnly />
-      )}
-      {run.unreadAt != null && !picked && (
-        <span className="size-1.5 shrink-0 rounded-full bg-foreground" title="Unread">
-          <span className="sr-only">Unread</span>
-        </span>
-      )}
-    </button>
+
+      <td className="px-2 py-1.5 text-right align-middle whitespace-nowrap">
+        {run.status === "running" || changes === undefined ? (
+          <span className="text-muted-foreground">—</span>
+        ) : (
+          <button
+            type="button"
+            onClick={onOpenDiff}
+            className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+            title="Inspect changed files"
+          >
+            <span>{plural(changes.files, "file")}</span>
+            {changes.files > 0 && <ChangeCount added={changes.added} removed={changes.removed} />}
+          </button>
+        )}
+      </td>
+
+      <td className="px-2 py-1.5 text-right align-middle whitespace-nowrap text-muted-foreground">
+        {spent}
+      </td>
+
+      <td className="py-1.5 pr-2.5 pl-2 text-right align-middle whitespace-nowrap text-muted-foreground">
+        {usage}
+      </td>
+    </tr>
   )
 }
 
@@ -260,36 +672,49 @@ const STATUS_NOTE: Partial<Record<Session["status"], string>> = {
   ended: "Ended",
 }
 
-const noteOf = (run: Session, figures: CompareRun | undefined): string => {
-  const spent =
-    figures === undefined || figures.workingMs === 0 ? undefined : formatSpan(figures.workingMs)
-  if (run.status === "running") return spent === undefined ? "Working" : `Working for ${spent}`
+const statusSubnote = (run: Session, evaluation: ArenaCandidateEvaluation | null): string => {
+  if (run.status === "running") return "Working"
+  const parts: Array<string> = []
   const status = STATUS_NOTE[run.status]
-  if (figures === undefined) return status ?? ""
-  const tokens = totalTokens(figures.amount)
-  const price =
-    formatCost(figures.amount) ?? (tokens === 0 ? undefined : `${formatCount(tokens)} tokens`)
-  return [status, spent, price].filter((part) => part !== undefined).join(" · ")
+  if (status !== undefined) parts.push(status)
+  if (evaluation?.freshness === "outdated") parts.push("Checks outdated")
+  if (evaluation?.comparability === "incomparable") parts.push("Incomparable")
+  return parts.join(" · ")
 }
 
-function KeepFooter({
+function ArenaFooter({
+  groupId,
   kept,
   name,
   runs,
+  baseBranch,
+  decision,
   onEnd,
-  asking,
-  onAsk,
+  canApply,
+  canCombine,
+  panel,
+  onPanel,
+  onUpdated,
 }: {
+  readonly groupId: string
   readonly kept: Session
   readonly name: string
   readonly runs: ReadonlyArray<Session>
+  readonly baseBranch: string | null
+  readonly decision: ArenaInfo["decision"]
   readonly onEnd: "ask" | "keep" | "remove"
-  readonly asking: boolean
-  readonly onAsk: (asking: boolean) => void
+  readonly canApply: boolean
+  readonly canCombine: boolean
+  readonly panel: ActivePanel
+  readonly onPanel: (next: ActivePanel) => void
+  readonly onUpdated: (comparison: GroupComparison) => void
 }) {
+  const keepRpc = useAtomSet(keepArenaRunAtom, { mode: "promiseExit" })
   const end = useAtomSet(endSessionAtom, { mode: "promiseExit" })
   const rename = useAtomSet(renameSessionAtom, { mode: "promiseExit" })
-  const checkboxId = useId()
+  const endOthersId = useId()
+  const removeId = useId()
+  const [endOthers, setEndOthers] = useState(false)
   const [removeChoice, setRemoveChoice] = useState<boolean>()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string>()
@@ -298,7 +723,33 @@ function KeepFooter({
   const remove = removeChoice ?? onEnd === "remove"
   const finished = runs.filter((run) => !isWorking(run)).length
 
-  const keep = async () => {
+  const keep = async (shouldEndOthers: boolean) => {
+    setPending(true)
+    setError(undefined)
+    const exit = await keepRpc({
+      payload: {
+        groupId,
+        sessionId: kept.id,
+        endOthers: shouldEndOthers,
+        removeWorktrees: shouldEndOthers && isolated && remove,
+      },
+      reactivityKeys: [keys.sessions(kept.projectId)],
+    })
+    if (Exit.isFailure(exit)) {
+      setPending(false)
+      setError(describeCause(exit.cause))
+      return
+    }
+    if (shouldEndOthers) {
+      const title = runsTitle(runs)
+      if (title !== kept.title) await rename({ payload: { sessionId: kept.id, title } })
+    }
+    onUpdated(exit.value)
+    setPending(false)
+    onPanel("none")
+  }
+
+  const cleanupOthers = async () => {
     setPending(true)
     setError(undefined)
     for (const run of others) {
@@ -315,86 +766,185 @@ function KeepFooter({
     const title = runsTitle(runs)
     if (title !== kept.title) await rename({ payload: { sessionId: kept.id, title } })
     setPending(false)
-    onAsk(false)
+    onPanel("none")
   }
 
-  if (!asking) {
+  if (panel === "keep") {
     return (
-      <Footer>
-        <span className="min-w-0 flex-1 truncate pl-3.75 text-xs text-muted-foreground">
-          {finished < runs.length
-            ? `${finished} of ${runs.length} finished`
-            : `Messages go to ${name}`}
-        </span>
-        <Button
-          size="sm"
-          className="h-8 min-w-0 rounded-full px-3"
-          disabled={isWorking(kept)}
-          onClick={() => onAsk(true)}
-        >
-          <span className="truncate">Keep {name}</span>
-        </Button>
-      </Footer>
-    )
-  }
-  return (
-    <>
-      <p className="px-3.75 pt-2.5 pb-1 text-2sm">
-        Keep {name}?{" "}
-        {others.length === 1
-          ? "The other run stops. Its branch stays."
-          : `The other ${others.length} runs stop. Their branches stay.`}
-        {isolated && remove && " Changes they did not commit are lost."}
-      </p>
-      {error !== undefined && (
-        <p role="alert" className="px-3.75 pb-1 text-xs text-destructive">
-          {error}
+      <>
+        <p className="px-3.75 pt-2.5 pb-1 text-2sm">
+          Keep {name}?{" "}
+          {endOthers
+            ? others.length === 1
+              ? "The other run stops. Its branch stays."
+              : `The other ${others.length} runs stop. Their branches stay.`
+            : "Alternative runs stay available until you choose cleanup."}
+          {endOthers && isolated && remove && " Changes they did not commit are lost."}
         </p>
-      )}
-      <Footer>
-        <span className="flex min-w-0 flex-1 items-center gap-2 pl-3.75">
-          {isolated && onEnd !== "keep" && (
-            <>
+        {error !== undefined && (
+          <p role="alert" className="px-3.75 pb-1 text-xs text-destructive">
+            {error}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-3 px-3.75 pb-1">
+          <span className="flex items-center gap-2">
+            <Checkbox
+              id={endOthersId}
+              checked={endOthers}
+              onCheckedChange={(checked) => setEndOthers(checked === true)}
+            />
+            <Label htmlFor={endOthersId} className="text-xs font-normal text-muted-foreground">
+              End other {plural(others.length, "run")} now
+            </Label>
+          </span>
+          {endOthers && isolated && onEnd !== "keep" && (
+            <span className="flex items-center gap-2">
               <Checkbox
-                id={checkboxId}
+                id={removeId}
                 checked={remove}
                 onCheckedChange={(checked) => setRemoveChoice(checked === true)}
               />
               <Label
-                htmlFor={checkboxId}
-                className="min-w-0 text-xs font-normal text-muted-foreground"
+                htmlFor={removeId}
+                className="text-xs font-normal text-muted-foreground"
                 title="With any uncommitted changes in them"
               >
                 {others.length === 1 ? "Delete its worktree too" : "Delete their worktrees too"}
               </Label>
-            </>
+            </span>
           )}
-        </span>
+        </div>
+        <Footer>
+          <span className="flex-1" />
+          <Button
+            variant="muted"
+            size="sm"
+            className="h-8 rounded-full px-3"
+            disabled={pending}
+            onClick={() => onPanel("none")}
+          >
+            Cancel
+          </Button>
+          <Button
+            size="sm"
+            className="h-8 rounded-full px-3"
+            disabled={pending}
+            onClick={() => void keep(endOthers)}
+          >
+            {pending && <Spinner />}
+            Keep {name}
+          </Button>
+        </Footer>
+      </>
+    )
+  }
+
+  if (panel === "cleanup") {
+    return (
+      <>
+        <p className="px-3.75 pt-2.5 pb-1 text-2sm">
+          End the other {plural(others.length, "run")} and keep {name}? Their branches stay.
+          {isolated && remove && " Uncommitted changes in their worktrees will be lost."}
+        </p>
+        {error !== undefined && (
+          <p role="alert" className="px-3.75 pb-1 text-xs text-destructive">
+            {error}
+          </p>
+        )}
+        <Footer>
+          <span className="flex min-w-0 flex-1 items-center gap-2 pl-3.75">
+            {isolated && onEnd !== "keep" && (
+              <>
+                <Checkbox
+                  id={removeId}
+                  checked={remove}
+                  onCheckedChange={(checked) => setRemoveChoice(checked === true)}
+                />
+                <Label
+                  htmlFor={removeId}
+                  className="min-w-0 text-xs font-normal text-muted-foreground"
+                >
+                  {others.length === 1 ? "Delete its worktree too" : "Delete their worktrees too"}
+                </Label>
+              </>
+            )}
+          </span>
+          <Button
+            variant="muted"
+            size="sm"
+            className="h-8 rounded-full px-3"
+            disabled={pending}
+            onClick={() => onPanel("none")}
+          >
+            Cancel
+          </Button>
+          <Button
+            size="sm"
+            className="h-8 rounded-full px-3"
+            disabled={pending}
+            onClick={() => void cleanupOthers()}
+          >
+            {pending && <Spinner />}
+            Clean up
+          </Button>
+        </Footer>
+      </>
+    )
+  }
+
+  return (
+    <Footer>
+      <span className="min-w-0 flex-1 truncate pl-3.75 text-xs text-muted-foreground">
+        {finished < runs.length
+          ? `${finished} of ${runs.length} finished`
+          : `Messages go to ${name}`}
+      </span>
+      <div className="flex flex-wrap items-center gap-1">
+        {canCombine && (
+          <Button
+            variant="muted"
+            size="sm"
+            className="h-8 rounded-full px-3"
+            onClick={() => onPanel(panel === "combine" ? "none" : "combine")}
+          >
+            <GitMerge className="size-3.5" />
+            <span>Combine</span>
+          </Button>
+        )}
+        {decision !== null && others.length > 0 && (
+          <Button
+            variant="muted"
+            size="sm"
+            className="h-8 rounded-full px-3"
+            onClick={() => onPanel("cleanup")}
+          >
+            Clean up others
+          </Button>
+        )}
         <Button
           variant="muted"
           size="sm"
-          className="h-8 rounded-full px-3"
-          disabled={pending}
-          onClick={() => onAsk(false)}
+          className="h-8 min-w-0 rounded-full px-3"
+          disabled={!canApply}
+          onClick={() => onPanel(panel === "apply" ? "none" : "apply")}
         >
-          Cancel
+          <span className="truncate">Apply to {baseBranch ?? "branch"}</span>
         </Button>
         <Button
           size="sm"
-          className="h-8 rounded-full px-3"
-          disabled={pending}
-          onClick={() => void keep()}
+          className="h-8 min-w-0 rounded-full px-3"
+          disabled={isWorking(kept)}
+          onClick={() => onPanel("keep")}
         >
-          {pending && <Spinner />}
-          Keep it
+          <span className="truncate">Keep {name}</span>
         </Button>
-      </Footer>
-    </>
+      </div>
+    </Footer>
   )
 }
 
 function Footer({ children }: { readonly children: ReactNode }) {
-  return <div className="flex items-center gap-1 pt-1">{children}</div>
+  return <div className="flex flex-wrap items-center gap-1 pt-1">{children}</div>
 }
 
 /** What the run you are reading changed. An open file stays open in the next run. */
@@ -424,7 +974,11 @@ function ChangedFiles({
 }) {
   const { view, change } = useCompareView(groupId)
   return (
-    <section aria-label="Changed files" className="tray flex flex-col border p-1 smooth-20">
+    <section
+      id={`arena-files-${groupId}`}
+      aria-label="Changed files"
+      className="tray flex flex-col border p-1 smooth-20"
+    >
       <h2 className="flex min-h-9 items-center px-3.75 text-2sm font-medium">
         {plural(diff.files.length, "file")} changed
       </h2>

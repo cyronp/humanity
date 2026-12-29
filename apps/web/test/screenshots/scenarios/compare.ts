@@ -127,10 +127,45 @@ const comparison = (runs: ReadonlyArray<Session>): MockHandlers => ({
   "Sessions.compareGroup": () =>
     value({
       groupId: "group-1",
-      base: "abc123",
+      base: "abc1234",
+      arena: {
+        baseBranch: "main",
+        suites: [
+          { name: "test", command: "npm test", definitionChanged: false },
+          { name: "typecheck", command: "npm run typecheck", definitionChanged: false },
+        ],
+        baseline: {
+          state: "completed",
+          startedAt: at(-9),
+          endedAt: at(-8),
+          results: [
+            {
+              suite: "test",
+              terminalId: null,
+              command: "npm test",
+              outcome: "failed",
+              exitCode: 1,
+              durationMs: 1800,
+              output: "FAIL range.test.ts: expected 90",
+            },
+            {
+              suite: "typecheck",
+              terminalId: null,
+              command: "npm run typecheck",
+              outcome: "passed",
+              exitCode: 0,
+              durationMs: 900,
+              output: "",
+            },
+          ],
+          error: null,
+        },
+        differences: [],
+        decision: null,
+      },
       runs: runs.map((each) => ({
         session: each,
-        diff: each.status === "ended" ? null : { base: "abc123", files: DIFFS[each.id] ?? [] },
+        diff: each.status === "ended" ? null : { base: "abc1234", files: DIFFS[each.id] ?? [] },
         amount: {
           turns: 1,
           inputTokens: 4000,
@@ -141,8 +176,54 @@ const comparison = (runs: ReadonlyArray<Session>): MockHandlers => ({
         },
         workingMs: SPENT[each.id]?.ms ?? 0,
         lastMessage: ANSWERS[each.id] ?? null,
+        evaluation:
+          each.status === "running" || each.status === "waiting_for_human"
+            ? null
+            : {
+                state: "completed",
+                comparability: "comparable",
+                comparabilityNote: null,
+                freshness: "current",
+                baselineTestsPreserved: true,
+                tamperedPaths: [],
+                startedAt: at(-5),
+                endedAt: at(-4),
+                suites: [
+                  {
+                    suite: "test",
+                    baselineOutcome: "failed",
+                    candidate: {
+                      suite: "test",
+                      terminalId: null,
+                      command: "npm test",
+                      outcome: each.id === "s-sonnet" ? "failed" : "passed",
+                      exitCode: each.id === "s-sonnet" ? 1 : 0,
+                      durationMs: 1400,
+                      output: each.id === "s-sonnet" ? "FAIL range.test.ts" : "All tests passed",
+                    },
+                    comparison: each.id === "s-sonnet" ? "preexisting" : "fixed",
+                  },
+                  {
+                    suite: "typecheck",
+                    baselineOutcome: "passed",
+                    candidate: {
+                      suite: "typecheck",
+                      terminalId: null,
+                      command: "npm run typecheck",
+                      outcome: "passed",
+                      exitCode: 0,
+                      durationMs: 850,
+                      output: "",
+                    },
+                    comparison: "passed",
+                  },
+                ],
+                error: null,
+              },
       })),
     }),
+  "Sessions.verifyArena": () => value({ groupId: "group-1", base: "abc1234", runs: [] }),
+  "Sessions.keepArenaRun": () => value({ groupId: "group-1", base: "abc1234", runs: [] }),
   "Sessions.end": (payload: { readonly sessionId: string }) =>
     value({ ...runs.find(({ id }) => id === payload.sessionId), status: "ended" }),
   "Sessions.rename": (payload: { readonly sessionId: string }) =>
