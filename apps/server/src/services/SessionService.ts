@@ -211,6 +211,7 @@ import { type HumanFileChange, humanChangesNote, humanEditsNote } from "../files
 import { ExtensionsService } from "./ExtensionsService.ts"
 import { FileSearchService } from "./FileSearchService.ts"
 import { MemoryService } from "./MemoryService.ts"
+import { OutcomeService } from "./OutcomeService.ts"
 import { PreferencesService } from "./PreferencesService.ts"
 import { ProjectService } from "./ProjectService.ts"
 import { SessionEvents } from "./SessionEvents.ts"
@@ -714,6 +715,7 @@ export class SessionService extends Context.Service<
       const usage = yield* makeSessionUsage
       const cliTranscripts = yield* CliTranscripts
       const memories = yield* MemoryService
+      const outcomes = yield* OutcomeService
 
       const active = new Map<string, ActiveRun>()
 
@@ -1451,6 +1453,7 @@ export class SessionService extends Context.Service<
             durationMs: content.durationMs,
             endedAt: yield* now,
           })
+          yield* outcomes.turnEnded(current, answeredBy ?? current.model)
         })
 
       const recordTurnChanges = (sessionId: string, messageId: string) =>
@@ -1999,6 +2002,7 @@ export class SessionService extends Context.Service<
             ...(stored.length === 0 ? {} : { attachments: stored }),
             ...(mentioned.length === 0 ? {} : { mentions: mentioned }),
           })
+          yield* outcomes.submitted(session, text)
           if (session.sdkSessionId !== null) {
             yield* memories.noticeCorrection(session, text, sent.id)
           }
@@ -2921,7 +2925,16 @@ export class SessionService extends Context.Service<
         Effect.gen(function* () {
           const runner = yield* suiteRunner(session)
           const patterns = yield* sensitivePatterns(session)
-          return yield* verification.run(runner, session, suites, patterns, trigger, resultId)
+          const results = yield* verification.run(
+            runner,
+            session,
+            suites,
+            patterns,
+            trigger,
+            resultId,
+          )
+          yield* outcomes.evaluated(session.id)
+          return results
         }).pipe(Effect.mapError((error) => `Could not finish the checks: ${String(error)}`))
 
       const suitesFor = (session: Session) =>
@@ -2963,6 +2976,7 @@ export class SessionService extends Context.Service<
           const project = yield* projects.get(session.projectId)
           const patterns = yield* sensitivePatterns(session)
           yield* arena.evaluateCandidate(session.groupId, session, project, patterns)
+          yield* outcomes.evaluated(sessionId)
         }).pipe(
           Effect.catch((error) =>
             Effect.logWarning("could not evaluate Arena candidate", {
@@ -3061,6 +3075,7 @@ export class SessionService extends Context.Service<
         const model = requested?.trim() || null
         if (session.model === model) return session
         yield* repo.update(sessionId, { model, updatedAt: session.updatedAt })
+        yield* outcomes.moved(sessionId)
         const unsent = unsentSwitch(yield* repo.listMessages(sessionId))
         if (unsent !== undefined && unsent.content.model !== model) {
           const message: ChatMessage = { ...unsent, content: { ...unsent.content, model } }
@@ -3103,6 +3118,7 @@ export class SessionService extends Context.Service<
         if (!acceptsMessages(session)) return yield* new SessionEnded({ sessionId })
         if (session.effort === effort) return session
         yield* repo.update(sessionId, { effort, updatedAt: session.updatedAt })
+        yield* outcomes.moved(sessionId)
         const state = active.get(sessionId)
         if (state !== undefined) {
           yield* state.run.setEffort(effort ?? undefined).pipe(
@@ -3282,6 +3298,7 @@ export class SessionService extends Context.Service<
           updatedAt: timestamp,
         })
         yield* repo.setAccountId(sessionId, accountId)
+        yield* outcomes.moved(sessionId)
         yield* repo.setUsage(sessionId, NO_USAGE)
         yield* events.publish(sessionId, { _tag: "UsageUpdated", usage: NO_USAGE })
         if (Option.isSome(parked) && whole !== undefined) {
@@ -4580,7 +4597,11 @@ export class SessionService extends Context.Service<
         const patterns = effectiveSettingsOf(project).sensitivePaths
         yield* Effect.forEach(
           targets,
-          (session) => arena.evaluateCandidate(groupId, session, project, patterns),
+          (session) =>
+            Effect.andThen(
+              arena.evaluateCandidate(groupId, session, project, patterns),
+              outcomes.evaluated(session.id),
+            ),
           { concurrency: 2 },
         )
         return yield* compareGroup(groupId)
@@ -4748,7 +4769,9 @@ export class SessionService extends Context.Service<
           prompt: "",
           suites,
         })
+        yield* outcomes.combined(combined.id)
         yield* arena.evaluateCandidate(options.groupId, combined, project, patterns)
+        yield* outcomes.evaluated(combined.id)
         const sourceSessions = [...new Set(options.picks.map((pick) => pick.sessionId))]
         yield* arena.recordDecision(options.groupId, {
           kind: "combined",

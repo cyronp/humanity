@@ -32,6 +32,7 @@ import { GitHandlers } from "./rpc/GitHandlers.ts"
 import { GitHubHandlers } from "./rpc/GitHubHandlers.ts"
 import { GitLabHandlers } from "./rpc/GitLabHandlers.ts"
 import { MemoryHandlers } from "./rpc/MemoryHandlers.ts"
+import { OutcomesHandlers } from "./rpc/OutcomesHandlers.ts"
 import { PreferencesHandlers } from "./rpc/PreferencesHandlers.ts"
 import { PreviewHandlers } from "./rpc/PreviewHandlers.ts"
 import { ProjectsHandlers } from "./rpc/ProjectsHandlers.ts"
@@ -53,6 +54,7 @@ import { FileSearchService } from "./services/FileSearchService.ts"
 import { FilesService } from "./services/FilesService.ts"
 import { GitService } from "./services/GitService.ts"
 import { MemoryService } from "./services/MemoryService.ts"
+import { OutcomeService } from "./services/OutcomeService.ts"
 import { MergeSimulator } from "./services/MergeSimulator.ts"
 import { CliUsage } from "./services/CliUsage.ts"
 import { CliTranscripts } from "./services/CliTranscripts.ts"
@@ -93,7 +95,7 @@ export const Services = Layer.mergeAll(
     Layer.provideMerge(
       Layer.mergeAll(PreviewService.layer(), PreviewBridge.layer, ForgeTools.layer),
     ),
-    Layer.provideMerge(MemoryService.layer),
+    Layer.provideMerge(Layer.mergeAll(MemoryService.layer, OutcomeService.layer)),
     Layer.provideMerge(CheckpointStore.layer),
     Layer.provideMerge(TerminalService.layer()),
     Layer.provideMerge(ApprovalService.layer),
@@ -131,6 +133,7 @@ export const RpcHandlers = Layer.mergeAll(
   PreviewHandlers,
   SystemHandlers,
   MemoryHandlers,
+  OutcomesHandlers,
 )
 
 export const App = HttpApp.pipe(Layer.provide(RpcHandlers), Layer.provideMerge(Services))
