@@ -1335,6 +1335,25 @@ export class SessionService extends Context.Service<
             yield* events.publish(session.id, { _tag: "TextDelta", text: normalized.text })
             return
           }
+          if (normalized._tag === "ThinkingDelta") {
+            yield* startOwnTurn(session, state)
+            yield* events.publish(session.id, { _tag: "ThinkingDelta", text: normalized.text })
+            return
+          }
+          if (normalized._tag === "ToolOutputDelta") {
+            yield* events.publish(session.id, {
+              _tag: "ToolOutputDelta",
+              toolUseId: normalized.toolUseId,
+              text: normalized.text,
+            })
+            return
+          }
+          if (normalized._tag === "RateLimit") {
+            if (normalized.status === "rejected" || normalized.status === "allowed_warning") {
+              yield* refreshUsage(session.id, state, true).pipe(Effect.forkIn(state.scope))
+            }
+            return
+          }
           if (normalized._tag === "Tasks") {
             if (normalized.change._tag === "Ended") {
               state.endedTask = state.tasks.get(normalized.change.id)?.title ?? state.endedTask
@@ -1539,14 +1558,12 @@ export class SessionService extends Context.Service<
             if (existing !== undefined) return existing
 
             const added = yield* extensions.forAgent
-            const repoServers =
-              session.provider !== "claude-code" &&
-              (yield* projects.get(session.projectId).pipe(
-                Effect.map((project) => project.settings.trustRepositorySettings),
-                Effect.orElseSucceed(() => false),
-              ))
-                ? yield* extensions.projectMcpServers(session.worktreePath)
-                : {}
+            const repoServers = (yield* projects.get(session.projectId).pipe(
+              Effect.map((project) => project.settings.trustRepositorySettings),
+              Effect.orElseSucceed(() => false),
+            ))
+              ? yield* extensions.projectMcpServers(session.worktreePath)
+              : {}
             const scope = yield* Scope.fork(serviceScope)
             const denied = new Set<string>()
             const offered = yield* preferences.tools
@@ -1689,6 +1706,20 @@ export class SessionService extends Context.Service<
               endedTask: undefined,
               suggestion: null,
             }
+            const projectInfo = yield* projects.get(session.projectId).pipe(Effect.option)
+            const trustProjectSettings = Option.match(projectInfo, {
+              onNone: () => false,
+              onSome: (project) => project.settings.trustRepositorySettings,
+            })
+            const projectConfigRoot = Option.match(projectInfo, {
+              onNone: () => undefined,
+              onSome: (project) =>
+                trustProjectSettings &&
+                !isNoProject(project.id) &&
+                !isSamePath(project.localPath, session.worktreePath)
+                  ? project.localPath
+                  : undefined,
+            })
             const run = yield* runner
               .start({
                 provider: session.provider,
@@ -1703,10 +1734,8 @@ export class SessionService extends Context.Service<
                 allowedTools: AUTO_TOOLS,
                 offersOpenThread: offered.openThread,
                 workspace: yield* workspaceFor(session, offered.checks),
-                trustProjectSettings: yield* projects.get(session.projectId).pipe(
-                  Effect.map((project) => project.settings.trustRepositorySettings),
-                  Effect.orElseSucceed(() => false),
-                ),
+                ...(projectConfigRoot === undefined ? {} : { projectConfigRoot }),
+                trustProjectSettings,
                 suggestsPrompts: (yield* preferences.composer).suggestPrompts,
                 canUseTool: decide(session, state),
                 asksFirst: (toolName, input) =>
@@ -3643,6 +3672,7 @@ export class SessionService extends Context.Service<
         humanEdits.delete(sessionId)
         humanChanges.delete(sessionId)
         agentNotes.delete(sessionId)
+        yield* events.forget(sessionId)
         yield* events.publishListChanged
       })
 

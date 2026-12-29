@@ -219,7 +219,12 @@ export const makeCliHandover = (deps: {
             ? {}
             : {
                 [variable]: configDir,
-                ...(session.provider === "antigravity" ? { AGY_ACP_FORCE_FILE_STORAGE: "1" } : {}),
+                ...(session.provider === "antigravity"
+                  ? {
+                      AGY_ACP_FORCE_FILE_STORAGE: "1",
+                      AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1",
+                    }
+                  : {}),
               }
         return {
           executable: cliExecutable(command, launch.path),

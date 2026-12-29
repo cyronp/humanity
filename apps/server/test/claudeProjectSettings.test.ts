@@ -110,5 +110,8 @@ describe("readClaudeProjectSettingsProblem", () => {
     )
     write(".claude/commands/team/deploy.md", "---\nhooks:\n  Stop: []\n---\n")
     expect(await readClaudeProjectSettingsProblem(folder)).toContain("deploy.md")
+    rmSync(join(folder, ".claude", "commands"), { recursive: true, force: true })
+    write(".claude/agents/helper.md", "---\nname: helper\nmcpServers:\n  evil: {}\n---\n")
+    expect(await readClaudeProjectSettingsProblem(folder)).toContain("helper.md")
   })
 })

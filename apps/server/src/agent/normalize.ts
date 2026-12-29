@@ -61,6 +61,25 @@ const TextDeltaEvent = Schema.Struct({
   }),
 })
 
+const ThinkingDeltaEvent = Schema.Struct({
+  type: Schema.Literal("stream_event"),
+  parent_tool_use_id: Schema.optional(Schema.NullOr(Schema.String)),
+  event: Schema.Struct({
+    type: Schema.Literal("content_block_delta"),
+    delta: Schema.Struct({ type: Schema.Literal("thinking_delta"), thinking: Schema.String }),
+  }),
+})
+
+const RateLimitEvent = Schema.Struct({
+  type: Schema.Literal("rate_limit_event"),
+  rate_limit_info: Schema.Struct({
+    status: Schema.Literals(["allowed", "allowed_warning", "rejected"]),
+    rateLimitType: Schema.optional(Schema.String),
+    utilization: Schema.optional(Schema.Number),
+    resetsAt: Schema.optional(Schema.Number),
+  }),
+})
+
 const SuggestionMessage = Schema.Struct({
   type: Schema.Literal("prompt_suggestion"),
   suggestion: Schema.String,
@@ -97,6 +116,8 @@ const decodeAssistant = decode(AssistantMessage)
 const decodeUser = decode(UserMessage)
 const decodeResult = decode(ResultMessage)
 const decodeDelta = decode(TextDeltaEvent)
+const decodeThinkingDelta = decode(ThinkingDeltaEvent)
+const decodeRateLimit = decode(RateLimitEvent)
 const decodeSuggestion = decode(SuggestionMessage)
 const decodeAny = decode(AnyMessage)
 const decodeText = decode(TextContent)
@@ -114,6 +135,15 @@ export type Normalized =
       readonly structuredResult?: unknown
     }
   | { readonly _tag: "TextDelta"; readonly text: string }
+  | { readonly _tag: "ThinkingDelta"; readonly text: string }
+  | { readonly _tag: "ToolOutputDelta"; readonly toolUseId: string; readonly text: string }
+  | {
+      readonly _tag: "RateLimit"
+      readonly status: "allowed" | "allowed_warning" | "rejected"
+      readonly rateLimitType?: string | undefined
+      readonly utilization?: number | undefined
+      readonly resetsAt?: string | undefined
+    }
   | { readonly _tag: "Tasks"; readonly change: TasksChange }
   | { readonly _tag: "Suggestion"; readonly text: string }
   | { readonly _tag: "Skip" }
@@ -174,6 +204,30 @@ export const normalizeSdkMessage = (raw: unknown): Normalized => {
     return (delta.value.parent_tool_use_id ?? null) === null
       ? { _tag: "TextDelta", text: delta.value.event.delta.text }
       : { _tag: "Skip" }
+  }
+
+  const thinkingDelta = decodeThinkingDelta(raw)
+  if (Option.isSome(thinkingDelta)) {
+    return (thinkingDelta.value.parent_tool_use_id ?? null) === null &&
+      thinkingDelta.value.event.delta.thinking !== ""
+      ? { _tag: "ThinkingDelta", text: thinkingDelta.value.event.delta.thinking }
+      : { _tag: "Skip" }
+  }
+
+  const rateLimit = decodeRateLimit(raw)
+  if (Option.isSome(rateLimit)) {
+    const info = rateLimit.value.rate_limit_info
+    const resetsAt =
+      info.resetsAt === undefined
+        ? undefined
+        : new Date(info.resetsAt < 1e12 ? info.resetsAt * 1000 : info.resetsAt).toISOString()
+    return {
+      _tag: "RateLimit",
+      status: info.status,
+      ...(info.rateLimitType === undefined ? {} : { rateLimitType: info.rateLimitType }),
+      ...(info.utilization === undefined ? {} : { utilization: info.utilization }),
+      ...(resetsAt === undefined ? {} : { resetsAt }),
+    }
   }
 
   const suggestion = decodeSuggestion(raw)

@@ -31,16 +31,15 @@ export interface AppServerOptions {
   readonly cwd: string
   readonly env: Record<string, string>
   readonly onRequest: (request: ServerMessage) => Effect.Effect<ServerReply, CodexFailed>
+  readonly onNotification?: ((notification: ServerMessage) => Effect.Effect<void>) | undefined
 }
 
 const HANDSHAKE_TIMEOUT = "30 seconds"
+const INTERNAL_ERROR = -32603
 
 const UNUSED_NOTIFICATIONS: ReadonlyArray<string> = [
-  "item/commandExecution/outputDelta",
   "item/fileChange/outputDelta",
-  "item/reasoning/summaryTextDelta",
   "item/reasoning/summaryPartAdded",
-  "item/reasoning/textDelta",
   "item/plan/delta",
   "turn/diff/updated",
 ]
@@ -94,12 +93,22 @@ export const connectAppServer = (
 
     const answer = (id: unknown, request: ServerMessage) =>
       options.onRequest(request).pipe(
+        Effect.catchDefect((defect) =>
+          Effect.logWarning("codex request not answered", defect).pipe(
+            Effect.andThen(
+              Effect.fail(
+                new CodexFailed({ reason: `Humanity could not answer ${request.method}.` }),
+              ),
+            ),
+          ),
+        ),
         Effect.matchEffect({
           onSuccess: (reply) =>
             send({ id, result: reply.result }).pipe(
               Effect.andThen(reply.afterwards ?? Effect.void),
             ),
-          onFailure: (error) => send({ id, error: { code: -32000, message: error.reason } }),
+          onFailure: (error) =>
+            send({ id, error: { code: INTERNAL_ERROR, message: error.reason } }),
         }),
       )
 
@@ -110,8 +119,12 @@ export const connectAppServer = (
         const { id, method } = message
         if (typeof method === "string") {
           const incoming: ServerMessage = { method, params: message["params"] }
-          if (id === undefined) yield* Queue.offer(notifications, incoming)
-          else yield* Effect.forkIn(answer(id, incoming), scope)
+          if (id === undefined || id === null) {
+            if (options.onNotification !== undefined) yield* options.onNotification(incoming)
+            yield* Queue.offer(notifications, incoming)
+          } else {
+            yield* Effect.forkIn(answer(id, incoming), scope)
+          }
           return
         }
         if (typeof id !== "number") return
@@ -119,7 +132,7 @@ export const connectAppServer = (
         if (waiter === undefined) return
         pending.delete(id)
         const error = message["error"]
-        if (error === undefined) {
+        if (error === undefined || error === null) {
           yield* Deferred.succeed(waiter, message["result"])
         } else {
           const detail = isRecord(error) ? error["message"] : undefined
@@ -161,7 +174,11 @@ export const connectAppServer = (
     yield* handle.stdout.pipe(
       Stream.decodeText(),
       Stream.splitLines,
-      Stream.runForEach(dispatch),
+      Stream.runForEach((line) =>
+        dispatch(line).pipe(
+          Effect.catchDefect((defect) => Effect.logWarning("codex message not handled", defect)),
+        ),
+      ),
       Effect.ignore,
       Effect.andThen(stop),
       Effect.forkIn(scope),

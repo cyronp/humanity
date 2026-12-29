@@ -13,7 +13,13 @@ export const InitializeResponse = Schema.Struct({
       mcpCapabilities: nullable(
         Schema.Struct({ http: nullable(Schema.Boolean), sse: nullable(Schema.Boolean) }),
       ),
-      sessionCapabilities: nullable(Schema.Struct({ resume: Schema.optional(Schema.Unknown) })),
+      sessionCapabilities: nullable(
+        Schema.Struct({
+          resume: Schema.optional(Schema.Unknown),
+          fork: Schema.optional(Schema.Unknown),
+          close: Schema.optional(Schema.Unknown),
+        }),
+      ),
       _meta: Schema.optional(Schema.Unknown),
     }),
   ),
@@ -37,10 +43,17 @@ export const SessionModes = Schema.Struct({
 })
 export type SessionModes = typeof SessionModes.Type
 
+export const SessionModels = Schema.Struct({
+  currentModelId: Schema.String,
+  availableModels: Schema.Array(Schema.Struct({ modelId: Schema.String })),
+})
+export type SessionModels = typeof SessionModels.Type
+
 export const SessionResponse = Schema.Struct({
   sessionId: nullable(Schema.String),
   configOptions: nullable(ConfigOptions),
   modes: nullable(SessionModes),
+  models: nullable(SessionModels),
 })
 
 export const ModeUpdate = Schema.Struct({ currentModeId: Schema.String })
@@ -48,6 +61,16 @@ export const ModeUpdate = Schema.Struct({ currentModeId: Schema.String })
 export const ContentBlock = Schema.Struct({
   type: Schema.String,
   text: nullable(Schema.String),
+  mimeType: nullable(Schema.String),
+  uri: nullable(Schema.String),
+  name: nullable(Schema.String),
+  resource: nullable(
+    Schema.Struct({
+      uri: Schema.String,
+      text: nullable(Schema.String),
+      mimeType: nullable(Schema.String),
+    }),
+  ),
 })
 
 export const ToolCallContent = Schema.Struct({

@@ -26,6 +26,7 @@ export class SessionEvents extends Context.Service<
     >
     readonly publishListChanged: Effect.Effect<void>
     readonly subscribeListChanged: Effect.Effect<PubSub.Subscription<void>, never, Scope.Scope>
+    readonly forget: (sessionId: string) => Effect.Effect<void>
   }
 >()("humanity/SessionEvents") {
   static readonly layer = Layer.effect(
@@ -66,6 +67,13 @@ export class SessionEvents extends Context.Service<
         subscribe: (sessionId) => Effect.flatMap(hub(sessionId), PubSub.subscribe),
         publishListChanged: PubSub.publish(listChanged, undefined).pipe(Effect.asVoid),
         subscribeListChanged: PubSub.subscribe(listChanged),
+        forget: (sessionId) =>
+          Effect.suspend(() => {
+            const existing = hubs.get(sessionId)
+            if (existing === undefined) return Effect.void
+            hubs.delete(sessionId)
+            return PubSub.shutdown(existing)
+          }),
       })
     }),
   )

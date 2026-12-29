@@ -469,6 +469,7 @@ export function Workspace({
               messages={messages}
               toolCalls={transcript.toolCalls}
               draft={view.draft}
+              thinkingDraft={view.thinkingDraft}
               working={session.status === "running"}
               approvals={byToolUse}
               worktreePath={session.worktreePath}

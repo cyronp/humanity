@@ -24,7 +24,7 @@ import {
   badgeBitmap,
   NO_ATTENTION,
 } from "./attention.ts"
-import { watchAttention } from "./attentionClient.ts"
+import { watchAttentionWithProtocol } from "./attentionClient.ts"
 import { APP_NAME, APP_USER_MODEL_ID, resolveDesktopConfig } from "./config.ts"
 import { supervise } from "./daemon.ts"
 import { makeElectronUpdater } from "./electronUpdater.ts"
@@ -32,7 +32,7 @@ import { appUrl, destinationOf } from "./navigation.ts"
 import { installPreview } from "./preview.ts"
 import { backdropColor, splashUrl } from "./splash.ts"
 import { isDarkColor, titleBarOverlay } from "./titlebar.ts"
-import { connectUpdates } from "./updatesClient.ts"
+import { connectUpdatesWithProtocol, makeDesktopRpcProtocol } from "./updatesClient.ts"
 
 app.setName(APP_NAME)
 
@@ -173,22 +173,26 @@ const start = () => {
   const startUpdates = () => {
     if (updatesStarted) return
     updatesStarted = true
-    runtime.runFork(watchAttention({ origin: config.origin, readToken, onChange: noticeAttention }))
     const unsupported = updatesUnsupported()
+    const protocol = makeDesktopRpcProtocol(config.origin, readToken)
     runtime.runFork(
-      connectUpdates({
-        origin: config.origin,
-        readToken,
-        version: app.getVersion(),
-        unsupported: unsupported ?? "",
-        updater:
-          unsupported === undefined
-            ? makeElectronUpdater({
-                cacheBase: join(config.home, "updates"),
-                beforeInstall: stopDaemon,
-              })
-            : undefined,
-      }),
+      Effect.all(
+        [
+          watchAttentionWithProtocol({ onChange: noticeAttention }),
+          connectUpdatesWithProtocol({
+            version: app.getVersion(),
+            unsupported: unsupported ?? "",
+            updater:
+              unsupported === undefined
+                ? makeElectronUpdater({
+                    cacheBase: join(config.home, "updates"),
+                    beforeInstall: stopDaemon,
+                  })
+                : undefined,
+          }),
+        ],
+        { concurrency: "unbounded" },
+      ).pipe(Effect.provide(protocol)),
     )
   }
 

@@ -55,6 +55,7 @@ export type CodexConnect = (options: {
   readonly environment?: Readonly<Record<string, string>> | undefined
   readonly cwd: string
   readonly onRequest: (request: ServerMessage) => Effect.Effect<ServerReply, CodexFailed>
+  readonly onNotification?: ((notification: ServerMessage) => Effect.Effect<void>) | undefined
 }) => Effect.Effect<AppServer, CodexFailed, Scope.Scope>
 
 const INSTRUCTIONS = `You are running inside Humanity, an app where a human runs coding agents in threads.
@@ -126,6 +127,7 @@ const mcpServerConfig = (
   const servers: Record<string, unknown> = {}
   for (const name of configured) servers[name] = { default_tools_approval_mode: "prompt" }
   for (const [name, server] of Object.entries(extensions.mcpServers)) {
+    if (server.type === "sse") continue
     servers[name] = {
       ...(server.type === "stdio"
         ? { command: server.command, args: [...server.args], env: { ...server.env } }
@@ -163,6 +165,10 @@ export const startCodexRun =
       const patches = new Map<string, ThreadItem>()
       let model = options.model
       let effort = options.effort
+      let defaultModel: string | undefined
+      let defaultEffort: string | undefined
+      let modelOverridden = options.model !== undefined
+      let effortOverridden = options.effort !== undefined
       let server: AppServer | undefined
       let threadId: string | undefined
       let turn:
@@ -171,6 +177,16 @@ export const startCodexRun =
       let usage: (typeof TokenUsageUpdated.Type)["tokenUsage"] | undefined
       let usedBeforeTurn: TokenBreakdown | undefined
       let requests = 0
+
+      const recordPatch = ({ method, params }: ServerMessage) => {
+        if (method !== "item/started") return
+        const from = threadIdOf(params)
+        if (from !== undefined && threadId !== undefined && from !== threadId) return
+        const started = decodeItem(params)
+        if (Option.isSome(started) && started.value.item.type === "fileChange") {
+          patches.set(started.value.item.id, started.value.item)
+        }
+      }
 
       const steer = (message: string) =>
         Effect.suspend(() => {
@@ -331,6 +347,9 @@ export const startCodexRun =
               return yield* emit(codexEvent(method, params))
             }
             case "item/agentMessage/delta":
+            case "item/commandExecution/outputDelta":
+            case "item/reasoning/summaryTextDelta":
+            case "item/reasoning/textDelta":
               return yield* emit(codexEvent(method, params))
             case "turn/plan/updated": {
               const updated = decodePlan(params)
@@ -361,6 +380,8 @@ export const startCodexRun =
           const current = { id: undefined, done: yield* Deferred.make<void>(), interrupt: false }
           turn = current
           usedBeforeTurn = usage?.total
+          const turnModel = model ?? (modelOverridden ? defaultModel : undefined)
+          const turnEffort = effort ?? (effortOverridden ? defaultEffort : undefined)
           const started = yield* Effect.result(
             connected.request("turn/start", {
               threadId: thread,
@@ -368,8 +389,8 @@ export const startCodexRun =
               approvalPolicy: APPROVAL_POLICY,
               approvalsReviewer: APPROVALS_REVIEWER,
               sandboxPolicy: { type: "dangerFullAccess" },
-              ...(model === undefined ? {} : { model }),
-              ...(effort === undefined ? {} : { effort }),
+              ...(turnModel === undefined ? {} : { model: turnModel }),
+              ...(turnEffort === undefined ? {} : { effort: turnEffort }),
             }),
           )
           if (started._tag === "Failure") {
@@ -397,6 +418,7 @@ export const startCodexRun =
           codexHome: options.configDir,
           environment: options.environment,
           onRequest,
+          onNotification: (message) => Effect.sync(() => recordPatch(message)),
         })
         server = connected
         const configured = yield* connected.request("config/read", { includeLayers: false }).pipe(
@@ -417,7 +439,10 @@ export const startCodexRun =
         }
         const opened = decodeThread(
           options.resume === undefined
-            ? yield* connected.request("thread/start", settings)
+            ? yield* connected.request("thread/start", {
+                ...settings,
+                ...(options.ephemeral === true ? { ephemeral: true } : {}),
+              })
             : options.forkAt === undefined
               ? yield* connected.request("thread/resume", {
                   threadId: options.resume,
@@ -436,6 +461,9 @@ export const startCodexRun =
         }
         const thread = opened.value.thread.id
         threadId = thread
+        defaultModel = options.model === undefined ? opened.value.model : undefined
+        defaultEffort =
+          options.effort === undefined ? (opened.value.reasoningEffort ?? undefined) : undefined
         yield* emit(codexEvent(CODEX_READY, { threadId: thread, model: opened.value.model }))
 
         yield* connected.notifications.pipe(
@@ -481,12 +509,30 @@ export const startCodexRun =
         steer: steerTurn,
         interrupt: interruptTurn,
         setModel: (next: string | undefined) =>
-          Effect.sync(() => {
+          Effect.suspend(() => {
+            if (next === undefined && modelOverridden && defaultModel === undefined) {
+              return Effect.fail(
+                new AgentRunError({
+                  message: "Codex needs a fresh session to return to its default model.",
+                }),
+              )
+            }
             model = next
+            if (next !== undefined) modelOverridden = true
+            return Effect.void
           }),
         setEffort: (next: ReasoningEffort | undefined) =>
-          Effect.sync(() => {
+          Effect.suspend(() => {
+            if (next === undefined && effortOverridden && defaultEffort === undefined) {
+              return Effect.fail(
+                new AgentRunError({
+                  message: "Codex needs a fresh session to return to its default reasoning effort.",
+                }),
+              )
+            }
             effort = next
+            if (next !== undefined) effortOverridden = true
+            return Effect.void
           }),
         applyExtensions: () =>
           Effect.fail(

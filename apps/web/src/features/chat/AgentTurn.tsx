@@ -28,6 +28,7 @@ export interface AgentTurnProps {
   readonly startedAt: string
   readonly live: boolean
   readonly writing: boolean
+  readonly thinkingDraft?: string | undefined
   readonly focused: boolean
   readonly end: TurnEnd | undefined
   readonly changes?: TurnChanges | undefined
@@ -44,6 +45,7 @@ const sameTurn = (a: AgentTurnProps, b: AgentTurnProps) =>
   a.startedAt === b.startedAt &&
   a.live === b.live &&
   a.writing === b.writing &&
+  a.thinkingDraft === b.thinkingDraft &&
   a.focused === b.focused &&
   a.changes === b.changes &&
   a.toolCalls === b.toolCalls &&
@@ -66,6 +68,7 @@ export const AgentTurn = memo(function AgentTurn({
   startedAt,
   live,
   writing,
+  thinkingDraft,
   focused,
   end,
   changes,
@@ -113,10 +116,15 @@ export const AgentTurn = memo(function AgentTurn({
   const thinking =
     live && !writing && !planning && !tools.some((tool) => isCurrent(stateOf(tool, context)))
   const last = parts.steps.at(-1)
-  const thought = thinking && last?._tag === "thinking" ? last.text : undefined
+  const liveThought =
+    thinking && thinkingDraft !== undefined && thinkingDraft.trim() !== ""
+      ? thinkingDraft
+      : undefined
+  const thought = liveThought ?? (thinking && last?._tag === "thinking" ? last.text : undefined)
   const steps = useMemo(
-    () => (thought === undefined ? parts.steps : parts.steps.slice(0, -1)),
-    [parts.steps, thought],
+    () =>
+      liveThought === undefined && thought !== undefined ? parts.steps.slice(0, -1) : parts.steps,
+    [liveThought, parts.steps, thought],
   )
   const folded = live || parts.init !== undefined || parts.steps.length > 0
   // Folding it away while the agent works would leave a hole where it was being read.

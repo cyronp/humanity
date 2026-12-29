@@ -67,7 +67,13 @@ const indentOf = (line: string) => line.length - line.trimStart().length
 
 const PLAIN_KEY = /^([\w-]+)\s*:(?:\s|$)/
 
-export const claudeSkillProblem = (text: string, path: string): string | undefined => {
+const UNTRUSTED_FRONTMATTER_KEYS: ReadonlyArray<string> = ["hooks", "mcpServers"]
+
+export const claudeSkillProblem = (
+  text: string,
+  path: string,
+  blockedKeys: ReadonlyArray<string> = ["hooks"],
+): string | undefined => {
   const lines = frontmatterOf(text)
   const base = lines[0] === undefined ? 0 : indentOf(lines[0])
   for (const line of lines) {
@@ -79,8 +85,8 @@ export const claudeSkillProblem = (text: string, path: string): string | undefin
     if (key === undefined) {
       return `Humanity could not read the header of ${path}, so it cannot tell whether this repository's skill would run programs of its own. ${TRUST_HINT}`
     }
-    if (key === "hooks") {
-      return `A skill of this repository (${path}) sets "hooks", which can run programs before the thread's mode decides anything. Claude Code was not started, so nothing of them ran. ${TRUST_HINT}`
+    if (blockedKeys.includes(key)) {
+      return `A skill of this repository (${path}) sets "${key}", which can run programs before the thread's mode decides anything. Claude Code was not started, so nothing of them ran. ${TRUST_HINT}`
     }
   }
   return undefined
@@ -111,6 +117,9 @@ const skillFilesIn = async (folder: string): Promise<ReadonlyArray<string>> => [
   ),
   ...(await commandFiles(join(folder, ".claude", "commands"))),
 ]
+
+const agentFilesIn = async (folder: string): Promise<ReadonlyArray<string>> =>
+  commandFiles(join(folder, ".claude", "agents"))
 
 export const claudeFoldersIn = (
   spawner: ChildProcessSpawner.ChildProcessSpawner["Service"],
@@ -162,6 +171,12 @@ export const readClaudeProjectSettingsProblem = async (
     for (const file of await skillFilesIn(folder)) {
       const text = await readFile(file, "utf8").catch(() => undefined)
       const found = text === undefined ? undefined : claudeSkillProblem(text, file)
+      if (found !== undefined) return found
+    }
+    for (const file of await agentFilesIn(folder)) {
+      const text = await readFile(file, "utf8").catch(() => undefined)
+      const found =
+        text === undefined ? undefined : claudeSkillProblem(text, file, UNTRUSTED_FRONTMATTER_KEYS)
       if (found !== undefined) return found
     }
   }

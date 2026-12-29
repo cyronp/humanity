@@ -60,6 +60,7 @@ import { CopyButton } from "@/components/CopyButton"
 import { IconButton } from "@/components/IconButton"
 import { StepRow } from "@/features/tools/StepRow"
 import { AgentTurn } from "./AgentTurn.tsx"
+import { LiveStep } from "./TurnTrace.tsx"
 import { CliHandoffLine } from "./CliHandoffLine.tsx"
 import { useChatThread } from "./RichLinks.tsx"
 import { CollapsibleText } from "./CollapsibleText.tsx"
@@ -103,6 +104,7 @@ export function MessageList({
   messages,
   toolCalls,
   draft: streamed,
+  thinkingDraft: streamedThought = "",
   working,
   approvals,
   worktreePath,
@@ -123,6 +125,7 @@ export function MessageList({
   readonly messages: ReadonlyArray<ChatMessage>
   readonly toolCalls: Readonly<Record<string, ToolCall>>
   readonly draft: string
+  readonly thinkingDraft?: string | undefined
   readonly working: boolean
   readonly approvals: ReadonlyMap<string, Approval>
   readonly worktreePath: string
@@ -144,6 +147,7 @@ export function MessageList({
 }) {
   // An agent can start with blank lines. Nothing is written until there is something to read.
   const draft = streamed.trim() === "" ? "" : streamed
+  const thinkingDraft = streamedThought.trim() === "" ? "" : streamedThought
   const items = useMemo(() => transcriptItems(messages), [messages])
   const lastRule = useMemo(() => lastRuleIn(items), [items])
   const owners = useMemo(() => itemOfMessage(items), [items])
@@ -249,6 +253,7 @@ export function MessageList({
                           startedAt={item.startedAt}
                           live={item.id === liveTurn}
                           writing={item.id === liveTurn && draft !== ""}
+                          thinkingDraft={item.id === liveTurn ? thinkingDraft : undefined}
                           focused={item.id === focusedItem}
                           end={turnEndOf(item.messages, turns)}
                           changes={changesOf(item.messages, turnChanges)}
@@ -288,7 +293,11 @@ export function MessageList({
                 )}
                 {draft === "" && working && liveTurn === undefined && (
                   <MessageScrollerItem messageId="working">
-                    <StepRow running label="Working" />
+                    {thinkingDraft !== "" ? (
+                      <LiveStep thought={thinkingDraft} />
+                    ) : (
+                      <StepRow running label="Working" />
+                    )}
                   </MessageScrollerItem>
                 )}
                 {thread !== null && <ThreadKeep sessionId={thread.id} />}
