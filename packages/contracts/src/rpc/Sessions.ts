@@ -4,7 +4,7 @@ import { AttachmentContent, AttachmentUpload } from "../domain/Attachment.ts"
 import { RewindPreview } from "../domain/Checkpoint.ts"
 import { FileDiff } from "../domain/Diff.ts"
 import { CompareRunRequest, GroupComparison } from "../domain/Compare.ts"
-import { ChecksResult } from "../domain/Checks.ts"
+import { ChecksResult, ProofOfWork, RequirementChange } from "../domain/Checks.ts"
 import { HandoffPreview } from "../domain/Handoff.ts"
 import { MessageHit } from "../domain/Search.ts"
 import { UsageReport } from "../domain/Usage.ts"
@@ -477,8 +477,21 @@ export const SessionsRpcs = RpcGroup.make(
     success: Session,
     error: SessionNotFound,
   }),
+  Rpc.make("Sessions.changeRequirement", {
+    payload: { sessionId: SessionId, change: RequirementChange },
+    success: Schema.Void,
+    error: SessionNotFound,
+  }),
+  Rpc.make("Sessions.proofOfWork", {
+    payload: { sessionId: SessionId },
+    success: ProofOfWork,
+    error: SessionNotFound,
+  }),
   Rpc.make("Sessions.runChecks", {
-    payload: { sessionId: SessionId, suite: Schema.NullOr(Schema.String) },
+    payload: {
+      sessionId: SessionId,
+      suite: Schema.NullOr(Schema.Union([Schema.String, Schema.Array(Schema.String)])),
+    },
     success: Schema.Array(ChecksResult),
     error: Schema.Union([SessionNotFound, SessionEnded, ChecksUnavailable]),
   }),

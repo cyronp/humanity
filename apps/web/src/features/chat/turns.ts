@@ -292,7 +292,8 @@ export interface TurnOutcome {
 
 const CHECK_WORDS =
   /(?:^|[\s:]|\.bin\/)(?:tests?|vitest|jest|pytest|playwright|cypress|lint|eslint|biome|clippy|mypy|tsc|type-?check|checks?|build|verify)(?=$|[\s:])/i
-const FILE_COMMANDS = /^\s*(?:cat|cd|cp|echo|find|git|grep|head|ls|mkdir|mv|rg|rm|sed|tail|touch)\b/
+const FILE_COMMANDS =
+  /^\s*(?:cat|cd|cp|echo|find|git|grep|head|ls|mkdir|mv|rg|rm|sed|tail|touch|Get-Content|Get-ChildItem|Get-Item|Select-String|Test-Path|Write-Output)\b/i
 
 export const checksWork = (command: string): boolean =>
   command

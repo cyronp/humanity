@@ -3,6 +3,8 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   acceptsMessages,
   type ChatMessage,
+  checkSuitesOf,
+  effectiveSettingsOf,
   isBudgetPause,
   isNoProject,
   parseQuestions,
@@ -29,6 +31,8 @@ import { DockedRequests } from "@/features/review/DockedRequests"
 import { ToolPanel, ToolRail } from "./panel/SessionPanel.tsx"
 import { toolsOf } from "./panel/shelf.ts"
 import { StoppedNote } from "./StoppedNote.tsx"
+import { ProofOfWorkCard } from "./ProofOfWorkCard.tsx"
+import { latestProofTurn } from "./proof.ts"
 import {
   approvalsByToolUse,
   pendingChanges,
@@ -159,6 +163,18 @@ export function Workspace({
   const [searchFocus, setSearchFocus] = useState<string>()
   const focus = searchFocus ?? search.message
   const messages = useWithoutBudgetPause(session.id, transcript.messages, focus)
+  const lastResult = useMemo(
+    () =>
+      working || isNoProject(session.projectId)
+        ? undefined
+        : latestProofTurn(
+            messages,
+            transcript.toolCalls,
+            view.turnChanges,
+            checkSuitesOf(effectiveSettingsOf(project)),
+          ),
+    [working, session.projectId, messages, transcript.toolCalls, view.turnChanges, project],
+  )
   const planAbove = useMemo(
     () =>
       proposed !== undefined && shownPlan(plansIn(messages), proposed.confirmation) !== undefined,
@@ -466,8 +482,19 @@ export function Workspace({
                         : undefined
                     }
                   />
-                ) : groupId === undefined ? undefined : (
-                  <RunFiles session={session} groupId={groupId} />
+                ) : (
+                  <>
+                    {lastResult?.content._tag === "result" && (
+                      <ProofOfWorkCard
+                        key={lastResult.id}
+                        session={session}
+                        turn={lastResult.content}
+                        sources={{ messages, approvals: byToolUse, calls: transcript.toolCalls }}
+                        changes={view.turnChanges[lastResult.id]}
+                      />
+                    )}
+                    {groupId !== undefined && <RunFiles session={session} groupId={groupId} />}
+                  </>
                 )
               }
             />

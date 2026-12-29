@@ -18,6 +18,60 @@ export type ChecksResult = typeof ChecksResult.Type
 export const ChecksTrigger = Schema.Literals(["human", "agent", "auto"])
 export type ChecksTrigger = typeof ChecksTrigger.Type
 
+export const CheckRevision = Schema.Struct({
+  head: Schema.String,
+  fingerprint: Schema.String,
+})
+export type CheckRevision = typeof CheckRevision.Type
+
+export const CheckRun = Schema.Struct({
+  id: Schema.String,
+  messageId: Schema.NullOr(Schema.String),
+  trigger: ChecksTrigger,
+  startedAt: Schema.String,
+  endedAt: Schema.NullOr(Schema.String),
+  state: Schema.Literals(["running", "completed", "interrupted"]),
+  revision: Schema.NullOr(CheckRevision),
+  freshness: Schema.Literals(["current", "outdated", "unknown"]),
+  suites: Schema.Array(
+    Schema.Struct({
+      name: Schema.String,
+      definitionChanged: Schema.Boolean,
+      result: Schema.NullOr(ChecksResult),
+    }),
+  ),
+})
+export type CheckRun = typeof CheckRun.Type
+
+export const RequirementText = Schema.Trim.check(Schema.isNonEmpty(), Schema.isMaxLength(500))
+export const RequirementChange = Schema.Union([
+  Schema.TaggedStruct("Add", {
+    text: RequirementText,
+    suite: Schema.NullOr(Schema.String.check(Schema.isMaxLength(40))),
+    imageId: Schema.NullOr(Schema.String.check(Schema.isMaxLength(128))),
+  }),
+  Schema.TaggedStruct("Review", { id: Schema.String, confirmed: Schema.Boolean }),
+  Schema.TaggedStruct("Remove", { id: Schema.String }),
+])
+export type RequirementChange = typeof RequirementChange.Type
+
+export const ProofRequirement = Schema.Struct({
+  id: Schema.String,
+  text: RequirementText,
+  suite: Schema.NullOr(Schema.String),
+  imageId: Schema.NullOr(Schema.String),
+  reviewedAt: Schema.NullOr(Schema.String),
+  review: Schema.Literals(["pending", "confirmed", "outdated", "unknown"]),
+})
+export type ProofRequirement = typeof ProofRequirement.Type
+
+export const ProofOfWork = Schema.Struct({
+  requirements: Schema.Array(ProofRequirement),
+  checkedAt: Schema.String,
+  runs: Schema.Array(CheckRun),
+})
+export type ProofOfWork = typeof ProofOfWork.Type
+
 export const MAX_SUITE_NAME_LENGTH = 40
 export const MAX_CHECK_SUITES = 12
 export const MAX_SUITE_COMMAND_LENGTH = 4_000

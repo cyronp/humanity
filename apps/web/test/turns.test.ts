@@ -18,6 +18,7 @@ import {
   turnParts,
   workedMs,
 } from "@/features/chat/turns"
+import { latestProofTurn } from "@/features/session/proof"
 import { editTotals } from "@/features/tools/edits"
 import { said, stepStateOf } from "@/features/tools/registry"
 
@@ -46,6 +47,77 @@ const result = (id: string, durationMs = 134_000, isError = false) =>
     costUsd: 0,
     usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0 },
   })
+
+describe("proof of work visibility", () => {
+  const done = result("done")
+  const changes = { done: { messageId: "done", files: 1, additions: 0, deletions: 2 } }
+  const suites = [{ name: "validation", command: "make validate", autoRun: false }]
+  const withCall = (
+    toolName: string,
+    command = "",
+    status: ToolCall["status"] = "succeeded",
+    output = "",
+  ) => {
+    const input = { command }
+    const call: ToolCall = {
+      id: "call",
+      sessionId: done.sessionId,
+      toolUseId: "t1",
+      toolName,
+      input,
+      output: { toolUseId: "t1", content: output, isError: status === "failed" },
+      status,
+      startedAt: done.createdAt,
+      finishedAt: done.createdAt,
+    }
+    return latestProofTurn(
+      [assistant("a", [tool("t1", toolName, input)]), done],
+      { t1: call },
+      {},
+      suites,
+    )
+  }
+
+  it("shows recorded file changes and successful edits without a snapshot", () => {
+    expect(latestProofTurn([done], {}, changes, [])).toBe(done)
+    expect(withCall("Write")).toBe(done)
+    expect(withCall("Edit", "", "failed")).toBeUndefined()
+    expect(withCall("Edit", "", "denied")).toBeUndefined()
+  })
+
+  it("shows completed checks including failures, custom scripts and test commands", () => {
+    expect(withCall("mcp__humanity__run_checks")).toBe(done)
+    expect(withCall("mcp__humanity__run_checks", "", "failed", "test failed (exit 1)")).toBe(done)
+    expect(withCall("PowerShell", "npm test", "failed")).toBe(done)
+    expect(withCall("Bash", "make validate")).toBe(done)
+    expect(withCall("mcp__humanity__terminal_open", "npx vitest run")).toBe(done)
+  })
+
+  it("ignores conversation, plans, exploration and checks that never ran", () => {
+    expect(
+      latestProofTurn([assistant("a", [text("Run npm test.")]), done], {}, {}, []),
+    ).toBeUndefined()
+    expect(withCall("mcp__humanity__propose_plan")).toBeUndefined()
+    expect(withCall("Read")).toBeUndefined()
+    expect(withCall("PowerShell", "Get-ChildItem tests")).toBeUndefined()
+    expect(withCall("Bash", "git status")).toBeUndefined()
+    expect(withCall("Bash", "npm test", "denied")).toBeUndefined()
+    expect(withCall("mcp__humanity__run_checks", "", "failed", "No check ran.")).toBeUndefined()
+  })
+
+  it("does not carry earlier evidence into a follow-up or a delayed check notification", () => {
+    const earlier = assistant("a", [tool("t1", "Bash")])
+    const calls = {
+      t1: { status: "succeeded", toolName: "Bash", input: { command: "npm test" } } as ToolCall,
+    }
+    const question = message("q", { _tag: "user", text: "What changed?" })
+    const delayed = message("late", { _tag: "checks", trigger: "auto", results: [] })
+    expect(latestProofTurn([earlier, done, question], calls, changes, [])).toBeUndefined()
+    expect(
+      latestProofTurn([earlier, done, result("next"), delayed], calls, changes, []),
+    ).toBeUndefined()
+  })
+})
 
 describe("transcriptItems", () => {
   it("puts everything from the human's message to the turn's result into one turn", () => {

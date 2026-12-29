@@ -3,6 +3,8 @@ import { checksMessage, DEFAULT_PROJECT_SETTINGS } from "@humanity/contracts"
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { Effect, Ref } from "effect"
+import { SqlClient } from "effect/sql"
+import { git } from "./helpers.ts"
 import { FakeAgentLog } from "../src/agent/AgentRunnerFake.ts"
 import { ProjectService } from "../src/services/ProjectService.ts"
 import { SessionService } from "../src/services/SessionService.ts"
@@ -18,11 +20,12 @@ import {
 
 const osc = (payload: string) => `\x1b]${payload}\x07`
 
-const fakeShell = () =>
+const fakeShell = (onCommand?: () => void) =>
   makeFakePtyHost({
     onSpawn: (pty) => void setTimeout(() => pty.print(`${osc("133;A")}$ `), 0),
     onWrite: (pty, data) => {
       if (!data.endsWith("\r")) return
+      onCommand?.()
       const command = data.slice(0, -1)
       const failing = command.includes("npm test")
       const output = failing ? "FAIL login.test.ts\r\nexpected 2, got 3\r\n" : "all good\r\n"
@@ -36,6 +39,99 @@ const withShell = (home: string, script: Parameters<typeof services>[1] = () => 
   services(home, script, undefined, undefined, undefined, undefined, fakeShell().layer)
 
 describe("running a project's checks", () => {
+  it.live("keeps revision evidence across edits, retries and daemon restarts", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup({ "a.txt": "original\n" })
+      const file = join(repo, "a.txt")
+      const extra = join(repo, "new file.txt")
+      let edit = true
+      const shell = fakeShell(() => {
+        if (edit) writeFileSync(file, "during check\n")
+        edit = false
+      })
+      const id = yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const projects = yield* ProjectService
+        const project = yield* addProject(repo)
+        yield* projects.setSettings(project.id, {
+          ...DEFAULT_PROJECT_SETTINGS,
+          checks: [{ name: "lint", command: "npm run lint", autoRun: true }],
+        })
+        const thread = yield* sessions.create({ projectId: project.id, prompt: "hi" })
+        yield* waitForStatus(thread.id, "idle")
+        const latest = sessions.proofOfWork(thread.id).pipe(Effect.map((proof) => proof.runs[0]))
+        assert.isUndefined(yield* latest)
+        yield* sessions.changeRequirement(thread.id, {
+          _tag: "Add",
+          text: "Survives restart",
+          suite: "lint",
+          imageId: null,
+        })
+        const requirement = sessions
+          .proofOfWork(thread.id)
+          .pipe(Effect.map((report) => report.requirements[0]!))
+        const item = yield* requirement
+        assert.strictEqual(item.review, "pending")
+        yield* sessions.changeRequirement(thread.id, {
+          _tag: "Review",
+          id: item.id,
+          confirmed: true,
+        })
+        assert.strictEqual((yield* requirement).review, "confirmed")
+        yield* sessions.runChecks(thread.id)
+        assert.strictEqual((yield* latest)?.freshness, "outdated")
+        assert.strictEqual((yield* requirement).review, "outdated")
+        writeFileSync(file, "original\n")
+        assert.strictEqual((yield* latest)?.freshness, "outdated")
+        writeFileSync(file, "first\n")
+        git(repo, "add", "a.txt")
+        writeFileSync(file, "second\n")
+        writeFileSync(extra, "one")
+        yield* sessions.runChecks(thread.id)
+        assert.strictEqual((yield* latest)?.freshness, "current")
+        writeFileSync(extra, "two")
+        assert.strictEqual((yield* latest)?.freshness, "outdated")
+        writeFileSync(extra, "one")
+        writeFileSync(file, "third\n")
+        assert.strictEqual((yield* latest)?.freshness, "outdated")
+        writeFileSync(file, "second\n")
+        assert.strictEqual((yield* latest)?.freshness, "current")
+        git(repo, "add", "a.txt")
+        assert.strictEqual((yield* latest)?.freshness, "outdated")
+        yield* sessions.runChecks(thread.id)
+        yield* projects.setSettings(project.id, {
+          ...DEFAULT_PROJECT_SETTINGS,
+          sensitivePaths: ["private.txt"],
+          checks: [{ name: "lint", command: "npm run other", autoRun: true }],
+        })
+        assert.isTrue((yield* latest)?.suites[0]?.definitionChanged)
+        writeFileSync(join(repo, "private.txt"), "fixture only")
+        yield* sessions.runChecks(thread.id)
+        assert.strictEqual((yield* latest)?.freshness, "unknown")
+        const sql = yield* SqlClient.SqlClient
+        yield* sql`UPDATE check_runs SET ended_at = NULL WHERE id = ${(yield* latest)?.id ?? ""}`
+        return thread.id
+      }).pipe(
+        Effect.provide(
+          services(home, () => [], undefined, undefined, undefined, undefined, shell.layer),
+        ),
+      )
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const { runs } = yield* sessions.proofOfWork(id)
+        assert.lengthOf(runs, 4)
+        const [saved] = (yield* sessions.proofOfWork(id)).requirements
+        assert.strictEqual(saved?.text, "Survives restart")
+        assert.strictEqual(saved?.review, "unknown")
+        yield* sessions.changeRequirement(id, { _tag: "Remove", id: saved!.id })
+        assert.lengthOf((yield* sessions.proofOfWork(id)).requirements, 0)
+        assert.strictEqual(runs[0]?.state, "interrupted")
+        assert.strictEqual(runs[1]?.state, "completed")
+        assert.strictEqual(runs[1]?.suites[0]?.result?.outcome, "passed")
+      }).pipe(Effect.provide(withShell(home)))
+    }),
+  )
+
   it.live("runs each suite in a terminal of the thread and reports how it ended", () =>
     Effect.gen(function* () {
       const { home, repo } = yield* setup()
@@ -89,6 +185,21 @@ describe("running a project's checks", () => {
         const unknown = yield* Effect.flip(sessions.runChecks(thread.id, "e2e"))
         assert.include(unknown.message, 'no check suite named "e2e"')
 
+        const proof = yield* sessions.proofOfWork(thread.id)
+        assert.lengthOf(proof.runs, 3)
+        assert.strictEqual(proof.runs[0]?.trigger, "human")
+        assert.strictEqual(proof.runs[0]?.freshness, "current")
+        assert.strictEqual(proof.runs[1]?.suites[1]?.result?.outcome, "failed")
+        assert.include(proof.runs[1]?.suites[1]?.result?.output ?? "", "expected 2, got 3")
+        assert.isTrue(proof.runs[2]?.suites[0]?.definitionChanged)
+        const subset = yield* sessions.runChecks(thread.id, ["test", "test"])
+        assert.deepStrictEqual(
+          subset.map((item) => item.suite),
+          ["test"],
+        )
+        yield* Effect.flip(sessions.runChecks(thread.id, ["lint", "missing"]))
+        assert.lengthOf((yield* sessions.proofOfWork(thread.id)).runs, 4)
+
         const message = checksMessage(both)
         assert.include(message, "`test` failed (exit code 1): `npm test`")
         assert.include(message, "FAIL login.test.ts")
@@ -122,6 +233,15 @@ describe("running a project's checks", () => {
         )
         if (checks.content._tag !== "checks") return assert.fail("expected checks")
         assert.strictEqual(checks.content.trigger, "auto")
+        const proof = yield* sessions.proofOfWork(thread.id)
+        assert.lengthOf(proof.runs, 1)
+        assert.strictEqual(proof.runs[0]?.trigger, "auto")
+        assert.strictEqual(
+          proof.runs[0]?.messageId,
+          (yield* contents(thread.id)).messages.findLast(
+            (message) => message.content._tag === "result",
+          )?.id,
+        )
         assert.deepStrictEqual(
           checks.content.results.map((result) => [result.suite, result.outcome]),
           [["lint", "passed"]],

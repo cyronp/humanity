@@ -51,6 +51,7 @@ import agentComments from "./migrations/0045_agent_comments.ts"
 import planFirst from "./migrations/0046_plan_first.ts"
 import cliUsage from "./migrations/0047_cli_usage.ts"
 import turnModels from "./migrations/0048_turn_models.ts"
+import checkRuns from "./migrations/0049_check_runs.ts"
 
 const migrations = {
   "0001_initial": initial,
@@ -101,6 +102,7 @@ const migrations = {
   "0046_plan_first": planFirst,
   "0047_cli_usage": cliUsage,
   "0048_turn_models": turnModels,
+  "0049_check_runs": checkRuns,
 }
 
 const LATEST_MIGRATION = Math.max(

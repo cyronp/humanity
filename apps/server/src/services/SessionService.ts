@@ -108,6 +108,9 @@ import {
   ChecksUnavailable,
   CHECKS_TIMEOUT_MS,
   type ChecksResult,
+  type ChecksTrigger,
+  type ProofOfWork,
+  type RequirementChange,
   type HandoffPreview,
   type SessionStatus,
   type SessionUsage,
@@ -223,7 +226,8 @@ import {
 } from "./sessionHelpers.ts"
 import { CliTranscripts } from "./CliTranscripts.ts"
 import { makeCliHandover } from "./sessionCli.ts"
-import { lastLines, runSuites, shellReady } from "./sessionScripts.ts"
+import { lastLines, shellReady } from "./sessionScripts.ts"
+import { makeProofOfWork } from "../checks/proofOfWork.ts"
 import { makeCheckTools } from "../checks/agentTools.ts"
 import {
   decodeThreadId,
@@ -440,9 +444,14 @@ export class SessionService extends Context.Service<
     readonly startFresh: (
       sessionId: string,
     ) => Effect.Effect<Session, SessionNotFound | SessionEnded | FreshSessionUnavailable>
+    readonly proofOfWork: (sessionId: string) => Effect.Effect<ProofOfWork, SessionNotFound>
+    readonly changeRequirement: (
+      sessionId: string,
+      change: RequirementChange,
+    ) => Effect.Effect<void, SessionNotFound>
     readonly runChecks: (
       sessionId: string,
-      suite?: string | null,
+      suite?: string | ReadonlyArray<string> | null,
     ) => Effect.Effect<
       ReadonlyArray<ChecksResult>,
       SessionNotFound | SessionEnded | ChecksUnavailable
@@ -642,6 +651,7 @@ export class SessionService extends Context.Service<
       const runner = yield* AgentRunner
       const projects = yield* ProjectService
       const git = yield* GitService
+      const verification = yield* makeProofOfWork
       const terminals = yield* TerminalService
       const previewBridge = yield* PreviewBridge
       const previewService = yield* PreviewService
@@ -1369,7 +1379,7 @@ export class SessionService extends Context.Service<
               )
             } else {
               yield* setStatus(session.id, "idle")
-              if (changedFiles) yield* autoVerify(session.id)
+              if (changedFiles) yield* autoVerify(session.id, added.id)
               yield* deliverNextQueued(session.id)
             }
             state.interrupted = false
@@ -1543,7 +1553,7 @@ export class SessionService extends Context.Service<
                         suites: suitesFor(session),
                         run: (suites) =>
                           Effect.flatMap(get(session.id), (current) =>
-                            runSuitesFor(current, suites),
+                            runSuitesFor(current, suites, "agent"),
                           ).pipe(Effect.mapError(String)),
                         scan: (scope) =>
                           Effect.gen(function* () {
@@ -2844,10 +2854,17 @@ export class SessionService extends Context.Service<
           environment,
         }))
 
-      const runSuitesFor = (session: Session, suites: ReadonlyArray<CheckSuite>) =>
-        Effect.flatMap(suiteRunner(session), (runner) =>
-          runSuites(runner, session.id, suites),
-        ).pipe(Effect.mapError((error) => `The checks did not start: ${String(error)}`))
+      const runSuitesFor = (
+        session: Session,
+        suites: ReadonlyArray<CheckSuite>,
+        trigger: ChecksTrigger,
+        resultId?: string,
+      ) =>
+        Effect.gen(function* () {
+          const runner = yield* suiteRunner(session)
+          const patterns = yield* sensitivePatterns(session)
+          return yield* verification.run(runner, session, suites, patterns, trigger, resultId)
+        }).pipe(Effect.mapError((error) => `Could not finish the checks: ${String(error)}`))
 
       const suitesFor = (session: Session) =>
         projects.get(session.projectId).pipe(
@@ -2857,7 +2874,7 @@ export class SessionService extends Context.Service<
 
       const runChecks = Effect.fn("SessionService.runChecks")(function* (
         sessionId: string,
-        suite?: string | null,
+        suite?: string | ReadonlyArray<string> | null,
       ) {
         const session = yield* get(sessionId)
         if (session.status === "ended") return yield* new SessionEnded({ sessionId })
@@ -2871,17 +2888,17 @@ export class SessionService extends Context.Service<
             `No checks are set for ${project.name}. Add them in Settings, under Projects.`,
           )
         }
-        const chosen =
-          suite === undefined || suite === null
-            ? suites
-            : suites.filter((each) => each.name === suite)
-        if (chosen.length === 0) {
-          return yield* refused(`${project.name} has no check suite named "${suite}".`)
+        const names = typeof suite === "string" ? [suite] : suite
+        if (names?.length === 0) return yield* refused("Select at least one check.")
+        const missing = names?.find((name) => !suites.some((each) => each.name === name))
+        if (missing !== undefined) {
+          return yield* refused(`${project.name} has no check suite named "${missing}".`)
         }
-        return yield* runSuitesFor(session, chosen).pipe(Effect.mapError(refused))
+        const chosen = names == null ? suites : suites.filter((each) => names.includes(each.name))
+        return yield* runSuitesFor(session, chosen, "human").pipe(Effect.mapError(refused))
       })
 
-      const autoVerify = (sessionId: string) =>
+      const autoVerify = (sessionId: string, resultId: string) =>
         Effect.gen(function* () {
           const session = yield* get(sessionId)
           const project = yield* projects.get(session.projectId)
@@ -2890,7 +2907,7 @@ export class SessionService extends Context.Service<
             (suite) => suite.autoRun,
           )
           if (suites.length === 0) return
-          const results = yield* runSuitesFor(session, suites)
+          const results = yield* runSuitesFor(session, suites, "auto", resultId)
           yield* addMessage(sessionId, { _tag: "checks", trigger: "auto", results })
           const notes = agentNotes.get(sessionId) ?? []
           notes.push(
@@ -4429,6 +4446,21 @@ export class SessionService extends Context.Service<
         startFresh,
         handoffPreview,
         trimHandoff,
+        changeRequirement: (sessionId, change) =>
+          Effect.gen(function* () {
+            const session = yield* get(sessionId)
+            yield* verification.changeRequirement(
+              session,
+              change,
+              yield* sensitivePatterns(session),
+            )
+          }),
+        proofOfWork: (sessionId) =>
+          Effect.gen(function* () {
+            const session = yield* get(sessionId)
+            const suites = yield* suitesFor(session).pipe(Effect.orElseSucceed(() => []))
+            return yield* verification.report(session, suites, yield* sensitivePatterns(session))
+          }),
         runChecks,
         sendMessage: (sessionId, text, attachments, mentions, options) =>
           options?.stopFirst === true

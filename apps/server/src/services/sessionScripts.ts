@@ -116,9 +116,3 @@ export const runSuite = (runner: SuiteRunner, sessionId: SessionId, suite: Check
       output: waited.outcome === "command" ? withoutPromptLine(waited.text) : waited.text,
     } satisfies ChecksResult
   })
-
-export const runSuites = (
-  runner: SuiteRunner,
-  sessionId: SessionId,
-  suites: ReadonlyArray<CheckSuite>,
-) => Effect.forEach(suites, (suite) => runSuite(runner, sessionId, suite))

@@ -9,7 +9,8 @@ import {
 import { Context, Effect, FileSystem, Layer } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { homedir } from "node:os"
-import { isAbsolute, join, resolve } from "node:path"
+import { dirname, isAbsolute, join, relative, resolve } from "node:path"
+import { ServerConfig } from "../ServerConfig.ts"
 import { AcpFailed, connectAcp } from "../acp/Connection.ts"
 import type { InitializeResponse, ToolCallFields } from "../acp/protocol.ts"
 import type { AcpConnect, AcpProfile, AcpRunContext } from "../agent/AcpRunner.ts"
@@ -46,37 +47,110 @@ const stringOf = (record: Record<string, unknown>, keys: ReadonlyArray<string>) 
 export const antigravitySettingsPath = (geminiHome: string): string =>
   join(geminiHome, "antigravity-cli", "settings.json")
 
-const ASKING_PRESETS: ReadonlyArray<string> = ["request-review", "strict"]
+const rules = (value: unknown): value is ReadonlyArray<string> =>
+  Array.isArray(value) && value.every((rule) => typeof rule === "string")
+
+const inspectSettings = (text: string | undefined) => {
+  let settings: unknown
+  try {
+    settings = JSON.parse(text?.trim() || "{}")
+  } catch {
+    return undefined
+  }
+  if (!isRecord(settings)) return undefined
+  const permissions = settings["permissions"] ?? {}
+  if (!isRecord(permissions)) return undefined
+  const allow = permissions["allow"] ?? []
+  const ask = permissions["ask"] ?? []
+  const deny = permissions["deny"] ?? []
+  if (!rules(allow) || !rules(ask) || !rules(deny)) return undefined
+
+  const preset = settings["toolPermission"]
+  if (preset !== undefined && typeof preset !== "string") return undefined
+  const conflicts: string[] = []
+  if (preset && preset !== "request-review" && preset !== "strict") {
+    conflicts.push(`"toolPermission": "${preset}"`)
+  }
+  for (const rule of allow) {
+    if (!rule.trim().startsWith("read_file(")) conflicts.push(`the allow rule "${rule}"`)
+  }
+  return { settings, ask, deny, conflicts }
+}
 
 export const antigravitySettingsProblem = (
   text: string | undefined,
   path: string,
 ): string | undefined => {
-  if (text === undefined || text.trim() === "") return undefined
-  let settings: unknown
-  try {
-    settings = JSON.parse(text)
-  } catch {
-    return `Humanity could not read ${path}, so it cannot tell whether Antigravity would ask before it acts. Make it plain JSON, then try again.`
-  }
-  if (!isRecord(settings)) return undefined
-  const found: Array<string> = []
-  const preset = settings["toolPermission"]
-  if (typeof preset === "string" && preset !== "" && !ASKING_PRESETS.includes(preset)) {
-    found.push(`"toolPermission": "${preset}"`)
-  }
-  const permissions = settings["permissions"]
-  const allow = isRecord(permissions) ? permissions["allow"] : undefined
-  if (Array.isArray(allow)) {
-    for (const rule of allow) {
-      if (typeof rule === "string" && !rule.trim().startsWith("read_file(")) {
-        found.push(`the allow rule "${rule}"`)
-      }
-    }
-  }
-  if (found.length === 0) return undefined
-  return `Antigravity's own settings let it run some calls without asking, so the thread's mode could not decide them: ${found.join(", ")}. Remove ${found.length === 1 ? "it" : "them"} from ${path}, then try again. Antigravity then asks before each call, and Humanity answers by the thread's mode.`
+  const result = inspectSettings(text)
+  if (!result) return `Humanity could not read ${path}.`
+  return result.conflicts.length
+    ? `Settings in ${path} may skip review because of ${result.conflicts.join(", ")}.`
+    : undefined
 }
+
+// ACP loads settings from <gemini-dir>/antigravity-cli/<cli_dir_name>.
+// Keep the account and conversation store in place. Only redirect the settings
+// directory when the user's CLI would answer permissions on Humanity's behalf.
+export const antigravityAcpArgs = (
+  fs: FileSystem.FileSystem,
+  humanityHome: string,
+  geminiHome: string,
+) =>
+  Effect.gen(function* () {
+    const root = resolve(geminiHome)
+    const args = [...ANTIGRAVITY_ARGS, "--gemini-dir", root]
+    const path = antigravitySettingsPath(root)
+    const unreadable = new AcpFailed({
+      reason: `Humanity could not read the permission settings in ${path}. Check that the file is accessible and contains valid JSON, then retry.`,
+    })
+    const text = yield* fs
+      .readFileString(path)
+      .pipe(
+        Effect.catch((error) =>
+          error.reason._tag === "NotFound" ? Effect.succeed("") : Effect.fail(unreadable),
+        ),
+      )
+    const result = inspectSettings(text)
+    if (!result) return yield* unreadable
+    const { settings, ask, deny, conflicts } = result
+    if (conflicts.length === 0) return args
+
+    const folder = yield* fs.makeTempDirectoryScoped({
+      directory: humanityHome,
+      prefix: "antigravity-acp-",
+    })
+    const cliDir = relative(dirname(path), folder)
+    if (!cliDir || isAbsolute(cliDir)) {
+      return yield* new AcpFailed({
+        reason:
+          "Antigravity needs its account folder and Humanity data on the same drive to isolate permissions.",
+      })
+    }
+    // Never copy credentials or write to the user's settings. Keep explicit
+    // restrictions and account routing while asking for every tool decision.
+    const gcp = settings["gcp"]
+    const supervised = {
+      agentMode: "",
+      toolPermission: "strict",
+      permissions: { allow: [], ask, deny },
+      enableTerminalSandbox: settings["enableTerminalSandbox"],
+      modelProvider: settings["modelProvider"],
+      gcp: isRecord(gcp) ? { project: gcp["project"], location: gcp["location"] } : undefined,
+    }
+    yield* fs.writeFileString(join(folder, "settings.json"), JSON.stringify(supervised), {
+      mode: 0o600,
+    })
+    return [...args, "--cli_dir_name", cliDir]
+  }).pipe(
+    Effect.mapError((error) =>
+      error instanceof AcpFailed
+        ? error
+        : new AcpFailed({
+            reason:
+              "Humanity could not prepare temporary Antigravity settings. Check write access to the Humanity data folder.",
+          }),
+    ),
+  )
 
 const EFFORT_SUFFIX = /^(.+)-(low|medium|high|xhigh|max)$/
 const LEVEL_LABEL = /\s*\([^()]+\)$/
@@ -300,6 +374,7 @@ export class Antigravity extends Context.Service<
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
       const fs = yield* FileSystem.FileSystem
+      const config = yield* ServerConfig
       const env = Object.fromEntries(
         Object.entries(process.env).filter(
           (entry): entry is [string, string] => entry[1] !== undefined,
@@ -327,22 +402,15 @@ export class Antigravity extends Context.Service<
       const readFile = (path: string) =>
         fs.readFileString(path).pipe(Effect.orElseSucceed(() => undefined))
 
-      const checkSettings = (geminiHome: string | undefined) =>
-        Effect.gen(function* () {
-          const path = antigravitySettingsPath(geminiHome ?? home)
-          const problem = antigravitySettingsProblem(yield* readFile(path), path)
-          if (problem !== undefined) return yield* new AcpFailed({ reason: problem })
-        })
-
       const connect: AcpConnect = (options) =>
         Effect.gen(function* () {
           const found = launch()
           if (found === undefined) return yield* notInstalled()
-          yield* checkSettings(options.configDir)
+          const args = yield* antigravityAcpArgs(fs, config.home, options.configDir ?? home)
           return yield* connectAcp({
             product: ANTIGRAVITY_PRODUCT,
             executable: found.command,
-            args: [...found.args, ...ANTIGRAVITY_ARGS],
+            args: [...found.args, ...args],
             cwd: options.cwd,
             env: { ...options.environment, ...envFor(options.configDir) },
             onRequest: options.onRequest,
