@@ -1,8 +1,10 @@
+import { isolatedPartition, PREVIEW_PARTITION } from "@humanity/contracts"
 import { describe, expect, it } from "vitest"
 import {
   guestDestinationOf,
   isAppShortcut,
   isRecording,
+  previewPartitionOf,
   recordingPath,
 } from "../src/previewRules.ts"
 
@@ -103,5 +105,15 @@ describe("recordings", () => {
     expect(isRecording(home, `${home}/recordings/a/b.webm`)).toBe(true)
     expect(isRecording(home, `${home}/recordings/../humanity.db`)).toBe(false)
     expect(isRecording(home, `${home}/recordings`)).toBe(false)
+  })
+})
+
+describe("previewPartitionOf", () => {
+  it("keeps a run's own partition, and puts everything else in the browser's", () => {
+    const own = isolatedPartition("s-1")
+    expect(previewPartitionOf(own)).toBe(own)
+    for (const asked of [undefined, "", "persist:app", "persist:humanity-preview-x"]) {
+      expect(previewPartitionOf(asked)).toBe(PREVIEW_PARTITION)
+    }
   })
 })

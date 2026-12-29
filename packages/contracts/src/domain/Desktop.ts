@@ -1,5 +1,16 @@
 export const PREVIEW_PARTITION = "persist:humanity-preview"
 
+const ISOLATED = "humanity-preview-"
+
+/** A page state of its own, kept in memory only, so two runs never share a sign-in or a cart. */
+export const isolatedPartition = (id: string): string =>
+  `${ISOLATED}${id.replace(/[^\w-]/g, "").slice(0, 64)}`
+
+export const isIsolatedPartition = (partition: unknown): partition is string =>
+  typeof partition === "string" &&
+  partition.startsWith(ISOLATED) &&
+  /^[\w-]{1,64}$/.test(partition.slice(ISOLATED.length))
+
 export type PreviewColorScheme = "light" | "dark" | "system"
 
 export interface PreviewOpenTab {
