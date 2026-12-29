@@ -6,6 +6,7 @@ import {
   estimatedTokens,
   isNoProject,
   isProtectedPath,
+  type KeepSuggestion,
   MAX_MEMORY_IMPORT,
   memoriesFromMarkdown,
   memoriesToMarkdown,
@@ -95,6 +96,9 @@ const toDecision = (row: typeof DecisionRow.Type): ArchitectureDecision => ({
   updatedAt: row.updated_at,
 })
 
+/** How many times one thread may suggest something to keep. */
+const MAX_SUGGESTIONS = 8
+
 type Failure = MemoryUnavailable | ProjectNotFound
 
 const refuse = (reason: string) => new MemoryUnavailable({ reason })
@@ -133,6 +137,11 @@ export class MemoryService extends Context.Service<
       text: string,
       messageId: string,
     ) => Effect.Effect<void>
+    /** Keeps what an agent found worth remembering as a suggestion, for the human to decide. */
+    readonly suggest: (
+      session: Pick<Session, "id" | "projectId" | "title">,
+      suggestion: KeepSuggestion,
+    ) => Effect.Effect<Memory, Failure>
     readonly exportPreview: (
       projectId: string,
       path: string,
@@ -162,6 +171,8 @@ export class MemoryService extends Context.Service<
       const sql = yield* SqlClient.SqlClient
       const projects = yield* ProjectService
       const preferences = yield* PreferencesService
+      /** What each thread suggested since the app started, so nothing turned down comes back. */
+      const suggestedIn = new Map<string, ReadonlyArray<string>>()
 
       const selectAll = SqlSchema.findAll({
         Request: Schema.NullOr(Schema.String),
@@ -426,6 +437,56 @@ export class MemoryService extends Context.Service<
         )
       })
 
+      const suggest = Effect.fn("MemoryService.suggest")(function* (
+        session: Pick<Session, "id" | "projectId" | "title">,
+        { kind, statement, why }: KeepSuggestion,
+      ) {
+        if (!(yield* preferences.workflow).memory) {
+          return yield* refuse("The human turned project memory off. Don't suggest anything more.")
+        }
+        if (isNoProject(session.projectId)) {
+          return yield* refuse("This thread has no project to keep it for.")
+        }
+        yield* checkProject(session.projectId)
+        const rationale = why ?? ""
+        yield* checkText({ statement, rationale })
+        const same = (other: string) => relateStatements(other, statement) === "duplicate"
+        const known = (yield* all(session.projectId)).find((each) => same(each.statement))
+        if (known !== undefined) {
+          return yield* refuse(
+            known.state === "approved"
+              ? `The human kept this already: "${known.statement}". Follow it.`
+              : "The human has this one already, as a suggestion or turned off. Leave it to them.",
+          )
+        }
+        const before = suggestedIn.get(session.id) ?? []
+        if (before.some(same)) {
+          return yield* refuse("The human did not want to keep this. Don't suggest it again.")
+        }
+        if (before.length >= MAX_SUGGESTIONS) {
+          return yield* refuse("That is enough suggestions for one thread.")
+        }
+        suggestedIn.set(session.id, [...before, statement])
+        const id = yield* insert(
+          {
+            projectId: session.projectId,
+            category: kind === "decision" ? "decision" : "convention",
+            statement,
+            rationale,
+            pinned: false,
+            providers: null,
+            source: {
+              kind: "agent",
+              sessionId: session.id,
+              messageId: null,
+              label: session.title.slice(0, 300),
+            },
+          },
+          "suggested",
+        )
+        return yield* find(id)
+      })
+
       const folderFor = (projectId: string, path: string) =>
         Effect.gen(function* () {
           if (isNoProject(projectId)) return yield* refuse("There is no repository to write to.")
@@ -642,6 +703,7 @@ export class MemoryService extends Context.Service<
         deliveries,
         prepare,
         noticeCorrection,
+        suggest,
         exportPreview,
         exportTo,
         importFrom,

@@ -1,37 +1,23 @@
 import { useAtomValue } from "@effect/atom-react"
-import {
-  type Bookmark,
-  type BookmarkDraft,
-  type BookmarkKind,
-  matchesBookmark,
-} from "@humanity/contracts"
+import { type Bookmark, type BookmarkKind, matchesBookmark } from "@humanity/contracts"
 import { useNavigate } from "@tanstack/react-router"
-import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { type FormEvent, useDeferredValue, useId, useMemo, useState } from "react"
+import { useDeferredValue, useMemo, useState } from "react"
 import { AsyncView } from "@/components/AsyncView"
 import { Choice } from "@/components/Choice"
 import { FeatureDialog } from "@/components/FeatureDialog"
 import { InlineError } from "@/components/InlineError"
-import { LabeledField } from "@/components/LabeledField"
 import { Button } from "@/components/ui/button"
-import { DialogFooter } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { Textarea } from "@/components/ui/textarea"
+import { EditKept } from "@/features/keep/KeptHere"
 import { type PaletteCommand, usePaletteCommands } from "@/features/palette/registry"
 import { threadProjectsAtom } from "@/features/projects/atoms"
 import { openReplay } from "@/features/replay/atoms"
 import { keys } from "@/lib/rpc"
 import { useAction } from "@/lib/useAction"
 import { useTool } from "@/features/workflow/useWorkflow"
-import {
-  bookmarkDialog,
-  bookmarksAtom,
-  bookmarksDialog,
-  removeBookmarkAtom,
-  saveBookmarkAtom,
-} from "./atoms.ts"
+import { bookmarksAtom, bookmarksDialog, removeBookmarkAtom } from "./atoms.ts"
 
 const EVERY = "every"
 const REFRESH = { reactivityKeys: [keys.bookmarks] }
@@ -61,15 +47,6 @@ export function BookmarkDialogs() {
   return (
     <>
       <FeatureDialog
-        state={bookmarkDialog}
-        title="Bookmark"
-        description="Find it again from the list of bookmarks, in the command palette."
-      >
-        {(draft, close) => (
-          <BookmarkForm key={`${draft.kind}:${draft.targetId}`} draft={draft} onDone={close} />
-        )}
-      </FeatureDialog>
-      <FeatureDialog
         state={bookmarksDialog}
         title="Bookmarks"
         description="What you kept from your threads."
@@ -79,67 +56,6 @@ export function BookmarkDialogs() {
         )}
       </FeatureDialog>
     </>
-  )
-}
-
-function BookmarkForm({
-  draft,
-  onDone,
-}: {
-  readonly draft: BookmarkDraft
-  readonly onDone: () => void
-}) {
-  const id = useId()
-  const [title, setTitle] = useState(draft.title)
-  const [note, setNote] = useState(draft.note)
-  const [problem, setProblem] = useState<string>()
-  const save = useAction(saveBookmarkAtom)
-  const error = problem ?? save.error
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault()
-    if (title.trim() === "") return setProblem("Give it a title.")
-    const exit = await save.run({
-      payload: { bookmark: { ...draft, title: title.trim(), note } },
-      ...REFRESH,
-    })
-    if (Exit.isSuccess(exit)) onDone()
-  }
-  return (
-    <form onSubmit={(event) => void submit(event)} className="flex min-h-0 flex-col">
-      <div className="well flex flex-col gap-4 p-3.5 smooth-16">
-        <LabeledField label="Title" htmlFor={`${id}-title`}>
-          <Input
-            id={`${id}-title`}
-            autoFocus
-            value={title}
-            maxLength={200}
-            onChange={(event) => {
-              setTitle(event.target.value)
-              setProblem(undefined)
-            }}
-          />
-        </LabeledField>
-        <LabeledField label="Note (optional)" htmlFor={`${id}-note`}>
-          <Textarea
-            id={`${id}-note`}
-            value={note}
-            rows={3}
-            maxLength={2_000}
-            onChange={(event) => setNote(event.target.value)}
-          />
-        </LabeledField>
-      </div>
-      {error !== undefined && <InlineError className="px-3 pt-2">{error}</InlineError>}
-      <DialogFooter>
-        <Button type="button" variant="muted" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={save.pending}>
-          Save bookmark
-        </Button>
-      </DialogFooter>
-    </form>
   )
 }
 
@@ -189,7 +105,7 @@ function BookmarkList({
               return (
                 <p className="py-6 text-center text-2sm text-muted-foreground">
                   {bookmarks.length === 0
-                    ? "None yet. Keep a message from the menu under it."
+                    ? "None yet. Use “Keep this” on a message."
                     : "No bookmark matches."}
                 </p>
               )
@@ -219,6 +135,14 @@ function BookmarkRow({
   const remove = useAction(removeBookmarkAtom)
   const replays = useTool("replay")
   const { id, title, note, kind, available, sessionId, projectId, messageId } = bookmark
+  const [editing, setEditing] = useState(false)
+  if (editing) {
+    return (
+      <li className="py-2.5">
+        <EditKept kept={{ kind: "bookmark", bookmark }} onDone={() => setEditing(false)} />
+      </li>
+    )
+  }
   const open = () => {
     onOpened()
     if (kind === "replay" && replays) openReplay({ sessionId, entryId: bookmark.targetId })
@@ -255,20 +179,7 @@ function BookmarkRow({
         {remove.error !== undefined && <InlineError>{remove.error}</InlineError>}
       </div>
       {available && (
-        <Button
-          size="xs"
-          variant="ghost"
-          onClick={() =>
-            bookmarkDialog.show({
-              sessionId,
-              kind,
-              targetId: bookmark.targetId,
-              messageId,
-              title,
-              note,
-            })
-          }
-        >
+        <Button size="xs" variant="ghost" onClick={() => setEditing(true)}>
           Edit
         </Button>
       )}

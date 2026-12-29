@@ -52,12 +52,15 @@ import { ProviderIcon } from "@/features/providers/ProviderIcon"
 import { ThreadAnchor } from "@/features/panes/ThreadAnchor"
 import { plansIn, shownPlan, waitingPlan } from "@/features/plans/plans"
 import { useProviderModels } from "@/features/providers/useProviderModels"
-import { MessageMore } from "@/features/library/MessageMore"
+import { threadPlace, ThreadKeepsContext, useKeepsOf, useOpenKeep } from "@/features/keep/atoms"
+import { KeepButton } from "@/features/keep/KeepButton"
+import { KeptHere } from "@/features/keep/KeptHere"
 import { CopyButton } from "@/components/CopyButton"
 import { IconButton } from "@/components/IconButton"
 import { StepRow } from "@/features/tools/StepRow"
 import { AgentTurn } from "./AgentTurn.tsx"
 import { CliHandoffLine } from "./CliHandoffLine.tsx"
+import { useChatThread } from "./RichLinks.tsx"
 import { CollapsibleText } from "./CollapsibleText.tsx"
 import { MessageAttachments } from "./attachments.tsx"
 import { FileReferenceText } from "./FileReferenceText.tsx"
@@ -147,6 +150,9 @@ export function MessageList({
   const waiting = asked === undefined ? undefined : shownPlan(plans, asked.confirmation)
   const waitingItem = waiting === undefined ? undefined : owners.get(waiting.messageId)
   const provided = useMemo(() => ({ ...actions, onShowTurnChanges }), [actions, onShowTurnChanges])
+  const thread = useChatThread()
+  const lastAsked = messages.findLast((message) => message.content._tag === "user")?.id
+  const keeps = useKeepsOf(thread?.projectId, `${lastAsked}:${working}`)
   const [highlighted, setHighlighted] = useState<string>()
   useEffect(() => {
     if (highlighted === undefined) return
@@ -174,123 +180,152 @@ export function MessageList({
   useKeepEndVisible(viewport, content, bottomInset + END_GAP)
   return (
     <TranscriptActionsContext value={provided}>
-      <MessageScrollerProvider autoScroll defaultScrollPosition={startAtTop ? "start" : "end"}>
-        <MessageScroller className="overflow-visible">
-          <MessageScrollerViewport
-            ref={setViewport}
-            className="w-[calc(100%+var(--under-tools,0px))] pr-(--under-tools,0px)"
-          >
-            <MessageScrollerContent
-              ref={setContent}
-              aria-label="Conversation"
-              aria-busy={draft !== "" || working}
-              className="mx-auto w-full max-w-3xl gap-4 px-4 pt-16"
-              style={{
-                paddingBottom: bottomInset + END_GAP,
-                ...(topInset === undefined ? {} : { paddingTop: topInset }),
-              }}
+      <ThreadKeepsContext value={keeps}>
+        <MessageScrollerProvider autoScroll defaultScrollPosition={startAtTop ? "start" : "end"}>
+          <MessageScroller className="overflow-visible">
+            <MessageScrollerViewport
+              ref={setViewport}
+              className="w-[calc(100%+var(--under-tools,0px))] pr-(--under-tools,0px)"
             >
-              {items.length === 0 && draft === "" && empty !== undefined && (
-                <MessageScrollerItem messageId="empty">{empty}</MessageScrollerItem>
-              )}
-              {earlier !== undefined && (
-                <MessageScrollerItem messageId="earlier">{earlier}</MessageScrollerItem>
-              )}
-              {focus !== undefined && (
-                <FocusMessage
-                  focus={focus}
-                  itemId={focusedItem ?? focus}
-                  present={focusedItem !== undefined}
-                  onMissing={onFocusMissing}
-                  onFocused={setHighlighted}
-                />
-              )}
-              {settles && asked !== undefined && waitingItem !== undefined && (
-                <PlanInView
-                  confirmationId={asked.confirmation.id}
-                  itemId={waitingItem}
-                  viewport={viewport}
-                  inset={bottomInset + END_GAP}
-                />
-              )}
-              {underPrompt !== undefined && firstPrompt === undefined && (
-                <MessageScrollerItem messageId="under-prompt">{underPrompt}</MessageScrollerItem>
-              )}
-              {items.map((item, index) => (
-                <Fragment key={item.id}>
-                  <MessageScrollerItem
-                    messageId={item.id}
-                    style={index >= items.length - EAGER_ITEMS ? EAGER_STYLE : undefined}
-                    scrollAnchor={item._tag === "message" && item.message.content._tag === "user"}
-                    className={cn(
-                      "rounded-lg ring-offset-4 ring-offset-background transition-[box-shadow,opacity] duration-[700ms,150ms]",
-                      item.id === highlighted && "ring-2 ring-primary/40",
-                      rewindFrom !== -1 && index >= rewindFrom && "opacity-40",
-                    )}
-                  >
-                    {item._tag === "turn" ? (
-                      <AgentTurn
-                        messages={item.messages}
-                        startedAt={item.startedAt}
-                        live={item.id === liveTurn}
-                        writing={item.id === liveTurn && draft !== ""}
-                        focused={item.id === focusedItem}
-                        end={turnEndOf(item.messages, turns)}
-                        changes={changesOf(item.messages, turnChanges)}
-                        toolCalls={toolCalls}
-                        approvals={approvals}
-                        worktreePath={worktreePath}
-                        latestPlan={plans.at(-1)?.toolUseId}
-                      />
-                    ) : (
-                      <TranscriptEntry
-                        message={item.message}
-                        delivered={delivered.has(item.id)}
-                        undoable={undoable.has(item.id)}
-                        focused={item.id === focusedItem}
-                      />
-                    )}
-                  </MessageScrollerItem>
-                  {rewind !== undefined && index === rewindFrom && (
-                    <MessageScrollerItem messageId="rewind">{rewind.card}</MessageScrollerItem>
-                  )}
-                  {underPrompt !== undefined && item.id === firstPrompt && (
-                    <MessageScrollerItem messageId="under-prompt">
-                      {underPrompt}
+              <MessageScrollerContent
+                ref={setContent}
+                aria-label="Conversation"
+                aria-busy={draft !== "" || working}
+                className="mx-auto w-full max-w-3xl gap-4 px-4 pt-16"
+                style={
+                  {
+                    paddingBottom: bottomInset + END_GAP,
+                    "--dock": `${bottomInset + END_GAP}px`,
+                    ...(topInset === undefined ? {} : { paddingTop: topInset }),
+                  } as CSSProperties
+                }
+              >
+                {items.length === 0 && draft === "" && empty !== undefined && (
+                  <MessageScrollerItem messageId="empty">{empty}</MessageScrollerItem>
+                )}
+                {earlier !== undefined && (
+                  <MessageScrollerItem messageId="earlier">{earlier}</MessageScrollerItem>
+                )}
+                {focus !== undefined && (
+                  <FocusMessage
+                    focus={focus}
+                    itemId={focusedItem ?? focus}
+                    present={focusedItem !== undefined}
+                    onMissing={onFocusMissing}
+                    onFocused={setHighlighted}
+                  />
+                )}
+                {settles && asked !== undefined && waitingItem !== undefined && (
+                  <PlanInView
+                    confirmationId={asked.confirmation.id}
+                    itemId={waitingItem}
+                    viewport={viewport}
+                    inset={bottomInset + END_GAP}
+                  />
+                )}
+                {underPrompt !== undefined && firstPrompt === undefined && (
+                  <MessageScrollerItem messageId="under-prompt">{underPrompt}</MessageScrollerItem>
+                )}
+                {items.map((item, index) => (
+                  <Fragment key={item.id}>
+                    <MessageScrollerItem
+                      messageId={item.id}
+                      style={index >= items.length - EAGER_ITEMS ? EAGER_STYLE : undefined}
+                      scrollAnchor={item._tag === "message" && item.message.content._tag === "user"}
+                      className={cn(
+                        "rounded-lg ring-offset-4 ring-offset-background transition-[box-shadow,opacity] duration-[700ms,150ms]",
+                        item.id === highlighted && "ring-2 ring-primary/40",
+                        rewindFrom !== -1 && index >= rewindFrom && "opacity-40",
+                      )}
+                    >
+                      {item._tag === "turn" ? (
+                        <AgentTurn
+                          messages={item.messages}
+                          startedAt={item.startedAt}
+                          live={item.id === liveTurn}
+                          writing={item.id === liveTurn && draft !== ""}
+                          focused={item.id === focusedItem}
+                          end={turnEndOf(item.messages, turns)}
+                          changes={changesOf(item.messages, turnChanges)}
+                          toolCalls={toolCalls}
+                          approvals={approvals}
+                          worktreePath={worktreePath}
+                          latestPlan={plans.at(-1)?.toolUseId}
+                        />
+                      ) : (
+                        <TranscriptEntry
+                          message={item.message}
+                          delivered={delivered.has(item.id)}
+                          undoable={undoable.has(item.id)}
+                          focused={item.id === focusedItem}
+                        />
+                      )}
+                      <KeptUnder item={item} />
                     </MessageScrollerItem>
-                  )}
-                </Fragment>
-              ))}
-              {draft !== "" && (
-                <MessageScrollerItem messageId="draft">
-                  <Message>
-                    <MessageBody>
-                      <Markdown text={draft} size="reading" streaming />
-                    </MessageBody>
-                  </Message>
-                </MessageScrollerItem>
-              )}
-              {draft === "" && working && liveTurn === undefined && (
-                <MessageScrollerItem messageId="working">
-                  <StepRow running label="Working" />
-                </MessageScrollerItem>
-              )}
-              {footer !== undefined && (
-                <MessageScrollerItem messageId="footer">{footer}</MessageScrollerItem>
-              )}
-            </MessageScrollerContent>
-          </MessageScrollerViewport>
-          <MessageScrollerButton style={{ bottom: bottomInset + END_GAP }} />
-          <PromptIndex
-            viewport={viewport}
-            items={items}
-            working={working}
-            earlier={earlier}
-            bottomInset={bottomInset}
-          />
-        </MessageScroller>
-      </MessageScrollerProvider>
+                    {rewind !== undefined && index === rewindFrom && (
+                      <MessageScrollerItem messageId="rewind">{rewind.card}</MessageScrollerItem>
+                    )}
+                    {underPrompt !== undefined && item.id === firstPrompt && (
+                      <MessageScrollerItem messageId="under-prompt">
+                        {underPrompt}
+                      </MessageScrollerItem>
+                    )}
+                  </Fragment>
+                ))}
+                {draft !== "" && (
+                  <MessageScrollerItem messageId="draft">
+                    <Message>
+                      <MessageBody>
+                        <Markdown text={draft} size="reading" streaming />
+                      </MessageBody>
+                    </Message>
+                  </MessageScrollerItem>
+                )}
+                {draft === "" && working && liveTurn === undefined && (
+                  <MessageScrollerItem messageId="working">
+                    <StepRow running label="Working" />
+                  </MessageScrollerItem>
+                )}
+                {thread !== null && <ThreadKeep sessionId={thread.id} />}
+                {footer !== undefined && (
+                  <MessageScrollerItem messageId="footer">{footer}</MessageScrollerItem>
+                )}
+              </MessageScrollerContent>
+            </MessageScrollerViewport>
+            <MessageScrollerButton style={{ bottom: bottomInset + END_GAP }} />
+            <PromptIndex
+              viewport={viewport}
+              items={items}
+              working={working}
+              earlier={earlier}
+              bottomInset={bottomInset}
+            />
+          </MessageScroller>
+        </MessageScrollerProvider>
+      </ThreadKeepsContext>
     </TranscriptActionsContext>
+  )
+}
+
+/** What was kept from a prompt, or from the reply it got. */
+function KeptUnder({ item }: { readonly item: ReturnType<typeof transcriptItems>[number] }) {
+  if (item._tag === "turn") {
+    const result = item.messages.find((message) => message.content._tag === "result")
+    return result === undefined ? null : <KeptHere place={result.id} className="pt-0" />
+  }
+  return item.message.content._tag === "user" ? (
+    <KeptHere place={item.message.id} className="ml-auto w-full max-w-[85%]" />
+  ) : null
+}
+
+/** A card for the thread itself, opened from the command palette. */
+function ThreadKeep({ sessionId }: { readonly sessionId: string }) {
+  const place = threadPlace(sessionId)
+  if (useOpenKeep(place) === undefined) return null
+  return (
+    <MessageScrollerItem messageId="keep">
+      <KeptHere place={place} />
+    </MessageScrollerItem>
   )
 }
 
@@ -394,9 +429,10 @@ function UserMessage({
           <MessageAttachments sessionId={sessionId} attachments={attachments} />
         )}
         <div className="flex items-start justify-end gap-1">
-          <MessageMore
+          <KeepButton
             messageId={message.id}
             text={text}
+            from="human"
             className={cn("mt-1.5 aria-expanded:opacity-100", REVEAL_USER)}
           />
           <CopyButton text={text} label="Copy message" className={cn("mt-1.5", REVEAL_USER)} />

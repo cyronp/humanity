@@ -5,7 +5,7 @@ import { useState } from "react"
 import { Spinner } from "@/components/ui/spinner"
 import { CopyButton } from "@/components/CopyButton"
 import { IconButton } from "@/components/IconButton"
-import { MessageMore } from "@/features/library/MessageMore"
+import { KeepButton } from "@/features/keep/KeepButton"
 import { formatTokens } from "@/features/session/usage"
 import { type TranscriptActions, type TurnEnd, useTranscriptActions } from "./transcriptActions.ts"
 import { TurnPageButton } from "./TurnPageButton.tsx"
@@ -96,9 +96,10 @@ function TurnActions({
       )}
       {onFork !== undefined && <ForkButton turn={turn} onFork={onFork} />}
       {turn.reply !== "" && resultId !== undefined && (
-        <MessageMore
+        <KeepButton
           messageId={resultId}
           text={turn.reply}
+          from="agent"
           className={cn(REVEAL_TURN, "aria-expanded:opacity-100")}
         />
       )}

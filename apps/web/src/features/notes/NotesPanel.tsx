@@ -11,8 +11,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { memoryDialog } from "@/features/memory/atoms"
-import { statementFrom } from "@/features/memory/memories"
+import type { KeepRequest } from "@/features/keep/atoms"
+import { KeepCard } from "@/features/keep/KeepCard"
+import { useKeepKinds } from "@/features/keep/KeepButton"
 import { copyToClipboard } from "@/lib/clipboard"
 import { PaneFooter, PaneHeader, PaneWell } from "@/features/session/panel/Pane"
 import { sendToComposer, useHasComposer } from "@/features/chat/composerBus"
@@ -21,7 +22,6 @@ import { Textarea } from "@/components/ui/textarea"
 import { sessionNotesAtom, setSessionNotesAtom } from "@/features/session/atoms"
 import { describeCause } from "@/lib/errors"
 import { useStoredFlag } from "@/features/terminal/dock"
-import { useTool } from "@/features/workflow/useWorkflow"
 import { taskCounts } from "./checklist.ts"
 import { NotesList } from "./NotesList.tsx"
 
@@ -72,11 +72,12 @@ export function NotesPanel({ session }: { readonly session: Session }) {
     setAdded(sendToComposer(sessionId, notesMessage(body, part)))
   }
 
-  const remembers = useTool("memory")
-  const saveToMemory = () =>
-    memoryDialog.show({
+  const kinds = useKeepKinds(session).filter((kind) => kind !== "bookmark")
+  const [keeping, setKeeping] = useState<KeepRequest>()
+  const keep = () =>
+    setKeeping({
       projectId: session.projectId,
-      statement: statementFrom(picked.current.trim() === "" ? text : picked.current),
+      text: picked.current.trim() === "" ? text : picked.current,
       source: { kind: "note", sessionId, messageId: null, label: session.title.slice(0, 300) },
     })
 
@@ -160,15 +161,24 @@ export function NotesPanel({ session }: { readonly session: Session }) {
               <Copy />
               Copy all
             </DropdownMenuItem>
-            {remembers && (
-              <DropdownMenuItem disabled={text.trim() === ""} onSelect={saveToMemory}>
+            {kinds.length > 0 && (
+              <DropdownMenuItem disabled={text.trim() === ""} onSelect={keep}>
                 <Brain />
-                Save to memory…
+                Keep a rule or a decision
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>
         </DropdownMenu>
       </PaneHeader>
+      {keeping !== undefined && (
+        <KeepCard
+          key={keeping.text}
+          request={keeping}
+          kinds={kinds}
+          onDone={() => setKeeping(undefined)}
+          className="mx-1.5 mb-1.5"
+        />
+      )}
       <PaneWell ref={well}>
         {typeof saving === "object" && (
           <InlineError className="border-b px-3.5 py-2 text-2sm">{saving.error}</InlineError>

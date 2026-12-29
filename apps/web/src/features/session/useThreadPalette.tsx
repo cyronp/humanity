@@ -3,6 +3,7 @@ import {
   acceptsMessages,
   DEFAULT_ACCOUNT,
   isNoProject,
+  MANUAL_SOURCE,
   PROVIDER_NAMES,
   type Session,
 } from "@humanity/contracts"
@@ -38,7 +39,7 @@ import { openWorkFolderAtom } from "@/features/system/atoms"
 import { useTool } from "@/features/workflow/useWorkflow"
 import { pushAtom, syncAtom } from "./atoms.ts"
 import { bugReportDialog } from "@/features/bug-report/BugReportDialog"
-import { rememberFor } from "@/features/memory/atoms"
+import { openKeep, threadPlace } from "@/features/keep/atoms"
 import { openReplay } from "@/features/replay/atoms"
 import { visualDialog } from "@/features/visual/atoms"
 import { contextInspector } from "./contextParts.ts"
@@ -124,10 +125,15 @@ export function useThreadPalette(
       },
       {
         id: "thread.remember",
-        title: "Save something to the project memory",
+        title: "Keep a rule or a decision",
         group: "This thread",
-        keywords: ["memory", "remember", "rule", "preference"],
-        run: () => rememberFor(session.projectId),
+        keywords: ["memory", "remember", "save", "preference"],
+        run: () =>
+          openKeep(threadPlace(session.id), {
+            projectId: session.projectId,
+            text: "",
+            source: MANUAL_SOURCE,
+          }),
       },
     ]
     const evidence = tools.filter(({ id }) => !off.has(id))

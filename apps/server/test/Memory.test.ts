@@ -83,6 +83,38 @@ describe("project memory", () => {
     }),
   )
 
+  it.live("takes what an agent suggests as a suggestion only, and once", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const memories = yield* MemoryService
+        const project = yield* addProject(repo)
+        const thread = yield* sessions.create({ projectId: project.id, prompt: "Hello" })
+        yield* waitForStatus(thread.id, "idle")
+        const suggest = (statement: string) =>
+          memories.suggest(thread, { kind: "rule", statement, why: null })
+        const refused = (statement: string) =>
+          Effect.map(Effect.flip(suggest(statement)), (error) => error.message)
+
+        const suggested = yield* suggest(RULE)
+        assert.strictEqual(suggested.state, "suggested")
+        assert.strictEqual(suggested.source.kind, "agent")
+        yield* sessions.sendMessage(thread.id, "Go on")
+        yield* waitForStatus(thread.id, "idle")
+        assert.notInclude(yield* lastSent, RULE)
+
+        assert.include(yield* refused(RULE), "already")
+        yield* memories.remove(suggested.id)
+        assert.include(yield* refused(RULE), "did not want")
+        assert.include(yield* refused("The key is sk-ant-api03-" + "a1B2".repeat(24)), "secret")
+        yield* turn(false)
+        assert.include(yield* refused("Use tabs in this project"), "off")
+        assert.lengthOf((yield* memories.list(project.id)).memories, 0)
+      }).pipe(Effect.provide(layer(home)))
+    }),
+  )
+
   it.live("reaches another provider of the same project, no other project, until removed", () =>
     Effect.gen(function* () {
       const { home, repo } = yield* setup()

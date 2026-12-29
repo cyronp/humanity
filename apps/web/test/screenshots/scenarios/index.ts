@@ -41,6 +41,7 @@ import {
   transcriptSearchAndMeters,
 } from "./review.ts"
 import { evidenceScenarios } from "./evidence.ts"
+import { keepScenarios } from "./keep.ts"
 import { insightScenarios } from "./insights.ts"
 import { agentReview, agentReviewWide } from "./agentReview.ts"
 import { planScenarios } from "./planFirst.ts"
@@ -75,6 +76,7 @@ import {
 
 export const scenarios: Readonly<Record<string, Scenario>> = {
   ...evidenceScenarios,
+  ...keepScenarios,
   ...insightScenarios,
   ...composerScenarios,
   ...working,

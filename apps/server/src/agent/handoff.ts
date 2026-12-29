@@ -16,6 +16,7 @@ import {
   THREAD_HISTORY_TOOL_NAME,
   isTodoTool,
   planIn,
+  suggestionIn,
   todoListOf,
   type TodoStatus,
   type ToolCall,
@@ -113,6 +114,10 @@ export const describeCall = (name: string, input: unknown): string => {
   }
   const plan = planIn(name, input)
   if (plan !== undefined) return `Proposed a plan: ${plan.title}`
+  const suggestion = suggestionIn(name, input)
+  if (suggestion !== undefined) {
+    return `Suggested keeping a ${suggestion.kind}: ${oneLine(suggestion.statement)}`
+  }
   switch (name) {
     case SHELL_TOOL:
     case POWERSHELL_TOOL: {

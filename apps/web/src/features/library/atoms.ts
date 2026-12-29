@@ -1,4 +1,4 @@
-import type { BookmarkDraft, ProjectId } from "@humanity/contracts"
+import type { ProjectId } from "@humanity/contracts"
 import { dialogState } from "@/lib/dialogState"
 import { HumanityClient, keys } from "@/lib/rpc"
 
@@ -15,7 +15,6 @@ export const saveTemplateAtom = HumanityClient.mutation("Library.saveTemplate")
 export const removeTemplateAtom = HumanityClient.mutation("Library.removeTemplate")
 
 export const bookmarksDialog = dialogState<{ readonly projectId: ProjectId | undefined }>()
-export const bookmarkDialog = dialogState<BookmarkDraft>()
 
 export interface TemplatesRequest {
   readonly projectId: ProjectId

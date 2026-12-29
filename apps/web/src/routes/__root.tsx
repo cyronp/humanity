@@ -23,9 +23,7 @@ import { VisualDialog } from "@/features/visual/VisualDialog"
 import { FocusMode } from "@/features/focus/FocusMode"
 import { BookmarkDialogs } from "@/features/library/BookmarkDialogs"
 import { TemplatesDialog } from "@/features/library/TemplatesDialog"
-import { DecisionDialog } from "@/features/memory/DecisionDialog"
 import { MemoryFilesDialog } from "@/features/memory/MemoryFilesDialog"
-import { SaveMemoryDialog } from "@/features/memory/SaveMemoryDialog"
 import { MergeSimulatorDialog } from "@/features/merge-simulator/MergeSimulatorDialog"
 import { SettingsDialog } from "@/features/settings/SettingsDialog"
 import { AppSidebar } from "@/features/sidebar/AppSidebar"
@@ -103,8 +101,6 @@ function RootLayout() {
       <AddRepositoryDialog />
       <MergeSimulatorDialog />
       <FocusMode />
-      <SaveMemoryDialog />
-      <DecisionDialog />
       <MemoryFilesDialog />
       <BookmarkDialogs />
       <TemplatesDialog />

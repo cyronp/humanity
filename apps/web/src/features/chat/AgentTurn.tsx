@@ -9,6 +9,7 @@ import { TriangleAlert } from "lucide-react"
 import { memo, useMemo, useState } from "react"
 import { Collapsible } from "@/components/ui/collapsible"
 import { isCurrent } from "@/features/tools/registry"
+import { SuggestedKeep } from "@/features/keep/KeptHere"
 import { PlanCard } from "@/features/plans/PlanCard"
 import { planRequest, planState } from "@/features/plans/plans"
 import { VisualCard } from "@/features/visuals/VisualCard"
@@ -163,6 +164,12 @@ export const AgentTurn = memo(function AgentTurn({
             call={toolCalls[part.toolUseId]}
             live={live}
             latest={part.toolUseId === latestPlan}
+          />
+        ) : part._tag === "suggestion" ? (
+          <SuggestedKeep
+            key={part.toolUseId}
+            suggestion={part.suggestion}
+            call={toolCalls[part.toolUseId]}
           />
         ) : (
           <VisualCard key={part.toolUseId} visual={part.visual} />
