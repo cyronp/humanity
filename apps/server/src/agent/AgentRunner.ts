@@ -46,6 +46,7 @@ export interface AgentRunOptions {
   readonly allowedTools: ReadonlyArray<string>
   readonly offersOpenThread: boolean
   readonly workspace?: string | undefined
+  readonly projectConfigRoot?: string | undefined
   readonly trustProjectSettings?: boolean | undefined
   readonly ephemeral?: boolean | undefined
   readonly suggestsPrompts?: boolean | undefined

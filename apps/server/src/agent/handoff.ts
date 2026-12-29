@@ -581,6 +581,7 @@ export const THREAD_HISTORY_TOOL_DEFINITION = {
     additionalProperties: false,
   },
   annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+  _meta: { "anthropic/alwaysLoad": true },
 }
 
 export const handoffPreviewOf = (handoff: Handoff, editable: boolean): HandoffPreview => ({

@@ -1,12 +1,20 @@
 import {
   type CanUseTool,
+  type ElicitationResult,
   type HookCallback,
   type McpServerConfig,
+  type OnElicitation,
   type PermissionResult,
   query,
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk"
-import { type ContextUsage, type ReasoningEffort, toolMode } from "@humanity/contracts"
+import {
+  type ContextUsage,
+  HUMANITY_MCP_SERVER,
+  MCP_REQUEST_TOOL,
+  type ReasoningEffort,
+  toolMode,
+} from "@humanity/contracts"
 import { Effect, Layer, Option, Stream } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import {
@@ -182,19 +190,38 @@ const userContent = (message: AgentUserMessage): SDKUserMessage["message"]["cont
   ]
 }
 
-const sdkMcpServers = (extensions: AgentExtensions): Record<string, McpServerConfig> =>
+const asksForInput = (schema: unknown): boolean => {
+  if (typeof schema !== "object" || schema === null) return false
+  const properties = (schema as { readonly properties?: unknown }).properties
+  return typeof properties === "object" && properties !== null && Object.keys(properties).length > 0
+}
+
+const sdkMcpServerConfig = (
+  name: string,
+  server: AgentExtensions["mcpServers"][string],
+): McpServerConfig =>
+  server.type === "stdio"
+    ? { type: "stdio", command: server.command, args: [...server.args], env: { ...server.env } }
+    : {
+        type: server.type,
+        url: server.url,
+        headers: { ...server.headers },
+        ...(server.timeoutMs === undefined ? {} : { timeout: server.timeoutMs }),
+        ...(name === HUMANITY_MCP_SERVER ? { alwaysLoad: true } : {}),
+      }
+
+const startupMcpServers = (extensions: AgentExtensions): Record<string, McpServerConfig> => {
+  const humanity = extensions.mcpServers[HUMANITY_MCP_SERVER]
+  return humanity === undefined
+    ? {}
+    : { [HUMANITY_MCP_SERVER]: sdkMcpServerConfig(HUMANITY_MCP_SERVER, humanity) }
+}
+
+const dynamicMcpServers = (extensions: AgentExtensions): Record<string, McpServerConfig> =>
   Object.fromEntries(
-    Object.entries(extensions.mcpServers).map(([name, server]): [string, McpServerConfig] => [
-      name,
-      server.type === "stdio"
-        ? { type: "stdio", command: server.command, args: [...server.args], env: { ...server.env } }
-        : {
-            type: server.type,
-            url: server.url,
-            headers: { ...server.headers },
-            ...(server.timeoutMs === undefined ? {} : { timeout: server.timeoutMs }),
-          },
-    ]),
+    Object.entries(extensions.mcpServers)
+      .filter(([name]) => name !== HUMANITY_MCP_SERVER)
+      .map(([name, server]): [string, McpServerConfig] => [name, sdkMcpServerConfig(name, server)]),
   )
 
 export const AgentRunnerLive = Layer.effect(
@@ -239,10 +266,36 @@ export const AgentRunnerLive = Layer.effect(
             }),
           )
 
+        const onElicitation: OnElicitation = (request, { signal, requestId }) => {
+          if (
+            (request.mode !== undefined && request.mode !== "form") ||
+            asksForInput(request.requestedSchema)
+          ) {
+            return Promise.resolve<ElicitationResult>({ action: "decline" })
+          }
+          return runPromise(
+            options.canUseTool({
+              toolName: MCP_REQUEST_TOOL,
+              input: { server: request.serverName, message: request.message },
+              toolUseId: requestId,
+            }),
+            { signal },
+          ).then(
+            (decision): ElicitationResult =>
+              decision.behavior === "allow"
+                ? { action: "accept", content: {} }
+                : { action: "decline" },
+            (): ElicitationResult => ({ action: "decline" }),
+          )
+        }
+
         const handle = query({
           prompt: inbox,
           options: {
             cwd: options.cwd,
+            ...(options.projectConfigRoot === undefined
+              ? {}
+              : { projectConfigRoot: options.projectConfigRoot }),
             pathToClaudeCodeExecutable: claudeExecutable(launch),
             ...(options.resume === undefined ? {} : { resume: options.resume }),
             ...(options.resume === undefined || options.forkAt === undefined
@@ -253,8 +306,11 @@ export const AgentRunnerLive = Layer.effect(
             permissionMode: "default",
             disallowedTools: [...OWN_PLAN_TOOLS],
             ...(options.ephemeral === true ? { persistSession: false } : {}),
-            allowedTools: [...options.allowedTools],
+            allowedTools: options.allowedTools.filter((tool) => tool !== "Skill"),
             canUseTool,
+            onElicitation,
+            perTaskStopAffordance: true,
+            agentProgressSummaries: true,
             hooks: {
               PreToolUse: [
                 {
@@ -293,8 +349,10 @@ export const AgentRunnerLive = Layer.effect(
               append: systemPromptAppend(options.offersOpenThread, options.workspace),
             },
             includePartialMessages: true,
+            forwardSubagentText: true,
             promptSuggestions: options.suggestsPrompts === true,
-            mcpServers: sdkMcpServers(options.extensions),
+            mcpServers: startupMcpServers(options.extensions),
+            ...(options.trustProjectSettings === true ? {} : { strictMcpConfig: true }),
             plugins: options.extensions.plugins.map((path) => ({
               type: "local" as const,
               path,
@@ -312,6 +370,21 @@ export const AgentRunnerLive = Layer.effect(
           },
         })
 
+        const initialDynamic = dynamicMcpServers(options.extensions)
+        const initialMcpReady =
+          Object.keys(initialDynamic).length === 0
+            ? undefined
+            : handle.setMcpServers(initialDynamic).then(
+                () => undefined,
+                (cause) => {
+                  runPromise(
+                    Effect.logWarning("initial MCP servers could not be set", errorMessage(cause)),
+                  ).catch(() => {})
+                },
+              )
+        const waitInitialMcp =
+          initialMcpReady === undefined ? Effect.void : Effect.promise(() => initialMcpReady)
+
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             inbox.end()
@@ -325,23 +398,29 @@ export const AgentRunnerLive = Layer.effect(
             (cause) => new AgentRunError({ message: errorMessage(cause) }),
           ),
           send: (message: AgentUserMessage) =>
-            Effect.map(withMentions(options.cwd, message), (said) =>
-              inbox.push({
-                type: "user",
-                message: { role: "user", content: userContent(said) },
-                parent_tool_use_id: null,
-              }),
+            waitInitialMcp.pipe(
+              Effect.andThen(withMentions(options.cwd, message)),
+              Effect.map((said) =>
+                inbox.push({
+                  type: "user",
+                  message: { role: "user", content: userContent(said) },
+                  parent_tool_use_id: null,
+                }),
+              ),
             ),
           steer: (message: AgentUserMessage) =>
-            Effect.map(withMentions(options.cwd, message), (said) => {
-              inbox.push({
-                type: "user",
-                message: { role: "user", content: userContent(said) },
-                parent_tool_use_id: null,
-                priority: "next",
-              })
-              return true
-            }),
+            waitInitialMcp.pipe(
+              Effect.andThen(withMentions(options.cwd, message)),
+              Effect.map((said) => {
+                inbox.push({
+                  type: "user",
+                  message: { role: "user", content: userContent(said) },
+                  parent_tool_use_id: null,
+                  priority: "next",
+                })
+                return true
+              }),
+            ),
           interrupt: Effect.tryPromise(() => handle.interrupt()).pipe(Effect.ignore),
           stopTask: (taskId: string) =>
             Effect.tryPromise({
@@ -359,13 +438,17 @@ export const AgentRunnerLive = Layer.effect(
               catch: (cause) => new AgentRunError({ message: errorMessage(cause) }),
             }),
           applyExtensions: (extensions: AgentExtensions) =>
-            Effect.tryPromise({
-              try: async () => {
-                await handle.setMcpServers(sdkMcpServers(extensions))
-                await handle.reloadPlugins()
-              },
-              catch: (cause) => new AgentRunError({ message: errorMessage(cause) }),
-            }),
+            waitInitialMcp.pipe(
+              Effect.andThen(
+                Effect.tryPromise({
+                  try: async () => {
+                    await handle.setMcpServers(dynamicMcpServers(extensions))
+                    await handle.reloadPlugins()
+                  },
+                  catch: (cause) => new AgentRunError({ message: errorMessage(cause) }),
+                }),
+              ),
+            ),
           contextUsage: quietly(
             () => handle.getContextUsage({ detail: "summary" }),
             (usage): ContextUsage | undefined =>
