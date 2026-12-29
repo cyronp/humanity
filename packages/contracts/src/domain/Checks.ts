@@ -86,6 +86,27 @@ export const CheckSuite = Schema.Struct({
 })
 export type CheckSuite = typeof CheckSuite.Type
 
+export const CheckCategory = Schema.Literals(["lint", "typecheck", "test", "build", "e2e"])
+export type CheckCategory = typeof CheckCategory.Type
+
+export const DiscoveredCheck = Schema.Struct({
+  name: Schema.String.check(Schema.makeFilter(isSuiteName)),
+  category: CheckCategory,
+  scriptName: Schema.String,
+  command: Schema.String.check(Schema.isMaxLength(MAX_SUITE_COMMAND_LENGTH)),
+  workingFolder: Schema.String,
+  packageName: Schema.NullOr(Schema.String),
+  scriptBody: Schema.String,
+  recommendedAutoRun: Schema.Boolean,
+  selectedByDefault: Schema.Boolean,
+})
+export type DiscoveredCheck = typeof DiscoveredCheck.Type
+
+export const DiscoveredChecks = Schema.Struct({
+  suggestions: Schema.Array(DiscoveredCheck),
+})
+export type DiscoveredChecks = typeof DiscoveredChecks.Type
+
 export const CHECKS_TIMEOUT_MS = 1_800_000
 export const CHECKS_OUTPUT_LINES = 200
 export const CHECKS_MESSAGE_LINES = 80

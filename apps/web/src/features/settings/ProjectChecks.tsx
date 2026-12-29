@@ -1,21 +1,27 @@
+import { useAtomSet } from "@effect/atom-react"
 import {
   type CheckSuite,
   checkSuitesOf,
+  type DiscoveredCheck,
   isSuiteName,
   MAX_CHECK_SUITES,
   MAX_SUITE_COMMAND_LENGTH,
   type Project,
 } from "@humanity/contracts"
-import { Plus, Trash2 } from "lucide-react"
-import { useState } from "react"
+import { Exit } from "effect"
+import { Plus, Sparkles, Trash2 } from "lucide-react"
+import { useEffect, useState } from "react"
 import { CommitInput } from "@/components/CommitInput"
 import { ErrorNote } from "@/components/ErrorNote"
 import { IconButton } from "@/components/IconButton"
 import { Button } from "@/components/ui/button"
+import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
-import { setProjectSettingsAtom } from "@/features/projects/atoms"
+import { discoverProjectChecksAtom, setProjectSettingsAtom } from "@/features/projects/atoms"
+import { describeCause } from "@/lib/errors"
 import { keys } from "@/lib/rpc"
 import { useAction } from "@/lib/useAction"
+import { CheckSetupPicker } from "./CheckSetupPicker.tsx"
 import { SettingsGroup, SettingsRows } from "./SettingsLayout.tsx"
 import { SwitchSetting } from "./SettingsFields.tsx"
 import { SettingsNote } from "./SettingsResults.tsx"
@@ -28,8 +34,37 @@ const nextName = (suites: ReadonlyArray<CheckSuite>) =>
 
 export function ProjectChecks({ project }: { readonly project: Project }) {
   const { run: save, error } = useAction(setProjectSettingsAtom)
+  const discover = useAtomSet(discoverProjectChecksAtom, { mode: "promiseExit" })
   const [nameError, setNameError] = useState<string>()
+  const [discoverError, setDiscoverError] = useState<string>()
+  const [discovering, setDiscovering] = useState(false)
+  const [discovered, setDiscovered] = useState<{
+    readonly projectId: string
+    readonly suggestions: ReadonlyArray<DiscoveredCheck>
+    readonly version: number
+  }>()
+  const [dismissedFor, setDismissedFor] = useState<string>()
   const suites = checkSuitesOf(project.settings)
+
+  const hasInitialSuites = suites.length > 0
+  useEffect(() => {
+    if (hasInitialSuites) return
+    let live = true
+    void discover({ payload: { projectId: project.id } }).then((exit) => {
+      if (!live) return
+      if (Exit.isSuccess(exit) && exit.value.suggestions.length > 0) {
+        setDiscovered({
+          projectId: project.id,
+          suggestions: exit.value.suggestions,
+          version: 1,
+        })
+      }
+    })
+    return () => {
+      live = false
+    }
+  }, [discover, hasInitialSuites, project.id])
+
   const saveSuites = (
     checks: ReadonlyArray<CheckSuite>,
     autoVerify = project.settings.autoVerify,
@@ -44,11 +79,48 @@ export function ProjectChecks({ project }: { readonly project: Project }) {
   const update = (index: number, patch: Partial<CheckSuite>) =>
     saveSuites(suites.map((suite, at) => (at === index ? { ...suite, ...patch } : suite)))
 
+  const runDiscover = async () => {
+    setDiscovering(true)
+    setDiscoverError(undefined)
+    setDismissedFor(undefined)
+    const exit = await discover({ payload: { projectId: project.id } })
+    setDiscovering(false)
+    if (Exit.isFailure(exit)) {
+      setDiscoverError(describeCause(exit.cause))
+      return
+    }
+    setDiscovered((prev) => ({
+      projectId: project.id,
+      suggestions: exit.value.suggestions,
+      version: (prev?.version ?? 0) + 1,
+    }))
+  }
+
+  const activeDiscovery =
+    discovered?.projectId === project.id && dismissedFor !== project.id ? discovered : undefined
+
   return (
     <SettingsGroup title="Checks">
       <SettingsNote>
         Commands that verify a thread's work. Each runs in its terminal, as you.
       </SettingsNote>
+      {activeDiscovery !== undefined && (
+        <div className="pt-2">
+          <CheckSetupPicker
+            key={`${project.id}-${activeDiscovery.version}-${suites.length}`}
+            suggestions={activeDiscovery.suggestions}
+            existing={suites}
+            initialAutoVerify={project.settings.autoVerify || suites.length === 0}
+            submitLabel="Save selected checks"
+            skipLabel="Dismiss"
+            onSave={(merged, autoVerify) => {
+              saveSuites(merged, autoVerify)
+              setDismissedFor(project.id)
+            }}
+            onSkip={() => setDismissedFor(project.id)}
+          />
+        </div>
+      )}
       <div className="flex flex-col gap-1.5 py-2" role="list" aria-label="Check suites">
         {suites.length > 0 && (
           <div className="grid grid-cols-[9rem_1fr_auto_auto] items-center gap-2 px-1 text-xs text-muted-foreground">
@@ -115,7 +187,7 @@ export function ProjectChecks({ project }: { readonly project: Project }) {
             </IconButton>
           </div>
         ))}
-        <div>
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="outline"
             size="sm"
@@ -128,6 +200,15 @@ export function ProjectChecks({ project }: { readonly project: Project }) {
             <Plus />
             Add a check
           </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={discovering}
+            onClick={() => void runDiscover()}
+          >
+            {discovering ? <Spinner /> : <Sparkles />}
+            Discover from package.json
+          </Button>
         </div>
       </div>
       <SettingsRows>
@@ -139,6 +220,9 @@ export function ProjectChecks({ project }: { readonly project: Project }) {
           onCheckedChange={(autoVerify) => saveSuites(suites, autoVerify)}
         />
       </SettingsRows>
+      {discoverError !== undefined && (
+        <ErrorNote title="Could not inspect package scripts" message={discoverError} />
+      )}
       {nameError !== undefined && <ErrorNote title="The name was not saved" message={nameError} />}
       {error !== undefined && <ErrorNote title="The checks were not saved" message={error} />}
     </SettingsGroup>
