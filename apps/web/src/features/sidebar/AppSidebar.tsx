@@ -3,7 +3,7 @@ import { isNoProject, NO_PROJECT, type Project, type Session } from "@humanity/c
 import { Link, useNavigate, useParams } from "@tanstack/react-router"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
-import { ChartColumn, Search, Settings, SquarePen, X } from "lucide-react"
+import { ChartColumn, GitMerge, Search, Settings, SquarePen, X } from "lucide-react"
 import { type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import { BrandMark } from "@/components/brand/BrandMark"
 import { IconButton } from "@/components/IconButton"
@@ -25,6 +25,7 @@ import { allSessionsAtom } from "@/features/session/atoms"
 import { AccountSwitcher } from "@/features/providers/AccountSwitcher"
 import { openSettings } from "@/features/settings/settings"
 import { useAllTelemetry } from "@/features/telemetry/atoms"
+import { openMergeSimulator } from "@/features/merge-simulator/state"
 import { openUsage } from "@/features/usage/usage"
 import { ArchiveThreadButton } from "./ArchiveThreadButton.tsx"
 import { BulkBar } from "./BulkBar.tsx"
@@ -172,6 +173,18 @@ export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode
       <div className="flex shrink-0 items-center justify-between p-2">
         <AccountSwitcher onNavigate={close} />
         <div className="flex items-center gap-0.5">
+          <IconButton
+            variant="muted"
+            size="icon-sm"
+            side="top"
+            label="Merge simulator"
+            onClick={() => {
+              close()
+              openMergeSimulator()
+            }}
+          >
+            <GitMerge />
+          </IconButton>
           <IconButton
             variant="muted"
             size="icon-sm"

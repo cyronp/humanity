@@ -14,6 +14,7 @@ import { SecretsDialog } from "@/features/secrets/SecretsDialog"
 import { Onboarding } from "@/features/onboarding/Onboarding"
 import { useOnboarding } from "@/features/onboarding/state"
 import { AddRepositoryDialog } from "@/features/projects/AddRepositoryDialog"
+import { MergeSimulatorDialog } from "@/features/merge-simulator/MergeSimulatorDialog"
 import { SettingsDialog } from "@/features/settings/SettingsDialog"
 import { AppSidebar } from "@/features/sidebar/AppSidebar"
 import { ThreadNumberShortcuts } from "@/features/sidebar/ThreadNumberShortcuts"
@@ -88,6 +89,7 @@ function RootLayout() {
       <ApprovalInbox />
       <ThreadNumberShortcuts />
       <AddRepositoryDialog />
+      <MergeSimulatorDialog />
       <CommandPalette messages={MESSAGE_SEARCH} />
       <SecretsDialog />
     </SidebarProvider>

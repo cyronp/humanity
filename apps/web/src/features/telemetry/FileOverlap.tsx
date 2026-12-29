@@ -1,10 +1,12 @@
 import { useAtomValue } from "@effect/atom-react"
 import type { Session } from "@humanity/contracts"
 import { AsyncResult } from "effect/reactivity"
-import { GitFork, TriangleAlert } from "lucide-react"
+import { GitFork, GitMerge, TriangleAlert } from "lucide-react"
 import { type ReactNode, useMemo } from "react"
+import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { openMergeSimulator } from "@/features/merge-simulator/state"
 import { allSessionsAtom } from "@/features/session/atoms"
 import { requestOpenFile } from "@/features/files/openRequest"
 import { ThreadAnchor } from "@/features/panes/ThreadAnchor"
@@ -100,6 +102,29 @@ function OverlapPopover({
             ))}
           </div>
         </ScrollArea>
+        {session.branch !== null && overlaps.some((o) => o.session.branch !== null) && (
+          <div className="border-t px-3 py-2">
+            <Button
+              variant="outline"
+              size="xs"
+              className="w-full"
+              onClick={() =>
+                openMergeSimulator({
+                  projectId: session.projectId,
+                  branches: [
+                    session.branch!,
+                    ...overlaps
+                      .map((o) => o.session.branch)
+                      .filter((b): b is string => b !== null && b !== session.branch),
+                  ],
+                })
+              }
+            >
+              <GitMerge className="size-3.5" />
+              Simulate merge together
+            </Button>
+          </div>
+        )}
       </PopoverContent>
     </Popover>
   )
