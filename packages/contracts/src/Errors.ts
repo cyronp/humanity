@@ -661,3 +661,25 @@ export class MemoryUnavailable extends Schema.TaggedError<MemoryUnavailable>()(
     return this.reason
   }
 }
+
+export class ReplayUnavailable extends Schema.TaggedError<ReplayUnavailable>()(
+  "ReplayUnavailable",
+  {
+    reason: Schema.String,
+  },
+) {
+  override get message() {
+    return this.reason
+  }
+}
+
+export class CaptureUnavailable extends Schema.TaggedError<CaptureUnavailable>()(
+  "CaptureUnavailable",
+  {
+    reason: Schema.String,
+  },
+) {
+  override get message() {
+    return this.reason
+  }
+}

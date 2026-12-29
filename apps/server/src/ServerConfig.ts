@@ -29,6 +29,7 @@ export interface ServerConfigShape {
   readonly envDir: string
   readonly backupsDir: string
   readonly screenshotsDir: string
+  readonly capturesDir: string
   readonly webDist: string | undefined
   readonly webOrigin: string
 }
@@ -65,6 +66,7 @@ const make = (options: {
     envDir: join(home, "env"),
     backupsDir: join(home, "backups"),
     screenshotsDir: join(home, "screenshots"),
+    capturesDir: join(home, "captures"),
     webDist: options.webDist,
     webOrigin: options.webOrigin ?? `http://127.0.0.1:${options.port}`,
   }

@@ -37,12 +37,15 @@ import { PreferencesHandlers } from "./rpc/PreferencesHandlers.ts"
 import { PreviewHandlers } from "./rpc/PreviewHandlers.ts"
 import { ProjectsHandlers } from "./rpc/ProjectsHandlers.ts"
 import { PullRequestsHandlers } from "./rpc/PullRequestsHandlers.ts"
+import { CapturesHandlers, ReplayHandlers } from "./rpc/ReplayHandlers.ts"
 import { SessionsHandlers } from "./rpc/SessionsHandlers.ts"
 import { SystemHandlers } from "./rpc/SystemHandlers.ts"
 import { TerminalsHandlers } from "./rpc/TerminalsHandlers.ts"
 import { UpdatesHandlers } from "./rpc/UpdatesHandlers.ts"
 import { ServerConfig } from "./ServerConfig.ts"
 import { AgentCliService } from "./services/AgentCliService.ts"
+import { CaptureService } from "./services/CaptureService.ts"
+import { ReplayService } from "./services/ReplayService.ts"
 import { ApprovalService } from "./services/ApprovalService.ts"
 import { ExtensionsService } from "./services/ExtensionsService.ts"
 import { ForgeSync } from "./services/ForgeSync.ts"
@@ -80,6 +83,7 @@ export const Services = Layer.mergeAll(
     HistoryImport.layer,
     FilesService.layer,
     MergeSimulator.layer,
+    ReplayService.layer.pipe(Layer.provideMerge(CaptureService.layer)),
     MergedThreads.layer.pipe(
       Layer.provideMerge(ThreadTelemetry.layer),
       Layer.provideMerge(PullRequestFollower.layer),
@@ -134,6 +138,8 @@ export const RpcHandlers = Layer.mergeAll(
   SystemHandlers,
   MemoryHandlers,
   OutcomesHandlers,
+  ReplayHandlers,
+  CapturesHandlers,
 )
 
 export const App = HttpApp.pipe(Layer.provide(RpcHandlers), Layer.provideMerge(Services))

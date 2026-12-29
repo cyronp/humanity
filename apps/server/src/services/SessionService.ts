@@ -179,7 +179,7 @@ import {
   rebuildHandoff,
 } from "../agent/handoff.ts"
 import { FORK_SEARCH_LIMIT, forkPoint } from "../agent/forkPoint.ts"
-import { CheckpointStore, diffTotals, parseNulList } from "../checkpoints/CheckpointStore.ts"
+import { CheckpointStore, diffTotals } from "../checkpoints/CheckpointStore.ts"
 import { CheckpointRepo } from "../db/CheckpointRepo.ts"
 import {
   cleanCommitMessage,
@@ -209,6 +209,7 @@ import { type DiffOptions, type GitError, GitService } from "./GitService.ts"
 import type { LoggedCommit } from "./gitParsers.ts"
 import { type HumanFileChange, humanChangesNote, humanEditsNote } from "../files/humanEdits.ts"
 import { ExtensionsService } from "./ExtensionsService.ts"
+import { removeUnlisted } from "./detachedWorktree.ts"
 import { FileSearchService } from "./FileSearchService.ts"
 import { MemoryService } from "./MemoryService.ts"
 import { OutcomeService } from "./OutcomeService.ts"
@@ -3626,6 +3627,10 @@ export class SessionService extends Context.Service<
         if (isInsideDir(config.screenshotsDir, screenshots)) {
           yield* fs.remove(screenshots, { recursive: true }).pipe(Effect.ignore)
         }
+        const captures = join(config.capturesDir, sessionId)
+        if (isInsideDir(config.capturesDir, captures)) {
+          yield* fs.remove(captures, { recursive: true }).pipe(Effect.ignore)
+        }
         humanEdits.delete(sessionId)
         humanChanges.delete(sessionId)
         agentNotes.delete(sessionId)
@@ -4210,27 +4215,7 @@ export class SessionService extends Context.Service<
         })
 
       const matchFiles = (target: string, listed: ReadonlyArray<string>) =>
-        Effect.gen(function* () {
-          const tracked = parseNulList(yield* git.exec(target, ["ls-files", "-z"]))
-          const ignored = new Set(
-            parseNulList(
-              yield* git.exec(target, [
-                "ls-files",
-                "-z",
-                "--cached",
-                "--ignored",
-                "--exclude-standard",
-              ]),
-            ),
-          )
-          const kept = new Set(listed)
-          for (const path of tracked) {
-            if (kept.has(path) || ignored.has(path)) continue
-            const absolute = join(target, path)
-            if (!isInsideDir(target, absolute)) continue
-            yield* fs.remove(absolute, { force: true }).pipe(Effect.ignore)
-          }
-        })
+        removeUnlisted(git, fs, target, listed)
 
       const fork = Effect.fn("SessionService.fork")(function* (
         sessionId: string,

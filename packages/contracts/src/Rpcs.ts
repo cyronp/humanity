@@ -1,5 +1,7 @@
+import { CapturesRpcs } from "./rpc/Captures.ts"
 import { MemoryRpcs } from "./rpc/Memory.ts"
 import { OutcomesRpcs } from "./rpc/Outcomes.ts"
+import { ReplayRpcs } from "./rpc/Replay.ts"
 import { AgentClisRpcs } from "./rpc/AgentClis.ts"
 import { ApprovalsRpcs } from "./rpc/Approvals.ts"
 import { ExtensionsRpcs } from "./rpc/Extensions.ts"
@@ -35,6 +37,8 @@ export const HumanityRpcs = ProjectsRpcs.merge(
   SystemRpcs,
   MemoryRpcs,
   OutcomesRpcs,
+  ReplayRpcs,
+  CapturesRpcs,
 )
 
 export const RPC_PATH = "/rpc"
