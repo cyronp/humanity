@@ -24,6 +24,7 @@ import {
 import { type MockHandlers, value } from "../mockSocket.ts"
 import { baseHandlers } from "./base.ts"
 import { memory } from "./evidence.ts"
+import { switches } from "./insights.ts"
 import { ACME, backgroundThreads, projects } from "./world.ts"
 
 const PATH = "/projects/p-acme/sessions/s-keep"
@@ -102,21 +103,23 @@ const messages = [
   turnResult(thread.id, -8),
 ]
 
+const SAVED: ReadonlyArray<Memory> = [
+  memory("m-npm", "Use yarn"),
+  memory("m-corrected", "Use npm, never yarn", {
+    state: "suggested",
+    source: source("correction", corrected.id),
+  }),
+  memory("m-agent", "The server owns the 90 day limit, the client only shows it", {
+    state: "suggested",
+    category: "decision",
+    rationale: "Two copies of the limit drifted apart once already.",
+    source: source("agent", null),
+  }),
+]
+
 /** Entries that change as the cards are answered, so the whole way through can be tried. */
-const store = (): MockHandlers => {
-  let memories: ReadonlyArray<Memory> = [
-    memory("m-npm", "Use yarn"),
-    memory("m-corrected", "Use npm, never yarn", {
-      state: "suggested",
-      source: source("correction", corrected.id),
-    }),
-    memory("m-agent", "The server owns the 90 day limit, the client only shows it", {
-      state: "suggested",
-      category: "decision",
-      rationale: "Two copies of the limit drifted apart once already.",
-      source: source("agent", null),
-    }),
-  ]
+const store = (saved = SAVED): MockHandlers => {
+  let memories = saved
   let decisions: ReadonlyArray<ArchitectureDecision> = []
   let bookmarks: ReadonlyArray<Bookmark> = [
     {
@@ -253,9 +256,31 @@ const opened = (kind: "rule" | "decision" | "bookmark") =>
       ),
   )
 
+const offered = (): Scenario => ({
+  path: PATH,
+  handlers: baseHandlers({
+    projects,
+    sessions: [thread, ...backgroundThreads],
+    views: {
+      "s-keep": [
+        snapshot({
+          session: thread,
+          messages: [asked, ...read.messages, capped, firstEnd, corrected],
+          toolCalls: read.toolCalls,
+          contextUsed: 41_000,
+        }),
+      ],
+    },
+    extra: { ...store([]), ...switches() },
+  }),
+})
+
 export const keepScenarios: Readonly<Record<string, Scenario>> = {
   "keep-suggested": inThread(),
   "keep-rule": opened("rule"),
   "keep-decision": opened("decision"),
   "keep-bookmark": opened("bookmark"),
+  /** A message that reads like a rule, with every optional tool as it starts. */
+  "tool-offers": offered(),
+  "tool-offers-home": { ...offered(), path: "/" },
 }

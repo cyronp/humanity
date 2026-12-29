@@ -10,6 +10,7 @@ import { openMergeSimulator } from "@/features/merge-simulator/state"
 import { allSessionsAtom } from "@/features/session/atoms"
 import { requestOpenFile } from "@/features/files/openRequest"
 import { ThreadAnchor } from "@/features/panes/ThreadAnchor"
+import { ToolOffer } from "@/features/workflow/ToolOffer"
 import { useTool } from "@/features/workflow/useWorkflow"
 import { useAllTelemetry } from "./atoms.ts"
 import { fileOverlapSummary, type ThreadOverlap, threadOverlaps } from "./overlaps.ts"
@@ -61,6 +62,17 @@ function OverlapPopover({
   readonly children: ReactNode
 }) {
   const simulates = useTool("mergeTools")
+  const simulate = () =>
+    openMergeSimulator({
+      projectId: session.projectId,
+      branches: [
+        session.branch!,
+        ...overlaps
+          .map((o) => o.session.branch)
+          .filter((b): b is string => b !== null && b !== session.branch),
+      ],
+    })
+  const mergeable = session.branch !== null && overlaps.some((o) => o.session.branch !== null)
   return (
     <Popover>
       <PopoverTrigger asChild>{children}</PopoverTrigger>
@@ -104,31 +116,25 @@ function OverlapPopover({
             ))}
           </div>
         </ScrollArea>
-        {simulates &&
-          session.branch !== null &&
-          overlaps.some((o) => o.session.branch !== null) && (
+        {mergeable &&
+          (simulates ? (
             <div className="border-t px-3 py-2">
-              <Button
-                variant="outline"
-                size="xs"
-                className="w-full"
-                onClick={() =>
-                  openMergeSimulator({
-                    projectId: session.projectId,
-                    branches: [
-                      session.branch!,
-                      ...overlaps
-                        .map((o) => o.session.branch)
-                        .filter((b): b is string => b !== null && b !== session.branch),
-                    ],
-                  })
-                }
-              >
+              <Button variant="outline" size="xs" className="w-full" onClick={simulate}>
                 <GitMerge className="size-3.5" />
                 Simulate merge together
               </Button>
             </div>
-          )}
+          ) : (
+            <ToolOffer
+              tool="mergeTools"
+              icon={<GitMerge />}
+              action="Try it"
+              onTurnedOn={simulate}
+              className="border-t py-0.5 pr-1.5 pl-3"
+            >
+              Find out now whether they merge.
+            </ToolOffer>
+          ))}
       </PopoverContent>
     </Popover>
   )

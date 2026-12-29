@@ -30,6 +30,7 @@ import {
 import { BlanksRow } from "@/features/library/TemplateRows"
 import { useTemplates } from "@/features/library/useTemplates"
 import { usePromptInsert } from "@/features/extensions/usePromptInsert"
+import { useToolOffer } from "@/features/workflow/useWorkflow"
 import { withDictation } from "@/features/voice/speech"
 import {
   AttachmentTray,
@@ -301,6 +302,7 @@ export function PromptBox({
   const skillIds = slashMenuIds(idBase)
   const [cursor, setCursor] = useState<HistoryCursor>()
   const recalled = cursor === undefined ? undefined : history?.[cursor]
+  const library = useToolOffer("library")
   const recalling = recalled !== undefined && text === recalled
   const [pasted, setPasted] = useState<string>()
   const folded = blocks.find((block) => block.id === pasted)
@@ -422,7 +424,24 @@ export function PromptBox({
               icon={<History />}
               title={`Prompt ${cursor + 1} of ${history.length}.`}
               detail="Up for older, Down to come back."
-            />
+            >
+              {library.offered && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  disabled={library.pending}
+                  title="Turns on templates and bookmarks"
+                  onClick={() =>
+                    void library.turnOn().then((on) => {
+                      if (on) draft.setSaving(true)
+                    })
+                  }
+                >
+                  Save as a template
+                </Button>
+              )}
+            </ShelfRow>
           )}
         </>
       }

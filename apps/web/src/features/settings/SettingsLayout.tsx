@@ -249,6 +249,39 @@ export function SettingsRow({
   )
 }
 
+/** Settings side by side, each in a card. */
+export function SettingsCards({ children }: { readonly children: ReactNode }) {
+  return (
+    <div className="@container pt-2">
+      <div className="grid gap-2.5 @md:grid-cols-2">{children}</div>
+    </div>
+  )
+}
+
+/** One setting as a card: a picture on top, its words under it. */
+export function SettingsCard({
+  label,
+  className,
+  children,
+}: {
+  readonly label: string
+  readonly className?: string
+  readonly children: ReactNode
+}) {
+  const results = useResults()
+  const group = useContext(GroupContext)
+  if (results !== undefined && group !== "all" && !results.labels.has(label)) return null
+  return (
+    <label
+      data-setting={label}
+      data-setting-row=""
+      className={cn("scroll-my-6 data-highlight:ring-2 data-highlight:ring-primary/40", className)}
+    >
+      {children}
+    </label>
+  )
+}
+
 export function SettingsRows({ children }: { readonly children: ReactNode }) {
   const results = useResults()
   const group = useContext(GroupContext)

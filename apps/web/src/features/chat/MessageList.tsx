@@ -53,8 +53,9 @@ import { ThreadAnchor } from "@/features/panes/ThreadAnchor"
 import { plansIn, shownPlan, waitingPlan } from "@/features/plans/plans"
 import { useProviderModels } from "@/features/providers/useProviderModels"
 import { threadPlace, ThreadKeepsContext, useKeepsOf, useOpenKeep } from "@/features/keep/atoms"
-import { KeepButton } from "@/features/keep/KeepButton"
+import { KeepButton, RuleOffer } from "@/features/keep/KeepButton"
 import { KeptHere } from "@/features/keep/KeptHere"
+import { soundsLikeRule } from "@/features/workflow/offers"
 import { CopyButton } from "@/components/CopyButton"
 import { IconButton } from "@/components/IconButton"
 import { StepRow } from "@/features/tools/StepRow"
@@ -141,6 +142,7 @@ export function MessageList({
   readonly startAtTop?: boolean
 }) {
   const items = useMemo(() => transcriptItems(messages), [messages])
+  const lastRule = useMemo(() => lastRuleIn(items), [items])
   const owners = useMemo(() => itemOfMessage(items), [items])
   const delivered = useMemo(() => deliveredSwitches(messages), [messages])
   const undoable = useMemo(() => undoableRewinds(messages), [messages])
@@ -260,7 +262,7 @@ export function MessageList({
                           focused={item.id === focusedItem}
                         />
                       )}
-                      <KeptUnder item={item} />
+                      <KeptUnder item={item} rule={item.id === lastRule} />
                     </MessageScrollerItem>
                     {rewind !== undefined && index === rewindFrom && (
                       <MessageScrollerItem messageId="rewind">{rewind.card}</MessageScrollerItem>
@@ -307,15 +309,37 @@ export function MessageList({
   )
 }
 
+type TranscriptItem = ReturnType<typeof transcriptItems>[number]
+
+const lastRuleIn = (items: ReadonlyArray<TranscriptItem>): string | undefined =>
+  items.findLast(
+    (item) =>
+      item._tag === "message" &&
+      item.message.content._tag === "user" &&
+      soundsLikeRule(item.message.content.text),
+  )?.id
+
 /** What was kept from a prompt, or from the reply it got. */
-function KeptUnder({ item }: { readonly item: ReturnType<typeof transcriptItems>[number] }) {
+function KeptUnder({
+  item,
+  rule,
+}: {
+  readonly item: TranscriptItem
+  /** Whether this is the last prompt that reads like a rule. */
+  readonly rule: boolean
+}) {
   if (item._tag === "turn") {
     const result = item.messages.find((message) => message.content._tag === "result")
     return result === undefined ? null : <KeptHere place={result.id} className="pt-0" />
   }
-  return item.message.content._tag === "user" ? (
-    <KeptHere place={item.message.id} className="ml-auto w-full max-w-[85%]" />
-  ) : null
+  const { content, id } = item.message
+  if (content._tag !== "user") return null
+  return (
+    <>
+      {rule && <RuleOffer messageId={id} text={content.text} />}
+      <KeptHere place={id} className="ml-auto w-full max-w-[85%]" />
+    </>
+  )
 }
 
 /** A card for the thread itself, opened from the command palette. */

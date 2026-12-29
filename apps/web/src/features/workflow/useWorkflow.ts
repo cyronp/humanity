@@ -10,6 +10,7 @@ import { useMemo, useState } from "react"
 import type { SettingsSection } from "@/features/settings/settings"
 import { HumanityClient, keys } from "@/lib/rpc"
 import { useAction } from "@/lib/useAction"
+import { declineOffer, useDeclined } from "./offers.ts"
 
 const workflowAtom = HumanityClient.query("Preferences.getWorkflow", undefined, {
   reactivityKeys: [keys.preferences],
@@ -41,7 +42,7 @@ export const useHiddenSections = (): ReadonlySet<SettingsSection> => {
 
 export const useWorkflowSettings = () => {
   const result = useAtomValue(workflowAtom)
-  const { run, error } = useAction(setWorkflowAtom)
+  const { run, pending, error } = useAction(setWorkflowAtom)
   const [changed, setChanged] = useState<Partial<WorkflowPreferences>>({})
   const ready = AsyncResult.isSuccess(result)
   const workflow = { ...(ready ? result.value : DEFAULT_WORKFLOW_PREFERENCES), ...changed }
@@ -49,13 +50,28 @@ export const useWorkflowSettings = () => {
   // Kept here too, so a second switch never saves over the first one.
   const change = async (tool: WorkflowTool, on: boolean) => {
     const next = { ...workflow, [tool]: on }
+    if (!on) declineOffer(tool)
     setChanged((current) => ({ ...current, [tool]: on }))
     const exit = await run({
       payload: { workflow: next },
       reactivityKeys: [keys.preferences],
     })
     if (Exit.isFailure(exit)) setChanged({})
+    return Exit.isSuccess(exit)
   }
 
-  return { workflow, ready, change, error }
+  return { workflow, ready, change, pending, error }
+}
+
+/** A tool that is off and that nobody refused, with what turns it on. */
+export const useToolOffer = (tool: WorkflowTool) => {
+  const { workflow, ready, change, pending, error } = useWorkflowSettings()
+  const declined = useDeclined(tool)
+  return {
+    offered: ready && !workflow[tool] && !declined,
+    turnOn: () => change(tool, true),
+    decline: () => declineOffer(tool),
+    pending,
+    error,
+  }
 }

@@ -488,7 +488,7 @@ const inBrowser = scenario(
 )
 
 /** Keeps what is switched, as the daemon does. */
-const switches = (): MockHandlers => {
+export const switches = (): MockHandlers => {
   let saved: unknown = DEFAULT_WORKFLOW_PREFERENCES
   return {
     "Preferences.getWorkflow": () => value(saved),

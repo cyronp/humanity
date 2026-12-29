@@ -33,6 +33,7 @@ import { rankMatches } from "@/features/palette/rank"
 import { isMac, shortcutLabel } from "@/lib/shortcuts"
 import { readStoredJson, writeStoredJson } from "@/lib/storage"
 import { useReturnFocus } from "@/lib/useReturnFocus"
+import { ToolOffer } from "@/features/workflow/ToolOffer"
 import { insideEditor, useShortcut } from "@/lib/useShortcut"
 import { DEFAULT_EFFORT, effortFill, effortLabel, effortOptionsFor, effortStop } from "./effort.ts"
 import {
@@ -118,6 +119,8 @@ interface ModelPickerProps {
   readonly open?: boolean
   readonly onOpenChange?: (open: boolean) => void
   readonly compare?: CompareChoices | undefined
+  /** Offers to compare models where that is possible but turned off. */
+  readonly offersCompare?: boolean
 }
 
 export function ModelPicker(props: ModelPickerProps) {
@@ -146,6 +149,7 @@ function PickerBody({
   open: openFromOutside,
   onOpenChange: tellOpen,
   compare,
+  offersCompare = false,
   accounts,
 }: ModelPickerProps & {
   readonly accounts: Readonly<Record<ProviderId, ReadonlyArray<PickerAccount>>> | undefined
@@ -500,6 +504,17 @@ function PickerBody({
           </CommandList>
         </Command>
         <Reasoning model={current} effort={effort} onPick={onEffortChange} />
+        {offersCompare && compare === undefined && (
+          <ToolOffer
+            tool="arena"
+            icon={<Columns3 />}
+            action="Compare"
+            onTurnedOn={() => setPicking(true)}
+            className="border-t py-0.5 pr-1.5 pl-3"
+          >
+            Not sure which? Give this prompt to several.
+          </ToolOffer>
+        )}
       </PopoverContent>
     </Popover>
   )
