@@ -33,7 +33,14 @@
 - **Files and a browser.** An editor for the thread's folder, and a browser for your local dev server, with element picking and screenshots into the chat.
 - **Checkpoints, rewind and fork.** Go back to before any message, or fork a thread into a new worktree to try another approach.
 - **Switch models mid-thread.** Move a thread to another provider and keep the conversation, for example when you run out of quota.
-- **Compare models.** Send one prompt to up to four models at once and keep the run you like best.
+- **Compare models.** Send one prompt to up to four models at once and keep the run you like best. Open their pages side by side, or ask another agent for its opinion.
+- **Replay.** Read what happened in a thread, compare two states of its files, and find the turn that broke a check.
+- **Visual checks.** Compare a page before and after a change, at three screen sizes, and play recorded steps on it. In a web browser you add the pictures by hand.
+- **Project memory.** Save a rule or a decision once, and every agent you use on the project is told about it. You approve each one, and see what goes along before you send.
+- **Outcomes.** See which model passes your own checks on the first try, by kind of work.
+- **Only the tools you want.** Settings, under Workflow, turns each optional tool on or off. Project memory, visual checks, comparing models and outcomes start off.
+- **Catch up quickly.** _Since you were away_ on Home, updates you can filter, quiet hours, and focus mode.
+- **Continue from the terminal.** Bring in a conversation you had with Claude Code or Codex outside Humanity.
 - **Command palette, search and usage.** <kbd>Ctrl</kbd>+<kbd>K</kbd> for everything, a search across every thread, and where your tokens and plan limits go.
 
 ## Supported agents
