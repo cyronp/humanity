@@ -14,30 +14,11 @@ import {
 } from "lucide-react"
 import type { ReactNode } from "react"
 import { ProviderIcon } from "@/features/providers/ProviderIcon"
+import { Bar, Line, Picture } from "@/features/settings/PictureParts"
 
-/** A small picture of what a tool puts on screen. Decoration only: the card says it in words. */
+/** A small picture of what a tool puts on screen. */
 export function ToolPreview({ tool }: { readonly tool: WorkflowTool }) {
-  return (
-    <div
-      aria-hidden
-      className="flex h-24 flex-col justify-center overflow-hidden px-4 text-[11px] leading-4 text-muted-foreground"
-    >
-      {PREVIEWS[tool]}
-    </div>
-  )
-}
-
-function Bar({ className }: { readonly className?: string }) {
-  return <span className={cn("block h-1.5 rounded-full bg-foreground/12", className)} />
-}
-
-function Line({ icon, children }: { readonly icon: ReactNode; readonly children: ReactNode }) {
-  return (
-    <span className="flex items-center gap-1.5 [&_svg]:size-3 [&_svg]:shrink-0">
-      {icon}
-      <span className="truncate">{children}</span>
-    </span>
-  )
+  return <Picture>{PREVIEWS[tool]}</Picture>
 }
 
 function Blank({ children }: { readonly children: string }) {

@@ -32,6 +32,8 @@ import {
   SettingsRows,
 } from "./SettingsLayout.tsx"
 import { CodeThemePreview } from "./CodeThemePreview.tsx"
+import { ThreadRowsPicture } from "./DisplayPictures.tsx"
+import { PictureChoice, type PictureOption } from "./PictureChoice.tsx"
 import { ColorThemePicker, ThemePicker } from "./ThemePicker.tsx"
 import { SwitchSetting } from "./SettingsFields.tsx"
 import { SettingsNote } from "./SettingsResults.tsx"
@@ -58,9 +60,19 @@ const SCALE_OPTIONS = INTERFACE_SCALES.map((scale) => ({
   label: `${scale}%`,
 }))
 
-const THREAD_ROW_OPTIONS: ReadonlyArray<{ readonly value: ThreadRows; readonly label: string }> = [
-  { value: "full", label: "Default" },
-  { value: "minimal", label: "Minimal" },
+const THREAD_ROW_OPTIONS: ReadonlyArray<PictureOption<ThreadRows>> = [
+  {
+    value: "full",
+    label: "Default",
+    detail: "With each thread's branch, project and what it is doing",
+    picture: <ThreadRowsPicture rows="full" />,
+  },
+  {
+    value: "minimal",
+    label: "Minimal",
+    detail: "One line: state, title and last activity",
+    picture: <ThreadRowsPicture rows="minimal" />,
+  },
 ]
 
 function AppearanceSettings() {
@@ -107,16 +119,8 @@ function AppearanceSettings() {
           onChange={(value) => change({ interfaceScale: Number(value) as InterfaceScale })}
         />
       </SettingsRow>
-      <SettingsRow
-        label="Threads in the sidebar"
-        labelId={rowsLabel}
-        detail={
-          preferences.threadRows === "minimal"
-            ? "One line: state, title and last activity"
-            : "With each thread's branch, project and what it is doing"
-        }
-      >
-        <SettingsChoice
+      <SettingsRow label="Threads in the sidebar" labelId={rowsLabel} stacked>
+        <PictureChoice
           labelledBy={rowsLabel}
           options={THREAD_ROW_OPTIONS}
           value={preferences.threadRows}

@@ -4,12 +4,12 @@ import {
   HUMANITY_TOOL_TOKENS,
   type ToolsPreferences,
 } from "@humanity/contracts"
-import type { ReactNode } from "react"
 import { AsyncView } from "@/components/AsyncView"
 import { ErrorNote } from "@/components/ErrorNote"
 import { HumanityClient, keys } from "@/lib/rpc"
-import { SettingsFrame, SettingsPane, SettingsRows } from "./SettingsLayout.tsx"
-import { SwitchSetting } from "./SettingsFields.tsx"
+import { AgentToolPicture } from "./AgentToolPicture.tsx"
+import { SettingsCards, SettingsFrame, SettingsGroup, SettingsPane } from "./SettingsLayout.tsx"
+import { SwitchCard } from "./SettingsFields.tsx"
 import { useAction } from "@/lib/useAction"
 import { SettingsNote } from "./SettingsResults.tsx"
 
@@ -21,32 +21,76 @@ const setToolsPreferencesAtom = HumanityClient.mutation("Preferences.setTools")
 
 const TOOL_KEYS = Object.keys(HUMANITY_TOOL_TOKENS) as ReadonlyArray<keyof ToolsPreferences>
 
-function ToolDetail({
-  tool,
-  children,
-}: {
+const MOST_TOKENS = Math.max(...Object.values(HUMANITY_TOOL_TOKENS))
+
+const TOOLS: ReadonlyArray<{
   readonly tool: keyof ToolsPreferences
-  readonly children: ReactNode
-}) {
+  readonly label: string
+  readonly detail: string
+}> = [
+  {
+    tool: "terminals",
+    label: "Terminals",
+    detail: "Reads and types in the terminals under the chat",
+  },
+  {
+    tool: "preview",
+    label: "Browser preview tools",
+    detail: "Opens local pages and checks them, fully in the desktop app",
+  },
+  {
+    tool: "checks",
+    label: "Project checks and secret scan",
+    detail: "Runs the project's checks and scans changes for secrets",
+  },
+  {
+    tool: "forge",
+    label: "Pull request and CI tools",
+    detail: "Reads reviews and failed CI checks, never writes",
+  },
+  {
+    tool: "visuals",
+    label: "Visuals in the chat",
+    detail: "Draws charts, comparisons and timelines in its reply",
+  },
+  {
+    tool: "review",
+    label: "Comments on the changes",
+    detail: "Comments on lines of the diff when you ask for a review",
+  },
+  {
+    tool: "openThread",
+    label: "Open new threads",
+    detail: "Starts another thread in the project when you ask",
+  },
+  {
+    tool: "skills",
+    label: "Skills from your other agents",
+    detail: "Offers each agent the skills it doesn't load itself",
+  },
+]
+
+/** The room a tool takes, as a bar next to the largest one's. */
+function ToolRoom({ tool }: { readonly tool: keyof ToolsPreferences }) {
+  const tokens = HUMANITY_TOOL_TOKENS[tool]
   return (
-    <>
-      {children} ·{" "}
-      <span className="whitespace-nowrap tabular-nums">
-        {HUMANITY_TOOL_TOKENS[tool].toLocaleString()} tokens
-        {tool === "skills" && `, ${HUMANITY_TOKENS_PER_SKILL} per skill`}
+    <span className="flex items-center gap-2 text-xs tabular-nums">
+      <span aria-hidden className="block h-1 w-14 shrink-0 rounded-full bg-foreground/10">
+        <span
+          className="block h-full rounded-full bg-primary/60"
+          style={{ width: `${(tokens / MOST_TOKENS) * 100}%` }}
+        />
       </span>
-    </>
+      {tokens.toLocaleString()} tokens
+      {tool === "skills" && `, ${HUMANITY_TOKENS_PER_SKILL} per skill`}
+    </span>
   )
 }
 
 export function ToolsSettings() {
   const result = useAtomValue(toolsPreferencesAtom)
   return (
-    <SettingsFrame
-      id="settings-tools"
-      title="Tools"
-      description="Each tool takes up room in the agent's context. Changes apply to new threads."
-    >
+    <SettingsFrame id="settings-tools" title="Tools">
       <SettingsPane>
         <AsyncView result={result} errorTitle="Couldn't load the tool settings">
           {(preferences) => <ToolsView preferences={preferences} />}
@@ -72,93 +116,27 @@ function ToolsView({ preferences }: { readonly preferences: ToolsPreferences }) 
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <SettingsRows>
-        <SwitchSetting
-          label="Terminals"
-          detail={
-            <ToolDetail tool="terminals">
-              Reads and types in the terminals under the chat
-            </ToolDetail>
-          }
-          checked={preferences.terminals}
-          onCheckedChange={(terminals) => void change({ terminals })}
-        />
-        <SwitchSetting
-          label="Browser preview tools"
-          detail={
-            <ToolDetail tool="preview">
-              Opens local pages and checks them, fully in the desktop app
-            </ToolDetail>
-          }
-          checked={preferences.preview}
-          onCheckedChange={(preview) => void change({ preview })}
-        />
-        <SwitchSetting
-          label="Project checks and secret scan"
-          detail={
-            <ToolDetail tool="checks">
-              Runs the project's checks and scans changes for secrets
-            </ToolDetail>
-          }
-          checked={preferences.checks}
-          onCheckedChange={(checks) => void change({ checks })}
-        />
-        <SwitchSetting
-          label="Pull request and CI tools"
-          detail={
-            <ToolDetail tool="forge">Reads reviews and failed CI checks, never writes</ToolDetail>
-          }
-          checked={preferences.forge}
-          onCheckedChange={(forge) => void change({ forge })}
-        />
-        <SwitchSetting
-          label="Visuals in the chat"
-          detail={
-            <ToolDetail tool="visuals">
-              Draws charts, comparisons and timelines in its reply
-            </ToolDetail>
-          }
-          checked={preferences.visuals}
-          onCheckedChange={(visuals) => void change({ visuals })}
-        />
-        <SwitchSetting
-          label="Comments on the changes"
-          detail={
-            <ToolDetail tool="review">
-              Comments on lines of the diff when you ask for a review
-            </ToolDetail>
-          }
-          checked={preferences.review}
-          onCheckedChange={(review) => void change({ review })}
-        />
-        <SwitchSetting
-          label="Open new threads"
-          detail={
-            <ToolDetail tool="openThread">
-              Starts another thread in the project when you ask
-            </ToolDetail>
-          }
-          checked={preferences.openThread}
-          onCheckedChange={(openThread) => void change({ openThread })}
-        />
-        <SwitchSetting
-          label="Skills from your other agents"
-          detail={
-            <ToolDetail tool="skills">
-              Offers each agent the skills it doesn't load itself
-            </ToolDetail>
-          }
-          checked={preferences.skills}
-          onCheckedChange={(skills) => void change({ skills })}
-        />
-      </SettingsRows>
+    <SettingsGroup>
       <SettingsNote>
         {total === 0
-          ? "With every tool off, threads get no Humanity tools at all."
-          : `Together, about ${total.toLocaleString()} tokens per thread${preferences.skills ? `, plus ${HUMANITY_TOKENS_PER_SKILL} per skill` : ""}.`}
+          ? "With every tool off, threads get no Humanity tools at all. "
+          : `Each tool takes up room in the agent's context: about ${total.toLocaleString()} tokens now${preferences.skills ? `, plus ${HUMANITY_TOKENS_PER_SKILL} per skill` : ""}. `}
+        Changes apply to new threads.
       </SettingsNote>
       {error !== undefined && <ErrorNote title="Couldn't save the tool settings" message={error} />}
-    </div>
+      <SettingsCards>
+        {TOOLS.map(({ tool, label, detail }) => (
+          <SwitchCard
+            key={tool}
+            label={label}
+            detail={detail}
+            note={<ToolRoom tool={tool} />}
+            picture={<AgentToolPicture tool={tool} />}
+            checked={preferences[tool]}
+            onCheckedChange={(on) => void change({ [tool]: on })}
+          />
+        ))}
+      </SettingsCards>
+    </SettingsGroup>
   )
 }

@@ -33,6 +33,7 @@ import {
 } from "@codemirror/view"
 import { tags } from "@lezer/highlight"
 import type { EditorPreferences } from "@humanity/contracts"
+import { EDITOR_LINE_HEIGHT, editorFontFamily } from "./editorFont.ts"
 import { gitExtension } from "./gitGutter.ts"
 import type { DetectedIndent } from "./indent.ts"
 import { lineBreakOf } from "./tabs.ts"
@@ -82,7 +83,7 @@ const theme = EditorView.theme({
     color: "var(--foreground)",
   },
   "&.cm-focused": { outline: "none" },
-  ".cm-scroller": { lineHeight: "1.55" },
+  ".cm-scroller": { lineHeight: String(EDITOR_LINE_HEIGHT) },
   ".cm-content": { caretColor: "var(--foreground)", padding: "0.5rem 0" },
   ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--foreground)" },
   ".cm-gutters": {
@@ -197,9 +198,6 @@ const setup: Extension = [
   ]),
 ]
 
-const fontStack = (family: string | null) =>
-  family === null ? "var(--font-mono)" : `${JSON.stringify(family)}, var(--font-mono)`
-
 export const settingsExtension = (
   preferences: EditorPreferences,
   detected: DetectedIndent | undefined,
@@ -217,7 +215,7 @@ export const settingsExtension = (
     indentUnit.of(indent.kind === "spaces" ? " ".repeat(indent.size) : "\t"),
     EditorView.theme({
       ".cm-scroller": {
-        fontFamily: fontStack(preferences.fontFamily),
+        fontFamily: editorFontFamily(preferences.fontFamily),
         fontSize: `${preferences.fontSize}px`,
       },
     }),

@@ -113,6 +113,14 @@
   --radius-4xl: calc(var(--radius) * 2.6);
   --animate-pixel: pixel 880ms linear infinite;
 
+  --animate-blink: blink 1.2s step-end infinite;
+
+  @keyframes blink {
+    50% {
+      opacity: 0;
+    }
+  }
+
   @keyframes pixel {
     0% {
       opacity: 1;

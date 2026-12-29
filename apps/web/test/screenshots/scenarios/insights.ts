@@ -1,5 +1,9 @@
 import {
+  DEFAULT_EDITOR_PREFERENCES,
+  DEFAULT_TERMINAL_PREFERENCES,
+  DEFAULT_TOOLS_PREFERENCES,
   DEFAULT_WORKFLOW_PREFERENCES,
+  NO_PINS,
   type ArchitectureDecision,
   type Bookmark,
   type DecisionRecord,
@@ -499,6 +503,37 @@ export const switches = (): MockHandlers => {
   }
 }
 
+/** Settings pages whose changes stay, so what follows them can be seen. */
+const keepsSettings = (): MockHandlers => {
+  let terminal: unknown = DEFAULT_TERMINAL_PREFERENCES
+  let editor: unknown = DEFAULT_EDITOR_PREFERENCES
+  let tools: unknown = DEFAULT_TOOLS_PREFERENCES
+  let pinned: unknown = NO_PINS
+  return {
+    "Preferences.getTerminal": () => value(terminal),
+    "Preferences.setTerminal": (payload: { readonly terminal: unknown }) =>
+      value((terminal = payload.terminal)),
+    "Preferences.getEditor": () => value(editor),
+    "Preferences.setEditor": (payload: { readonly editor: unknown }) =>
+      value((editor = payload.editor)),
+    "Preferences.getTools": () => value(tools),
+    "Preferences.setTools": (payload: { readonly tools: unknown }) =>
+      value((tools = payload.tools)),
+    "Preferences.getPinnedDefaults": () => value(pinned),
+    "Preferences.setPinnedDefaults": (payload: { readonly pinned: unknown }) =>
+      value((pinned = payload.pinned)),
+  }
+}
+
+const settingsPage = (section: "tools" | "chat" | "terminal" | "editor" | "general") =>
+  scenario(
+    { extra: keepsSettings() },
+    {
+      after: () =>
+        void import("@/features/settings/settings").then((all) => all.openSettings(section)),
+    },
+  )
+
 export const insightScenarios: Readonly<Record<string, Scenario>> = {
   "settings-workflow": scenario(
     { extra: switches() },
@@ -507,6 +542,11 @@ export const insightScenarios: Readonly<Record<string, Scenario>> = {
         void import("@/features/settings/settings").then((all) => all.openSettings("workflow")),
     },
   ),
+  "settings-agent-tools": settingsPage("tools"),
+  "settings-permissions": settingsPage("chat"),
+  "settings-terminal-text": settingsPage("terminal"),
+  "settings-editor-text": settingsPage("editor"),
+  "settings-thread-rows": settingsPage("general"),
   "workflow-defaults": scenario({ extra: switches() }),
   "onboarding-workflow": scenario({ path: "/?onboarding=workflow", extra: switches() }),
   "stuck-thread": stuck,

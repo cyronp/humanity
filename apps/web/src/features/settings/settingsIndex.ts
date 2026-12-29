@@ -71,8 +71,16 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
     label: "Suggest the next message",
     keywords: ["suggestions", "prompt", "autocomplete", "tab", "composer"],
   },
-  { section: "chat", label: "Show thinking expanded" },
-  { section: "chat", label: "Show tool calls expanded" },
+  {
+    section: "chat",
+    label: "Thinking",
+    keywords: ["show thinking expanded", "folded", "collapsed", "open"],
+  },
+  {
+    section: "chat",
+    label: "Tool calls",
+    keywords: ["show tool calls expanded", "folded", "collapsed", "open", "commands"],
+  },
   { section: "editor", label: "Auto save" },
   { section: "editor", label: "Auto save delay" },
   { section: "editor", label: "Font", keywords: ["typeface", "editor font"] },

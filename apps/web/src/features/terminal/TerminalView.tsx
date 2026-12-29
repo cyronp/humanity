@@ -40,7 +40,7 @@ import {
 import { findFileLinks } from "./fileLinks.ts"
 import { type TerminalCommand, terminalCommand } from "./keys.ts"
 import {
-  TERMINAL_FONT_FAMILY,
+  terminalFontFamily,
   terminalColors,
   terminalTheme,
   useAppliedColorTheme,
@@ -85,13 +85,6 @@ const silenceQueries = (terminal: Terminal) => {
 
 const setOptions = (terminal: Terminal, options: Partial<Terminal["options"]>) => {
   Object.assign(terminal.options, options)
-}
-
-export const terminalFontFamily = (custom: string | null): string => {
-  const family = custom?.trim() ?? ""
-  if (family === "") return TERMINAL_FONT_FAMILY
-  const quoted = /^["'].*["']$/.test(family) || !family.includes(" ") ? family : `"${family}"`
-  return `${quoted}, ${TERMINAL_FONT_FAMILY}`
 }
 
 const lookOf = (preferences: TerminalPreferences) => ({
