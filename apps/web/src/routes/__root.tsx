@@ -16,7 +16,10 @@ import { useOnboarding } from "@/features/onboarding/state"
 import { AddRepositoryDialog } from "@/features/projects/AddRepositoryDialog"
 import { ActivityDialog } from "@/features/activity/ActivityDialog"
 import { BugReportDialog } from "@/features/bug-report/BugReportDialog"
+import { ArenaPreviewDialog } from "@/features/compare/ArenaPreviewDialog"
 import { ImportDialog } from "@/features/imports/ImportDialog"
+import { ReplayDialog } from "@/features/replay/ReplayDialog"
+import { VisualDialog } from "@/features/visual/VisualDialog"
 import { FocusMode } from "@/features/focus/FocusMode"
 import { BookmarkDialogs } from "@/features/library/BookmarkDialogs"
 import { TemplatesDialog } from "@/features/library/TemplatesDialog"
@@ -108,6 +111,9 @@ function RootLayout() {
       <ActivityDialog />
       <ImportDialog />
       <BugReportDialog />
+      <ReplayDialog />
+      <VisualDialog />
+      <ArenaPreviewDialog />
       <CommandPalette messages={MESSAGE_SEARCH} />
       <SecretsDialog />
     </SidebarProvider>

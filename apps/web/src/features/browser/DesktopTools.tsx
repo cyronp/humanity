@@ -1,8 +1,12 @@
 import type { PreviewColorScheme, PreviewViewport } from "@humanity/contracts"
 import {
   ArrowLeft,
+  Bug,
   Camera,
   Crosshair,
+  ListVideo,
+  Move,
+  ScanEye,
   PenLine,
   Square,
   Video,
@@ -118,6 +122,10 @@ export function BrowserMenu({
   url,
   page,
   onNewTab,
+  onVisual,
+  onReport,
+  recordingSteps,
+  onRecordSteps,
   onZoom,
   onViewport,
   onOpenOutside,
@@ -127,6 +135,10 @@ export function BrowserMenu({
   /** What only the desktop app can do with the page shown. */
   readonly page: DesktopPage | undefined
   readonly onNewTab: () => void
+  readonly onVisual: (() => void) | undefined
+  readonly onReport: (() => void) | undefined
+  readonly recordingSteps: boolean
+  readonly onRecordSteps: (() => void) | undefined
   readonly onZoom: (zoom: number) => void
   readonly onViewport: (viewport: PreviewViewport) => void
   readonly onOpenOutside: (url: string) => void
@@ -174,6 +186,24 @@ export function BrowserMenu({
               {page.recording ? "Stop recording" : "Record the page"}
             </DropdownMenuItem>
           </>
+        )}
+        {onRecordSteps !== undefined && (
+          <DropdownMenuItem onSelect={onRecordSteps}>
+            {recordingSteps ? <Square /> : <ListVideo />}
+            {recordingSteps ? "Stop recording steps" : "Record steps"}
+          </DropdownMenuItem>
+        )}
+        {onVisual !== undefined && (
+          <DropdownMenuItem onSelect={() => after(onVisual)}>
+            <ScanEye />
+            Visual checks
+          </DropdownMenuItem>
+        )}
+        {onReport !== undefined && (
+          <DropdownMenuItem onSelect={() => after(onReport)}>
+            <Bug />
+            Report a bug
+          </DropdownMenuItem>
         )}
         {url !== null && (
           <DropdownMenuItem onSelect={() => onOpenOutside(url)} title={url}>
@@ -307,18 +337,22 @@ export function FindBar({
 export function CaptureTools({
   canAttach,
   picking,
+  adjusting,
   busy,
   recording,
   onPick,
+  onAdjust,
   onScreenshot,
   onAnnotate,
   onRecord,
 }: {
   readonly canAttach: boolean
   readonly picking: boolean
+  readonly adjusting: boolean
   readonly busy: boolean
   readonly recording: string | undefined
   readonly onPick: () => void
+  readonly onAdjust: (() => void) | undefined
   readonly onScreenshot: () => void
   readonly onAnnotate: () => void
   readonly onRecord: () => void
@@ -350,6 +384,23 @@ export function CaptureTools({
             <Crosshair />
             Pick
           </Button>
+          {onAdjust !== undefined && (
+            <Button
+              size="sm"
+              variant={adjusting ? "secondary" : "ghost"}
+              aria-pressed={adjusting}
+              title={
+                adjusting
+                  ? "Put the change in your message (Enter in the page)"
+                  : "Pick elements and drag them to where they should be"
+              }
+              disabled={picking}
+              onClick={onAdjust}
+            >
+              <Move />
+              {adjusting ? "Done" : "Adjust"}
+            </Button>
+          )}
           <Button
             size="sm"
             variant="ghost"

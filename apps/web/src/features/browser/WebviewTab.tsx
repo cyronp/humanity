@@ -83,6 +83,7 @@ export function WebviewTab({
   tabId,
   url,
   zoom,
+  partition = PREVIEW_PARTITION,
   onLive,
   onNavigated,
   onTitle,
@@ -91,6 +92,7 @@ export function WebviewTab({
   readonly tabId: string
   readonly url: string
   readonly zoom: number
+  readonly partition?: string
   readonly onLive: (tabId: string, patch: Partial<TabLive>) => void
   readonly onNavigated: (tabId: string, url: string) => void
   readonly onTitle: (tabId: string, title: string) => void
@@ -114,7 +116,7 @@ export function WebviewTab({
     const element = host.current
     if (element === null) return
     const webview = document.createElement("webview") as WebviewElement
-    webview.setAttribute("partition", PREVIEW_PARTITION)
+    webview.setAttribute("partition", partition)
     webview.setAttribute("allowpopups", "true")
     webview.setAttribute("src", shownUrl.current)
     webview.style.width = "100%"
@@ -290,7 +292,7 @@ export function WebviewTab({
       view.current = null
       webview.remove()
     }
-  }, [tabId, register])
+  }, [tabId, partition, register])
 
   useEffect(() => {
     const webview = view.current

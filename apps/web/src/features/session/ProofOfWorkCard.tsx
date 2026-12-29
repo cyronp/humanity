@@ -14,8 +14,10 @@ import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/IconButton"
 import { openSettings } from "@/features/settings/settings"
+import { VisualProof } from "@/features/visual/VisualProof"
 import { showTerminal } from "@/features/terminal/showTerminal"
 import { describeCause } from "@/lib/errors"
+import { useTool } from "@/features/workflow/useWorkflow"
 import { proofOfWorkAtom } from "./atoms.ts"
 import { ProofChecklist, type ProofSources } from "./ProofChecklist.tsx"
 import { useCheckSuites, useRunChecks } from "./ChecksButton.tsx"
@@ -69,6 +71,7 @@ function Report({
   readonly sources: ProofSources
 }) {
   const suites = useCheckSuites(session)
+  const visualChecks = useTool("visualChecks")
   const load = useAtomSet(proofOfWorkAtom, { mode: "promiseExit" })
   const runChecks = useRunChecks(session)
   const state = useChecksState(session.id)
@@ -207,6 +210,7 @@ function Report({
             proof={proof}
             refresh={() => setRefresh((n) => n + 1)}
           />
+          {visualChecks && <VisualProof session={session} />}
           {proof.runs.length >= 20 && (
             <p className="text-muted-foreground">
               Showing recent runs and the latest result for each check.

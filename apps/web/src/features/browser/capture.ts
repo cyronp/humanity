@@ -27,17 +27,8 @@ export interface SourceLocation {
   readonly column: number | null
 }
 
-export const PICKER_SCRIPT = String.raw`(() => new Promise((resolve) => {
-  if (window.__humanityPick) window.__humanityPick.cancel()
-  const host = document.createElement("div")
-  host.style.cssText = "position:fixed;inset:0;z-index:2147483647;pointer-events:none"
-  const shadow = host.attachShadow({ mode: "closed" })
-  shadow.innerHTML = '<style>.box{position:fixed;border:2px solid #3b82f6;background:rgba(59,130,246,.14);border-radius:2px;pointer-events:none}.tag{position:fixed;font:12px/1.5 system-ui,sans-serif;background:#1d4ed8;color:#fff;padding:1px 6px;border-radius:4px;white-space:nowrap}.hint{position:fixed;left:50%;top:8px;transform:translateX(-50%);font:12px/1.5 system-ui,sans-serif;background:#111827;color:#fff;padding:4px 10px;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.3)}</style><div class="box"></div><div class="tag"></div><div class="hint">Click an element to add it to your message · Esc cancels</div>'
-  const box = shadow.querySelector(".box")
-  const tag = shadow.querySelector(".tag")
-  document.documentElement.appendChild(host)
-  let current = null
-  const label = (el) => el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + [...el.classList].slice(0, 2).map((c) => "." + c).join("")
+/** How a script in the page names an element, for people and as a selector. */
+export const NAMING_JS = String.raw`  const label = (el) => el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + [...el.classList].slice(0, 2).map((c) => "." + c).join("")
   const selector = (el) => {
     const parts = []
     for (let node = el; node && node.nodeType === 1 && parts.length < 5; node = node.parentElement) {
@@ -55,7 +46,19 @@ export const PICKER_SCRIPT = String.raw`(() => new Promise((resolve) => {
     }
     return parts.join(" > ")
   }
-  const react = (el) => {
+`
+
+export const PICKER_SCRIPT = String.raw`(() => new Promise((resolve) => {
+  if (window.__humanityPick) window.__humanityPick.cancel()
+  const host = document.createElement("div")
+  host.style.cssText = "position:fixed;inset:0;z-index:2147483647;pointer-events:none"
+  const shadow = host.attachShadow({ mode: "closed" })
+  shadow.innerHTML = '<style>.box{position:fixed;border:2px solid #3b82f6;background:rgba(59,130,246,.14);border-radius:2px;pointer-events:none}.tag{position:fixed;font:12px/1.5 system-ui,sans-serif;background:#1d4ed8;color:#fff;padding:1px 6px;border-radius:4px;white-space:nowrap}.hint{position:fixed;left:50%;top:8px;transform:translateX(-50%);font:12px/1.5 system-ui,sans-serif;background:#111827;color:#fff;padding:4px 10px;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.3)}</style><div class="box"></div><div class="tag"></div><div class="hint">Click an element to add it to your message · Esc cancels</div>'
+  const box = shadow.querySelector(".box")
+  const tag = shadow.querySelector(".tag")
+  document.documentElement.appendChild(host)
+  let current = null
+${NAMING_JS}  const react = (el) => {
     const key = Object.keys(el).find((k) => k.startsWith("__reactFiber$") || k.startsWith("__reactInternalInstance$"))
     if (!key) return null
     const own = el[key]
