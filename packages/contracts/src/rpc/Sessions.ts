@@ -94,6 +94,7 @@ export const SessionsRpcs = RpcGroup.make(
       model: Schema.optional(Schema.String),
       effort: Schema.optional(ReasoningEffort),
       autonomy: Schema.optional(Autonomy),
+      excludedMemories: Schema.optional(Schema.Array(Schema.String)),
     },
     success: Session,
     error: Schema.Union([
@@ -438,6 +439,7 @@ export const SessionsRpcs = RpcGroup.make(
       attachments: Schema.optional(Schema.Array(AttachmentUpload)),
       mentions: Schema.optional(FileMentions),
       autonomy: Schema.optional(Autonomy),
+      excludedMemories: Schema.optional(Schema.Array(Schema.String)),
       runs: Schema.Array(CompareRunRequest),
     },
     success: Schema.Array(Session),

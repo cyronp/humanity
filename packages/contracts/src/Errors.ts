@@ -650,3 +650,14 @@ export class MergeSimulationUnavailable extends Schema.TaggedError<MergeSimulati
     return this.reason
   }
 }
+
+export class MemoryUnavailable extends Schema.TaggedError<MemoryUnavailable>()(
+  "MemoryUnavailable",
+  {
+    reason: Schema.String,
+  },
+) {
+  override get message() {
+    return this.reason
+  }
+}

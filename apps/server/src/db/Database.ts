@@ -54,6 +54,7 @@ import turnModels from "./migrations/0048_turn_models.ts"
 import checkRuns from "./migrations/0049_check_runs.ts"
 import arenaVerification from "./migrations/0050_arena_verification.ts"
 import mergeSimulations from "./migrations/0051_merge_simulations.ts"
+import memories from "./migrations/0052_memories.ts"
 
 const migrations = {
   "0001_initial": initial,
@@ -107,6 +108,7 @@ const migrations = {
   "0049_check_runs": checkRuns,
   "0050_arena_verification": arenaVerification,
   "0051_merge_simulations": mergeSimulations,
+  "0052_memories": memories,
 }
 
 const LATEST_MIGRATION = Math.max(

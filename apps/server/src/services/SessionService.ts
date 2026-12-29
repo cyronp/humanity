@@ -210,6 +210,7 @@ import type { LoggedCommit } from "./gitParsers.ts"
 import { type HumanFileChange, humanChangesNote, humanEditsNote } from "../files/humanEdits.ts"
 import { ExtensionsService } from "./ExtensionsService.ts"
 import { FileSearchService } from "./FileSearchService.ts"
+import { MemoryService } from "./MemoryService.ts"
 import { PreferencesService } from "./PreferencesService.ts"
 import { ProjectService } from "./ProjectService.ts"
 import { SessionEvents } from "./SessionEvents.ts"
@@ -372,6 +373,7 @@ export class SessionService extends Context.Service<
       readonly worktreeBase?: string | undefined
       readonly groupId?: string | undefined
       readonly accountId?: string | undefined
+      readonly excludedMemories?: ReadonlyArray<string> | undefined
     }) => Effect.Effect<
       Session,
       | ProjectNotFound
@@ -711,6 +713,7 @@ export class SessionService extends Context.Service<
       const serviceScope = yield* Effect.scope
       const usage = yield* makeSessionUsage
       const cliTranscripts = yield* CliTranscripts
+      const memories = yield* MemoryService
 
       const active = new Map<string, ActiveRun>()
 
@@ -1978,9 +1981,16 @@ export class SessionService extends Context.Service<
           const context = pendingContext(session)
           context.clear()
           const handoff = yield* repo.getPendingHandoff(session.id)
-          const forAgent = [...(handoff === null ? [] : [handoff]), ...context.notes, text].join(
-            "\n\n",
+          const memory = yield* memories.prepare(
+            session,
+            session.sdkSessionId === null || handoff !== null,
           )
+          const forAgent = [
+            ...(handoff === null ? [] : [handoff]),
+            ...(memory === undefined ? [] : [memory.text]),
+            ...context.notes,
+            text,
+          ].join("\n\n")
           const stored = yield* storeAttachments(session.id, files)
           const mentioned = mentionedPaths(text, mentions)
           const sent = yield* addMessage(session.id, {
@@ -1989,6 +1999,9 @@ export class SessionService extends Context.Service<
             ...(stored.length === 0 ? {} : { attachments: stored }),
             ...(mentioned.length === 0 ? {} : { mentions: mentioned }),
           })
+          if (session.sdkSessionId !== null) {
+            yield* memories.noticeCorrection(session, text, sent.id)
+          }
           const start = yield* takeCheckpoint(session, sent.id)
           if (start === undefined) turnStarts.delete(session.id)
           else turnStarts.set(session.id, { commit: start, folder: session.worktreePath })
@@ -2002,6 +2015,7 @@ export class SessionService extends Context.Service<
             attachments: files.map(toAgentAttachment),
             ...(mentioned.length === 0 ? {} : { mentions: mentioned }),
           })
+          if (memory !== undefined) yield* memory.sent(sent.id)
         })
 
       const publishQueue = (sessionId: string) =>
@@ -2429,6 +2443,7 @@ export class SessionService extends Context.Service<
         readonly worktree?: boolean | undefined
         readonly groupId?: string | undefined
         readonly accountId?: string | undefined
+        readonly excludedMemories?: ReadonlyArray<string> | undefined
       }) {
         const project: Project = yield* projects.get(options.projectId)
         const files = yield* prepareAttachments(options.attachments ?? [])
@@ -2499,6 +2514,9 @@ export class SessionService extends Context.Service<
         yield* repo.insert(session)
         const accountId = options.accountId ?? (yield* accountsOf(provider).activeId)
         if (accountId !== DEFAULT_ACCOUNT) yield* repo.setAccountId(id, accountId)
+        for (const memoryId of options.excludedMemories ?? []) {
+          yield* memories.exclude(id, memoryId, true)
+        }
         yield* events.publishListChanged
         if (
           !plain &&
@@ -4341,6 +4359,7 @@ export class SessionService extends Context.Service<
         readonly attachments?: ReadonlyArray<AttachmentUpload> | undefined
         readonly mentions?: ReadonlyArray<string> | undefined
         readonly autonomy?: Autonomy | undefined
+        readonly excludedMemories?: ReadonlyArray<string> | undefined
         readonly runs: ReadonlyArray<CompareRunRequest>
       }) {
         const refuse = (reason: string) => new CompareUnavailable({ reason })
@@ -4391,6 +4410,7 @@ export class SessionService extends Context.Service<
             prompt,
             attachments: options.attachments,
             mentions: options.mentions,
+            excludedMemories: options.excludedMemories,
             provider: run.provider,
             model: run.model,
             effort: run.effort,
