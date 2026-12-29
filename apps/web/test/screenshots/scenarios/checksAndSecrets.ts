@@ -1,4 +1,5 @@
-import type { ChecksResult, Project } from "@humanity/contracts"
+import type { ChecksResult, Project, ProofOfWork } from "@humanity/contracts"
+import { value } from "../mockSocket.ts"
 import { openSettings } from "@/features/settings/settings"
 import { setChecksState } from "@/features/session/checks"
 import {
@@ -179,6 +180,39 @@ export const checksBarAndTurn: Scenario = {
   handlers: baseHandlers({
     projects: projectsWithChecks,
     sessions: [verifyThread, ...backgroundThreads],
+    extra: {
+      "Sessions.proofOfWork": () =>
+        value({
+          checkedAt: at(0),
+          requirements: [
+            {
+              id: "range",
+              text: "The report includes today and six previous days",
+              suite: "test",
+              imageId: null,
+              reviewedAt: null,
+              review: "pending",
+            },
+          ],
+          runs: [
+            {
+              id: "auto",
+              startedAt: at(-12),
+              endedAt: at(-11),
+              trigger: "auto",
+              state: "completed",
+              revision: { head: "bcdef123", fingerprint: "fixture" },
+              messageId: null,
+              freshness: "current",
+              suites: autoResults.map((item) => ({
+                name: item.suite,
+                result: item,
+                definitionChanged: false,
+              })),
+            },
+          ],
+        } satisfies ProofOfWork),
+    },
     publication: { branch: "humanity/51b0-reports-range", upstream: null, uncommitted: 2 },
     diffs: {
       "s-range": [

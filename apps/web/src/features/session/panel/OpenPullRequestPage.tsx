@@ -38,6 +38,7 @@ import { IconButton } from "@/components/IconButton"
 import {
   comparisonAtom,
   comparisonKey,
+  proofOfWorkAtom,
   createPullRequestAtom,
   useWritingEnabled,
   writeDescriptionAtom,
@@ -51,6 +52,8 @@ import { baseBranches } from "./publication.ts"
 import { useAction } from "@/lib/useAction"
 import { withSecretsCheck } from "@/features/secrets/secretsPrompt"
 import { EMPTY_PULL_REQUEST_DRAFT, usePullRequestDraft } from "../drafts.ts"
+import { useCheckSuites } from "../ChecksButton.tsx"
+import { proofMarkdown } from "../proof.ts"
 
 export function OpenPullRequestPage({
   session,
@@ -79,6 +82,21 @@ export function OpenPullRequestPage({
   const setTitle = (next: string | null) => setPrDraft((current) => ({ ...current, title: next }))
   const setBody = (next: string) => setPrDraft((current) => ({ ...current, body: next }))
   const writeDescription = useAction(writeDescriptionAtom)
+  const proof = useAction(proofOfWorkAtom)
+  const suites = useCheckSuites(session)
+  const [summary, setSummary] = useState<string>()
+  const previewProof = async () => {
+    const exit = await proof.run({ payload: { sessionId: session.id } })
+    if (Exit.isFailure(exit)) return
+    setSummary(proofMarkdown(exit.value, suites))
+  }
+  const appendProof = () => {
+    setPrDraft((current) => ({
+      ...current,
+      body: [current.body.trimEnd(), summary].filter(Boolean).join("\n\n"),
+    }))
+    setSummary(undefined)
+  }
   const writes = useWritingEnabled()
   const write = async () => {
     const exit = await writeDescription.run({ payload: { sessionId: session.id, base } })
@@ -198,6 +216,43 @@ export function OpenPullRequestPage({
               aria-label="Description"
               className="min-h-28"
             />
+            {summary !== undefined ? (
+              <div className="space-y-2">
+                <Textarea
+                  aria-label="Proof of work summary"
+                  rows={7}
+                  value={summary}
+                  onChange={(event) => setSummary(event.target.value)}
+                />
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="xs"
+                    disabled={!summary.trim() || writeDescription.pending}
+                    onClick={appendProof}
+                  >
+                    Add to description
+                  </Button>
+                  <Button size="xs" variant="muted" onClick={() => setSummary(undefined)}>
+                    Discard summary
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <Button
+                className="self-start"
+                size="xs"
+                variant="muted"
+                disabled={pending || proof.pending || writeDescription.pending || busy}
+                onClick={() => void previewProof()}
+              >
+                {proof.pending ? "Reading checks…" : "Preview proof of work"}
+              </Button>
+            )}
+            {proof.error && (
+              <p role="alert" className="text-2sm text-destructive">
+                {proof.error}
+              </p>
+            )}
             {error !== undefined && (
               <ErrorNote title={`The ${terms.noun} was not opened`} message={error} />
             )}
@@ -225,7 +280,9 @@ export function OpenPullRequestPage({
         <Hinted hint={busy ? WAIT_FOR_AGENT : null}>
           <Button
             size="sm"
-            disabled={shownTitle.trim() === "" || pending || busy}
+            disabled={
+              shownTitle.trim() === "" || pending || proof.pending || summary !== undefined || busy
+            }
             onClick={() => void run()}
           >
             {pending ? <Spinner className="size-3.5" /> : <GitPullRequest />}

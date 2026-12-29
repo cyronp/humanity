@@ -32,11 +32,11 @@ export const useRunChecks = (session: Session) => {
   const run = useAtomSet(runChecksAtom, { mode: "promiseExit" })
   const suites = useCheckSuites(session)
   return useCallback(
-    async (suite?: string) => {
+    async (suite?: string | ReadonlyArray<string>) => {
       if (checksRunning(session.id)) return
       setChecksState(session.id, {
         _tag: "running",
-        suites: suite === undefined ? suites.map((each) => each.name) : [suite],
+        suites: typeof suite === "string" ? [suite] : (suite ?? suites.map((each) => each.name)),
       })
       const exit = await run({ payload: { sessionId: session.id, suite: suite ?? null } })
       setChecksState(
