@@ -86,6 +86,7 @@ import {
   providerSwitchStatus,
   providerSwitchSummary,
 } from "./providerSwitch.ts"
+import { sentMessage } from "./sentMessage.ts"
 import { itemOfMessage, transcriptItems } from "./turns.ts"
 import { useKeepEndVisible } from "./useKeepEndVisible.ts"
 import { usePinToEndWhileSettling } from "./usePinToEndWhileSettling.ts"
@@ -101,7 +102,7 @@ const EAGER_STYLE: CSSProperties = { contentVisibility: "visible" }
 export function MessageList({
   messages,
   toolCalls,
-  draft,
+  draft: streamed,
   working,
   approvals,
   worktreePath,
@@ -141,6 +142,8 @@ export function MessageList({
   readonly rewind?: { readonly messageId: string; readonly card: ReactNode } | undefined
   readonly startAtTop?: boolean
 }) {
+  // An agent can start with blank lines. Nothing is written until there is something to read.
+  const draft = streamed.trim() === "" ? "" : streamed
   const items = useMemo(() => transcriptItems(messages), [messages])
   const lastRule = useMemo(() => lastRuleIn(items), [items])
   const owners = useMemo(() => itemOfMessage(items), [items])
@@ -217,6 +220,7 @@ export function MessageList({
                     onFocused={setHighlighted}
                   />
                 )}
+                {thread !== null && <GoToSent sessionId={thread.id} />}
                 {settles && asked !== undefined && waitingItem !== undefined && (
                   <PlanInView
                     confirmationId={asked.confirmation.id}
@@ -233,7 +237,6 @@ export function MessageList({
                     <MessageScrollerItem
                       messageId={item.id}
                       style={index >= items.length - EAGER_ITEMS ? EAGER_STYLE : undefined}
-                      scrollAnchor={item._tag === "message" && item.message.content._tag === "user"}
                       className={cn(
                         "rounded-lg ring-offset-4 ring-offset-background transition-[box-shadow,opacity] duration-[700ms,150ms]",
                         item.id === highlighted && "ring-2 ring-primary/40",
@@ -340,6 +343,15 @@ function KeptUnder({
       <KeptHere place={id} className="ml-auto w-full max-w-[85%]" />
     </>
   )
+}
+
+function GoToSent({ sessionId }: { readonly sessionId: string }) {
+  const { scrollToEnd } = useMessageScroller()
+  useEffect(
+    () => sentMessage.listen(sessionId, () => scrollToEnd({ behavior: "auto" })),
+    [sessionId, scrollToEnd],
+  )
+  return null
 }
 
 /** A card for the thread itself, opened from the command palette. */

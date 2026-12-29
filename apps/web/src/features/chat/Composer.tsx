@@ -49,6 +49,7 @@ import { useTool } from "@/features/workflow/useWorkflow"
 import { AddMenu } from "./AddMenu.tsx"
 import { KeyHint, SendButton, SendMenu, type SendWay, StopButton } from "./ChatBox.tsx"
 import { ShelfError } from "./ComposerShelf.tsx"
+import { sentMessage } from "./sentMessage.ts"
 import { PromptBox, usePromptDraft } from "./PromptBox.tsx"
 
 export interface ComposerHandle {
@@ -169,7 +170,11 @@ export const Composer = memo(function Composer({
         ...(way === "usual" && sendAt !== undefined ? { sendAt } : {}),
       },
     })
-    if (Exit.isSuccess(exit)) draft.sent()
+    if (Exit.isSuccess(exit)) {
+      draft.sent()
+      const waits = way === "usual" && (busy || sendAt !== undefined)
+      if (!waits) sentMessage.send(sessionId)
+    }
     focus()
   }
 
@@ -414,9 +419,6 @@ export const Composer = memo(function Composer({
                   stopped={limit !== undefined}
                 />
               )}
-              {!disabled && dictation && (
-                <VoiceButton onDictated={draft.dictate} disabled={pending} />
-              )}
               <ModelPicker
                 provider={provider}
                 value={model}
@@ -430,6 +432,9 @@ export const Composer = memo(function Composer({
                 onOpenChange={setPickerOpen}
                 disabled={disabled || pending}
               />
+              {!disabled && dictation && (
+                <VoiceButton onDictated={draft.dictate} disabled={pending} />
+              )}
               {busy && !disabled && empty ? (
                 <StopButton onStop={() => void stop()} stopping={stopping.pending} />
               ) : (

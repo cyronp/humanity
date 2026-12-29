@@ -21,7 +21,7 @@ import type { TurnEnd } from "./transcriptActions.ts"
 import { TurnFooter } from "./TurnFooter.tsx"
 import { TurnLine } from "./TurnLine.tsx"
 import { LiveStep, StartedWith, stateOf, type StepContext, TurnSteps } from "./TurnTrace.tsx"
-import { isToolStep, type Step, turnParts, workedMs } from "./turns.ts"
+import { isToolStep, lastSaid, type Step, turnParts, workedMs } from "./turns.ts"
 
 export interface AgentTurnProps {
   readonly messages: ReadonlyArray<ChatMessage>
@@ -119,6 +119,9 @@ export const AgentTurn = memo(function AgentTurn({
     [parts.steps, thought],
   )
   const folded = live || parts.init !== undefined || parts.steps.length > 0
+  // Folding it away while the agent works would leave a hole where it was being read.
+  const said =
+    live && !writing && !open && parts.reply.length === 0 ? lastSaid(parts.steps) : undefined
   const error = parts.result?.isError === true ? parts.result : undefined
   const resultId = messages.find((message) => message.content._tag === "result")?.id
 
@@ -152,6 +155,7 @@ export const AgentTurn = memo(function AgentTurn({
           </StepContent>
         </Collapsible>
       )}
+      {said !== undefined && <Markdown text={said} size="reading" />}
       {parts.reply.map((part, index) =>
         part._tag === "text" ? (
           <Markdown key={index} text={part.text} size="reading" />

@@ -48,6 +48,7 @@ import { planScenarios } from "./planFirst.ts"
 import { changesCommitted, changesScopes, changesWide } from "./diffScopes.ts"
 import { agentTrace, agentTraceThinking } from "./trace.ts"
 import { chatVisuals } from "./visuals.ts"
+import { liveTurn } from "./liveTurn.ts"
 import { working } from "./working.ts"
 import { attention } from "./attention.ts"
 import { composerScenarios } from "./composer.ts"
@@ -79,6 +80,7 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   ...keepScenarios,
   ...insightScenarios,
   ...composerScenarios,
+  ...liveTurn,
   ...working,
   ...attention,
   ...planScenarios,

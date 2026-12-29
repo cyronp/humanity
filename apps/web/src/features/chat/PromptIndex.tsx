@@ -11,7 +11,7 @@ import {
 } from "react"
 import { useMessageScrollerVisibility } from "@/components/ui/message-scroller"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { type IndexedPrompt, promptsIn, replyOf, windowAround } from "./prompts.ts"
+import { type IndexedPrompt, promptsIn, promptsOnScreen, replyOf, windowAround } from "./prompts.ts"
 import type { TranscriptItem } from "./turns.ts"
 import { useJumpToItem } from "./useJumpToItem.ts"
 
@@ -60,7 +60,7 @@ function Index({
   readonly working: boolean
   readonly earlier: ReactNode
 }) {
-  const { currentAnchorId, visibleMessageIds } = useMessageScrollerVisibility()
+  const { visibleMessageIds } = useMessageScrollerVisibility()
   const jump = useJumpToItem(viewport)
   const [open, setOpen] = useState(false)
   const [pointed, setPointed] = useState<Pointed>()
@@ -79,8 +79,7 @@ function Index({
     return () => document.removeEventListener("pointerdown", onPointerDown)
   }, [open])
 
-  const onScreen = new Set(visibleMessageIds)
-  if (currentAnchorId !== null) onScreen.add(currentAnchorId)
+  const onScreen = promptsOnScreen(prompts, visibleMessageIds)
   const current = Math.max(
     0,
     prompts.findIndex((prompt) => onScreen.has(prompt.id)),

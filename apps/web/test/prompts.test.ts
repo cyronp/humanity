@@ -1,7 +1,7 @@
 import { type ChatMessage, type MessageContent, SessionId } from "@humanity/contracts"
 import { describe, expect, it } from "vitest"
-import { promptsIn, replyOf, windowAround } from "@/features/chat/prompts"
-import { transcriptItems } from "@/features/chat/turns"
+import { promptsIn, promptsOnScreen, replyOf, windowAround } from "@/features/chat/prompts"
+import { lastSaid, transcriptItems, turnParts } from "@/features/chat/turns"
 
 const message = (id: string, content: MessageContent) =>
   ({
@@ -59,5 +59,41 @@ describe("windowAround", () => {
     expect(windowAround(60, 0, 20)).toEqual({ start: 0, end: 20 })
     expect(windowAround(60, 30, 20)).toEqual({ start: 20, end: 40 })
     expect(windowAround(60, 59, 20)).toEqual({ start: 40, end: 60 })
+  })
+})
+
+describe("promptsOnScreen", () => {
+  const prompts = index(asked("u1", "One"), answered("a1", "First"), asked("u2", "Two"))
+
+  it("counts a prompt while only its reply is in view", () => {
+    expect([...promptsOnScreen(prompts, ["a1", "footer"])]).toEqual(["u1"])
+    expect([...promptsOnScreen(prompts, ["a1", "u2"])]).toEqual(["u1", "u2"])
+    expect(promptsOnScreen(prompts, ["footer"]).size).toBe(0)
+  })
+})
+
+describe("a turn at work", () => {
+  const thinks = (id: string, text: string) =>
+    message(id, {
+      _tag: "assistant",
+      parentToolUseId: null,
+      blocks: [{ _tag: "thinking", text }],
+    })
+  const reads = message("a2", {
+    _tag: "assistant",
+    parentToolUseId: null,
+    blocks: [{ _tag: "tool_use", toolUseId: "t1", toolName: "Read", input: {} }],
+  })
+
+  it("does not take blank thinking for a thought", () => {
+    expect(turnParts([thinks("a1", "\n ")]).steps).toEqual([])
+    expect(turnParts([thinks("a1", "Look first")]).steps).toHaveLength(1)
+  })
+
+  it("remembers what was said before the last tool", () => {
+    const { steps, reply } = turnParts([answered("a1", "I will read it."), reads])
+    expect(reply).toEqual([])
+    expect(lastSaid(steps)).toBe("I will read it.")
+    expect(lastSaid(turnParts([reads]).steps)).toBeUndefined()
   })
 })

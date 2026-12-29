@@ -420,7 +420,6 @@ function NewChatForm({
                 disabled={pending}
               />
               <div className="ml-auto flex min-w-0 items-center gap-1">
-                {dictation && <VoiceButton onDictated={draft.dictate} disabled={pending} />}
                 <ModelPicker
                   provider={provider}
                   value={model}
@@ -435,6 +434,7 @@ function NewChatForm({
                       : undefined
                   }
                 />
+                {dictation && <VoiceButton onDictated={draft.dictate} disabled={pending} />}
                 <SendButton
                   ready={!blocked}
                   disabled={blocked}
