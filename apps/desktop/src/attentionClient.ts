@@ -1,23 +1,12 @@
 import { SessionsRpcs } from "@humanity/contracts"
-import { Effect, Layer, Stream } from "effect"
-import { RpcClient, RpcSerialization } from "effect/rpc"
-import { Socket } from "effect/socket"
+import { Effect, Stream } from "effect"
+import { RpcClient } from "effect/rpc"
 import { type Attention, attentionOf, NO_ATTENTION, sameAttention } from "./attention.ts"
-import { rpcSocketUrl } from "./updatesClient.ts"
+import { makeDesktopRpcProtocol } from "./updatesClient.ts"
 
-export const watchAttention = (options: {
-  readonly origin: string
-  readonly readToken: () => string
+export const watchAttentionWithProtocol = (options: {
   readonly onChange: (attention: Attention) => void
-}): Effect.Effect<never> => {
-  const protocol = RpcClient.layerProtocolSocket().pipe(
-    Layer.provide(
-      Socket.layerWebSocket(Effect.sync(() => rpcSocketUrl(options.origin, options.readToken()))),
-    ),
-    Layer.provide(Socket.layerWebSocketConstructorGlobal),
-    Layer.provide(RpcSerialization.layerJson),
-  )
-
+}): Effect.Effect<never, never, RpcClient.Protocol> => {
   let last = NO_ATTENTION
   const publish = (attention: Attention) =>
     Effect.sync(() => {
@@ -32,7 +21,7 @@ export const watchAttention = (options: {
       Stream.zipLatestWith(client("Sessions.watchTelemetry", undefined), attentionOf),
       Stream.runForEach(publish),
     )
-  }).pipe(Effect.scoped, Effect.provide(protocol))
+  }).pipe(Effect.scoped)
 
   return session.pipe(
     Effect.ignore,
@@ -41,3 +30,12 @@ export const watchAttention = (options: {
     Effect.forever,
   )
 }
+
+export const watchAttention = (options: {
+  readonly origin: string
+  readonly readToken: () => string
+  readonly onChange: (attention: Attention) => void
+}): Effect.Effect<never> =>
+  watchAttentionWithProtocol(options).pipe(
+    Effect.provide(makeDesktopRpcProtocol(options.origin, options.readToken)),
+  )

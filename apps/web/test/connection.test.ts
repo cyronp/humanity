@@ -67,6 +67,22 @@ describe("createSocketStore", () => {
     expect(store.get()).toBe("open")
   })
 
+  it("ignores a stale socket closing after a newer socket is open, and honors markLost", () => {
+    const store = createSocketStore()
+    const first = fakeSocket()
+    store.watch(first)
+    first.fire("open")
+
+    const second = fakeSocket()
+    store.watch(second)
+    second.fire("open")
+    first.fire("close")
+    expect(store.get()).toBe("open")
+
+    store.markLost()
+    expect(store.get()).toBe("lost")
+  })
+
   it("stops telling a listener once it unsubscribes", () => {
     const store = createSocketStore()
     let calls = 0

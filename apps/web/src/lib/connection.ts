@@ -39,6 +39,7 @@ interface Watchable {
 
 export const createSocketStore = () => {
   let state: SocketState = "connecting"
+  let current: Watchable | undefined
   const listeners = new Set<() => void>()
   const set = (next: SocketState) => {
     if (next === state) return
@@ -54,9 +55,15 @@ export const createSocketStore = () => {
       }
     },
     watch: (socket: Watchable): void => {
-      socket.addEventListener("open", () => set("open"))
-      socket.addEventListener("close", () => set("lost"))
+      current = socket
+      socket.addEventListener("open", () => {
+        if (current === socket) set("open")
+      })
+      socket.addEventListener("close", () => {
+        if (current === socket) set("lost")
+      })
     },
+    markLost: (): void => set("lost"),
   }
 }
 

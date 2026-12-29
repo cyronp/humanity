@@ -11,21 +11,18 @@ export const rpcSocketUrl = (origin: string, token: string): string => {
   return url.toString()
 }
 
-export const connectUpdates = (options: {
-  readonly origin: string
-  readonly readToken: () => string
-  readonly version: string
-  readonly updater: Updater | undefined
-  readonly unsupported: string
-}): Effect.Effect<never> => {
-  const protocol = RpcClient.layerProtocolSocket().pipe(
-    Layer.provide(
-      Socket.layerWebSocket(Effect.sync(() => rpcSocketUrl(options.origin, options.readToken()))),
-    ),
+export const makeDesktopRpcProtocol = (origin: string, readToken: () => string) =>
+  RpcClient.layerProtocolSocket({ retryTransientErrors: true }).pipe(
+    Layer.provide(Socket.layerWebSocket(Effect.sync(() => rpcSocketUrl(origin, readToken())))),
     Layer.provide(Socket.layerWebSocketConstructorGlobal),
     Layer.provide(RpcSerialization.layerJson),
   )
 
+export const connectUpdatesWithProtocol = (options: {
+  readonly version: string
+  readonly updater: Updater | undefined
+  readonly unsupported: string
+}): Effect.Effect<never, never, RpcClient.Protocol> => {
   const opening = Ref.makeUnsafe(true)
 
   const session = Effect.gen(function* () {
@@ -37,7 +34,18 @@ export const connectUpdates = (options: {
       commands: client("Updates.attachDesktop", { version: options.version }),
       report: (state) => Effect.ignore(client("Updates.report", { state })),
     })
-  }).pipe(Effect.scoped, Effect.provide(protocol))
+  }).pipe(Effect.scoped)
 
   return session.pipe(Effect.ignore, Effect.andThen(Effect.sleep("2 seconds")), Effect.forever)
 }
+
+export const connectUpdates = (options: {
+  readonly origin: string
+  readonly readToken: () => string
+  readonly version: string
+  readonly updater: Updater | undefined
+  readonly unsupported: string
+}): Effect.Effect<never> =>
+  connectUpdatesWithProtocol(options).pipe(
+    Effect.provide(makeDesktopRpcProtocol(options.origin, options.readToken)),
+  )

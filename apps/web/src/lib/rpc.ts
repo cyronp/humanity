@@ -1,5 +1,5 @@
 import { HumanityRpcs } from "@humanity/contracts"
-import { Effect, Layer } from "effect"
+import { Effect, Layer, Schedule } from "effect"
 import { AtomRpc } from "effect/reactivity"
 import { RpcClient, RpcSerialization } from "effect/rpc"
 import { Socket } from "effect/socket"
@@ -15,7 +15,22 @@ const WatchedWebSocket = Layer.succeed(Socket.WebSocketConstructor)((url, option
   return socket
 })
 
-const Protocol = RpcClient.layerProtocolSocket({ retryTransientErrors: true }).pipe(
+const isAuthRejected = ({ reason }: Socket.SocketError) =>
+  (reason._tag === "SocketOpenError" && reason.status === 401) ||
+  (reason._tag === "SocketCloseError" && reason.code === 4401)
+
+const retryPolicy = Schedule.min([
+  Schedule.exponential("500 millis", 1.5),
+  Schedule.spaced("5 seconds"),
+]).pipe(
+  Schedule.while(({ input }: { readonly input: Socket.SocketError }) => !isAuthRejected(input)),
+)
+
+const Protocol = RpcClient.layerProtocolSocket({
+  retryTransientErrors: true,
+  retryPolicy,
+  onPingTimeout: Effect.sync(() => socketStore.markLost()),
+}).pipe(
   Layer.provide(Socket.layerWebSocket(Effect.sync(rpcUrl))),
   Layer.provide(WatchedWebSocket),
   Layer.provide(RpcSerialization.layerJson),
