@@ -7,8 +7,10 @@ import {
   type PullRequestFeed,
   DEFAULT_BROWSER_PREFERENCES,
   DEFAULT_COMPOSER_PREFERENCES,
+  DEFAULT_MODEL_INTELLIGENCE,
   DEFAULT_THREAD_PREFERENCES,
   DEFAULT_TOOLS_PREFERENCES,
+  DEFAULT_WORKFLOW_PREFERENCES,
   DEFAULT_WRITING_PREFERENCES,
   type DiffScope,
   type FileDiff,
@@ -22,6 +24,10 @@ import {
 } from "@humanity/contracts"
 import { at } from "../fixtures.ts"
 import { type MockHandlers, pending, stream, value } from "../mockSocket.ts"
+
+const EVERY_TOOL = Object.fromEntries(
+  Object.keys(DEFAULT_WORKFLOW_PREFERENCES).map((tool) => [tool, true]),
+)
 
 const CLAUDE_MODELS = [
   {
@@ -92,6 +98,18 @@ export interface BaseOptions {
 export const baseHandlers = (options: BaseOptions): MockHandlers => ({
   "Projects.environment": () => value({ variables: [] }),
   "Projects.discoverChecks": () => value({ suggestions: [] }),
+  "Briefing.get": () => value({ acknowledgedAt: null, entries: [] }),
+  "Memory.list": () => value({ memories: [], conflicts: [] }),
+  "Memory.selection": () => value({ entries: [], text: "", tokens: 0, limitTokens: 1500 }),
+  "Memory.deliveries": () => value([]),
+  "Memory.decisions": () => value([]),
+  "Outcomes.history": () => value({ attempts: [], selections: [] }),
+  "Outcomes.preferences": () => value(DEFAULT_MODEL_INTELLIGENCE),
+  "Library.bookmarks": () => value([]),
+  "Library.templates": () => value([]),
+  "Activity.forecasts": () => value([]),
+  "ArenaReview.list": () => value([]),
+  "Captures.evidence": () => value({ captures: [], flows: [], results: [] }),
   "Git.simulationCandidates": () => value([]),
   "Git.listSimulations": () => value([]),
   "Projects.list": () => value(options.projects),
@@ -128,6 +146,7 @@ export const baseHandlers = (options: BaseOptions): MockHandlers => ({
   "Preferences.getComposer": () => value(DEFAULT_COMPOSER_PREFERENCES),
   "Preferences.getThreads": () => value(DEFAULT_THREAD_PREFERENCES),
   "Preferences.getWriting": () => value(DEFAULT_WRITING_PREFERENCES),
+  "Preferences.getWorkflow": () => value(EVERY_TOOL),
   "Preferences.getTools": () => value(DEFAULT_TOOLS_PREFERENCES),
   "Extensions.list": () => value({ mcpServers: [], skills: [] }),
   "Terminals.watch": (payload: {

@@ -40,6 +40,8 @@ import {
   splitDiffAndTriage,
   transcriptSearchAndMeters,
 } from "./review.ts"
+import { evidenceScenarios } from "./evidence.ts"
+import { insightScenarios } from "./insights.ts"
 import { agentReview, agentReviewWide } from "./agentReview.ts"
 import { planScenarios } from "./planFirst.ts"
 import { changesCommitted, changesScopes, changesWide } from "./diffScopes.ts"
@@ -72,6 +74,8 @@ import {
 } from "./guardrails.ts"
 
 export const scenarios: Readonly<Record<string, Scenario>> = {
+  ...evidenceScenarios,
+  ...insightScenarios,
   ...composerScenarios,
   ...working,
   ...attention,

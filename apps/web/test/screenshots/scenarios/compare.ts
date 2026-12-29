@@ -34,7 +34,7 @@ const run = (id: string, minute: number, more: Partial<Session>): Session =>
     id,
   })
 
-const RUNS: ReadonlyArray<Session> = [
+export const RUNS: ReadonlyArray<Session> = [
   run("s-opus", 1, { model: "opus" }),
   run("s-sonnet", 2, { model: "sonnet" }),
   run("s-codex", 3, { model: "gpt-5.5-codex", provider: "codex" }),
