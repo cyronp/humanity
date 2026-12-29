@@ -38,14 +38,20 @@ export interface SuiteRunner {
   readonly environment: Readonly<Record<string, string>>
 }
 
-const inProcess = (runner: SuiteRunner, suite: CheckSuite, started: number) =>
+export const runSuiteInProcess = (
+  spawner: ChildProcessSpawner.ChildProcessSpawner["Service"],
+  cwd: string,
+  environment: Readonly<Record<string, string>>,
+  suite: CheckSuite,
+  started: number,
+) =>
   runProcess(
-    runner.spawner,
+    spawner,
     ChildProcess.make(suite.command, [], {
-      cwd: runner.cwd,
+      cwd,
       shell: true,
       extendEnv: true,
-      env: { ...runner.environment },
+      env: { ...environment },
     }),
   ).pipe(
     Effect.timeoutOption(CHECKS_TIMEOUT_MS),
@@ -75,6 +81,9 @@ const inProcess = (runner: SuiteRunner, suite: CheckSuite, started: number) =>
       }),
     ),
   )
+
+const inProcess = (runner: SuiteRunner, suite: CheckSuite, started: number) =>
+  runSuiteInProcess(runner.spawner, runner.cwd, runner.environment, suite, started)
 
 export const runSuite = (runner: SuiteRunner, sessionId: SessionId, suite: CheckSuite) =>
   Effect.gen(function* () {

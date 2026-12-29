@@ -3,7 +3,13 @@ import { Rpc, RpcGroup } from "effect/rpc"
 import { AttachmentContent, AttachmentUpload } from "../domain/Attachment.ts"
 import { RewindPreview } from "../domain/Checkpoint.ts"
 import { FileDiff } from "../domain/Diff.ts"
-import { CompareRunRequest, GroupComparison } from "../domain/Compare.ts"
+import {
+  ArenaApplyPreview,
+  ArenaApplyResult,
+  ArenaCombinePick,
+  CompareRunRequest,
+  GroupComparison,
+} from "../domain/Compare.ts"
 import { ChecksResult, ProofOfWork, RequirementChange } from "../domain/Checks.ts"
 import { HandoffPreview } from "../domain/Handoff.ts"
 import { MessageHit } from "../domain/Search.ts"
@@ -451,6 +457,61 @@ export const SessionsRpcs = RpcGroup.make(
     payload: { groupId: Schema.String },
     success: GroupComparison,
     error: CompareUnavailable,
+  }),
+  Rpc.make("Sessions.verifyArena", {
+    payload: {
+      groupId: Schema.String,
+      sessionId: Schema.optional(SessionId),
+    },
+    success: GroupComparison,
+    error: CompareUnavailable,
+  }),
+  Rpc.make("Sessions.keepArenaRun", {
+    payload: {
+      groupId: Schema.String,
+      sessionId: SessionId,
+      endOthers: Schema.Boolean,
+      removeWorktrees: Schema.Boolean,
+    },
+    success: GroupComparison,
+    error: Schema.Union([
+      CompareUnavailable,
+      SessionNotFound,
+      GitNotInstalled,
+      GitCommandFailed,
+      GitNotARepository,
+    ]),
+  }),
+  Rpc.make("Sessions.previewArenaApply", {
+    payload: { groupId: Schema.String, sessionId: SessionId },
+    success: ArenaApplyPreview,
+    error: Schema.Union([CompareUnavailable, SessionNotFound]),
+  }),
+  Rpc.make("Sessions.applyArenaRun", {
+    payload: {
+      groupId: Schema.String,
+      sessionId: SessionId,
+      createRecoveryPoint: Schema.Boolean,
+    },
+    success: ArenaApplyResult,
+    error: Schema.Union([CompareUnavailable, SessionNotFound]),
+  }),
+  Rpc.make("Sessions.combineArenaRuns", {
+    payload: {
+      groupId: Schema.String,
+      picks: Schema.Array(ArenaCombinePick),
+    },
+    success: Session,
+    error: Schema.Union([
+      CompareUnavailable,
+      ProjectNotFound,
+      GitNotARepository,
+      GitNotInstalled,
+      GitCommandFailed,
+      GitBranchExists,
+      GitInvalidBranchName,
+      GitRefNotFound,
+    ]),
   }),
   Rpc.make("Sessions.handoffPreview", {
     payload: { sessionId: SessionId },
