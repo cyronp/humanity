@@ -22,6 +22,7 @@ import {
 import { reviewRenderer } from "./review.tsx"
 import { planRenderer, todoRenderer } from "./todo.tsx"
 import { verifyRenderer } from "./verify.tsx"
+import { toolSearchRenderer } from "./toolSearch.tsx"
 import { visualRenderer } from "./visual.tsx"
 
 export const toolRenderers: ReadonlyArray<ToolRenderer> = [
@@ -31,6 +32,7 @@ export const toolRenderers: ReadonlyArray<ToolRenderer> = [
   shellRenderer,
   searchRenderer,
   skillRenderer,
+  toolSearchRenderer,
   subagentRenderer,
   todoRenderer,
   planRenderer,
