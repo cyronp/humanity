@@ -221,7 +221,7 @@ const INVALID_REQUEST = -32600
 const METHOD_NOT_FOUND = -32601
 const INVALID_PARAMS = -32602
 
-const TOOL_USE_ID_META = ["claudecode/toolUseId", "humanity/toolUseId"] as const
+const TOOL_USE_ID_META = ["claudecode/toolUseId", "humanity/toolUseId", "callId"] as const
 
 export const callerToolUseId = (params: Record<string, unknown>): string | undefined => {
   const meta = params["_meta"]

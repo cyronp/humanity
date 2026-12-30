@@ -573,6 +573,67 @@ describe("a Codex run", () => {
     }).pipe(Effect.scoped),
   )
 
+  it.live("asks about an MCP call by its own name, tied to the call Codex shows", () =>
+    Effect.gen(function* () {
+      const codex = yield* fakeCodex
+      const asked: Array<ToolPermissionRequest> = []
+      const run = yield* startCodexRun(codex.connect)(
+        runOptions((request) => {
+          asked.push(request)
+          return request.input["prompt"] === "hi"
+            ? { behavior: "allow" }
+            : { behavior: "deny", message: "Not that one." }
+        }),
+      )
+      yield* run.send({ text: "Go", attachments: [] })
+      yield* waitFor(codex)("turn/start")
+      const started = (id: string, prompt: string) =>
+        codex.notify("item/started", {
+          item: {
+            type: "mcpToolCall",
+            id,
+            server: "docs",
+            tool: "send",
+            arguments: { thread_id: "abc", prompt },
+          },
+        })
+      const ask = (prompt: string) =>
+        codex.ask("mcpServer/elicitation/request", {
+          turnId: "turn-1",
+          serverName: "docs",
+          mode: "form",
+          message: 'Allow the docs MCP server to run tool "send"?',
+          requestedSchema: { type: "object", properties: {} },
+          _meta: {
+            codex_approval_kind: "mcp_tool_call",
+            tool_name: "send",
+            tool_params: { prompt, thread_id: "abc" },
+          },
+        })
+      yield* started("exec-1", "hi")
+      yield* started("exec-2", "bye")
+
+      const allowed = yield* ask("hi")
+      const denied = yield* ask("bye")
+
+      assert.deepStrictEqual(asked, [
+        {
+          toolName: "mcp__docs__send",
+          input: { prompt: "hi", thread_id: "abc" },
+          toolUseId: "exec-1",
+        },
+        {
+          toolName: "mcp__docs__send",
+          input: { prompt: "bye", thread_id: "abc" },
+          toolUseId: "exec-2",
+        },
+      ])
+      assert.deepStrictEqual(allowed.result, { action: "accept", content: {}, _meta: null })
+      assert.deepStrictEqual(denied.result, { action: "decline", content: null, _meta: null })
+      assert.isDefined(denied.afterwards)
+    }).pipe(Effect.scoped),
+  )
+
   it.live(
     "overrides per-tool MCP pre-approvals, uses approvalId, and handles openai/form elicitations",
     () =>

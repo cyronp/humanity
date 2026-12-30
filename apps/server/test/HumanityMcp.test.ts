@@ -324,6 +324,7 @@ describe("callerToolUseId", () => {
       callerToolUseId({ name: "terminal_send", _meta: { "claudecode/toolUseId": "toolu_1" } }),
       "toolu_1",
     )
+    assert.strictEqual(callerToolUseId({ _meta: { callId: "exec-1" } }), "exec-1")
     assert.isUndefined(callerToolUseId({ name: "terminal_send" }))
     assert.isUndefined(callerToolUseId({ _meta: { "claudecode/toolUseId": " " } }))
   })
