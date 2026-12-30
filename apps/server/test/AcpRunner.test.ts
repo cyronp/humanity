@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Deferred, Effect, Fiber, Stream } from "effect"
+import { TestClock } from "effect/testing"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { basename, join } from "node:path"
 import { pathToFileURL } from "node:url"
@@ -460,9 +461,147 @@ describe("an ACP run", () => {
       ])
 
       yield* agent.endTurn({ stopReason: "cancelled" })
-      const events = yield* take(run, 3)
-      const turn = events[2]?.params as Record<string, unknown>
+      const events = yield* take(run, 4)
+      const call = events[2]?.params as Record<string, unknown>
+      assert.strictEqual(events[2]?.method, ACP_TOOL_COMPLETED)
+      assert.strictEqual(call["toolCallId"], "t1")
+      assert.strictEqual(call["isError"], true)
+      const turn = events[3]?.params as Record<string, unknown>
       assert.strictEqual(turn["stopReason"], "cancelled")
+    }),
+  )
+
+  it.live("does not run a message that was stopped while the agent was starting", () =>
+    Effect.gen(function* () {
+      const agent = yield* fakeAgent()
+      const connect: AcpConnect = (options) =>
+        Effect.andThen(Effect.sleep("50 millis"), agent.connect(options))
+      const run = yield* startAcpRun(connect, profile)(runOptions(allow))
+      yield* run.send({ text: "Delete everything", attachments: [] })
+      yield* run.interrupt
+      const [ended] = yield* take(run, 1)
+      assert.strictEqual(ended?.method, ACP_TURN_COMPLETED)
+      yield* run.send({ text: "Only look", attachments: [] })
+      const prompt = yield* waitFor(agent)("session/prompt")
+      assert.deepStrictEqual(prompt?.params["prompt"], [{ type: "text", text: "Only look" }])
+    }),
+  )
+
+  it.effect("closes an agent that ignores a cancel, so that the thread is not stuck", () =>
+    Effect.gen(function* () {
+      const agent = yield* fakeAgent()
+      const run = yield* startAcpRun(agent.connect, profile)(runOptions(allow))
+      yield* run.send({ text: "Go", attachments: [] })
+      yield* TestClock.withLive(waitFor(agent)("session/prompt"))
+      const failing = yield* Effect.forkChild(Effect.flip(Stream.runDrain(run.messages)))
+      yield* run.interrupt
+      yield* TestClock.adjust("16 seconds")
+      assert.include((yield* Fiber.join(failing)).message, "did not stop when asked")
+    }),
+  )
+
+  it.effect("answers a declined call even when the agent never takes the reason", () =>
+    Effect.gen(function* () {
+      const agent = yield* fakeAgent()
+      const run = yield* startAcpRun(agent.connect, () => ({
+        ...profile(),
+        steer: () => Effect.never,
+      }))(runOptions(() => ({ behavior: "deny", message: "DENIED: not now." })))
+      yield* run.send({ text: "Go", attachments: [] })
+      yield* TestClock.withLive(waitFor(agent)("session/prompt"))
+      const answer = yield* Effect.forkChild(
+        agent.ask("session/request_permission", {
+          toolCall: { toolCallId: "t1", title: "npm test", kind: "execute" },
+          options: ONCE,
+        }),
+      )
+      yield* TestClock.adjust("6 seconds")
+      assert.deepStrictEqual(yield* Fiber.join(answer), {
+        outcome: { outcome: "selected", optionId: "no" },
+      })
+      yield* agent.endTurn()
+      yield* run.send({ text: "Go on", attachments: [] })
+      const next = yield* TestClock.withLive(waitFor(agent)("session/prompt", 2))
+      assert.include(JSON.stringify(next?.params["prompt"]), "DENIED: not now.")
+    }),
+  )
+
+  it.live("asks Humanity about the calls of a sub-agent's session and shows how they end", () =>
+    Effect.gen(function* () {
+      const agent = yield* fakeAgent()
+      const run = yield* startAcpRun(agent.connect, profile)(runOptions(allow))
+      yield* run.send({ text: "Go", attachments: [] })
+      yield* waitFor(agent)("session/prompt")
+      const answer = yield* agent.ask("session/request_permission", {
+        sessionId: "session-of-sub-agent",
+        toolCall: { toolCallId: "s1", title: "npm test", kind: "execute" },
+        options: ONCE,
+      })
+      assert.deepStrictEqual(answer, { outcome: { outcome: "selected", optionId: "yes" } })
+      yield* agent.update(
+        "tool_call_update",
+        { toolCallId: "s1", status: "completed", rawOutput: "ok" },
+        "session-of-sub-agent",
+      )
+      const events = yield* take(run, 3)
+      const completed = events[2]?.params as Record<string, unknown>
+      assert.strictEqual(completed["toolCallId"], "s1")
+      assert.strictEqual(completed["content"], "ok")
+    }),
+  )
+
+  it.live("rejects a request it cannot read, and says so", () =>
+    Effect.gen(function* () {
+      const agent = yield* fakeAgent()
+      const run = yield* startAcpRun(agent.connect, profile)(runOptions(allow))
+      yield* run.send({ text: "Go", attachments: [] })
+      yield* waitFor(agent)("session/prompt")
+      const answer = yield* agent.ask("session/request_permission", {
+        toolCall: { toolCallId: "t1", title: 7 },
+        options: ONCE,
+      })
+      assert.deepStrictEqual(answer, { outcome: { outcome: "selected", optionId: "no" } })
+      yield* agent.endTurn()
+      yield* run.send({ text: "Go on", attachments: [] })
+      const next = yield* waitFor(agent)("session/prompt", 2)
+      assert.include(JSON.stringify(next?.params["prompt"]), "NOT RUN: Humanity could not read")
+    }),
+  )
+
+  it.live("shows a call once when the agent updates it again after it ended", () =>
+    Effect.gen(function* () {
+      const agent = yield* fakeAgent()
+      const run = yield* startAcpRun(agent.connect, profile)(runOptions(allow))
+      yield* run.send({ text: "Go", attachments: [] })
+      yield* waitFor(agent)("session/prompt")
+      yield* agent.update("tool_call", { toolCallId: "t1", kind: "execute", status: "completed" })
+      yield* agent.update("tool_call_update", { toolCallId: "t1", status: "completed" })
+      yield* agent.endTurn()
+      const events = yield* take(run, 4)
+      assert.deepStrictEqual(
+        events.map((event) => event.method),
+        [ACP_READY, ACP_TOOL_STARTED, ACP_TOOL_COMPLETED, ACP_TURN_COMPLETED],
+      )
+    }),
+  )
+
+  it.live("opens a session with an option of a kind it does not know, and reads odd usage", () =>
+    Effect.gen(function* () {
+      const agent = yield* fakeAgent()
+      agent.answers["session/new"] = () => ({
+        sessionId: SESSION,
+        configOptions: [
+          { id: "temperature", type: "number", currentValue: 0.7 },
+          { id: "model", category: "model", type: "select", currentValue: "auto", options: [] },
+        ],
+      })
+      const run = yield* startAcpRun(agent.connect, profile)(runOptions(allow))
+      yield* run.send({ text: "Go", attachments: [] })
+      yield* waitFor(agent)("session/prompt")
+      yield* agent.endTurn({ stopReason: "refusal", usage: { inputTokens: null } })
+      const [ready, ended] = yield* take(run, 2)
+      assert.deepStrictEqual(ready?.params, { sessionId: SESSION, model: "auto" })
+      assert.strictEqual((ended?.params as Record<string, unknown>)["stopReason"], "refusal")
     }),
   )
 
@@ -595,6 +734,21 @@ describe("an ACP run", () => {
         agent.called("session/set_config_option").map((call) => call.params),
         [{ sessionId: SESSION, configId: "autopilot", value: "off" }],
       )
+    }),
+  )
+
+  it.live("does not run an agent whose asking setting it cannot read back", () =>
+    Effect.gen(function* () {
+      const agent = yield* fakeAgent()
+      const odd = { sessionId: SESSION, configOptions: [{ id: "autopilot", currentValue: 1 }] }
+      agent.answers["session/new"] = () => odd
+      agent.answers["session/set_config_option"] = () => odd
+      const run = yield* startAcpRun(agent.connect, () => ({
+        ...profile(),
+        settings: [{ id: "autopilot", value: "off" }],
+      }))(runOptions(allow))
+      const failure = yield* Effect.flip(Stream.runDrain(run.messages))
+      assert.include(failure.message, "did not keep the setting that makes it ask")
     }),
   )
 

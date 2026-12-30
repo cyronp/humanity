@@ -35,7 +35,8 @@ export const ConfigOption = Schema.Struct({
 })
 export type ConfigOption = typeof ConfigOption.Type
 
-export const ConfigOptions = Schema.Array(ConfigOption)
+// Read one by one, so that an option of a kind Humanity does not know costs only itself.
+export const ConfigOptions = Schema.Array(Schema.Unknown)
 
 export const SessionModes = Schema.Struct({
   currentModeId: Schema.String,
@@ -123,12 +124,12 @@ export const PermissionRequest = Schema.Struct({
 
 export const PromptResponse = Schema.Struct({
   stopReason: Schema.String,
-  usage: nullable(
-    Schema.Struct({
-      inputTokens: Schema.Number,
-      outputTokens: Schema.Number,
-      cachedReadTokens: nullable(Schema.Number),
-      cachedWriteTokens: nullable(Schema.Number),
-    }),
-  ),
+  usage: Schema.optional(Schema.Unknown),
+})
+
+export const PromptUsage = Schema.Struct({
+  inputTokens: Schema.Number,
+  outputTokens: Schema.Number,
+  cachedReadTokens: nullable(Schema.Number),
+  cachedWriteTokens: nullable(Schema.Number),
 })

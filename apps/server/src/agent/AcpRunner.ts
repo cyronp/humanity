@@ -16,13 +16,14 @@ import { pathToFileURL } from "node:url"
 import { type AcpConnection, AcpFailed, type AgentMessage } from "../acp/Connection.ts"
 import {
   ChunkUpdate,
-  type ConfigOption,
+  ConfigOption,
   ConfigOptionUpdate,
   type InitializeResponse,
   ModeUpdate,
   type PermissionOption,
   PermissionRequest,
   PromptResponse,
+  PromptUsage,
   SessionResponse,
   type SessionModels,
   type SessionModes,
@@ -107,6 +108,10 @@ const EFFORT_OPTION: OptionKind = {
   ids: ["thought_level", "effortLevel", "effort", "reasoning_effort"],
 }
 const LATE_OPTIONS_WAIT = "2 seconds"
+const OPEN_TIMEOUT = "2 minutes"
+const SETTINGS_TIMEOUT = "30 seconds"
+const STEER_TIMEOUT = "5 seconds"
+export const ACP_STOP_GRACE = "15 seconds"
 
 const decodeSession = decode(SessionResponse)
 const decodeUpdate = decode(SessionUpdate)
@@ -116,10 +121,43 @@ const decodeUsage = decode(UsageUpdate)
 const decodeConfigUpdate = decode(ConfigOptionUpdate)
 const decodePermission = decode(PermissionRequest)
 const decodePrompt = decode(PromptResponse)
+const decodePromptUsage = decode(PromptUsage)
+const decodeConfigOption = decode(ConfigOption)
 const decodeModeUpdate = decode(ModeUpdate)
 
 const CANCELLED = { outcome: { outcome: "cancelled" } }
 const selected = (optionId: string) => ({ outcome: { outcome: "selected", optionId } })
+
+// An option with a value Humanity cannot read stays listed, so that one that makes the agent
+// ask is still written and checked.
+const knownOptions = (listed: ReadonlyArray<unknown>): ReadonlyArray<ConfigOption> =>
+  listed.flatMap((option) => {
+    const known = decodeConfigOption(option)
+    if (Option.isSome(known)) return [known.value]
+    return isRecord(option) && typeof option["id"] === "string"
+      ? [{ id: option["id"], currentValue: "" }]
+      : []
+  })
+
+const rejectionIn = (params: unknown): unknown => {
+  const offered = isRecord(params) && Array.isArray(params["options"]) ? params["options"] : []
+  const reject = (offered as ReadonlyArray<unknown>).find(
+    (option) => isRecord(option) && option["kind"] === "reject_once",
+  )
+  return isRecord(reject) && typeof reject["optionId"] === "string"
+    ? selected(reject["optionId"])
+    : CANCELLED
+}
+
+const within = <A, E>(
+  effect: Effect.Effect<A, E>,
+  duration: Duration.Input,
+  reason: string,
+): Effect.Effect<A, E | AcpFailed> =>
+  Effect.timeoutOrElse(effect, {
+    duration,
+    orElse: () => Effect.fail(new AcpFailed({ reason })),
+  })
 
 const nameValues = (record: Readonly<Record<string, string>>) =>
   Object.entries(record).map(([name, value]) => ({ name, value }))
@@ -291,6 +329,7 @@ export const startAcpRun =
         Queue.offer(outbox, acpEvent(method, params)).pipe(Effect.asVoid)
 
       const tools = new Map<string, TrackedTool>()
+      const finished = new Set<string>()
       const subtasks = new Map<string, string>()
       const allowed = new Set<string>()
       const notes: Array<string> = []
@@ -369,6 +408,7 @@ export const startAcpRun =
         Effect.suspend(() => {
           const { toolCallId } = tool.fields
           tools.delete(toolCallId)
+          finished.add(toolCallId)
           for (const [id, owner] of subtasks) if (owner === toolCallId) subtasks.delete(id)
           return emit(ACP_TOOL_COMPLETED, {
             toolCallId,
@@ -381,6 +421,7 @@ export const startAcpRun =
 
       const onToolCall = (update: ToolCallFields, parent: string | null) =>
         Effect.gen(function* () {
+          if (finished.has(update.toolCallId)) return
           const tool = track(update, parent)
           const { status } = tool.fields
           if (status !== "in_progress" && status !== "completed" && status !== "failed") return
@@ -389,16 +430,20 @@ export const startAcpRun =
           yield* finishTool(tool, acpToolOutput(tool.fields), status === "failed")
         })
 
+      const steerWith = (message: string) =>
+        Effect.suspend(() =>
+          profile.steer === undefined || connection === undefined || sessionId === undefined
+            ? Effect.fail(new AcpFailed({ reason: `${product} takes no message while it works.` }))
+            : within(
+                profile.steer(connection, sessionId, message),
+                STEER_TIMEOUT,
+                `${product} did not take the message.`,
+              ),
+        )
+
+      // The agent waits for Humanity's answer meanwhile, so this must not wait on the agent for long.
       const explain = (message: string) =>
-        Effect.suspend(() => {
-          if (profile.steer === undefined || connection === undefined || sessionId === undefined) {
-            notes.push(message)
-            return Effect.void
-          }
-          return profile
-            .steer(connection, sessionId, message)
-            .pipe(Effect.catch(() => Effect.sync(() => void notes.push(message))))
-        })
+        steerWith(message).pipe(Effect.catch(() => Effect.sync(() => void notes.push(message))))
 
       const cancelledTurn = Effect.suspend(() =>
         turn === undefined ? Effect.never : Effect.as(Deferred.await(turn.cancelled), undefined),
@@ -449,7 +494,11 @@ export const startAcpRun =
       const onPermission = (params: unknown) =>
         Effect.gen(function* () {
           const asked = decodePermission(params)
-          if (Option.isNone(asked) || asked.value.sessionId !== sessionId) return CANCELLED
+          if (sessionId === undefined) return CANCELLED
+          if (Option.isNone(asked)) {
+            yield* explain("NOT RUN: Humanity could not read what this call would do.")
+            return rejectionIn(params)
+          }
           const { toolCall, options: offered } = asked.value
           if (profile.question?.(toolCall) === true) return yield* askQuestion(toolCall, offered)
           const option = (kind: string) => offered.find((entry) => entry.kind === kind)?.optionId
@@ -465,6 +514,7 @@ export const startAcpRun =
             return selected(allowOnce)
           }
 
+          finished.delete(toolCall.toolCallId)
           const tool = track(toolCall)
           yield* startTool(tool)
 
@@ -509,8 +559,14 @@ export const startAcpRun =
         Effect.gen(function* () {
           if (method !== "session/update") return
           const notified = decodeUpdate(params)
-          if (Option.isNone(notified) || notified.value.sessionId !== sessionId) return
+          if (Option.isNone(notified)) return
           const raw = (params as { readonly update: AcpUpdate }).update
+          if (notified.value.sessionId !== sessionId) {
+            // A sub-agent's session: only what it asked Humanity about is shown here.
+            const call = Option.getOrUndefined(decodeToolCall(raw))
+            if (raw.sessionUpdate !== "tool_call_update" || call === undefined) return
+            return tools.has(call.toolCallId) ? yield* onToolCall(call, null) : undefined
+          }
           if (raw.sessionUpdate === "current_mode_update") {
             const changed = decodeModeUpdate(raw)
             if (Option.isSome(changed) && modes !== undefined) {
@@ -520,7 +576,9 @@ export const startAcpRun =
           }
           if (raw.sessionUpdate === "config_option_update") {
             const changed = decodeConfigUpdate(raw)
-            if (Option.isSome(changed)) yield* setConfigOptions(changed.value.configOptions)
+            if (Option.isSome(changed)) {
+              yield* setConfigOptions(knownOptions(changed.value.configOptions))
+            }
             return
           }
           if (replaying) return
@@ -603,7 +661,7 @@ export const startAcpRun =
           })
           const now = Option.getOrUndefined(decodeSession(response))?.configOptions
           if (now !== null && now !== undefined) {
-            yield* setConfigOptions(now)
+            yield* setConfigOptions(knownOptions(now))
           } else if (configOptions.some((option) => option.id === id)) {
             yield* setConfigOptions(
               configOptions.map((option) =>
@@ -707,9 +765,21 @@ export const startAcpRun =
       const holdAll = (connected: AcpConnection, session: string) =>
         Effect.andThen(holdSettings(connected, session), holdMode(connected, session))
 
+      // Stopped before its turn began: the messages must not run once the agent is up.
+      const dropWaiting = Effect.flatMap(Queue.clear(inbox), (waiting) =>
+        waiting.length === 0
+          ? Effect.void
+          : emit(ACP_TURN_COMPLETED, {
+              stopReason: "cancelled",
+              error: null,
+              durationMs: 0,
+              usage: null,
+            } satisfies AcpTurnCompleted),
+      )
+
       const interruptTurn = Effect.suspend(() => {
         const current = turn
-        if (current === undefined) return Effect.void
+        if (current === undefined) return dropWaiting
         const stop = Deferred.succeed(current.cancelled, undefined)
         const connected = connection
         if (!current.prompted || connected === undefined || sessionId === undefined) return stop
@@ -734,14 +804,24 @@ export const startAcpRun =
             prompted: false,
           }
           turn = current
+          finished.clear()
           const startedAt = yield* Clock.currentTimeMillis
           const told = notes.splice(0)
           const instructions = pendingInstructions
+          const stuck = new AcpFailed({
+            reason: `${product} did not stop when asked, so Humanity closed it. Send a message to go on.`,
+          })
           const answered = yield* Effect.result(
             Effect.gen(function* () {
-              yield* holdAll(connected, session)
-              const modelWritten = yield* chooseModel(connected, session)
-              yield* Effect.ignore(chooseEffort(connected, session, modelWritten))
+              yield* within(
+                Effect.gen(function* () {
+                  yield* holdAll(connected, session)
+                  const modelWritten = yield* chooseModel(connected, session)
+                  yield* Effect.ignore(chooseEffort(connected, session, modelWritten))
+                }),
+                SETTINGS_TIMEOUT,
+                `${product} did not take this thread's settings within ${SETTINGS_TIMEOUT}.`,
+              )
               const links = yield* acpFileLinks(options.cwd, message.mentions ?? [])
               if (yield* Deferred.isDone(current.cancelled)) return { stopReason: "cancelled" }
               current.prompted = true
@@ -761,27 +841,45 @@ export const startAcpRun =
                   },
                 ),
               })
-            }),
+            }).pipe(
+              Effect.raceFirst(
+                Deferred.await(current.cancelled).pipe(
+                  Effect.andThen(Effect.sleep(ACP_STOP_GRACE)),
+                  Effect.andThen(Effect.fail(stuck)),
+                ),
+              ),
+            ),
           )
+          const prompted =
+            answered._tag === "Success"
+              ? Option.getOrUndefined(decodePrompt(answered.success))
+              : undefined
+          const completed = prompted?.stopReason === "end_turn"
           yield* flush
+          for (const tool of [...tools.values()]) {
+            if (!tool.started) continue
+            const said = acpToolOutput(tool.fields)
+            yield* finishTool(
+              tool,
+              said === "" && !completed ? "The turn ended before this finished." : said,
+              !completed,
+            )
+          }
           tools.clear()
           subtasks.clear()
           allowed.clear()
           turn = undefined
           if (!current.prompted) notes.unshift(...told)
           else pendingInstructions = undefined
-          const prompted =
-            answered._tag === "Success"
-              ? Option.getOrUndefined(decodePrompt(answered.success))
-              : undefined
-          const usage = prompted?.usage
+          if (answered._tag === "Failure" && answered.failure === stuck) return yield* stuck
+          const usage = Option.getOrUndefined(decodePromptUsage(prompted?.usage))
           yield* emit(ACP_TURN_COMPLETED, {
             stopReason:
               prompted?.stopReason ?? (answered._tag === "Success" ? "end_turn" : "failed"),
             error: answered._tag === "Failure" ? answered.failure.reason : null,
             durationMs: (yield* Clock.currentTimeMillis) - startedAt,
             usage:
-              usage === null || usage === undefined
+              usage === undefined
                 ? null
                 : {
                     inputTokens: usage.inputTokens,
@@ -850,12 +948,15 @@ export const startAcpRun =
           ...(meta === undefined ? {} : { _meta: meta }),
         }
         const forking = options.resume !== undefined && options.forkAt !== undefined
-        const opened =
+        const opened = yield* within(
           options.resume === undefined
-            ? Option.getOrUndefined(
-                decodeSession(yield* connected.request("session/new", settings)),
+            ? Effect.map(connected.request("session/new", settings), (response) =>
+                Option.getOrUndefined(decodeSession(response)),
               )
-            : yield* reopen(connected, options.resume, settings, forking)
+            : reopen(connected, options.resume, settings, forking),
+          OPEN_TIMEOUT,
+          `${product} did not open the session in ${OPEN_TIMEOUT}.`,
+        )
         const session = forking
           ? (opened?.sessionId ?? undefined)
           : (options.resume ?? opened?.sessionId ?? undefined)
@@ -872,10 +973,16 @@ export const startAcpRun =
           )
         }
         const listed = opened?.configOptions
-        if (listed !== null && listed !== undefined) yield* setConfigOptions(listed)
+        if (listed !== null && listed !== undefined) {
+          yield* setConfigOptions(knownOptions(listed))
+        }
         modes = opened?.modes ?? undefined
         models = opened?.models ?? undefined
-        yield* holdAll(connected, session)
+        yield* within(
+          holdAll(connected, session),
+          SETTINGS_TIMEOUT,
+          `${product} did not take this thread's settings within ${SETTINGS_TIMEOUT}.`,
+        )
         const running = optionFor(MODEL_OPTION)?.currentValue ?? models?.currentModelId
         const runningEffort = optionFor(EFFORT_OPTION)?.currentValue
         if (typeof running === "string" && running !== "") defaultModel = running
@@ -903,20 +1010,14 @@ export const startAcpRun =
       )
 
       const steerTurn = (message: AgentUserMessage) =>
-        Effect.suspend(() => {
-          if (
-            profile.steer === undefined ||
-            connection === undefined ||
-            sessionId === undefined ||
-            turn === undefined
-          ) {
-            return Effect.succeed(false)
-          }
-          return profile.steer(connection, sessionId, message.text).pipe(
-            Effect.as(true),
-            Effect.orElseSucceed(() => false),
-          )
-        })
+        Effect.suspend(() =>
+          turn === undefined
+            ? Effect.succeed(false)
+            : steerWith(message.text).pipe(
+                Effect.as(true),
+                Effect.orElseSucceed(() => false),
+              ),
+        )
 
       return {
         messages: Stream.fromQueue(outbox),

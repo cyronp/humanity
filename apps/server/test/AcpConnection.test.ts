@@ -54,6 +54,8 @@ describe("an ACP connection", () => {
       const { connection } = yield* connect()
       const failure = yield* Effect.flip(connection.request("fail"))
       assert.strictEqual(failure.reason, "Sign in first.")
+      const detailed = yield* Effect.flip(connection.request("fail with details"))
+      assert.include(detailed.reason, "Out of credits.")
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 

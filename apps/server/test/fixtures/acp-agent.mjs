@@ -32,6 +32,11 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       return send({ id: message.id, result: message.params })
     case "fail":
       return send({ id: message.id, error: { code: -32000, message: "Sign in first." } })
+    case "fail with details":
+      return send({
+        id: message.id,
+        error: { code: -32603, message: "Internal error", data: { details: "Out of credits." } },
+      })
     case "work": {
       send({ method: "session/update", params: { step: 1 } })
       send({ method: "session/update", params: { step: 2 } })

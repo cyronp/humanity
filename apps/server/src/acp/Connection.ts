@@ -47,6 +47,15 @@ const parseLine = (line: string): Record<string, unknown> | undefined => {
 
 const decodeInitialize = decode(InitializeResponse)
 
+const errorReason = (error: unknown): string => {
+  if (!isRecord(error) || typeof error["message"] !== "string") return JSON.stringify(error)
+  const { message, data } = error
+  const detail = isRecord(data) ? (data["details"] ?? data["message"]) : data
+  return typeof detail !== "string" || detail.trim() === "" || message.includes(detail)
+    ? message
+    : `${message}: ${detail}`
+}
+
 export const connectAcp = (
   options: AcpConnectionOptions,
 ): Effect.Effect<AcpConnection, AcpFailed, Scope.Scope | ChildProcessSpawner.ChildProcessSpawner> =>
@@ -124,11 +133,7 @@ export const connectAcp = (
         if (error === undefined || error === null) {
           yield* Deferred.succeed(waiter, message["result"])
         } else {
-          const detail = isRecord(error) ? error["message"] : undefined
-          yield* Deferred.fail(
-            waiter,
-            new AcpFailed({ reason: typeof detail === "string" ? detail : JSON.stringify(error) }),
-          )
+          yield* Deferred.fail(waiter, new AcpFailed({ reason: errorReason(error) }))
         }
       })
 

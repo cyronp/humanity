@@ -295,7 +295,10 @@ export class Kiro extends Context.Service<
           if (found === undefined) return yield* notInstalled()
           return yield* runProcess(
             spawner,
-            ChildProcess.make(found.command, [...found.args, ...args], { env: envFor(kiroHome) }),
+            ChildProcess.make(found.command, [...found.args, ...args], {
+              env: envFor(kiroHome),
+              stdin: "ignore",
+            }),
           )
         }).pipe(
           Effect.mapError((cause) =>

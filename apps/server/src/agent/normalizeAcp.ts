@@ -86,7 +86,8 @@ export const acpPatchFiles = (call: ToolCallFields): Array<PatchFile> => {
 export const acpToolCall = (call: ToolCallFields): NamedTool => {
   const raw = isRecord(call.rawInput) ? call.rawInput : {}
   const title = call.title ?? ""
-  const path = call.locations?.[0]?.path
+  const located = call.locations?.[0]?.path
+  const path = located === undefined ? undefined : acpPath(located)
   switch (call.kind) {
     case "execute": {
       const cwd = stringOf(raw, [
@@ -138,7 +139,7 @@ export const acpToolCall = (call: ToolCallFields): NamedTool => {
       ...(title === "" || call.name === null || call.name === undefined ? {} : { title }),
       ...(call.locations === null || call.locations === undefined || call.locations.length === 0
         ? {}
-        : { paths: call.locations.map((location) => location.path) }),
+        : { paths: call.locations.map((location) => acpPath(location.path)) }),
     },
   }
 }
