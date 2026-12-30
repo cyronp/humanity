@@ -3692,7 +3692,6 @@ export class SessionService extends Context.Service<
         }),
       )
 
-      yield* repo.pruneSearch
       const orphaned = yield* repo.listByStatus(["running", "waiting_for_human"])
       yield* repo.closeStaleSpans(orphaned.map((session) => session.id))
       yield* Effect.forEach(

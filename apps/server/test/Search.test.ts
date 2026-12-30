@@ -3,6 +3,7 @@ import { SEARCH_MARK_END, SEARCH_MARK_START, snippetParts } from "@humanity/cont
 import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
 import { matchExpression, searchEntries } from "../src/db/searchIndex.ts"
+import { ProjectService } from "../src/services/ProjectService.ts"
 import { SessionService } from "../src/services/SessionService.ts"
 import { git, tempRepo } from "./helpers.ts"
 import { addProject, contents, services, setup, waitForStatus } from "./sessionHelpers.ts"
@@ -103,6 +104,15 @@ describe("Sessions.search", () => {
         const sql = yield* SqlClient.SqlClient
         yield* sql`DELETE FROM sessions WHERE id = ${elsewhere.id}`
         assert.deepStrictEqual(yield* sessions.search({ query: "signature" }), [])
+        const projects = yield* ProjectService
+        yield* sessions.sendMessage(first.id, "Searchable after rewind", [])
+        yield* waitForStatus(first.id, "idle")
+        assert.isAbove((yield* sessions.search({ query: "Searchable" })).length, 0)
+        yield* projects.remove(project.id)
+        assert.deepStrictEqual(
+          yield* sql`SELECT rowid FROM search_index WHERE session_id=${first.id}`,
+          [],
+        )
       }).pipe(
         Effect.provide(
           services(home, () => [

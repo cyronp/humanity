@@ -1,5 +1,6 @@
 import { Effect, Layer, Schedule } from "effect"
 import { SqlClient } from "effect/sql"
+import { pruneOrphans } from "./searchIndex.ts"
 import { compactRawAnchor } from "../agent/forkPoint.ts"
 
 export const DEFAULT_RAW_RETENTION_DAYS = 30
@@ -150,7 +151,7 @@ export const DatabaseMaintenance = {
         Effect.ignore,
       )
       yield* Effect.sleep(INITIAL_DELAY).pipe(
-        Effect.andThen(runOnce),
+        Effect.andThen(pruneOrphans(sql).pipe(Effect.ignore)),
         Effect.andThen(runOnce.pipe(Effect.repeat(Schedule.spaced(MAINTENANCE_INTERVAL)))),
         Effect.forkScoped,
       )
