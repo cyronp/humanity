@@ -45,8 +45,8 @@ const TOOLS: ReadonlyArray<{
   },
   {
     tool: "forge",
-    label: "Pull request and CI tools",
-    detail: "Reads reviews and failed CI checks, never writes",
+    label: "Pull requests, issues and CI",
+    detail: "Opens, reviews and merges when you ask, and reads CI logs",
   },
   {
     tool: "visuals",

@@ -18,6 +18,7 @@ import {
   type GitVerb,
   isNoProject,
   MAX_SECRET_FINDINGS,
+  FORGE_ASKS,
   isCommandTool,
   type SecretFinding,
   DEFAULT_DAEMON_PORT,
@@ -939,6 +940,18 @@ export class SessionService extends Context.Service<
 
       const secretsLeaving = (session: Session, request: ToolPermissionRequest) =>
         Effect.gen(function* () {
+          if (request.toolName === FORGE_ASKS.pr_create) {
+            const current = Option.getOrElse(yield* repo.get(session.id), () => session)
+            const branch = threadBranch(current)
+            return branch === null
+              ? []
+              : yield* scanUnpushed(
+                  git,
+                  session.worktreePath,
+                  branch,
+                  yield* sensitivePatterns(session),
+                )
+          }
           if (!isCommandTool(request.toolName)) return []
           const input = request.input
           const command =
@@ -1649,7 +1662,15 @@ export class SessionService extends Context.Service<
                       }),
                     }
                   : {}),
-                ...(offered.forge ? { forge: makeForgeTools(session.id, forgeTools.source) } : {}),
+                ...(offered.forge
+                  ? {
+                      forge: makeForgeTools({
+                        sessionId: session.id,
+                        source: forgeTools.source,
+                        decide: decide(session, { denied }),
+                      }),
+                    }
+                  : {}),
                 ...(offered.visuals ? { visuals: showVisual } : {}),
                 ...(remembers && !isNoProject(session.projectId)
                   ? {

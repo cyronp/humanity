@@ -1,4 +1,6 @@
 import {
+  FORGE_ASKS,
+  forgeCall,
   isTerminalCommandTool,
   type PendingConfirmation,
   parseMcpToolName,
@@ -32,6 +34,7 @@ import { keys } from "@/lib/rpc"
 import { JsonBlock } from "@/features/tools/renderers/common"
 import { DecisionActions, type Guard, type Verdict } from "./DecisionActions.tsx"
 import { DecisionCard } from "./DecisionCard.tsx"
+import { ForgeRequest, forgeBranches } from "./ForgeRequest.tsx"
 import { AsksAlwaysFlag, SecretsFlag } from "./RequestFlag.tsx"
 import { useDecisionShortcuts } from "./decisionShortcuts.ts"
 import { useAction } from "@/lib/useAction"
@@ -44,6 +47,8 @@ const BARE =
 
 function CallPreview({ confirmation }: { readonly confirmation: PendingConfirmation }) {
   const input = asRecord(confirmation.input)
+  const forge = forgeCall(confirmation.toolName, confirmation.input)
+  if (forge !== undefined) return <ForgeRequest call={forge} input={input} />
   const command = input["command"]
   const url = confirmation.toolName === PREVIEW_NAVIGATE_TOOL ? input["url"] : undefined
   const text = typeof url === "string" ? url : typeof command === "string" ? command : undefined
@@ -73,6 +78,7 @@ const terminalAction = (name: string) =>
         : "send"
 
 const toolLabel = (name: string, input: unknown): string | undefined => {
+  if (forgeCall(name, input) !== undefined) return forgeBranches(asRecord(input))
   if (name === SHELL_TOOL || name === RUN_CHECKS_TOOL || name === PREVIEW_NAVIGATE_TOOL)
     return undefined
   if (isTerminalCommandTool(name)) {
@@ -121,12 +127,15 @@ const promptFor = (confirmation: PendingConfirmation, secrets: boolean): string 
   const command = commandOf(confirmation.input)
   const verb = secrets ? gitVerb(command) : undefined
   if (verb !== undefined) return `Allow this ${verb}?`
+  const forge = forgeCall(confirmation.toolName, confirmation.input)
+  if (forge !== undefined) return `${forge.asks}?`
   if (confirmation.toolName === PREVIEW_NAVIGATE_TOOL) return "Allow opening this page?"
   if (confirmation.toolName === RUN_CHECKS_TOOL) return "Allow running the checks?"
   return command === undefined ? "Allow this call?" : "Allow this command?"
 }
 
 const anywayLabel = (confirmation: PendingConfirmation): string => {
+  if (confirmation.toolName === FORGE_ASKS.pr_create) return "Push anyway"
   const verb = gitVerb(commandOf(confirmation.input))
   return verb === "push" ? "Push anyway" : verb === "commit" ? "Commit anyway" : "Allow anyway"
 }

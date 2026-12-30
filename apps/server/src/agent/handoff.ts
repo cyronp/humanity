@@ -5,6 +5,7 @@ import {
   PATCH_TOOL,
   PROVIDER_NAMES,
   QUESTION_TOOL,
+  forgeCall,
   POWERSHELL_TOOL,
   SHELL_TOOL,
   checksOverview,
@@ -118,6 +119,10 @@ export const describeCall = (name: string, input: unknown): string => {
   if (suggestion !== undefined) {
     return `Suggested keeping a ${suggestion.kind}: ${oneLine(suggestion.statement)}`
   }
+  const forge = forgeCall(name, input)
+  if (forge !== undefined) {
+    return forge.about === undefined ? forge.done : `${forge.done}: ${oneLine(forge.about)}`
+  }
   switch (name) {
     case SHELL_TOOL:
     case POWERSHELL_TOOL: {
@@ -154,12 +159,6 @@ export const describeCall = (name: string, input: unknown): string => {
       return `Ran the project's checks${stringField(fields, "suite") === undefined ? "" : ` (${stringField(fields, "suite")})`}`
     case "mcp__humanity__scan_secrets":
       return "Scanned for secrets"
-    case "mcp__humanity__pr_status":
-      return "Read the pull request's status"
-    case "mcp__humanity__pr_comments":
-      return "Read the pull request's comments"
-    case "mcp__humanity__ci_logs":
-      return `Read the CI log${stringField(fields, "check_name") === undefined ? "" : ` of ${stringField(fields, "check_name")}`}`
     case "mcp__humanity__comment_on_changes":
       return `Left comments on the changes: ${head(oneLine(commentsText(fields)), VISUAL_EXCERPT)}`
     case "mcp__humanity__resolve_comments":

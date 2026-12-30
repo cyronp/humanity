@@ -103,7 +103,11 @@ export interface HumanityTools {
     args: unknown,
     toolUseId?: string | undefined,
   ) => Effect.Effect<ToolText>
-  readonly forge?: (tool: ForgeToolName, args: unknown) => Effect.Effect<ToolText>
+  readonly forge?: (
+    tool: ForgeToolName,
+    args: unknown,
+    toolUseId?: string | undefined,
+  ) => Effect.Effect<ToolText>
   readonly visuals?: (tool: VisualToolName, args: unknown) => Effect.Effect<ToolText>
   readonly review?: (tool: ReviewToolName, args: unknown) => Effect.Effect<ToolText>
   readonly plan?: (args: unknown, toolUseId?: string | undefined) => Effect.Effect<ToolText>
@@ -293,7 +297,7 @@ const callTool = (
   if (typeof name === "string" && isForgeToolName(name)) {
     if (forge === undefined) return Option.none()
     return Option.some(
-      Effect.map(forge(name, params["arguments"] ?? {}), (said) =>
+      Effect.map(forge(name, params["arguments"] ?? {}, callerToolUseId(params)), (said) =>
         toolText(said.text, said.isError),
       ),
     )

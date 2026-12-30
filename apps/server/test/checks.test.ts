@@ -306,6 +306,36 @@ describe("a commit or push that would carry a secret", () => {
     }),
   )
 
+  it.live("asks in Auto mode before a pull request pushes one", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup({ "a.txt": "start\n" })
+      git(repo, "checkout", "--quiet", "-b", "feat/login")
+      writeFileSync(join(repo, "config.ts"), 'export const key = "AKIAIOSFODNN7EXAMPLE"\n')
+      git(repo, "add", "-A")
+      git(repo, "commit", "--quiet", "-m", "wip")
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const project = yield* addProject(repo)
+        const thread = yield* sessions.create({ projectId: project.id, prompt: "open it" })
+        yield* waitForStatus(thread.id, "waiting_for_human")
+        const [approval] = (yield* contents(thread.id)).approvals
+        if (approval?._tag !== "confirmation") return assert.fail("expected a confirmation")
+        assert.strictEqual(approval.confirmation.toolName, "PullRequestCreate")
+        assert.deepStrictEqual(
+          approval.confirmation.secrets?.map((finding) => finding.file),
+          ["config.ts"],
+        )
+      }).pipe(
+        Effect.provide(
+          services(home, () => [
+            { tool: "PullRequestCreate", input: { title: "Login", head: "feat/login" } },
+            { text: "done" },
+          ]),
+        ),
+      )
+    }),
+  )
+
   it.live("runs a commit with nothing secret in it without asking", () =>
     Effect.gen(function* () {
       const { home, repo } = yield* setup({ "a.txt": "start\n" })

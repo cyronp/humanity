@@ -47,6 +47,7 @@ describe("issueMessage", () => {
         number: 7,
         title: "Crash on save",
         url: "https://github.com/acme/w/issues/7",
+        state: "open",
         author: "ana",
         labels: [],
         commentCount: 1,

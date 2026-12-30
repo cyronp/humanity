@@ -39,6 +39,7 @@ import {
 } from "@humanity/contracts"
 import {
   Cache,
+  Clock,
   Context,
   Effect,
   Fiber,
@@ -52,6 +53,7 @@ import {
 import {
   type ForgeRepo,
   jobIdOf,
+  jobOf,
   makeForgeClients,
   type PictureSample,
   sameHost,
@@ -66,7 +68,7 @@ import { MERGED_HOW, ReadyMerges } from "./ReadyMerges.ts"
 import { placeReviewComments } from "./reviewPlacement.ts"
 import type { LoggedCommit } from "./gitParsers.ts"
 import { isBusy, threadBranch } from "./sessionHelpers.ts"
-import { ForgeTools } from "../forge/agentTools.ts"
+import { ForgeTools, type WatchUntil } from "../forge/agentTools.ts"
 import { COMMIT_LIST_LIMIT, SessionService, type ThreadDiffOptions } from "./SessionService.ts"
 
 type Base = SessionNotFound | ProjectNotFound | GitError
@@ -121,6 +123,10 @@ const targetOf = (remote: Remote | null, branch: string | null): ForgeTarget | n
 }
 
 const BLAME_PICTURE_WAIT = "2 seconds"
+
+const FRESH_FEED_WAIT = "8 seconds"
+
+const NO_CHECKS_AFTER_MS = 180_000
 
 export interface ProjectLookup {
   readonly defaultBranch: (session: Session) => Effect.Effect<string>
@@ -294,6 +300,8 @@ export class PullRequestService extends Context.Service<
           return { session, project, status, remote, branch, tracking }
         })
 
+      type Loaded = Effect.Success<ReturnType<typeof load>>
+
       const find = (remote: Remote, branch: string) => forgeOf(remote).find(branch)
 
       const describe = ({
@@ -416,8 +424,16 @@ export class PullRequestService extends Context.Service<
         input: NewPullRequest,
         allowSecrets?: boolean,
       ) {
-        const { session, project, remote, branch: own, tracking } = yield* load(sessionId)
-        yield* requireIdle(session)
+        const loaded = yield* load(sessionId)
+        yield* requireIdle(loaded.session)
+        return yield* openFrom(loaded, input, allowSecrets)
+      })
+
+      const openFrom = Effect.fn("PullRequestService.openFrom")(function* (
+        { session, project, remote, branch: own, tracking }: Loaded,
+        input: NewPullRequest,
+        allowSecrets?: boolean,
+      ) {
         if (remote === null) {
           return yield* new PullRequestUnavailable({
             reason:
@@ -484,6 +500,22 @@ export class PullRequestService extends Context.Service<
           return { session, remote, pullRequest, target: targetOf(remote, branch) }
         })
 
+      type Picked = Effect.Success<ReturnType<typeof current>>
+
+      const picked = (sessionId: string, number: number | undefined) =>
+        Effect.gen(function* () {
+          if (number === undefined) return yield* current(sessionId)
+          const { session, remote: found, branch } = yield* load(sessionId)
+          const remote = yield* reachable(found)
+          const pullRequest = yield* forgeOf(remote).pull(number)
+          const own =
+            branch === null || pullRequest.head !== branch
+              ? null
+              : Option.getOrNull(yield* find(remote, branch))
+          const target = own?.number === number ? targetOf(remote, branch) : null
+          return { session, remote, pullRequest, target } satisfies Picked
+        })
+
       const notOpen = (pullRequest: PullRequest) => {
         const { noun } = forgeTerms(pullRequest.forge)
         return new PullRequestUnavailable({
@@ -500,9 +532,8 @@ export class PullRequestService extends Context.Service<
         request_changes: "Requested changes on",
       }
 
-      const openToMerge = (sessionId: string, input: MergePullRequest) =>
+      const openToMerge = (found: Picked, input: MergePullRequest) =>
         Effect.gen(function* () {
-          const found = yield* current(sessionId)
           const { remote, pullRequest } = found
           const { noun } = forgeTerms(remote.forge)
           if (pullRequest.state === "draft") {
@@ -532,7 +563,7 @@ export class PullRequestService extends Context.Service<
           if (held !== null) yield* readyMerges.letGo(held)
           return
         }
-        const { pullRequest, target, forge } = yield* openToMerge(sessionId, input)
+        const { pullRequest, target, forge } = yield* openToMerge(yield* current(sessionId), input)
         if (target === null) return
         if (!(yield* forge.hasToken)) {
           return yield* new PullRequestUnavailable({
@@ -549,18 +580,26 @@ export class PullRequestService extends Context.Service<
         })
       })
 
+      const mergePicked = (found: Picked, input: MergePullRequest) =>
+        Effect.gen(function* () {
+          const { pullRequest, target, forge } = yield* openToMerge(found, input)
+          const comment = input.comment.trim()
+          if (comment !== "") yield* forge.comment(pullRequest, comment)
+          const merged = yield* forge.merge(pullRequest, input.method)
+          if (target !== null) {
+            yield* readyMerges.letGo(target)
+            yield* sync.updated(target, merged)
+          }
+          return { merged, forge }
+        })
+
       const merge = Effect.fn("PullRequestService.merge")(function* (
         sessionId: string,
         input: MergePullRequest,
       ) {
-        const { session, pullRequest, target, forge } = yield* openToMerge(sessionId, input)
-        const comment = input.comment.trim()
-        if (comment !== "") yield* forge.comment(pullRequest, comment)
-        const merged = yield* forge.merge(pullRequest, input.method)
-        if (target !== null) {
-          yield* readyMerges.letGo(target)
-          yield* sync.updated(target, merged)
-        }
+        const found = yield* current(sessionId)
+        const { session } = found
+        const { merged, forge } = yield* mergePicked(found, input)
         yield* sessions.tell(session.id, {
           notice: `Merged ${forge.symbol}${merged.number} into ${merged.base}, ${MERGED_HOW[input.method]}.`,
           agent: `The human merged ${forge.symbol}${merged.number} into ${merged.base}, ${MERGED_HOW[input.method]}. This branch's work is now on ${merged.base}; don't push more commits to this pull request.`,
@@ -605,7 +644,21 @@ export class PullRequestService extends Context.Service<
         sessionId: string,
         input: PullRequestReview,
       ) {
-        const { session, remote, pullRequest } = yield* current(sessionId)
+        const found = yield* current(sessionId)
+        const { session, pullRequest } = found
+        const { forge, verdict, count } = yield* reviewPicked(found, input)
+        const what = REVIEW_WHAT[verdict]
+        yield* sessions.tell(session.id, {
+          notice: `${what} ${forge.symbol}${pullRequest.number} with ${plural(count, "comment")}.`,
+          agent: `The human ${what.toLowerCase()} ${forge.symbol}${pullRequest.number} with ${plural(count, "comment")}. pr_comments reads it.`,
+        })
+        return pullRequest
+      })
+
+      const reviewPicked = Effect.fn("PullRequestService.reviewPicked")(function* (
+        { session, remote, pullRequest }: Picked,
+        input: PullRequestReview,
+      ) {
         const { noun } = forgeTerms(remote.forge)
         if (pullRequest.state === "merged" || pullRequest.state === "closed") {
           return yield* notOpen(pullRequest)
@@ -638,12 +691,7 @@ export class PullRequestService extends Context.Service<
         }
         const forge = forgeOf(remote)
         yield* forge.review(pullRequest, { body: input.body, comments: placed, verdict })
-        const what = REVIEW_WHAT[verdict]
-        yield* sessions.tell(session.id, {
-          notice: `${what} ${forge.symbol}${pullRequest.number} with ${plural(placed.length, "comment")}.`,
-          agent: `The human ${what.toLowerCase()} ${forge.symbol}${pullRequest.number} with ${plural(placed.length, "comment")}. pr_comments reads it.`,
-        })
-        return pullRequest
+        return { forge, verdict, count: placed.length }
       })
 
       const reply = Effect.fn("PullRequestService.reply")(function* (
@@ -651,7 +699,20 @@ export class PullRequestService extends Context.Service<
         commentId: string,
         body: string,
       ) {
-        const { session, remote, pullRequest } = yield* current(sessionId)
+        const found = yield* current(sessionId)
+        const { session, pullRequest } = found
+        const { comment, forge } = yield* replyPicked(found, commentId, body)
+        yield* sessions.tell(session.id, {
+          notice: `Replied to ${comment.author} on ${forge.symbol}${pullRequest.number}.`,
+          agent: `The human replied to ${comment.author}'s comment on ${forge.symbol}${pullRequest.number}. pr_comments reads it.`,
+        })
+      })
+
+      const replyPicked = Effect.fn("PullRequestService.replyPicked")(function* (
+        { remote, pullRequest }: Picked,
+        commentId: string,
+        body: string,
+      ) {
         const { noun } = forgeTerms(remote.forge)
         if (body.trim() === "") {
           return yield* new PullRequestUnavailable({ reason: "There is nothing to post." })
@@ -665,17 +726,20 @@ export class PullRequestService extends Context.Service<
           })
         }
         yield* forge.reply(pullRequest, comment, body)
-        yield* sessions.tell(session.id, {
-          notice: `Replied to ${comment.author} on ${forge.symbol}${pullRequest.number}.`,
-          agent: `The human replied to ${comment.author}'s comment on ${forge.symbol}${pullRequest.number}. pr_comments reads it.`,
-        })
+        return { comment, forge }
       })
 
       const setOpen = Effect.fn("PullRequestService.setOpen")(function* (
         sessionId: string,
         open: boolean,
       ) {
-        const { remote, pullRequest, target } = yield* current(sessionId)
+        return yield* setOpenPicked(yield* current(sessionId), open)
+      })
+
+      const setOpenPicked = Effect.fn("PullRequestService.setOpenPicked")(function* (
+        { remote, pullRequest, target }: Picked,
+        open: boolean,
+      ) {
         const { noun } = forgeTerms(remote.forge)
         if (pullRequest.state === "merged") return yield* notOpen(pullRequest)
         if (open && pullRequest.state !== "closed") {
@@ -693,7 +757,13 @@ export class PullRequestService extends Context.Service<
         sessionId: string,
         draft: boolean,
       ) {
-        const { remote, pullRequest, target } = yield* current(sessionId)
+        return yield* setDraftPicked(yield* current(sessionId), draft)
+      })
+
+      const setDraftPicked = Effect.fn("PullRequestService.setDraftPicked")(function* (
+        { remote, pullRequest, target }: Picked,
+        draft: boolean,
+      ) {
         if (pullRequest.state !== "open" && pullRequest.state !== "draft") {
           return yield* notOpen(pullRequest)
         }
@@ -834,11 +904,7 @@ export class PullRequestService extends Context.Service<
           return { target: resolves ? fallback : null, pushes: false }
         })
 
-      const describeSync = (
-        loaded: Effect.Success<ReturnType<typeof load>>,
-        hasRemote: boolean,
-        entry: Fetched | undefined,
-      ) =>
+      const describeSync = (loaded: Loaded, hasRemote: boolean, entry: Fetched | undefined) =>
         Effect.gen(function* () {
           const { session, project, branch, tracking } = loaded
           const cwd = session.worktreePath
@@ -1191,7 +1257,7 @@ export class PullRequestService extends Context.Service<
         }
         return {
           forge: remote.forge,
-          issues: yield* forgeOf(remote).issues,
+          issues: yield* forgeOf(remote).issues("open"),
           problem: null,
         } satisfies IssueList
       })
@@ -1258,14 +1324,188 @@ export class PullRequestService extends Context.Service<
         typeof error === "object" && error !== null && "message" in error
           ? String((error as { readonly message: unknown }).message)
           : String(error)
+
+      const freshFeed = (sessionId: string) =>
+        Effect.gen(function* () {
+          const since = yield* Clock.currentTimeMillis
+          yield* refresh(sessionId).pipe(Effect.ignore)
+          const fresh = yield* watch(sessionId).pipe(
+            Stream.filter((feed) => feed.fetchedAt !== null && Date.parse(feed.fetchedAt) >= since),
+            Stream.runHead,
+            Effect.timeoutOption(FRESH_FEED_WAIT),
+          )
+          const found = Option.flatten(fresh)
+          if (Option.isSome(found)) return found.value
+          const known = yield* Stream.runHead(watch(sessionId)).pipe(
+            Effect.timeoutOption(FRESH_FEED_WAIT),
+          )
+          return Option.getOrElse(Option.flatten(known), () => EMPTY_FEED)
+        })
+
+      const waitFor = (sessionId: string, until: WatchUntil, atMostMs: number) =>
+        Effect.gen(function* () {
+          const since = yield* Clock.currentTimeMillis
+          const first = yield* freshFeed(sessionId)
+          const settled = (feed: PullRequestFeed) => {
+            const state = feed.pullRequest?.state
+            if (state !== "open" && state !== "draft") return true
+            switch (until) {
+              case "checks":
+                return feed.checks.length === 0
+                  ? feed.fetchedAt !== null &&
+                      Date.parse(feed.fetchedAt) - since > NO_CHECKS_AFTER_MS
+                  : !feed.checks.some(
+                      (check) => check.status === "queued" || check.status === "running",
+                    )
+              case "comments":
+                return feed.comments.length > first.comments.length
+              case "merged":
+                return false
+            }
+          }
+          if (settled(first)) return { feed: first, settled: true }
+          const found = yield* watch(sessionId).pipe(
+            Stream.filter(settled),
+            Stream.runHead,
+            Effect.timeoutOption(atMostMs),
+          )
+          const ended = Option.flatten(found)
+          return Option.isSome(ended)
+            ? { feed: ended.value, settled: true }
+            : { feed: yield* freshFeed(sessionId), settled: false }
+        })
+
+      const agentRemote = (sessionId: string) =>
+        Effect.gen(function* () {
+          const loaded = yield* load(sessionId)
+          const remote = yield* reachable(loaded.remote)
+          return { ...loaded, remote, forge: forgeOf(remote) }
+        })
+
       forgeTools.provide({
-        feed: (sessionId) =>
-          Effect.gen(function* () {
-            yield* refresh(sessionId).pipe(Effect.ignore)
-            const head = yield* Stream.runHead(watch(sessionId))
-            return Option.getOrElse(head, () => EMPTY_FEED)
-          }).pipe(Effect.mapError(reason)),
+        feed: (sessionId) => freshFeed(sessionId).pipe(Effect.mapError(reason)),
+        waitFor: (sessionId, until, atMostMs) =>
+          waitFor(sessionId, until, atMostMs).pipe(Effect.mapError(reason)),
         checkLog: (sessionId, name) => checkLog(sessionId, name).pipe(Effect.mapError(reason)),
+        branch: (sessionId) =>
+          Effect.gen(function* () {
+            const { project, status, remote, branch } = yield* agentRemote(sessionId)
+            return {
+              forge: remote.forge,
+              branch: yield* requireBranch(branch),
+              defaultBranch: project.defaultBranch,
+              uncommitted: branch === status.branch ? status.entries.length : 0,
+              mergeMethod:
+                effectiveSettingsOf(project).mergeMethod ??
+                (remote.forge === "github" ? "squash" : "merge"),
+            }
+          }).pipe(Effect.mapError(reason)),
+        unpushedSecrets: (sessionId) =>
+          Effect.gen(function* () {
+            const { session, project, branch } = yield* load(sessionId)
+            return yield* scanUnpushed(
+              git,
+              session.worktreePath,
+              yield* requireBranch(branch),
+              effectiveSettingsOf(project).sensitivePaths,
+            )
+          }).pipe(Effect.mapError(reason)),
+        create: (sessionId, input, allowSecrets) =>
+          Effect.flatMap(load(sessionId), (loaded) => openFrom(loaded, input, allowSecrets)).pipe(
+            Effect.mapError(reason),
+          ),
+        pulls: (sessionId, state) =>
+          Effect.flatMap(agentRemote(sessionId), ({ forge }) => forge.pulls(state)).pipe(
+            Effect.mapError(reason),
+          ),
+        pull: (sessionId, number) =>
+          Effect.map(picked(sessionId, number), ({ pullRequest }) => pullRequest).pipe(
+            Effect.mapError(reason),
+          ),
+        read: (sessionId, number) =>
+          Effect.gen(function* () {
+            const { remote, pullRequest } = yield* picked(sessionId, number)
+            const forge = forgeOf(remote)
+            const [checks, comments] = yield* Effect.all(
+              [forge.checks(pullRequest), forge.comments(pullRequest)],
+              { concurrency: 2 },
+            )
+            return { ...EMPTY_FEED, pullRequest, checks, comments }
+          }).pipe(Effect.mapError(reason)),
+        update: (sessionId, number, { open, draft, ...change }) =>
+          Effect.gen(function* () {
+            const found = yield* picked(sessionId, number)
+            let pullRequest = found.pullRequest
+            if (Object.keys(change).length > 0) {
+              pullRequest = yield* forgeOf(found.remote).update(pullRequest, change)
+              if (found.target !== null) yield* sync.updated(found.target, pullRequest)
+            }
+            if (open !== undefined) {
+              pullRequest = yield* setOpenPicked({ ...found, pullRequest }, open)
+            }
+            if (draft !== undefined) {
+              pullRequest = yield* setDraftPicked({ ...found, pullRequest }, draft)
+            }
+            return pullRequest
+          }).pipe(Effect.mapError(reason)),
+        comment: (sessionId, number, body, replyTo) =>
+          Effect.gen(function* () {
+            const found = yield* picked(sessionId, number)
+            if (replyTo === undefined) {
+              yield* forgeOf(found.remote).comment(found.pullRequest, body)
+            } else {
+              yield* replyPicked(found, replyTo, body)
+            }
+            if (found.target !== null) yield* sync.changed(found.target)
+          }).pipe(Effect.mapError(reason)),
+        review: (sessionId, number, input) =>
+          Effect.gen(function* () {
+            const found = yield* picked(sessionId, number)
+            yield* reviewPicked(found, input)
+            if (found.target !== null) yield* sync.changed(found.target)
+          }).pipe(Effect.mapError(reason)),
+        merge: (sessionId, number, input) =>
+          Effect.gen(function* () {
+            const { merged } = yield* mergePicked(yield* picked(sessionId, number), input)
+            return merged
+          }).pipe(Effect.mapError(reason)),
+        rerun: (sessionId, number, names) =>
+          Effect.gen(function* () {
+            const { remote, pullRequest, target } = yield* picked(sessionId, number)
+            const forge = forgeOf(remote)
+            const checks = yield* forge.checks(pullRequest)
+            const jobs = checks.flatMap((check) => {
+              const job = names.includes(check.name) ? jobOf(remote.forge, check.url) : undefined
+              return job === undefined ? [] : [job]
+            })
+            if (jobs.length === 0) {
+              return yield* new PullRequestUnavailable({
+                reason: `Humanity re-runs ${remote.forge === "github" ? "GitHub Actions" : "GitLab CI"} jobs only, and none of these checks is one.`,
+              })
+            }
+            yield* forge.rerun(jobs)
+            if (target !== null) yield* sync.changed(target)
+          }).pipe(Effect.mapError(reason)),
+        issues: (sessionId, state) =>
+          Effect.flatMap(agentRemote(sessionId), ({ forge }) => forge.issues(state)).pipe(
+            Effect.mapError(reason),
+          ),
+        issue: (sessionId, number) =>
+          Effect.flatMap(agentRemote(sessionId), ({ forge }) => forge.issue(number)).pipe(
+            Effect.mapError(reason),
+          ),
+        createIssue: (sessionId, input) =>
+          Effect.flatMap(agentRemote(sessionId), ({ forge }) => forge.createIssue(input)).pipe(
+            Effect.mapError(reason),
+          ),
+        commentOnIssue: (sessionId, number, body) =>
+          Effect.flatMap(agentRemote(sessionId), ({ forge }) =>
+            forge.commentOnIssue(number, body),
+          ).pipe(Effect.mapError(reason)),
+        setIssueOpen: (sessionId, number, open) =>
+          Effect.flatMap(agentRemote(sessionId), ({ forge }) =>
+            forge.setIssueOpen(number, open),
+          ).pipe(Effect.mapError(reason)),
       })
 
       return PullRequestService.of({

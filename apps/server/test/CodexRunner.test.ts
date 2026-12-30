@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { AUTO_TOOLS } from "@humanity/contracts"
 import { type Cause, Effect, Fiber, Queue, Stream } from "effect"
 import { TestClock } from "effect/testing"
 import type {
@@ -155,41 +156,12 @@ describe("a Codex run", () => {
             http_headers: { Authorization: "Bearer thread-token" },
             tool_timeout_sec: 86_400,
             default_tools_approval_mode: "prompt",
-            tools: {
-              open_thread: { approval_mode: "approve" },
-              load_skill: { approval_mode: "approve" },
-              thread_history: { approval_mode: "approve" },
-              thread_result: { approval_mode: "approve" },
-              thread_list: { approval_mode: "approve" },
-              thread_send: { approval_mode: "approve" },
-              thread_diff: { approval_mode: "approve" },
-              thread_cancel: { approval_mode: "approve" },
-              terminal_list: { approval_mode: "approve" },
-              terminal_read: { approval_mode: "approve" },
-              terminal_send: { approval_mode: "approve" },
-              terminal_wait: { approval_mode: "approve" },
-              terminal_open: { approval_mode: "approve" },
-              terminal_close: { approval_mode: "approve" },
-              terminal_restart: { approval_mode: "approve" },
-              preview_list_servers: { approval_mode: "approve" },
-              preview_navigate: { approval_mode: "approve" },
-              preview_console_errors: { approval_mode: "approve" },
-              preview_screenshot: { approval_mode: "approve" },
-              preview_inspect: { approval_mode: "approve" },
-              run_checks: { approval_mode: "approve" },
-              scan_secrets: { approval_mode: "approve" },
-              pr_status: { approval_mode: "approve" },
-              pr_comments: { approval_mode: "approve" },
-              ci_logs: { approval_mode: "approve" },
-              show_chart: { approval_mode: "approve" },
-              show_numbers: { approval_mode: "approve" },
-              show_comparison: { approval_mode: "approve" },
-              show_timeline: { approval_mode: "approve" },
-              suggest_to_keep: { approval_mode: "approve" },
-              comment_on_changes: { approval_mode: "approve" },
-              resolve_comments: { approval_mode: "approve" },
-              propose_plan: { approval_mode: "approve" },
-            },
+            tools: Object.fromEntries(
+              AUTO_TOOLS.filter((tool) => tool.startsWith("mcp__humanity__")).map((tool) => [
+                tool.slice("mcp__humanity__".length),
+                { approval_mode: "approve" },
+              ]),
+            ),
           },
         },
       })

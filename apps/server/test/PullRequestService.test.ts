@@ -3,6 +3,7 @@ import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { Effect, Layer, Stream } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
+import { ForgeTools } from "../src/forge/agentTools.ts"
 import { FilesService } from "../src/services/FilesService.ts"
 import { GitHubService } from "../src/services/GitHubService.ts"
 import { GitHubToken } from "../src/services/GitHubToken.ts"
@@ -10,7 +11,7 @@ import { noreplyAvatar } from "../src/services/forgeClient.ts"
 import { PullRequestService } from "../src/services/PullRequestService.ts"
 import { SessionService } from "../src/services/SessionService.ts"
 import { git } from "./helpers.ts"
-import { addProject, services, setup, waitForStatus } from "./sessionHelpers.ts"
+import { addProject, contents, services, setup, waitForStatus } from "./sessionHelpers.ts"
 
 const pull = {
   number: 7,
@@ -120,6 +121,40 @@ describe("PullRequestService", () => {
             ["PUT", { merge_method: "squash", sha: "abc123" }],
           ],
         )
+      }).pipe(Effect.provide(services(home, () => [{ text: "hi" }], undefined, undefined, layer)))
+    }),
+  )
+
+  it.live("merges for the agent without telling the chat that the human did", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      git(repo, "remote", "add", "origin", "https://github.com/acme/app.git")
+      git(repo, "checkout", "--quiet", "-b", "feat/login")
+      const { writes, layer } = fakeForge(() => pull)
+
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        yield* PullRequestService
+        const source = (yield* ForgeTools).source()
+        if (source === undefined) return assert.fail("the forge tools have no source")
+        const project = yield* addProject(repo)
+        const session = yield* sessions.create({ projectId: project.id, prompt: "hello" })
+        yield* waitForStatus(session.id, "idle")
+
+        const seen = yield* source.pull(session.id, undefined)
+        assert.strictEqual(seen.headSha, "abc123")
+        const input = { method: "squash", comment: "" } as const
+        const moved = yield* Effect.flip(
+          source.merge(session.id, undefined, { ...input, headSha: "old999" }),
+        )
+        assert.include(moved, "new commits")
+        assert.lengthOf(writes, 0)
+
+        const merged = yield* source.merge(session.id, undefined, { ...input, headSha: "abc123" })
+        assert.strictEqual(merged.state, "merged")
+        assert.lengthOf(writes, 1)
+        const { messages } = yield* contents(session.id)
+        assert.notInclude(JSON.stringify(messages), "Merged #7")
       }).pipe(Effect.provide(services(home, () => [{ text: "hi" }], undefined, undefined, layer)))
     }),
   )

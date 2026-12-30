@@ -1,5 +1,6 @@
 import {
   type Approval,
+  forgeCall,
   isProtectedPath,
   outsidePathOf,
   type PendingConfirmation,
@@ -125,6 +126,10 @@ export const approvalTitle = (approval: Approval): string => {
   const plan = planOf(approval.confirmation)
   if (plan !== undefined) return plan.title
   const input = approval.confirmation.input
+  const forge = forgeCall(approval.confirmation.toolName, input)
+  if (forge !== undefined) {
+    return forge.about === undefined ? forge.asks : `${forge.asks}: ${forge.about}`
+  }
   const command =
     typeof input === "object" && input !== null
       ? (input as Record<string, unknown>)["command"]
@@ -154,6 +159,10 @@ export const requestLine = (approval: Approval): RequestLine => {
       detail: parseQuestions(approval.confirmation.input)?.[0]?.question ?? "A question for you",
     }
   const title = approvalTitle(approval)
+  const forge = forgeCall(toolName, approval.confirmation.input)
+  if (forge !== undefined) {
+    return { kind: "tool", word: forge.asks, detail: forge.about ?? "" }
+  }
   if (planOf(approval.confirmation) !== undefined)
     return { kind: "plan", word: "Plan", detail: title }
   if (title !== toolName)

@@ -141,7 +141,7 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
   {
     section: "tools",
     label: "Pull request and CI tools",
-    keywords: ["pr_status", "pr_comments", "ci_logs", "github", "gitlab"],
+    keywords: ["pr", "merge", "review", "issue", "ci", "github", "gitlab"],
   },
   {
     section: "tools",

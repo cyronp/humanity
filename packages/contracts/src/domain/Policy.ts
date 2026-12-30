@@ -82,7 +82,42 @@ export const isCheckToolName = (name: string): name is CheckToolName =>
 
 export const RUN_CHECKS_TOOL = "RunChecks"
 
-export const FORGE_TOOL_NAMES = ["pr_status", "pr_comments", "ci_logs"] as const
+export const FORGE_ASKS = {
+  pr_create: "PullRequestCreate",
+  pr_update: "PullRequestUpdate",
+  pr_comment: "PullRequestComment",
+  pr_review: "PullRequestReview",
+  pr_merge: "PullRequestMerge",
+  ci_rerun: "ChecksRerun",
+  issue_create: "IssueCreate",
+  issue_comment: "IssueComment",
+  issue_set_state: "IssueSetState",
+} as const
+export type ForgeWriteToolName = keyof typeof FORGE_ASKS
+export type ForgeAskName = (typeof FORGE_ASKS)[ForgeWriteToolName]
+
+export const isForgeAskName = (name: string): name is ForgeAskName =>
+  Object.values(FORGE_ASKS).some((each) => each === name)
+
+export const FORGE_TOOL_NAMES = [
+  "pr_status",
+  "pr_comments",
+  "ci_logs",
+  "pr_list",
+  "pr_read",
+  "pr_watch",
+  "issue_list",
+  "issue_read",
+  "pr_create",
+  "pr_update",
+  "pr_comment",
+  "pr_review",
+  "pr_merge",
+  "ci_rerun",
+  "issue_create",
+  "issue_comment",
+  "issue_set_state",
+] as const
 export type ForgeToolName = (typeof FORGE_TOOL_NAMES)[number]
 
 export const FORGE_TOOLS: ReadonlyArray<string> = FORGE_TOOL_NAMES.map(humanityTool)
