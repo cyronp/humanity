@@ -3,7 +3,7 @@ import { SessionId } from "@humanity/contracts"
 import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
 import { compactRawAnchor, forkPoint } from "../src/agent/forkPoint.ts"
-import { compactDatabase } from "../src/db/maintenance.ts"
+import { compactDatabase, reclaimSpaceOnce } from "../src/db/maintenance.ts"
 import { SessionRepo } from "../src/db/SessionRepo.ts"
 import { baseLayer, tempDir } from "./helpers.ts"
 
@@ -231,6 +231,64 @@ describe("DatabaseMaintenance & raw_json compaction", () => {
           uuid: "u-legacy-keep",
           parent_tool_use_id: null,
         })
+      }).pipe(Effect.provide(baseLayer(home)))
+    }),
+  )
+
+  it.live("clears more rows than one step holds, then hands their space back", () =>
+    Effect.gen(function* () {
+      const home = yield* tempDir()
+      yield* Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        const at = "2026-12-01T10:00:00.000Z"
+        const fill = (from: number, count: number) =>
+          sql`
+            WITH RECURSIVE n(i) AS (SELECT ${from} UNION ALL SELECT i + 1 FROM n WHERE i < ${from + count - 1})
+            INSERT INTO messages (id, session_id, role, normalized_json, raw_json, created_at)
+            SELECT 'm' || (100000 - i), CASE i % 2 WHEN 0 THEN 'ended' ELSE 'live' END, 'assistant', '{}',
+              json_object('type', 'result', 'payload', hex(zeroblob(3000))), ${at}
+            FROM n
+          `
+        const pragma = (name: string) =>
+          sql
+            .unsafe<Record<string, number>>(`PRAGMA ${name}`)
+            .pipe(Effect.map((rows) => Object.values(rows[0] ?? {})[0] ?? 0))
+        const ids = sql<{ readonly id: string }>`
+          SELECT id FROM messages ORDER BY rowid
+        `.pipe(Effect.map((rows) => rows.map((row) => row.id)))
+
+        yield* sql`
+          INSERT INTO projects (id, name, local_path, default_branch, created_at)
+          VALUES ('p1', 'app', '/work/app', 'main', ${at})
+        `
+        yield* sql`
+          INSERT INTO sessions (id, project_id, title, branch, worktree_path, status, created_at, updated_at) VALUES
+            ('ended', 'p1', 'Ended', 'main', '/work/app', 'ended', ${at}, ${at}),
+            ('live', 'p1', 'Live', 'main', '/work/app', 'idle', ${at}, ${at})
+        `
+        yield* fill(0, 1000)
+        assert.isFalse(yield* reclaimSpaceOnce(sql))
+
+        const stats = yield* compactDatabase(sql)
+        assert.strictEqual(stats.prunedEndedAndArchived, 500)
+        assert.strictEqual(stats.compactedRawRows, 500)
+        const left = yield* sql`SELECT id FROM messages WHERE raw_json IS NOT NULL`
+        assert.lengthOf(left, 0)
+
+        const order = yield* ids
+        const before = yield* pragma("page_count")
+        assert.isTrue(yield* reclaimSpaceOnce(sql))
+        assert.isBelow(yield* pragma("page_count"), before / 2)
+        assert.strictEqual(yield* pragma("freelist_count"), 0)
+        assert.deepStrictEqual(yield* ids, order)
+        assert.isFalse(yield* reclaimSpaceOnce(sql))
+
+        yield* fill(1000, 600)
+        const grown = yield* pragma("page_count")
+        const again = yield* compactDatabase(sql)
+        assert.isAbove(again.freedPages, 200)
+        assert.strictEqual(yield* pragma("freelist_count"), 0)
+        assert.isAtMost(yield* pragma("page_count"), grown - again.freedPages)
       }).pipe(Effect.provide(baseLayer(home)))
     }),
   )

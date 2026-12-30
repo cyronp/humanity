@@ -3,6 +3,7 @@ import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
 import { ServerConfig } from "../ServerConfig.ts"
 import { backUpBeforeMigrating } from "../services/backups.ts"
+import { reclaimSpaceOnce } from "./maintenance.ts"
 import initial from "./migrations/0001_initial.ts"
 import sessionModel from "./migrations/0002_session_model.ts"
 import sessionAutonomy from "./migrations/0003_session_autonomy.ts"
@@ -144,8 +145,11 @@ const Pragmas = Layer.effectDiscard(
   }),
 )
 
+const ReclaimSpace = Layer.effectDiscard(Effect.flatMap(SqlClient.SqlClient, reclaimSpaceOnce))
+
 const layerFor = (filename: string) =>
-  Layer.mergeAll(Migrations, Pragmas).pipe(
+  ReclaimSpace.pipe(
+    Layer.provideMerge(Layer.mergeAll(Migrations, Pragmas)),
     Layer.provideMerge(SqliteClient.layer({ filename })),
     Layer.orDie,
   )
