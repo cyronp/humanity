@@ -83,6 +83,10 @@ class Inbox<T> implements AsyncIterable<T> {
 
 export { systemPromptAppend }
 
+const MCP_WAIT = "20 seconds"
+const EXTENSIONS_TIMEOUT = "30 seconds"
+const STOP_GRACE = "15 seconds"
+
 const OWN_PLAN_TOOLS = ["EnterPlanMode", "ExitPlanMode"] as const
 
 const errorMessage = (cause: unknown) =>
@@ -387,8 +391,15 @@ export const AgentRunnerLive = Layer.effect(
                   ).catch(() => {})
                 },
               )
+        // A server that does not come up must not keep the message from the agent.
         const waitInitialMcp =
-          initialMcpReady === undefined ? Effect.void : Effect.promise(() => initialMcpReady)
+          initialMcpReady === undefined
+            ? Effect.void
+            : Effect.promise(() => initialMcpReady).pipe(
+                Effect.timeoutOption(MCP_WAIT),
+                Effect.asVoid,
+              )
+        let stops = 0
 
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
@@ -403,16 +414,20 @@ export const AgentRunnerLive = Layer.effect(
             (cause) => new AgentRunError({ message: errorMessage(cause) }),
           ),
           send: (message: AgentUserMessage) =>
-            waitInitialMcp.pipe(
-              Effect.andThen(withMentions(options.cwd, message)),
-              Effect.map((said) =>
-                inbox.push({
-                  type: "user",
-                  message: { role: "user", content: userContent(said) },
-                  parent_tool_use_id: null,
+            Effect.suspend(() => {
+              const before = stops
+              return waitInitialMcp.pipe(
+                Effect.andThen(withMentions(options.cwd, message)),
+                Effect.map((said) => {
+                  if (stops !== before) return
+                  inbox.push({
+                    type: "user",
+                    message: { role: "user", content: userContent(said) },
+                    parent_tool_use_id: null,
+                  })
                 }),
-              ),
-            ),
+              )
+            }),
           steer: (message: AgentUserMessage) =>
             waitInitialMcp.pipe(
               Effect.andThen(withMentions(options.cwd, message)),
@@ -426,7 +441,16 @@ export const AgentRunnerLive = Layer.effect(
                 return true
               }),
             ),
-          interrupt: Effect.tryPromise(() => handle.interrupt()).pipe(Effect.ignore),
+          interrupt: Effect.suspend(() => {
+            stops += 1
+            return Effect.tryPromise(() => handle.interrupt()).pipe(
+              Effect.timeoutOrElse({
+                duration: STOP_GRACE,
+                orElse: () => Effect.sync(() => handle.close()),
+              }),
+              Effect.ignore,
+            )
+          }),
           stopTask: (taskId: string) =>
             Effect.tryPromise({
               try: () => handle.stopTask(taskId),
@@ -453,6 +477,15 @@ export const AgentRunnerLive = Layer.effect(
                   catch: (cause) => new AgentRunError({ message: errorMessage(cause) }),
                 }),
               ),
+              Effect.timeoutOrElse({
+                duration: EXTENSIONS_TIMEOUT,
+                orElse: () =>
+                  Effect.fail(
+                    new AgentRunError({
+                      message: `Claude Code did not take them within ${EXTENSIONS_TIMEOUT}.`,
+                    }),
+                  ),
+              }),
             ),
           contextUsage: quietly(
             () => handle.getContextUsage({ detail: "summary" }),

@@ -104,8 +104,10 @@ const ToolUseContent = Schema.Struct({
 const ToolResultContent = Schema.Struct({
   type: Schema.Literal("tool_result"),
   tool_use_id: Schema.String,
-  content: Schema.optional(Schema.Union([Schema.String, Schema.Array(Schema.Unknown)])),
-  is_error: Schema.optional(Schema.Boolean),
+  content: Schema.optional(
+    Schema.NullOr(Schema.Union([Schema.String, Schema.Array(Schema.Unknown)])),
+  ),
+  is_error: Schema.optional(Schema.NullOr(Schema.Boolean)),
 })
 const TypedBlock = Schema.Struct({ type: Schema.String })
 
@@ -115,6 +117,25 @@ const NO_MODEL = "<synthetic>"
 const decodeAssistant = decode(AssistantMessage)
 const decodeUser = decode(UserMessage)
 const decodeResult = decode(ResultMessage)
+const decodeEnd = decode(
+  Schema.Struct({
+    type: Schema.Literal("result"),
+    subtype: Schema.optional(Schema.Unknown),
+    is_error: Schema.optional(Schema.Unknown),
+    result: Schema.optional(Schema.Unknown),
+  }),
+)
+
+// A turn's end is never skipped: without it the thread would look busy for good.
+const resultOf = (raw: unknown) =>
+  Option.orElse(decodeResult(raw), () =>
+    Option.map(decodeEnd(raw), ({ subtype, is_error, result }): typeof ResultMessage.Type => ({
+      type: "result",
+      subtype: typeof subtype === "string" ? subtype : "success",
+      is_error: is_error === true,
+      ...(typeof result === "string" ? { result } : {}),
+    })),
+  )
 const decodeDelta = decode(TextDeltaEvent)
 const decodeThinkingDelta = decode(ThinkingDeltaEvent)
 const decodeRateLimit = decode(RateLimitEvent)
@@ -192,7 +213,7 @@ const toolResults = (content: ReadonlyArray<unknown>): Array<ToolResult> =>
     return [
       {
         toolUseId: result.value.tool_use_id,
-        content: toolResultText(result.value.content),
+        content: toolResultText(result.value.content ?? undefined),
         isError: result.value.is_error === true,
       },
     ]
@@ -279,7 +300,7 @@ export const normalizeSdkMessage = (raw: unknown): Normalized => {
     )
   }
 
-  const result = decodeResult(raw)
+  const result = resultOf(raw)
   if (Option.isSome(result)) {
     const value = result.value
     const usage = value.usage

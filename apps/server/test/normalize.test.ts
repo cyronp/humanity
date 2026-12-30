@@ -224,6 +224,40 @@ describe("normalizeSdkMessage", () => {
   })
 })
 
+describe("messages in a shape Humanity does not expect", () => {
+  it("still ends the turn", () => {
+    expect(
+      normalizeSdkMessage({
+        type: "result",
+        subtype: "success",
+        is_error: null,
+        result: "Done",
+        num_turns: "many",
+        ...base,
+      }),
+    ).toMatchObject({ content: { _tag: "result", subtype: "success", isError: false } })
+  })
+
+  it("still shows a tool's result", () => {
+    expect(
+      normalizeSdkMessage({
+        type: "user",
+        message: {
+          role: "user",
+          content: [{ type: "tool_result", tool_use_id: "t1", content: null, is_error: null }],
+        },
+        parent_tool_use_id: null,
+        ...base,
+      }),
+    ).toMatchObject({
+      content: {
+        _tag: "tool_results",
+        results: [{ toolUseId: "t1", content: "", isError: false }],
+      },
+    })
+  })
+})
+
 describe("toolResultText", () => {
   it("handles strings, missing content and block arrays", () => {
     expect(toolResultText("plain")).toBe("plain")
