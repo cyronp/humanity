@@ -64,6 +64,11 @@ const TOOLS: ReadonlyArray<{
     detail: "Opens, finds, reads and organizes threads when you ask",
   },
   {
+    tool: "setup",
+    label: "Project settings and MCP servers",
+    detail: "Changes them when you ask; servers and scripts always ask you",
+  },
+  {
     tool: "skills",
     label: "Skills from your other agents",
     detail: "Offers each agent the skills it doesn't load itself",

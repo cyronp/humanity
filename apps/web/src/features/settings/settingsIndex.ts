@@ -158,6 +158,11 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
     label: "Threads",
     keywords: ["open_thread", "open new threads", "search", "archive"],
   },
+  {
+    section: "tools",
+    label: "Project settings and MCP servers",
+    keywords: ["project_update", "mcp_server_update", "checks", "setup script"],
+  },
   { section: "tools", label: "Skills from your other agents", keywords: ["load_skill"] },
   {
     section: "repositories",

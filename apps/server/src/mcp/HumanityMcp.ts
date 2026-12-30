@@ -6,6 +6,8 @@ import {
   type CheckToolName,
   type ForgeToolName,
   isAppToolName,
+  isSetupToolName,
+  type SetupToolName,
   isCheckToolName,
   isThreadControlToolName,
   type ThreadControlToolName,
@@ -38,6 +40,7 @@ import { PREVIEW_TOOL_DEFINITIONS, type PreviewReply } from "../preview/agentToo
 import { CHECK_TOOL_DEFINITIONS } from "../checks/agentTools.ts"
 import { THREAD_CONTROL_TOOL_DEFINITIONS } from "../agent/threadTools.ts"
 import { APP_TOOL_DEFINITIONS } from "../agent/appTools.ts"
+import { SETUP_TOOL_DEFINITIONS } from "../agent/setupTools.ts"
 import { PLAN_TOOL_DEFINITION } from "../agent/planTool.ts"
 import { SUGGEST_TOOL_DEFINITION } from "../agent/suggestTool.ts"
 import { REVIEW_TOOL_DEFINITIONS } from "../agent/reviewTools.ts"
@@ -96,6 +99,11 @@ export interface HumanityTools {
   readonly history?: (args: unknown) => Effect.Effect<ToolText>
   readonly threadResult?: (args: unknown) => Effect.Effect<ToolText>
   readonly threads?: (tool: ThreadControlToolName, args: unknown) => Effect.Effect<ToolText>
+  readonly setup?: (
+    tool: SetupToolName,
+    args: unknown,
+    toolUseId?: string | undefined,
+  ) => Effect.Effect<ToolText>
   readonly app?: {
     readonly offered: ReadonlyArray<AppToolName>
     readonly call: (tool: AppToolName, args: unknown) => Effect.Effect<ToolText>
@@ -188,6 +196,7 @@ const listTools = (
     ...(tools.threadResult === undefined ? [] : [THREAD_RESULT_TOOL_DEFINITION]),
     ...(tools.threads === undefined ? [] : THREAD_CONTROL_TOOL_DEFINITIONS),
     ...(tools.app?.offered ?? []).map((name) => APP_TOOL_DEFINITIONS[name]),
+    ...(tools.setup === undefined ? [] : SETUP_TOOL_DEFINITIONS),
     ...(tools.terminal === undefined ? [] : TERMINAL_TOOL_DEFINITIONS),
     ...(tools.preview === undefined ? [] : PREVIEW_TOOL_DEFINITIONS),
     ...(tools.checks === undefined ? [] : CHECK_TOOL_DEFINITIONS),
@@ -290,6 +299,14 @@ const callTool = (
     if (threads === undefined) return Option.none()
     return Option.some(
       Effect.map(threads(name, params["arguments"] ?? {}), (said) =>
+        toolText(said.text, said.isError),
+      ),
+    )
+  }
+  if (typeof name === "string" && isSetupToolName(name)) {
+    if (tools.setup === undefined) return Option.none()
+    return Option.some(
+      Effect.map(tools.setup(name, params["arguments"] ?? {}, callerToolUseId(params)), (said) =>
         toolText(said.text, said.isError),
       ),
     )

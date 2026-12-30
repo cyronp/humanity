@@ -15,6 +15,7 @@ import { THREAD_RESULT_TOOL_DEFINITION } from "../src/agent/threadResult.ts"
 import { THREAD_CONTROL_TOOL_DEFINITIONS } from "../src/agent/threadTools.ts"
 import { systemPromptAppend } from "../src/agent/AgentRunnerLive.ts"
 import { APP_TOOL_DEFINITIONS } from "../src/agent/appTools.ts"
+import { SETUP_TOOL_DEFINITIONS } from "../src/agent/setupTools.ts"
 import { CHECK_TOOL_DEFINITIONS } from "../src/checks/agentTools.ts"
 import { FORGE_TOOL_DEFINITIONS } from "../src/forge/agentTools.ts"
 import { PREVIEW_TOOL_DEFINITIONS } from "../src/preview/agentTools.ts"
@@ -212,6 +213,7 @@ describe("Humanity's MCP server", () => {
       ["openThread", openThread],
       ["visuals", VISUAL_TOOL_DEFINITIONS.map(sent).join("")],
       ["review", REVIEW_TOOL_DEFINITIONS.map(sent).join("")],
+      ["setup", SETUP_TOOL_DEFINITIONS.map(sent).join("")],
       ["preview", PREVIEW_TOOL_DEFINITIONS.map(sent).join("")],
       ["checks", CHECK_TOOL_DEFINITIONS.map(sent).join("")],
       ["forge", FORGE_TOOL_DEFINITIONS.map(sent).join("")],

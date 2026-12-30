@@ -7,6 +7,8 @@ import {
   Globe,
   MessageSquare,
   ShieldCheck,
+  Plug,
+  SlidersHorizontal,
   Sparkles,
 } from "lucide-react"
 import type { ReactNode } from "react"
@@ -88,6 +90,12 @@ const PICTURES: Readonly<Record<keyof ToolsPreferences, ReactNode>> = {
         <span className="truncate text-foreground">Write the docs</span>
         <Bar className="w-1/2" />
       </span>
+    </span>
+  ),
+  setup: (
+    <span className="flex flex-col gap-1">
+      <Line icon={<SlidersHorizontal />}>Checks: npm run test</Line>
+      <Line icon={<Plug />}>Sentry added</Line>
     </span>
   ),
   skills: (

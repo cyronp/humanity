@@ -1,4 +1,5 @@
 import {
+  alwaysAsks,
   FORGE_ASKS,
   forgeCall,
   isTerminalCommandTool,
@@ -12,6 +13,7 @@ import {
   type GitVerb,
   gitVerbsIn,
   SHELL_TOOL,
+  setupCall,
   suggestedRule,
   TERMINAL_CLOSE_TOOL,
   TERMINAL_OPEN_TOOL,
@@ -36,6 +38,7 @@ import { JsonBlock } from "@/features/tools/renderers/common"
 import { DecisionActions, type Guard, type Verdict } from "./DecisionActions.tsx"
 import { DecisionCard } from "./DecisionCard.tsx"
 import { ForgeRequest, forgeBranches } from "./ForgeRequest.tsx"
+import { SetupRequest } from "./SetupRequest.tsx"
 import { AsksAlwaysFlag, SecretsFlag } from "./RequestFlag.tsx"
 import { useDecisionShortcuts } from "./decisionShortcuts.ts"
 import { useAction } from "@/lib/useAction"
@@ -50,6 +53,8 @@ function CallPreview({ confirmation }: { readonly confirmation: PendingConfirmat
   const input = asRecord(confirmation.input)
   const forge = forgeCall(confirmation.toolName, confirmation.input)
   if (forge !== undefined) return <ForgeRequest call={forge} input={input} />
+  const setup = setupCall(confirmation.toolName, confirmation.input)
+  if (setup !== undefined) return <SetupRequest call={setup} />
   const command = input["command"]
   const url = confirmation.toolName === PREVIEW_NAVIGATE_TOOL ? input["url"] : undefined
   const text = typeof url === "string" ? url : typeof command === "string" ? command : undefined
@@ -83,6 +88,7 @@ const terminalAction = (name: string) =>
 
 const toolLabel = (name: string, input: unknown): string | undefined => {
   if (forgeCall(name, input) !== undefined) return forgeBranches(asRecord(input))
+  if (setupCall(name, input) !== undefined) return undefined
   if (
     name === SHELL_TOOL ||
     name === RUN_CHECKS_TOOL ||
@@ -138,6 +144,8 @@ const promptFor = (confirmation: PendingConfirmation, secrets: boolean): string 
   if (verb !== undefined) return `Allow this ${verb}?`
   const forge = forgeCall(confirmation.toolName, confirmation.input)
   if (forge !== undefined) return `${forge.asks}?`
+  const setup = setupCall(confirmation.toolName, confirmation.input)
+  if (setup !== undefined) return `${setup.asks}?`
   if (confirmation.toolName === PREVIEW_NAVIGATE_TOOL) return "Allow opening this page?"
   if (confirmation.toolName === PREVIEW_ACT_TOOL) return "Allow this on the page?"
   if (confirmation.toolName === RUN_CHECKS_TOOL) return "Allow running the checks?"
@@ -200,9 +208,10 @@ export const ConfirmationCard = memo(function ConfirmationCard({
   const tool = named ? undefined : toolLabel(confirmation.toolName, confirmation.input)
   const secrets = confirmation.secrets ?? []
   const carriesSecrets = secrets.length > 0
+  const runsLater = alwaysAsks(confirmation.toolName, confirmation.input)
   const guard: Guard | undefined = carriesSecrets
     ? "secret"
-    : sensitivePath !== undefined || outsidePath !== undefined
+    : sensitivePath !== undefined || outsidePath !== undefined || runsLater
       ? "always-asks"
       : undefined
 
@@ -233,6 +242,8 @@ export const ConfirmationCard = memo(function ConfirmationCard({
           <AsksAlwaysFlag icon={ShieldAlert} why="This path always asks.">
             Names <span className="font-mono">{sensitivePath}</span>
           </AsksAlwaysFlag>
+        ) : runsLater ? (
+          <AsksAlwaysFlag icon={ShieldAlert} why="It runs later without asking you." />
         ) : undefined
       }
       pager={pager}

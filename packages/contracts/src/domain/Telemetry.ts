@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { forgeCall } from "./ForgeCall.ts"
+import { setupCall } from "./SetupCall.ts"
 import { type CheckStatus, PullRequestState } from "./PullRequest.ts"
 import { SessionId } from "./Session.ts"
 import { isTodoTool } from "./Todo.ts"
@@ -125,6 +126,8 @@ export const activityOf = (toolName: string, input: unknown): string => {
   if (toolName.startsWith("mcp__humanity__preview_")) return "Checking the preview"
   const forge = forgeCall(toolName, input)
   if (forge !== undefined) return forge.doing
+  const setup = setupCall(toolName, input)
+  if (setup !== undefined) return setup.doing
   if (toolName.startsWith("mcp__")) {
     const [, server, tool] = toolName.split("__")
     return `Using ${server ?? "MCP"}${tool === undefined ? "" : ` · ${tool}`}`

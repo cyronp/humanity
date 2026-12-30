@@ -10,6 +10,7 @@ import {
 import { patchRenderer } from "./patch.tsx"
 import { previewRenderer } from "./preview.tsx"
 import { searchRenderer } from "./search.tsx"
+import { setupRenderer } from "./setup.tsx"
 import { shellRenderer } from "./shell.tsx"
 import { terminalRenderer } from "./terminal.tsx"
 import {
@@ -38,6 +39,7 @@ export const toolRenderers: ReadonlyArray<ToolRenderer> = [
   threadResultRenderer,
   threadControlRenderer,
   appToolRenderer,
+  setupRenderer,
   terminalRenderer,
   previewRenderer,
   verifyRenderer,

@@ -1,6 +1,8 @@
 import {
   type Approval,
+  alwaysAsks,
   forgeCall,
+  setupCall,
   isProtectedPath,
   outsidePathOf,
   type PendingConfirmation,
@@ -47,13 +49,15 @@ export const inboxThreads = (
 
 const planOf = ({ toolName, input }: PendingConfirmation) => planIn(toolName, input)
 
-export type FlagReason = "question" | "plan" | "protected" | "outside" | "sensitive" | "secrets"
+export type FlagReason =
+  "question" | "plan" | "protected" | "outside" | "later" | "sensitive" | "secrets"
 
 export const FLAG_TEXT: Readonly<Record<FlagReason, string>> = {
   question: "a question only you can answer",
   plan: "a plan to read before the work starts",
   protected: "a file that makes things run",
   outside: "a file outside the thread's folder",
+  later: "something that runs later without asking",
   sensitive: "a sensitive file",
   secrets: "a commit or push that carries a secret",
 }
@@ -80,6 +84,7 @@ export const flagOf = (
   if (planOf(confirmation) !== undefined) return "plan"
   if ((confirmation.secrets?.length ?? 0) > 0) return "secrets"
   if (outsidePathOf(confirmation.toolName, confirmation.input) !== undefined) return "outside"
+  if (alwaysAsks(confirmation.toolName, confirmation.input)) return "later"
   return sensitivePathNamed(
     sensitivePatterns,
     confirmation.toolName,
@@ -128,12 +133,15 @@ const asPageAct = ({ toolName, input }: PendingConfirmation): string | undefined
   return typeof about === "string" ? about : undefined
 }
 
+const namedCall = (toolName: string, input: unknown) =>
+  forgeCall(toolName, input) ?? setupCall(toolName, input)
+
 export const approvalTitle = (approval: Approval): string => {
   if (approval._tag === "change") return approval.change.filePath
   const plan = planOf(approval.confirmation)
   if (plan !== undefined) return plan.title
   const input = approval.confirmation.input
-  const forge = forgeCall(approval.confirmation.toolName, input)
+  const forge = namedCall(approval.confirmation.toolName, input)
   if (forge !== undefined) {
     return forge.about === undefined ? forge.asks : `${forge.asks}: ${forge.about}`
   }
@@ -168,7 +176,7 @@ export const requestLine = (approval: Approval): RequestLine => {
       detail: parseQuestions(approval.confirmation.input)?.[0]?.question ?? "A question for you",
     }
   const title = approvalTitle(approval)
-  const forge = forgeCall(toolName, approval.confirmation.input)
+  const forge = namedCall(toolName, approval.confirmation.input)
   if (forge !== undefined) {
     return { kind: "tool", word: forge.asks, detail: forge.about ?? "" }
   }

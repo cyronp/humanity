@@ -31,6 +31,7 @@ import {
   effectiveSettingsOf,
   ruleFor,
   type AgentProvider,
+  alwaysAsks,
   APP_TOOL_NAMES,
   AUTO_TOOLS,
   type Autonomy,
@@ -235,6 +236,7 @@ import { makeProofOfWork } from "../checks/proofOfWork.ts"
 import { makeArena } from "../checks/arena.ts"
 import { makeCheckTools } from "../checks/agentTools.ts"
 import { makeAppTools } from "../agent/appTools.ts"
+import { makeSetupTools } from "../agent/setupTools.ts"
 import {
   decodeThreadId,
   decodeThreadSend,
@@ -1055,7 +1057,9 @@ export class SessionService extends Context.Service<
               const guarded =
                 granted === "auto" && placement?.protectedPath !== undefined ? "review" : granted
               const mode =
-                secrets.length > 0 || placement?.outsidePath !== undefined
+                secrets.length > 0 ||
+                placement?.outsidePath !== undefined ||
+                alwaysAsks(request.toolName, request.input)
                   ? "confirm"
                   : guarded === "auto" && sensitivePath !== undefined
                     ? tool === "review"
@@ -1609,6 +1613,9 @@ export class SessionService extends Context.Service<
                       threadResult: threadResult(session),
                       threads: threadControl(session),
                     }
+                  : {}),
+                ...(offered.setup
+                  ? { setup: setupTools(session, decide(session, { denied })) }
                   : {}),
                 app: {
                   offered: APP_TOOL_NAMES.filter((name) =>
@@ -2666,9 +2673,24 @@ export class SessionService extends Context.Service<
           return yield* checkpoints.fileDiffs(child.id, child.worktreePath, first.value.commit, end)
         })
 
+      const said = (error: { readonly message: string; readonly _tag: string }) =>
+        error.message || error._tag
+
+      const setupTools = (session: Session, ask: ReturnType<typeof decide>) =>
+        makeSetupTools({
+          project: Effect.mapError(projects.get(session.projectId), said),
+          rename: (name) => Effect.mapError(projects.rename(session.projectId, name), said),
+          save: (settings) =>
+            Effect.mapError(projects.setSettings(session.projectId, settings), said),
+          servers: Effect.map(extensions.list(undefined), ({ mcpServers }) => mcpServers),
+          addServer: (name, transport) =>
+            Effect.mapError(extensions.saveMcpServer(null, name, transport), said),
+          turnServer: (name, on) => Effect.mapError(extensions.setMcpServerEnabled(name, on), said),
+          removeServer: (name) => Effect.mapError(extensions.removeMcpServer(name), said),
+          decide: ask,
+        })
+
       const appTools = (session: Session) => {
-        const said = (error: { readonly message: string; readonly _tag: string }) =>
-          error.message || error._tag
         return makeAppTools({
           session,
           threads: repo.listAll,

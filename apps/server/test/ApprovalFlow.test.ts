@@ -729,6 +729,30 @@ describe("autonomy", () => {
     )
   }
 
+  it.live("auto asks each time before something is set to run later", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      const add = { action: "add", name: "docs", command: "npx" }
+      const script: FakeScript = () => [
+        { tool: "ProjectUpdate", input: { merge_method: "squash" } },
+        { tool: "McpServerUpdate", input: add },
+        { tool: "McpServerUpdate", input: { ...add, name: "more" } },
+        { text: "Done." },
+      ]
+      yield* Effect.gen(function* () {
+        const approvals = yield* ApprovalService
+        const { session } = yield* createWith(repo, "auto")
+        const first = yield* pendingConfirmation(session.id)
+        assert.strictEqual(first.toolName, "McpServerUpdate")
+        yield* approvals.decideConfirmation(first.id, { decision: "allow", allowForSession: true })
+        const second = yield* pendingConfirmation(session.id)
+        assert.deepInclude(second.input, { name: "more" })
+        yield* approvals.decideConfirmation(second.id, { decision: "allow" })
+        yield* waitForStatus(session.id, "idle")
+      }).pipe(Effect.provide(services(home, script)))
+    }),
+  )
+
   it.live("plan first refuses a file outside the folder without asking", () =>
     Effect.gen(function* () {
       const { home, repo } = yield* setup()

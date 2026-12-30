@@ -7,6 +7,7 @@ import {
   QUESTION_TOOL,
   describePreviewAct,
   forgeCall,
+  setupCall,
   PREVIEW_ACT_TOOL,
   PreviewAct,
   POWERSHELL_TOOL,
@@ -126,6 +127,10 @@ export const describeCall = (name: string, input: unknown): string => {
   const forge = forgeCall(name, input)
   if (forge !== undefined) {
     return forge.about === undefined ? forge.done : `${forge.done}: ${oneLine(forge.about)}`
+  }
+  const setup = setupCall(name, input)
+  if (setup !== undefined) {
+    return setup.about === undefined ? setup.done : `${setup.done}: ${oneLine(setup.about)}`
   }
   switch (name) {
     case SHELL_TOOL:

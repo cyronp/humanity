@@ -120,7 +120,64 @@ const asking = (toolName: string, input: unknown): Scenario => ({
   }),
 })
 
+const searches = toolTurn(
+  "s-forge",
+  [
+    { id: "q1", name: "Read", input: { file_path: "src/range.ts" }, output: "export {}" },
+    {
+      id: "q2",
+      name: "ToolSearch",
+      input: { query: "select:mcp__humanity__pr_create,mcp__humanity__pr_watch" },
+      output: "mcp__humanity__pr_create\nmcp__humanity__pr_watch",
+    },
+    {
+      id: "q3",
+      name: "ToolSearch",
+      input: { query: "issues and errors" },
+      output:
+        "mcp__humanity__issue_read\nmcp__sentry__search_issues\nmcp__sentry__get_issue\nmcp__humanity__issue_list",
+    },
+    {
+      id: "q4",
+      name: "ToolSearch",
+      input: { query: "select:WebSearch" },
+      output: "WebSearch",
+    },
+    { id: "q5", name: "ToolSearch", input: { query: "figma" }, output: "No matching tools" },
+    {
+      id: "q6",
+      name: "mcp__humanity__issue_read",
+      input: { number: 31 },
+      output: "Issue #31: The 7 day report starts a day early",
+    },
+  ],
+  -4,
+)
+
+const searching: Scenario = {
+  path: "/projects/p-acme/sessions/s-forge",
+  handlers: baseHandlers({
+    projects: [acme, billing],
+    sessions: [{ ...thread, status: "idle" }, ...backgroundThreads],
+    views: {
+      "s-forge": [
+        snapshot({
+          session: { ...thread, status: "idle" },
+          messages: [
+            userText("s-forge", "Fix issue 31 and open a pull request.", -6),
+            ...searches.messages,
+            assistantText("s-forge", "Issue 31 is about the 7 day range.", -2),
+          ],
+          toolCalls: searches.toolCalls,
+          contextUsed: 48_000,
+        }),
+      ],
+    },
+  }),
+}
+
 export const forgeScenarios = {
+  agentSearchesTools: searching,
   agentOpensPullRequest: asking("PullRequestCreate", {
     title: "Fix the 7 day range",
     body: "The range started a day early.\n\n- It now covers today and the 6 days before\n- `range.test.ts` covers the end of the day\n\nCloses #31",
@@ -141,6 +198,19 @@ export const forgeScenarios = {
     verdict: "request_changes",
     body: "One of these is a major version.",
     comments: [{ path: "package.json", line: 31, body: "`vite` 9 drops Node 20. Stay on 8." }],
+  }),
+  agentAddsServer: asking("McpServerUpdate", {
+    action: "add",
+    name: "sentry",
+    command: "npx",
+    args: ["-y", "@sentry/mcp-server"],
+  }),
+  agentChangesProject: asking("ProjectUpdate", {
+    setup_script: "npm ci",
+    checks: [
+      { name: "test", command: "npm run test", after_each_turn: true },
+      { name: "lint", command: "npm run lint" },
+    ],
   }),
   agentUsesPage: asking("PreviewAct", {
     action: "click",

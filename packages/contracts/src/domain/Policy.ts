@@ -54,6 +54,19 @@ export const APP_TOOLS: ReadonlyArray<string> = APP_TOOL_NAMES.map(humanityTool)
 export const isAppToolName = (name: string): name is AppToolName =>
   APP_TOOL_NAMES.some((each) => each === name)
 
+export const SETUP_ASKS = {
+  project_update: "ProjectUpdate",
+  mcp_server_update: "McpServerUpdate",
+} as const
+export type SetupToolName = keyof typeof SETUP_ASKS
+
+export const SETUP_TOOL_NAMES = ["project_update", "mcp_server_update"] as const
+
+export const SETUP_TOOLS: ReadonlyArray<string> = SETUP_TOOL_NAMES.map(humanityTool)
+
+export const isSetupToolName = (name: string): name is SetupToolName =>
+  SETUP_TOOL_NAMES.some((each) => each === name)
+
 export const TERMINAL_TOOL_NAMES = [
   "terminal_list",
   "terminal_read",
@@ -186,6 +199,7 @@ export const AUTO_TOOLS: ReadonlyArray<string> = [
   THREAD_RESULT_TOOL,
   ...THREAD_CONTROL_TOOLS,
   ...APP_TOOLS,
+  ...SETUP_TOOLS,
   ...TERMINAL_TOOLS,
   ...PREVIEW_TOOLS,
   ...CHECK_TOOLS,
