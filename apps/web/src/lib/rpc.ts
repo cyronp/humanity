@@ -60,6 +60,7 @@ export const keys = {
   repoConfig: (projectId: string) => `repo-config:${projectId}`,
   budget: (sessionId: string) => `budget:${sessionId}`,
   recordings: "recordings",
+  speech: "speech",
   sidebarGroups: "sidebar-groups",
   memory: "memory",
   bookmarks: "bookmarks",

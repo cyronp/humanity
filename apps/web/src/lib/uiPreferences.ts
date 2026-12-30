@@ -34,6 +34,8 @@ export interface UiPreferences {
   readonly threadRows: ThreadRows
   readonly diffLayout: DiffLayoutPreference
   readonly ignoreWhitespace: boolean
+  readonly dictationLanguages: ReadonlyArray<string>
+  readonly microphone: string
 }
 
 export const DEFAULT_UI_PREFERENCES: UiPreferences = {
@@ -53,6 +55,8 @@ export const DEFAULT_UI_PREFERENCES: UiPreferences = {
   threadRows: "full",
   diffLayout: "unified",
   ignoreWhitespace: false,
+  dictationLanguages: [],
+  microphone: "",
 }
 
 const STORAGE_KEY = "humanity.preferences"
@@ -62,6 +66,9 @@ const pick = <T>(value: unknown, allowed: ReadonlyArray<T>, fallback: T): T =>
 
 const flag = (value: unknown, fallback: boolean): boolean =>
   typeof value === "boolean" ? value : fallback
+
+const texts = (value: unknown, fallback: ReadonlyArray<string>): ReadonlyArray<string> =>
+  Array.isArray(value) ? value.filter((item) => typeof item === "string") : fallback
 
 const clock = (value: unknown, fallback: string): string =>
   typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value) ? value : fallback
@@ -93,6 +100,9 @@ export const parseUiPreferences = (raw: string | null): UiPreferences => {
     threadRows: pick(record["threadRows"], THREAD_ROWS, fallback.threadRows),
     diffLayout: pick(record["diffLayout"], DIFF_LAYOUTS, fallback.diffLayout),
     ignoreWhitespace: flag(record["ignoreWhitespace"], fallback.ignoreWhitespace),
+    dictationLanguages: texts(record["dictationLanguages"], fallback.dictationLanguages),
+    microphone:
+      typeof record["microphone"] === "string" ? record["microphone"] : fallback.microphone,
   }
 }
 
