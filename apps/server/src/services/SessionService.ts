@@ -1846,10 +1846,16 @@ export class SessionService extends Context.Service<
         Effect.gen(function* () {
           if (isNoProject(session.projectId)) yield* makeOwnFolder(session.worktreePath)
           const latest = yield* checkpointRepo.latest(session.id)
-          const commit = yield* checkpoints.snapshot(
-            session.id,
-            session.worktreePath,
-            Option.getOrUndefined(latest)?.commit,
+          const [commit, head] = yield* Effect.all(
+            [
+              checkpoints.snapshot(
+                session.id,
+                session.worktreePath,
+                Option.getOrUndefined(latest)?.commit,
+              ),
+              headOf(session.worktreePath),
+            ],
+            { concurrency: 2 },
           )
           yield* checkpointRepo.insert({
             id: randomUUID(),
@@ -1858,7 +1864,7 @@ export class SessionService extends Context.Service<
             kind: "turn",
             commit,
             folder: session.worktreePath,
-            head: yield* headOf(session.worktreePath),
+            head,
             createdAt: yield* now,
           })
           return commit

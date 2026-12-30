@@ -158,12 +158,20 @@ export class CheckpointStore extends Context.Service<
           return yield* fs.readFileString(path).pipe(Effect.orElseSucceed(() => ""))
         }).pipe(Effect.orElseSucceed(() => ""))
 
+      // Commit IDs are immutable. Keep only the latest tree for each active shadow.
+      const lastTree = new Map<string, { commit: string; tree: string }>()
+      const writeIfChanged = (path: string, contents: string) =>
+        Effect.gen(function* () {
+          const current = yield* fs.readFileString(path).pipe(Effect.orElseSucceed(() => undefined))
+          if (current !== contents) yield* fs.writeFileString(path, contents)
+        })
       const ensureShadow = (sessionId: string, folder: string) =>
         Effect.gen(function* () {
           const dir = shadowDir(sessionId)
           const fail = (error: { readonly message: string }) =>
             new CheckpointFailed({ reason: error.message })
           if (!(yield* fs.exists(join(dir, "HEAD")).pipe(Effect.orElseSucceed(() => false)))) {
+            lastTree.delete(sessionId)
             yield* fs.makeDirectory(dir, { recursive: true }).pipe(Effect.mapError(fail))
             const init = yield* git
               .execResult(config.checkpointsDir, ["init", "--quiet", "--bare", dir])
@@ -177,12 +185,12 @@ export class CheckpointStore extends Context.Service<
           yield* fs
             .makeDirectory(join(dir, "info"), { recursive: true })
             .pipe(Effect.mapError(fail))
-          yield* fs
-            .writeFileString(join(dir, "info", "attributes"), SHADOW_ATTRIBUTES)
-            .pipe(Effect.mapError(fail))
-          yield* fs
-            .writeFileString(join(dir, "info", "exclude"), yield* projectExcludes(folder))
-            .pipe(Effect.mapError(fail))
+          yield* writeIfChanged(join(dir, "info", "attributes"), SHADOW_ATTRIBUTES).pipe(
+            Effect.mapError(fail),
+          )
+          yield* writeIfChanged(join(dir, "info", "exclude"), yield* projectExcludes(folder)).pipe(
+            Effect.mapError(fail),
+          )
         })
 
       const writeTree = (sessionId: string, folder: string) =>
@@ -217,17 +225,22 @@ export class CheckpointStore extends Context.Service<
         Effect.gen(function* () {
           const tree = yield* writeTree(sessionId, folder)
           if (parent !== undefined) {
-            const parentTree = yield* run(sessionId, folder, [
-              "rev-parse",
-              `${parent}^{tree}`,
-            ]).pipe(
-              Effect.map((out) => out.trim()),
-              Effect.orElseSucceed(() => ""),
-            )
-            if (parentTree === tree) return parent
+            const known = lastTree.get(sessionId)
+            const parentTree =
+              known?.commit === parent
+                ? known.tree
+                : yield* run(sessionId, folder, ["rev-parse", `${parent}^{tree}`]).pipe(
+                    Effect.map((out) => out.trim()),
+                    Effect.orElseSucceed(() => ""),
+                  )
+            if (parentTree === tree) {
+              lastTree.set(sessionId, { commit: parent, tree })
+              return parent
+            }
           }
           const commit = yield* commitTree(sessionId, folder, tree, parent)
           yield* run(sessionId, folder, ["update-ref", "refs/heads/checkpoints", commit])
+          lastTree.set(sessionId, { commit, tree })
           return commit
         })
 
@@ -338,7 +351,12 @@ export class CheckpointStore extends Context.Service<
         }).pipe(Effect.orElseSucceed(() => new Map<string, string>()))
 
       const remove = (sessionId: string) =>
-        fs.remove(shadowDir(sessionId), { recursive: true, force: true }).pipe(Effect.ignore)
+        Effect.suspend(() => {
+          lastTree.delete(sessionId)
+          return fs
+            .remove(shadowDir(sessionId), { recursive: true, force: true })
+            .pipe(Effect.ignore)
+        })
 
       const changedPaths = (sessionId: string, folder: string, from: string, to: string) =>
         from === to
