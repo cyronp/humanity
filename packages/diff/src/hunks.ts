@@ -3,7 +3,10 @@ import type { ChangeKind, DiffHunk, Hunk } from "./types.ts"
 
 export const DEFAULT_CONTEXT_LINES = 3
 
-const splitSingleSided = (text: string, sign: "+" | "-"): { readonly count: number; readonly lines: Array<string> } => {
+const splitSingleSided = (
+  text: string,
+  sign: "+" | "-",
+): { readonly count: number; readonly lines: Array<string> } => {
   const trailingNewline = text.endsWith("\n")
   const raw = trailingNewline ? text.slice(0, -1).split("\n") : text.split("\n")
   const lines = new Array<string>(trailingNewline ? raw.length : raw.length + 1)

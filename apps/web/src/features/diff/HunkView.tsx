@@ -19,14 +19,7 @@ import {
   SquareArrowOutUpRight,
   Trash2,
 } from "lucide-react"
-import {
-  Fragment,
-  type ReactNode,
-  useCallback,
-  useLayoutEffect,
-  useMemo,
-  useState,
-} from "react"
+import { Fragment, type ReactNode, useCallback, useLayoutEffect, useMemo, useState } from "react"
 import { Textarea } from "@/components/ui/textarea"
 import { type CodeToken, languageForPath, useHighlightedLines } from "@/lib/highlighter"
 import { Button } from "@/components/ui/button"
@@ -312,7 +305,14 @@ const useHunkVirtualizer = (count: number) => {
       ? Math.max(0, virtualizer.getTotalSize() - (items.at(-1)!.end - scrollMargin))
       : 0
 
-  return { attachTable, active, items, topPad, bottomPad, measureElement: virtualizer.measureElement }
+  return {
+    attachTable,
+    active,
+    items,
+    topPad,
+    bottomPad,
+    measureElement: virtualizer.measureElement,
+  }
 }
 
 export function HunkLines({
@@ -368,7 +368,8 @@ export function HunkLines({
     const anchor = comments === undefined ? undefined : anchorOf(filePath, row)
     const key = anchor === undefined ? undefined : anchorKeyOf(anchor)
     const hasRowComments =
-      key !== undefined && (indexedComments.has(key) || (writingKey !== undefined && writingKey === key))
+      key !== undefined &&
+      (indexedComments.has(key) || (writingKey !== undefined && writingKey === key))
     return (
       <Fragment key={position}>
         <tr

@@ -27,7 +27,9 @@ const Onboarding = lazy(() =>
   import("@/features/onboarding/Onboarding").then((module) => ({ default: module.Onboarding })),
 )
 const LazyMessageResults = lazy(() =>
-  import("@/features/palette/MessageResults").then((module) => ({ default: module.MessageResults })),
+  import("@/features/palette/MessageResults").then((module) => ({
+    default: module.MessageResults,
+  })),
 )
 
 const SIDEBAR_DEFAULT_WIDTH = 304

@@ -41,10 +41,7 @@ import { UsageRepo } from "../apps/server/src/db/UsageRepo.ts"
 import { ApprovalService } from "../apps/server/src/services/ApprovalService.ts"
 import { SessionEvents } from "../apps/server/src/services/SessionEvents.ts"
 import { GitService } from "../apps/server/src/services/GitService.ts"
-import {
-  reduceSessionEvents,
-  type SessionView,
-} from "../apps/web/src/features/session/state.ts"
+import { reduceSessionEvents, type SessionView } from "../apps/web/src/features/session/state.ts"
 import { sessionFrame } from "../apps/web/src/features/session/batchEvents.ts"
 import { activityOfThread } from "../apps/web/src/features/session/activity.ts"
 import { transcriptItems, turnParts } from "../apps/web/src/features/chat/turns.ts"
@@ -284,7 +281,9 @@ function measureDiff(): Array<BenchRow> {
 async function measureDatabase() {
   const home = mkdtempSync(join(tmpdir(), "humanity-perf-db-"))
   try {
-    const configLayer = ServerConfig.layer({ home, port: 0 }).pipe(Layer.provide(NodeServices.layer))
+    const configLayer = ServerConfig.layer({ home, port: 0 }).pipe(
+      Layer.provide(NodeServices.layer),
+    )
     const dbLayer = DatabaseLive.pipe(Layer.provide(configLayer))
     const fullLayer = Layer.mergeAll(
       SessionRepo.layer,
@@ -447,7 +446,12 @@ async function measureDatabase() {
           const start = performance.now()
           for (let i = 0; i < iterations; i++) await Effect.runPromise(eff)
           const totalMs = performance.now() - start
-          return { name, iterations, totalMs: round(totalMs), avgMs: round(totalMs / iterations, 4) }
+          return {
+            name,
+            iterations,
+            totalMs: round(totalMs),
+            avgMs: round(totalMs / iterations, 4),
+          }
         }
 
         const plans: Record<string, Array<string>> = {}
@@ -503,7 +507,11 @@ async function measureDatabase() {
           await timeEffect("db.todos", 200, repo.todos(targetSession)),
           await timeEffect("db.transcriptApprovals", 200, approvals.listForSession(targetSession)),
           await timeEffect("db.listPending (approvals)", 200, approvals.listPending),
-          await timeEffect("db.timeSpent", 100, repo.timeSpent(targetSession, new Date().toISOString())),
+          await timeEffect(
+            "db.timeSpent",
+            100,
+            repo.timeSpent(targetSession, new Date().toISOString()),
+          ),
           await timeEffect("db.search (FTS)", 50, repo.search({ query: "optimize performance" })),
           await timeEffect("db.hasProviderSwitch", 200, repo.hasProviderSwitch(targetSession)),
           await timeEffect("db.usage.sessionTotal", 200, usage.sessionTotal(targetSession)),
@@ -633,7 +641,13 @@ function measureWebLogic() {
         id: `m-${i}`,
         sessionId: sid,
         createdAt: t,
-        content: { _tag: "result", subtype: "success", isError: false, durationMs: 1200, numTurns: 2 },
+        content: {
+          _tag: "result",
+          subtype: "success",
+          isError: false,
+          durationMs: 1200,
+          numTurns: 2,
+        },
       })
     } else {
       const tu = `tu-${i}`

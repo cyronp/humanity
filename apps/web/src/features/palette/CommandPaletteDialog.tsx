@@ -694,7 +694,12 @@ export function CommandPaletteDialog({
   }
 
   return (
-    <Dialog open onOpenChange={(next) => { if (!next) close() }}>
+    <Dialog
+      open
+      onOpenChange={(next) => {
+        if (!next) close()
+      }}
+    >
       <DialogContent
         showCloseButton={false}
         className="top-[12svh] block translate-y-0 overflow-visible border-0 bg-transparent p-0 sm:max-w-160"

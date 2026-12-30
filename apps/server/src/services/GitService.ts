@@ -404,7 +404,11 @@ export class GitService extends Context.Service<
             return { path, additions: 0, deletions: 0 } satisfies DiffStatEntry
           }
           const bytes = yield* fs.readFile(absolute)
-          return { path, additions: countUntrackedLines(bytes), deletions: 0 } satisfies DiffStatEntry
+          return {
+            path,
+            additions: countUntrackedLines(bytes),
+            deletions: 0,
+          } satisfies DiffStatEntry
         }).pipe(Effect.catch(() => Effect.succeed(undefined)))
 
       const failGit = (cwd: string, args: ReadonlyArray<string>, result: GitResult) =>
