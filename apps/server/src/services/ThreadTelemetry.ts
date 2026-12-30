@@ -49,6 +49,13 @@ interface Work {
   readonly commits: number
 }
 
+interface Pulse {
+  readonly all: string
+  readonly refs: string | undefined
+}
+
+const NO_PULSE: Pulse = { all: "", refs: undefined }
+
 export const TelemetryPace = Context.Reference<{
   readonly refresh: Duration.Input
   readonly outside: Duration.Input
@@ -123,6 +130,7 @@ export class ThreadTelemetry extends Context.Service<
       const backgroundAgents = new Map<string, number>()
       const works = new Map<string, Work>()
       const pulses = new Map<string, string>()
+      const counted = new Map<string, { readonly key: string; readonly commits: number }>()
       const gitDirs = new Map<string, { readonly own: string; readonly common: string }>()
       const heads = new Map<string, string>()
       const dirty = new Set<string>()
@@ -165,25 +173,40 @@ export class ThreadTelemetry extends Context.Service<
           return new Set(paths.flat())
         })
 
-      const commitsOf = (session: Session, lookup: ProjectLookup) =>
+      const commitsOf = (session: Session, lookup: ProjectLookup, refs?: string | undefined) =>
         Effect.gen(function* () {
           if (!session.inWorktree) return 0
           const branch = threadBranch(session)
           const main = yield* lookup.defaultBranch(session)
           if (branch === null || branch === main) return 0
+          const pullRequest = (yield* lookup.feed(session))?.pullRequest ?? null
+          const settled = pullRequest?.state === "merged" || pullRequest?.state === "closed"
+          const start = Option.getOrUndefined(yield* checkpointRepo.earliest(session.id))?.head
+          const key =
+            refs === undefined
+              ? undefined
+              : JSON.stringify([
+                  session.worktreePath,
+                  refs,
+                  branch,
+                  main,
+                  start ?? null,
+                  settled ? pullRequest.headSha : null,
+                ])
+          const last = counted.get(session.id)
+          if (key !== undefined && last?.key === key) return last.commits
           const known = (ref: string) => git.hasCommit(session.worktreePath, ref)
           const bases = yield* Effect.filter([`origin/${main}`, main], known)
           if (bases.length === 0) return 0
-          const pullRequest = (yield* lookup.feed(session))?.pullRequest ?? null
-          const settled = pullRequest?.state === "merged" || pullRequest?.state === "closed"
           if (settled && !(yield* known(pullRequest.headSha))) return 0
-          const start = Option.getOrUndefined(yield* checkpointRepo.earliest(session.id))?.head
           const started = start != null && (yield* known(start)) ? [start] : []
-          return yield* git.countCommits(session.worktreePath, `refs/heads/${branch}`, [
+          const commits = yield* git.countCommits(session.worktreePath, `refs/heads/${branch}`, [
             ...bases,
             ...started,
             ...(settled ? [pullRequest.headSha] : []),
           ])
+          if (key !== undefined) counted.set(session.id, { key, commits })
+          return commits
         }).pipe(Effect.orElseSucceed(() => 0))
 
       const workOf = (session: Session, alone: boolean) =>
@@ -232,7 +255,7 @@ export class ThreadTelemetry extends Context.Service<
 
       const pulseOf = (session: Session, lookup: ProjectLookup) =>
         Effect.gen(function* () {
-          if (isNoProject(session.projectId)) return ""
+          if (isNoProject(session.projectId)) return NO_PULSE
           const dirs =
             gitDirs.get(session.worktreePath) ?? (yield* git.gitDirs(session.worktreePath))
           gitDirs.set(session.worktreePath, dirs)
@@ -246,12 +269,16 @@ export class ThreadTelemetry extends Context.Service<
             ],
             touchedAt,
           )
-          return times.join(" ")
-        }).pipe(Effect.orElseSucceed(() => ""))
+          const [, head] = times
+          return {
+            all: times.join(" "),
+            refs: head === "" ? undefined : times.slice(1).join(" "),
+          } satisfies Pulse
+        }).pipe(Effect.orElseSucceed(() => NO_PULSE))
 
       // Reuse filesystem probes within a single pass. Never reuse a pulse across ticks.
       const pulseReader = (lookup: ProjectLookup) => {
-        const seen = new Map<string, string>()
+        const seen = new Map<string, Pulse>()
         return (session: Session) =>
           Effect.gen(function* () {
             const key = session.projectId + "\0" + session.worktreePath
@@ -284,6 +311,7 @@ export class ThreadTelemetry extends Context.Service<
           if (session === undefined) {
             works.delete(id)
             pulses.delete(id)
+            counted.delete(id)
             continue
           }
           const group = byFolder.get(session.worktreePath)
@@ -296,13 +324,15 @@ export class ThreadTelemetry extends Context.Service<
             Effect.gen(function* () {
               // Capture pulses before inspecting git so any concurrent write invalidates the next tick.
               for (const session of group) {
-                pulses.set(session.id, yield* pulse(session))
+                pulses.set(session.id, (yield* pulse(session)).all)
               }
               const commitsBySession = new Map<string, number>()
               for (const session of group) {
                 commitsBySession.set(
                   session.id,
-                  isNoProject(session.projectId) ? 0 : yield* commitsOf(session, lookup),
+                  isNoProject(session.projectId)
+                    ? 0
+                    : yield* commitsOf(session, lookup, (yield* pulse(session)).refs),
                 )
               }
               const folder = group[0]!.worktreePath
@@ -344,7 +374,7 @@ export class ThreadTelemetry extends Context.Service<
         const pulse = pulseReader(yield* pullRequests.projectLookup)
         for (const session of yield* repo.listLive) {
           if (dirty.has(session.id) || !works.has(session.id)) continue
-          if ((yield* pulse(session)) !== pulses.get(session.id)) dirty.add(session.id)
+          if ((yield* pulse(session)).all !== pulses.get(session.id)) dirty.add(session.id)
         }
       })
 
