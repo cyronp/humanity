@@ -293,7 +293,14 @@ export const normalizeCodexEvent = (raw: unknown): Normalized => {
         }
       }
       if (item.type === "reasoning") {
-        const text = (item.summary ?? []).join("\n\n").trim()
+        const rawContent = (item.content ?? []).filter(
+          (entry): entry is string => typeof entry === "string",
+        )
+        const parts =
+          item.summary !== null && item.summary !== undefined && item.summary.length > 0
+            ? item.summary
+            : rawContent
+        const text = parts.join("\n\n").trim()
         if (text === "") return skip
         return {
           _tag: "Message",

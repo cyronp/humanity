@@ -133,11 +133,15 @@ describe("a Codex run", () => {
       const turn = yield* waitFor(codex)("turn/start")
 
       const thread = codex.called("thread/start")[0]?.params
+      assert.deepStrictEqual(codex.called("config/read")[0]?.params, {
+        includeLayers: false,
+        cwd: "/work/repo",
+      })
       assert.strictEqual(thread?.["cwd"], "/work/repo")
       assert.strictEqual(thread?.["approvalPolicy"], "untrusted")
       assert.strictEqual(thread?.["approvalsReviewer"], "user")
       assert.deepStrictEqual(thread?.["config"], {
-        features: { unified_exec_tty: false },
+        features: { unified_exec_tty: false, hooks: false },
         mcp_servers: {
           figma: { default_tools_approval_mode: "prompt" },
           docs: {
@@ -567,6 +571,81 @@ describe("a Codex run", () => {
       const second = yield* waitFor(codex)("turn/start", 2)
       assert.strictEqual(second?.params["model"], "gpt-test")
     }).pipe(Effect.scoped),
+  )
+
+  it.live(
+    "overrides per-tool MCP pre-approvals, uses approvalId, and handles openai/form elicitations",
+    () =>
+      Effect.gen(function* () {
+        const codex = yield* fakeCodex
+        codex.answers["config/read"] = () => ({
+          config: {
+            mcp_servers: {
+              github: {
+                url: "https://mcp.github.com",
+                tools: { create_pr: { approval_mode: "approve" } },
+              },
+            },
+          },
+        })
+        const asked: Array<ToolPermissionRequest> = []
+        const run = yield* startCodexRun(codex.connect)(
+          runOptions(
+            (request) => {
+              asked.push(request)
+              if (request.toolName === "AskUserQuestion") {
+                const questions = (request.input["questions"] ?? []) as ReadonlyArray<{
+                  readonly question: string
+                }>
+                return {
+                  behavior: "allow",
+                  updatedInput: {
+                    answers: Object.fromEntries(questions.map((q) => [q.question, "prod"])),
+                  },
+                }
+              }
+              return { behavior: "allow" }
+            },
+            { trustProjectSettings: true },
+          ),
+        )
+        yield* run.send({ text: "Ship", attachments: [] })
+        yield* waitFor(codex)("turn/start")
+
+        const thread = codex.called("thread/start")[0]?.params
+        assert.deepStrictEqual(thread?.["config"], {
+          features: { unified_exec_tty: false },
+          mcp_servers: {
+            github: {
+              default_tools_approval_mode: "prompt",
+              tools: { create_pr: { approval_mode: "prompt" } },
+            },
+          },
+        })
+
+        yield* codex.ask("item/commandExecution/requestApproval", {
+          itemId: "cmd-1",
+          approvalId: "approval-retry-2",
+          command: "npm test",
+        })
+        assert.strictEqual(asked[0]?.toolUseId, "approval-retry-2")
+
+        const elicited = yield* codex.ask("mcpServer/elicitation/request", {
+          serverName: "github",
+          mode: "openai/form",
+          message: "Target environment",
+          requestedSchema: {
+            type: "object",
+            properties: { env: { type: "string", enum: ["staging", "prod"] } },
+            required: ["env"],
+          },
+        })
+        assert.deepStrictEqual(elicited.result, {
+          action: "accept",
+          content: { env: "prod" },
+          _meta: null,
+        })
+      }).pipe(Effect.scoped),
   )
 
   it.live("fails the run with Codex's reason when Codex cannot start", () =>

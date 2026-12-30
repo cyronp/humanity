@@ -42,11 +42,19 @@ const RateLimitWindow = Schema.Struct({
 })
 export type RateLimitWindow = typeof RateLimitWindow.Type
 
+const RateLimitSnapshot = Schema.Struct({
+  limitId: nullable(Schema.String),
+  limitName: nullable(Schema.String),
+  primary: nullable(RateLimitWindow),
+  secondary: nullable(RateLimitWindow),
+})
+export type RateLimitSnapshot = typeof RateLimitSnapshot.Type
+
 export const RateLimitsResponse = Schema.Struct({
-  rateLimits: Schema.Struct({
-    primary: nullable(RateLimitWindow),
-    secondary: nullable(RateLimitWindow),
-  }),
+  rateLimits: RateLimitSnapshot,
+  rateLimitsByLimitId: nullable(
+    Schema.Record(Schema.String, Schema.UndefinedOr(Schema.NullOr(RateLimitSnapshot))),
+  ),
 })
 export type RateLimitsResponse = typeof RateLimitsResponse.Type
 
@@ -92,6 +100,7 @@ export const ThreadItem = Schema.Struct({
   id: Schema.String,
   text: nullable(Schema.String),
   summary: nullable(Schema.Array(Schema.String)),
+  content: nullable(Schema.Array(Schema.Unknown)),
   command: nullable(Schema.String),
   cwd: nullable(Schema.String),
   aggregatedOutput: nullable(Schema.String),
@@ -146,6 +155,7 @@ export const TurnCompleted = Schema.Struct({
 
 export const ApprovalRequest = Schema.Struct({
   itemId: Schema.String,
+  approvalId: nullable(Schema.String),
   kind: nullable(Schema.String),
   reason: nullable(Schema.String),
   command: nullable(Schema.String),

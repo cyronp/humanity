@@ -23,6 +23,7 @@ import {
   notInstalled,
 } from "../claude/ClaudeCode.ts"
 import { Codex } from "../codex/Codex.ts"
+import { codexFoldersIn, readCodexProjectSettingsProblem } from "../codex/projectSettings.ts"
 import { readPlanUsage } from "../claude/planUsage.ts"
 import {
   type AgentExtensions,
@@ -239,7 +240,19 @@ export const AgentRunnerLive = Layer.effect(
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
     const claude = yield* ClaudeCode
     const codex = yield* Codex
-    const startCodex = startCodexRun(codex.connect)
+    const runCodex = startCodexRun(codex.connect)
+    const startCodex = (options: AgentRunOptions) =>
+      Effect.gen(function* () {
+        if (options.trustProjectSettings !== true) {
+          const problem = yield* codexFoldersIn(spawner, options.cwd).pipe(
+            Effect.flatMap((folders) =>
+              Effect.promise(() => readCodexProjectSettingsProblem(options.cwd, folders)),
+            ),
+          )
+          if (problem !== undefined) return notStarted(problem)
+        }
+        return yield* runCodex(options)
+      })
     const kiro = yield* Kiro
     const startKiro = startAcpRun(kiro.connect, kiro.profile)
     const antigravity = yield* Antigravity

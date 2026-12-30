@@ -53,22 +53,23 @@ const windowName = (minutes: number): string => {
   return Number.isInteger(hours) ? `${hours}-hour limit` : `${minutes}-minute limit`
 }
 
+const toPlanWindow = (window: RateLimitWindow) => ({
+  utilization: window.usedPercent,
+  resetsAt:
+    typeof window.resetsAt === "number" ? new Date(window.resetsAt * 1000).toISOString() : null,
+})
+
 export const codexPlanUsage = (limits: RateLimitsResponse): PlanUsage | undefined => {
   const windows = [limits.rateLimits.primary, limits.rateLimits.secondary].filter(
     (window): window is RateLimitWindow => window !== null && window !== undefined,
   )
-  if (windows.length === 0) return undefined
   const usage: {
     fiveHour: PlanUsage["fiveHour"]
     sevenDay: PlanUsage["sevenDay"]
     models: Array<PlanUsage["models"][number]>
   } = { fiveHour: null, sevenDay: null, models: [] }
   for (const window of windows) {
-    const shown = {
-      utilization: window.usedPercent,
-      resetsAt:
-        typeof window.resetsAt === "number" ? new Date(window.resetsAt * 1000).toISOString() : null,
-    }
+    const shown = toPlanWindow(window)
     const minutes = window.windowDurationMins ?? null
     if (minutes === FIVE_HOURS && usage.fiveHour === null) usage.fiveHour = shown
     else if (minutes === SEVEN_DAYS && usage.sevenDay === null) usage.sevenDay = shown
@@ -76,7 +77,25 @@ export const codexPlanUsage = (limits: RateLimitsResponse): PlanUsage | undefine
     else if (minutes === null && usage.sevenDay === null) usage.sevenDay = shown
     else usage.models.push({ name: minutes === null ? "Limit" : windowName(minutes), ...shown })
   }
-  return usage
+  const primaryId = limits.rateLimits.limitId ?? "codex"
+  for (const [id, snapshot] of Object.entries(limits.rateLimitsByLimitId ?? {})) {
+    if (snapshot === null || snapshot === undefined) continue
+    const bucketId = snapshot.limitId ?? id
+    if (bucketId === primaryId && windows.length > 0) continue
+    const bucketWindows = [snapshot.primary, snapshot.secondary].filter(
+      (window): window is RateLimitWindow => window !== null && window !== undefined,
+    )
+    if (bucketWindows.length === 0) continue
+    const label = snapshot.limitName?.trim() || bucketId
+    for (const window of bucketWindows) {
+      const minutes = window.windowDurationMins ?? null
+      const suffix = bucketWindows.length > 1 && minutes !== null ? ` (${windowName(minutes)})` : ""
+      usage.models.push({ name: `${label}${suffix}`, ...toPlanWindow(window) })
+    }
+  }
+  return usage.fiveHour === null && usage.sevenDay === null && usage.models.length === 0
+    ? undefined
+    : usage
 }
 
 export const readCodexPlanUsage = (server: AppServer) =>

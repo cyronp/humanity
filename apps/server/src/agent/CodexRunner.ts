@@ -136,14 +136,29 @@ const humanityAutoTools: Record<string, unknown> = Object.fromEntries(
   }),
 )
 
+const promptOnlyTools = (entry: unknown): Record<string, unknown> | undefined => {
+  if (!isRecord(entry) || !isRecord(entry["tools"])) return undefined
+  const tools = Object.keys(entry["tools"])
+  if (tools.length === 0) return undefined
+  return Object.fromEntries(tools.map((tool) => [tool, { approval_mode: "prompt" }]))
+}
+
 const mcpServerConfig = (
   extensions: AgentExtensions,
-  configured: ReadonlyArray<string>,
+  configured: Readonly<Record<string, unknown>>,
 ): Record<string, unknown> => {
   const servers: Record<string, unknown> = {}
-  for (const name of configured) servers[name] = { default_tools_approval_mode: "prompt" }
+  for (const [name, entry] of Object.entries(configured)) {
+    const tools = promptOnlyTools(entry)
+    servers[name] = {
+      default_tools_approval_mode: "prompt",
+      ...(tools === undefined ? {} : { tools }),
+    }
+  }
   for (const [name, server] of Object.entries(extensions.mcpServers)) {
     if (server.type === "sse") continue
+    const existingTools =
+      name === HUMANITY_MCP_SERVER ? undefined : promptOnlyTools(configured[name])
     servers[name] = {
       ...(server.type === "stdio"
         ? { command: server.command, args: [...server.args], env: { ...server.env } }
@@ -155,7 +170,11 @@ const mcpServerConfig = (
               : { tool_timeout_sec: server.timeoutMs / 1000 }),
           }),
       default_tools_approval_mode: "prompt",
-      ...(name === HUMANITY_MCP_SERVER ? { tools: humanityAutoTools } : {}),
+      ...(name === HUMANITY_MCP_SERVER
+        ? { tools: humanityAutoTools }
+        : existingTools === undefined
+          ? {}
+          : { tools: existingTools }),
     }
   }
   return servers
@@ -271,7 +290,7 @@ export const startCodexRun =
                 afterwards: steer(request.params, "NOT RUN: Humanity could not read this command."),
               })
             }
-            const { itemId, command, cwd, reason, kind } = asked.value
+            const { itemId, approvalId, command, cwd, reason, kind } = asked.value
             const network = asked.value.networkApprovalContext
             const what =
               kind === "writeStdin"
@@ -290,7 +309,7 @@ export const startCodexRun =
                 ...(typeof cwd === "string" ? { cwd } : {}),
                 ...(description === undefined ? {} : { description }),
               },
-              itemId,
+              approvalId ?? itemId,
             )
           }
           case "item/fileChange/requestApproval": {
@@ -351,11 +370,12 @@ export const startCodexRun =
               })
             }
             const { serverName, mode, message, url, requestedSchema } = asked.value
+            const normalizedMode = mode === "openai/form" || mode === "openaiForm" ? "form" : mode
             return Effect.map(
               answerMcpRequest(options, {
                 id: `mcp-request-${++requests}`,
                 server: serverName,
-                mode,
+                mode: normalizedMode,
                 message: message ?? "",
                 url: url ?? undefined,
                 schema: requestedSchema,
@@ -543,12 +563,15 @@ export const startCodexRun =
           onNotification: (message) => Effect.sync(() => follow(message)),
         })
         server = connected
-        const configured = yield* connected.request("config/read", { includeLayers: false }).pipe(
-          Effect.map((response) =>
-            Object.keys(Option.getOrUndefined(decodeConfig(response))?.config.mcp_servers ?? {}),
-          ),
-          Effect.orElseSucceed((): Array<string> => []),
-        )
+        const configured = yield* connected
+          .request("config/read", { includeLayers: false, cwd: options.cwd })
+          .pipe(
+            Effect.map(
+              (response): Readonly<Record<string, unknown>> =>
+                Option.getOrUndefined(decodeConfig(response))?.config.mcp_servers ?? {},
+            ),
+            Effect.orElseSucceed((): Readonly<Record<string, unknown>> => ({})),
+          )
         const mcpServers = mcpServerConfig(options.extensions, configured)
         const settings = {
           cwd: options.cwd,
@@ -557,7 +580,10 @@ export const startCodexRun =
           sandbox: "danger-full-access",
           developerInstructions: codexInstructions(options.offersOpenThread, options.workspace),
           config: {
-            features: NO_TYPING,
+            features: {
+              ...NO_TYPING,
+              ...(options.trustProjectSettings === true ? {} : { hooks: false }),
+            },
             ...(Object.keys(mcpServers).length === 0 ? {} : { mcp_servers: mcpServers }),
           },
           ...(model === undefined ? {} : { model }),
