@@ -79,6 +79,18 @@ describe("computeHunks", () => {
     expect(hunks[0]?.lines).toEqual(["-first", "-second"])
     expect(hunks[0] && hunkHeader(hunks[0])).toBe("@@ -1,2 +0,0 @@")
   })
+
+  it("handles new and emptied files without a trailing newline", () => {
+    const created = computeHunks("", "first\nsecond")
+    expect(created).toHaveLength(1)
+    expect(created[0]?.lines).toEqual(["+first", "+second", "\\ No newline at end of file"])
+    expect(created[0]?.newLines).toBe(2)
+
+    const removed = computeHunks("only", "")
+    expect(removed).toHaveLength(1)
+    expect(removed[0]?.lines).toEqual(["-only", "\\ No newline at end of file"])
+    expect(removed[0]?.oldLines).toBe(1)
+  })
 })
 
 describe("changeKind", () => {

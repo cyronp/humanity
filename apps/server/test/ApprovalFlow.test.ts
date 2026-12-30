@@ -134,6 +134,16 @@ describe("file changes", () => {
         assert.strictEqual(readFileSync(file, "utf8"), PROPOSED)
         const snapshot = yield* contents(session.id)
         assert.strictEqual(snapshot.toolCalls[0]?.status, "succeeded")
+        const [entry] = snapshot.approvals
+        assert.isTrue(
+          entry?._tag === "change" &&
+            "added" in entry.change &&
+            entry.change.added === 3 &&
+            entry.change.removed === 3,
+        )
+        assert.isFalse(entry?._tag === "change" && "originalContent" in entry.change)
+        assert.deepStrictEqual(yield* approvals.getChange(change.id), resolved)
+        assert.strictEqual((yield* approvals.pendingCounts).size, 0)
       }).pipe(Effect.provide(services(home, script)))
     }),
   )

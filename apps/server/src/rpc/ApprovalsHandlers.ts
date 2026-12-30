@@ -1,4 +1,4 @@
-import { ApprovalsRpcs, isPendingApproval } from "@humanity/contracts"
+import { ApprovalsRpcs } from "@humanity/contracts"
 import { Effect } from "effect"
 import { DecisionRepo } from "../db/DecisionRepo.ts"
 import { ApprovalService } from "../services/ApprovalService.ts"
@@ -11,10 +11,9 @@ export const ApprovalsHandlers = ApprovalsRpcs.toLayer(
     const decisions = yield* DecisionRepo
 
     return ApprovalsRpcs.of({
+      "Approvals.change": ({ changeId }) => approvals.getChange(changeId),
       "Approvals.listPending": ({ sessionId }) =>
-        Effect.andThen(sessions.get(sessionId), () =>
-          Effect.map(approvals.listForSession(sessionId), (all) => all.filter(isPendingApproval)),
-        ),
+        Effect.andThen(sessions.get(sessionId), approvals.pendingForSession(sessionId)),
       "Approvals.decideChange": ({ changeId, decision, comment, allowForSession }) =>
         approvals.decideChange(changeId, { decision, comment, allowForSession }),
       "Approvals.decideConfirmation": ({

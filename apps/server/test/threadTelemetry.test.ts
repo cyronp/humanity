@@ -7,6 +7,7 @@ import { join } from "node:path"
 import type { FakeScript } from "../src/agent/AgentRunnerFake.ts"
 import { GitHubService } from "../src/services/GitHubService.ts"
 import { GitHubToken } from "../src/services/GitHubToken.ts"
+import { PullRequestService } from "../src/services/PullRequestService.ts"
 import { PullRequestFollower } from "../src/services/PullRequestFollower.ts"
 import { SessionService } from "../src/services/SessionService.ts"
 import {
@@ -108,6 +109,31 @@ const pullOf = (session: Session, fields: Record<string, unknown> = {}) => ({
 })
 
 describe("what a thread left to review", { timeout: 60_000 }, () => {
+  it.live("shares a local project's origin for one refresh and picks up later changes", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      yield* Effect.gen(function* () {
+        const pulls = yield* PullRequestService
+        const project = yield* addProject(repo)
+        const session = yield* start(project.id, "inspect")
+        const lookup = yield* pulls.projectLookup
+        const targets = yield* Effect.forEach(
+          Array.from({ length: 20 }, (_, i) => i),
+          (i) => lookup.target({ ...session, branch: "branch-" + i }),
+          { concurrency: 4 },
+        )
+        assert.isTrue(targets.every((target) => target === null))
+        git(repo, "remote", "add", "origin", "https://github.com/acme/changed.git")
+        assert.isNull(yield* lookup.target(session))
+        const fresh = yield* pulls.projectLookup
+        assert.deepInclude(yield* fresh.target(session), {
+          forge: "github",
+          fullName: "acme/changed",
+        })
+      }).pipe(Effect.provide(services(home, writes)))
+    }),
+  )
+
   it.live(
     "counts uncommitted files, then commits made outside Humanity, until they are merged",
     () =>
@@ -116,6 +142,10 @@ describe("what a thread left to review", { timeout: 60_000 }, () => {
         yield* Effect.gen(function* () {
           const project = yield* addProject(repo)
           const session = yield* start(project.id, "write a.ts")
+          const telemetry = yield* ThreadTelemetry
+          const head = telemetry.watch.pipe(Stream.runHead)
+          const [renderer, desktop] = yield* Effect.all([head, head], { concurrency: "unbounded" })
+          assert.strictEqual(Option.getOrThrow(renderer), Option.getOrThrow(desktop))
           const files = yield* reported(session.id, "a file to review", (t) => t.toReview !== null)
           assert.deepStrictEqual(files.toReview, {
             files: 1,

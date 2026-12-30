@@ -9,7 +9,9 @@ import {
   SessionId,
   type ToolCall,
 } from "@humanity/contracts"
-import { describe, expect, it } from "vitest"
+import { Effect, Stream } from "effect"
+import { batchSessionEvents, sessionFrame } from "@/features/session/batchEvents"
+import { describe, expect, it, vi } from "vitest"
 import {
   addEarlierPage,
   approvalsByToolUse,
@@ -19,6 +21,7 @@ import {
   pendingConfirmations,
   reduceSessionEvent,
   reduceSessionEvents,
+  stripSessionDrafts,
   type SessionView,
 } from "@/features/session/state"
 
@@ -81,6 +84,66 @@ const snapshot = (overrides: Partial<Extract<SessionEvent, { _tag: "Snapshot" }>
 
 const fold = (events: ReadonlyArray<SessionEvent>, initial?: SessionView) =>
   events.reduce<SessionView | undefined>(reduceSessionEvent, initial)
+
+describe("live session batches", () => {
+  it("delivers a snapshot and flushes deltas on a control event without waiting for the timer", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+    try {
+      const events: SessionEvent[] = [
+        snapshot(),
+        { _tag: "TextDelta", text: "a" },
+        { _tag: "ThinkingDelta", text: "b" },
+        { _tag: "SessionStatusChanged", status: "waiting_for_human", error: null },
+        snapshot(),
+      ]
+      const values = await Effect.runPromise(
+        Stream.fromIterable(events).pipe(
+          Stream.concat(Stream.never),
+          batchSessionEvents,
+          Stream.take(3),
+          Stream.runCollect,
+        ),
+      )
+      expect(values).toEqual([[events[0]], events.slice(1, 4), [events[4]]])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("keeps command output local until the tool finishes and honors the output cap", () => {
+    const first = toolCall("running")
+    const start = sessionFrame(undefined, [
+      snapshot({ toolCalls: [first, { ...first, toolUseId: "other" }] }),
+    ])!
+    const delta = (text: string, toolUseId = first.toolUseId): SessionEvent => ({
+      _tag: "ToolOutputDelta",
+      text,
+      toolUseId,
+    })
+    const batch = [
+      delta("discard"),
+      delta("x".repeat(210000)),
+      delta("end"),
+      delta("second", "other"),
+      delta("!"),
+    ]
+    const frame = sessionFrame(start, batch)!
+    expect(frame.live).toEqual(fold(batch, start.live))
+    expect(frame.live.toolCalls[first.toolUseId]?.output?.content).toBe("x".repeat(199996) + "end!")
+    expect(frame.stable).toBe(start.stable)
+    const finish: SessionEvent = {
+      _tag: "ToolCallFinished",
+      toolCall: {
+        ...first,
+        status: "succeeded",
+        output: { toolUseId: first.toolUseId, content: "final", isError: false },
+      },
+    }
+    const done = sessionFrame(frame, [delta("buffered"), finish, delta("stale")])!
+    expect(done.stable.toolCalls[first.toolUseId]?.output?.content).toBe("final")
+    expect(sessionFrame(done, [snapshot()])?.stable.toolCalls).toEqual({})
+  })
+})
 
 describe("reduceSessionEvent", () => {
   it("ignores everything until the snapshot arrives", () => {
@@ -356,11 +419,32 @@ describe("reduceSessionEvent", () => {
   })
 
   it("leaves what a streamed token does not touch as it was, so the transcript can skip it", () => {
-    const before = fold([snapshot({ messages: [message("m1", { _tag: "user", text: "hi" })] })])
-    const after = before && reduceSessionEvent(before, { _tag: "TextDelta", text: "x" })
+    const initial = sessionFrame(undefined, [
+      snapshot({ messages: [message("m1", { _tag: "user", text: "hi" })] }),
+    ])!
+    const before = initial.stable
+    const frame = sessionFrame(initial, [{ _tag: "TextDelta", text: "x" }])
+    const after = frame?.live
     expect(after?.messages).toBe(before?.messages)
     expect(after?.toolCalls).toBe(before?.toolCalls)
     expect(after?.approvals).toBe(before?.approvals)
+    expect(frame?.stable).toBe(before)
+    expect(after && stripSessionDrafts(after).draft).toBe("")
+  })
+
+  it("coalesces batches of deltas in reduceSessionEvents identically to step-by-step reduction", () => {
+    const start = fold([snapshot(), { _tag: "ToolCallStarted", toolCall: toolCall("running") }])
+    const batch: ReadonlyArray<SessionEvent> = [
+      { _tag: "ThinkingDelta", text: "a" },
+      { _tag: "ThinkingDelta", text: "b" },
+      { _tag: "TextDelta", text: "hello " },
+      { _tag: "TextDelta", text: "world" },
+      { _tag: "ToolOutputDelta", toolUseId: "toolu_1", text: "line 1\n" },
+      { _tag: "ToolOutputDelta", toolUseId: "toolu_1", text: "line 2\n" },
+      { _tag: "AgentMessage", message: message("m1", { _tag: "user", text: "hi" }) },
+      { _tag: "AgentMessage", message: message("m1", { _tag: "user", text: "dup" }) },
+    ]
+    expect(reduceSessionEvents(start, batch)).toEqual(fold(batch, start))
   })
 })
 

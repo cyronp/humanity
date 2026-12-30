@@ -20,6 +20,11 @@ export const ApprovalsRpcs = RpcGroup.make(
     success: Schema.Array(Approval),
     error: SessionNotFound,
   }),
+  Rpc.make("Approvals.change", {
+    payload: { changeId: ChangeId },
+    success: ProposedChange,
+    error: ApprovalNotFound,
+  }),
   Rpc.make("Approvals.decideChange", {
     payload: {
       changeId: ChangeId,

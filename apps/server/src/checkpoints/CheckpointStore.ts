@@ -1,11 +1,11 @@
 import type { CheckpointChange, FileDiff } from "@humanity/contracts"
 import { countChanges, parseUnifiedDiff } from "@humanity/diff"
-import { Context, Data, Effect, FileSystem, Layer } from "effect"
+import { Cache, Context, Data, Effect, Exit, FileSystem, Layer } from "effect"
 import { randomUUID } from "node:crypto"
 import { join, resolve } from "node:path"
 import { isInsideDir } from "../paths.ts"
 import { ServerConfig } from "../ServerConfig.ts"
-import { type DiffOptions, diffFlags, GitService } from "../services/GitService.ts"
+import { type DiffOptions, diffFlags, GitService, parseNumstatZ } from "../services/GitService.ts"
 
 export const diffTotals = (files: ReadonlyArray<FileDiff>) => {
   let additions = 0
@@ -46,6 +46,8 @@ const SHADOW_CONFIG = [
   "-c",
   "color.ui=never",
 ]
+
+const STORE_AS_ONE_PACK = ["-c", "core.bigFileThreshold=1"]
 
 const SHADOW_ATTRIBUTES = "* -text -filter -ident -working-tree-encoding\n"
 
@@ -101,6 +103,12 @@ export class CheckpointStore extends Context.Service<
       checkpoint: string,
       target: string,
     ) => Effect.Effect<ReadonlyArray<string>, CheckpointFailed>
+    readonly totals: (
+      sessionId: string,
+      folder: string,
+      from: string,
+      to: string,
+    ) => Effect.Effect<ReturnType<typeof diffTotals>, CheckpointFailed>
     readonly fileDiffs: (
       sessionId: string,
       folder: string,
@@ -158,12 +166,20 @@ export class CheckpointStore extends Context.Service<
           return yield* fs.readFileString(path).pipe(Effect.orElseSucceed(() => ""))
         }).pipe(Effect.orElseSucceed(() => ""))
 
+      // Commit IDs are immutable. Keep only the latest tree for each active shadow.
+      const lastTree = new Map<string, { commit: string; tree: string }>()
+      const writeIfChanged = (path: string, contents: string) =>
+        Effect.gen(function* () {
+          const current = yield* fs.readFileString(path).pipe(Effect.orElseSucceed(() => undefined))
+          if (current !== contents) yield* fs.writeFileString(path, contents)
+        })
       const ensureShadow = (sessionId: string, folder: string) =>
         Effect.gen(function* () {
           const dir = shadowDir(sessionId)
           const fail = (error: { readonly message: string }) =>
             new CheckpointFailed({ reason: error.message })
           if (!(yield* fs.exists(join(dir, "HEAD")).pipe(Effect.orElseSucceed(() => false)))) {
+            lastTree.delete(sessionId)
             yield* fs.makeDirectory(dir, { recursive: true }).pipe(Effect.mapError(fail))
             const init = yield* git
               .execResult(config.checkpointsDir, ["init", "--quiet", "--bare", dir])
@@ -177,18 +193,28 @@ export class CheckpointStore extends Context.Service<
           yield* fs
             .makeDirectory(join(dir, "info"), { recursive: true })
             .pipe(Effect.mapError(fail))
-          yield* fs
-            .writeFileString(join(dir, "info", "attributes"), SHADOW_ATTRIBUTES)
-            .pipe(Effect.mapError(fail))
-          yield* fs
-            .writeFileString(join(dir, "info", "exclude"), yield* projectExcludes(folder))
-            .pipe(Effect.mapError(fail))
+          yield* writeIfChanged(join(dir, "info", "attributes"), SHADOW_ATTRIBUTES).pipe(
+            Effect.mapError(fail),
+          )
+          yield* writeIfChanged(join(dir, "info", "exclude"), yield* projectExcludes(folder)).pipe(
+            Effect.mapError(fail),
+          )
         })
 
       const writeTree = (sessionId: string, folder: string) =>
         Effect.gen(function* () {
           yield* ensureShadow(sessionId, folder)
-          yield* run(sessionId, folder, ["add", "--all", "--ignore-errors", "--", "."]).pipe(
+          const indexed = yield* fs
+            .exists(join(shadowDir(sessionId), "index"))
+            .pipe(Effect.orElseSucceed(() => true))
+          yield* run(sessionId, folder, [
+            ...(indexed ? [] : STORE_AS_ONE_PACK),
+            "add",
+            "--all",
+            "--ignore-errors",
+            "--",
+            ".",
+          ]).pipe(
             Effect.catch((error) =>
               Effect.logWarning("some files were left out of a checkpoint", error.reason),
             ),
@@ -217,17 +243,22 @@ export class CheckpointStore extends Context.Service<
         Effect.gen(function* () {
           const tree = yield* writeTree(sessionId, folder)
           if (parent !== undefined) {
-            const parentTree = yield* run(sessionId, folder, [
-              "rev-parse",
-              `${parent}^{tree}`,
-            ]).pipe(
-              Effect.map((out) => out.trim()),
-              Effect.orElseSucceed(() => ""),
-            )
-            if (parentTree === tree) return parent
+            const known = lastTree.get(sessionId)
+            const parentTree =
+              known?.commit === parent
+                ? known.tree
+                : yield* run(sessionId, folder, ["rev-parse", `${parent}^{tree}`]).pipe(
+                    Effect.map((out) => out.trim()),
+                    Effect.orElseSucceed(() => ""),
+                  )
+            if (parentTree === tree) {
+              lastTree.set(sessionId, { commit: parent, tree })
+              return parent
+            }
           }
           const commit = yield* commitTree(sessionId, folder, tree, parent)
           yield* run(sessionId, folder, ["update-ref", "refs/heads/checkpoints", commit])
+          lastTree.set(sessionId, { commit, tree })
           return commit
         })
 
@@ -338,14 +369,62 @@ export class CheckpointStore extends Context.Service<
         }).pipe(Effect.orElseSucceed(() => new Map<string, string>()))
 
       const remove = (sessionId: string) =>
-        fs.remove(shadowDir(sessionId), { recursive: true, force: true }).pipe(Effect.ignore)
+        Effect.suspend(() => {
+          lastTree.delete(sessionId)
+          return fs
+            .remove(shadowDir(sessionId), { recursive: true, force: true })
+            .pipe(Effect.ignore)
+        })
 
+      const pathCache = yield* Cache.makeWith(
+        ({
+          sessionId,
+          folder,
+          from,
+          to,
+        }: {
+          sessionId: string
+          folder: string
+          from: string
+          to: string
+        }) =>
+          Effect.map(
+            run(sessionId, folder, ["diff", "--name-only", "--no-renames", "-z", from, to, "--"]),
+            parseNulList,
+          ),
+        {
+          capacity: 512,
+          timeToLive: (exit) =>
+            Exit.isSuccess(exit) && exit.value.length <= 2000 ? "15 minutes" : 0,
+        },
+      )
       const changedPaths = (sessionId: string, folder: string, from: string, to: string) =>
+        from === to ? Effect.succeed([]) : Cache.get(pathCache, { sessionId, folder, from, to })
+
+      const totals = (sessionId: string, folder: string, from: string, to: string) =>
         from === to
-          ? Effect.succeed([])
+          ? Effect.succeed(diffTotals([]))
           : Effect.map(
-              run(sessionId, folder, ["diff", "--name-only", "--no-renames", "-z", from, to, "--"]),
-              (out) => out.split("\0").filter((path) => path !== ""),
+              run(sessionId, folder, [
+                "diff",
+                "--no-ext-diff",
+                "--find-renames",
+                "--numstat",
+                "-z",
+                from,
+                to,
+                "--",
+              ]),
+              (output) => {
+                const entries = parseNumstatZ(output)
+                let additions = 0,
+                  deletions = 0
+                for (const entry of entries) {
+                  additions += entry.additions
+                  deletions += entry.deletions
+                }
+                return { files: entries.length, additions, deletions }
+              },
             )
 
       const fileDiffs = (
@@ -376,6 +455,7 @@ export class CheckpointStore extends Context.Service<
         changesSince,
         restore,
         materialize,
+        totals,
         fileDiffs,
         changedPaths,
         trees,

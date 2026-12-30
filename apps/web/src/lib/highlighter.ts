@@ -116,12 +116,31 @@ const loadTuned = async ({ highlighter, themes }: Shiki, key: string, surface: C
   return theme
 }
 
+const MAX_HIGHLIGHT_CACHE = 300
+const highlightCache = new Map<string, Array<Array<CodeToken>>>()
+const syntaxColorsCache = new Map<string, SyntaxColors>()
+
+const rememberHighlight = (cacheKey: string, value: Array<Array<CodeToken>>) => {
+  if (highlightCache.size >= MAX_HIGHLIGHT_CACHE) {
+    const oldest = highlightCache.keys().next().value
+    if (oldest !== undefined) highlightCache.delete(oldest)
+  }
+  highlightCache.set(cacheKey, value)
+}
+
 export const highlight = async (
   code: string,
   language: BundledLanguage,
 ): Promise<Array<Array<CodeToken>>> => {
   if (code.length > MAX_HIGHLIGHT_LENGTH) throw new CodeTooLongToHighlight()
   const key = currentColorTheme()
+  const cacheKey = `${key}\u0000${language}\u0000${code}`
+  const cached = highlightCache.get(cacheKey)
+  if (cached !== undefined) {
+    highlightCache.delete(cacheKey)
+    highlightCache.set(cacheKey, cached)
+    return cached
+  }
   const { light, dark } = colorTheme(key)
   const shiki = await getShiki()
   const { highlighter, languages } = shiki
@@ -136,9 +155,11 @@ export const highlight = async (
     themes: { light: `${key}-light`, dark: `${key}-dark` },
     defaultColor: false,
   })
-  return tokens.map((line) =>
+  const result = tokens.map((line) =>
     line.map((token) => ({ content: token.content, style: token.htmlStyle ?? {} })),
   )
+  rememberHighlight(cacheKey, result)
+  return result
 }
 
 export type SyntaxColors = Readonly<Record<SyntaxRole, string>>
@@ -146,25 +167,30 @@ export type SyntaxColors = Readonly<Record<SyntaxRole, string>>
 export const useSyntaxColors = (): SyntaxColors | undefined => {
   const mode = useResolvedTheme()
   const [key] = useColorTheme()
-  const [colors, setColors] = useState<SyntaxColors>()
+  const cacheKey = `${key}:${mode}`
+  const syncCached = syntaxColorsCache.get(cacheKey)
+  const [loaded, setLoaded] = useState<{ readonly key: string; readonly value: SyntaxColors }>()
 
   useEffect(() => {
+    if (syncCached !== undefined) return
     let cancelled = false
     const surface = colorTheme(key)[mode].code
     getShiki()
       .then((shiki) => loadTuned(shiki, key, surface))
       .then(
         (theme) => {
-          if (!cancelled) setColors(syntaxColors(theme))
+          const computed = syntaxColors(theme)
+          syntaxColorsCache.set(cacheKey, computed)
+          if (!cancelled) setLoaded({ key: cacheKey, value: computed })
         },
         () => {},
       )
     return () => {
       cancelled = true
     }
-  }, [key, mode])
+  }, [cacheKey, key, mode, syncCached])
 
-  return colors
+  return syncCached ?? (loaded?.key === cacheKey ? loaded.value : undefined)
 }
 
 export const useHighlightedLines = (
@@ -173,14 +199,15 @@ export const useHighlightedLines = (
 ): ReadonlyArray<ReadonlyArray<CodeToken>> | undefined => {
   const code = lines.join("\n")
   const [theme] = useColorTheme()
+  const key = `${theme}\u0000${language ?? ""}\u0000${code}`
+  const syncCached = language === undefined ? undefined : highlightCache.get(key)
   const [result, setResult] = useState<{
     readonly key: string
     readonly tokens: ReadonlyArray<ReadonlyArray<CodeToken>>
   }>()
-  const key = `${theme}\u0000${language ?? ""}\u0000${code}`
 
   useEffect(() => {
-    if (language === undefined) return
+    if (language === undefined || syncCached !== undefined) return
     let cancelled = false
     highlight(code, language).then(
       (tokens) => {
@@ -191,7 +218,7 @@ export const useHighlightedLines = (
     return () => {
       cancelled = true
     }
-  }, [code, language, key])
+  }, [code, language, key, syncCached])
 
-  return result?.key === key ? result.tokens : undefined
+  return syncCached ?? (result?.key === key ? result.tokens : undefined)
 }

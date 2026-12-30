@@ -240,14 +240,19 @@ export const AgentRunnerLive = Layer.effect(
       Effect.gen(function* () {
         const launch = claude.launch()
         if (launch === undefined) return notStarted(notInstalled().reason)
-        if (options.trustProjectSettings !== true) {
-          const folders = yield* claudeFoldersIn(spawner, options.cwd)
-          const problem = yield* Effect.promise(() =>
-            readClaudeProjectSettingsProblem(options.cwd, folders),
-          )
-          if (problem !== undefined) return notStarted(problem)
-        }
-        const asksBeforeSkillShell = yield* launchAsksBeforeSkillShell(spawner, launch)
+        const settingsProblem =
+          options.trustProjectSettings === true
+            ? Effect.succeed(undefined)
+            : claudeFoldersIn(spawner, options.cwd).pipe(
+                Effect.flatMap((folders) =>
+                  Effect.promise(() => readClaudeProjectSettingsProblem(options.cwd, folders)),
+                ),
+              )
+        const [problem, asksBeforeSkillShell] = yield* Effect.all(
+          [settingsProblem, launchAsksBeforeSkillShell(spawner, launch)],
+          { concurrency: 2 },
+        )
+        if (problem !== undefined) return notStarted(problem)
         const context = yield* Effect.context<never>()
         const runPromise = Effect.runPromiseWith(context)
         const inbox = new Inbox<SDKUserMessage>()

@@ -35,10 +35,11 @@ export const services = (
   github?: Layer.Layer<GitHubService>,
   kiro: Layer.Layer<Kiro> = Kiro.layerTest(),
   ptyHost = makeFakePtyHost().layer,
+  agent = AgentRunnerFake(script),
 ) =>
   Services.pipe(
     Layer.provideMerge(ptyHost),
-    Layer.provideMerge(AgentRunnerFake(script)),
+    Layer.provideMerge(agent),
     Layer.provideMerge(HumanityMcp.layer),
     Layer.provideMerge(CliTranscripts.layerWith({ claudeHome: join(home, "claude-cli") })),
     Layer.provide(noClaude(join(home, "claude-cli"), planUsage)),

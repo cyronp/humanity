@@ -1,10 +1,11 @@
+import { batchSessionEvents, type SessionFrame, sessionFrame } from "./batchEvents.ts"
 import { type DiffScope, SessionId } from "@humanity/contracts"
 import { Effect, Schedule, Stream } from "effect"
 import { useAtomValue } from "@effect/atom-react"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { HumanityClient, keys } from "@/lib/rpc"
 import { pageVisible, whileVisible } from "@/lib/visibility"
-import { reduceSessionEvents, type SessionView } from "./state.ts"
+import { type SessionView } from "./state.ts"
 
 export const allSessionsAtom = HumanityClient.runtime
   .atom(() =>
@@ -14,23 +15,60 @@ export const allSessionsAtom = HumanityClient.runtime
   )
   .pipe(Atom.keepAlive)
 
-const BATCH_WINDOW = "50 millis"
-const BATCH_SIZE = 512
 export const THREAD_IDLE_TTL = "5 minutes"
 
-export const sessionViewAtom = Atom.family((sessionId: SessionId) =>
+const sessionFrameAtom = Atom.family((sessionId: SessionId) =>
   HumanityClient.runtime
     .atom(
       Stream.unwrap(
         HumanityClient.use((client) => Effect.succeed(client("Sessions.subscribe", { sessionId }))),
       ).pipe(
         Stream.retry(Schedule.spaced("1 second")),
-        Stream.groupedWithin(BATCH_SIZE, BATCH_WINDOW),
-        Stream.scan((): SessionView | undefined => undefined, reduceSessionEvents),
+        batchSessionEvents,
+        Stream.scan((): SessionFrame | undefined => undefined, sessionFrame),
       ),
     )
     .pipe(Atom.setIdleTTL(THREAD_IDLE_TTL)),
 )
+
+export interface SessionDraft {
+  readonly draft: string
+  readonly thinkingDraft: string
+}
+
+const EMPTY_DRAFT: SessionDraft = { draft: "", thinkingDraft: "" }
+
+/** Live streaming draft/thinking text for a thread, isolated from the rest of SessionView. */
+export const sessionDraftAtom = Atom.family((sessionId: SessionId) => {
+  let prev: SessionDraft = EMPTY_DRAFT
+  return Atom.map(sessionFrameAtom(sessionId), (result): SessionDraft => {
+    if (!AsyncResult.isSuccess(result) || result.value === undefined) {
+      prev = EMPTY_DRAFT
+      return EMPTY_DRAFT
+    }
+    const { draft, thinkingDraft } = result.value.live
+    if (prev.draft === draft && prev.thinkingDraft === thinkingDraft) return prev
+    prev = draft === "" && thinkingDraft === "" ? EMPTY_DRAFT : { draft, thinkingDraft }
+    return prev
+  }).pipe(Atom.setIdleTTL(THREAD_IDLE_TTL))
+})
+
+export const liveToolsAtom = Atom.family((sessionId: SessionId) =>
+  Atom.map(sessionFrameAtom(sessionId), (result) =>
+    AsyncResult.isSuccess(result) ? result.value?.live.toolCalls : undefined,
+  ),
+)
+
+export const sessionStableViewAtom = Atom.family((sessionId: SessionId) => {
+  let previous: AsyncResult.AsyncResult<SessionView | undefined, unknown> | undefined
+  return Atom.map(sessionFrameAtom(sessionId), (result) => {
+    if (!AsyncResult.isSuccess(result)) return AsyncResult.map(result, (frame) => frame?.stable)
+    const stable = result.value?.stable
+    if (previous && AsyncResult.isSuccess(previous) && previous.value === stable) return previous
+    previous = AsyncResult.success(stable)
+    return previous
+  }).pipe(Atom.setIdleTTL(THREAD_IDLE_TTL))
+})
 
 export const earlierMessagesAtom = HumanityClient.mutation("Sessions.earlierMessages")
 

@@ -19,6 +19,7 @@ const packageDir = (require, name) => {
 
 const shared = {
   bundle: true,
+  minify: true,
   platform: "node",
   target: "node22",
   conditions: ["source"],
@@ -65,6 +66,7 @@ if (!process.argv.includes("--main-only")) {
     },
   })
 
+  cpSync(join(server, "src/db/searchWorker.mjs"), join(daemonDir, "searchWorker.mjs"))
   const require = createRequire(join(server, "package.json"))
   const sdkDir = packageDir(require, sdk)
   cpSync(sdkDir, join(daemonDir, "node_modules", sdk), { recursive: true, dereference: true })

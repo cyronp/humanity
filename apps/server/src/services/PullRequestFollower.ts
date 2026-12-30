@@ -23,7 +23,7 @@ export class PullRequestFollower extends Context.Service<
   PullRequestFollower,
   {
     readonly look: Effect.Effect<void>
-    readonly unheard: (session: Session) => Effect.Effect<boolean>
+    readonly unheard: (target: ForgeTarget | null) => boolean
   }
 >()("humanity/PullRequestFollower") {
   static readonly layer = Layer.effect(
@@ -47,10 +47,12 @@ export class PullRequestFollower extends Context.Service<
             if (branch === null || branch === project.defaultBranch) continue
             if (!onBranch.has(branch)) onBranch.set(branch, session)
           }
+          if (onBranch.size === 0) return []
           const pushed = yield* git.pushedBranches(project.localPath, [...onBranch.keys()])
+          const targetFor = yield* pullRequests.targetsFor(project)
           const found: Array<Followed> = []
           for (const [branch, session] of onBranch) {
-            const target = yield* pullRequests.target(session)
+            const target = targetFor(branch)
             if (target === null) continue
             if (pushed.has(branch) || following.has(forgeTargetKey(target))) {
               found.push({ target, at: session.updatedAt })
@@ -61,7 +63,7 @@ export class PullRequestFollower extends Context.Service<
 
       const look = Effect.gen(function* () {
         const now = yield* Clock.currentTimeMillis
-        const open = (yield* repo.listAll)
+        const open = (yield* repo.listLive)
           .filter(
             (session) =>
               isOpenThread(session) && now - Date.parse(session.updatedAt) < FRESH_FOR_MS,
@@ -96,16 +98,11 @@ export class PullRequestFollower extends Context.Service<
         looked = true
       })
 
-      const unheard = (session: Session) =>
-        Effect.gen(function* () {
-          if (!looked) return true
-          const target = yield* pullRequests.target(session)
-          return (
-            target !== null &&
-            following.has(forgeTargetKey(target)) &&
-            sync.peek(target) === undefined
-          )
-        })
+      const unheard = (target: ForgeTarget | null) =>
+        !looked ||
+        (target !== null &&
+          following.has(forgeTargetKey(target)) &&
+          sync.peek(target) === undefined)
 
       yield* Effect.forkScoped(
         look.pipe(

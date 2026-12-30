@@ -1,4 +1,4 @@
-import { type BranchPublication, isNoProject, type WorkingTreeDiff } from "@humanity/contracts"
+import { type BranchPublication, isNoProject } from "@humanity/contracts"
 import type { ShortcutId } from "@/lib/shortcuts"
 import { threadMemory, type ThreadMemory } from "@/lib/threadMemory"
 
@@ -136,11 +136,12 @@ export interface ShelfBadge {
 }
 
 export const shelfBadges = (
-  diff: WorkingTreeDiff | undefined,
+  changed: number | undefined,
   publication: BranchPublication | undefined,
 ): Partial<Record<ShelfTool, ShelfBadge>> => {
-  if (diff !== undefined && diff.files.length > 0) {
-    return { git: { count: diff.files.length, label: `${diff.files.length} changed` } }
+  const count = changed ?? publication?.uncommitted ?? 0
+  if (count > 0) {
+    return { git: { count: count, label: `${count} changed` } }
   }
   if (publication !== undefined && publication.upstream !== null && publication.ahead > 0) {
     return { git: { count: publication.ahead, label: `${publication.ahead} to push` } }

@@ -3,6 +3,7 @@ import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
 import { ServerConfig } from "../ServerConfig.ts"
 import { backUpBeforeMigrating } from "../services/backups.ts"
+import { reclaimSpaceOnce } from "./maintenance.ts"
 import initial from "./migrations/0001_initial.ts"
 import sessionModel from "./migrations/0002_session_model.ts"
 import sessionAutonomy from "./migrations/0003_session_autonomy.ts"
@@ -61,6 +62,8 @@ import captures from "./migrations/0055_captures.ts"
 import library from "./migrations/0056_library.ts"
 import arenaReviews from "./migrations/0057_arena_reviews.ts"
 import workflowTools from "./migrations/0058_workflow_tools.ts"
+import performanceIndexes from "./migrations/0059_performance_indexes.ts"
+import changeCounts from "./migrations/0060_change_counts.ts"
 
 const migrations = {
   "0001_initial": initial,
@@ -121,6 +124,8 @@ const migrations = {
   "0056_library": library,
   "0057_arena_reviews": arenaReviews,
   "0058_workflow_tools": workflowTools,
+  "0059_performance_indexes": performanceIndexes,
+  "0060_change_counts": changeCounts,
 }
 
 const LATEST_MIGRATION = Math.max(
@@ -134,11 +139,17 @@ const Pragmas = Layer.effectDiscard(
     const sql = yield* SqlClient.SqlClient
     yield* sql`PRAGMA foreign_keys = ON`
     yield* sql`PRAGMA synchronous = NORMAL`
+    yield* sql`PRAGMA temp_store = MEMORY`
+    yield* sql`PRAGMA cache_size = -32000`
+    if (process.platform !== "win32") yield* sql`PRAGMA mmap_size = 268435456`
   }),
 )
 
+const ReclaimSpace = Layer.effectDiscard(Effect.flatMap(SqlClient.SqlClient, reclaimSpaceOnce))
+
 const layerFor = (filename: string) =>
-  Layer.mergeAll(Migrations, Pragmas).pipe(
+  ReclaimSpace.pipe(
+    Layer.provideMerge(Layer.mergeAll(Migrations, Pragmas)),
     Layer.provideMerge(SqliteClient.layer({ filename })),
     Layer.orDie,
   )

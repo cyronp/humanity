@@ -1,6 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
 import {
-  type Approval,
   NO_SPEND_CAPS,
   type PermissionRule,
   type Project,
@@ -89,7 +88,7 @@ describe("permission rules", () => {
           "a pending confirmation",
           Effect.map(contents(session.id), (snapshot) =>
             snapshot.approvals.find(
-              (approval: Approval) =>
+              (approval) =>
                 approval._tag === "confirmation" && approval.confirmation.status === "pending",
             ),
           ),

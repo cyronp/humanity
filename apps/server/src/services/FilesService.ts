@@ -299,6 +299,12 @@ const make = Effect.gen(function* () {
 
   return {
     list,
+    changes: (sessionId: string) =>
+      Effect.gen(function* () {
+        const session = yield* sessions.get(sessionId)
+        if (isNoProject(session.projectId)) return []
+        return (yield* git.status(session.worktreePath)).entries
+      }),
     read,
     versions,
     write,

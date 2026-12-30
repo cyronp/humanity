@@ -1,5 +1,7 @@
 import {
   type Approval,
+  ChangeSummary,
+  type TranscriptApproval,
   ApprovalAlreadyDecided,
   type ApprovalDecision,
   ApprovalNotFound,
@@ -31,6 +33,7 @@ import {
   Stream,
 } from "effect"
 import { SqlClient, SqlSchema } from "effect/sql"
+import { countChanges } from "@humanity/diff"
 import type { PermissionDecision } from "../agent/AgentRunner.ts"
 import { planTurnedDown } from "../agent/planTool.ts"
 import { SessionEvents } from "./SessionEvents.ts"
@@ -40,37 +43,58 @@ interface Waiter {
   readonly deferred: Deferred.Deferred<PermissionDecision>
 }
 
-const ChangeRow = Schema.Struct({
+const changeColumns = {
   id: ChangeId,
   session_id: SessionId,
   tool_use_id: Schema.String,
   tool_name: Schema.String,
   file_path: Schema.String,
   kind: Schema.Literals(["create", "modify"]),
-  original_content: Schema.String,
-  proposed_content: Schema.String,
   hunks_json: Schema.fromJsonString(Schema.Array(Hunk)),
   status: ProposedChangeStatus,
   comment: Schema.NullOr(Schema.String),
   created_at: Schema.String,
   decided_at: Schema.NullOr(Schema.String),
+}
+
+const ChangeRow = Schema.Struct({
+  ...changeColumns,
+  original_content: Schema.String,
+  proposed_content: Schema.String,
 })
 
-const toChange = (row: typeof ChangeRow.Type): ProposedChange => ({
+const metadataOf = (row: Omit<typeof ChangeRow.Type, "original_content" | "proposed_content">) => ({
   id: row.id,
   sessionId: row.session_id,
   toolUseId: row.tool_use_id,
   toolName: row.tool_name,
   filePath: row.file_path,
   kind: row.kind,
-  originalContent: row.original_content,
-  proposedContent: row.proposed_content,
-  hunks: row.hunks_json,
   status: row.status,
   ...(row.comment === null ? {} : { comment: row.comment }),
   createdAt: row.created_at,
   ...(row.decided_at === null ? {} : { decidedAt: row.decided_at }),
 })
+
+const toChange = (row: typeof ChangeRow.Type): ProposedChange => ({
+  ...metadataOf(row),
+  originalContent: row.original_content,
+  proposedContent: row.proposed_content,
+  hunks: row.hunks_json,
+})
+const SummaryRow = Schema.Struct({
+  ...changeColumns,
+  status: ChangeSummary.fields.status,
+  counts_json: Schema.NullOr(
+    Schema.fromJsonString(Schema.Struct({ added: Schema.Int, removed: Schema.Int })),
+  ),
+})
+
+const summaryOf = (change: ProposedChange): TranscriptApproval => {
+  if (change.status === "pending") return { _tag: "change", change }
+  const { hunks, originalContent: _, proposedContent: __, ...metadata } = change
+  return { _tag: "change", change: { ...metadata, status: change.status, ...countChanges(hunks) } }
+}
 
 const ConfirmationRow = Schema.Struct({
   id: ConfirmationId,
@@ -137,8 +161,8 @@ export interface ConfirmationOptions extends DecisionOptions {
 const approvalId = (approval: Approval): string =>
   approval._tag === "change" ? approval.change.id : approval.confirmation.id
 
-const byCreation = (a: Approval, b: Approval) => {
-  const at = (approval: Approval) =>
+const byCreation = (a: TranscriptApproval, b: TranscriptApproval) => {
+  const at = (approval: TranscriptApproval) =>
     approval._tag === "change" ? approval.change.createdAt : approval.confirmation.createdAt
   return at(a).localeCompare(at(b))
 }
@@ -160,8 +184,11 @@ export class ApprovalService extends Context.Service<
     ) => Effect.Effect<PendingConfirmation, ApprovalNotFound | ApprovalAlreadyDecided>
     readonly allowsInSession: (sessionId: string, toolName: string) => boolean
     readonly forgetAllowed: (sessionId: string) => Effect.Effect<void>
-    readonly listForSession: (sessionId: string) => Effect.Effect<ReadonlyArray<Approval>>
+    readonly getChange: (id: string) => Effect.Effect<ProposedChange, ApprovalNotFound>
+    readonly listForSession: (sessionId: string) => Effect.Effect<ReadonlyArray<TranscriptApproval>>
+    readonly pendingCounts: Effect.Effect<ReadonlyMap<string, number>>
     readonly pendingCount: (sessionId: string) => Effect.Effect<number>
+    readonly pendingForSession: (sessionId: string) => Effect.Effect<ReadonlyArray<Approval>>
     readonly listPending: Effect.Effect<ReadonlyArray<Approval>>
     readonly watchPending: Stream.Stream<ReadonlyArray<Approval>>
     readonly expireSession: (sessionId: string) => Effect.Effect<void>
@@ -194,21 +221,29 @@ export class ApprovalService extends Context.Service<
         Result: ChangeRow,
         execute: (id) => sql`SELECT * FROM proposed_changes WHERE id = ${id}`,
       })
-      const findChanges = SqlSchema.findAll({
+      const summaries = SqlSchema.findAll({
         Request: Schema.String,
-        Result: ChangeRow,
-        execute: (sessionId) =>
-          sql`SELECT * FROM proposed_changes WHERE session_id = ${sessionId} ORDER BY rowid`,
+        Result: SummaryRow,
+        execute: (
+          sessionId,
+        ) => sql`SELECT id,session_id,tool_use_id,tool_name,file_path,kind,status,comment,created_at,decided_at,
+          counts_json,
+          CASE WHEN counts_json IS NULL THEN hunks_json ELSE '[]' END AS hunks_json
+          FROM proposed_changes WHERE session_id=${sessionId} AND status<>'pending' ORDER BY rowid`,
       })
+      const pendingSession = (sessionId: string | undefined) =>
+        sessionId === undefined ? sql`` : sql`AND session_id = ${sessionId}`
       const findPendingChanges = SqlSchema.findAll({
-        Request: Schema.Void,
+        Request: Schema.UndefinedOr(Schema.String),
         Result: ChangeRow,
-        execute: () => sql`SELECT * FROM proposed_changes WHERE status = 'pending' ORDER BY rowid`,
+        execute: (id) =>
+          sql`SELECT * FROM proposed_changes WHERE status = 'pending' ${pendingSession(id)} ORDER BY rowid`,
       })
       const findPendingConfirmations = SqlSchema.findAll({
-        Request: Schema.Void,
+        Request: Schema.UndefinedOr(Schema.String),
         Result: ConfirmationRow,
-        execute: () => sql`SELECT * FROM confirmations WHERE status = 'pending' ORDER BY rowid`,
+        execute: (id) =>
+          sql`SELECT * FROM confirmations WHERE status = 'pending' ${pendingSession(id)} ORDER BY rowid`,
       })
       const findConfirmation = SqlSchema.findOneOption({
         Request: Schema.String,
@@ -236,7 +271,9 @@ export class ApprovalService extends Context.Service<
             approval._tag === "change"
               ? approval.change.sessionId
               : approval.confirmation.sessionId,
-            { _tag: tag, approval },
+            tag === "ApprovalResolved" && approval._tag === "change"
+              ? { _tag: tag, approval: summaryOf(approval.change) }
+              : { _tag: tag, approval },
           )
           .pipe(Effect.andThen(PubSub.publish(pendingChanged, undefined)), Effect.asVoid)
 
@@ -323,6 +360,7 @@ export class ApprovalService extends Context.Service<
                 original_content: change.originalContent,
                 proposed_content: change.proposedContent,
                 hunks_json: hunks,
+                counts_json: JSON.stringify(countChanges(change.hunks)),
                 status: change.status,
                 created_at: change.createdAt,
                 decided_at: null,
@@ -367,6 +405,7 @@ export class ApprovalService extends Context.Service<
           return waiter
         })
 
+      // Once a decision holds the lock, finish both persistence and waking the caller.
       const decideChange = (changeId: string, options: DecisionOptions) =>
         decisionLock.withPermits(1)(
           Effect.gen(function* () {
@@ -394,6 +433,7 @@ export class ApprovalService extends Context.Service<
               decidedAt: yield* now,
             }
             yield* saveChangeOutcome(resolved)
+            waiters.delete(changeId)
             yield* publish({ _tag: "change", change: resolved }, "ApprovalResolved")
             yield* Deferred.succeed(
               waiter.deferred,
@@ -402,7 +442,7 @@ export class ApprovalService extends Context.Service<
                 : { behavior: "deny", message: changeDeniedMessage(change.filePath, comment) },
             )
             return resolved
-          }),
+          }).pipe(Effect.uninterruptible),
         )
 
       const decideConfirmation = (confirmationId: string, options: ConfirmationOptions) =>
@@ -432,6 +472,7 @@ export class ApprovalService extends Context.Service<
               decidedAt: yield* now,
             }
             yield* saveConfirmationOutcome(resolved)
+            waiters.delete(confirmationId)
             yield* publish({ _tag: "confirmation", confirmation: resolved }, "ApprovalResolved")
             const added = isPlan
               ? { startIn: options.startIn, note: comment }
@@ -451,41 +492,52 @@ export class ApprovalService extends Context.Service<
                 }
             yield* Deferred.succeed(waiter.deferred, decision)
             return resolved
-          }),
+          }).pipe(Effect.uninterruptible),
         )
 
       const listForSession = (sessionId: string) =>
         Effect.gen(function* () {
-          const changes = yield* findChanges(sessionId).pipe(Effect.orDie)
-          const confirmations = yield* findConfirmations(sessionId).pipe(Effect.orDie)
+          const resolved = yield* summaries(sessionId)
+          const changes = yield* findPendingChanges(sessionId)
+          const confirmations = yield* findConfirmations(sessionId)
           return [
+            ...resolved.map((row): TranscriptApproval => ({
+              _tag: "change",
+              change: {
+                ...metadataOf(row),
+                status: row.status,
+                ...(row.counts_json ?? countChanges(row.hunks_json)),
+              },
+            })),
             ...changes.map((row): Approval => ({ _tag: "change", change: toChange(row) })),
             ...confirmations.map((row): Approval => ({
               _tag: "confirmation",
               confirmation: toConfirmation(row),
             })),
           ].sort(byCreation)
-        })
+        }).pipe(sql.withTransaction, Effect.orDie)
 
       const pendingCount = (sessionId: string) =>
         Effect.sync(
           () => [...waiters.values()].filter((waiter) => waiter.sessionId === sessionId).length,
         )
 
-      const listPending = Effect.gen(function* () {
-        const changes = yield* findPendingChanges(undefined).pipe(Effect.orDie)
-        const confirmations = yield* findPendingConfirmations(undefined).pipe(Effect.orDie)
-        return [
-          ...changes.map((row): Approval => ({ _tag: "change", change: toChange(row) })),
-          ...confirmations.map((row): Approval => ({
-            _tag: "confirmation",
-            confirmation: toConfirmation(row),
-          })),
-        ]
-          .filter((approval) => waiters.has(approvalId(approval)))
-          .sort(byCreation)
-      })
+      const pendingForSession = (sessionId?: string) =>
+        Effect.gen(function* () {
+          const changes = yield* findPendingChanges(sessionId).pipe(Effect.orDie)
+          const confirmations = yield* findPendingConfirmations(sessionId).pipe(Effect.orDie)
+          return [
+            ...changes.map((row): Approval => ({ _tag: "change", change: toChange(row) })),
+            ...confirmations.map((row): Approval => ({
+              _tag: "confirmation",
+              confirmation: toConfirmation(row),
+            })),
+          ]
+            .filter((approval) => waiters.has(approvalId(approval)))
+            .sort(byCreation)
+        })
 
+      const listPending = pendingForSession()
       const watchPending: Stream.Stream<ReadonlyArray<Approval>> = Stream.unwrap(
         Effect.gen(function* () {
           const changes = yield* PubSub.subscribe(pendingChanged)
@@ -519,8 +571,23 @@ export class ApprovalService extends Context.Service<
         decideConfirmation,
         allowsInSession,
         forgetAllowed,
+        getChange: (id) =>
+          Effect.flatMap(
+            getChange(id),
+            Option.match({
+              onNone: () => Effect.fail(new ApprovalNotFound({ id })),
+              onSome: Effect.succeed,
+            }),
+          ),
         listForSession,
+        pendingCounts: Effect.sync(() => {
+          const counts = new Map<string, number>()
+          for (const { sessionId } of waiters.values())
+            counts.set(sessionId, (counts.get(sessionId) ?? 0) + 1)
+          return counts
+        }),
         pendingCount,
+        pendingForSession,
         listPending,
         watchPending,
         expireSession,

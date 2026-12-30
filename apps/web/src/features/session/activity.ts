@@ -1,5 +1,5 @@
 import {
-  type Approval,
+  type TranscriptApproval,
   type ChatMessage,
   isPendingApproval,
   isShellTool,
@@ -33,14 +33,15 @@ export interface ThreadActivity {
 
 export const turnStartOf = (messages: ReadonlyArray<ChatMessage>): string | undefined => {
   let start: string | undefined
-  for (const { content, createdAt } of messages.toReversed()) {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const { content, createdAt } = messages[i]!
     if (content._tag === "result") return start ?? createdAt
     if (content._tag === "user") start = createdAt
   }
   return start
 }
 
-const waitsForHuman = (approvals: ReadonlyArray<Approval>, toolUseId: string): boolean =>
+const waitsForHuman = (approvals: ReadonlyArray<TranscriptApproval>, toolUseId: string): boolean =>
   approvals.some(
     (approval) =>
       isPendingApproval(approval) &&

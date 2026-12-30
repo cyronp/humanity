@@ -1,4 +1,6 @@
-import type { Approval, ToolCall } from "@humanity/contracts"
+import type { TranscriptApproval, ToolCall } from "@humanity/contracts"
+import { useAtomValue } from "@effect/atom-react"
+import { liveToolsAtom } from "@/features/session/atoms"
 import { cn } from "cn"
 import type { ReactNode } from "react"
 import { useUiPreferences } from "@/lib/uiPreferences"
@@ -18,7 +20,7 @@ export function ToolCallCard({
   readonly toolName: string
   readonly input: unknown
   readonly call: ToolCall | undefined
-  readonly approval?: Approval | undefined
+  readonly approval?: TranscriptApproval | undefined
   readonly worktreePath?: string | undefined
   readonly live: boolean
   readonly nested?: ReactNode
@@ -37,10 +39,21 @@ export function ToolCallCard({
       startOpen={expandToolCalls || (nested !== undefined && state === "running")}
     >
       <div className="text-xs">
-        <Detail {...props} />
+        {call?.status === "running" && live ? (
+          <LiveDetail {...props} call={call} />
+        ) : (
+          <Detail {...props} />
+        )}
       </div>
     </StepRow>
   )
+}
+
+function LiveDetail(props: ToolCallProps & { readonly call: ToolCall }) {
+  const { call } = props
+  const current = useAtomValue(liveToolsAtom(call.sessionId), (calls) => calls?.[call.toolUseId])
+  const { Detail } = findRenderer(toolRenderers, props.toolName, props.input)
+  return <Detail {...props} call={current ?? call} />
 }
 
 const OUTCOME_LABEL: Record<string, string> = {
@@ -54,7 +67,7 @@ const OUTCOME_LABEL: Record<string, string> = {
   failed: "failed",
 }
 
-const outcomeOf = (approval: Approval | undefined, state: ToolCallProps["state"]) =>
+const outcomeOf = (approval: TranscriptApproval | undefined, state: ToolCallProps["state"]) =>
   state === "failed"
     ? "failed"
     : approval === undefined
@@ -69,7 +82,7 @@ function Outcome({
   approval,
   state,
 }: {
-  readonly approval: Approval | undefined
+  readonly approval: TranscriptApproval | undefined
   readonly state: ToolCallProps["state"]
 }) {
   const outcome = outcomeOf(approval, state)

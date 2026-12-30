@@ -38,6 +38,7 @@ import {
   plural,
 } from "@humanity/contracts"
 import {
+  Cache,
   Context,
   Effect,
   Fiber,
@@ -121,6 +122,12 @@ const targetOf = (remote: Remote | null, branch: string | null): ForgeTarget | n
 
 const BLAME_PICTURE_WAIT = "2 seconds"
 
+export interface ProjectLookup {
+  readonly defaultBranch: (session: Session) => Effect.Effect<string>
+  readonly target: (session: Session) => Effect.Effect<ForgeTarget | null>
+  readonly feed: (session: Session) => Effect.Effect<PullRequestFeed | undefined>
+}
+
 export class PullRequestService extends Context.Service<
   PullRequestService,
   {
@@ -200,6 +207,11 @@ export class PullRequestService extends Context.Service<
       name: string,
     ) => Effect.Effect<CheckLog, Base | GitHubError | GitLabError | PullRequestUnavailable>
     readonly watch: (sessionId: string) => Stream.Stream<PullRequestFeed, Base>
+    readonly projectLookup: Effect.Effect<ProjectLookup>
+    readonly targetsFor: (
+      project: Project,
+    ) => Effect.Effect<(branch: string | null) => ForgeTarget | null>
+    readonly feedAt: (target: ForgeTarget | null) => PullRequestFeed | undefined
     readonly target: (session: Session) => Effect.Effect<ForgeTarget | null>
     readonly cachedFeed: (session: Session) => Effect.Effect<PullRequestFeed | undefined>
     readonly subscribeFeeds: Effect.Effect<PubSub.Subscription<void>, never, Scope.Scope>
@@ -709,17 +721,54 @@ export class PullRequestService extends Context.Service<
           }),
         )
 
+      const targetsFor = (project: Project) =>
+        Effect.map(
+          remoteOf(project).pipe(Effect.orElseSucceed(() => null)),
+          (remote) => (branch: string | null) => targetOf(remote, branch),
+        )
       const sessionTarget = (session: Session) =>
-        Effect.gen(function* () {
-          const project = yield* projects.get(session.projectId)
-          return targetOf(yield* remoteOf(project), threadBranch(session))
-        }).pipe(Effect.orElseSucceed(() => null))
+        isNoProject(session.projectId)
+          ? Effect.succeed(null)
+          : projects.get(session.projectId).pipe(
+              Effect.flatMap(targetsFor),
+              Effect.map((target) => target(threadBranch(session))),
+              Effect.orElseSucceed(() => null),
+            )
+      const feedAt = (target: ForgeTarget | null) => {
+        if (target === null) return undefined
+        const feed = sync.peek(target)
+        return feed === undefined ? undefined : withMerge(target, feed)
+      }
+      const cachedFeed = (session: Session) => Effect.map(sessionTarget(session), feedAt)
 
-      const cachedFeed = (session: Session) =>
-        Effect.map(sessionTarget(session), (target) => {
-          const feed = target === null ? undefined : sync.peek(target)
-          return target === null || feed === undefined ? undefined : withMerge(target, feed)
+      // One lookup per refresh. Polling just the default branch never needs to run Git.
+      const projectLookup = Effect.gen(function* () {
+        const cache = yield* Cache.make({
+          capacity: 512,
+          lookup: (id: string) =>
+            Effect.gen(function* () {
+              const project = isNoProject(id)
+                ? undefined
+                : yield* projects.get(id).pipe(Effect.orElseSucceed(() => undefined))
+              if (!project) return undefined
+              return {
+                main: project.defaultBranch,
+                targets: yield* Effect.cached(targetsFor(project)),
+              }
+            }),
         })
+        const target = (session: Session) =>
+          Effect.gen(function* () {
+            const info = yield* Cache.get(cache, session.projectId)
+            return info ? (yield* info.targets)(threadBranch(session)) : null
+          })
+        return {
+          defaultBranch: (session: Session) =>
+            Effect.map(Cache.get(cache, session.projectId), (info) => info?.main ?? "main"),
+          target,
+          feed: (session: Session) => Effect.map(target(session), feedAt),
+        } satisfies ProjectLookup
+      })
 
       const openTarget = (session: Session) =>
         Effect.map(cachedFeed(session), (feed) => {
@@ -1220,6 +1269,9 @@ export class PullRequestService extends Context.Service<
       })
 
       return PullRequestService.of({
+        projectLookup,
+        targetsFor,
+        feedAt,
         target: sessionTarget,
         cachedFeed,
         subscribeFeeds: sync.subscribeFeeds,

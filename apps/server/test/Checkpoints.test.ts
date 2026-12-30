@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { NodeServices } from "@effect/platform-node"
 import { FakeAgentLog, type FakeScript } from "../src/agent/AgentRunnerFake.ts"
 import { claudeAnchor, codexAnchor, forkPoint } from "../src/agent/forkPoint.ts"
-import { CheckpointStore, parseNameStatus } from "../src/checkpoints/CheckpointStore.ts"
+import { CheckpointStore, diffTotals, parseNameStatus } from "../src/checkpoints/CheckpointStore.ts"
 import { ServerConfig } from "../src/ServerConfig.ts"
 import { GitService } from "../src/services/GitService.ts"
 import { ProjectService } from "../src/services/ProjectService.ts"
@@ -35,6 +35,64 @@ describe("parseNameStatus", () => {
 })
 
 describe("CheckpointStore", () => {
+  it.live("stores the first checkpoint as one pack and the next ones on top of it", () =>
+    Effect.gen(function* () {
+      const home = yield* tempDir()
+      const files = Object.fromEntries(
+        Array.from({ length: 40 }, (_, index) => [`src/file-${index}.txt`, `line ${index}\r\n`]),
+      )
+      const repo = yield* tempRepo({ ...files, "empty.txt": "" })
+      yield* Effect.gen(function* () {
+        const store = yield* CheckpointStore
+        const shadow = join(home, "checkpoints", "s")
+        const counted = () => git(shadow, "count-objects", "-v")
+        const first = yield* store.snapshot("s", repo, undefined)
+        assert.match(counted(), /^in-pack: 40$/m)
+        assert.match(counted(), /^packs: 1$/m)
+
+        writeFileSync(join(repo, "src/file-3.txt"), "changed\n")
+        const next = yield* store.snapshot("s", repo, first)
+        assert.match(counted(), /^packs: 1$/m)
+        const [change, ...others] = yield* store.fileDiffs("s", repo, first, next)
+        assert.lengthOf(others, 0)
+        assert.strictEqual(change?.filePath, "src/file-3.txt")
+        assert.isFalse(change?.binary)
+
+        yield* store.restore("s", repo, first, next)
+        assert.strictEqual(read(join(repo, "src/file-3.txt")), "line 3\r\n")
+      }).pipe(Effect.provide(storeLayer(home)))
+    }),
+  )
+  it.live("keeps patch and stat totals identical and reuses immutable path lists", () =>
+    Effect.gen(function* () {
+      const home = yield* tempDir()
+      const repo = yield* tempRepo({ "old name": "one\ntwo", edit: "before" })
+      yield* Effect.gen(function* () {
+        const store = yield* CheckpointStore
+        const first = yield* store.snapshot("s", repo, undefined)
+        git(repo, "mv", "old name", "new name")
+        writeFileSync(join(repo, "bin"), Buffer.from([0, 1, 2]))
+        writeFileSync(join(repo, "edit"), "after")
+        writeFileSync(join(repo, ".git", "info", "exclude"), "excluded.txt\n")
+        writeFileSync(join(repo, "excluded.txt"), "hidden")
+        const next = yield* store.snapshot("s", repo, first)
+        assert.deepStrictEqual(
+          yield* store.totals("s", repo, first, next),
+          diffTotals(yield* store.fileDiffs("s", repo, first, next)),
+        )
+        assert.deepStrictEqual(yield* store.totals("s", repo, next, next), {
+          files: 0,
+          additions: 0,
+          deletions: 0,
+        })
+        const paths = yield* store.changedPaths("s", repo, first, next)
+        assert.notInclude(paths, "excluded.txt")
+        assert.strictEqual(yield* store.changedPaths("s", repo, first, next), paths)
+        writeFileSync(join(repo, ".git", "info", "exclude"), "")
+        assert.notStrictEqual(yield* store.snapshot("s", repo, next), next)
+      }).pipe(Effect.provide(storeLayer(home)))
+    }),
+  )
   it.live(
     "restores modified, deleted and added files, and leaves ignored ones and .git alone",
     () =>

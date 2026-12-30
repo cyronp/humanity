@@ -7,7 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { AppHeader } from "@/features/layout/AppHeader"
 import { WorkspaceFrame } from "@/features/layout/WorkspaceFrame"
 import { describeCause } from "@/lib/errors"
-import { sessionViewAtom } from "./atoms.ts"
+import { sessionStableViewAtom } from "./atoms.ts"
 import type { SessionView } from "./state.ts"
 import { Workspace, type WorkspaceSearch } from "./Workspace.tsx"
 
@@ -26,8 +26,8 @@ export function LiveSession({
   readonly search: WorkspaceSearch
 }) {
   const [shown, setShown] = useState({ project, sessionId })
-  const target = useAtomValue(sessionViewAtom(sessionId))
-  const held = useAtomValue(sessionViewAtom(shown.sessionId))
+  const target = useAtomValue(sessionStableViewAtom(sessionId))
+  const held = useAtomValue(sessionStableViewAtom(shown.sessionId))
   const terminalOwner = useMemo((): TerminalOwner => ({ _tag: "Session", sessionId }), [sessionId])
   const switching = shown.sessionId !== sessionId
   const settled = viewOf(target) !== undefined || AsyncResult.isFailure(target)

@@ -95,7 +95,11 @@ function EntryForm({
   )
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string>()
-  const reactivityKeys = [keys.files(sessionId), keys.sessionDiff(sessionId)]
+  const reactivityKeys = [
+    keys.files(sessionId),
+    keys.sessionDiff(sessionId),
+    keys.publication(sessionId),
+  ]
   const entry: NewEntryKind = action.kind === "new" ? (action.entry ?? "file") : "file"
   const edited = action.kind !== "new" && dirty(action.path)
   const problem = action.kind === "delete" ? undefined : entryPathProblem(value)

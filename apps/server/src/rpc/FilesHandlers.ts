@@ -25,6 +25,7 @@ export const FilesHandlers = FilesRpcs.toLayer(
         }
       })
     return FilesRpcs.of({
+      "Files.changes": ({ sessionId }) => files.changes(sessionId),
       "Files.list": ({ sessionId }) => files.list(sessionId),
       "Files.read": ({ sessionId, path }) => files.read(sessionId, path),
       "Files.versions": ({ sessionId, paths }) => files.versions(sessionId, paths),

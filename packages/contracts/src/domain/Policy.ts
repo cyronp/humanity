@@ -176,6 +176,13 @@ export const PATCH_TOOL = "ApplyPatch"
 
 export const MCP_REQUEST_TOOL = "McpRequest"
 
+// Unknown tools and shell commands may change the checkout.
+export const mayChangeFiles = (toolName: string) =>
+  toolName !== "Read" &&
+  toolName !== "Glob" &&
+  toolName !== "Grep" &&
+  !TODO_TOOLS.includes(toolName)
+
 const EDIT_TOOLS: ReadonlyArray<string> = ["Edit", "Write", "NotebookEdit", PATCH_TOOL]
 
 export const toolMode = (toolName: string): ToolMode =>

@@ -11,6 +11,7 @@ import {
   OpenedFile,
   SavedFile,
 } from "../domain/Files.ts"
+import { StatusEntry } from "../domain/Git.ts"
 import { DiffHunk } from "../domain/Diff.ts"
 import { SessionId } from "../domain/Session.ts"
 import { SymbolEntry } from "../domain/Symbols.ts"
@@ -30,6 +31,11 @@ export const FilesRpcs = RpcGroup.make(
   Rpc.make("Files.list", {
     payload: { sessionId: SessionId },
     success: FileListing,
+    error: Schema.Union([SessionNotFound, GitNotARepository, GitNotInstalled, GitCommandFailed]),
+  }),
+  Rpc.make("Files.changes", {
+    payload: { sessionId: SessionId },
+    success: Schema.Array(StatusEntry),
     error: Schema.Union([SessionNotFound, GitNotARepository, GitNotInstalled, GitCommandFailed]),
   }),
   Rpc.make("Files.read", {

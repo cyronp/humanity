@@ -1,7 +1,24 @@
 import type { SessionId } from "@humanity/contracts"
-import { Atom } from "effect/reactivity"
+import { Atom, Reactivity } from "effect/reactivity"
 import { HumanityClient, keys } from "@/lib/rpc"
 import { THREAD_IDLE_TTL } from "@/features/session/atoms"
+
+// Invalidate mounted views together. A closed Git view should never fetch patches on save.
+export const refreshFilesAtom = HumanityClient.runtime.fn((sessionId: SessionId) =>
+  Reactivity.invalidate([
+    keys.files(sessionId),
+    keys.sessionDiff(sessionId),
+    keys.publication(sessionId),
+  ]),
+)
+
+export const fileChangesAtom = Atom.family((sessionId: SessionId) =>
+  HumanityClient.query(
+    "Files.changes",
+    { sessionId },
+    { reactivityKeys: [keys.sessionDiff(sessionId)] },
+  ),
+)
 
 export const fileListAtom = Atom.family((sessionId: SessionId) =>
   HumanityClient.query(

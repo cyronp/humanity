@@ -1,3 +1,4 @@
+import { useThreadTelemetry } from "@/features/telemetry/atoms"
 import { RailButton, RailCount } from "@/components/RailButton"
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
@@ -36,12 +37,12 @@ import {
   useState,
 } from "react"
 import { ResizeHandle } from "@/components/ResizeHandle"
+import { preloadWhenIdle } from "@/lib/preload"
 import { useStoredWidth } from "@/lib/resize"
 import { type PaletteCommand, usePaletteCommands } from "@/features/palette/registry"
 import { ErrorNote } from "@/components/ErrorNote"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { BrowserView } from "@/features/browser/BrowserView"
 import { usePageErrorCount } from "@/features/browser/pageErrors"
 import type { CaptureTarget } from "@/features/browser/BrowserView"
 import type { BrowserState } from "@/features/browser/useBrowser"
@@ -60,12 +61,8 @@ import { ChecksBar } from "../ChecksBar.tsx"
 import { ChecksButton } from "../ChecksButton.tsx"
 import { SyncButton } from "../SyncButton.tsx"
 import { CHECK_ICON } from "./PullRequestChecks.tsx"
-import { CommitsTab } from "./CommitsTab.tsx"
 import { useIsWide } from "@/lib/useIsWide"
-import { DiffTab } from "./DiffTab.tsx"
 import { MoreMenu } from "./MoreMenu.tsx"
-import { OpenPullRequestPage } from "./OpenPullRequestPage.tsx"
-import { PullRequestTab } from "./PullRequestTab.tsx"
 import { PaneFooter, PaneHeader, PaneWell } from "./Pane.tsx"
 import { CommitBar, type PanelError, PrimaryAction } from "./PrimaryAction.tsx"
 import { checkoutMoved, footerNote, primaryAction, summarizeChecks } from "./publication.ts"
@@ -91,11 +88,26 @@ import { dismissGuest, useOpenGuests } from "./guests.ts"
 import { onGitViewRequest } from "./gitViewRequest.ts"
 import { chooseScope, scopeKey, type TurnsByMessage, useDiffScope } from "./diffScope.ts"
 
-const FilesPanel = lazy(() => import("@/features/files/FilesPanel"))
+const loadFilesPanel = () => import("@/features/files/FilesPanel")
+
+const FilesPanel = lazy(loadFilesPanel)
 const NotesPanel = lazy(() => import("@/features/notes/NotesPanel"))
 const ReplayPanel = lazy(() => import("@/features/replay/ReplayPanel"))
 const VisualPanel = lazy(() => import("@/features/visual/VisualPanel"))
 const BugReportPanel = lazy(() => import("@/features/bug-report/BugReportPanel"))
+const BrowserView = lazy(() =>
+  import("@/features/browser/BrowserView").then((module) => ({ default: module.BrowserView })),
+)
+const DiffTab = lazy(() => import("./DiffTab.tsx").then((module) => ({ default: module.DiffTab })))
+const CommitsTab = lazy(() =>
+  import("./CommitsTab.tsx").then((module) => ({ default: module.CommitsTab })),
+)
+const PullRequestTab = lazy(() =>
+  import("./PullRequestTab.tsx").then((module) => ({ default: module.PullRequestTab })),
+)
+const OpenPullRequestPage = lazy(() =>
+  import("./OpenPullRequestPage.tsx").then((module) => ({ default: module.OpenPullRequestPage })),
+)
 
 const ICONS: Readonly<Record<ShelfTool, ReactNode>> = {
   files: <FolderTree />,
@@ -128,25 +140,23 @@ const NO_BADGES: Partial<Record<ShelfTool, ShelfBadge>> = {}
 
 function RepositoryToolRail(props: ToolRailProps) {
   const { session } = props
-  const diff = useAtomValue(sessionDiffAtom(session.id))
+  const telemetry = useThreadTelemetry(session.id)
   const publication = useAtomValue(publicationAtom(session.id))
-  const refreshDiff = useAtomRefresh(sessionDiffAtom(session.id))
   const refreshPublication = useAtomRefresh(publicationAtom(session.id))
 
   useEffect(() => {
-    refreshDiff()
     refreshPublication()
-  }, [session.status, session.branch, refreshDiff, refreshPublication])
+    window.addEventListener("focus", refreshPublication)
+    return () => window.removeEventListener("focus", refreshPublication)
+  }, [session.status, session.branch, session.worktreePath, refreshPublication])
 
-  return (
-    <ToolButtons
-      {...props}
-      counted={shelfBadges(
-        AsyncResult.isSuccess(diff) ? diff.value : undefined,
-        AsyncResult.isSuccess(publication) ? publication.value : undefined,
-      )}
-    />
-  )
+  // During a turn telemetry follows tool writes. At rest publication also tracks editor saves and Git actions.
+  const branch = AsyncResult.isSuccess(publication) ? publication.value : undefined
+  const changed =
+    session.status === "running" || branch === undefined || checkoutMoved(branch)
+      ? telemetry?.diff?.files
+      : branch.uncommitted
+  return <ToolButtons {...props} counted={shelfBadges(changed, branch)} />
 }
 
 function ToolButtons({
@@ -158,6 +168,7 @@ function ToolButtons({
   onSplit,
   counted,
 }: ToolRailProps & { readonly counted: Partial<Record<ShelfTool, ShelfBadge>> }) {
+  useEffect(() => preloadWhenIdle(loadFilesPanel), [])
   const pageErrors = usePageErrorCount(session.id)
   const opened = useOpenGuests(session.id)
   const here = guests.filter(
@@ -382,7 +393,9 @@ export function ToolPanel({
             aria-hidden={browserShown ? undefined : true}
             data-shelf-pane="browser"
           >
-            <BrowserView browser={browser} visible={browserShown} onCapture={onCapture} />
+            <Suspense fallback={null}>
+              <BrowserView browser={browser} visible={browserShown} onCapture={onCapture} />
+            </Suspense>
             {browserShown && browserPane === 0 && divider}
           </div>
         )}
@@ -423,7 +436,16 @@ function GitPanel({
     refreshDiff()
     refreshCommits()
     refreshPublication()
-  }, [activity, session.branch, refreshDiff, refreshCommits, refreshPublication])
+    window.addEventListener("focus", refreshDiff)
+    return () => window.removeEventListener("focus", refreshDiff)
+  }, [
+    activity,
+    session.branch,
+    session.worktreePath,
+    refreshDiff,
+    refreshCommits,
+    refreshPublication,
+  ])
 
   const refresh = () => {
     refreshDiff()
@@ -484,17 +506,19 @@ function GitPanel({
 
   if (opening && branch?.forge != null && branch.branch !== null) {
     return (
-      <OpenPullRequestPage
-        session={session}
-        publication={branch}
-        forge={branch.forge}
-        branch={branch.branch}
-        onBack={() => setOpening(false)}
-        onOpened={() => {
-          setOpening(false)
-          setView("pull-request")
-        }}
-      />
+      <Suspense fallback={null}>
+        <OpenPullRequestPage
+          session={session}
+          publication={branch}
+          forge={branch.forge}
+          branch={branch.branch}
+          onBack={() => setOpening(false)}
+          onOpened={() => {
+            setOpening(false)
+            setView("pull-request")
+          }}
+        />
+      </Suspense>
     )
   }
 
@@ -681,19 +705,21 @@ function GitBody({
     "aria-labelledby": `${tabsId}-${view}`,
   } as const
   const changes = scope !== undefined && (
-    <DiffTab
-      key={`${session.id} ${scopeKey(scope)}`}
-      session={session}
-      scope={scope}
-      turns={turns}
-      agentComments={agentComments}
-      activity={activity}
-      onReference={onReference}
-      onInsert={onInsert}
-      open={openFiles}
-      onOpenChange={onFileOpenChange}
-      split={split}
-    />
+    <Suspense fallback={null}>
+      <DiffTab
+        key={`${session.id} ${scopeKey(scope)}`}
+        session={session}
+        scope={scope}
+        turns={turns}
+        agentComments={agentComments}
+        activity={activity}
+        onReference={onReference}
+        onInsert={onInsert}
+        open={openFiles}
+        onOpenChange={onFileOpenChange}
+        split={split}
+      />
+    </Suspense>
   )
 
   return (
@@ -775,9 +801,15 @@ function GitBody({
             >
               {view === "changes" && changes}
               {view === "commits" && (
-                <CommitsTab session={session} forge={publication?.forge ?? null} />
+                <Suspense fallback={null}>
+                  <CommitsTab session={session} forge={publication?.forge ?? null} />
+                </Suspense>
               )}
-              {view === "pull-request" && <PullRequestTab session={session} onInsert={onInsert} />}
+              {view === "pull-request" && (
+                <Suspense fallback={null}>
+                  <PullRequestTab session={session} onInsert={onInsert} />
+                </Suspense>
+              )}
             </div>
           </ScrollArea>
         )}

@@ -10,7 +10,9 @@ import { AsyncResult } from "effect/reactivity"
 import { Maximize2, Minimize2, PanelRight, SquareTerminal } from "lucide-react"
 import {
   type CSSProperties,
+  lazy,
   type ReactNode,
+  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -75,9 +77,16 @@ import {
   type ShowTerminalRequest,
   showTerminal,
 } from "@/features/terminal/showTerminal"
-import { type DockCommands, TerminalDock } from "@/features/terminal/TerminalDock"
+import type { DockCommands } from "@/features/terminal/TerminalDock"
+
+const loadTerminalDock = () => import("@/features/terminal/TerminalDock")
+
+const TerminalDock = lazy(() =>
+  loadTerminalDock().then((module) => ({ default: module.TerminalDock })),
+)
 import { setFocusMode, useFocusMode } from "@/features/focus/focusState"
 import { prefersReducedMotion } from "@/lib/motion"
+import { preloadWhenIdle } from "@/lib/preload"
 import { useStoredWidth } from "@/lib/resize"
 import { useThreadMemory } from "@/lib/threadMemory"
 import { useShortcut } from "@/lib/useShortcut"
@@ -172,6 +181,7 @@ export function WorkspaceFrame({
   readonly children: ReactNode
 }) {
   const owner = terminals === undefined ? "" : terminalOwnerKey(terminals.owner)
+  useEffect(() => preloadWhenIdle(loadTerminalDock), [])
   const active = useIsActivePane()
   const shared = useSharesWindow()
   const smallWindow = useIsBelowWidth(BESIDE_MIN_WIDTH)
@@ -557,21 +567,23 @@ export function WorkspaceFrame({
       className={className}
     />
   )
-  const terminalDock = terminals !== undefined && (
-    <TerminalDock
-      key={terminalOwnerKey(terminals.owner)}
-      owner={terminals.owner}
-      unavailable={terminals.unavailable}
-      files={terminals.files}
-      place={place}
-      onMove={narrow ? undefined : moveTerminals}
-      commandsRef={dockCommands}
-      newTerminalRequest={newTerminalRequest}
-      historyOpen={historyOpen}
-      onHistoryOpenChange={setHistoryOpen}
-      showRequest={showRequest}
-      onHide={() => setTerminalsOpen(false)}
-    />
+  const terminalDock = terminals !== undefined && terminalShown && (
+    <Suspense fallback={null}>
+      <TerminalDock
+        key={terminalOwnerKey(terminals.owner)}
+        owner={terminals.owner}
+        unavailable={terminals.unavailable}
+        files={terminals.files}
+        place={place}
+        onMove={narrow ? undefined : moveTerminals}
+        commandsRef={dockCommands}
+        newTerminalRequest={newTerminalRequest}
+        historyOpen={historyOpen}
+        onHistoryOpenChange={setHistoryOpen}
+        showRequest={showRequest}
+        onHide={() => setTerminalsOpen(false)}
+      />
+    </Suspense>
   )
 
   return (

@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Ref } from "effect"
+import { SqlClient } from "effect/sql"
 import { FakeAgentLog } from "../src/agent/AgentRunnerFake.ts"
 import type { TestConversation } from "../src/claude/ClaudeHistory.ts"
 import { HistoryImport } from "../src/services/HistoryImport.ts"
@@ -123,6 +124,86 @@ describe("HistoryImport", () => {
           services(
             home,
             () => [{ text: "ok" }],
+            () => history,
+          ),
+        ),
+      )
+    }),
+  )
+
+  it.live("adds only what is new to a conversation, and rewrites from the first change", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      const asks = {
+        type: "assistant",
+        message: {
+          role: "assistant",
+          content: [{ type: "tool_use", id: "t1", name: "Bash", input: { command: "ls" } }],
+        },
+        timestamp: "2026-11-01T01:00:00.000Z",
+      }
+      const answers = {
+        type: "user",
+        message: {
+          role: "user",
+          content: [{ type: "tool_result", tool_use_id: "t1", content: "a.txt" }],
+        },
+        timestamp: "2026-11-01T01:00:01.000Z",
+      }
+      const opening = conversation("cli-1", 1000, ["alpha", "bravo"])
+      let history: Record<string, ReadonlyArray<TestConversation>> = {
+        [repo]: [{ ...opening, entries: [...opening.entries, asks] }],
+      }
+
+      yield* Effect.gen(function* () {
+        const imports = yield* HistoryImport
+        const sessions = yield* SessionService
+        const sql = yield* SqlClient.SqlClient
+        const project = yield* addProject(repo)
+        yield* imports.syncProject(project.id)
+        const [thread] = yield* sessions.list(project.id)
+        const id = thread?.id ?? ""
+        const rows = sql<{ readonly row: number }>`
+          SELECT rowid AS row FROM messages WHERE session_id = ${id} ORDER BY rowid
+        `.pipe(Effect.map((found) => found.map(({ row }) => row)))
+        const indexed = sql<{ readonly body: string }>`
+          SELECT body FROM search_index WHERE session_id = ${id} ORDER BY rowid
+        `.pipe(Effect.map((found) => found.map(({ body }) => body)))
+        const call = Effect.map(contents(id), ({ toolCalls }) =>
+          toolCalls.map(({ status, output }) => [status, output?.content]),
+        )
+        const first = yield* rows
+        assert.lengthOf(first, 5)
+        assert.deepStrictEqual(yield* call, [["failed", undefined]])
+
+        history = {
+          [repo]: [
+            { ...opening, lastModified: 2000, entries: [...opening.entries, asks, answers] },
+          ],
+        }
+        assert.strictEqual(yield* imports.syncProject(project.id), 1)
+        const grown = yield* rows
+        assert.deepStrictEqual(grown.slice(0, 5), first)
+        assert.lengthOf(grown, 6)
+        assert.deepStrictEqual(yield* call, [["succeeded", "a.txt"]])
+        assert.lengthOf(yield* indexed, 5)
+
+        const edited = conversation("cli-1", 3000, ["alpha", "charlie"])
+        history = { [repo]: [edited] }
+        assert.strictEqual(yield* imports.syncProject(project.id), 1)
+        assert.deepStrictEqual((yield* rows).slice(0, 2), first.slice(0, 2))
+        assert.deepStrictEqual(yield* call, [])
+        assert.deepStrictEqual(yield* indexed, [
+          "alpha",
+          "Answer to alpha",
+          "charlie",
+          "Answer to charlie",
+        ])
+      }).pipe(
+        Effect.provide(
+          services(
+            home,
+            () => [],
             () => history,
           ),
         ),

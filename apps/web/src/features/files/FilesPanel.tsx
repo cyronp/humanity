@@ -39,7 +39,6 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { sessionDiffAtom } from "@/features/session/atoms"
 import { PaneHeader, PaneWell } from "@/features/session/panel/Pane"
 import { useStoredFlag } from "@/features/terminal/dock"
 import { useStoredWidth } from "@/lib/resize"
@@ -50,7 +49,9 @@ import { editorUrl } from "@/lib/editor"
 import { modShortcut, shortcutLabel } from "@/lib/shortcuts"
 import {
   editorPreferencesAtom,
+  refreshFilesAtom,
   fileListAtom,
+  fileChangesAtom,
   fileVersionsAtom,
   readFileAtom,
   writeFileAtom,
@@ -105,9 +106,10 @@ export default function FilesPanel({
   const write = useAtomSet(writeFileAtom, { mode: "promiseExit" })
   const gitState = useAtomSet(fileGitStateAtom, { mode: "promiseExit" })
   const listing = useAtomValue(fileListAtom(session.id))
-  const diff = useAtomValue(sessionDiffAtom(session.id))
+  const diff = useAtomValue(fileChangesAtom(session.id))
+  const refreshFiles = useAtomSet(refreshFilesAtom)
   const refreshListing = useAtomRefresh(fileListAtom(session.id))
-  const refreshDiff = useAtomRefresh(sessionDiffAtom(session.id))
+  const refreshDiff = useAtomRefresh(fileChangesAtom(session.id))
   const storedPreferences = useAtomValue(editorPreferencesAtom)
   const preferences = AsyncResult.isSuccess(storedPreferences)
     ? storedPreferences.value
@@ -135,21 +137,22 @@ export default function FilesPanel({
 
   useEffect(() => {
     if (snapshot.revision === 0) return
-    refreshListing()
-    refreshDiff()
-  }, [snapshot.revision, refreshListing, refreshDiff])
+    refreshFiles(session.id)
+  }, [snapshot.revision, session.id, refreshFiles])
 
   useEffect(() => {
     const tick = () => {
       if (document.visibilityState === "visible") void workspace.poll()
     }
     const timer = window.setInterval(tick, POLL_MS)
+    window.addEventListener("focus", refreshDiff)
     window.addEventListener("focus", tick)
     return () => {
       window.clearInterval(timer)
+      window.removeEventListener("focus", refreshDiff)
       window.removeEventListener("focus", tick)
     }
-  }, [workspace])
+  }, [workspace, refreshDiff])
 
   const [treeShown, setTreeShown] = useStoredFlag("humanity.files-tree", true)
   const [listAsked, setListAsked] = useState(false)
@@ -196,10 +199,7 @@ export default function FilesPanel({
   const [treeWidth, setTreeWidth] = useStoredWidth("humanity.files-tree-width")
   const treeColumn = useRef<HTMLDivElement>(null)
 
-  const changes = useMemo(
-    () => treeChanges(AsyncResult.isSuccess(diff) ? diff.value.files : []),
-    [diff],
-  )
+  const changes = useMemo(() => treeChanges(AsyncResult.isSuccess(diff) ? diff.value : []), [diff])
 
   const open = (path: string) => {
     setListAsked(false)
@@ -313,8 +313,6 @@ export default function FilesPanel({
     listed.some((file) => isUnder(file, path) && changes.files.get(file) !== "create")
 
   const afterEntry = (result: EntryResult) => {
-    refreshListing()
-    refreshDiff()
     if (result.kind === "new") {
       if (result.entry === "folder") {
         setMadeFolders((current) => [...current, result.path])
@@ -332,8 +330,7 @@ export default function FilesPanel({
   }
 
   const refresh = () => {
-    refreshListing()
-    refreshDiff()
+    refreshFiles(session.id)
     void workspace.poll()
   }
 

@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from "@tanstack/react-router"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
 import { ChartColumn, GitMerge, Search, Settings, SquarePen, Waypoints, X } from "lucide-react"
-import { type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react"
+import { type MouseEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { BrandMark } from "@/components/brand/BrandMark"
 import { IconButton } from "@/components/IconButton"
 import { Button } from "@/components/ui/button"
@@ -44,7 +44,7 @@ import { ThreadLink } from "./ThreadLink.tsx"
 import { RenamableThread } from "./ThreadRename.tsx"
 import { useThreadMenu } from "./ThreadMenu.tsx"
 import { shortcutLabel } from "@/lib/shortcuts"
-import { childAttention, type ThreadNode, threadTree } from "./threadTree.ts"
+import { childAttentionMap, type ThreadNode, threadTree } from "./threadTree.ts"
 import {
   DEFAULT_THREAD_FILTER,
   isDefaultFilter,
@@ -66,7 +66,7 @@ export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode
   const mergeTools = useTool("mergeTools")
   const { setOpenFloating, isFloating, state } = useSidebar()
   const navigate = useNavigate()
-  const close = () => setOpenFloating(false)
+  const close = useCallback(() => setOpenFloating(false), [setOpenFloating])
   const projectsResult = useAtomValue(projectsAtom)
   const projects = AsyncResult.isSuccess(projectsResult) ? projectsResult.value : []
   const sessions = useAtomValue(allSessionsAtom)
@@ -270,6 +270,12 @@ function Conversations({
     [projects],
   )
 
+  const sessionList = AsyncResult.isSuccess(sessions) ? sessions.value : undefined
+  const attentionById = useMemo(
+    () => (sessionList === undefined ? undefined : childAttentionMap(sessionList)),
+    [sessionList],
+  )
+
   if (!AsyncResult.isSuccess(sessions)) {
     return AsyncResult.isFailure(sessions) ? (
       <p className="px-2 text-xs text-muted-foreground">Could not load threads.</p>
@@ -326,7 +332,7 @@ function Conversations({
         project={project}
         activeId={activeId}
         onNavigate={onNavigate}
-        attention={childAttention(session.id, sessions.value)}
+        attention={attentionById?.get(session.id)}
         hit={matchesQuery(thread, query) ? undefined : messages.get(session.id)}
       />
     </ThreadItem>

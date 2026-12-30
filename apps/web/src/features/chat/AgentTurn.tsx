@@ -1,5 +1,5 @@
 import {
-  type Approval,
+  type TranscriptApproval,
   type ChatMessage,
   isPendingApproval,
   type ToolCall,
@@ -33,13 +33,37 @@ export interface AgentTurnProps {
   readonly end: TurnEnd | undefined
   readonly changes?: TurnChanges | undefined
   readonly toolCalls: Readonly<Record<string, ToolCall>>
-  readonly approvals: ReadonlyMap<string, Approval>
+  readonly approvals: ReadonlyMap<string, TranscriptApproval>
   readonly worktreePath: string
   readonly latestPlan?: string | undefined
 }
 
 const sameMessages = (a: ReadonlyArray<ChatMessage>, b: ReadonlyArray<ChatMessage>) =>
   a.length === b.length && a.every((message, index) => message === b[index])
+
+const sameTurnToolState = (
+  messages: ReadonlyArray<ChatMessage>,
+  aCalls: Readonly<Record<string, ToolCall>>,
+  bCalls: Readonly<Record<string, ToolCall>>,
+  aApprovals: ReadonlyMap<string, TranscriptApproval>,
+  bApprovals: ReadonlyMap<string, TranscriptApproval>,
+): boolean => {
+  const callsSame = aCalls === bCalls
+  const approvalsSame = aApprovals === bApprovals
+  if (callsSame && approvalsSame) return true
+  for (let i = 0; i < messages.length; i++) {
+    const content = messages[i]!.content
+    if (content._tag !== "assistant") continue
+    for (let j = 0; j < content.blocks.length; j++) {
+      const block = content.blocks[j]!
+      if (block._tag !== "tool_use") continue
+      const id = block.toolUseId
+      if (!callsSame && aCalls[id] !== bCalls[id]) return false
+      if (!approvalsSame && aApprovals.get(id) !== bApprovals.get(id)) return false
+    }
+  }
+  return true
+}
 
 const sameTurn = (a: AgentTurnProps, b: AgentTurnProps) =>
   a.startedAt === b.startedAt &&
@@ -48,15 +72,17 @@ const sameTurn = (a: AgentTurnProps, b: AgentTurnProps) =>
   a.thinkingDraft === b.thinkingDraft &&
   a.focused === b.focused &&
   a.changes === b.changes &&
-  a.toolCalls === b.toolCalls &&
-  a.approvals === b.approvals &&
   a.worktreePath === b.worktreePath &&
   a.latestPlan === b.latestPlan &&
   a.end?.reply === b.end?.reply &&
   a.end?.nextMessage?.id === b.end?.nextMessage?.id &&
-  sameMessages(a.messages, b.messages)
+  sameMessages(a.messages, b.messages) &&
+  sameTurnToolState(a.messages, a.toolCalls, b.toolCalls, a.approvals, b.approvals)
 
-const isPending = (approvals: ReadonlyMap<string, Approval>, steps: ReadonlyArray<Step>) =>
+const isPending = (
+  approvals: ReadonlyMap<string, TranscriptApproval>,
+  steps: ReadonlyArray<Step>,
+) =>
   steps.some((step) => {
     if (!isToolStep(step)) return false
     const approval = approvals.get(step.toolUseId)
