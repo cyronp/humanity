@@ -51,9 +51,9 @@ export const WORKFLOW_GROUPS: ReadonlyArray<{
     tools: [
       {
         tool: "dictation",
-        label: "Dictation",
+        label: "Voice input",
         detail: "A microphone in the message box",
-        keywords: ["voice", "speech", "microphone"],
+        keywords: ["dictation", "speech", "microphone"],
       },
       {
         tool: "library",
