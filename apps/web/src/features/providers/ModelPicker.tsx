@@ -26,7 +26,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { StopSlider } from "@/components/ui/slider"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { ComposerMenuAnchor } from "@/features/chat/ComposerMenuAnchor"
-import { COMPOSER_MENU_GAP } from "@/features/chat/composerMenu"
+import {
+  COMPOSER_MENU_GAP,
+  COMPOSER_MENU_PADDING,
+  composerMenuSide,
+} from "@/features/chat/composerMenu"
 import { NARROW_HIDDEN } from "@/features/chat/ComposerShelf"
 import { usePinnedDefaults } from "@/features/home/pinnedDefaults"
 import { rankMatches } from "@/features/palette/rank"
@@ -56,13 +60,17 @@ const STARRED = "starred"
 
 type Tab = ProviderId | typeof STARRED
 
-const MAX_ROWS = 8
+const MAX_ROWS = 6
 
 const ROW_REM = 2.25
+
+const MAX_LIST_REM = (MAX_ROWS + 0.5) * ROW_REM
 
 const ACCOUNTS_REM = 1.75
 
 const NOTE_REM = 1.875
+
+const CHROME_ESTIMATE_REM = 11
 
 const providerLabel = (id: ProviderId) =>
   PROVIDERS[id].beta === true ? `${PROVIDERS[id].name} (Beta)` : PROVIDERS[id].name
@@ -181,23 +189,10 @@ function PickerBody({
     (model) => model.provider === provider && model.value === selected,
   )
 
+  const trigger = useRef<HTMLButtonElement>(null)
+  const [side, setSide] = useState<"top" | "bottom">("top")
   const [openInside, setOpenInside] = useState(false)
   const open = openFromOutside ?? openInside
-  const setOpen = (next: boolean) => {
-    setOpenInside(next)
-    tellOpen?.(next)
-  }
-  const { remember, onCloseAutoFocus } = useReturnFocus()
-  useShortcut(
-    "composer.model",
-    disabled
-      ? undefined
-      : () => {
-          if (!open) remember()
-          setOpen(!open)
-        },
-    insideEditor,
-  )
   const [chosenTab, setChosenTab] = useState<Tab>(provider)
   const [legacyOpen, setLegacyOpen] = useState(false)
   const [search, setSearch] = useState("")
@@ -226,12 +221,36 @@ function PickerBody({
     const count = listed(id).length + (legacyOf(id).length > 0 ? 1 : 0)
     const several = id !== STARRED && !locked && signedInAccounts(id).length > 1
     const noted = movesThread && id !== STARRED && (id !== provider || several)
-    return (
+    return Math.min(
+      MAX_LIST_REM,
       (count > MAX_ROWS ? MAX_ROWS + 0.5 : count) * ROW_REM +
-      (several ? ACCOUNTS_REM : 0) +
-      (noted ? NOTE_REM : 0)
+        (several ? ACCOUNTS_REM : 0) +
+        (noted ? NOTE_REM : 0),
     )
   }
+  const listRem = Math.max(...tabs.map(listHeight)) + 0.5
+  const pickSide = () => {
+    const remPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+    const needed =
+      (listRem + CHROME_ESTIMATE_REM + (offersCompare && compare === undefined ? 2.5 : 0)) * remPx
+    setSide(composerMenuSide(trigger.current, needed))
+  }
+  const setOpen = (next: boolean) => {
+    if (next) pickSide()
+    setOpenInside(next)
+    tellOpen?.(next)
+  }
+  const { remember, onCloseAutoFocus } = useReturnFocus()
+  useShortcut(
+    "composer.model",
+    disabled
+      ? undefined
+      : () => {
+          if (!open) remember()
+          setOpen(!open)
+        },
+    insideEditor,
+  )
 
   const showTab = (next: Tab) => {
     const here =
@@ -345,7 +364,7 @@ function PickerBody({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <Tooltip open={tipOpen && others.length > 0 && !open} onOpenChange={setTipOpen}>
-        <PopoverTrigger asChild disabled={disabled}>
+        <PopoverTrigger asChild disabled={disabled} ref={trigger}>
           <TooltipTrigger asChild>
             <InputGroupButton
               variant="muted"
@@ -391,18 +410,16 @@ function PickerBody({
       </Tooltip>
       <ComposerMenuAnchor />
       <PopoverContent
-        side="top"
+        side={side}
         align="end"
         sideOffset={COMPOSER_MENU_GAP}
         avoidCollisions={false}
-        collisionPadding={8}
+        collisionPadding={COMPOSER_MENU_PADDING}
         onCloseAutoFocus={onCloseAutoFocus}
         aria-label="Choose a model"
-        style={{ "--list": `${Math.max(...tabs.map(listHeight)) + 0.5}rem` } as CSSProperties}
+        style={{ "--list": `${listRem}rem` } as CSSProperties}
         className={cn(
-          "w-124 max-w-[min(calc(100vw-1rem),var(--radix-popover-content-available-width))]",
-          "translate-y-[max(0px,calc(var(--chrome)+7rem-var(--radix-popover-content-available-height)))]",
-          "[--chrome:10.75rem]",
+          "max-h-(--radix-popover-content-available-height) w-124 max-w-[min(calc(100vw-1rem),var(--radix-popover-content-available-width))] overflow-x-hidden overflow-y-auto",
           MENU_SURFACE,
         )}
       >
@@ -414,6 +431,11 @@ function PickerBody({
           onPointerDownCapture={(event) => {
             additive.current = event.shiftKey
           }}
+          className={
+            tabbed
+              ? "min-h-[min(10rem,calc(var(--list)+5rem))]"
+              : "min-h-[min(7.5rem,calc(var(--list)+2.5rem))]"
+          }
         >
           <CommandInput
             value={search}
@@ -423,7 +445,7 @@ function PickerBody({
           <MenuDivider />
           {tabbed && (
             <>
-              <div className="flex items-center gap-1 py-1.5">
+              <div className="flex shrink-0 items-center gap-1 py-1.5">
                 <Pills
                   label="Provider"
                   options={tabs.map(tabPill)}
@@ -441,12 +463,8 @@ function PickerBody({
           <CommandList
             key={searching ? "search" : tab}
             well={false}
-            className={cn(
-              "px-0",
-              tabbed
-                ? "h-[max(7rem,min(var(--list),calc(var(--radix-popover-content-available-height)-var(--chrome))))] max-h-none"
-                : "max-h-[max(7rem,min(20rem,calc(var(--radix-popover-content-available-height)-var(--chrome))))]",
-            )}
+            rootClassName="overflow-hidden"
+            className={cn("px-0", tabbed ? "h-(--list) max-h-none" : "max-h-60")}
           >
             <CommandEmpty>No model matches.</CommandEmpty>
             {searching ? (
@@ -510,7 +528,7 @@ function PickerBody({
             icon={<Columns3 />}
             action="Compare"
             onTurnedOn={() => setPicking(true)}
-            className="border-t py-0.5 pr-1.5 pl-3"
+            className="shrink-0 border-t py-0.5 pr-1.5 pl-3"
           >
             Not sure which? Give this prompt to several.
           </ToolOffer>
@@ -622,7 +640,7 @@ function Reasoning({
 
   if (model?.efforts?.length === 0) {
     return (
-      <div className={MENU_FOOTER}>
+      <div className={cn(MENU_FOOTER, "shrink-0")}>
         <p className="flex h-8 items-center justify-between px-2.5 text-2sm text-muted-foreground">
           <span>Reasoning</span>
           <span>Not offered</span>
@@ -631,7 +649,7 @@ function Reasoning({
     )
   }
   return (
-    <div className={cn(MENU_FOOTER, "flex flex-col gap-1 pt-1.5 pb-1")}>
+    <div className={cn(MENU_FOOTER, "flex shrink-0 flex-col gap-1 pt-1.5 pb-1")}>
       <div className="flex h-6 items-center gap-2 pr-1.5 pl-2.5 text-2sm">
         <span className="text-muted-foreground">Reasoning</span>
         <span className="font-medium">{label}</span>

@@ -91,11 +91,16 @@ function CommandInput({
 
 function CommandList({
   className,
+  rootClassName,
   well = true,
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.List> & { readonly well?: boolean }) {
+}: React.ComponentProps<typeof CommandPrimitive.List> & {
+  readonly well?: boolean
+  readonly rootClassName?: string
+}) {
   const list = (
     <ScrollArea
+      className={cn("min-h-0", rootClassName)}
       viewportClassName={cn(
         "max-h-72 scroll-fade-y scroll-py-6 p-1 [--scroll-fade-size:1.5rem]",
         className,
