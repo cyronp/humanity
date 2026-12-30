@@ -130,6 +130,7 @@ import {
   Deferred,
   Effect,
   Exit,
+  Fiber,
   FileSystem,
   Layer,
   Option,
@@ -2024,9 +2025,19 @@ export class SessionService extends Context.Service<
           if (session.sdkSessionId !== null) {
             yield* memories.noticeCorrection(session, text, sent.id)
           }
-          const start = yield* takeCheckpoint(session, sent.id)
+          const startsFresh =
+            session.sdkSessionId === null && handoff === null && !isNoProject(session.projectId)
+          const checkpoint = yield* takeCheckpoint(session, sent.id).pipe(
+            Effect.forkIn(serviceScope),
+          )
+          const early = startsFresh ? yield* ensureRun(session) : undefined
+          const start = yield* Fiber.join(checkpoint)
           if (start === undefined) turnStarts.delete(session.id)
           else turnStarts.set(session.id, { commit: start, folder: session.worktreePath })
+          if (early !== undefined && active.get(session.id) !== early) {
+            const current = Option.getOrUndefined(yield* repo.get(session.id))
+            if (current?.status !== session.status) return
+          }
           const state = yield* ensureRun(session)
           yield* beginTurn(session.id, state)
           if (handoff !== null) state.handoffSent = true

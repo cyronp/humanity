@@ -7,11 +7,12 @@ import {
   type PlanUsage,
   type SessionEvent,
 } from "@humanity/contracts"
-import { Effect, Fiber, Ref, Stream } from "effect"
+import { Effect, Fiber, Layer, Ref, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { FakeAgentLog, type FakeScript } from "../src/agent/AgentRunnerFake.ts"
+import { AgentRunError, AgentRunner } from "../src/agent/AgentRunner.ts"
+import { AgentRunnerFake, FakeAgentLog, type FakeScript } from "../src/agent/AgentRunnerFake.ts"
 import { answerMcp, HumanityMcp } from "../src/mcp/HumanityMcp.ts"
 import { ClaudeProbeFailed } from "../src/claude/ClaudeCode.ts"
 import { Kiro } from "../src/kiro/Kiro.ts"
@@ -1429,6 +1430,56 @@ describe("SessionService", () => {
         const error = yield* Effect.flip(sessions.sendMessage("nope", "hi"))
         assert.strictEqual(error._tag, "SessionNotFound")
       }).pipe(Effect.provide(services(home, () => [])))
+    }),
+  )
+
+  it.live("tells once that a new thread's agent did not start, and leaves it stopped", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      let starts = 0
+      const broken = Layer.succeed(AgentRunner, {
+        start: () =>
+          Effect.sync(() => {
+            starts += 1
+            const error = new AgentRunError({ message: "It is not installed." })
+            return {
+              messages: Stream.fail(error),
+              send: () => Effect.void,
+              interrupt: Effect.void,
+              setModel: () => Effect.fail(error),
+              setEffort: () => Effect.fail(error),
+              applyExtensions: () => Effect.fail(error),
+              contextUsage: Effect.succeed(undefined),
+              planUsage: Effect.succeed(undefined),
+            }
+          }),
+      })
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const project = yield* addProject(repo)
+        const session = yield* sessions.create({ projectId: project.id, prompt: "hello" })
+        yield* waitForStatus(session.id, "error")
+        yield* Effect.sleep("100 millis")
+        assert.strictEqual((yield* sessions.get(session.id)).status, "error")
+        assert.deepStrictEqual(tags((yield* contents(session.id)).messages), ["user", "notice"])
+        assert.strictEqual(starts, 1)
+      }).pipe(
+        Effect.provide(
+          services(
+            home,
+            () => [],
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            Layer.merge(
+              AgentRunnerFake(() => []),
+              broken,
+            ),
+          ),
+        ),
+      )
     }),
   )
 })
