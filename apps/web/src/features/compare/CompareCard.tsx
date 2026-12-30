@@ -159,10 +159,15 @@ export function CompareCard({
         if (Exit.isSuccess(exit)) storeComparison(exit.value)
       })
     refresh()
-    const timer = working ? setInterval(refresh, REFRESH_MS) : undefined
+    const refreshShown = () => {
+      if (!document.hidden) refresh()
+    }
+    const timer = working ? setInterval(refreshShown, REFRESH_MS) : undefined
+    if (working) document.addEventListener("visibilitychange", refreshShown)
     return () => {
       current = false
       clearInterval(timer)
+      document.removeEventListener("visibilitychange", refreshShown)
     }
   }, [groupId, load, statuses, working])
 

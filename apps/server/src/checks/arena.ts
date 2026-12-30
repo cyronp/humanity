@@ -1089,7 +1089,7 @@ export const makeArena = Effect.gen(function* () {
     readonly project: Project
     readonly sessions: ReadonlyArray<Session>
     readonly currentSuites: ReadonlyArray<CheckSuite>
-    readonly patterns: ReadonlyArray<string>
+    readonly revisions: ReadonlyMap<string, CheckRevision | null>
     readonly extraUserMessages: ReadonlyMap<string, number>
     readonly setupNotes: ReadonlyMap<string, string>
   }) =>
@@ -1136,7 +1136,7 @@ export const makeArena = Effect.gen(function* () {
         const currentRev =
           session.status === "ended" || state === "skipped"
             ? null
-            : yield* checkRevision(git, session.worktreePath, options.patterns)
+            : (options.revisions.get(session.id) ?? null)
         const freshness = state === "skipped" ? "unknown" : evalFreshness(row, currentRev)
         const resultBySuite = new Map(row.results_json.map((result) => [result.suite, result]))
         const comparable = row.comparability === "comparable" && baselineState === "completed"

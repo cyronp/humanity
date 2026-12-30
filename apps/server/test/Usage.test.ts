@@ -1,6 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
 import { totalTokens } from "@humanity/contracts"
 import { Effect } from "effect"
+import { writeFileSync } from "node:fs"
+import { join } from "node:path"
 import { SessionService } from "../src/services/SessionService.ts"
 import { addProject, services, setup, waitForStatus } from "./sessionHelpers.ts"
 
@@ -144,6 +146,13 @@ describe("compare runs", () => {
         assert.strictEqual(comparison.runs[0]?.lastMessage, "done")
         assert.strictEqual(comparison.runs[0]?.amount.turns, 1)
         assert.isAbove(comparison.runs[0]?.workingMs ?? 0, 0)
+
+        const unchanged = yield* sessions.compareGroup(first!.groupId!)
+        assert.strictEqual(unchanged.runs[0]?.diff, comparison.runs[0]?.diff)
+        writeFileSync(join(first!.worktreePath, "a.txt"), "changed again\n")
+        const edited = yield* sessions.compareGroup(first!.groupId!)
+        assert.include(JSON.stringify(edited.runs[0]?.diff), "changed again")
+        assert.strictEqual(edited.runs[1]?.diff, comparison.runs[1]?.diff)
 
         const missing = yield* Effect.flip(sessions.compareGroup("nope"))
         assert.strictEqual(missing._tag, "CompareUnavailable")

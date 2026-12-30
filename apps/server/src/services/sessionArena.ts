@@ -5,6 +5,7 @@ import {
   type AttachmentUpload,
   type Autonomy,
   type ChatMessage,
+  type CheckRevision,
   checkSuitesOf,
   COMPARE_RUNS,
   type CompareRunRequest,
@@ -20,10 +21,12 @@ import {
   type ReasoningEffort,
   type Session,
   type SessionNotFound,
+  type WorkingTreeDiff,
 } from "@humanity/contracts"
 import { Effect, type Scope } from "effect"
 import { randomUUID } from "node:crypto"
 import type { makeArena } from "../checks/arena.ts"
+import { checkRevision } from "../checks/revision.ts"
 import type { SessionRepo } from "../db/SessionRepo.ts"
 import type { UsageRepo } from "../db/UsageRepo.ts"
 import type { GitError, GitService } from "./GitService.ts"
@@ -58,18 +61,17 @@ type CreateArenaSession = (options: {
 const runLabel = (run: CompareRunRequest) =>
   [run.model ?? PROVIDER_NAMES[run.provider], run.effort].filter(Boolean).join(" ")
 
-const lastAgentText = (messages: ReadonlyArray<ChatMessage>): string | null => {
-  for (let index = messages.length - 1; index >= 0; index--) {
-    const content = messages[index]?.content
-    if (content?._tag !== "assistant" || content.parentToolUseId !== null) continue
-    const text = content.blocks
-      .flatMap((block) => (block._tag === "text" ? [block.text] : []))
-      .join("\n")
-      .trim()
-    if (text !== "") return text.length > 2_000 ? `${text.slice(0, 2_000)}…` : text
-  }
-  return null
+const agentText = (message: ChatMessage | undefined): string | null => {
+  if (message?.content._tag !== "assistant") return null
+  const text = message.content.blocks
+    .flatMap((block) => (block._tag === "text" ? [block.text] : []))
+    .join("\n")
+    .trim()
+  if (text === "") return null
+  return text.length > 2_000 ? `${text.slice(0, 2_000)}…` : text
 }
+
+const DIFFS_KEPT = 16
 
 export const makeSessionArena = (deps: {
   readonly repo: SessionRepo["Service"]
@@ -191,6 +193,29 @@ export const makeSessionArena = (deps: {
     return created
   })
 
+  const diffs = new Map<
+    string,
+    { readonly base: string; readonly fingerprint: string; readonly diff: WorkingTreeDiff }
+  >()
+
+  const diffAt = (session: Session, base: string, revision: CheckRevision | null) =>
+    Effect.gen(function* () {
+      const kept = diffs.get(session.id)
+      if (revision !== null && kept?.base === base && kept.fingerprint === revision.fingerprint) {
+        return kept.diff
+      }
+      diffs.delete(session.id)
+      const diff = yield* git.diff(session.worktreePath, base)
+      if (revision !== null) {
+        diffs.set(session.id, { base, fingerprint: revision.fingerprint, diff })
+        for (const oldest of diffs.keys()) {
+          if (diffs.size <= DIFFS_KEPT) break
+          diffs.delete(oldest)
+        }
+      }
+      return diff
+    }).pipe(Effect.orElseSucceed(() => null))
+
   const loadGroupContext = (groupId: string) =>
     Effect.gen(function* () {
       const { sessions, base } = yield* repo.listGroup(groupId)
@@ -215,16 +240,18 @@ export const makeSessionArena = (deps: {
     const currentSuites = checkSuitesOf(effectiveSettingsOf(project))
     const extraUserMessages = new Map<string, number>()
     const setupNotes = new Map<string, string>()
+    const patterns = effectiveSettingsOf(project).sensitivePaths
+    const revisions = new Map<string, CheckRevision | null>()
     const perRun = yield* Effect.forEach(
       sessions,
       (session) =>
         Effect.gen(function* () {
-          const diff =
-            base === null || session.status === "ended"
-              ? null
-              : yield* git.diff(session.worktreePath, base).pipe(Effect.orElseSucceed(() => null))
-          const messages = yield* repo.listMessages(session.id)
-          const userCount = messages.filter((item) => item.content._tag === "user").length
+          const ended = session.status === "ended"
+          if (ended) diffs.delete(session.id)
+          const revision = ended ? null : yield* checkRevision(git, session.worktreePath, patterns)
+          revisions.set(session.id, revision)
+          const diff = base === null || ended ? null : yield* diffAt(session, base, revision)
+          const userCount = yield* repo.countMessages(session.id, "user")
           if (userCount > 1) extraUserMessages.set(session.id, userCount - 1)
           const setup = setups.get(session.id)
           if (setup?.status === "failed") {
@@ -236,12 +263,11 @@ export const makeSessionArena = (deps: {
             diff,
             amount: yield* usageRepo.sessionTotal(session.id),
             workingMs: (yield* repo.timeSpent(session.id, yield* now)).workingMs,
-            lastMessage: lastAgentText(messages),
+            lastMessage: agentText(yield* repo.lastAgentMessage(session.id)),
           }
         }),
       { concurrency: 4 },
     )
-    const patterns = effectiveSettingsOf(project).sensitivePaths
     if (base !== null) {
       const baseBranch =
         (yield* git.currentBranch(project.localPath).pipe(Effect.orElseSucceed(() => undefined))) ??
@@ -260,7 +286,7 @@ export const makeSessionArena = (deps: {
       project,
       sessions,
       currentSuites,
-      patterns,
+      revisions,
       extraUserMessages,
       setupNotes,
     })
