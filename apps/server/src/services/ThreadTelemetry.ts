@@ -2,7 +2,7 @@ import {
   type ActivityMap,
   activityMap,
   activityOf,
-  type Approval,
+  mayChangeFiles,
   ciStateOf,
   editedPathsOf,
   isNoProject,
@@ -30,9 +30,8 @@ import { CheckpointRepo } from "../db/CheckpointRepo.ts"
 import { SessionRepo } from "../db/SessionRepo.ts"
 import { ApprovalService } from "./ApprovalService.ts"
 import { GitService } from "./GitService.ts"
-import { ProjectService } from "./ProjectService.ts"
 import { PullRequestFollower } from "./PullRequestFollower.ts"
-import { PullRequestService } from "./PullRequestService.ts"
+import { type ProjectLookup, PullRequestService } from "./PullRequestService.ts"
 import { SessionEvents } from "./SessionEvents.ts"
 import { threadBranch } from "./sessionHelpers.ts"
 
@@ -82,9 +81,6 @@ export const pullRequestOwners = (
   return new Set([...latest.values()].map((session) => session.id))
 }
 
-const sessionOf = (approval: Approval): string =>
-  approval._tag === "change" ? approval.change.sessionId : approval.confirmation.sessionId
-
 export const pullRequestOf = (
   feed: PullRequestFeed | undefined,
   own: boolean,
@@ -99,8 +95,6 @@ export const pullRequestOf = (
     mergesWhenReady: feed?.mergeWhenReady != null,
   }
 }
-
-const live = (session: Session) => session.status !== "ended" && session.archivedAt == null
 
 export class ThreadTelemetry extends Context.Service<
   ThreadTelemetry,
@@ -119,7 +113,6 @@ export class ThreadTelemetry extends Context.Service<
       const repo = yield* SessionRepo
       const pullRequests = yield* PullRequestService
       const follower = yield* PullRequestFollower
-      const projects = yield* ProjectService
       const checkpoints = yield* CheckpointStore
       const checkpointRepo = yield* CheckpointRepo
       const fs = yield* FileSystem.FileSystem
@@ -137,16 +130,8 @@ export class ThreadTelemetry extends Context.Service<
       yield* Effect.addFinalizer(() => PubSub.shutdown(changed))
       const notify = PubSub.publish(changed, undefined).pipe(Effect.asVoid)
 
-      const defaultBranchOf = (session: Session) =>
-        projects.get(session.projectId).pipe(
-          Effect.map((project) => project.defaultBranch),
-          Effect.orElseSucceed(() => "main"),
-        )
-
       const changedIn = (folder: string) =>
-        git
-          .diffStat(folder)
-          .pipe(Effect.orElseSucceed((): ReadonlyArray<ChangedFile> => []))
+        git.diffStat(folder).pipe(Effect.orElseSucceed((): ReadonlyArray<ChangedFile> => []))
 
       const lastTouched = (session: Session) =>
         Effect.gen(function* () {
@@ -180,15 +165,16 @@ export class ThreadTelemetry extends Context.Service<
           return new Set(paths.flat())
         })
 
-      const commitsOf = (session: Session) =>
+      const commitsOf = (session: Session, lookup: ProjectLookup) =>
         Effect.gen(function* () {
+          if (!session.inWorktree) return 0
           const branch = threadBranch(session)
-          const main = yield* defaultBranchOf(session)
-          if (!session.inWorktree || branch === null || branch === main) return 0
+          const main = yield* lookup.defaultBranch(session)
+          if (branch === null || branch === main) return 0
           const known = (ref: string) => git.hasCommit(session.worktreePath, ref)
           const bases = yield* Effect.filter([`origin/${main}`, main], known)
           if (bases.length === 0) return 0
-          const pullRequest = (yield* pullRequests.cachedFeed(session))?.pullRequest ?? null
+          const pullRequest = (yield* lookup.feed(session))?.pullRequest ?? null
           const settled = pullRequest?.state === "merged" || pullRequest?.state === "closed"
           if (settled && !(yield* known(pullRequest.headSha))) return 0
           const start = Option.getOrUndefined(yield* checkpointRepo.earliest(session.id))?.head
@@ -205,7 +191,7 @@ export class ThreadTelemetry extends Context.Service<
           if (isNoProject(session.projectId)) {
             return { diff: null, own: totalsOf([]), commits: 0 } satisfies Work
           }
-          const commits = yield* commitsOf(session)
+          const commits = yield* commitsOf(session, yield* pullRequests.projectLookup)
           const changed = yield* changedIn(session.worktreePath)
           const touched =
             changed.length === 0 || (session.inWorktree && alone)
@@ -229,8 +215,8 @@ export class ThreadTelemetry extends Context.Service<
       const nothingLeft = (session: Session) =>
         Effect.gen(function* () {
           if ((backgroundAgents.get(session.id) ?? 0) > 0) return false
-          const beside = (yield* repo.listAll).filter(
-            (each) => live(each) && each.worktreePath === session.worktreePath,
+          const beside = (yield* repo.listLive).filter(
+            (each) => each.worktreePath === session.worktreePath,
           )
           const { own, commits } = yield* workOf(session, beside.length === 1)
           return own.files === 0 && commits === 0
@@ -244,13 +230,13 @@ export class ThreadTelemetry extends Context.Service<
           Effect.orElseSucceed(() => ""),
         )
 
-      const pulseOf = (session: Session) =>
+      const pulseOf = (session: Session, lookup: ProjectLookup) =>
         Effect.gen(function* () {
           if (isNoProject(session.projectId)) return ""
           const dirs =
             gitDirs.get(session.worktreePath) ?? (yield* git.gitDirs(session.worktreePath))
           gitDirs.set(session.worktreePath, dirs)
-          const main = yield* defaultBranchOf(session)
+          const main = yield* lookup.defaultBranch(session)
           const times = yield* Effect.forEach(
             [
               join(dirs.own, "index"),
@@ -263,11 +249,28 @@ export class ThreadTelemetry extends Context.Service<
           return times.join(" ")
         }).pipe(Effect.orElseSucceed(() => ""))
 
+      // Reuse filesystem probes within a single pass. Never reuse a pulse across ticks.
+      const pulseReader = (lookup: ProjectLookup) => {
+        const seen = new Map<string, string>()
+        return (session: Session) =>
+          Effect.gen(function* () {
+            const key = session.projectId + "\0" + session.worktreePath
+            let value = seen.get(key)
+            if (value === undefined) {
+              value = yield* pulseOf(session, lookup)
+              seen.set(key, value)
+            }
+            return value
+          })
+      }
+
       const refreshDirty = Effect.gen(function* () {
         if (dirty.size === 0) return
+        const lookup = yield* pullRequests.projectLookup
+        const pulse = pulseReader(lookup)
         const ids = [...dirty]
         dirty.clear()
-        const sessions = (yield* repo.listAll).filter(live)
+        const sessions = yield* repo.listLive
         const byId = new Map<string, Session>(
           sessions.map((session) => [session.id, session] as const),
         )
@@ -293,13 +296,13 @@ export class ThreadTelemetry extends Context.Service<
             Effect.gen(function* () {
               // Capture pulses before inspecting git so any concurrent write invalidates the next tick.
               for (const session of group) {
-                pulses.set(session.id, yield* pulseOf(session))
+                pulses.set(session.id, yield* pulse(session))
               }
               const commitsBySession = new Map<string, number>()
               for (const session of group) {
                 commitsBySession.set(
                   session.id,
-                  isNoProject(session.projectId) ? 0 : yield* commitsOf(session),
+                  isNoProject(session.projectId) ? 0 : yield* commitsOf(session, lookup),
                 )
               }
               const folder = group[0]!.worktreePath
@@ -338,64 +341,62 @@ export class ThreadTelemetry extends Context.Service<
       })
 
       const noticeOutsideChanges = Effect.gen(function* () {
-        for (const session of (yield* repo.listAll).filter(live)) {
+        const pulse = pulseReader(yield* pullRequests.projectLookup)
+        for (const session of yield* repo.listLive) {
           if (dirty.has(session.id) || !works.has(session.id)) continue
-          if ((yield* pulseOf(session)) !== pulses.get(session.id)) dirty.add(session.id)
+          if ((yield* pulse(session)) !== pulses.get(session.id)) dirty.add(session.id)
         }
       })
 
-      const toReviewOf = (session: Session) =>
-        Effect.gen(function* () {
-          const work = works.get(session.id)
-          if (work === undefined) return null
-          const commits = work.commits > 0 && (yield* follower.unheard(session)) ? 0 : work.commits
-          return work.own.files === 0 && commits === 0 ? null : { ...work.own, commits }
-        })
+      const toReviewOf = (session: Session, unheard: boolean) => {
+        const work = works.get(session.id)
+        if (work === undefined) return null
+        const commits = work.commits > 0 && unheard ? 0 : work.commits
+        return work.own.files === 0 && commits === 0 ? null : { ...work.own, commits }
+      }
 
       const headOf = (feed: PullRequestFeed | undefined) =>
         feed?.pullRequest == null ? "" : `${feed.pullRequest.state} ${feed.pullRequest.headSha}`
 
       const snapshot = Effect.gen(function* () {
-        const sessions = (yield* repo.listAll).filter(live)
-        const pending = yield* approvals.listPending
-        const counts = new Map<string, number>()
-        for (const approval of pending) {
-          const id = sessionOf(approval)
-          counts.set(id, (counts.get(id) ?? 0) + 1)
-        }
+        const sessions = yield* repo.listLive
+        const counts = yield* approvals.pendingCounts
+        const lookup = yield* pullRequests.projectLookup
         const feeds = new Map(
           yield* Effect.forEach(
             sessions,
             (session) =>
-              Effect.map(pullRequests.cachedFeed(session), (feed) => [session.id, feed] as const),
+              Effect.map(
+                lookup.target(session),
+                (target) =>
+                  [
+                    session.id,
+                    { feed: pullRequests.feedAt(target), unheard: follower.unheard(target) },
+                  ] as const,
+              ),
             { concurrency: 4 },
           ),
         )
         const owners = pullRequestOwners(
           sessions,
-          (session) => feeds.get(session.id)?.pullRequest?.number,
+          (session) => feeds.get(session.id)?.feed?.pullRequest?.number,
         )
-        return yield* Effect.forEach(
-          sessions,
-          (session) =>
-            Effect.gen(function* () {
-              const feed = feeds.get(session.id)
-              const head = headOf(feed)
-              if (!works.has(session.id) || heads.get(session.id) !== head) dirty.add(session.id)
-              heads.set(session.id, head)
-              return {
-                sessionId: SessionId.make(session.id),
-                pending: counts.get(session.id) ?? 0,
-                activity:
-                  session.status === "running" ? (activity.get(session.id)?.text ?? null) : null,
-                backgroundAgents: backgroundAgents.get(session.id) ?? 0,
-                diff: works.get(session.id)?.diff ?? null,
-                toReview: yield* toReviewOf(session),
-                pullRequest: pullRequestOf(feed, owners.has(session.id)),
-              } satisfies Telemetry
-            }),
-          { concurrency: 4 },
-        )
+        return sessions.map((session) => {
+          const { feed, unheard } = feeds.get(session.id)!
+          const head = headOf(feed)
+          if (!works.has(session.id) || heads.get(session.id) !== head) dirty.add(session.id)
+          heads.set(session.id, head)
+          return {
+            sessionId: SessionId.make(session.id),
+            pending: counts.get(session.id) ?? 0,
+            activity:
+              session.status === "running" ? (activity.get(session.id)?.text ?? null) : null,
+            backgroundAgents: backgroundAgents.get(session.id) ?? 0,
+            diff: works.get(session.id)?.diff ?? null,
+            toReview: toReviewOf(session, unheard),
+            pullRequest: pullRequestOf(feed, owners.has(session.id)),
+          } satisfies Telemetry
+        })
       })
 
       yield* Effect.forkScoped(
@@ -424,7 +425,7 @@ export class ThreadTelemetry extends Context.Service<
                     }
                     return yield* notify
                   case "ToolCallFinished":
-                    dirty.add(sessionId)
+                    if (mayChangeFiles(event.toolCall.toolName)) dirty.add(sessionId)
                     editing.get(sessionId)?.delete(event.toolCall.toolUseId)
                     if (activity.get(sessionId)?.toolUseId === event.toolCall.toolUseId) {
                       activity.delete(sessionId)
@@ -468,14 +469,14 @@ export class ThreadTelemetry extends Context.Service<
         noticeOutsideChanges.pipe(Effect.repeat(Schedule.spaced(pace.outside)), Effect.ignore),
       )
 
-      const watch: Stream.Stream<ReadonlyArray<Telemetry>> = Stream.unwrap(
+      const watch = yield* Stream.unwrap(
         Effect.gen(function* () {
           const updates = yield* PubSub.subscribe(changed)
           return Stream.concat(Stream.succeed(undefined), Stream.fromSubscription(updates)).pipe(
             Stream.mapEffect(() => snapshot),
           )
         }),
-      )
+      ).pipe(Stream.share({ capacity: 1, replay: 1, strategy: "sliding" }))
 
       const insideOf = (folder: string, path: string) => {
         const own = isAbsolute(path) ? relative(folder, path) : path
@@ -486,11 +487,13 @@ export class ThreadTelemetry extends Context.Service<
 
       const projectMap = (projectId: string) =>
         Effect.gen(function* () {
-          const sessions = (yield* repo.listAll).filter(
-            (session) => live(session) && session.projectId === projectId,
+          const sessions = (yield* repo.listLive).filter(
+            (session) => session.projectId === projectId,
           )
+          const counts = new Map<string, number>()
           const folders = new Map<string, ReadonlyArray<string>>()
           for (const { worktreePath } of sessions) {
+            counts.set(worktreePath, (counts.get(worktreePath) ?? 0) + 1)
             if (folders.has(worktreePath)) continue
             folders.set(
               worktreePath,
@@ -505,7 +508,7 @@ export class ThreadTelemetry extends Context.Service<
               Effect.gen(function* () {
                 const folder = session.worktreePath
                 const changed = folders.get(folder) ?? []
-                const alone = sessions.filter((each) => each.worktreePath === folder).length === 1
+                const alone = counts.get(folder) === 1
                 return {
                   sessionId: session.id,
                   worktree: folder,

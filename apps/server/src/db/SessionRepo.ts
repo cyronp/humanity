@@ -275,6 +275,7 @@ export class SessionRepo extends Context.Service<
     readonly insert: (session: Session) => Effect.Effect<void>
     readonly get: (sessionId: string) => Effect.Effect<Option.Option<Session>>
     readonly listByProject: (projectId: string) => Effect.Effect<ReadonlyArray<Session>>
+    readonly listLive: Effect.Effect<ReadonlyArray<Session>>
     readonly listAll: Effect.Effect<ReadonlyArray<Session>>
     readonly listByStatus: (
       statuses: ReadonlyArray<SessionStatus>,
@@ -434,6 +435,12 @@ export class SessionRepo extends Context.Service<
         Result: SessionRow,
         execute: (projectId) =>
           sql`SELECT * FROM sessions WHERE project_id = ${projectId} ORDER BY created_at DESC, rowid DESC`,
+      })
+      const findLive = SqlSchema.findAll({
+        Request: Schema.Void,
+        Result: SessionRow,
+        execute: () =>
+          sql`SELECT * FROM sessions WHERE status <> 'ended' AND archived_at IS NULL ORDER BY updated_at DESC, rowid DESC`,
       })
       const findAll = SqlSchema.findAll({
         Request: Schema.Void,
@@ -1419,6 +1426,10 @@ export class SessionRepo extends Context.Service<
         insert,
         get,
         listByProject,
+        listLive: findLive().pipe(
+          Effect.map((rows) => rows.map(toSession)),
+          Effect.orDie,
+        ),
         listAll,
         listByStatus,
         update,

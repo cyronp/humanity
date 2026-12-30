@@ -3683,14 +3683,14 @@ export class SessionService extends Context.Service<
       const earlierMessages = (sessionId: string, before: string) =>
         Effect.andThen(get(sessionId), repo.transcriptPage(sessionId, before))
 
-      const watchAll: Stream.Stream<ReadonlyArray<Session>> = Stream.unwrap(
+      const watchAll = yield* Stream.unwrap(
         Effect.gen(function* () {
           const changes = yield* events.subscribeListChanged
           return Stream.concat(Stream.succeed(undefined), Stream.fromSubscription(changes)).pipe(
             Stream.mapEffect(() => repo.listAll),
           )
         }),
-      )
+      ).pipe(Stream.share({ capacity: 1, replay: 1, strategy: "sliding" }))
 
       const orphaned = yield* repo.listByStatus(["running", "waiting_for_human"])
       yield* repo.closeStaleSpans(orphaned.map((session) => session.id))

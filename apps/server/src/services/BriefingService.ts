@@ -231,10 +231,10 @@ export class BriefingService extends Context.Service<
             unresolved: false,
           })
         }
+        const lookup = yield* pullRequests.projectLookup
         const feeds = yield* Effect.forEach(
           sessions.values(),
-          (session) =>
-            Effect.map(pullRequests.cachedFeed(session), (feed) => [session, feed] as const),
+          (session) => Effect.map(lookup.feed(session), (feed) => [session, feed] as const),
           { concurrency: 4 },
         )
         const told = new Set<string>()

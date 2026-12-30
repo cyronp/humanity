@@ -3,7 +3,7 @@ import { Context, Effect, Layer, Stream } from "effect"
 import { QueueRepo } from "../db/QueueRepo.ts"
 import { SessionRepo } from "../db/SessionRepo.ts"
 import { PreferencesService } from "./PreferencesService.ts"
-import { PullRequestService } from "./PullRequestService.ts"
+import { type ProjectLookup, PullRequestService } from "./PullRequestService.ts"
 import { SessionService } from "./SessionService.ts"
 import { ThreadTelemetry } from "./ThreadTelemetry.ts"
 
@@ -29,9 +29,9 @@ export class MergedThreads extends Context.Service<
       const queue = yield* QueueRepo
       const repo = yield* SessionRepo
 
-      const mergedSince = (session: Session, since: string) =>
+      const mergedSince = (session: Session, since: string, lookup: ProjectLookup) =>
         Effect.gen(function* () {
-          const pullRequest = (yield* pullRequests.cachedFeed(session))?.pullRequest
+          const pullRequest = (yield* lookup.feed(session))?.pullRequest
           if (pullRequest?.state !== "merged" || pullRequest.mergedAt === null) return undefined
           const mergedAt = Date.parse(pullRequest.mergedAt)
           if (mergedAt < Date.parse(since)) return undefined
@@ -43,8 +43,9 @@ export class MergedThreads extends Context.Service<
       const look = Effect.gen(function* () {
         const { archiveMergedSince } = yield* preferences.threads
         if (archiveMergedSince === null) return
-        for (const session of (yield* repo.listAll).filter(isResting)) {
-          const pullRequest = yield* mergedSince(session, archiveMergedSince)
+        const lookup = yield* pullRequests.projectLookup
+        for (const session of (yield* repo.listLive).filter(isResting)) {
+          const pullRequest = yield* mergedSince(session, archiveMergedSince, lookup)
           if (pullRequest === undefined) continue
           if ((yield* queue.list(session.id)).length > 0) continue
           if (!(yield* telemetry.nothingLeft(session))) continue
