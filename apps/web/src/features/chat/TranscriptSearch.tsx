@@ -1,4 +1,6 @@
-import type { ChatMessage, ToolCall } from "@humanity/contracts"
+import { useAtomValue } from "@effect/atom-react"
+import { liveToolsAtom } from "@/features/session/atoms"
+import type { SessionId, ChatMessage, ToolCall } from "@humanity/contracts"
 import { ChevronDown, ChevronUp, ListTree, Search, X } from "lucide-react"
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react"
 import { cn } from "cn"
@@ -23,12 +25,14 @@ import {
 } from "./transcriptIndex.ts"
 
 export function TranscriptSearch({
+  sessionId,
   messages,
   toolCalls,
   hasEarlier,
   onFocus,
   onClose,
 }: {
+  readonly sessionId: SessionId
   readonly messages: ReadonlyArray<ChatMessage>
   readonly toolCalls: Readonly<Record<string, ToolCall>>
   readonly hasEarlier: boolean
@@ -39,7 +43,11 @@ export function TranscriptSearch({
   const [filter, setFilter] = useState<TranscriptFilter>("all")
   const [current, setCurrent] = useState(-1)
   const input = useRef<HTMLInputElement>(null)
-  const entries = useMemo(() => transcriptEntries(messages, toolCalls), [messages, toolCalls])
+  const live = useAtomValue(liveToolsAtom(sessionId))
+  const entries = useMemo(
+    () => transcriptEntries(messages, live ? { ...toolCalls, ...live } : toolCalls),
+    [messages, toolCalls, live],
+  )
   const hits = useMemo(() => searchTranscript(entries, query, filter), [entries, query, filter])
   const counts = useMemo(() => filterCounts(entries, query), [entries, query])
   const outline = useMemo(() => transcriptOutline(entries), [entries])

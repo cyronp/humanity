@@ -381,27 +381,8 @@ export const joinEarlier = (
   }
 }
 
-export const sameStableSessionView = (a: SessionView, b: SessionView): boolean =>
-  a === b ||
-  (a.session === b.session &&
-    a.messages === b.messages &&
-    a.hasEarlier === b.hasEarlier &&
-    a.toolCalls === b.toolCalls &&
-    a.skills === b.skills &&
-    a.approvals === b.approvals &&
-    a.error === b.error &&
-    a.usage === b.usage &&
-    a.turnChanges === b.turnChanges &&
-    a.queued === b.queued &&
-    a.todos === b.todos &&
-    a.tasks === b.tasks &&
-    a.agentComments === b.agentComments &&
-    a.suggestion === b.suggestion)
-
 export const stripSessionDrafts = (view: SessionView): SessionView =>
-  view.draft === "" && view.thinkingDraft === ""
-    ? view
-    : { ...view, draft: "", thinkingDraft: "" }
+  view.draft === "" && view.thinkingDraft === "" ? view : { ...view, draft: "", thinkingDraft: "" }
 
 export const isBusy = (status: SessionStatus): boolean =>
   status === "running" || status === "waiting_for_human"

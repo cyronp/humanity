@@ -1,4 +1,6 @@
 import type { TranscriptApproval, ToolCall } from "@humanity/contracts"
+import { useAtomValue } from "@effect/atom-react"
+import { liveToolsAtom } from "@/features/session/atoms"
 import { cn } from "cn"
 import type { ReactNode } from "react"
 import { useUiPreferences } from "@/lib/uiPreferences"
@@ -37,10 +39,21 @@ export function ToolCallCard({
       startOpen={expandToolCalls || (nested !== undefined && state === "running")}
     >
       <div className="text-xs">
-        <Detail {...props} />
+        {call?.status === "running" && live ? (
+          <LiveDetail {...props} call={call} />
+        ) : (
+          <Detail {...props} />
+        )}
       </div>
     </StepRow>
   )
+}
+
+function LiveDetail(props: ToolCallProps & { readonly call: ToolCall }) {
+  const { call } = props
+  const current = useAtomValue(liveToolsAtom(call.sessionId), (calls) => calls?.[call.toolUseId])
+  const { Detail } = findRenderer(toolRenderers, props.toolName, props.input)
+  return <Detail {...props} call={current ?? call} />
 }
 
 const OUTCOME_LABEL: Record<string, string> = {

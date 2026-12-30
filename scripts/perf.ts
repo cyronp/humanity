@@ -43,9 +43,9 @@ import { SessionEvents } from "../apps/server/src/services/SessionEvents.ts"
 import { GitService } from "../apps/server/src/services/GitService.ts"
 import {
   reduceSessionEvents,
-  sameStableSessionView,
   type SessionView,
 } from "../apps/web/src/features/session/state.ts"
+import { sessionFrame } from "../apps/web/src/features/session/batchEvents.ts"
 import { activityOfThread } from "../apps/web/src/features/session/activity.ts"
 import { transcriptItems, turnParts } from "../apps/web/src/features/chat/turns.ts"
 import { childAttention } from "../apps/web/src/features/sidebar/threadTree.ts"
@@ -691,16 +691,27 @@ function measureWebLogic() {
   }
 
   // Verify draft isolation keeps stable view unchanged across 500 text/thinking deltas
-  let cur: SessionView | undefined = view
+  let cur = { live: view, stable: view }
   let stableDeltaUpdates = 0
   for (let i = 0; i < 500; i++) {
-    const next = reduceSessionEvents(cur, [
+    const next = sessionFrame(cur, [
       i % 2 === 0 ? { _tag: "TextDelta", text: "word " } : { _tag: "ThinkingDelta", text: "hmm " },
-    ])
-    if (cur !== undefined && next !== undefined && !sameStableSessionView(cur, next)) {
+    ])!
+    if (cur.stable !== next.stable) {
       stableDeltaUpdates++
     }
     cur = next
+  }
+
+  const burst: Array<SessionEvent> = Array.from({ length: 512 }, () => ({
+    _tag: "ToolOutputDelta",
+    toolUseId: "tu-398",
+    text: "x".repeat(512),
+  }))
+  const capped = sessionFrame(cur, burst)!
+  const content = capped.live.toolCalls["tu-398"]?.output?.content
+  if (capped.stable !== view || content !== "x".repeat(200_000)) {
+    throw new Error("Tool output must update the running call without invalidating the workspace")
   }
 
   const sessions200: Array<Session> = Array.from({ length: 200 }, (_, i) => ({
@@ -717,6 +728,9 @@ function measureWebLogic() {
     results: [
       benchSync("web.reduceSessionEvents(1000 deltas)", 20, () => {
         reduceSessionEvents(view, streamEvents)
+      }),
+      benchSync("web.sessionFrame(512 output chunks at cap)", 50, () => {
+        sessionFrame(capped, burst)
       }),
       benchSync("web.transcriptItems(400 msgs)", 100, () => {
         transcriptItems(messages)

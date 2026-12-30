@@ -430,6 +430,7 @@ export function Workspace({
           {searching && (
             <div className="pointer-events-none absolute inset-x-0 top-14 z-20 flex justify-center">
               <TranscriptSearch
+                sessionId={session.id}
                 messages={transcript.messages}
                 toolCalls={transcript.toolCalls}
                 hasEarlier={transcript.hasEarlier}
