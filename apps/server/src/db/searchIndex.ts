@@ -14,6 +14,7 @@ import {
 } from "@humanity/contracts"
 import { Effect, Schema } from "effect"
 import { type SqlClient, SqlSchema } from "effect/sql"
+import type { Statement } from "effect/sql"
 import { describeCall } from "../agent/handoff.ts"
 
 export interface SearchEntry {
@@ -103,7 +104,12 @@ export const searchMessages = (
     readonly query: string
     readonly projectIds?: ReadonlyArray<string> | undefined
     readonly limit?: number | undefined
+    readonly searchId?: string | undefined
   },
+  read: (
+    query: Statement.Statement<unknown>,
+    key?: string,
+  ) => Effect.Effect<ReadonlyArray<unknown>, unknown> = (query) => query,
 ): Effect.Effect<ReadonlyArray<MessageHit>> => {
   const match = matchExpression(options.query)
   if (match === undefined) return Effect.succeed([])
@@ -112,7 +118,9 @@ export const searchMessages = (
   const find = SqlSchema.findAll({
     Request: Schema.Void,
     Result: HitRow,
-    execute: () => sql`
+    execute: () =>
+      read(
+        sql`
       SELECT search_index.session_id AS session_id,
              sessions.project_id AS project_id,
              search_index.message_id AS message_id,
@@ -127,6 +135,8 @@ export const searchMessages = (
       ORDER BY bm25(search_index), messages.created_at DESC
       LIMIT ${limit}
     `,
+        options.searchId,
+      ),
   })
   return find().pipe(
     Effect.map((rows) =>

@@ -414,6 +414,7 @@ export const SessionsRpcs = RpcGroup.make(
   }),
   Rpc.make("Sessions.search", {
     payload: {
+      searchId: Schema.optional(Schema.String),
       query: Schema.String,
       projectIds: Schema.optional(Schema.Array(ProjectId)),
       limit: Schema.optional(Schema.Number),

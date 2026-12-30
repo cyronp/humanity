@@ -32,6 +32,7 @@ export function MessageResults({
   readonly filters?: ThreadFilters | undefined
   readonly onPick: () => void
 }) {
+  const [searchId] = useState(() => crypto.randomUUID())
   const search = useAtomSet(searchMessagesAtom, { mode: "promiseExit" })
   const navigate = useNavigate()
   const sessions = useAtomValue(allSessionsAtom)
@@ -61,7 +62,11 @@ ${projectIds?.join(",") ?? ""}`
     let current = true
     const timer = setTimeout(() => {
       void search({
-        payload: { query, ...(projectIds === undefined ? {} : { projectIds: [...projectIds] }) },
+        payload: {
+          searchId,
+          query,
+          ...(projectIds === undefined ? {} : { projectIds: [...projectIds] }),
+        },
       }).then((exit) => {
         if (!current) return
         setFound(
@@ -75,7 +80,7 @@ ${projectIds?.join(",") ?? ""}`
       current = false
       clearTimeout(timer)
     }
-  }, [projectIds, query, search, searchKey, searchable])
+  }, [projectIds, query, search, searchKey, searchable, searchId])
 
   const titles = useMemo(() => {
     const map = new Map<

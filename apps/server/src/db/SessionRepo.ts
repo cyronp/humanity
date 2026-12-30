@@ -33,6 +33,7 @@ import {
 import { Context, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient, SqlSchema } from "effect/sql"
 import type { HandoffSource } from "../agent/handoff.ts"
+import { makeSearchReader } from "./searchReader.ts"
 import { compactRawAnchor } from "../agent/forkPoint.ts"
 import {
   indexMessage,
@@ -410,6 +411,7 @@ export class SessionRepo extends Context.Service<
     readonly search: (options: {
       readonly query: string
       readonly projectIds?: ReadonlyArray<string> | undefined
+      readonly searchId?: string | undefined
       readonly limit?: number | undefined
     }) => Effect.Effect<ReadonlyArray<MessageHit>>
     readonly pruneSearch: Effect.Effect<void>
@@ -1353,11 +1355,13 @@ export class SessionRepo extends Context.Service<
           Effect.orDie,
         )
 
+      const readSearch = yield* makeSearchReader(sql)
       const search = (options: {
         readonly query: string
         readonly projectIds?: ReadonlyArray<string> | undefined
+        readonly searchId?: string | undefined
         readonly limit?: number | undefined
-      }) => searchMessages(sql, options)
+      }) => searchMessages(sql, options, readSearch)
 
       const pruneSearch = pruneOrphans(sql).pipe(Effect.orDie)
 

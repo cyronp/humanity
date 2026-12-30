@@ -648,6 +648,7 @@ export class SessionService extends Context.Service<
     readonly search: (options: {
       readonly query: string
       readonly projectIds?: ReadonlyArray<string> | undefined
+      readonly searchId?: string | undefined
       readonly limit?: number | undefined
     }) => Effect.Effect<ReadonlyArray<MessageHit>>
     readonly subscribe: (sessionId: string) => Stream.Stream<SessionEvent, SessionNotFound>
