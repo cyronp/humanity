@@ -1,6 +1,6 @@
 import type { CheckpointChange, FileDiff } from "@humanity/contracts"
 import { countChanges, parseUnifiedDiff } from "@humanity/diff"
-import { Context, Data, Effect, FileSystem, Layer } from "effect"
+import { Cache, Context, Data, Effect, Exit, FileSystem, Layer } from "effect"
 import { randomUUID } from "node:crypto"
 import { join, resolve } from "node:path"
 import { isInsideDir } from "../paths.ts"
@@ -358,13 +358,30 @@ export class CheckpointStore extends Context.Service<
             .pipe(Effect.ignore)
         })
 
+      const pathCache = yield* Cache.makeWith(
+        ({
+          sessionId,
+          folder,
+          from,
+          to,
+        }: {
+          sessionId: string
+          folder: string
+          from: string
+          to: string
+        }) =>
+          Effect.map(
+            run(sessionId, folder, ["diff", "--name-only", "--no-renames", "-z", from, to, "--"]),
+            parseNulList,
+          ),
+        {
+          capacity: 512,
+          timeToLive: (exit) =>
+            Exit.isSuccess(exit) && exit.value.length <= 2000 ? "15 minutes" : 0,
+        },
+      )
       const changedPaths = (sessionId: string, folder: string, from: string, to: string) =>
-        from === to
-          ? Effect.succeed([])
-          : Effect.map(
-              run(sessionId, folder, ["diff", "--name-only", "--no-renames", "-z", from, to, "--"]),
-              (out) => out.split("\0").filter((path) => path !== ""),
-            )
+        from === to ? Effect.succeed([]) : Cache.get(pathCache, { sessionId, folder, from, to })
 
       const fileDiffs = (
         sessionId: string,

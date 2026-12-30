@@ -82,6 +82,11 @@ export class CheckpointRepo extends Context.Service<
     readonly latest: (sessionId: string) => Effect.Effect<Option.Option<Checkpoint>>
     readonly earliest: (sessionId: string) => Effect.Effect<Option.Option<Checkpoint>>
     readonly listTurns: (sessionId: string) => Effect.Effect<ReadonlyArray<Checkpoint>>
+    readonly recentTurns: (
+      sessionId: string,
+      folder: string,
+      limit: number,
+    ) => Effect.Effect<ReadonlyArray<TurnChangesRecord>>
     readonly listTurnRecords: (sessionId: string) => Effect.Effect<ReadonlyArray<TurnChangesRecord>>
     readonly removeForMessages: (
       sessionId: string,
@@ -132,6 +137,16 @@ export class CheckpointRepo extends Context.Service<
           sql`SELECT * FROM checkpoints WHERE session_id = ${sessionId} AND kind = 'turn' ORDER BY rowid`,
       })
 
+      const recentTurns = SqlSchema.findAll({
+        Request: Schema.Struct({
+          sessionId: Schema.String,
+          folder: Schema.String,
+          limit: Schema.Int,
+        }),
+        Result: TurnChangesRow,
+        execute: ({ sessionId, folder, limit }) =>
+          sql`SELECT * FROM turn_changes WHERE session_id=${sessionId} AND folder=${folder} ORDER BY rowid DESC LIMIT ${limit}`,
+      })
       const findTurnRecords = SqlSchema.findAll({
         Request: Schema.String,
         Result: TurnChangesRow,
@@ -244,6 +259,11 @@ export class CheckpointRepo extends Context.Service<
         listTurns: (sessionId) =>
           findTurns(sessionId).pipe(
             Effect.map((rows) => rows.map(toCheckpoint)),
+            Effect.orDie,
+          ),
+        recentTurns: (sessionId, folder, limit) =>
+          recentTurns({ sessionId, folder, limit }).pipe(
+            Effect.map((rows) => rows.map(toTurnChanges).reverse()),
             Effect.orDie,
           ),
         listTurnRecords: (sessionId) =>

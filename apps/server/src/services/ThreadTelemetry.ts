@@ -164,9 +164,11 @@ export class ThreadTelemetry extends Context.Service<
 
       const everTouched = (session: Session) =>
         Effect.gen(function* () {
-          const turns = (yield* checkpointRepo.listTurnRecords(session.id))
-            .filter((turn) => turn.folder === session.worktreePath)
-            .slice(-MAX_TURNS_READ)
+          const turns = yield* checkpointRepo.recentTurns(
+            session.id,
+            session.worktreePath,
+            MAX_TURNS_READ,
+          )
           const paths = yield* Effect.forEach(
             turns,
             (turn) =>
