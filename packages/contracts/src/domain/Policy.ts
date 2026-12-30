@@ -40,6 +40,20 @@ export const THREAD_CONTROL_TOOLS: ReadonlyArray<string> =
 export const isThreadControlToolName = (name: string): name is ThreadControlToolName =>
   THREAD_CONTROL_TOOL_NAMES.some((each) => each === name)
 
+export const APP_TOOL_NAMES = [
+  "thread_search",
+  "thread_read",
+  "thread_organize",
+  "usage_status",
+  "memory_search",
+] as const
+export type AppToolName = (typeof APP_TOOL_NAMES)[number]
+
+export const APP_TOOLS: ReadonlyArray<string> = APP_TOOL_NAMES.map(humanityTool)
+
+export const isAppToolName = (name: string): name is AppToolName =>
+  APP_TOOL_NAMES.some((each) => each === name)
+
 export const TERMINAL_TOOL_NAMES = [
   "terminal_list",
   "terminal_read",
@@ -171,6 +185,7 @@ export const AUTO_TOOLS: ReadonlyArray<string> = [
   THREAD_HISTORY_TOOL,
   THREAD_RESULT_TOOL,
   ...THREAD_CONTROL_TOOLS,
+  ...APP_TOOLS,
   ...TERMINAL_TOOLS,
   ...PREVIEW_TOOLS,
   ...CHECK_TOOLS,

@@ -182,6 +182,18 @@ export const describeCall = (name: string, input: unknown): string => {
       return `Sent a message to thread ${stringField(fields, "thread_id") ?? ""}`.trimEnd()
     case "mcp__humanity__thread_diff":
       return `Read the changes of thread ${stringField(fields, "thread_id") ?? ""}`.trimEnd()
+    case "mcp__humanity__thread_search": {
+      const query = stringField(fields, "query")
+      return query === undefined ? "Listed threads" : `Searched threads for "${oneLine(query)}"`
+    }
+    case "mcp__humanity__thread_read":
+      return `Read thread ${stringField(fields, "thread_id") ?? ""}`.trimEnd()
+    case "mcp__humanity__thread_organize":
+      return `Organized thread ${stringField(fields, "thread_id") ?? ""}`.trimEnd()
+    case "mcp__humanity__usage_status":
+      return "Read the plan's limits"
+    case "mcp__humanity__memory_search":
+      return "Searched the kept rules and decisions"
     case "mcp__humanity__thread_cancel":
       return `Stopped thread ${stringField(fields, "thread_id") ?? ""}`.trimEnd()
     case "Edit":

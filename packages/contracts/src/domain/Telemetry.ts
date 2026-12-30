@@ -107,6 +107,16 @@ export const activityOf = (toolName: string, input: unknown): string => {
       return "Running checks"
     case "mcp__humanity__open_thread":
       return "Opening a thread"
+    case "mcp__humanity__thread_search":
+      return "Searching threads"
+    case "mcp__humanity__thread_read":
+      return "Reading a thread"
+    case "mcp__humanity__thread_organize":
+      return "Organizing a thread"
+    case "mcp__humanity__usage_status":
+      return "Checking the plan's limits"
+    case "mcp__humanity__memory_search":
+      return "Searching memory"
     case "mcp__humanity__thread_result":
       return "Waiting for a thread"
   }

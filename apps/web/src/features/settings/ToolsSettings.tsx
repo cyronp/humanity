@@ -60,8 +60,8 @@ const TOOLS: ReadonlyArray<{
   },
   {
     tool: "openThread",
-    label: "Open new threads",
-    detail: "Starts another thread in the project when you ask",
+    label: "Threads",
+    detail: "Opens, finds, reads and organizes threads when you ask",
   },
   {
     tool: "skills",

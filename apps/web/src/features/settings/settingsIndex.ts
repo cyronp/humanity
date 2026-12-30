@@ -153,7 +153,11 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
     label: "Comments on the changes",
     keywords: ["review", "code review", "comment_on_changes", "diff"],
   },
-  { section: "tools", label: "Open new threads", keywords: ["open_thread"] },
+  {
+    section: "tools",
+    label: "Threads",
+    keywords: ["open_thread", "open new threads", "search", "archive"],
+  },
   { section: "tools", label: "Skills from your other agents", keywords: ["load_skill"] },
   {
     section: "repositories",

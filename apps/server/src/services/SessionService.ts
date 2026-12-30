@@ -31,6 +31,7 @@ import {
   effectiveSettingsOf,
   ruleFor,
   type AgentProvider,
+  APP_TOOL_NAMES,
   AUTO_TOOLS,
   type Autonomy,
   autonomyAfterPlan,
@@ -233,6 +234,7 @@ import { lastLines, shellReady } from "./sessionScripts.ts"
 import { makeProofOfWork } from "../checks/proofOfWork.ts"
 import { makeArena } from "../checks/arena.ts"
 import { makeCheckTools } from "../checks/agentTools.ts"
+import { makeAppTools } from "../agent/appTools.ts"
 import {
   decodeThreadId,
   decodeThreadSend,
@@ -1608,6 +1610,14 @@ export class SessionService extends Context.Service<
                       threads: threadControl(session),
                     }
                   : {}),
+                app: {
+                  offered: APP_TOOL_NAMES.filter((name) =>
+                    name === "memory_search"
+                      ? remembers && !isNoProject(session.projectId)
+                      : offered.openThread,
+                  ),
+                  call: appTools(session),
+                },
                 ...(skillCatalog.length > 0
                   ? {
                       skills: {
@@ -2655,6 +2665,30 @@ export class SessionService extends Context.Service<
           )
           return yield* checkpoints.fileDiffs(child.id, child.worktreePath, first.value.commit, end)
         })
+
+      const appTools = (session: Session) => {
+        const said = (error: { readonly message: string; readonly _tag: string }) =>
+          error.message || error._tag
+        return makeAppTools({
+          session,
+          threads: repo.listAll,
+          projects: projects.list,
+          search: repo.search,
+          entries: (thread) =>
+            Effect.map(threadEntries(thread.id, session.provider), ({ entries }) => entries),
+          rename: (id, title) => Effect.mapError(rename(id, title), said),
+          pin: (id, pinned) => Effect.mapError(setPinned(id, pinned), said),
+          archive: (id, archived) => Effect.mapError(setArchived(id, archived), said),
+          markUnread: (id, unread) => Effect.mapError(setUnread(id, unread), said),
+          usage: repo.getUsage(session.id),
+          otherUsage: usage.otherAccounts(session.provider, false),
+          memories: memories.selection({
+            projectId: session.projectId,
+            provider: session.provider,
+            sessionId: session.id,
+          }),
+        })
+      }
 
       const threadControl =
         (parent: Session) =>

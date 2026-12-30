@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { HUMANITY_TOOL_TOKENS, ProjectId, SessionId } from "@humanity/contracts"
+import { APP_TOOL_NAMES, HUMANITY_TOOL_TOKENS, ProjectId, SessionId } from "@humanity/contracts"
 import { Effect, Exit, Layer, Scope } from "effect"
 import {
   callerToolUseId,
@@ -14,6 +14,10 @@ import { ServerConfig } from "../src/ServerConfig.ts"
 import { THREAD_RESULT_TOOL_DEFINITION } from "../src/agent/threadResult.ts"
 import { THREAD_CONTROL_TOOL_DEFINITIONS } from "../src/agent/threadTools.ts"
 import { systemPromptAppend } from "../src/agent/AgentRunnerLive.ts"
+import { APP_TOOL_DEFINITIONS } from "../src/agent/appTools.ts"
+import { CHECK_TOOL_DEFINITIONS } from "../src/checks/agentTools.ts"
+import { FORGE_TOOL_DEFINITIONS } from "../src/forge/agentTools.ts"
+import { PREVIEW_TOOL_DEFINITIONS } from "../src/preview/agentTools.ts"
 import { REVIEW_TOOL_DEFINITIONS } from "../src/agent/reviewTools.ts"
 import { VISUAL_TOOL_DEFINITIONS } from "../src/agent/visualTools.ts"
 import { HUMANITY_INSTRUCTIONS, TERMINAL_TOOL_DEFINITIONS } from "../src/terminal/agentTools.ts"
@@ -199,12 +203,18 @@ describe("Humanity's MCP server", () => {
       sent(OPEN_THREAD_TOOL_DEFINITION) +
       sent(THREAD_RESULT_TOOL_DEFINITION) +
       THREAD_CONTROL_TOOL_DEFINITIONS.map(sent).join("") +
+      APP_TOOL_NAMES.filter((name) => name !== "memory_search")
+        .map((name) => JSON.stringify(APP_TOOL_DEFINITIONS[name]))
+        .join("") +
       systemPromptAppend(true).slice(systemPromptAppend(false).length)
     for (const [tool, text] of [
       ["terminals", terminals],
       ["openThread", openThread],
       ["visuals", VISUAL_TOOL_DEFINITIONS.map(sent).join("")],
       ["review", REVIEW_TOOL_DEFINITIONS.map(sent).join("")],
+      ["preview", PREVIEW_TOOL_DEFINITIONS.map(sent).join("")],
+      ["checks", CHECK_TOOL_DEFINITIONS.map(sent).join("")],
+      ["forge", FORGE_TOOL_DEFINITIONS.map(sent).join("")],
     ] as const) {
       const ratio = estimate(text) / HUMANITY_TOOL_TOKENS[tool]
       assert.isTrue(

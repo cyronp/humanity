@@ -94,6 +94,8 @@ const STATUS: Readonly<Record<SessionStatus, string>> = {
   ended: "ended",
 }
 
+export const threadStatusText = (status: SessionStatus): string => STATUS[status]
+
 export interface DiffTotals {
   readonly files: number
   readonly additions: number
