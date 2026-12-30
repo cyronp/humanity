@@ -13,7 +13,6 @@ import {
   type ThreadWork,
   SessionId,
 } from "@humanity/contracts"
-import { countChanges } from "@humanity/diff"
 import {
   Context,
   type Duration,
@@ -145,15 +144,9 @@ export class ThreadTelemetry extends Context.Service<
         )
 
       const changedIn = (folder: string) =>
-        git.diff(folder).pipe(
-          Effect.map((diff) =>
-            diff.files.map((file): ChangedFile => {
-              const { added, removed } = countChanges(file.hunks)
-              return { path: file.filePath, additions: added, deletions: removed }
-            }),
-          ),
-          Effect.orElseSucceed((): ReadonlyArray<ChangedFile> => []),
-        )
+        git
+          .diffStat(folder)
+          .pipe(Effect.orElseSucceed((): ReadonlyArray<ChangedFile> => []))
 
       const lastTouched = (session: Session) =>
         Effect.gen(function* () {
@@ -210,6 +203,7 @@ export class ThreadTelemetry extends Context.Service<
           if (isNoProject(session.projectId)) {
             return { diff: null, own: totalsOf([]), commits: 0 } satisfies Work
           }
+          const commits = yield* commitsOf(session)
           const changed = yield* changedIn(session.worktreePath)
           const touched =
             changed.length === 0 || (session.inWorktree && alone)
@@ -226,7 +220,7 @@ export class ThreadTelemetry extends Context.Service<
             own: totalsOf(
               touched === undefined ? changed : changed.filter((file) => touched.has(file.path)),
             ),
-            commits: yield* commitsOf(session),
+            commits,
           } satisfies Work
         })
 
@@ -272,20 +266,72 @@ export class ThreadTelemetry extends Context.Service<
         const ids = [...dirty]
         dirty.clear()
         const sessions = (yield* repo.listAll).filter(live)
+        const byId = new Map<string, Session>(
+          sessions.map((session) => [session.id, session] as const),
+        )
         const inFolder = new Map<string, number>()
         for (const { worktreePath } of sessions) {
           inFolder.set(worktreePath, (inFolder.get(worktreePath) ?? 0) + 1)
         }
+        const byFolder = new Map<string, Array<Session>>()
         for (const id of ids) {
-          const session = sessions.find((each) => each.id === id)
+          const session = byId.get(id)
           if (session === undefined) {
             works.delete(id)
             pulses.delete(id)
             continue
           }
-          pulses.set(id, yield* pulseOf(session))
-          works.set(id, yield* workOf(session, inFolder.get(session.worktreePath) === 1))
+          const group = byFolder.get(session.worktreePath)
+          if (group === undefined) byFolder.set(session.worktreePath, [session])
+          else group.push(session)
         }
+        yield* Effect.forEach(
+          [...byFolder.values()],
+          (group) =>
+            Effect.gen(function* () {
+              // Capture pulses before inspecting git so any concurrent write invalidates the next tick.
+              for (const session of group) {
+                pulses.set(session.id, yield* pulseOf(session))
+              }
+              const commitsBySession = new Map<string, number>()
+              for (const session of group) {
+                commitsBySession.set(
+                  session.id,
+                  isNoProject(session.projectId) ? 0 : yield* commitsOf(session),
+                )
+              }
+              const folder = group[0]!.worktreePath
+              const needsGit = group.some((session) => !isNoProject(session.projectId))
+              const changed = needsGit ? yield* changedIn(folder) : []
+              for (const session of group) {
+                if (isNoProject(session.projectId)) {
+                  works.set(session.id, { diff: null, own: totalsOf([]), commits: 0 })
+                  continue
+                }
+                const alone = inFolder.get(session.worktreePath) === 1
+                const touched =
+                  changed.length === 0 || (session.inWorktree && alone)
+                    ? undefined
+                    : yield* lastTouched(session)
+                works.set(session.id, {
+                  diff:
+                    changed.length === 0
+                      ? null
+                      : {
+                          ...totalsOf(changed),
+                          paths: changed.slice(0, THREAD_FILES_LIMIT).map((file) => file.path),
+                        },
+                  own: totalsOf(
+                    touched === undefined
+                      ? changed
+                      : changed.filter((file) => touched.has(file.path)),
+                  ),
+                  commits: commitsBySession.get(session.id) ?? 0,
+                })
+              }
+            }),
+          { concurrency: 4, discard: true },
+        )
         yield* notify
       })
 

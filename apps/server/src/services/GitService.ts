@@ -48,7 +48,52 @@ export interface GitResult {
   readonly exitCode: number
 }
 
+export interface DiffStatEntry {
+  readonly path: string
+  readonly additions: number
+  readonly deletions: number
+}
+
 const MAX_UNTRACKED_DIFF_BYTES = 512 * 1024
+
+const countUntrackedLines = (bytes: Uint8Array): number => {
+  if (bytes.length === 0) return 0
+  let newlines = 0
+  for (let i = 0; i < bytes.length; i++) {
+    const byte = bytes[i]
+    if (byte === 0) return 0 // binary
+    if (byte === 10) newlines++
+  }
+  return bytes[bytes.length - 1] === 10 ? newlines : newlines + 1
+}
+
+export const parseNumstatZ = (output: string): Array<DiffStatEntry> => {
+  if (output === "") return []
+  const tokens = output.split("\0")
+  const entries: Array<DiffStatEntry> = []
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i]
+    if (token === undefined || token === "") continue
+    const firstTab = token.indexOf("\t")
+    if (firstTab === -1) continue
+    const secondTab = token.indexOf("\t", firstTab + 1)
+    if (secondTab === -1) continue
+    const addedRaw = token.slice(0, firstTab)
+    const deletedRaw = token.slice(firstTab + 1, secondTab)
+    let path = token.slice(secondTab + 1)
+    if (path === "") {
+      // Rename/copy entry in -z format: <added>\t<deleted>\t\0<old>\0<new>\0
+      const newPath = tokens[i + 2]
+      i += 2
+      if (newPath === undefined || newPath === "") continue
+      path = newPath
+    }
+    const additions = addedRaw === "-" ? 0 : Number.parseInt(addedRaw, 10) || 0
+    const deletions = deletedRaw === "-" ? 0 : Number.parseInt(deletedRaw, 10) || 0
+    entries.push({ path, additions, deletions })
+  }
+  return entries
+}
 
 const FOLDER_IN_USE = /failed to delete/
 
@@ -120,6 +165,7 @@ export class GitService extends Context.Service<
       base?: string,
       options?: DiffOptions,
     ) => Effect.Effect<WorkingTreeDiff, GitError>
+    readonly diffStat: (cwd: string) => Effect.Effect<ReadonlyArray<DiffStatEntry>, GitError>
     readonly worktreeAdd: (
       cwd: string,
       options: { readonly path: string; readonly branch: string; readonly base: string },
@@ -349,42 +395,99 @@ export class GitService extends Context.Service<
           } satisfies FileDiff
         }).pipe(Effect.catch(() => Effect.succeed(undefined)))
 
+      const untrackedFileStat = (cwd: string, path: string) =>
+        Effect.gen(function* () {
+          const absolute = join(cwd, path)
+          const info = yield* fs.stat(absolute)
+          if (info.type !== "File") return undefined
+          if (Number(info.size) > MAX_UNTRACKED_DIFF_BYTES) {
+            return { path, additions: 0, deletions: 0 } satisfies DiffStatEntry
+          }
+          const bytes = yield* fs.readFile(absolute)
+          return { path, additions: countUntrackedLines(bytes), deletions: 0 } satisfies DiffStatEntry
+        }).pipe(Effect.catch(() => Effect.succeed(undefined)))
+
+      const failGit = (cwd: string, args: ReadonlyArray<string>, result: GitResult) =>
+        /not a git repository/i.test(result.stderr)
+          ? Effect.fail(new GitNotARepository({ path: cwd }))
+          : Effect.fail(
+              new GitCommandFailed({
+                args: [...args],
+                exitCode: result.exitCode,
+                stderr: result.stderr,
+              }),
+            )
+
       const diff = Effect.fn("GitService.diff")(function* (
         cwd: string,
         base?: string,
         options: DiffOptions = {},
       ) {
-        const hasHead =
-          (yield* execResult(cwd, ["rev-parse", "--verify", "--quiet", "HEAD"])).exitCode === 0
         const against = base ?? "HEAD"
-        const tracked = hasHead
-          ? yield* exec(cwd, [
-              ...STABLE_OUTPUT,
-              "diff",
-              "--no-color",
-              "--no-ext-diff",
-              "--find-renames",
-              ...diffFlags(options),
-              "--end-of-options",
-              against,
-            ])
-          : ""
-        const untrackedPaths = (yield* exec(cwd, [
+        const diffArgs = [
           ...STABLE_OUTPUT,
-          "ls-files",
-          "--others",
-          "--exclude-standard",
-          "-z",
-        ]))
-          .split("\0")
-          .filter((path) => path !== "")
-        const untracked = yield* Effect.forEach(untrackedPaths, (path) =>
-          untrackedFileDiff(cwd, path),
+          "diff",
+          "--no-color",
+          "--no-ext-diff",
+          "--find-renames",
+          ...diffFlags(options),
+          "--end-of-options",
+          against,
+        ]
+        const [trackedResult, untrackedOut] = yield* Effect.all(
+          [
+            execResult(cwd, diffArgs),
+            exec(cwd, [...STABLE_OUTPUT, "ls-files", "--others", "--exclude-standard", "-z"]),
+          ],
+          { concurrency: "unbounded" },
+        )
+        let tracked = ""
+        if (trackedResult.exitCode === 0) {
+          tracked = trackedResult.stdout
+        } else {
+          const hasHead =
+            (yield* execResult(cwd, ["rev-parse", "--verify", "--quiet", "HEAD"])).exitCode === 0
+          if (hasHead) return yield* failGit(cwd, diffArgs, trackedResult)
+        }
+        const untrackedPaths = untrackedOut.split("\0").filter((path) => path !== "")
+        const untracked = yield* Effect.forEach(
+          untrackedPaths,
+          (path) => untrackedFileDiff(cwd, path),
+          { concurrency: 8 },
         )
         return {
           base: against,
           files: [...parseUnifiedDiff(tracked), ...untracked.filter((file) => file !== undefined)],
         } satisfies WorkingTreeDiff
+      })
+
+      const diffStat = Effect.fn("GitService.diffStat")(function* (cwd: string) {
+        const statArgs = [...STABLE_OUTPUT, "diff", "--numstat", "-z", "--find-renames", "HEAD"]
+        const [trackedResult, untrackedOut] = yield* Effect.all(
+          [
+            execResult(cwd, statArgs),
+            exec(cwd, [...STABLE_OUTPUT, "ls-files", "--others", "--exclude-standard", "-z"]),
+          ],
+          { concurrency: "unbounded" },
+        )
+        let tracked = ""
+        if (trackedResult.exitCode === 0) {
+          tracked = trackedResult.stdout
+        } else {
+          const hasHead =
+            (yield* execResult(cwd, ["rev-parse", "--verify", "--quiet", "HEAD"])).exitCode === 0
+          if (hasHead) return yield* failGit(cwd, statArgs, trackedResult)
+        }
+        const untrackedPaths = untrackedOut.split("\0").filter((path) => path !== "")
+        const untracked = yield* Effect.forEach(
+          untrackedPaths,
+          (path) => untrackedFileStat(cwd, path),
+          { concurrency: 8 },
+        )
+        return [
+          ...parseNumstatZ(tracked),
+          ...untracked.filter((entry): entry is DiffStatEntry => entry !== undefined),
+        ]
       })
 
       const worktreeAdd = Effect.fn("GitService.worktreeAdd")(function* (
@@ -671,6 +774,7 @@ export class GitService extends Context.Service<
         diffRange,
         commitDiff,
         diff,
+        diffStat,
         worktreeAdd,
         worktreeRemove,
         worktreeList,

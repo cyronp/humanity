@@ -1,17 +1,27 @@
 import { GITLAB_DEFAULT_HOST, HumanityRpcs, RPC_PATH, TOKEN_PARAM } from "@humanity/contracts"
-import { Effect, Fiber, Layer, Ref } from "effect"
+import { Effect, Fiber, Layer, Ref, Stream } from "effect"
 import {
+  HttpBody,
   HttpRouter,
-  type HttpServerRequest,
+  HttpServerRequest,
   HttpServerResponse,
   HttpStaticServer,
 } from "effect/http"
 import { RpcSerialization, RpcServer } from "effect/rpc"
 import { join } from "node:path"
+import { Readable } from "node:stream"
+import { promisify } from "node:util"
+import { gzip } from "node:zlib"
 import { AuthToken } from "../AuthToken.ts"
 import { answerMcp, HumanityMcp, MCP_PARSE_ERROR, MCP_PATH } from "../mcp/HumanityMcp.ts"
 import { ServerConfig } from "../ServerConfig.ts"
 import { GitLabService } from "../services/GitLabService.ts"
+
+const gzipAsync = promisify(gzip)
+const COMPRESSIBLE_MIME = /^(?:text\/|application\/(?:javascript|json|xml|wasm)|image\/svg\+xml)/i
+const MIN_COMPRESS_BYTES = 1024
+const MAX_GZIP_CACHE_BYTES = 16 * 1024 * 1024
+const HOST_CACHE_TTL_MS = 30_000
 
 const unauthorized = HttpServerResponse.text("Unauthorized: missing or invalid Humanity token.", {
   status: 401,
@@ -105,9 +115,131 @@ export const contentSecurityPolicy = (gitlabHost: string): string =>
 
 const NO_SNIFF = { "x-content-type-options": "nosniff" }
 
-const assetHeaders = HttpRouter.middleware((response) =>
-  Effect.map(response, HttpServerResponse.setHeaders(NO_SNIFF)),
-).layer
+const readBodyBytes = (body: HttpBody.HttpBody): Effect.Effect<Uint8Array | undefined> => {
+  if (body._tag === "Uint8Array") return Effect.succeed(body.body)
+  if (body._tag === "Raw" && body.body instanceof Readable) {
+    const readable = body.body
+    return Effect.tryPromise(async () => {
+      const chunks: Array<Buffer> = []
+      for await (const chunk of readable) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array))
+      }
+      const buf = Buffer.concat(chunks)
+      return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength)
+    }).pipe(Effect.orElseSucceed(() => undefined))
+  }
+  if (body._tag !== "Stream") return Effect.succeed(undefined)
+  return Stream.runCollect(body.stream).pipe(
+    Effect.map((chunks) => {
+      let total = 0
+      for (const chunk of chunks) total += chunk.byteLength
+      const out = new Uint8Array(total)
+      let offset = 0
+      for (const chunk of chunks) {
+        out.set(chunk, offset)
+        offset += chunk.byteLength
+      }
+      return out
+    }),
+    Effect.orElseSucceed(() => undefined),
+  )
+}
+
+const makeAssetHeaders = () => {
+  const cache = new Map<string, Uint8Array>()
+  let cachedBytes = 0
+
+  const remember = (key: string, data: Uint8Array) => {
+    if (data.byteLength > MAX_GZIP_CACHE_BYTES) return
+    const existing = cache.get(key)
+    if (existing !== undefined) {
+      cachedBytes -= existing.byteLength
+      cache.delete(key)
+    }
+    while (cachedBytes + data.byteLength > MAX_GZIP_CACHE_BYTES && cache.size > 0) {
+      const oldest = cache.entries().next().value
+      if (oldest === undefined) break
+      cache.delete(oldest[0])
+      cachedBytes -= oldest[1].byteLength
+    }
+    cache.set(key, data)
+    cachedBytes += data.byteLength
+  }
+
+  return HttpRouter.middleware((effect) =>
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest
+      const response = HttpServerResponse.setHeaders(yield* effect, NO_SNIFF)
+      if (
+        request.method !== "GET" ||
+        response.status !== 200 ||
+        request.headers["range"] !== undefined ||
+        response.headers["content-encoding"] !== undefined
+      ) {
+        return response
+      }
+      const accept = request.headers["accept-encoding"] ?? ""
+      if (!/\bgzip\b/i.test(accept)) return response
+      const body = response.body
+      if (body._tag !== "Stream" && body._tag !== "Uint8Array" && body._tag !== "Raw") {
+        return response
+      }
+      const contentType = response.headers["content-type"] ?? body.contentType ?? ""
+      if (!COMPRESSIBLE_MIME.test(contentType)) return response
+      const headerLen = response.headers["content-length"]
+      const rawLength =
+        body.contentLength ?? (headerLen === undefined ? undefined : Number(headerLen))
+      if (rawLength !== undefined && rawLength < MIN_COMPRESS_BYTES) return response
+
+      const cached = cache.get(request.url)
+      if (cached !== undefined) {
+        return HttpServerResponse.setBody(
+          HttpServerResponse.removeHeader(
+            HttpServerResponse.setHeaders(response, {
+              "content-encoding": "gzip",
+              vary: "Accept-Encoding",
+            }),
+            "content-length",
+          ),
+          HttpBody.uint8Array(cached, contentType),
+        )
+      }
+
+      const raw = yield* readBodyBytes(body)
+      if (raw === undefined || raw.byteLength < MIN_COMPRESS_BYTES) {
+        return raw === undefined
+          ? response
+          : HttpServerResponse.setBody(
+              HttpServerResponse.removeHeader(response, "content-length"),
+              HttpBody.uint8Array(raw, contentType),
+            )
+      }
+
+      const compressed = yield* Effect.tryPromise(() => gzipAsync(raw, { level: 6 })).pipe(
+        Effect.map((buf) => new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength)),
+        Effect.orElseSucceed(() => undefined),
+      )
+      if (compressed === undefined || compressed.byteLength >= raw.byteLength) {
+        return HttpServerResponse.setBody(
+          HttpServerResponse.removeHeader(response, "content-length"),
+          HttpBody.uint8Array(raw, contentType),
+        )
+      }
+
+      remember(request.url, compressed)
+      return HttpServerResponse.setBody(
+        HttpServerResponse.removeHeader(
+          HttpServerResponse.setHeaders(response, {
+            "content-encoding": "gzip",
+            vary: "Accept-Encoding",
+          }),
+          "content-length",
+        ),
+        HttpBody.uint8Array(compressed, contentType),
+      )
+    }),
+  ).layer
+}
 
 const pageHeaders = (gitlabHost: Effect.Effect<string>) =>
   HttpRouter.middleware((response) =>
@@ -129,7 +261,7 @@ export const staticRoutes = (
       root: join(webDist, "assets"),
       prefix: "/assets",
       cacheControl: ASSETS_CACHE,
-    }).pipe(Layer.provide(assetHeaders)),
+    }).pipe(Layer.provide(makeAssetHeaders())),
     HttpStaticServer.layer({ root: webDist, spa: true, cacheControl: PAGE_CACHE }).pipe(
       Layer.provide(pageHeaders(gitlabHost)),
     ),
@@ -140,15 +272,22 @@ const StaticRoute = Layer.unwrap(
     const config = yield* ServerConfig
     if (config.webDist === undefined) return Layer.empty
     const gitlab = yield* GitLabService
-    const known = yield* Ref.make(GITLAB_DEFAULT_HOST)
-    const learn = gitlab.credentials.pipe(Effect.flatMap(({ host }) => Ref.set(known, host)))
+    const known = yield* Ref.make({ host: GITLAB_DEFAULT_HOST, checkedAt: 0 })
+    const learn = gitlab.credentials.pipe(
+      Effect.flatMap(({ host }) => Ref.set(known, { host, checkedAt: Date.now() })),
+    )
     const scope = yield* Effect.scope
     yield* Effect.forkIn(learn, scope)
-    const gitlabHost = Effect.forkIn(learn, scope).pipe(
-      Effect.flatMap(Fiber.await),
-      Effect.timeoutOption(HOST_LOOKUP_TIMEOUT),
-      Effect.andThen(Ref.get(known)),
-    )
+    const gitlabHost = Effect.gen(function* () {
+      const current = yield* Ref.get(known)
+      if (Date.now() - current.checkedAt >= HOST_CACHE_TTL_MS) {
+        yield* Effect.forkIn(learn, scope).pipe(
+          Effect.flatMap(Fiber.await),
+          Effect.timeoutOption(HOST_LOOKUP_TIMEOUT),
+        )
+      }
+      return (yield* Ref.get(known)).host
+    })
     return staticRoutes(config.webDist, gitlabHost).pipe(Layer.orDie)
   }),
 )
