@@ -120,6 +120,18 @@ export const baseHandlers = (options: BaseOptions): MockHandlers => ({
   "Sessions.watchTelemetry": () => stream(options.telemetry ?? []),
   "Sessions.subscribe": (payload: { readonly sessionId: string }) =>
     stream(...(options.views[payload.sessionId] ?? [])),
+  "Files.changes": ({ sessionId }: { readonly sessionId: string }) =>
+    value(
+      (options.diffs?.[sessionId] ?? []).map((file) => ({
+        path: file.filePath,
+        previousPath: file.previousPath,
+        staged: false,
+        unstaged: true,
+        kind: (
+          { create: "untracked", modify: "modified", delete: "deleted", rename: "renamed" } as const
+        )[file.kind],
+      })),
+    ),
   "Sessions.diff": (payload: { readonly sessionId: string; readonly scope?: DiffScope }) => {
     const { scope = "uncommitted", sessionId } = payload
     const uncommitted = options.diffs?.[sessionId] ?? []
@@ -180,7 +192,7 @@ export const baseHandlers = (options: BaseOptions): MockHandlers => ({
       mergeWhenReady: null,
       ...options.feed,
     }),
-  "PullRequests.publication": () =>
+  "PullRequests.publication": ({ sessionId }: { readonly sessionId: string }) =>
     value({
       forge: "github",
       branch: "main",
@@ -189,7 +201,7 @@ export const baseHandlers = (options: BaseOptions): MockHandlers => ({
       upstream: "origin/main",
       ahead: 0,
       behind: 0,
-      uncommitted: 0,
+      uncommitted: options.diffs?.[sessionId]?.length ?? 0,
       ...options.publication,
     }),
   ...options.extra,

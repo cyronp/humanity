@@ -1,4 +1,4 @@
-import type { FileDiff } from "@humanity/contracts"
+import type { FileDiff, StatusEntry } from "@humanity/contracts"
 
 export const ROOT_ID = ""
 
@@ -76,12 +76,23 @@ export interface TreeChanges {
   readonly folders: ReadonlySet<string>
 }
 
-export const treeChanges = (diff: ReadonlyArray<FileDiff>): TreeChanges => {
+const statusKinds: Record<StatusEntry["kind"], ChangeKind> = {
+  added: "create",
+  untracked: "create",
+  copied: "create",
+  modified: "modify",
+  conflicted: "modify",
+  type_changed: "modify",
+  renamed: "rename",
+  deleted: "delete",
+}
+
+export const treeChanges = (entries: ReadonlyArray<StatusEntry>): TreeChanges => {
   const files = new Map<string, ChangeKind>()
   const folders = new Set<string>()
-  for (const file of diff) {
-    files.set(file.filePath, file.kind)
-    for (const folder of ancestorsOf(file.filePath)) folders.add(folder)
+  for (const { path, kind } of entries) {
+    files.set(path, statusKinds[kind])
+    for (const folder of ancestorsOf(path)) folders.add(folder)
   }
   return { files, folders }
 }

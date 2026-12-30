@@ -1,3 +1,4 @@
+import { useThreadTelemetry } from "@/features/telemetry/atoms"
 import { RailButton, RailCount } from "@/components/RailButton"
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
@@ -94,9 +95,7 @@ const BugReportPanel = lazy(() => import("@/features/bug-report/BugReportPanel")
 const BrowserView = lazy(() =>
   import("@/features/browser/BrowserView").then((module) => ({ default: module.BrowserView })),
 )
-const DiffTab = lazy(() =>
-  import("./DiffTab.tsx").then((module) => ({ default: module.DiffTab })),
-)
+const DiffTab = lazy(() => import("./DiffTab.tsx").then((module) => ({ default: module.DiffTab })))
 const CommitsTab = lazy(() =>
   import("./CommitsTab.tsx").then((module) => ({ default: module.CommitsTab })),
 )
@@ -138,25 +137,23 @@ const NO_BADGES: Partial<Record<ShelfTool, ShelfBadge>> = {}
 
 function RepositoryToolRail(props: ToolRailProps) {
   const { session } = props
-  const diff = useAtomValue(sessionDiffAtom(session.id))
+  const telemetry = useThreadTelemetry(session.id)
   const publication = useAtomValue(publicationAtom(session.id))
-  const refreshDiff = useAtomRefresh(sessionDiffAtom(session.id))
   const refreshPublication = useAtomRefresh(publicationAtom(session.id))
 
   useEffect(() => {
-    refreshDiff()
     refreshPublication()
-  }, [session.status, session.branch, refreshDiff, refreshPublication])
+    window.addEventListener("focus", refreshPublication)
+    return () => window.removeEventListener("focus", refreshPublication)
+  }, [session.status, session.branch, session.worktreePath, refreshPublication])
 
-  return (
-    <ToolButtons
-      {...props}
-      counted={shelfBadges(
-        AsyncResult.isSuccess(diff) ? diff.value : undefined,
-        AsyncResult.isSuccess(publication) ? publication.value : undefined,
-      )}
-    />
-  )
+  // During a turn telemetry follows tool writes. At rest publication also tracks editor saves and Git actions.
+  const branch = AsyncResult.isSuccess(publication) ? publication.value : undefined
+  const changed =
+    session.status === "running" || branch === undefined || checkoutMoved(branch)
+      ? telemetry?.diff?.files
+      : branch.uncommitted
+  return <ToolButtons {...props} counted={shelfBadges(changed, branch)} />
 }
 
 function ToolButtons({
@@ -435,7 +432,16 @@ function GitPanel({
     refreshDiff()
     refreshCommits()
     refreshPublication()
-  }, [activity, session.branch, refreshDiff, refreshCommits, refreshPublication])
+    window.addEventListener("focus", refreshDiff)
+    return () => window.removeEventListener("focus", refreshDiff)
+  }, [
+    activity,
+    session.branch,
+    session.worktreePath,
+    refreshDiff,
+    refreshCommits,
+    refreshPublication,
+  ])
 
   const refresh = () => {
     refreshDiff()

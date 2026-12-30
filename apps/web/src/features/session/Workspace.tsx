@@ -7,6 +7,7 @@ import {
   effectiveSettingsOf,
   isBudgetPause,
   isNoProject,
+  mayChangeFiles,
   parseQuestions,
   type Project,
   QUESTION_TOOL,
@@ -134,7 +135,13 @@ export function Workspace({
     () => activityOfThread({ session, messages: held, todos, tasks, toolCalls, approvals }),
     [session, held, todos, tasks, toolCalls, approvals],
   )
-  const activity = Object.keys(view.toolCalls).length + view.approvals.length
+  const activity = useMemo(
+    () =>
+      Object.values(toolCalls).filter(
+        (call) => call.status !== "running" && mayChangeFiles(call.toolName),
+      ).length,
+    [toolCalls],
+  )
   const composer = useRef<ComposerHandle>(null)
   const canReference =
     acceptsMessages(session) && questions === undefined && proposed === undefined && !docked

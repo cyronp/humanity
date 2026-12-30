@@ -1,4 +1,4 @@
-import { type BranchPublication, NO_PROJECT_ID, type WorkingTreeDiff } from "@humanity/contracts"
+import { type BranchPublication, NO_PROJECT_ID } from "@humanity/contracts"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { dismissGuest, guestPanel, onGuestArrival } from "@/features/session/panel/guests"
 import {
@@ -31,16 +31,6 @@ const publication = (patch: Partial<BranchPublication>): BranchPublication => ({
   ...patch,
 })
 
-const diff = (count: number): WorkingTreeDiff => ({
-  base: "HEAD",
-  files: Array.from({ length: count }, (_, index) => ({
-    filePath: `file-${index}.ts`,
-    kind: "modify",
-    binary: false,
-    hunks: [],
-  })),
-})
-
 describe("shelf", () => {
   it("reads what it stored, and falls back on anything else", () => {
     expect(parseShelf({ open: true, tool: "browser" })).toEqual({ open: true, tool: "browser" })
@@ -64,13 +54,16 @@ describe("shelf", () => {
   })
 
   it("badges changed files, else commits waiting for a push", () => {
-    expect(shelfBadges(diff(3), publication({ ahead: 2 }))).toEqual({
+    expect(shelfBadges(undefined, publication({ uncommitted: 2 }))).toEqual({
+      git: { count: 2, label: "2 changed" },
+    })
+    expect(shelfBadges(3, publication({ ahead: 2 }))).toEqual({
       git: { count: 3, label: "3 changed" },
     })
-    expect(shelfBadges(diff(0), publication({ ahead: 2 }))).toEqual({
+    expect(shelfBadges(0, publication({ ahead: 2 }))).toEqual({
       git: { count: 2, label: "2 to push" },
     })
-    expect(shelfBadges(diff(0), publication({ ahead: 0 }))).toEqual({})
+    expect(shelfBadges(0, publication({ ahead: 0 }))).toEqual({})
     expect(shelfBadges(undefined, publication({ upstream: null, ahead: 4 }))).toEqual({})
   })
 })

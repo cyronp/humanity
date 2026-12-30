@@ -1,4 +1,3 @@
-import type { FileDiff } from "@humanity/contracts"
 import { describe, expect, it } from "vitest"
 import {
   closeTab,
@@ -49,13 +48,12 @@ describe("ancestorsOf", () => {
 
 describe("treeChanges", () => {
   it("marks changed files and every folder above them", () => {
-    const file = (filePath: string, kind: FileDiff["kind"]): FileDiff => ({
-      filePath,
-      kind,
-      binary: false,
-      hunks: [],
-    })
-    const changes = treeChanges([file("src/lib/a.ts", "modify"), file("b.ts", "create")])
+    const changes = treeChanges([
+      { path: "src/lib/a.ts", kind: "modified", staged: false, unstaged: true },
+      { path: "b.ts", kind: "untracked", staged: false, unstaged: true },
+      { path: "src/c.ts", previousPath: "d.ts", kind: "renamed", staged: true, unstaged: false },
+    ])
+    expect(changes.files.get("src/c.ts")).toBe("rename")
     expect(changes.files.get("src/lib/a.ts")).toBe("modify")
     expect(changes.files.get("b.ts")).toBe("create")
     expect([...changes.folders]).toEqual(["src", "src/lib"])
