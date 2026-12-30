@@ -1,5 +1,5 @@
 import {
-  type Approval,
+  type TranscriptApproval,
   type ChatMessage,
   isPendingApproval,
   type ToolCall,
@@ -33,7 +33,7 @@ export interface AgentTurnProps {
   readonly end: TurnEnd | undefined
   readonly changes?: TurnChanges | undefined
   readonly toolCalls: Readonly<Record<string, ToolCall>>
-  readonly approvals: ReadonlyMap<string, Approval>
+  readonly approvals: ReadonlyMap<string, TranscriptApproval>
   readonly worktreePath: string
   readonly latestPlan?: string | undefined
 }
@@ -45,8 +45,8 @@ const sameTurnToolState = (
   messages: ReadonlyArray<ChatMessage>,
   aCalls: Readonly<Record<string, ToolCall>>,
   bCalls: Readonly<Record<string, ToolCall>>,
-  aApprovals: ReadonlyMap<string, Approval>,
-  bApprovals: ReadonlyMap<string, Approval>,
+  aApprovals: ReadonlyMap<string, TranscriptApproval>,
+  bApprovals: ReadonlyMap<string, TranscriptApproval>,
 ): boolean => {
   const callsSame = aCalls === bCalls
   const approvalsSame = aApprovals === bApprovals
@@ -79,7 +79,10 @@ const sameTurn = (a: AgentTurnProps, b: AgentTurnProps) =>
   sameMessages(a.messages, b.messages) &&
   sameTurnToolState(a.messages, a.toolCalls, b.toolCalls, a.approvals, b.approvals)
 
-const isPending = (approvals: ReadonlyMap<string, Approval>, steps: ReadonlyArray<Step>) =>
+const isPending = (
+  approvals: ReadonlyMap<string, TranscriptApproval>,
+  steps: ReadonlyArray<Step>,
+) =>
   steps.some((step) => {
     if (!isToolStep(step)) return false
     const approval = approvals.get(step.toolUseId)

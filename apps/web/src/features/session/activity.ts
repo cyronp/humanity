@@ -1,5 +1,5 @@
 import {
-  type Approval,
+  type TranscriptApproval,
   type ChatMessage,
   isPendingApproval,
   isShellTool,
@@ -41,7 +41,7 @@ export const turnStartOf = (messages: ReadonlyArray<ChatMessage>): string | unde
   return start
 }
 
-const waitsForHuman = (approvals: ReadonlyArray<Approval>, toolUseId: string): boolean =>
+const waitsForHuman = (approvals: ReadonlyArray<TranscriptApproval>, toolUseId: string): boolean =>
   approvals.some(
     (approval) =>
       isPendingApproval(approval) &&

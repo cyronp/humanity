@@ -1,11 +1,11 @@
-import { type Approval, isPendingApproval, type ToolCall } from "@humanity/contracts"
+import { type TranscriptApproval, isPendingApproval, type ToolCall } from "@humanity/contracts"
 import type { FC, ReactNode } from "react"
 
 export type StepState = "waiting" | "running" | "succeeded" | "failed" | "denied" | "stopped"
 
 export const stepStateOf = (
   call: ToolCall | undefined,
-  approval: Approval | undefined,
+  approval: TranscriptApproval | undefined,
   live: boolean,
 ): StepState => {
   if (call !== undefined && call.status !== "running") return call.status
@@ -24,7 +24,7 @@ export interface ToolCallProps {
   readonly toolName: string
   readonly input: unknown
   readonly call: ToolCall | undefined
-  readonly approval: Approval | undefined
+  readonly approval: TranscriptApproval | undefined
   readonly worktreePath: string | undefined
   readonly state: StepState
   readonly nested?: ReactNode

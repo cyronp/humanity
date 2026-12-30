@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { AgentComment } from "./AgentComment.ts"
-import { Approval } from "./Approval.ts"
+import { Approval, TranscriptApproval } from "./Approval.ts"
 import { TurnChanges } from "./Checkpoint.ts"
 import { RunningTask } from "./RunningTask.ts"
 import {
@@ -28,7 +28,7 @@ export const SessionEvent = Schema.Union([
     messages: Schema.Array(ChatMessage),
     toolCalls: Schema.Array(ToolCall),
     hasEarlier: Schema.Boolean,
-    approvals: Schema.Array(Approval),
+    approvals: Schema.Array(TranscriptApproval),
     usage: SessionUsage,
     turnChanges: Schema.Array(TurnChanges),
     queued: Schema.Array(QueuedMessage),
@@ -58,7 +58,7 @@ export const SessionEvent = Schema.Union([
   Schema.TaggedStruct("ToolCallStarted", { toolCall: ToolCall }),
   Schema.TaggedStruct("ToolCallFinished", { toolCall: ToolCall }),
   Schema.TaggedStruct("ApprovalRequested", { approval: Approval }),
-  Schema.TaggedStruct("ApprovalResolved", { approval: Approval }),
+  Schema.TaggedStruct("ApprovalResolved", { approval: TranscriptApproval }),
   Schema.TaggedStruct("SkillLoaded", {
     toolUseId: Schema.String,
     skill: Schema.String,

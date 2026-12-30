@@ -1,5 +1,5 @@
 import type {
-  Approval,
+  TranscriptApproval,
   ChatMessage,
   ProofOfWork,
   RequirementChange,
@@ -21,7 +21,7 @@ import { evidenceLabel, proofRows, reviewLabel } from "./proof.ts"
 
 export interface ProofSources {
   readonly messages: ReadonlyArray<ChatMessage>
-  readonly approvals: ReadonlyMap<string, Approval>
+  readonly approvals: ReadonlyMap<string, TranscriptApproval>
   readonly calls: Readonly<Record<string, ToolCall>>
 }
 

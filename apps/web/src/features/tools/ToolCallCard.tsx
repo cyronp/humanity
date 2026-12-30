@@ -1,4 +1,4 @@
-import type { Approval, ToolCall } from "@humanity/contracts"
+import type { TranscriptApproval, ToolCall } from "@humanity/contracts"
 import { cn } from "cn"
 import type { ReactNode } from "react"
 import { useUiPreferences } from "@/lib/uiPreferences"
@@ -18,7 +18,7 @@ export function ToolCallCard({
   readonly toolName: string
   readonly input: unknown
   readonly call: ToolCall | undefined
-  readonly approval?: Approval | undefined
+  readonly approval?: TranscriptApproval | undefined
   readonly worktreePath?: string | undefined
   readonly live: boolean
   readonly nested?: ReactNode
@@ -54,7 +54,7 @@ const OUTCOME_LABEL: Record<string, string> = {
   failed: "failed",
 }
 
-const outcomeOf = (approval: Approval | undefined, state: ToolCallProps["state"]) =>
+const outcomeOf = (approval: TranscriptApproval | undefined, state: ToolCallProps["state"]) =>
   state === "failed"
     ? "failed"
     : approval === undefined
@@ -69,7 +69,7 @@ function Outcome({
   approval,
   state,
 }: {
-  readonly approval: Approval | undefined
+  readonly approval: TranscriptApproval | undefined
   readonly state: ToolCallProps["state"]
 }) {
   const outcome = outcomeOf(approval, state)

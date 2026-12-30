@@ -1,5 +1,5 @@
 import {
-  type Approval,
+  type TranscriptApproval,
   type ChatMessage,
   type ConfirmationStatus,
   type PendingConfirmation,
@@ -52,7 +52,7 @@ const samePlan = (confirmation: PendingConfirmation, plan: ProposedPlan): boolea
 export const planRequest = (
   toolUseId: string,
   plan: ProposedPlan,
-  approvals: ReadonlyMap<string, Approval>,
+  approvals: ReadonlyMap<string, TranscriptApproval>,
 ): PendingConfirmation | undefined => {
   const own = approvals.get(toolUseId)
   if (own?._tag === "confirmation") return own.confirmation
@@ -66,7 +66,7 @@ export interface WaitingPlan {
   readonly plan: ProposedPlan
 }
 
-export const waitingPlan = (approvals: Iterable<Approval>): WaitingPlan | undefined => {
+export const waitingPlan = (approvals: Iterable<TranscriptApproval>): WaitingPlan | undefined => {
   for (const approval of approvals) {
     if (approval._tag !== "confirmation" || approval.confirmation.status !== "pending") continue
     const { confirmation } = approval

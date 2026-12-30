@@ -19,20 +19,31 @@ export const ProposedChangeStatus = Schema.Literals([
 ])
 export type ProposedChangeStatus = typeof ProposedChangeStatus.Type
 
-export const ProposedChange = Schema.Struct({
+const changeFields = {
   id: ChangeId,
   sessionId: SessionId,
   toolUseId: Schema.String,
   toolName: Schema.String,
   filePath: Schema.String,
   kind: Schema.Literals(["create", "modify"]),
+  comment: Schema.optional(Schema.String),
+  createdAt: Schema.String,
+  decidedAt: Schema.optional(Schema.String),
+}
+export const ChangeSummary = Schema.Struct({
+  ...changeFields,
+  status: Schema.Literals(["applied", "partially_applied", "rejected", "expired"]),
+  added: Schema.Int,
+  removed: Schema.Int,
+})
+export type ChangeSummary = typeof ChangeSummary.Type
+
+export const ProposedChange = Schema.Struct({
+  ...changeFields,
   originalContent: Schema.String,
   proposedContent: Schema.String,
   hunks: Schema.Array(Hunk),
   status: ProposedChangeStatus,
-  comment: Schema.optional(Schema.String),
-  createdAt: Schema.String,
-  decidedAt: Schema.optional(Schema.String),
 })
 export type ProposedChange = typeof ProposedChange.Type
 
@@ -60,13 +71,19 @@ export const Approval = Schema.Union([
 ])
 export type Approval = typeof Approval.Type
 
+export const TranscriptApproval = Schema.Union([
+  Approval,
+  Schema.TaggedStruct("change", { change: ChangeSummary }),
+])
+export type TranscriptApproval = typeof TranscriptApproval.Type
+
 export const ApprovalDecision = Schema.Literals(["allow", "deny"])
 export type ApprovalDecision = typeof ApprovalDecision.Type
 
-export const isPendingApproval = (approval: Approval): boolean =>
+export const isPendingApproval = (approval: TranscriptApproval): boolean =>
   approval._tag === "change"
     ? approval.change.status === "pending"
     : approval.confirmation.status === "pending"
 
-export const approvalKey = (approval: Approval): string =>
+export const approvalKey = (approval: TranscriptApproval): string =>
   approval._tag === "change" ? approval.change.id : approval.confirmation.id

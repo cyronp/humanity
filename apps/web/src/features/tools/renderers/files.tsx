@@ -1,5 +1,8 @@
-import { isNoProject } from "@humanity/contracts"
-import { countChanges } from "@humanity/diff"
+import { type ChangeId, isNoProject } from "@humanity/contracts"
+import { useAtomValue } from "@effect/atom-react"
+import { Atom } from "effect/reactivity"
+import { AsyncView } from "@/components/AsyncView"
+import { HumanityClient } from "@/lib/rpc"
 import { cn } from "cn"
 import { FilePlus, FileText, Pencil } from "lucide-react"
 import { useMemo } from "react"
@@ -12,7 +15,7 @@ import { HunkView } from "@/features/diff/HunkView"
 import { requestGitView } from "@/features/session/panel/gitViewRequest"
 import { languageForPath } from "@/lib/highlighter"
 import { CodeBlock } from "../CodeBlock.tsx"
-import { changeOf, snippetHunks } from "../edits.ts"
+import { changeOf, editCounts, snippetHunks } from "../edits.ts"
 import { parseReadOutput, readRange, shortPath, stringField } from "../inputs.ts"
 import { said, type ToolCallProps, type ToolRenderer } from "../registry.ts"
 import { Line, OutputText, Path } from "./common.tsx"
@@ -71,7 +74,7 @@ export const readRenderer: ToolRenderer = {
 const useHunks = ({ toolName, input, approval }: ToolCallProps) =>
   useMemo(() => {
     const change = changeOf(approval)
-    return change === undefined
+    return change === undefined || !("hunks" in change)
       ? { hunks: snippetHunks({ toolName, input, approval }), exact: false }
       : { hunks: change.hunks, exact: true }
   }, [toolName, input, approval])
@@ -88,92 +91,123 @@ const creates = ({ toolName, approval }: ToolCallProps) =>
 const CREATE = { doing: "Creating", done: "Created", asked: "Create" }
 const EDIT = { doing: "Editing", done: "Edited", asked: "Edit" }
 
+const historicalChange = Atom.family((changeId: ChangeId) =>
+  HumanityClient.query("Approvals.change", { changeId }),
+)
+
+function HistoricalEdit({
+  changeId,
+  props,
+}: {
+  readonly changeId: ChangeId
+  readonly props: ToolCallProps
+}) {
+  const result = useAtomValue(historicalChange(changeId))
+  return (
+    <AsyncView result={result} errorTitle="Could not load the edit">
+      {(change) => <EditDetail {...props} approval={{ _tag: "change", change }} />}
+    </AsyncView>
+  )
+}
+
 export const editRenderer: ToolRenderer = {
   name: "Edit/Write",
   match: (toolName) => toolName === "Edit" || toolName === "Write",
   Icon: (props) => (creates(props) ? <FilePlus /> : <Pencil />),
   Summary: (props) => {
-    const { hunks } = useHunks(props)
+    const { toolName, input, approval } = props
+    const counts = useMemo(
+      () => editCounts({ toolName, input, approval }),
+      [toolName, input, approval],
+    )
     return (
       <Line verb={said(props.state, creates(props) ? CREATE : EDIT)}>
         <Path path={filePath(props)} />
-        {hunks !== undefined && <ChangeCount {...countChanges(hunks)} />}
+        {counts !== undefined && <ChangeCount {...counts} />}
       </Line>
     )
   },
   Detail: (props) => {
-    const { hunks, exact } = useHunks(props)
-    const thread = useChatThread()
-    const path = filePath(props)
-    if (hunks === undefined) {
-      return (
-        <div className="flex flex-col items-start gap-2">
-          <OpenFile {...props} />
-          <CodeBlock
-            code={stringField(props.input, "content") ?? ""}
-            language={languageForPath(path)}
-            firstLine={1}
-            maxLines={200}
-            className="max-h-96 w-full"
-          />
-        </div>
-      )
-    }
-    return (
-      <div className="flex flex-col gap-2">
-        <OpenFile {...props} />
-        {!exact && (
-          <p className="text-muted-foreground">
-            The replaced snippet only; line numbers are relative to it.
-          </p>
-        )}
-        {changeOf(props.approval)?.comment !== undefined && (
-          <p>
-            <span className="text-muted-foreground">You told the agent: </span>
-            {changeOf(props.approval)?.comment}
-          </p>
-        )}
-        {hunks.map((hunk) => {
-          const status = "status" in hunk ? hunk.status : "pending"
-          const comment = "comment" in hunk ? hunk.comment : undefined
-          return (
-            <HunkView
-              key={hunk.index}
-              hunk={hunk}
-              filePath={path}
-              className={cn(exact && VERDICT_STYLE[status])}
-              actions={
-                exact && status !== "pending" ? (
-                  <Badge variant={status === "approved" ? "secondary" : "destructive"}>
-                    {status}
-                  </Badge>
-                ) : undefined
-              }
-              footer={
-                comment === undefined ? undefined : (
-                  <p className="border-t px-3 py-1.5 text-xs">
-                    <span className="text-muted-foreground">Comment: </span>
-                    {comment}
-                  </p>
-                )
-              }
-            />
-          )
-        })}
-        {props.call?.output?.isError === true && (
-          <OutputText text={props.call.output.content} error />
-        )}
-        {props.state === "succeeded" && !isNoProject(thread?.projectId) && (
-          <Button
-            variant="muted"
-            size="xs"
-            className="self-end"
-            onClick={() => requestGitView(props.call?.sessionId, "changes")}
-          >
-            Open in the Dock
-          </Button>
-        )}
-      </div>
+    const change = changeOf(props.approval)
+    return change && "added" in change ? (
+      <HistoricalEdit props={props} changeId={change.id} />
+    ) : (
+      <EditDetail {...props} />
     )
   },
+}
+function EditDetail(props: ToolCallProps) {
+  const { hunks, exact } = useHunks(props)
+  const thread = useChatThread()
+  const path = filePath(props)
+  if (hunks === undefined) {
+    return (
+      <div className="flex flex-col items-start gap-2">
+        <OpenFile {...props} />
+        <CodeBlock
+          code={stringField(props.input, "content") ?? ""}
+          language={languageForPath(path)}
+          firstLine={1}
+          maxLines={200}
+          className="max-h-96 w-full"
+        />
+      </div>
+    )
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <OpenFile {...props} />
+      {!exact && (
+        <p className="text-muted-foreground">
+          The replaced snippet only; line numbers are relative to it.
+        </p>
+      )}
+      {changeOf(props.approval)?.comment !== undefined && (
+        <p>
+          <span className="text-muted-foreground">You told the agent: </span>
+          {changeOf(props.approval)?.comment}
+        </p>
+      )}
+      {hunks.map((hunk) => {
+        const status = "status" in hunk ? hunk.status : "pending"
+        const comment = "comment" in hunk ? hunk.comment : undefined
+        return (
+          <HunkView
+            key={hunk.index}
+            hunk={hunk}
+            filePath={path}
+            className={cn(exact && VERDICT_STYLE[status])}
+            actions={
+              exact && status !== "pending" ? (
+                <Badge variant={status === "approved" ? "secondary" : "destructive"}>
+                  {status}
+                </Badge>
+              ) : undefined
+            }
+            footer={
+              comment === undefined ? undefined : (
+                <p className="border-t px-3 py-1.5 text-xs">
+                  <span className="text-muted-foreground">Comment: </span>
+                  {comment}
+                </p>
+              )
+            }
+          />
+        )
+      })}
+      {props.call?.output?.isError === true && (
+        <OutputText text={props.call.output.content} error />
+      )}
+      {props.state === "succeeded" && !isNoProject(thread?.projectId) && (
+        <Button
+          variant="muted"
+          size="xs"
+          className="self-end"
+          onClick={() => requestGitView(props.call?.sessionId, "changes")}
+        >
+          Open in the Dock
+        </Button>
+      )}
+    </div>
+  )
 }

@@ -1,6 +1,6 @@
 import { ChecksLine } from "./ChecksLine.tsx"
 import {
-  type Approval,
+  type TranscriptApproval,
   type Attachment,
   type ChatMessage,
   type MessageContent,
@@ -137,7 +137,7 @@ export function MessageList({
   /** When set and draft/thinkingDraft are omitted, subscribes directly to sessionDraftAtom. */
   readonly liveSessionId?: SessionId | undefined
   readonly working: boolean
-  readonly approvals: ReadonlyMap<string, Approval>
+  readonly approvals: ReadonlyMap<string, TranscriptApproval>
   readonly worktreePath: string
   readonly empty?: ReactNode
   readonly earlier?: ReactNode
@@ -221,13 +221,13 @@ export function MessageList({
                   } as CSSProperties
                 }
               >
-                {items.length === 0 && empty !== undefined && (
-                  usesLiveDraft ? (
+                {items.length === 0 &&
+                  empty !== undefined &&
+                  (usesLiveDraft ? (
                     <LiveEmpty sessionId={liveSessionId} empty={empty} />
                   ) : draft === "" ? (
                     <MessageScrollerItem messageId="empty">{empty}</MessageScrollerItem>
-                  ) : null
-                )}
+                  ) : null)}
                 {earlier !== undefined && (
                   <MessageScrollerItem messageId="earlier">{earlier}</MessageScrollerItem>
                 )}
@@ -488,7 +488,7 @@ const TranscriptItemsList = memo(function TranscriptItemsList({
   readonly turns: ReturnType<typeof turnEnds>
   readonly turnChanges: Readonly<Record<string, TurnChanges>> | undefined
   readonly toolCalls: Readonly<Record<string, ToolCall>>
-  readonly approvals: ReadonlyMap<string, Approval>
+  readonly approvals: ReadonlyMap<string, TranscriptApproval>
   readonly worktreePath: string
   readonly latestPlan: string | undefined
 }) {

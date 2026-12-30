@@ -424,14 +424,14 @@ async function measureDatabase() {
             }
 
             for (let a = 0; a < 2; a++) {
-              const statusA = s === 0 && a === 0 ? "pending" : "approved"
+              const pending = s === 0 && a === 0
               yield* sql`
                 INSERT INTO proposed_changes (id, session_id, tool_use_id, tool_name, file_path, kind, original_content, proposed_content, hunks_json, status, created_at)
-                VALUES (${`pc-${s}-${a}`}, ${sid}, ${`tu-${s}-${a}`}, 'Edit', 'a.ts', 'modify', 'a', 'b', '[]', ${statusA}, ${t})
+                VALUES (${`pc-${s}-${a}`}, ${sid}, ${`tu-${s}-${a}`}, 'Edit', 'a.ts', 'modify', 'a', 'b', '[]', ${pending ? "pending" : "applied"}, ${t})
               `
               yield* sql`
                 INSERT INTO confirmations (id, session_id, tool_use_id, tool_name, input_json, status, created_at)
-                VALUES (${`cf-${s}-${a}`}, ${sid}, ${`tu-${s}-${a}`}, 'Bash', '{}', ${statusA}, ${t})
+                VALUES (${`cf-${s}-${a}`}, ${sid}, ${`tu-${s}-${a}`}, 'Bash', '{}', ${pending ? "pending" : "allowed"}, ${t})
               `
             }
           }
@@ -501,6 +501,7 @@ async function measureDatabase() {
           ),
           await timeEffect("db.transcriptPage", 100, repo.transcriptPage(targetSession)),
           await timeEffect("db.todos", 200, repo.todos(targetSession)),
+          await timeEffect("db.transcriptApprovals", 200, approvals.listForSession(targetSession)),
           await timeEffect("db.listPending (approvals)", 200, approvals.listPending),
           await timeEffect("db.timeSpent", 100, repo.timeSpent(targetSession, new Date().toISOString())),
           await timeEffect("db.search (FTS)", 50, repo.search({ query: "optimize performance" })),

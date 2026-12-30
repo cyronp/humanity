@@ -1,11 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import {
-  type Approval,
-  type Autonomy,
-  PLAN_TOOL,
-  PROPOSED_PLAN_LIMIT,
-  type ToolCall,
-} from "@humanity/contracts"
+import { type Autonomy, PLAN_TOOL, PROPOSED_PLAN_LIMIT, type ToolCall } from "@humanity/contracts"
 import { Effect, type Layer, Ref, type Scope } from "effect"
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
@@ -40,9 +34,7 @@ const pending = (sessionId: string, toolName: string = PLAN_TOOL) =>
     `${toolName} waiting for the human`,
     Effect.map(contents(sessionId), ({ approvals }) =>
       approvals
-        .flatMap((approval: Approval) =>
-          approval._tag === "confirmation" ? [approval.confirmation] : [],
-        )
+        .flatMap((approval) => (approval._tag === "confirmation" ? [approval.confirmation] : []))
         .find((asked) => asked.status === "pending" && asked.toolName === toolName),
     ),
   )

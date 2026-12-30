@@ -1,15 +1,22 @@
-import { type Approval, PATCH_TOOL, type ProposedChange } from "@humanity/contracts"
+import {
+  type TranscriptApproval,
+  PATCH_TOOL,
+  type ChangeSummary,
+  type ProposedChange,
+} from "@humanity/contracts"
 import { computeHunks, countChanges } from "@humanity/diff"
 import { stringField } from "./inputs.ts"
 import { patchFiles } from "./patch.ts"
 
-export const changeOf = (approval: Approval | undefined): ProposedChange | undefined =>
+export const changeOf = (
+  approval: TranscriptApproval | undefined,
+): ProposedChange | ChangeSummary | undefined =>
   approval?._tag === "change" ? approval.change : undefined
 
 export interface Edit {
   readonly toolName: string
   readonly input: unknown
-  readonly approval: Approval | undefined
+  readonly approval: TranscriptApproval | undefined
 }
 
 export const snippetHunks = ({ toolName, input }: Edit) =>
@@ -17,10 +24,15 @@ export const snippetHunks = ({ toolName, input }: Edit) =>
     ? computeHunks(stringField(input, "old_string") ?? "", stringField(input, "new_string") ?? "")
     : undefined
 
-const hunksOf = (edit: Edit) =>
-  edit.toolName === PATCH_TOOL
-    ? patchFiles(edit.input).flatMap((file) => file.hunks)
-    : (changeOf(edit.approval)?.hunks ?? snippetHunks(edit))
+export const editCounts = (edit: Edit) => {
+  const change = changeOf(edit.approval)
+  if (change && "added" in change) return { added: change.added, removed: change.removed }
+  const hunks =
+    edit.toolName === PATCH_TOOL
+      ? patchFiles(edit.input).flatMap((file) => file.hunks)
+      : (change?.hunks ?? snippetHunks(edit))
+  return hunks === undefined ? undefined : countChanges(hunks)
+}
 
 export const editTotals = (
   edits: ReadonlyArray<Edit>,
@@ -28,9 +40,8 @@ export const editTotals = (
   let added = 0
   let removed = 0
   for (const edit of edits) {
-    const hunks = hunksOf(edit)
-    if (hunks === undefined) return undefined
-    const counted = countChanges(hunks)
+    const counted = editCounts(edit)
+    if (counted === undefined) return undefined
     added += counted.added
     removed += counted.removed
   }

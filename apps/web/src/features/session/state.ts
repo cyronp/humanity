@@ -1,6 +1,6 @@
 import {
   type AgentComment,
-  type Approval,
+  type TranscriptApproval,
   approvalKey,
   type ChatMessage,
   isPendingApproval,
@@ -30,7 +30,7 @@ export interface SessionView {
   readonly hasEarlier: boolean
   readonly toolCalls: Readonly<Record<string, ToolCall>>
   readonly skills: ReadonlyArray<SkillLoad>
-  readonly approvals: ReadonlyArray<Approval>
+  readonly approvals: ReadonlyArray<TranscriptApproval>
   readonly draft: string
   readonly thinkingDraft: string
   readonly error: string | null
@@ -384,21 +384,25 @@ export const stripSessionDrafts = (view: SessionView): SessionView =>
 export const isBusy = (status: SessionStatus): boolean =>
   status === "running" || status === "waiting_for_human"
 
-export const pendingChanges = (approvals: ReadonlyArray<Approval>): Array<ProposedChange> =>
+export const pendingChanges = (
+  approvals: ReadonlyArray<TranscriptApproval>,
+): Array<ProposedChange> =>
   approvals.flatMap((approval) =>
-    approval._tag === "change" && isPendingApproval(approval) ? [approval.change] : [],
+    approval._tag === "change" && approval.change.status === "pending" && "hunks" in approval.change
+      ? [approval.change]
+      : [],
   )
 
 export const pendingConfirmations = (
-  approvals: ReadonlyArray<Approval>,
+  approvals: ReadonlyArray<TranscriptApproval>,
 ): Array<PendingConfirmation> =>
   approvals.flatMap((approval) =>
     approval._tag === "confirmation" && isPendingApproval(approval) ? [approval.confirmation] : [],
   )
 
 export const approvalsByToolUse = (
-  approvals: ReadonlyArray<Approval>,
-): ReadonlyMap<string, Approval> =>
+  approvals: ReadonlyArray<TranscriptApproval>,
+): ReadonlyMap<string, TranscriptApproval> =>
   new Map(
     approvals.map((approval) => [
       approval._tag === "change" ? approval.change.toolUseId : approval.confirmation.toolUseId,

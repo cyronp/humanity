@@ -1,5 +1,5 @@
 import {
-  type Approval,
+  type TranscriptApproval,
   isTodoTool,
   type MessageContent,
   type TodoList,
@@ -30,7 +30,7 @@ import {
 
 export interface StepContext {
   readonly toolCalls: Readonly<Record<string, ToolCall>>
-  readonly approvals: ReadonlyMap<string, Approval>
+  readonly approvals: ReadonlyMap<string, TranscriptApproval>
   readonly worktreePath: string
   readonly subagents: ReadonlyMap<string, ReadonlyArray<Step>>
   readonly live: boolean
