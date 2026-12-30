@@ -39,6 +39,23 @@ const anchorOf = (provider: AgentProvider, raw: unknown): string | undefined => 
   }
 }
 
+/**
+ * Strips a raw provider payload down to only the tiny anchor fields needed for
+ * native fork/rewind resume, avoiding storing duplicated multi-kilobyte SDK blobs
+ * in SQLite's messages.raw_json column.
+ */
+export const compactRawAnchor = (raw: unknown): unknown => {
+  const claude = claudeAnchor(raw)
+  if (claude !== undefined && isRecord(raw)) {
+    return { type: raw["type"], uuid: claude, parent_tool_use_id: null }
+  }
+  const codex = codexAnchor(raw)
+  if (codex !== undefined) {
+    return { type: "codex", method: "turn/completed", params: { turn: { id: codex } } }
+  }
+  return undefined
+}
+
 export const forkPoint = (options: {
   readonly provider: AgentProvider
   readonly sdkSessionId: string | null

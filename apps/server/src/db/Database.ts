@@ -61,6 +61,7 @@ import captures from "./migrations/0055_captures.ts"
 import library from "./migrations/0056_library.ts"
 import arenaReviews from "./migrations/0057_arena_reviews.ts"
 import workflowTools from "./migrations/0058_workflow_tools.ts"
+import performanceIndexes from "./migrations/0059_performance_indexes.ts"
 
 const migrations = {
   "0001_initial": initial,
@@ -121,6 +122,7 @@ const migrations = {
   "0056_library": library,
   "0057_arena_reviews": arenaReviews,
   "0058_workflow_tools": workflowTools,
+  "0059_performance_indexes": performanceIndexes,
 }
 
 const LATEST_MIGRATION = Math.max(
@@ -134,6 +136,9 @@ const Pragmas = Layer.effectDiscard(
     const sql = yield* SqlClient.SqlClient
     yield* sql`PRAGMA foreign_keys = ON`
     yield* sql`PRAGMA synchronous = NORMAL`
+    yield* sql`PRAGMA temp_store = MEMORY`
+    yield* sql`PRAGMA cache_size = -32000`
+    if (process.platform !== "win32") yield* sql`PRAGMA mmap_size = 268435456`
   }),
 )
 

@@ -33,6 +33,7 @@ import {
 import { Context, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient, SqlSchema } from "effect/sql"
 import type { HandoffSource } from "../agent/handoff.ts"
+import { compactRawAnchor } from "../agent/forkPoint.ts"
 import {
   indexMessage,
   pruneOrphans,
@@ -993,13 +994,14 @@ export class SessionRepo extends Context.Service<
       const insertMessage = (message: ChatMessage, raw: unknown) =>
         Effect.gen(function* () {
           const normalized = yield* encodeMessage(message.content)
+          const compacted = raw === undefined ? undefined : compactRawAnchor(raw)
           yield* sql`
             INSERT INTO messages ${sql.insert({
               id: message.id,
               session_id: message.sessionId,
               role: message.content._tag,
               normalized_json: normalized,
-              raw_json: raw === undefined ? null : safeJson(raw),
+              raw_json: compacted === undefined ? null : safeJson(compacted),
               created_at: message.createdAt,
             })}
           `

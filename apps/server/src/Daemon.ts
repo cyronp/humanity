@@ -11,6 +11,7 @@ import { Codex } from "./codex/Codex.ts"
 import { Kiro } from "./kiro/Kiro.ts"
 import { Antigravity } from "./antigravity/Antigravity.ts"
 import { DatabaseLive } from "./db/Database.ts"
+import { DatabaseMaintenance } from "./db/maintenance.ts"
 import { CheckpointStore } from "./checkpoints/CheckpointStore.ts"
 import { CheckpointRepo } from "./db/CheckpointRepo.ts"
 import { AgentCommentRepo } from "./db/AgentCommentRepo.ts"
@@ -224,9 +225,13 @@ const HttpServerLive = Layer.unwrap(
 )
 
 export const Daemon = HttpRouter.serve(
-  Layer.mergeAll(Banner, ClaudeBanner, HistoryImport.background, CliUsage.background).pipe(
-    Layer.provideMerge(App),
-  ),
+  Layer.mergeAll(
+    Banner,
+    ClaudeBanner,
+    HistoryImport.background,
+    CliUsage.background,
+    DatabaseMaintenance.background,
+  ).pipe(Layer.provideMerge(App)),
   { disableLogger: true },
 ).pipe(
   Layer.provide(AuthToken.layer),
