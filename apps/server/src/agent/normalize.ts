@@ -85,6 +85,43 @@ const SuggestionMessage = Schema.Struct({
   suggestion: Schema.String,
 })
 
+const CompactBoundaryMessage = Schema.Struct({
+  type: Schema.Literal("system"),
+  subtype: Schema.Literal("compact_boundary"),
+})
+
+const ApiRetryMessage = Schema.Struct({
+  type: Schema.Literal("system"),
+  subtype: Schema.Literal("api_retry"),
+  attempt: Schema.Number,
+  max_retries: Schema.Number,
+  retry_delay_ms: Schema.Number,
+  usage_limit: Schema.optional(
+    Schema.Struct({
+      resets_at: Schema.Number,
+    }),
+  ),
+})
+
+const SessionWritesLostMessage = Schema.Struct({
+  type: Schema.Literal("system"),
+  subtype: Schema.Literal("session_writes_lost"),
+  error_code: Schema.String,
+})
+
+const ModelRefusalFallbackMessage = Schema.Struct({
+  type: Schema.Literal("system"),
+  subtype: Schema.Literal("model_refusal_fallback"),
+  fallback_model: Schema.optional(Schema.String),
+  content: Schema.optional(Schema.String),
+})
+
+const ModelRefusalNoFallbackMessage = Schema.Struct({
+  type: Schema.Literal("system"),
+  subtype: Schema.Literal("model_refusal_no_fallback"),
+  content: Schema.optional(Schema.String),
+})
+
 const AnyMessage = Schema.Struct({
   type: Schema.String,
   subtype: Schema.optional(Schema.String),
@@ -140,6 +177,11 @@ const decodeDelta = decode(TextDeltaEvent)
 const decodeThinkingDelta = decode(ThinkingDeltaEvent)
 const decodeRateLimit = decode(RateLimitEvent)
 const decodeSuggestion = decode(SuggestionMessage)
+const decodeCompactBoundary = decode(CompactBoundaryMessage)
+const decodeApiRetry = decode(ApiRetryMessage)
+const decodeSessionWritesLost = decode(SessionWritesLostMessage)
+const decodeModelRefusalFallback = decode(ModelRefusalFallbackMessage)
+const decodeModelRefusalNoFallback = decode(ModelRefusalNoFallbackMessage)
 const decodeAny = decode(AnyMessage)
 const decodeText = decode(TextContent)
 const decodeThinking = decode(ThinkingContent)
@@ -220,6 +262,28 @@ const toolResults = (content: ReadonlyArray<unknown>): Array<ToolResult> =>
       },
     ]
   })
+
+const formatRetryDelay = (ms: number): string | undefined => {
+  if (!Number.isFinite(ms) || ms < 1_000) return undefined
+  const seconds = Math.round(ms / 1_000)
+  if (seconds < 60) return `${seconds}s`
+  const minutes = Math.round(seconds / 60)
+  if (minutes < 60) return `${minutes}m`
+  const hours = Math.floor(minutes / 60)
+  const remainder = minutes % 60
+  return remainder === 0 ? `${hours}h` : `${hours}h ${remainder}m`
+}
+
+const writesLostReason = (errorCode: string): string => {
+  switch (errorCode) {
+    case "ENOSPC":
+      return "disk full"
+    case "EDQUOT":
+      return "disk quota exceeded"
+    default:
+      return errorCode
+  }
+}
 
 export const normalizeSdkMessage = (raw: unknown): Normalized => {
   const delta = decodeDelta(raw)
@@ -327,6 +391,64 @@ export const normalizeSdkMessage = (raw: unknown): Normalized => {
 
   const tasks = tasksChangeOf(raw)
   if (tasks !== undefined) return { _tag: "Tasks", change: tasks }
+
+  const compact = decodeCompactBoundary(raw)
+  if (Option.isSome(compact)) {
+    return message({
+      _tag: "notice",
+      level: "info",
+      text: "Claude Code compacted the conversation to free context.",
+    })
+  }
+
+  const retry = decodeApiRetry(raw)
+  if (Option.isSome(retry)) {
+    const delay = formatRetryDelay(retry.value.retry_delay_ms)
+    const text =
+      retry.value.usage_limit !== undefined
+        ? delay === undefined
+          ? "Claude Code hit a usage limit and is waiting to retry."
+          : `Claude Code hit a usage limit and will retry in ${delay}.`
+        : delay === undefined
+          ? `Claude Code hit a temporary error and is retrying (${retry.value.attempt}/${retry.value.max_retries}).`
+          : `Claude Code hit a temporary error and will retry in ${delay} (${retry.value.attempt}/${retry.value.max_retries}).`
+    return message({ _tag: "notice", level: "warning", text })
+  }
+
+  const writesLost = decodeSessionWritesLost(raw)
+  if (Option.isSome(writesLost)) {
+    return message({
+      _tag: "notice",
+      level: "warning",
+      text: `Claude Code could not save part of this session (${writesLostReason(writesLost.value.error_code)}). Resuming it later may miss recent turns.`,
+    })
+  }
+
+  const refusalFallback = decodeModelRefusalFallback(raw)
+  if (Option.isSome(refusalFallback)) {
+    const trimmed = refusalFallback.value.content?.trim() ?? ""
+    const fallbackModel = refusalFallback.value.fallback_model?.trim()
+    return message({
+      _tag: "notice",
+      level: "info",
+      text:
+        trimmed !== ""
+          ? trimmed
+          : fallbackModel !== undefined && fallbackModel !== ""
+            ? `Claude Code switched to ${fallbackModel} to continue.`
+            : "Claude Code switched models to continue.",
+    })
+  }
+
+  const refusalNoFallback = decodeModelRefusalNoFallback(raw)
+  if (Option.isSome(refusalNoFallback)) {
+    const trimmed = refusalNoFallback.value.content?.trim() ?? ""
+    return message({
+      _tag: "notice",
+      level: "warning",
+      text: trimmed !== "" ? trimmed : "Claude Code refused this request.",
+    })
+  }
 
   const any = decodeAny(raw)
   if (Option.isSome(any)) {

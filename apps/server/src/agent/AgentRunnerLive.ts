@@ -99,7 +99,12 @@ const STOPPED_BEFORE_START = {
   is_error: true,
 }
 
-const OWN_PLAN_TOOLS = ["EnterPlanMode", "ExitPlanMode"] as const
+const DISALLOWED_CLAUDE_TOOLS = [
+  "EnterPlanMode",
+  "ExitPlanMode",
+  "EnterWorktree",
+  "ExitWorktree",
+] as const
 
 const errorMessage = (cause: unknown) =>
   cause instanceof Error ? cause.message : typeof cause === "string" ? cause : String(cause)
@@ -344,7 +349,7 @@ export const AgentRunnerLive = Layer.effect(
             ...(options.model === undefined ? {} : { model: options.model }),
             ...(options.effort === undefined ? {} : { effort: options.effort }),
             permissionMode: "default",
-            disallowedTools: [...OWN_PLAN_TOOLS],
+            disallowedTools: [...DISALLOWED_CLAUDE_TOOLS],
             ...(options.ephemeral === true ? { persistSession: false } : {}),
             allowedTools: options.allowedTools.filter((tool) => tool !== "Skill"),
             canUseTool,
@@ -398,6 +403,9 @@ export const AgentRunnerLive = Layer.effect(
               path,
               skipMcpDiscovery: true,
             })),
+            ...(asksBeforeSkillShell && options.extensions.plugins.length > 0
+              ? { pluginDelivery: "initialize" as const }
+              : {}),
             env: {
               ...claude.environment,
               ...options.environment,

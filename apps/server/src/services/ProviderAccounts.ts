@@ -115,7 +115,7 @@ export const claudeAccounts = Effect.gen(function* () {
     check: checkWith({
       provider: "claude-code",
       product: "Claude Code",
-      executable: () => null,
+      executable: claude.executable,
       home: claude.configDir,
       probe: (configDir) =>
         Effect.map(claude.probe(configDir), (probed) => ({

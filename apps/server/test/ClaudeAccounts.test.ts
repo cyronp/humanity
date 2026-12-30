@@ -69,6 +69,7 @@ describe("claudeAccounts", () => {
       const status = yield* service.status({ refresh: false })
       assert.strictEqual(status.connection._tag, "Connected")
       assert.strictEqual(status.cliVersion, "2.1.321")
+      assert.strictEqual(status.executable, "claude")
       assert.strictEqual(status.home, "/home/me/.claude")
       assert.deepStrictEqual(status.models, MODELS)
     }),
