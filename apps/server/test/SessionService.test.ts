@@ -7,7 +7,7 @@ import {
   type PlanUsage,
   type SessionEvent,
 } from "@humanity/contracts"
-import { Effect, Fiber, Layer, Ref, Stream } from "effect"
+import { type Cause, Effect, Fiber, Layer, Queue, Ref, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -1476,6 +1476,81 @@ describe("SessionService", () => {
             Layer.merge(
               AgentRunnerFake(() => []),
               broken,
+            ),
+          ),
+        ),
+      )
+    }),
+  )
+
+  it.live("does not leave a thread working when its agent goes away in the middle of a turn", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      const asked: Array<string> = []
+      const leaving = Layer.succeed(AgentRunner, {
+        start: (options) =>
+          Effect.gen(function* () {
+            const said = yield* Queue.unbounded<unknown, Cause.Done>()
+            return {
+              messages: Stream.fromQueue(said),
+              send: () =>
+                Effect.gen(function* () {
+                  yield* Queue.offer(said, {
+                    type: "system",
+                    subtype: "init",
+                    model: "fake-model",
+                    tools: [],
+                    mcp_servers: [],
+                    session_id: "s1",
+                  })
+                  yield* options
+                    .canUseTool({ toolName: "Bash", input: { command: "ls" }, toolUseId: "t1" })
+                    .pipe(
+                      Effect.tap((decision) => Effect.sync(() => asked.push(decision.behavior))),
+                      Effect.forkDetach,
+                    )
+                  yield* Effect.sleep("200 millis")
+                  yield* Queue.end(said)
+                }).pipe(Effect.forkDetach, Effect.asVoid),
+              interrupt: Effect.void,
+              setModel: () => Effect.void,
+              setEffort: () => Effect.void,
+              applyExtensions: () => Effect.void,
+              contextUsage: Effect.succeed(undefined),
+              planUsage: Effect.succeed(undefined),
+            }
+          }),
+      })
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const project = yield* addProject(repo)
+        const session = yield* sessions.create({
+          projectId: project.id,
+          prompt: "hello",
+          autonomy: "ask",
+        })
+        yield* waitForStatus(session.id, "waiting_for_human")
+        yield* waitForStatus(session.id, "error")
+        const last = (yield* contents(session.id)).messages.at(-1)?.content
+        assert.include(last?._tag === "notice" ? last.text : "", "closed before it finished")
+        yield* eventually(
+          "the question to be withdrawn",
+          Effect.sync(() => (asked.length > 0 ? true : undefined)),
+        )
+        assert.deepStrictEqual(asked, ["deny"])
+      }).pipe(
+        Effect.provide(
+          services(
+            home,
+            () => [],
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            Layer.merge(
+              AgentRunnerFake(() => []),
+              leaving,
             ),
           ),
         ),

@@ -1381,7 +1381,7 @@ export class SessionService extends Context.Service<
 
           const answered =
             (content._tag === "assistant" && content.parentToolUseId === null) ||
-            (content._tag === "result" && !content.isError)
+            (content._tag === "result" && !content.isError && state.initSeen)
           if (state.handoffSent && answered) {
             state.handoffSent = false
             resumeFallback.delete(session.id)
@@ -1723,7 +1723,16 @@ export class SessionService extends Context.Service<
             yield* run.messages.pipe(
               Stream.runForEach(handleRaw(session, ready)),
               Effect.matchCauseEffect({
-                onSuccess: () => Effect.void,
+                onSuccess: () =>
+                  Effect.gen(function* () {
+                    if (active.get(session.id) !== ready || !ready.inTurn || ready.interrupted) {
+                      return
+                    }
+                    const reason = `${PROVIDER_NAMES[session.provider]} closed before it finished. Send a message to go on.`
+                    yield* addMessage(session.id, { _tag: "notice", level: "error", text: reason })
+                    yield* setStatus(session.id, "error", reason)
+                    yield* scheduleArenaEvaluation(session.id)
+                  }),
                 onFailure: (cause) =>
                   Effect.gen(function* () {
                     const reason = Option.match(Exit.findErrorOption(Exit.failCause(cause)), {
@@ -1756,9 +1765,12 @@ export class SessionService extends Context.Service<
                 Effect.gen(function* () {
                   if (active.get(session.id) === ready) {
                     active.delete(session.id)
+                    // Nobody is left to hear the answers to what the agent asked.
+                    yield* approvals.expireSession(session.id)
                     yield* setTasks(session.id, ready, NO_TASKS)
                     yield* setSuggestion(session.id, ready, null)
                   }
+                  yield* Scope.close(scope, Exit.void).pipe(Effect.forkIn(serviceScope))
                   if (!retryResume.delete(session.id)) return
                   retriedResume.add(session.id)
                   yield* resendAfterFallback(session.id).pipe(Effect.forkIn(serviceScope))
