@@ -35,21 +35,20 @@ import {
   autonomyAfterPlan,
   type Attachment,
   type AttachmentContent,
-  AttachmentNotFound,
+  type AttachmentNotFound,
   AttachmentRejected,
   type AttachmentUpload,
   type FileDiff,
   type FileEntry,
-  BranchNotCheckedOut,
+  type BranchNotCheckedOut,
   ChangeId,
   type ArenaApplyPreview,
   type ArenaApplyResult,
   type ArenaCombinePick,
-  COMPARE_RUNS,
   type CompareRunRequest,
-  CompareUnavailable,
+  type CompareUnavailable,
   type GroupComparison,
-  ForkUnavailable,
+  type ForkUnavailable,
   DEFAULT_AUTONOMY,
   DEFAULT_SENSITIVE_PATHS,
   type DecisionMaker,
@@ -70,10 +69,8 @@ import {
   NO_TIME_SPENT,
   type SessionNotes,
   type SidebarGroup,
-  MAX_SIDEBAR_GROUP_DEPTH,
-  SidebarGroupNotFound,
-  SidebarGroupTooDeep,
-  sidebarGroupDepth,
+  type SidebarGroupNotFound,
+  type SidebarGroupTooDeep,
   type TimeSpent,
   type OpenedThread,
   type PendingConfirmation,
@@ -88,24 +85,21 @@ import {
   type TerminalInfo,
   ProviderSwitchUnavailable,
   QUESTION_TOOL,
-  REWIND_PREVIEW_LIMIT,
   type RewindPreview,
   QueueUnavailable,
-  WritingUnavailable,
-  type WritingPreferences,
+  type WritingUnavailable,
   FreshSessionUnavailable,
-  RewindUnavailable,
+  type RewindUnavailable,
   TurnChangesUnavailable,
   type ReasoningEffort,
   type Session,
   SessionBusy,
   SessionEnded,
   type SessionEvent,
-  type SessionRelation,
   type TranscriptPage,
   SessionId,
   SessionNotFound,
-  ThreadFolderMissing,
+  type ThreadFolderMissing,
   type CliOpenUnavailable,
   HandoffUnavailable,
   ChecksUnavailable,
@@ -117,8 +111,8 @@ import {
   type HandoffPreview,
   type SessionStatus,
   type SessionUsage,
-  NothingToCommit,
-  SecretsFound,
+  type NothingToCommit,
+  type SecretsFound,
   NO_USAGE,
   newThreadAutonomy,
   startingAutonomy,
@@ -126,7 +120,6 @@ import {
   isTodoTool,
   TaskNotStopped,
   toolMode,
-  type DiffScope,
   type WorkingTreeDiff,
   type ToolCall,
 } from "@humanity/contracts"
@@ -178,15 +171,8 @@ import {
   readThreadHistory,
   rebuildHandoff,
 } from "../agent/handoff.ts"
-import { FORK_SEARCH_LIMIT, forkPoint } from "../agent/forkPoint.ts"
 import { CheckpointStore, diffTotals } from "../checkpoints/CheckpointStore.ts"
 import { CheckpointRepo } from "../db/CheckpointRepo.ts"
-import {
-  cleanCommitMessage,
-  commitMessagePrompt,
-  draftReply,
-  WRITER_DENIAL,
-} from "../agent/writing.ts"
 import { AgentCommentRepo } from "../db/AgentCommentRepo.ts"
 import { QueueRepo, type QueuedRecord, queuedView } from "../db/QueueRepo.ts"
 import { UsageRepo } from "../db/UsageRepo.ts"
@@ -206,10 +192,8 @@ import { ServerConfig } from "../ServerConfig.ts"
 import { projectEnvironmentVariables } from "./projectEnvironment.ts"
 import { ApprovalService, INTERRUPTED_MESSAGE } from "./ApprovalService.ts"
 import { type DiffOptions, type GitError, GitService } from "./GitService.ts"
-import type { LoggedCommit } from "./gitParsers.ts"
 import { type HumanFileChange, humanChangesNote, humanEditsNote } from "../files/humanEdits.ts"
 import { ExtensionsService } from "./ExtensionsService.ts"
-import { removeUnlisted } from "./detachedWorktree.ts"
 import { FileSearchService } from "./FileSearchService.ts"
 import { MemoryService } from "./MemoryService.ts"
 import { OutcomeService } from "./OutcomeService.ts"
@@ -232,6 +216,15 @@ import {
 } from "./sessionHelpers.ts"
 import { CliTranscripts } from "./CliTranscripts.ts"
 import { makeCliHandover } from "./sessionCli.ts"
+import {
+  COMMIT_LIST_LIMIT,
+  type LoggedBranchCommits,
+  makeSessionGit,
+  type ThreadDiffOptions,
+} from "./sessionGit.ts"
+import { makeSessionOrganizing } from "./sessionOrganizing.ts"
+import { makeSessionRewindFork, type SessionLineage } from "./sessionRewindFork.ts"
+import { makeSessionArena } from "./sessionArena.ts"
 import { lastLines, shellReady } from "./sessionScripts.ts"
 import { makeProofOfWork } from "../checks/proofOfWork.ts"
 import { makeArena } from "../checks/arena.ts"
@@ -336,25 +329,7 @@ const withHumanity = (
   plugins: added.plugins,
 })
 
-export const COMMIT_LIST_LIMIT = 50
-
-export interface ThreadDiffOptions extends DiffOptions {
-  readonly scope?: DiffScope | undefined
-  readonly base?: string | undefined
-}
-
-export interface LoggedBranchCommits {
-  readonly branch: string
-  readonly base: string | null
-  readonly commits: ReadonlyArray<LoggedCommit>
-  readonly more: boolean
-}
-
-export interface SessionLineage {
-  readonly parentId: SessionId
-  readonly relation: SessionRelation
-  readonly forkedAtMessageId?: string | undefined
-}
+export { COMMIT_LIST_LIMIT, type LoggedBranchCommits, type SessionLineage, type ThreadDiffOptions }
 
 export class SessionService extends Context.Service<
   SessionService,
@@ -2305,158 +2280,28 @@ export class SessionService extends Context.Service<
         publishSession,
       })
 
-      const setPinned = Effect.fn("SessionService.setPinned")(function* (
-        sessionId: string,
-        pinned: boolean,
-      ) {
-        const session = yield* get(sessionId)
-        if ((session.pinnedAt != null) === pinned) return session
-        yield* repo.update(sessionId, {
-          pinnedAt: pinned ? yield* now : null,
-          ...(pinned ? { archivedAt: null } : {}),
-          updatedAt: session.updatedAt,
-        })
-        return yield* publishSession(sessionId)
-      })
-
-      const setArchived = Effect.fn("SessionService.setArchived")(function* (
-        sessionId: string,
-        archived: boolean,
-      ) {
-        const session = yield* get(sessionId)
-        if (!archived && session.status === "ended") {
-          const folder = yield* fs
-            .exists(session.worktreePath)
-            .pipe(Effect.orElseSucceed(() => false))
-          if (!folder) return yield* new ThreadFolderMissing({ path: session.worktreePath })
-          yield* repo.update(sessionId, { archivedAt: null, updatedAt: session.updatedAt })
-          yield* setStatus(sessionId, "idle")
-          return yield* publishSession(sessionId)
-        }
-        if ((session.archivedAt != null) === archived) return session
-        yield* repo.update(sessionId, {
-          archivedAt: archived ? yield* now : null,
-          ...(archived ? { pinnedAt: null } : {}),
-          updatedAt: session.updatedAt,
-        })
-        return yield* publishSession(sessionId)
-      })
-
-      const rename = Effect.fn("SessionService.rename")(function* (
-        sessionId: string,
-        title: string,
-      ) {
-        const session = yield* get(sessionId)
-        const trimmed = title.trim()
-        if (trimmed === "" || trimmed === session.title) return session
-        yield* repo.update(sessionId, {
-          title: { text: trimmed, renamedAt: yield* now },
-          updatedAt: session.updatedAt,
-        })
-        return yield* publishSession(sessionId)
-      })
-
-      const setUnread = Effect.fn("SessionService.setUnread")(function* (
-        sessionId: string,
-        unread: boolean,
-      ) {
-        const session = yield* get(sessionId)
-        if ((session.unreadAt != null) === unread) return session
-        yield* repo.update(sessionId, {
-          unreadAt: unread ? yield* now : null,
-          updatedAt: session.updatedAt,
-        })
-        return yield* publishSession(sessionId)
-      })
-
-      const sidebarGroup = (groupId: string) =>
-        Effect.flatMap(repo.sidebarGroups, (groups) => {
-          const group = groups.find((candidate) => candidate.id === groupId)
-          return group === undefined
-            ? Effect.fail(new SidebarGroupNotFound({ groupId }))
-            : Effect.succeed({ group, groups })
-        })
-
-      const addSidebarGroup = Effect.fn("SessionService.addSidebarGroup")(function* (
-        name: string,
-        parentId: string | null,
-      ) {
-        if (parentId !== null) {
-          const { groups } = yield* sidebarGroup(parentId)
-          if (sidebarGroupDepth(groups, parentId) >= MAX_SIDEBAR_GROUP_DEPTH) {
-            return yield* new SidebarGroupTooDeep({ maxDepth: MAX_SIDEBAR_GROUP_DEPTH })
-          }
-        }
-        const group = yield* repo.addSidebarGroup({
-          id: randomUUID(),
-          name: name.trim(),
-          parentId,
-          createdAt: yield* now,
-        })
-        yield* events.publishListChanged
-        return group
-      })
-
-      const renameSidebarGroup = Effect.fn("SessionService.renameSidebarGroup")(function* (
-        groupId: string,
-        name: string,
-      ) {
-        const { group } = yield* sidebarGroup(groupId)
-        yield* repo.renameSidebarGroup(groupId, name.trim())
-        yield* events.publishListChanged
-        return { ...group, name: name.trim() }
-      })
-
-      const removeSidebarGroup = Effect.fn("SessionService.removeSidebarGroup")(function* (
-        groupId: string,
-      ) {
-        const { group } = yield* sidebarGroup(groupId)
-        yield* repo.removeSidebarGroup(group)
-        yield* events.publishListChanged
-      })
-
-      const setSidebarGroup = Effect.fn("SessionService.setSidebarGroup")(function* (
-        sessionId: string,
-        groupId: string | null,
-      ) {
-        const session = yield* get(sessionId)
-        if (groupId !== null) yield* sidebarGroup(groupId)
-        if ((session.sidebarGroupId ?? null) === groupId) return session
-        yield* repo.update(sessionId, { sidebarGroupId: groupId, updatedAt: session.updatedAt })
-        return yield* publishSession(sessionId)
-      })
-
-      const notes = (sessionId: string) =>
-        Effect.andThen(get(sessionId), () => repo.getNotes(sessionId))
-
-      const setNotes = (sessionId: string, text: string) =>
-        Effect.gen(function* () {
-          yield* get(sessionId)
-          return yield* repo.setNotes(sessionId, text, yield* now)
-        })
-
-      const timeSpent = (sessionId: string) =>
-        Effect.gen(function* () {
-          yield* get(sessionId)
-          return yield* repo.timeSpent(sessionId, yield* now)
-        })
-
-      const attachment = Effect.fn("SessionService.attachment")(function* (
-        sessionId: string,
-        attachmentId: string,
-      ) {
-        yield* get(sessionId)
-        const found = yield* repo.getAttachment(sessionId, attachmentId)
-        const missing = new AttachmentNotFound({ attachmentId })
-        if (Option.isNone(found)) return yield* missing
-        const path = join(config.attachmentsDir, sessionId, found.value.id)
-        if (!isInsideDir(config.attachmentsDir, path)) return yield* missing
-        const bytes = yield* fs.readFile(path).pipe(Effect.mapError(() => missing))
-        return {
-          name: found.value.name,
-          mediaType: found.value.mediaType,
-          data: Buffer.from(bytes).toString("base64"),
-        } satisfies AttachmentContent
+      const {
+        setPinned,
+        setArchived,
+        rename,
+        setUnread,
+        addSidebarGroup,
+        renameSidebarGroup,
+        removeSidebarGroup,
+        setSidebarGroup,
+        notes,
+        setNotes,
+        timeSpent,
+        attachment,
+      } = makeSessionOrganizing({
+        repo,
+        events,
+        fs,
+        config,
+        now,
+        get,
+        setStatus,
+        publishSession,
       })
 
       const switchCheckout = (checkout: string, name: string) =>
@@ -3676,235 +3521,25 @@ export class SessionService extends Context.Service<
         yield* events.publishListChanged
       })
 
-      const commitDiff = (sessionId: string, sha: string) =>
-        Effect.flatMap(get(sessionId), (session) =>
-          Effect.andThen(requireRepository(session), git.commitDiff(session.worktreePath, sha)),
-        )
-
-      const baseBranch = (session: Session, target: string | undefined) =>
-        Effect.gen(function* () {
-          const project = yield* projects.get(session.projectId)
-          const own = threadBranch(session)
-          const names = [target, project.defaultBranch].filter(
-            (name): name is string => name !== undefined && name !== own,
-          )
-          for (const candidate of names.flatMap((name) => [`origin/${name}`, name])) {
-            if (yield* git.hasCommit(session.worktreePath, candidate)) return candidate
-          }
-          return undefined
+      const { commitDiff, diff, searchFiles, commits, commit, writeText, writeCommitMessage } =
+        makeSessionGit({
+          git,
+          projects,
+          checkpointRepo,
+          fileSearch,
+          preferences,
+          runner,
+          fs,
+          config,
+          get,
+          requireRepository,
+          turnDiff,
+          sensitivePatterns,
+          sensitiveIn,
+          addMessage,
+          accountDir,
+          accountsOf,
         })
-
-      const threadStart = (session: Session) =>
-        Effect.gen(function* () {
-          const own = threadBranch(session)
-          const first = Option.getOrUndefined(yield* checkpointRepo.earliest(session.id))
-          for (const candidate of [own === null ? null : `origin/${own}`, first?.head ?? null]) {
-            if (candidate !== null && (yield* git.hasCommit(session.worktreePath, candidate))) {
-              return candidate
-            }
-          }
-          return undefined
-        })
-
-      const branchDiff = Effect.fn("SessionService.branchDiff")(function* (
-        session: Session,
-        target: string | undefined,
-        options: DiffOptions,
-      ) {
-        const cwd = session.worktreePath
-        const base = (yield* baseBranch(session, target)) ?? (yield* threadStart(session))
-        const forked = base === undefined ? undefined : yield* git.mergeBase(cwd, base, "HEAD")
-        const { files } = yield* git.diff(cwd, forked, options)
-        return { base: base ?? "HEAD", files } satisfies WorkingTreeDiff
-      })
-
-      const diff = Effect.fn("SessionService.diff")(function* (
-        sessionId: string,
-        { base, scope = "uncommitted", ...options }: ThreadDiffOptions = {},
-      ) {
-        const session = yield* get(sessionId)
-        if (isNoProject(session.projectId) && typeof scope === "string") {
-          return { base: "HEAD", files: [] } satisfies WorkingTreeDiff
-        }
-        if (scope === "uncommitted") {
-          return yield* git.diff(session.worktreePath, undefined, options)
-        }
-        return scope === "branch"
-          ? yield* branchDiff(session, base, options)
-          : yield* turnDiff(sessionId, scope.turn, options)
-      })
-
-      const searchFiles = (sessionId: string, query: string, recent?: ReadonlyArray<string>) =>
-        Effect.flatMap(get(sessionId), (session) =>
-          fileSearch.search(session.worktreePath, query, recent),
-        )
-
-      const commits = Effect.fn("SessionService.commits")(function* (
-        sessionId: string,
-        target?: string,
-      ) {
-        const session = yield* get(sessionId)
-        yield* requireRepository(session)
-        const cwd = session.worktreePath
-        const own = threadBranch(session)
-        const base = yield* baseBranch(session, target)
-        const ref = own === null ? "HEAD" : `refs/heads/${own}`
-        const listed = yield* git.log(cwd, ref, { exclude: base, limit: COMMIT_LIST_LIMIT })
-        return {
-          branch: own ?? "HEAD",
-          base: base ?? null,
-          ...listed,
-        } satisfies LoggedBranchCommits
-      })
-
-      const commit = Effect.fn("SessionService.commit")(function* (
-        sessionId: string,
-        message: string,
-        paths?: ReadonlyArray<string>,
-        allowSecrets?: boolean,
-      ) {
-        const session = yield* get(sessionId)
-        if (session.status === "running" || session.status === "waiting_for_human") {
-          return yield* new SessionBusy({ sessionId })
-        }
-        yield* requireRepository(session)
-        const status = yield* git.status(session.worktreePath)
-        const own = threadBranch(session)
-        if (own !== null && status.branch !== own) {
-          return yield* new BranchNotCheckedOut({ branch: own, checkedOut: status.branch })
-        }
-        if (status.entries.length === 0) return yield* new NothingToCommit({ sessionId })
-        if (allowSecrets !== true) {
-          const findings = yield* scanUncommitted(
-            git,
-            session.worktreePath,
-            paths,
-            yield* sensitivePatterns(session),
-          )
-          if (findings.length > 0) return yield* new SecretsFound({ action: "commit", findings })
-        }
-        const hash = yield* git.commit(session.worktreePath, message.trim(), paths)
-        const subject = message.trim().split("\n")[0] ?? ""
-        const branch = status.branch ?? session.branch
-        yield* addMessage(sessionId, {
-          _tag: "notice",
-          level: "info",
-          text: `Committed ${hash} to ${branch}: ${subject}`,
-        })
-        return hash
-      })
-
-      const draftAgent = (session: Session, settings: WritingPreferences) =>
-        Effect.gen(function* () {
-          const chosen = settings.model
-          const provider = chosen?.provider ?? session.provider
-          const configDir =
-            provider === session.provider
-              ? yield* accountDir(session)
-              : yield* Effect.flatMap(accountsOf(provider).activeId, (activeId) =>
-                  accountsOf(provider).configDirFor(activeId === DEFAULT_ACCOUNT ? null : activeId),
-                )
-          return {
-            provider,
-            configDir,
-            model: chosen === null ? session.model : chosen.model,
-            effort: settings.effort ?? (chosen === null ? session.effort : null),
-          }
-        })
-
-      const writeText = Effect.fn("SessionService.writeText")(function* (
-        sessionId: string,
-        prompt: string,
-      ) {
-        const session = yield* get(sessionId)
-        const settings = yield* preferences.writing
-        if (!settings.enabled) {
-          return yield* new WritingUnavailable({
-            reason:
-              "Writing commit messages and pull request descriptions is off. Turn it on in Settings, under Commits.",
-          })
-        }
-        const agent = yield* draftAgent(session, settings)
-        const trustProjectSettings = yield* projects.get(session.projectId).pipe(
-          Effect.map((project) => project.settings.trustRepositorySettings),
-          Effect.orElseSucceed(() => false),
-        )
-        const unavailable = (reason: string) => new WritingUnavailable({ reason })
-        const contents = yield* Effect.scoped(
-          Effect.gen(function* () {
-            const run = yield* runner.start({
-              provider: agent.provider,
-              cwd: session.worktreePath,
-              configDir: agent.configDir,
-              environment: yield* projectEnvironmentVariables(fs, config, session.projectId),
-              resume: undefined,
-              model: agent.model ?? undefined,
-              effort: agent.effort ?? undefined,
-              extensions: { mcpServers: {}, plugins: [] },
-              allowedTools: AUTO_TOOLS,
-              offersOpenThread: false,
-              trustProjectSettings,
-              ephemeral: true,
-              canUseTool: (request) =>
-                Effect.map(
-                  sensitiveIn(session, request.toolName, request.input),
-                  (sensitivePath): PermissionDecision =>
-                    toolMode(request.toolName) === "auto" && sensitivePath === undefined
-                      ? { behavior: "allow" }
-                      : { behavior: "deny", message: WRITER_DENIAL },
-                ),
-              asksFirst: (toolName, input) =>
-                Effect.map(sensitiveIn(session, toolName, input), (path) => path !== undefined),
-            })
-            yield* run.send({ text: prompt, attachments: [] })
-            return yield* run.messages.pipe(
-              Stream.map((raw) => PROVIDER_TRAITS[agent.provider].normalize(raw)),
-              Stream.filter((normalized) => normalized._tag === "Message"),
-              Stream.map((normalized) => normalized.content),
-              Stream.takeUntil((content) => content._tag === "result"),
-              Stream.runCollect,
-              Effect.mapError((error) => unavailable(error.message)),
-            )
-          }),
-        ).pipe(
-          Effect.timeoutOrElse({
-            duration: "3 minutes",
-            orElse: () => Effect.fail(unavailable("The agent took too long to answer.")),
-          }),
-        )
-        const reply = draftReply(contents)
-        if (reply._tag === "Failed") return yield* unavailable(reply.reason)
-        return reply.text
-      })
-
-      const writeCommitMessage = Effect.fn("SessionService.writeCommitMessage")(function* (
-        sessionId: string,
-        paths?: ReadonlyArray<string>,
-      ) {
-        const session = yield* get(sessionId)
-        yield* requireRepository(session)
-        const changed = yield* git.diff(session.worktreePath)
-        const picked =
-          paths === undefined
-            ? changed.files
-            : changed.files.filter(
-                (file) =>
-                  paths.includes(file.filePath) ||
-                  (file.previousPath !== undefined && paths.includes(file.previousPath)),
-              )
-        if (picked.length === 0) return yield* new NothingToCommit({ sessionId })
-        const recentSubjects = yield* git
-          .exec(session.worktreePath, ["log", "-12", "--format=%s"])
-          .pipe(
-            Effect.map((out) => out.split("\n").filter((line) => line.trim() !== "")),
-            Effect.orElseSucceed((): ReadonlyArray<string> => []),
-          )
-        const text = yield* writeText(
-          sessionId,
-          commitMessagePrompt({ files: picked, recentSubjects }),
-        )
-        return cleanCommitMessage(text)
-      })
 
       const tell = Effect.fn("SessionService.tell")(function* (
         sessionId: string,
@@ -3960,853 +3595,76 @@ export class SessionService extends Context.Service<
       const snapshotOf = (sessionId: string) =>
         Effect.gen(function* () {
           const session = yield* get(sessionId)
-          const page = yield* repo.transcriptPage(sessionId)
+          const [page, sessionApprovals, usage, turnChanges, queued, todos, comments] =
+            yield* Effect.all(
+              [
+                repo.transcriptPage(sessionId),
+                approvals.listForSession(sessionId),
+                repo.getUsage(sessionId),
+                checkpointRepo.listTurnChanges(sessionId),
+                queue.list(sessionId),
+                repo.todos(sessionId),
+                agentComments.list(sessionId),
+              ],
+              { concurrency: "unbounded" },
+            )
           return {
             _tag: "Snapshot",
             session,
             ...page,
-            approvals: yield* approvals.listForSession(sessionId),
-            usage: yield* repo.getUsage(sessionId),
-            turnChanges: yield* checkpointRepo.listTurnChanges(sessionId),
-            queued: (yield* queue.list(sessionId)).map(queuedView),
-            todos: yield* repo.todos(sessionId),
+            approvals: sessionApprovals,
+            usage,
+            turnChanges,
+            queued: queued.map(queuedView),
+            todos,
             tasks: runningTasksOf(active.get(sessionId)?.tasks ?? NO_TASKS),
-            agentComments: yield* agentComments.list(sessionId),
+            agentComments: comments,
             suggestion: active.get(sessionId)?.suggestion ?? null,
           } satisfies SessionEvent
         })
 
-      const rewindRefused = (reason: string) => new RewindUnavailable({ reason })
-
-      const notWhileWorking = (session: Session) =>
-        session.status === "running" || session.status === "waiting_for_human"
-          ? Effect.fail(
-              rewindRefused(
-                "The agent is still working. Wait until it is idle, or stop it, before rewinding.",
-              ),
-            )
-          : Effect.void
-
-      const rewindTarget = (sessionId: string, messageId: string) =>
-        Effect.gen(function* () {
-          const messages = yield* repo.listMessages(sessionId)
-          const at = messages.findIndex((message) => message.id === messageId)
-          const target = messages[at]
-          if (target?.content._tag !== "user") {
-            return yield* rewindRefused("That message is not in this thread any more.")
-          }
-          return { messages, at, text: target.content.text }
-        })
-
-      const firstLine = (text: string) => {
-        const line = text.trim().split("\n")[0] ?? ""
-        return line.length > 80 ? `${line.slice(0, 79)}…` : line
-      }
-
-      const unreadable = (error: { readonly reason: string }) =>
-        rewindRefused(`Humanity could not read the checkpoint: ${error.reason}`)
-
-      const rewindPreview = Effect.fn("SessionService.rewindPreview")(function* (
-        sessionId: string,
-        messageId: string,
-      ) {
-        const session = yield* get(sessionId)
-        const { messages, at } = yield* rewindTarget(sessionId, messageId)
-        const checkpoint = yield* checkpointRepo.find(sessionId, messageId, "turn")
-        const busyTerminals = yield* terminals
-          .list({ _tag: "Session", sessionId: session.id })
-          .pipe(
-            Effect.map((listed) => listed.filter((terminal) => terminal.busy === true).length),
-            Effect.orElseSucceed(() => 0),
-          )
-        const base = {
-          messageId,
-          removedMessages: messages.length - at,
-          sharedCheckout: !session.inWorktree && !isNoProject(session.projectId),
-          busyTerminals,
-        }
-        if (Option.isNone(checkpoint) || session.status === "ended") {
-          return { ...base, checkpoint: false, changes: [], changed: 0 } satisfies RewindPreview
-        }
-        const { changes } = yield* checkpoints
-          .changesSince(sessionId, session.worktreePath, checkpoint.value.commit)
-          .pipe(Effect.mapError(unreadable))
-        return {
-          ...base,
-          checkpoint: true,
-          changes: changes.slice(0, REWIND_PREVIEW_LIMIT),
-          changed: changes.length,
-        } satisfies RewindPreview
+      const { rewindPreview, rewind, undoRewind, fork } = makeSessionRewindFork({
+        repo,
+        checkpointRepo,
+        checkpoints,
+        terminals,
+        events,
+        config,
+        fs,
+        git,
+        resumeFallback,
+        now,
+        get,
+        stopRun,
+        noteForAgent,
+        headOf,
+        snapshotOf,
+        addMessage,
+        create,
       })
 
-      const rewind = Effect.fn("SessionService.rewind")(function* (
-        sessionId: string,
-        messageId: string,
-        options: { readonly files: boolean; readonly conversation: boolean },
-      ) {
-        const session = yield* get(sessionId)
-        if (session.status === "ended") return yield* new SessionEnded({ sessionId })
-        yield* notWhileWorking(session)
-        if (!options.files && !options.conversation) {
-          return yield* rewindRefused("Pick what to rewind: the files, the conversation or both.")
-        }
-        const { messages, at, text } = yield* rewindTarget(sessionId, messageId)
-        const checkpoint = options.files
-          ? yield* checkpointRepo.find(sessionId, messageId, "turn")
-          : Option.none()
-        if (options.files && Option.isNone(checkpoint)) {
-          return yield* rewindRefused(
-            "Humanity has no checkpoint of the files from before this message: it was sent before Humanity kept checkpoints, or taking it failed.",
-          )
-        }
-
-        let restored = 0
-        let before: string | undefined
-        if (Option.isSome(checkpoint)) {
-          const notRestored = (error: { readonly reason: string }) =>
-            rewindRefused(`The files were not restored: ${error.reason}`)
-          const { current } = yield* checkpoints
-            .changesSince(sessionId, session.worktreePath, checkpoint.value.commit)
-            .pipe(Effect.mapError(notRestored))
-          const changes = yield* checkpoints
-            .restore(sessionId, session.worktreePath, checkpoint.value.commit, current)
-            .pipe(Effect.mapError(notRestored))
-          restored = changes.length
-          before = current
-        }
-
-        if (options.conversation) {
-          yield* stopRun(sessionId)
-          const switchedSince = messages
-            .slice(at)
-            .some((message) => message.content._tag === "provider_switch")
-          const point = forkPoint({
-            provider: session.provider,
-            sdkSessionId: session.sdkSessionId,
-            newestFirst: yield* repo.rawBefore(sessionId, messageId, FORK_SEARCH_LIMIT),
-            switchedSince,
-          })
-          const removed = yield* repo.truncateFrom(sessionId, messageId)
-          yield* checkpointRepo.removeForMessages(
-            sessionId,
-            removed.map((message) => message.id),
-          )
-          yield* repo.forgetParked(sessionId)
-          const toolCalls = yield* repo.listToolCalls(sessionId)
-          const whole = buildHandoff({
-            entries: historyEntries(messages.slice(0, at), toolCalls, session.provider),
-            since: 1,
-            from: session.provider,
-            to: session.provider,
-            resumed: false,
-            plan: latestPlan(toolCalls),
-            reason: "rewind",
-          })
-          if (point._tag === "Native") {
-            yield* repo.setPendingFork(sessionId, point.at)
-            yield* repo.setPendingHandoff(sessionId, null)
-            if (whole === undefined) resumeFallback.delete(sessionId)
-            else resumeFallback.set(sessionId, whole.text)
-          } else {
-            yield* repo.setPendingFork(sessionId, null)
-            yield* repo.setPendingHandoff(sessionId, whole?.text ?? null)
-            yield* repo.update(sessionId, { sdkSessionId: null, updatedAt: yield* now })
-            resumeFallback.delete(sessionId)
-          }
-          if (!options.files) {
-            yield* noteForAgent(
-              sessionId,
-              "[Humanity] The human rewound this conversation to an earlier point but kept the files as they are now, so they may differ from what you remember. Read a file again before you rely on it or change it.",
-            )
-          }
-        } else if (restored > 0 && session.sdkSessionId !== null) {
-          yield* noteForAgent(
-            sessionId,
-            `[Humanity] The human restored the files in ${session.worktreePath} to how they were before their message "${firstLine(text)}". Changes made since then may be gone; read a file again before you rely on it or change it.`,
-          )
-        }
-
-        const notice: ChatMessage = {
-          id: randomUUID(),
-          sessionId: session.id,
-          content: {
-            _tag: "rewind",
-            conversation: options.conversation,
-            restored,
-            undo: before !== undefined && restored > 0 ? "available" : "none",
-            message: firstLine(text),
-          },
-          createdAt: yield* now,
-        }
-        yield* repo.insertMessage(notice, undefined)
-        if (before !== undefined && restored > 0) {
-          yield* checkpointRepo.insert({
-            id: randomUUID(),
-            sessionId,
-            messageId: notice.id,
-            kind: "before_rewind",
-            commit: before,
-            folder: session.worktreePath,
-            head: yield* headOf(session.worktreePath),
-            createdAt: notice.createdAt,
-          })
-        }
-        if (options.conversation) {
-          yield* events.publish(sessionId, yield* snapshotOf(sessionId))
-        } else {
-          yield* events.publish(sessionId, { _tag: "AgentMessage", message: notice })
-        }
-        const updated = yield* get(sessionId)
-        yield* events.publish(sessionId, { _tag: "SessionUpdated", session: updated })
-        yield* events.publishListChanged
-        return updated
-      })
-
-      const undoRewind = Effect.fn("SessionService.undoRewind")(function* (
-        sessionId: string,
-        messageId: string,
-      ) {
-        const session = yield* get(sessionId)
-        if (session.status === "ended") return yield* new SessionEnded({ sessionId })
-        yield* notWhileWorking(session)
-        const messages = yield* repo.listMessages(sessionId)
-        const at = messages.findIndex((message) => message.id === messageId)
-        const notice = messages[at]
-        const later = messages.slice(at + 1).some((message) => message.content._tag === "user")
-        const checkpoint = yield* checkpointRepo.find(sessionId, messageId, "before_rewind")
-        if (
-          notice?.content._tag !== "rewind" ||
-          notice.content.undo !== "available" ||
-          later ||
-          Option.isNone(checkpoint)
-        ) {
-          return yield* rewindRefused(
-            "This restore can't be undone any more: the conversation went on since.",
-          )
-        }
-        const { current } = yield* checkpoints
-          .changesSince(sessionId, session.worktreePath, checkpoint.value.commit)
-          .pipe(Effect.mapError(unreadable))
-        yield* checkpoints
-          .restore(sessionId, session.worktreePath, checkpoint.value.commit, current)
-          .pipe(
-            Effect.mapError((error) =>
-              rewindRefused(`The files were not put back: ${error.reason}`),
-            ),
-          )
-        const message: ChatMessage = { ...notice, content: { ...notice.content, undo: "done" } }
-        yield* repo.updateMessage(message)
-        yield* events.publish(sessionId, { _tag: "MessageUpdated", message })
-        if (session.sdkSessionId !== null || (yield* repo.getPendingFork(sessionId)) !== null) {
-          yield* noteForAgent(
-            sessionId,
-            "[Humanity] The human undid a restore of the files: they are back to how they were just before it. Read a file again before you rely on it or change it.",
-          )
-        }
-      })
-
-      const forkRefused = (reason: string) => new ForkUnavailable({ reason })
-
-      const copyAttachments = (from: string, to: string, attachments: ReadonlyArray<Attachment>) =>
-        Effect.gen(function* () {
-          if (attachments.length === 0) return attachments
-          const dir = join(config.attachmentsDir, to)
-          yield* fs.makeDirectory(dir, { recursive: true }).pipe(Effect.orDie)
-          const createdAt = yield* now
-          return yield* Effect.forEach(attachments, (attachment) =>
-            Effect.gen(function* () {
-              const copy: Attachment = { ...attachment, id: randomUUID() }
-              yield* fs
-                .copyFile(join(config.attachmentsDir, from, attachment.id), join(dir, copy.id))
-                .pipe(Effect.ignore)
-              yield* repo.insertAttachment(to, copy, createdAt)
-              return copy
-            }),
-          )
-        })
-
-      const copyConversation = (
-        source: Session,
-        target: SessionId,
-        messages: ReadonlyArray<ChatMessage>,
-        toolCalls: ReadonlyArray<ToolCall>,
-      ) =>
-        Effect.gen(function* () {
-          const copies: Array<ChatMessage> = []
-          for (const message of messages) {
-            const content =
-              message.content._tag === "user" && (message.content.attachments ?? []).length > 0
-                ? {
-                    ...message.content,
-                    attachments: yield* copyAttachments(
-                      source.id,
-                      target,
-                      message.content.attachments ?? [],
-                    ),
-                  }
-                : message.content
-            copies.push({ ...message, id: randomUUID(), sessionId: target, content })
-          }
-          yield* repo.insertCopies(
-            copies,
-            toolCalls.map((call) => ({ ...call, id: randomUUID(), sessionId: target })),
-          )
-        })
-
-      const matchFiles = (target: string, listed: ReadonlyArray<string>) =>
-        removeUnlisted(git, fs, target, listed)
-
-      const fork = Effect.fn("SessionService.fork")(function* (
-        sessionId: string,
-        messageId: string | undefined,
-      ) {
-        const source = yield* get(sessionId)
-        if (source.status === "ended") {
-          return yield* forkRefused("An ended thread can't be forked.")
-        }
-        if (source.status === "running" || source.status === "waiting_for_human") {
-          return yield* forkRefused(
-            "The agent is still working. Wait until it is idle, or stop it, before forking.",
-          )
-        }
-        const plain = isNoProject(source.projectId)
-        const messages = yield* repo.listMessages(sessionId)
-        const at =
-          messageId === undefined
-            ? messages.length
-            : messages.findIndex((message) => message.id === messageId)
-        const forkedAt = messages[at]
-        if (messageId !== undefined && forkedAt?.content._tag !== "user") {
-          return yield* forkRefused("That message is not in this thread any more.")
-        }
-        const unreadable = (error: { readonly reason: string }) =>
-          forkRefused(`Humanity could not copy the thread's files: ${error.reason}`)
-
-        let commit: string
-        let head: string | null
-        if (messageId === undefined) {
-          const latest = yield* checkpointRepo.latest(sessionId)
-          commit = yield* checkpoints
-            .snapshot(sessionId, source.worktreePath, Option.getOrUndefined(latest)?.commit)
-            .pipe(Effect.mapError(unreadable))
-          head = yield* headOf(source.worktreePath)
-        } else {
-          const checkpoint = yield* checkpointRepo.find(sessionId, messageId, "turn")
-          if (Option.isNone(checkpoint)) {
-            return yield* forkRefused(
-              "Humanity has no checkpoint of the files from that point, so it can't fork from there. Fork the whole thread instead.",
-            )
-          }
-          commit = checkpoint.value.commit
-          head = checkpoint.value.head ?? (yield* headOf(source.worktreePath))
-        }
-
-        const created = yield* create({
-          projectId: source.projectId,
-          title: `${source.title} (fork)`,
-          provider: source.provider,
-          model: source.model ?? undefined,
-          effort: source.effort ?? undefined,
-          lineage: {
-            parentId: source.id,
-            relation: "forked",
-            forkedAtMessageId: messageId,
-          },
-          worktreeBase: head ?? "HEAD",
-        }).pipe(Effect.catchTag("AttachmentRejected", Effect.die))
-        const accountId = yield* repo.getAccountId(sessionId)
-        yield* repo.setAccountId(created.id, accountId)
-
-        const filesCopied = yield* checkpoints
-          .materialize(sessionId, commit, created.worktreePath)
-          .pipe(
-            Effect.flatMap((listed) =>
-              plain ? Effect.void : matchFiles(created.worktreePath, listed),
-            ),
-            Effect.as(undefined),
-            Effect.catch((error) =>
-              Effect.succeed("reason" in error ? error.reason : error.message),
-            ),
-          )
-
-        const kept = messages.slice(0, at)
-        const used = new Set(
-          kept.flatMap((message) =>
-            message.content._tag === "assistant"
-              ? message.content.blocks.flatMap((block) =>
-                  block._tag === "tool_use" ? [block.toolUseId] : [],
-                )
-              : [],
-          ),
-        )
-        const toolCalls = (yield* repo.listToolCalls(sessionId)).filter((call) =>
-          used.has(call.toolUseId),
-        )
-        yield* copyConversation(source, created.id, kept, toolCalls)
-
-        const whole = buildHandoff({
-          entries: historyEntries(kept, toolCalls, source.provider),
-          since: 1,
-          from: source.provider,
-          to: source.provider,
-          resumed: false,
-          plan: latestPlan(toolCalls),
-          reason: "fork",
-        })
-        const point = PROVIDER_TRAITS[source.provider].forksOwnThread
-          ? forkPoint({
-              provider: source.provider,
-              sdkSessionId: source.sdkSessionId,
-              newestFirst: yield* repo.rawBefore(sessionId, messageId, FORK_SEARCH_LIMIT),
-              switchedSince: messages
-                .slice(at)
-                .some((message) => message.content._tag === "provider_switch"),
-            })
-          : ({ _tag: "Handoff" } as const)
-        if (point._tag === "Native" && source.sdkSessionId !== null) {
-          yield* repo.update(created.id, {
-            sdkSessionId: source.sdkSessionId,
-            updatedAt: created.updatedAt,
-          })
-          yield* repo.setPendingFork(created.id, point.at)
-          if (whole !== undefined) resumeFallback.set(created.id, whole.text)
-        } else {
-          yield* repo.setPendingHandoff(created.id, whole?.text ?? null)
-        }
-
-        yield* addMessage(created.id, {
-          _tag: "notice",
-          level: filesCopied === undefined ? "info" : "warning",
-          forkedFrom: source.id,
-          text:
-            filesCopied === undefined
-              ? `Forked from “${source.title}”, in a ${plain ? "folder" : "worktree"} of its own with the files as they were then. The agent gets the conversation above with your first message.`
-              : `Forked from “${source.title}”, but its files were not copied (${filesCopied}): ${plain ? "its folder is empty" : "the worktree has the files of the branch"}. The agent gets the conversation above with your first message.`,
-        })
-        const updated = yield* get(created.id)
-        yield* events.publish(created.id, { _tag: "SessionUpdated", session: updated })
-        yield* events.publishListChanged
-        return updated
-      })
-
-      const runLabel = (run: CompareRunRequest) =>
-        [run.model ?? PROVIDER_NAMES[run.provider], run.effort].filter(Boolean).join(" ")
-
-      const createGroup = Effect.fn("SessionService.createGroup")(function* (options: {
-        readonly projectId: string
-        readonly prompt: string
-        readonly title?: string | undefined
-        readonly baseBranch?: string | undefined
-        readonly attachments?: ReadonlyArray<AttachmentUpload> | undefined
-        readonly mentions?: ReadonlyArray<string> | undefined
-        readonly autonomy?: Autonomy | undefined
-        readonly excludedMemories?: ReadonlyArray<string> | undefined
-        readonly runs: ReadonlyArray<CompareRunRequest>
-      }) {
-        const refuse = (reason: string) => new CompareUnavailable({ reason })
-        if (options.runs.length < COMPARE_RUNS.min || options.runs.length > COMPARE_RUNS.max) {
-          return yield* refuse(
-            `Pick from ${COMPARE_RUNS.min} to ${COMPARE_RUNS.max} models to compare.`,
-          )
-        }
-        if (isNoProject(options.projectId)) {
-          return yield* refuse("Comparing models needs a project: each one works on a branch.")
-        }
-        const prompt = options.prompt.trim()
-        if (prompt === "") return yield* refuse("Write the prompt the models will work on.")
-        const project = yield* projects.get(options.projectId)
-        const requested = options.baseBranch?.trim()
-        if (requested) yield* switchCheckout(project.localPath, requested)
-        const base = yield* git.revParse(project.localPath, "HEAD")
-        if (base === undefined) {
-          return yield* refuse(
-            "The repository has no commit yet, so there is nothing to start from.",
-          )
-        }
-        const baseBranch =
-          (yield* git
-            .currentBranch(project.localPath)
-            .pipe(Effect.orElseSucceed(() => undefined))) ?? null
-        const suites = checkSuitesOf(effectiveSettingsOf(project))
-        const title = options.title?.trim() || prompt.split("\n")[0]?.slice(0, 60) || "Compare"
-        const groupId = randomUUID()
-        yield* arena.initGroup({
-          groupId,
-          project,
-          baseCommit: base,
-          baseBranch,
-          prompt,
-          suites,
-        })
-        const created: Array<Session> = []
-        const undo = Effect.forEach(
-          created,
-          (session) => end(session.id, { removeWorktree: true }).pipe(Effect.ignore),
-          { discard: true },
-        )
-        for (const run of options.runs) {
-          const session = yield* create({
-            projectId: project.id,
-            title: `${title} · ${runLabel(run)}`,
-            prompt,
-            attachments: options.attachments,
-            mentions: options.mentions,
-            excludedMemories: options.excludedMemories,
-            provider: run.provider,
-            model: run.model,
-            effort: run.effort,
-            autonomy: options.autonomy,
-            worktreeBase: base,
-            groupId,
-            accountId: run.accountId,
-          }).pipe(Effect.tapError(() => undo))
-          yield* repo.setGroupBase(session.id, base)
-          created.push(session)
-        }
-        if (suites.length > 0) {
-          yield* arena.runBaseline(groupId, project).pipe(
-            Effect.catch((error) =>
-              Effect.logWarning("could not run Arena baseline", {
-                groupId,
-                error: String(error),
-              }),
-            ),
-            Effect.forkIn(serviceScope),
-          )
-        }
-        yield* events.publishListChanged
-        return created
-      })
-
-      const lastAgentText = (messages: ReadonlyArray<ChatMessage>): string | null => {
-        for (let index = messages.length - 1; index >= 0; index--) {
-          const content = messages[index]?.content
-          if (content?._tag !== "assistant" || content.parentToolUseId !== null) continue
-          const text = content.blocks
-            .flatMap((block) => (block._tag === "text" ? [block.text] : []))
-            .join("\n")
-            .trim()
-          if (text !== "") return text.length > 2_000 ? `${text.slice(0, 2_000)}…` : text
-        }
-        return null
-      }
-
-      const loadGroupContext = (groupId: string) =>
-        Effect.gen(function* () {
-          const { sessions, base } = yield* repo.listGroup(groupId)
-          if (sessions.length === 0) {
-            return yield* new CompareUnavailable({
-              reason: "These runs are not in Humanity any more.",
-            })
-          }
-          const first = sessions[0]!
-          const project = yield* projects
-            .get(first.projectId)
-            .pipe(
-              Effect.mapError(
-                () => new CompareUnavailable({ reason: "This Arena's project is gone." }),
-              ),
-            )
-          return { sessions, base, project }
-        })
-
-      const compareGroup = Effect.fn("SessionService.compareGroup")(function* (groupId: string) {
-        const { sessions, base, project } = yield* loadGroupContext(groupId)
-        const currentSuites = checkSuitesOf(effectiveSettingsOf(project))
-        const extraUserMessages = new Map<string, number>()
-        const setupNotes = new Map<string, string>()
-        const perRun = yield* Effect.forEach(
-          sessions,
-          (session) =>
-            Effect.gen(function* () {
-              const diff =
-                base === null || session.status === "ended"
-                  ? null
-                  : yield* git
-                      .diff(session.worktreePath, base)
-                      .pipe(Effect.orElseSucceed(() => null))
-              const messages = yield* repo.listMessages(session.id)
-              const userCount = messages.filter((item) => item.content._tag === "user").length
-              if (userCount > 1) extraUserMessages.set(session.id, userCount - 1)
-              const setup = setups.get(session.id)
-              if (setup?.status === "failed") {
-                const label = session.model ?? PROVIDER_NAMES[session.provider]
-                setupNotes.set(session.id, `Worktree setup failed for ${label}.`)
-              }
-              return {
-                session,
-                diff,
-                amount: yield* usageRepo.sessionTotal(session.id),
-                workingMs: (yield* repo.timeSpent(session.id, yield* now)).workingMs,
-                lastMessage: lastAgentText(messages),
-              }
-            }),
-          { concurrency: 4 },
-        )
-        const patterns = effectiveSettingsOf(project).sensitivePaths
-        if (base !== null) {
-          const baseBranch =
-            (yield* git
-              .currentBranch(project.localPath)
-              .pipe(Effect.orElseSucceed(() => undefined))) ?? null
-          yield* arena.ensureGroup({
-            groupId,
-            project,
-            baseCommit: base,
-            baseBranch,
-            prompt: "",
-            suites: currentSuites,
-          })
-        }
-        const inspected = yield* arena.inspect({
-          groupId,
-          project,
-          sessions,
-          currentSuites,
-          patterns,
-          extraUserMessages,
-          setupNotes,
-        })
-        const runs = perRun.map((run) => ({
-          ...run,
-          evaluation: inspected.evaluations.get(run.session.id) ?? null,
-        }))
-        return { groupId, base, runs, arena: inspected.arena } satisfies GroupComparison
-      })
-
-      const verifyArena = Effect.fn("SessionService.verifyArena")(function* (
-        groupId: string,
-        sessionId?: string | undefined,
-      ) {
-        const { sessions, base, project } = yield* loadGroupContext(groupId)
-        if (base === null) {
-          return yield* new CompareUnavailable({
-            reason: "This Arena has no recorded base commit to verify against.",
-          })
-        }
-        const suites = checkSuitesOf(effectiveSettingsOf(project))
-        const baseBranch =
-          (yield* git
-            .currentBranch(project.localPath)
-            .pipe(Effect.orElseSucceed(() => undefined))) ?? null
-        yield* arena.ensureGroup({
-          groupId,
-          project,
-          baseCommit: base,
-          baseBranch,
-          prompt: "",
-          suites,
-        })
-        yield* arena.syncSuitesIfEmpty(groupId, suites)
-        if (suites.length === 0) {
-          return yield* new CompareUnavailable({
-            reason: `No checks are set for ${project.name}. Add them in Settings, under Projects.`,
-          })
-        }
-        const targets =
-          sessionId === undefined
-            ? sessions.filter(
-                (session) =>
-                  session.status !== "running" &&
-                  session.status !== "waiting_for_human" &&
-                  session.status !== "ended",
-              )
-            : sessions.filter((session) => session.id === sessionId)
-        if (sessionId !== undefined && targets.length === 0) {
-          return yield* new CompareUnavailable({
-            reason: "That candidate is not part of this Arena.",
-          })
-        }
-        yield* arena.runBaseline(groupId, project)
-        const patterns = effectiveSettingsOf(project).sensitivePaths
-        yield* Effect.forEach(
-          targets,
-          (session) =>
-            Effect.andThen(
-              arena.evaluateCandidate(groupId, session, project, patterns),
-              outcomes.evaluated(session.id),
-            ),
-          { concurrency: 2 },
-        )
-        return yield* compareGroup(groupId)
-      })
-
-      const keepArenaRun = Effect.fn("SessionService.keepArenaRun")(function* (options: {
-        readonly groupId: string
-        readonly sessionId: string
-        readonly endOthers: boolean
-        readonly removeWorktrees: boolean
-      }) {
-        const { sessions, base, project } = yield* loadGroupContext(options.groupId)
-        const kept = sessions.find((session) => session.id === options.sessionId)
-        if (kept === undefined) {
-          return yield* new CompareUnavailable({
-            reason: "That candidate is not part of this Arena.",
-          })
-        }
-        if (base !== null) {
-          const baseBranch =
-            (yield* git
-              .currentBranch(project.localPath)
-              .pipe(Effect.orElseSucceed(() => undefined))) ?? null
-          yield* arena.ensureGroup({
-            groupId: options.groupId,
-            project,
-            baseCommit: base,
-            baseBranch,
-            prompt: "",
-            suites: checkSuitesOf(effectiveSettingsOf(project)),
-          })
-        }
-        if (options.endOthers) {
-          const others = sessions.filter(
-            (session) => session.id !== kept.id && session.status !== "ended",
-          )
-          for (const other of others) {
-            yield* end(other.id, { removeWorktree: other.inWorktree && options.removeWorktrees })
-          }
-        }
-        yield* arena.recordDecision(options.groupId, {
-          kind: "kept",
-          sessionId: kept.id,
-          decidedAt: yield* now,
-          targetBranch: kept.branch,
-          recoveryRef: null,
-          sourceSessions: [kept.id],
-        })
-        return yield* compareGroup(options.groupId)
-      })
-
-      const previewArenaApply = Effect.fn("SessionService.previewArenaApply")(function* (
-        groupId: string,
-        sessionId: string,
-      ) {
-        const { sessions, base, project } = yield* loadGroupContext(groupId)
-        if (base === null) {
-          return yield* new CompareUnavailable({
-            reason: "This Arena has no recorded base commit.",
-          })
-        }
-        const candidate = sessions.find((session) => session.id === sessionId)
-        if (candidate === undefined) {
-          return yield* new CompareUnavailable({
-            reason: "That candidate is not part of this Arena.",
-          })
-        }
-        return yield* arena.previewApply(groupId, candidate, project, base)
-      })
-
-      const applyArenaRun = Effect.fn("SessionService.applyArenaRun")(function* (options: {
-        readonly groupId: string
-        readonly sessionId: string
-        readonly createRecoveryPoint: boolean
-      }) {
-        const { sessions, base, project } = yield* loadGroupContext(options.groupId)
-        if (base === null) {
-          return yield* new CompareUnavailable({
-            reason: "This Arena has no recorded base commit.",
-          })
-        }
-        const candidate = sessions.find((session) => session.id === options.sessionId)
-        if (candidate === undefined) {
-          return yield* new CompareUnavailable({
-            reason: "That candidate is not part of this Arena.",
-          })
-        }
-        const baseBranch =
-          (yield* git
-            .currentBranch(project.localPath)
-            .pipe(Effect.orElseSucceed(() => undefined))) ?? null
-        yield* arena.ensureGroup({
-          groupId: options.groupId,
-          project,
-          baseCommit: base,
-          baseBranch,
-          prompt: "",
-          suites: checkSuitesOf(effectiveSettingsOf(project)),
-        })
-        return yield* arena.applyToOriginalBranch(
-          options.groupId,
-          candidate,
-          project,
-          base,
-          options.createRecoveryPoint,
-        )
-      })
-
-      const combineArenaRuns = Effect.fn("SessionService.combineArenaRuns")(function* (options: {
-        readonly groupId: string
-        readonly picks: ReadonlyArray<ArenaCombinePick>
-      }) {
-        const { sessions, base, project } = yield* loadGroupContext(options.groupId)
-        if (base === null) {
-          return yield* new CompareUnavailable({
-            reason: "This Arena has no recorded base commit.",
-          })
-        }
-        if (options.picks.length === 0) {
-          return yield* new CompareUnavailable({
-            reason: "Select at least one file to combine.",
-          })
-        }
-        const seen = new Set<string>()
-        for (const pick of options.picks) {
-          if (seen.has(pick.filePath)) {
-            return yield* new CompareUnavailable({
-              reason: `Choose only one candidate for "${pick.filePath}".`,
-            })
-          }
-          seen.add(pick.filePath)
-        }
-        const byId = new Map(sessions.map((session) => [session.id as string, session]))
-        const first = sessions[0]!
-        const baseTitle = first.title.includes(" · ")
-          ? first.title.slice(0, first.title.lastIndexOf(" · "))
-          : first.title
-        const combined = yield* create({
-          projectId: project.id,
-          title: `${baseTitle} · Combined`,
-          provider: first.provider,
-          model: first.model ?? undefined,
-          effort: first.effort ?? undefined,
-          autonomy: first.autonomy,
-          worktreeBase: base,
-          groupId: options.groupId,
-        }).pipe(Effect.catchTag("AttachmentRejected", Effect.die))
-        yield* repo.setGroupBase(combined.id, base)
-        yield* arena
-          .combineFiles(combined.worktreePath, byId, base, options.picks)
-          .pipe(
-            Effect.tapError(() => end(combined.id, { removeWorktree: true }).pipe(Effect.ignore)),
-          )
-        const patterns = effectiveSettingsOf(project).sensitivePaths
-        const suites = checkSuitesOf(effectiveSettingsOf(project))
-        const baseBranch =
-          (yield* git
-            .currentBranch(project.localPath)
-            .pipe(Effect.orElseSucceed(() => undefined))) ?? null
-        yield* arena.ensureGroup({
-          groupId: options.groupId,
-          project,
-          baseCommit: base,
-          baseBranch,
-          prompt: "",
-          suites,
-        })
-        yield* outcomes.combined(combined.id)
-        yield* arena.evaluateCandidate(options.groupId, combined, project, patterns)
-        yield* outcomes.evaluated(combined.id)
-        const sourceSessions = [...new Set(options.picks.map((pick) => pick.sessionId))]
-        yield* arena.recordDecision(options.groupId, {
-          kind: "combined",
-          sessionId: combined.id,
-          decidedAt: yield* now,
-          targetBranch: combined.branch,
-          recoveryRef: null,
-          sourceSessions,
-        })
-        yield* events.publishListChanged
-        return combined
+      const {
+        createGroup,
+        compareGroup,
+        verifyArena,
+        keepArenaRun,
+        previewArenaApply,
+        applyArenaRun,
+        combineArenaRuns,
+      } = makeSessionArena({
+        repo,
+        projects,
+        git,
+        arena,
+        events,
+        usageRepo,
+        outcomes,
+        scope: serviceScope,
+        setups,
+        now,
+        switchCheckout,
+        create,
+        end,
       })
 
       const subscribe = (sessionId: string) =>
