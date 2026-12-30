@@ -22,6 +22,8 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "start": "npm run start --workspace @humanity/server",
+    "perf": "tsx --conditions=source --tsconfig apps/web/tsconfig.json scripts/perf.ts",
+    "perf:check": "tsx --conditions=source --tsconfig apps/web/tsconfig.json scripts/perf.ts --check",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
