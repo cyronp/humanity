@@ -406,6 +406,15 @@ export class UpdatesUnavailable extends Schema.TaggedError<UpdatesUnavailable>()
   }
 }
 
+export class SpeechDownloadFailed extends Schema.TaggedError<SpeechDownloadFailed>()(
+  "SpeechDownloadFailed",
+  { reason: Schema.String },
+) {
+  override get message() {
+    return this.reason
+  }
+}
+
 export class CliNotInstalled extends Schema.TaggedError<CliNotInstalled>()("CliNotInstalled", {
   product: Schema.String,
   command: Schema.String,
