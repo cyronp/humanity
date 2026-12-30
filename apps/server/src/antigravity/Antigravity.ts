@@ -1,8 +1,11 @@
 import {
+  type PlanUsage,
+  type PlanWindow,
   type ProviderModel,
   CLI_COMMANDS,
   CLI_INSTALL_URLS,
   CliNotInstalled,
+  HUMANITY_MCP_SERVER,
   isReasoningEffort,
   PATCH_TOOL,
 } from "@humanity/contracts"
@@ -67,9 +70,14 @@ const inspectSettings = (text: string | undefined) => {
 
   const preset = settings["toolPermission"]
   if (preset !== undefined && typeof preset !== "string") return undefined
+  const nonWorkspace = settings["allowNonWorkspaceAccess"]
+  if (nonWorkspace !== undefined && typeof nonWorkspace !== "boolean") return undefined
   const conflicts: string[] = []
   if (preset && preset !== "request-review" && preset !== "strict") {
     conflicts.push(`"toolPermission": "${preset}"`)
+  }
+  if (nonWorkspace === true) {
+    conflicts.push('"allowNonWorkspaceAccess": true')
   }
   for (const rule of allow) {
     if (!rule.trim().startsWith("read_file(")) conflicts.push(`the allow rule "${rule}"`)
@@ -132,9 +140,15 @@ export const antigravityAcpArgs = (
     const supervised = {
       agentMode: "",
       toolPermission: "strict",
+      allowNonWorkspaceAccess: false,
       permissions: { allow: [], ask, deny },
       enableTerminalSandbox: settings["enableTerminalSandbox"],
       modelProvider: settings["modelProvider"],
+      model: settings["model"],
+      useG1Credits: settings["useG1Credits"],
+      customModelsConfig: settings["customModelsConfig"],
+      orchestrator: settings["orchestrator"],
+      sandboxProxy: settings["sandboxProxy"],
       gcp: isRecord(gcp) ? { project: gcp["project"], location: gcp["location"] } : undefined,
     }
     yield* fs.writeFileString(join(folder, "settings.json"), JSON.stringify(supervised), {
@@ -211,11 +225,24 @@ export const antigravityTakesSystemPrompt = (agent: InitializeResponse): boolean
 
 const MCP_TITLE = /^Run(?:ning)? mcp_(.+?)\??$/
 const MCP_NAME = /^mcp_(.+)$/
+const LAZY_MCP_TITLE = /\bcall_mcp_tool\b/
 
 export const antigravityMcpTool = (
   call: ToolCallFields,
   servers: ReadonlyArray<string>,
 ): NamedTool | undefined => {
+  const raw = isRecord(call.rawInput) ? call.rawInput : {}
+  if (call.name === "call_mcp_tool" || LAZY_MCP_TITLE.test(call.title ?? "")) {
+    const server = stringOf(raw, ["ServerName", "serverName", "server_name"])
+    const tool = stringOf(raw, ["ToolName", "toolName", "tool_name"])
+    if (server !== undefined && tool !== undefined && servers.includes(server)) {
+      const args = raw["Arguments"] ?? raw["arguments"]
+      return {
+        toolName: `mcp__${server}__${tool}`,
+        input: isRecord(args) ? args : {},
+      }
+    }
+  }
   const named = [MCP_TITLE.exec(call.title ?? "")?.[1], MCP_NAME.exec(call.name ?? "")?.[1]]
   for (const rest of named) {
     if (rest === undefined) continue
@@ -225,7 +252,7 @@ export const antigravityMcpTool = (
     if (server === undefined) continue
     return {
       toolName: `mcp__${server}__${rest.slice(server.length + 1)}`,
-      input: isRecord(call.rawInput) ? call.rawInput : {},
+      input: raw,
     }
   }
   return undefined
@@ -238,14 +265,20 @@ interface Replacement {
 
 const replacementOf = (value: unknown): Replacement | undefined => {
   if (!isRecord(value)) return undefined
-  const target = stringOf(value, ["TargetContent", "target_content"])
-  const replacement = stringOf(value, ["ReplacementContent", "replacement_content"])
+  const target = stringOf(value, ["Target", "target", "TargetContent", "target_content"])
+  const replacement = stringOf(value, [
+    "Replacement",
+    "replacement",
+    "ReplacementContent",
+    "replacement_content",
+  ])
   return target === undefined || replacement === undefined ? undefined : { target, replacement }
 }
 
 const replacementsOf = (raw: unknown): ReadonlyArray<Replacement> | undefined => {
   if (!isRecord(raw)) return undefined
-  const chunks = raw["ReplacementChunks"] ?? raw["replacement_chunks"]
+  const chunks =
+    raw["Edits"] ?? raw["edits"] ?? raw["ReplacementChunks"] ?? raw["replacement_chunks"]
   if (Array.isArray(chunks)) {
     const all = chunks.map(replacementOf)
     return all.every((chunk) => chunk !== undefined) && all.length > 0
@@ -294,13 +327,23 @@ export const antigravityEdit = (
       (part) => part.type === "diff" && typeof part.path === "string" && part.path !== "",
     )
     if (diffs.length === 0) {
-      const target = stringOf(raw, ["TargetFile", "target_file", "AbsolutePath", "absolute_path"])
-      const content = stringOf(raw, ["CodeContent", "code_content"])
+      const target = stringOf(raw, [
+        "Path",
+        "path",
+        "TargetFile",
+        "target_file",
+        "AbsolutePath",
+        "absolute_path",
+      ])
+      const content = stringOf(raw, ["Content", "content", "CodeContent", "code_content"])
       if (target === undefined || target === "" || content === undefined) return undefined
       const path = acpPath(target)
+      const before = yield* readInside(path)
+      const append = raw["Append"] === true || raw["append"] === true
+      const after = append && before !== undefined ? `${before}${content}` : content
       return {
         toolName: PATCH_TOOL,
-        input: { changes: [acpPatchFile(path, yield* readInside(path), content)] },
+        input: { changes: [acpPatchFile(path, before, after)] },
       }
     }
     const byPath = new Map<string, Array<(typeof diffs)[number]>>()
@@ -336,25 +379,135 @@ export const antigravityEdit = (
     return { toolName: PATCH_TOOL, input: { changes } }
   })
 
+const FIVE_HOUR_BUCKET = /(?:^|[\s_-])(5h|five[_ -]?hour|5[_ -]?hour)(?:$|[\s_-])/i
+const SEVEN_DAY_BUCKET = /(?:^|[\s_-])(weekly|7d|seven[_ -]?day|7[_ -]?day|week)(?:$|[\s_-])/i
+
+const normalizeReset = (value: unknown): string | null => {
+  if (typeof value !== "string" || value.trim() === "") return null
+  const ms = Date.parse(value)
+  return Number.isFinite(ms) && ms > 0 ? new Date(ms).toISOString() : null
+}
+
+const utilizationFromFraction = (value: unknown): number | undefined => {
+  if (typeof value !== "number" || !Number.isFinite(value)) return undefined
+  const clamped = Math.min(1, Math.max(0, value))
+  return Math.round((1 - clamped) * 10_000) / 100
+}
+
+interface QuotaBucket {
+  readonly label: string
+  readonly key: string
+  readonly window: PlanWindow
+}
+
+const collectBuckets = (value: unknown, fallbackKey = ""): Array<QuotaBucket> => {
+  if (Array.isArray(value)) {
+    return value.flatMap((entry) => collectBuckets(entry, fallbackKey))
+  }
+  if (!isRecord(value)) return []
+  if (value["disabled"] === true) return []
+  const utilization = utilizationFromFraction(
+    value["remaining_fraction"] ?? value["remainingFraction"],
+  )
+  const label =
+    stringOf(value, ["display_name", "displayName", "label", "name", "group_name", "groupName"]) ??
+    stringOf(value, ["bucket_id", "bucketId", "id", "group_id", "groupId"]) ??
+    fallbackKey
+  const key = [
+    fallbackKey,
+    stringOf(value, ["bucket_id", "bucketId", "id", "window", "period", "kind"]),
+    label,
+  ]
+    .filter((part): part is string => part !== undefined && part !== "")
+    .join(" ")
+  const found: Array<QuotaBucket> = []
+  if (utilization !== undefined) {
+    found.push({
+      label: label || "Quota",
+      key,
+      window: {
+        utilization,
+        resetsAt: normalizeReset(value["reset_time"] ?? value["resetTime"]),
+      },
+    })
+  }
+  for (const nestedKey of ["quota", "quotas", "buckets", "groups"]) {
+    const nested = value[nestedKey]
+    if (Array.isArray(nested)) {
+      found.push(...collectBuckets(nested, label || fallbackKey))
+    } else if (isRecord(nested)) {
+      for (const [entryKey, entry] of Object.entries(nested)) {
+        found.push(...collectBuckets(entry, entryKey))
+      }
+    }
+  }
+  return found
+}
+
+const pickHigher = (current: PlanWindow | null, next: PlanWindow): PlanWindow =>
+  current === null || next.utilization > current.utilization ? next : current
+
+export const antigravityPlanUsage = (stdout: string): PlanUsage | undefined => {
+  const trimmed = stdout.replace(/^\uFEFF/, "").trim()
+  if (trimmed === "") return undefined
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(trimmed)
+  } catch {
+    return undefined
+  }
+  const buckets = collectBuckets(parsed)
+  if (buckets.length === 0) return undefined
+  let fiveHour: PlanWindow | null = null
+  let sevenDay: PlanWindow | null = null
+  const models: Array<PlanUsage["models"][number]> = []
+  const seenModels = new Set<string>()
+  for (const bucket of buckets) {
+    const isFiveHour = FIVE_HOUR_BUCKET.test(bucket.key)
+    const isSevenDay = SEVEN_DAY_BUCKET.test(bucket.key)
+    if (isFiveHour) fiveHour = pickHigher(fiveHour, bucket.window)
+    else if (isSevenDay) sevenDay = pickHigher(sevenDay, bucket.window)
+    if (!seenModels.has(bucket.label) && (!isFiveHour && !isSevenDay ? true : buckets.length > 2)) {
+      seenModels.add(bucket.label)
+      models.push({ name: bucket.label, ...bucket.window })
+    }
+  }
+  return { fiveHour, sevenDay, models }
+}
+
 export const antigravityProfile =
-  (readFile: (path: string) => Effect.Effect<string | undefined>) =>
+  (
+    readFile: (path: string) => Effect.Effect<string | undefined>,
+    planUsage?: (geminiHome?: string) => Effect.Effect<PlanUsage | undefined, AcpFailed>,
+  ) =>
   (run: AcpRunContext): AcpProfile => ({
     product: ANTIGRAVITY_PRODUCT,
     settings: [{ id: MODE_OPTION, value: ANTIGRAVITY_SUPERVISED_MODE }],
     mode: ANTIGRAVITY_SUPERVISED_MODE,
-    sessionMeta: (agent) =>
-      antigravityTakesSystemPrompt(agent)
-        ? {
-            antigravity: {
-              systemPrompt: { append: systemPromptAppend(run.offersOpenThread, run.workspace) },
-            },
-          }
-        : undefined,
+    steerPrompt: true,
+    sessionMeta: (agent) => {
+      const antigravity: Record<string, unknown> = {}
+      if (run.mcpServers.includes(HUMANITY_MCP_SERVER)) {
+        antigravity["eagerMcpServers"] = [HUMANITY_MCP_SERVER]
+      }
+      if (antigravityTakesSystemPrompt(agent)) {
+        antigravity["systemPrompt"] = {
+          append: systemPromptAppend(run.offersOpenThread, run.workspace),
+        }
+      }
+      return Object.keys(antigravity).length === 0 ? undefined : { antigravity }
+    },
+    forkMeta: (messageId) => ({ jetbrains: { air: { fork: { messageId } } } }),
     instructionsInPrompt: (agent) =>
       antigravityTakesSystemPrompt(agent)
         ? undefined
         : systemPromptAppend(run.offersOpenThread, run.workspace),
     question: (call) => call.toolCallId.startsWith(QUESTION_PREFIX),
+    ...(planUsage === undefined
+      ? {}
+      : {
+          planUsage: () => planUsage(run.configDir).pipe(Effect.orElseSucceed(() => undefined)),
+        }),
     toolCall: (call) =>
       Effect.gen(function* () {
         const mcp = antigravityMcpTool(call, run.mcpServers)
@@ -371,6 +524,7 @@ export class Antigravity extends Context.Service<
     readonly connect: AcpConnect
     readonly profile: (run: AcpRunContext) => AcpProfile
     readonly probe: (geminiHome?: string) => Effect.Effect<AntigravityProbe, AcpFailed>
+    readonly planUsage: (geminiHome?: string) => Effect.Effect<PlanUsage | undefined, AcpFailed>
   }
 >()("humanity/Antigravity") {
   static readonly layer = Layer.effect(
@@ -457,8 +611,10 @@ export class Antigravity extends Context.Service<
 
       const probe = (geminiHome?: string) =>
         Effect.gen(function* () {
-          const version = yield* cli(geminiHome, ["--version"])
-          const listed = yield* cli(geminiHome, ["models"])
+          const [version, listed] = yield* Effect.all(
+            [cli(geminiHome, ["--version"]), cli(geminiHome, ["models"])],
+            { concurrency: 2 },
+          )
           const signedIn = antigravitySignedIn(listed)
           if (signedIn === undefined) {
             const said = (listed.stderr.trim() || listed.stdout.trim()).slice(0, 300)
@@ -474,12 +630,29 @@ export class Antigravity extends Context.Service<
           } satisfies AntigravityProbe
         })
 
-      return { executable, home, connect, profile: antigravityProfile(readFile), probe }
+      const planUsage = (geminiHome?: string) =>
+        Effect.gen(function* () {
+          const ran = yield* cli(geminiHome, ["usage", "--json"])
+          if (ran.exitCode !== 0) return undefined
+          return antigravityPlanUsage(ran.stdout)
+        })
+
+      return {
+        executable,
+        home,
+        connect,
+        profile: antigravityProfile(readFile, planUsage),
+        probe,
+        planUsage,
+      }
     }),
   )
 
   static readonly layerTest = (
-    options: { readonly probe?: Antigravity["Service"]["probe"] } = {},
+    options: {
+      readonly probe?: Antigravity["Service"]["probe"]
+      readonly planUsage?: Antigravity["Service"]["planUsage"]
+    } = {},
   ) => {
     const unused = new AcpFailed({ reason: "Antigravity is not used by this test." })
     return Layer.succeed(Antigravity, {
@@ -488,6 +661,7 @@ export class Antigravity extends Context.Service<
       connect: () => Effect.fail(unused),
       profile: antigravityProfile(() => Effect.succeed(undefined)),
       probe: options.probe ?? (() => Effect.fail(unused)),
+      planUsage: options.planUsage ?? (() => Effect.succeed(undefined)),
     })
   }
 }

@@ -36,8 +36,8 @@ export const PROVIDER_TRAITS: Readonly<Record<AgentProvider, ProviderTraits>> = 
   antigravity: {
     normalize: normalizeAcpEvent,
     reportsCost: false,
-    refusesPdfs: true,
-    forksOwnThread: false,
+    refusesPdfs: false,
+    forksOwnThread: true,
     startsOwnTurns: false,
   },
 }

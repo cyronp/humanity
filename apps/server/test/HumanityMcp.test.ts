@@ -130,6 +130,7 @@ describe("Humanity's MCP server", () => {
       ).result.tools
       assert.strictEqual(tool?.name, "open_thread")
       assert.isTrue(tool?._meta["anthropic/alwaysLoad"])
+      assert.isTrue(tool?._meta["antigravity/alwaysLoad"])
       assert.deepStrictEqual(tool?.inputSchema.required, ["prompt"])
       assert.deepStrictEqual(tool?.inputSchema.properties["provider"]?.enum, [
         "claude-code",

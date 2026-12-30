@@ -2,7 +2,7 @@ import { NodeServices } from "@effect/platform-node"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect } from "effect"
 import { ChildProcessSpawner } from "effect/process"
-import { mkdirSync, writeFileSync } from "node:fs"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import type { PermissionDecision, ToolPermissionRequest } from "../src/agent/AgentRunner.ts"
 import { skillShellGuard } from "../src/agent/AgentRunnerLive.ts"
@@ -83,6 +83,28 @@ describe("asksBeforeSkillShell", () => {
       assert.isFalse(yield* launchAsksBeforeSkillShell(spawner, missing))
     }).pipe(Effect.provide(NodeServices.layer)),
   )
+
+  it.live("caches a successful version check for the same binary", () =>
+    Effect.gen(function* () {
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+      const dir = yield* tempDir()
+      const marker = join(dir, "runs.txt")
+      const script = join(dir, "fake-claude.mjs")
+      writeFileSync(
+        script,
+        `import { appendFileSync } from "node:fs"; appendFileSync(${JSON.stringify(marker)}, "x"); console.log("2.1.358 (Claude Code)");\n`,
+      )
+      const launch = {
+        path: script,
+        command: process.execPath,
+        args: [script],
+        script,
+      }
+      assert.isTrue(yield* launchAsksBeforeSkillShell(spawner, launch))
+      assert.isTrue(yield* launchAsksBeforeSkillShell(spawner, launch))
+      assert.strictEqual(readFileSync(marker, "utf8"), "x")
+    }).pipe(Effect.provide(NodeServices.layer)),
+  )
 })
 
 describe("claudeFoldersIn", () => {
@@ -95,6 +117,10 @@ describe("claudeFoldersIn", () => {
       assert.sameMembers(
         [...(yield* claudeFoldersIn(spawner, repo))],
         [repo, join(repo, "app"), join(repo, "lib")],
+      )
+      assert.sameMembers(
+        [...(yield* claudeFoldersIn(spawner, join(repo, "app")))],
+        [join(repo, "app"), repo],
       )
       const plain = yield* tempDir()
       assert.deepStrictEqual(yield* claudeFoldersIn(spawner, plain), [plain])

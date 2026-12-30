@@ -85,6 +85,43 @@ const SuggestionMessage = Schema.Struct({
   suggestion: Schema.String,
 })
 
+const CompactBoundaryMessage = Schema.Struct({
+  type: Schema.Literal("system"),
+  subtype: Schema.Literal("compact_boundary"),
+})
+
+const ApiRetryMessage = Schema.Struct({
+  type: Schema.Literal("system"),
+  subtype: Schema.Literal("api_retry"),
+  attempt: Schema.Number,
+  max_retries: Schema.Number,
+  retry_delay_ms: Schema.Number,
+  usage_limit: Schema.optional(
+    Schema.Struct({
+      resets_at: Schema.Number,
+    }),
+  ),
+})
+
+const SessionWritesLostMessage = Schema.Struct({
+  type: Schema.Literal("system"),
+  subtype: Schema.Literal("session_writes_lost"),
+  error_code: Schema.String,
+})
+
+const ModelRefusalFallbackMessage = Schema.Struct({
+  type: Schema.Literal("system"),
+  subtype: Schema.Literal("model_refusal_fallback"),
+  fallback_model: Schema.optional(Schema.String),
+  content: Schema.optional(Schema.String),
+})
+
+const ModelRefusalNoFallbackMessage = Schema.Struct({
+  type: Schema.Literal("system"),
+  subtype: Schema.Literal("model_refusal_no_fallback"),
+  content: Schema.optional(Schema.String),
+})
+
 const AnyMessage = Schema.Struct({
   type: Schema.String,
   subtype: Schema.optional(Schema.String),
@@ -104,8 +141,10 @@ const ToolUseContent = Schema.Struct({
 const ToolResultContent = Schema.Struct({
   type: Schema.Literal("tool_result"),
   tool_use_id: Schema.String,
-  content: Schema.optional(Schema.Union([Schema.String, Schema.Array(Schema.Unknown)])),
-  is_error: Schema.optional(Schema.Boolean),
+  content: Schema.optional(
+    Schema.NullOr(Schema.Union([Schema.String, Schema.Array(Schema.Unknown)])),
+  ),
+  is_error: Schema.optional(Schema.NullOr(Schema.Boolean)),
 })
 const TypedBlock = Schema.Struct({ type: Schema.String })
 
@@ -115,10 +154,34 @@ const NO_MODEL = "<synthetic>"
 const decodeAssistant = decode(AssistantMessage)
 const decodeUser = decode(UserMessage)
 const decodeResult = decode(ResultMessage)
+const decodeEnd = decode(
+  Schema.Struct({
+    type: Schema.Literal("result"),
+    subtype: Schema.optional(Schema.Unknown),
+    is_error: Schema.optional(Schema.Unknown),
+    result: Schema.optional(Schema.Unknown),
+  }),
+)
+
+// A turn's end is never skipped: without it the thread would look busy for good.
+const resultOf = (raw: unknown) =>
+  Option.orElse(decodeResult(raw), () =>
+    Option.map(decodeEnd(raw), ({ subtype, is_error, result }): typeof ResultMessage.Type => ({
+      type: "result",
+      subtype: typeof subtype === "string" ? subtype : "success",
+      is_error: is_error === true,
+      ...(typeof result === "string" ? { result } : {}),
+    })),
+  )
 const decodeDelta = decode(TextDeltaEvent)
 const decodeThinkingDelta = decode(ThinkingDeltaEvent)
 const decodeRateLimit = decode(RateLimitEvent)
 const decodeSuggestion = decode(SuggestionMessage)
+const decodeCompactBoundary = decode(CompactBoundaryMessage)
+const decodeApiRetry = decode(ApiRetryMessage)
+const decodeSessionWritesLost = decode(SessionWritesLostMessage)
+const decodeModelRefusalFallback = decode(ModelRefusalFallbackMessage)
+const decodeModelRefusalNoFallback = decode(ModelRefusalNoFallbackMessage)
 const decodeAny = decode(AnyMessage)
 const decodeText = decode(TextContent)
 const decodeThinking = decode(ThinkingContent)
@@ -133,6 +196,8 @@ export type Normalized =
       readonly sdkSessionId?: string
       readonly model?: string
       readonly structuredResult?: unknown
+      /** What the agent sent that Humanity does not understand. */
+      readonly unreadable?: string
     }
   | { readonly _tag: "TextDelta"; readonly text: string }
   | { readonly _tag: "ThinkingDelta"; readonly text: string }
@@ -146,7 +211,7 @@ export type Normalized =
     }
   | { readonly _tag: "Tasks"; readonly change: TasksChange }
   | { readonly _tag: "Suggestion"; readonly text: string }
-  | { readonly _tag: "Skip" }
+  | { readonly _tag: "Skip"; readonly unreadable?: string }
 
 const message = (content: MessageContent, extra: Partial<Normalized> = {}): Normalized =>
   ({ _tag: "Message", content, ...extra }) as Normalized
@@ -192,11 +257,33 @@ const toolResults = (content: ReadonlyArray<unknown>): Array<ToolResult> =>
     return [
       {
         toolUseId: result.value.tool_use_id,
-        content: toolResultText(result.value.content),
+        content: toolResultText(result.value.content ?? undefined),
         isError: result.value.is_error === true,
       },
     ]
   })
+
+const formatRetryDelay = (ms: number): string | undefined => {
+  if (!Number.isFinite(ms) || ms < 1_000) return undefined
+  const seconds = Math.round(ms / 1_000)
+  if (seconds < 60) return `${seconds}s`
+  const minutes = Math.round(seconds / 60)
+  if (minutes < 60) return `${minutes}m`
+  const hours = Math.floor(minutes / 60)
+  const remainder = minutes % 60
+  return remainder === 0 ? `${hours}h` : `${hours}h ${remainder}m`
+}
+
+const writesLostReason = (errorCode: string): string => {
+  switch (errorCode) {
+    case "ENOSPC":
+      return "disk full"
+    case "EDQUOT":
+      return "disk quota exceeded"
+    default:
+      return errorCode
+  }
+}
 
 export const normalizeSdkMessage = (raw: unknown): Normalized => {
   const delta = decodeDelta(raw)
@@ -279,11 +366,11 @@ export const normalizeSdkMessage = (raw: unknown): Normalized => {
     )
   }
 
-  const result = decodeResult(raw)
+  const result = resultOf(raw)
   if (Option.isSome(result)) {
     const value = result.value
     const usage = value.usage
-    return message({
+    const content: MessageContent = {
       _tag: "result",
       subtype: value.subtype,
       isError: value.is_error === true || value.subtype !== "success",
@@ -298,16 +385,79 @@ export const normalizeSdkMessage = (raw: unknown): Normalized => {
         cacheReadTokens: usage?.cache_read_input_tokens ?? 0,
         cacheCreationTokens: usage?.cache_creation_input_tokens ?? 0,
       },
-    })
+    }
+    return message(content, Option.isNone(decodeResult(raw)) ? { unreadable: "result" } : {})
   }
 
   const tasks = tasksChangeOf(raw)
   if (tasks !== undefined) return { _tag: "Tasks", change: tasks }
 
+  const compact = decodeCompactBoundary(raw)
+  if (Option.isSome(compact)) {
+    return message({
+      _tag: "notice",
+      level: "info",
+      text: "Claude Code compacted the conversation to free context.",
+    })
+  }
+
+  const retry = decodeApiRetry(raw)
+  if (Option.isSome(retry)) {
+    const delay = formatRetryDelay(retry.value.retry_delay_ms)
+    const text =
+      retry.value.usage_limit !== undefined
+        ? delay === undefined
+          ? "Claude Code hit a usage limit and is waiting to retry."
+          : `Claude Code hit a usage limit and will retry in ${delay}.`
+        : delay === undefined
+          ? `Claude Code hit a temporary error and is retrying (${retry.value.attempt}/${retry.value.max_retries}).`
+          : `Claude Code hit a temporary error and will retry in ${delay} (${retry.value.attempt}/${retry.value.max_retries}).`
+    return message({ _tag: "notice", level: "warning", text })
+  }
+
+  const writesLost = decodeSessionWritesLost(raw)
+  if (Option.isSome(writesLost)) {
+    return message({
+      _tag: "notice",
+      level: "warning",
+      text: `Claude Code could not save part of this session (${writesLostReason(writesLost.value.error_code)}). Resuming it later may miss recent turns.`,
+    })
+  }
+
+  const refusalFallback = decodeModelRefusalFallback(raw)
+  if (Option.isSome(refusalFallback)) {
+    const trimmed = refusalFallback.value.content?.trim() ?? ""
+    const fallbackModel = refusalFallback.value.fallback_model?.trim()
+    return message({
+      _tag: "notice",
+      level: "info",
+      text:
+        trimmed !== ""
+          ? trimmed
+          : fallbackModel !== undefined && fallbackModel !== ""
+            ? `Claude Code switched to ${fallbackModel} to continue.`
+            : "Claude Code switched models to continue.",
+    })
+  }
+
+  const refusalNoFallback = decodeModelRefusalNoFallback(raw)
+  if (Option.isSome(refusalNoFallback)) {
+    const trimmed = refusalNoFallback.value.content?.trim() ?? ""
+    return message({
+      _tag: "notice",
+      level: "warning",
+      text: trimmed !== "" ? trimmed : "Claude Code refused this request.",
+    })
+  }
+
   const any = decodeAny(raw)
   if (Option.isSome(any)) {
     if (any.value.type === "stream_event") return { _tag: "Skip" }
-    return message({ _tag: "other", type: any.value.type, subtype: any.value.subtype ?? null })
+    const { type, subtype } = any.value
+    return message(
+      { _tag: "other", type, subtype: subtype ?? null },
+      type === "assistant" || type === "user" || subtype === "init" ? { unreadable: type } : {},
+    )
   }
-  return message({ _tag: "other", type: "unknown", subtype: null })
+  return message({ _tag: "other", type: "unknown", subtype: null }, { unreadable: "message" })
 }

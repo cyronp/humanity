@@ -59,7 +59,11 @@ export const searchFolders = (options: LocateOptions): ReadonlyArray<string> => 
           ...[envValue(env, "LOCALAPPDATA", platform)].flatMap((local) =>
             local === undefined
               ? []
-              : [path.join(local, "Kiro-Cli"), path.join(local, "agy", "bin")],
+              : [
+                  path.join(local, "Programs", "OpenAI", "Codex", "bin"),
+                  path.join(local, "Kiro-Cli"),
+                  path.join(local, "agy", "bin"),
+                ],
           ),
         ]
       : [

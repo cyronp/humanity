@@ -212,6 +212,115 @@ describe("normalizeSdkMessage", () => {
     expect(suggested("  ")).toEqual({ _tag: "Skip" })
   })
 
+  it("turns compaction, retries, write loss and refusals into notices", () => {
+    expect(
+      normalizeSdkMessage({
+        type: "system",
+        subtype: "compact_boundary",
+        compact_metadata: { trigger: "auto", pre_tokens: 120_000 },
+        ...base,
+      }),
+    ).toEqual({
+      _tag: "Message",
+      content: {
+        _tag: "notice",
+        level: "info",
+        text: "Claude Code compacted the conversation to free context.",
+      },
+    })
+
+    expect(
+      normalizeSdkMessage({
+        type: "system",
+        subtype: "api_retry",
+        attempt: 1,
+        max_retries: 3,
+        retry_delay_ms: 5_000,
+        error_status: 529,
+        error: "overloaded",
+        ...base,
+      }),
+    ).toEqual({
+      _tag: "Message",
+      content: {
+        _tag: "notice",
+        level: "warning",
+        text: "Claude Code hit a temporary error and will retry in 5s (1/3).",
+      },
+    })
+
+    expect(
+      normalizeSdkMessage({
+        type: "system",
+        subtype: "api_retry",
+        attempt: 1,
+        max_retries: 5,
+        retry_delay_ms: 7_200_000,
+        error_status: 429,
+        error: "rate_limit",
+        usage_limit: { resets_at: 1_800_000_000 },
+        ...base,
+      }),
+    ).toEqual({
+      _tag: "Message",
+      content: {
+        _tag: "notice",
+        level: "warning",
+        text: "Claude Code hit a usage limit and will retry in 2h.",
+      },
+    })
+
+    expect(
+      normalizeSdkMessage({
+        type: "system",
+        subtype: "session_writes_lost",
+        error_code: "ENOSPC",
+        lost: ["transcript"],
+        ...base,
+      }),
+    ).toEqual({
+      _tag: "Message",
+      content: {
+        _tag: "notice",
+        level: "warning",
+        text: "Claude Code could not save part of this session (disk full). Resuming it later may miss recent turns.",
+      },
+    })
+
+    expect(
+      normalizeSdkMessage({
+        type: "system",
+        subtype: "model_refusal_fallback",
+        fallback_model: "claude-sonnet-5",
+        content: "Switched to Sonnet to continue.",
+        ...base,
+      }),
+    ).toEqual({
+      _tag: "Message",
+      content: {
+        _tag: "notice",
+        level: "info",
+        text: "Switched to Sonnet to continue.",
+      },
+    })
+
+    expect(
+      normalizeSdkMessage({
+        type: "system",
+        subtype: "model_refusal_no_fallback",
+        content: "This request could not be completed.",
+        ...base,
+      }),
+    ).toEqual({
+      _tag: "Message",
+      content: {
+        _tag: "notice",
+        level: "warning",
+        text: "This request could not be completed.",
+      },
+    })
+  })
+
   it("keeps unknown messages as `other` instead of dropping them", () => {
     expect(normalizeSdkMessage({ type: "rate_limit_event", ...base })).toEqual({
       _tag: "Message",
@@ -219,7 +328,42 @@ describe("normalizeSdkMessage", () => {
     })
     expect(normalizeSdkMessage("garbage")).toEqual({
       _tag: "Message",
+      unreadable: "message",
       content: { _tag: "other", type: "unknown", subtype: null },
+    })
+  })
+})
+
+describe("messages in a shape Humanity does not expect", () => {
+  it("still ends the turn", () => {
+    expect(
+      normalizeSdkMessage({
+        type: "result",
+        subtype: "success",
+        is_error: null,
+        result: "Done",
+        num_turns: "many",
+        ...base,
+      }),
+    ).toMatchObject({ content: { _tag: "result", subtype: "success", isError: false } })
+  })
+
+  it("still shows a tool's result", () => {
+    expect(
+      normalizeSdkMessage({
+        type: "user",
+        message: {
+          role: "user",
+          content: [{ type: "tool_result", tool_use_id: "t1", content: null, is_error: null }],
+        },
+        parent_tool_use_id: null,
+        ...base,
+      }),
+    ).toMatchObject({
+      content: {
+        _tag: "tool_results",
+        results: [{ toolUseId: "t1", content: "", isError: false }],
+      },
     })
   })
 })

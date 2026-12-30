@@ -4,7 +4,15 @@ import { Link, useNavigate, useParams } from "@tanstack/react-router"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
 import { ChartColumn, GitMerge, Search, Settings, SquarePen, Waypoints, X } from "lucide-react"
-import { type MouseEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import {
+  type MouseEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import { BrandMark } from "@/components/brand/BrandMark"
 import { IconButton } from "@/components/IconButton"
 import { Button } from "@/components/ui/button"

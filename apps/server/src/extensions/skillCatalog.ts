@@ -131,7 +131,7 @@ export const userSkillRoots = (
       location: `Claude Code plugin ${plugin.id.split("@")[0] ?? plugin.id}`,
       readBy: ownLogin("claude-code"),
     })),
-    user(join(userHome, ".agents", "skills"), always("codex")),
+    user(join(userHome, ".agents", "skills"), always("codex", "antigravity")),
     user(join(codexHome, "skills"), ownLogin("codex")),
     user(join(geminiHome, "config", "skills"), ownLogin("antigravity")),
     user(join(geminiHome, "antigravity-cli", "skills"), ownLogin("antigravity")),

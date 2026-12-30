@@ -51,6 +51,7 @@ export interface AgentRunOptions {
   readonly ephemeral?: boolean | undefined
   readonly suggestsPrompts?: boolean | undefined
   readonly canUseTool: (request: ToolPermissionRequest) => Effect.Effect<PermissionDecision>
+  readonly onNotice?: ((text: string) => Effect.Effect<void>) | undefined
   readonly asksFirst?: ((toolName: string, input: unknown) => Effect.Effect<boolean>) | undefined
 }
 

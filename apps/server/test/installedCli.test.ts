@@ -55,6 +55,9 @@ describe("finding an installed CLI", () => {
       "/usr/local/bin",
     ])
     expect(searchFolders(windows({}))).toContain("C:\\Users\\me\\.local\\bin")
+    expect(searchFolders(windows({}, { LOCALAPPDATA: "C:\\Users\\me\\AppData\\Local" }))).toContain(
+      "C:\\Users\\me\\AppData\\Local\\Programs\\OpenAI\\Codex\\bin",
+    )
   })
 
   it("finds a command on the PATH, or not at all", () => {

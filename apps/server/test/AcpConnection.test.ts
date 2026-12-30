@@ -43,7 +43,11 @@ describe("an ACP connection", () => {
       assert.deepStrictEqual(yield* connection.request("client"), {
         protocolVersion: 1,
         clientInfo: { name: "humanity", title: "Humanity", version: "0.1.0" },
-        clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+        clientCapabilities: {
+          fs: { readTextFile: false, writeTextFile: false },
+          terminal: false,
+          elicitation: { form: {}, url: {} },
+        },
       })
       assert.deepStrictEqual(yield* connection.request("echo", { a: 1 }), { a: 1 })
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
@@ -54,6 +58,8 @@ describe("an ACP connection", () => {
       const { connection } = yield* connect()
       const failure = yield* Effect.flip(connection.request("fail"))
       assert.strictEqual(failure.reason, "Sign in first.")
+      const detailed = yield* Effect.flip(connection.request("fail with details"))
+      assert.include(detailed.reason, "Out of credits.")
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 
@@ -112,6 +118,14 @@ describe("an ACP connection", () => {
       assert.strictEqual(stopped.reason, failure.reason)
       const later = yield* Effect.flip(connection.request("echo", {}))
       assert.strictEqual(later.reason, failure.reason)
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
+  it.live("waits for its last words when its output closes first", () =>
+    Effect.gen(function* () {
+      const { connection } = yield* connect()
+      const failure = yield* Effect.flip(connection.request("die slowly"))
+      assert.strictEqual(failure.reason, "Fixture stopped unexpectedly.\nfatal: out of credits")
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 

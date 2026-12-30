@@ -13,6 +13,7 @@ import {
   kiroModelsFromList,
   kiroProfile,
   kiroSignedIn,
+  kiroWhoami,
 } from "../src/kiro/Kiro.ts"
 import { kiroAccounts, classifyCliAccount } from "../src/services/ProviderAccounts.ts"
 import { baseLayer, TestAccounts, tempDir } from "./helpers.ts"
@@ -45,10 +46,34 @@ describe("Kiro (Beta)", () => {
     assert.isFalse(KIRO_ARGS.some((arg) => arg.includes("autopilot") || arg.includes("trust")))
   })
 
-  it("classifies a signed-in probe by its CLI version and a signed-out one as SignedOut", () => {
+  it("classifies a signed-in probe by its CLI version, account type, and email", () => {
     assert.deepStrictEqual(
       classifyCliAccount("Kiro", { cliVersion: "2.32.0", signedIn: true }),
       planConnection("Kiro CLI 2.32.0"),
+    )
+    assert.deepStrictEqual(
+      classifyCliAccount("Kiro", {
+        cliVersion: "3.8.0",
+        signedIn: true,
+        email: "dev@example.com",
+        accountType: "BuilderId",
+      }),
+      {
+        _tag: "Connected",
+        method: "plan",
+        label: "Kiro CLI 3.8.0 (Builder ID)",
+        email: "dev@example.com",
+        organization: null,
+        subscriptionShadowed: false,
+      },
+    )
+    assert.deepStrictEqual(
+      classifyCliAccount("Kiro", {
+        cliVersion: "3.8.0",
+        signedIn: true,
+        accountType: "ExternalIdP",
+      }),
+      planConnection("Kiro CLI 3.8.0 (Enterprise SSO)"),
     )
     assert.deepStrictEqual(
       classifyCliAccount("Kiro", { cliVersion: null, signedIn: true }),
@@ -78,6 +103,20 @@ describe("Kiro (Beta)", () => {
   })
 
   it("reads who is signed in from whoami, and says so when it cannot tell", () => {
+    assert.deepStrictEqual(
+      kiroWhoami({
+        exitCode: 0,
+        stdout: '{"accountType":"BuilderId","email":"dev@example.com"}\n',
+      }),
+      { signedIn: true, accountType: "BuilderId", email: "dev@example.com" },
+    )
+    assert.deepStrictEqual(
+      kiroWhoami({
+        exitCode: 0,
+        stdout: '{"account":{"type":"ExternalIdP","email":"sso@example.com"}}\n',
+      }),
+      { signedIn: true, accountType: "ExternalIdP", email: "sso@example.com" },
+    )
     assert.isTrue(kiroSignedIn({ exitCode: 0, stdout: '{"accountType":"BuilderId"}\n' }))
     assert.isFalse(kiroSignedIn({ exitCode: 1, stdout: '{"account":null}\n' }))
     assert.isFalse(kiroSignedIn({ exitCode: 1, stdout: '{ "account": null }' }))
@@ -249,7 +288,11 @@ describe("Kiro's own way with the protocol", () => {
     ]
     assert.strictEqual(chunks.map(say).join(""), "steering fixture observed\n\n")
     assert.strictEqual(say(" More [text]."), " More [text].")
-    profile.update?.(info("steering_cleared"))
+    assert.strictEqual(say("Trailing ["), "Trailing ")
+    assert.deepStrictEqual(profile.update?.(info("steering_cleared")), {
+      sessionUpdate: "agent_message_chunk",
+      content: { type: "text", text: "[" },
+    })
   })
 
   it("places a sub-agent's updates, and tells when a turn has begun", () => {

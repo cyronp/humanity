@@ -441,11 +441,15 @@ export const makeSessionRewindFork = (deps: {
     const accountId = yield* repo.getAccountId(sessionId)
     yield* repo.setAccountId(created.id, accountId)
 
-    const filesCopied = yield* checkpoints.materialize(sessionId, commit, created.worktreePath).pipe(
-      Effect.flatMap((listed) => (plain ? Effect.void : matchFiles(created.worktreePath, listed))),
-      Effect.as(undefined),
-      Effect.catch((error) => Effect.succeed("reason" in error ? error.reason : error.message)),
-    )
+    const filesCopied = yield* checkpoints
+      .materialize(sessionId, commit, created.worktreePath)
+      .pipe(
+        Effect.flatMap((listed) =>
+          plain ? Effect.void : matchFiles(created.worktreePath, listed),
+        ),
+        Effect.as(undefined),
+        Effect.catch((error) => Effect.succeed("reason" in error ? error.reason : error.message)),
+      )
 
     const kept = messages.slice(0, at)
     const used = new Set(

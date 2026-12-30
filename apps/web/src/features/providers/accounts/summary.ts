@@ -45,18 +45,21 @@ const COPY: Readonly<Record<AgentProvider, ProviderCopy>> = {
     login: "login",
     homeVariable: "KIRO_HOME",
     loginVariables: [],
-    hint: null,
-    wrongAccount: null,
+    hint: "Sign in with your Kiro account in the browser, or pass --use-device-flow on a headless machine.",
+    wrongAccount: "If it picks the wrong one, sign out in your browser first.",
   },
   antigravity: {
     account: "Google account",
     plan: null,
     apiKey: "API key",
-    login: "acp --login",
+    login: "login",
     homeVariable: "GEMINI_HOME",
-    loginVariables: [["AGY_ACP_FORCE_FILE_STORAGE", "1"]],
-    hint: null,
-    wrongAccount: null,
+    loginVariables: [
+      ["AGY_ACP_FORCE_FILE_STORAGE", "1"],
+      ["AGY_CLI_FORCE_FILE_TOKEN_STORAGE", "1"],
+    ],
+    hint: "Choose your Google account in the browser.",
+    wrongAccount: "If it picks the wrong one, sign out in your browser or pass --no-browser.",
   },
 }
 

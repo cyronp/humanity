@@ -49,6 +49,11 @@ describe("Antigravity ACP settings", () => {
         },
         enableTerminalSandbox: true,
         modelProvider: "gemini",
+        model: "gemini-4-neon",
+        useG1Credits: true,
+        customModelsConfig: { custom: [] },
+        orchestrator: { planner: "gemini-4-neon" },
+        sandboxProxy: { url: "http://127.0.0.1:8080" },
         gcp: { project: "test", location: "global" },
         unrelated: "private value",
       })
@@ -67,9 +72,15 @@ describe("Antigravity ACP settings", () => {
           assert.deepStrictEqual(JSON.parse(copy), {
             agentMode: "",
             toolPermission: "strict",
+            allowNonWorkspaceAccess: false,
             permissions: { allow: [], deny: ["command(rm)"], ask: ["write_file(*)"] },
             enableTerminalSandbox: true,
             modelProvider: "gemini",
+            model: "gemini-4-neon",
+            useG1Credits: true,
+            customModelsConfig: { custom: [] },
+            orchestrator: { planner: "gemini-4-neon" },
+            sandboxProxy: { url: "http://127.0.0.1:8080" },
             gcp: { project: "test", location: "global" },
           })
           assert.strictEqual(readFileSync(path, "utf8"), original)
@@ -81,11 +92,12 @@ describe("Antigravity ACP settings", () => {
     }).pipe(Effect.provide(NodeServices.layer)),
   )
 
-  it.live("also supervises permissive presets and command grants", () =>
+  it.live("also supervises permissive presets, non-workspace access, and command grants", () =>
     Effect.gen(function* () {
       const { path, prepare } = yield* fixture
       for (const settings of [
         { toolPermission: "always-proceed" },
+        { allowNonWorkspaceAccess: true },
         { permissions: { allow: ["command(npm run)"] } },
       ]) {
         writeFileSync(path, JSON.stringify(settings))

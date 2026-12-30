@@ -86,7 +86,8 @@ export const acpPatchFiles = (call: ToolCallFields): Array<PatchFile> => {
 export const acpToolCall = (call: ToolCallFields): NamedTool => {
   const raw = isRecord(call.rawInput) ? call.rawInput : {}
   const title = call.title ?? ""
-  const path = call.locations?.[0]?.path
+  const located = call.locations?.[0]?.path
+  const path = located === undefined ? undefined : acpPath(located)
   switch (call.kind) {
     case "execute": {
       const cwd = stringOf(raw, [
@@ -116,15 +117,47 @@ export const acpToolCall = (call: ToolCallFields): NamedTool => {
       if (changes.length > 0) return { toolName: PATCH_TOOL, input: { changes } }
       break
     }
-    case "read":
-      if (path !== undefined) return { toolName: "Read", input: { file_path: path } }
+    case "read": {
+      const readPath =
+        path ??
+        (() => {
+          const fallback = stringOf(raw, [
+            "Path",
+            "path",
+            "file_path",
+            "AbsolutePath",
+            "absolute_path",
+            "TargetFile",
+            "target_file",
+          ])
+          return fallback === undefined ? undefined : acpPath(fallback)
+        })()
+      if (readPath !== undefined) return { toolName: "Read", input: { file_path: readPath } }
       break
+    }
     case "search": {
-      const pattern = stringOf(raw, ["pattern", "query", "regex"]) ?? title
-      return { toolName: "Grep", input: { pattern, ...(path === undefined ? {} : { path }) } }
+      const pattern =
+        stringOf(raw, ["pattern", "Pattern", "query", "Query", "regex", "Regex"]) ?? title
+      const searchPath =
+        path ??
+        (() => {
+          const fallback = stringOf(raw, [
+            "SearchPath",
+            "search_path",
+            "Path",
+            "path",
+            "DirectoryPath",
+            "directory_path",
+          ])
+          return fallback === undefined ? undefined : acpPath(fallback)
+        })()
+      return {
+        toolName: "Grep",
+        input: { pattern, ...(searchPath === undefined ? {} : { path: searchPath }) },
+      }
     }
     case "fetch": {
-      const url = stringOf(raw, ["url", "uri"])
+      const url = stringOf(raw, ["url", "Url", "URL", "uri", "Uri"])
       if (url !== undefined) return { toolName: "WebFetch", input: { url } }
       break
     }
@@ -138,7 +171,7 @@ export const acpToolCall = (call: ToolCallFields): NamedTool => {
       ...(title === "" || call.name === null || call.name === undefined ? {} : { title }),
       ...(call.locations === null || call.locations === undefined || call.locations.length === 0
         ? {}
-        : { paths: call.locations.map((location) => location.path) }),
+        : { paths: call.locations.map((location) => acpPath(location.path)) }),
     },
   }
 }
@@ -217,18 +250,23 @@ const decodeToolCompleted = decode(ToolCompleted)
 const decodeTurn = decode(TurnCompleted)
 
 const skip: Normalized = { _tag: "Skip" }
+const unreadable = (method: string): Normalized => ({ _tag: "Skip", unreadable: method })
 
 export const normalizeAcpEvent = (raw: unknown): Normalized => {
   const event = decodeEvent(raw)
   if (Option.isNone(event)) {
-    return { _tag: "Message", content: { _tag: "other", type: "unknown", subtype: null } }
+    return {
+      _tag: "Message",
+      content: { _tag: "other", type: "unknown", subtype: null },
+      unreadable: "event",
+    }
   }
   const { method, params } = event.value
 
   switch (method) {
     case ACP_READY: {
       const ready = decodeReady(params)
-      if (Option.isNone(ready)) return skip
+      if (Option.isNone(ready)) return unreadable(method)
       return {
         _tag: "Message",
         content: {
@@ -243,18 +281,19 @@ export const normalizeAcpEvent = (raw: unknown): Normalized => {
     }
     case ACP_TEXT_DELTA: {
       const delta = decodeText(params)
-      return Option.isSome(delta) ? { _tag: "TextDelta", text: delta.value.text } : skip
+      if (Option.isNone(delta)) return unreadable(method)
+      return { _tag: "TextDelta", text: delta.value.text }
     }
     case ACP_THOUGHT_DELTA: {
       const delta = decodeText(params)
-      return Option.isSome(delta) && delta.value.text !== ""
-        ? { _tag: "ThinkingDelta", text: delta.value.text }
-        : skip
+      if (Option.isNone(delta)) return unreadable(method)
+      return delta.value.text !== "" ? { _tag: "ThinkingDelta", text: delta.value.text } : skip
     }
     case ACP_TEXT:
     case ACP_THOUGHT: {
       const said = decodeText(params)
-      if (Option.isNone(said) || said.value.text.trim() === "") return skip
+      if (Option.isNone(said)) return unreadable(method)
+      if (said.value.text.trim() === "") return skip
       const { text } = said.value
       return {
         _tag: "Message",
@@ -267,7 +306,7 @@ export const normalizeAcpEvent = (raw: unknown): Normalized => {
     }
     case ACP_TOOL_STARTED: {
       const started = decodeToolStarted(params)
-      if (Option.isNone(started)) return skip
+      if (Option.isNone(started)) return unreadable(method)
       const { toolCallId, toolName, input } = started.value
       return {
         _tag: "Message",
@@ -280,7 +319,7 @@ export const normalizeAcpEvent = (raw: unknown): Normalized => {
     }
     case ACP_TOOL_COMPLETED: {
       const completed = decodeToolCompleted(params)
-      if (Option.isNone(completed)) return skip
+      if (Option.isNone(completed)) return unreadable(method)
       const { toolCallId, content, isError } = completed.value
       return {
         _tag: "Message",
@@ -293,7 +332,7 @@ export const normalizeAcpEvent = (raw: unknown): Normalized => {
     }
     case ACP_TURN_COMPLETED: {
       const completed = decodeTurn(params)
-      if (Option.isNone(completed)) return skip
+      if (Option.isNone(completed)) return unreadable(method)
       const { stopReason, error, durationMs, usage } = completed.value
       const failed = error !== null
       return {

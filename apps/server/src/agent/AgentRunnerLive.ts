@@ -11,11 +11,10 @@ import {
 import {
   type ContextUsage,
   HUMANITY_MCP_SERVER,
-  MCP_REQUEST_TOOL,
   type ReasoningEffort,
   toolMode,
 } from "@humanity/contracts"
-import { Effect, Layer, Option, Stream } from "effect"
+import { Deferred, Effect, Layer, Option, Queue, Stream } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import {
   ClaudeCode,
@@ -24,6 +23,7 @@ import {
   notInstalled,
 } from "../claude/ClaudeCode.ts"
 import { Codex } from "../codex/Codex.ts"
+import { codexFoldersIn, readCodexProjectSettingsProblem } from "../codex/projectSettings.ts"
 import { readPlanUsage } from "../claude/planUsage.ts"
 import {
   type AgentExtensions,
@@ -37,10 +37,16 @@ import {
 } from "./AgentRunner.ts"
 import { startCodexRun } from "./CodexRunner.ts"
 import { startAcpRun } from "./AcpRunner.ts"
+import { answerMcpRequest } from "./mcpRequest.ts"
 import { withMentions } from "./mentions.ts"
 import { systemPromptAppend } from "./instructions.ts"
 import { Kiro } from "../kiro/Kiro.ts"
+import { kiroFoldersIn, readKiroProjectSettingsProblem } from "../kiro/projectSettings.ts"
 import { Antigravity } from "../antigravity/Antigravity.ts"
+import {
+  antigravityFoldersIn,
+  readAntigravityProjectSettingsProblem,
+} from "../antigravity/projectSettings.ts"
 import { claudeFoldersIn, readClaudeProjectSettingsProblem } from "../claude/projectSettings.ts"
 import { HUMANITY_TOOL_TIMEOUT_MS } from "../mcp/HumanityMcp.ts"
 import { APP_VERSION } from "../version.ts"
@@ -83,7 +89,23 @@ class Inbox<T> implements AsyncIterable<T> {
 
 export { systemPromptAppend }
 
-const OWN_PLAN_TOOLS = ["EnterPlanMode", "ExitPlanMode"] as const
+const MCP_WAIT = "20 seconds"
+const EXTENSIONS_TIMEOUT = "30 seconds"
+const STOP_GRACE = "15 seconds"
+
+// Claude Code never saw the message, so it does not say that its turn ended.
+const STOPPED_BEFORE_START = {
+  type: "result",
+  subtype: "error_during_execution",
+  is_error: true,
+}
+
+const DISALLOWED_CLAUDE_TOOLS = [
+  "EnterPlanMode",
+  "ExitPlanMode",
+  "EnterWorktree",
+  "ExitWorktree",
+] as const
 
 const errorMessage = (cause: unknown) =>
   cause instanceof Error ? cause.message : typeof cause === "string" ? cause : String(cause)
@@ -190,12 +212,6 @@ const userContent = (message: AgentUserMessage): SDKUserMessage["message"]["cont
   ]
 }
 
-const asksForInput = (schema: unknown): boolean => {
-  if (typeof schema !== "object" || schema === null) return false
-  const properties = (schema as { readonly properties?: unknown }).properties
-  return typeof properties === "object" && properties !== null && Object.keys(properties).length > 0
-}
-
 const sdkMcpServerConfig = (
   name: string,
   server: AgentExtensions["mcpServers"][string],
@@ -230,11 +246,47 @@ export const AgentRunnerLive = Layer.effect(
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
     const claude = yield* ClaudeCode
     const codex = yield* Codex
-    const startCodex = startCodexRun(codex.connect)
+    const runCodex = startCodexRun(codex.connect)
+    const startCodex = (options: AgentRunOptions) =>
+      Effect.gen(function* () {
+        if (options.trustProjectSettings !== true) {
+          const problem = yield* codexFoldersIn(spawner, options.cwd).pipe(
+            Effect.flatMap((folders) =>
+              Effect.promise(() => readCodexProjectSettingsProblem(options.cwd, folders)),
+            ),
+          )
+          if (problem !== undefined) return notStarted(problem)
+        }
+        return yield* runCodex(options)
+      })
     const kiro = yield* Kiro
-    const startKiro = startAcpRun(kiro.connect, kiro.profile)
+    const runKiro = startAcpRun(kiro.connect, kiro.profile)
+    const startKiro = (options: AgentRunOptions) =>
+      Effect.gen(function* () {
+        if (options.trustProjectSettings !== true) {
+          const problem = yield* kiroFoldersIn(spawner, options.cwd).pipe(
+            Effect.flatMap((folders) =>
+              Effect.promise(() => readKiroProjectSettingsProblem(options.cwd, folders)),
+            ),
+          )
+          if (problem !== undefined) return notStarted(problem)
+        }
+        return yield* runKiro(options)
+      })
     const antigravity = yield* Antigravity
-    const startAntigravity = startAcpRun(antigravity.connect, antigravity.profile)
+    const runAntigravity = startAcpRun(antigravity.connect, antigravity.profile)
+    const startAntigravity = (options: AgentRunOptions) =>
+      Effect.gen(function* () {
+        if (options.trustProjectSettings !== true) {
+          const problem = yield* antigravityFoldersIn(spawner, options.cwd).pipe(
+            Effect.flatMap((folders) =>
+              Effect.promise(() => readAntigravityProjectSettingsProblem(options.cwd, folders)),
+            ),
+          )
+          if (problem !== undefined) return notStarted(problem)
+        }
+        return yield* runAntigravity(options)
+      })
 
     const startClaude = (options: AgentRunOptions) =>
       Effect.gen(function* () {
@@ -271,28 +323,29 @@ export const AgentRunnerLive = Layer.effect(
             }),
           )
 
-        const onElicitation: OnElicitation = (request, { signal, requestId }) => {
-          if (
-            (request.mode !== undefined && request.mode !== "form") ||
-            asksForInput(request.requestedSchema)
-          ) {
-            return Promise.resolve<ElicitationResult>({ action: "decline" })
-          }
-          return runPromise(
-            options.canUseTool({
-              toolName: MCP_REQUEST_TOOL,
-              input: { server: request.serverName, message: request.message },
-              toolUseId: requestId,
+        const onElicitation: OnElicitation = (request, { signal, requestId }) =>
+          runPromise(
+            answerMcpRequest(options, {
+              id: requestId,
+              server: request.serverName,
+              mode: request.mode,
+              message: request.message,
+              url: request.url,
+              schema: request.requestedSchema,
             }),
             { signal },
           ).then(
-            (decision): ElicitationResult =>
-              decision.behavior === "allow"
-                ? { action: "accept", content: {} }
+            (answer): ElicitationResult =>
+              answer.action === "accept"
+                ? {
+                    action: "accept",
+                    ...(answer.content === null
+                      ? {}
+                      : { content: answer.content as NonNullable<ElicitationResult["content"]> }),
+                  }
                 : { action: "decline" },
             (): ElicitationResult => ({ action: "decline" }),
           )
-        }
 
         const handle = query({
           prompt: inbox,
@@ -309,7 +362,7 @@ export const AgentRunnerLive = Layer.effect(
             ...(options.model === undefined ? {} : { model: options.model }),
             ...(options.effort === undefined ? {} : { effort: options.effort }),
             permissionMode: "default",
-            disallowedTools: [...OWN_PLAN_TOOLS],
+            disallowedTools: [...DISALLOWED_CLAUDE_TOOLS],
             ...(options.ephemeral === true ? { persistSession: false } : {}),
             allowedTools: options.allowedTools.filter((tool) => tool !== "Skill"),
             canUseTool,
@@ -363,6 +416,9 @@ export const AgentRunnerLive = Layer.effect(
               path,
               skipMcpDiscovery: true,
             })),
+            ...(asksBeforeSkillShell && options.extensions.plugins.length > 0
+              ? { pluginDelivery: "initialize" as const }
+              : {}),
             env: {
               ...claude.environment,
               ...options.environment,
@@ -387,8 +443,16 @@ export const AgentRunnerLive = Layer.effect(
                   ).catch(() => {})
                 },
               )
+        // A server that does not come up must not keep the message from the agent.
         const waitInitialMcp =
-          initialMcpReady === undefined ? Effect.void : Effect.promise(() => initialMcpReady)
+          initialMcpReady === undefined
+            ? Effect.void
+            : Effect.promise(() => initialMcpReady).pipe(
+                Effect.timeoutOption(MCP_WAIT),
+                Effect.asVoid,
+              )
+        const waiting = new Set<Deferred.Deferred<void>>()
+        const dropped = yield* Queue.unbounded<unknown>()
 
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
@@ -398,21 +462,32 @@ export const AgentRunnerLive = Layer.effect(
         )
 
         return {
-          messages: Stream.fromAsyncIterable(
-            handle,
-            (cause) => new AgentRunError({ message: errorMessage(cause) }),
+          messages: Stream.merge(
+            Stream.fromAsyncIterable(
+              handle,
+              (cause) => new AgentRunError({ message: errorMessage(cause) }),
+            ),
+            Stream.fromQueue(dropped),
+            { haltStrategy: "left" },
           ),
           send: (message: AgentUserMessage) =>
-            waitInitialMcp.pipe(
-              Effect.andThen(withMentions(options.cwd, message)),
-              Effect.map((said) =>
-                inbox.push({
-                  type: "user",
-                  message: { role: "user", content: userContent(said) },
-                  parent_tool_use_id: null,
-                }),
-              ),
-            ),
+            Effect.gen(function* () {
+              const stopped = yield* Deferred.make<void>()
+              waiting.add(stopped)
+              const said = yield* Effect.raceFirst(
+                Effect.andThen(waitInitialMcp, withMentions(options.cwd, message)),
+                Effect.as(Deferred.await(stopped), undefined),
+              ).pipe(Effect.ensuring(Effect.sync(() => waiting.delete(stopped))))
+              if (said === undefined) {
+                yield* Queue.offer(dropped, STOPPED_BEFORE_START)
+                return
+              }
+              inbox.push({
+                type: "user",
+                message: { role: "user", content: userContent(said) },
+                parent_tool_use_id: null,
+              })
+            }),
           steer: (message: AgentUserMessage) =>
             waitInitialMcp.pipe(
               Effect.andThen(withMentions(options.cwd, message)),
@@ -426,7 +501,21 @@ export const AgentRunnerLive = Layer.effect(
                 return true
               }),
             ),
-          interrupt: Effect.tryPromise(() => handle.interrupt()).pipe(Effect.ignore),
+          interrupt: Effect.suspend(() => {
+            // Claude Code is not at work yet: only the message is taken back.
+            if (waiting.size > 0) {
+              return Effect.forEach(waiting, (stopped) => Deferred.succeed(stopped, undefined), {
+                discard: true,
+              })
+            }
+            return Effect.tryPromise(() => handle.interrupt()).pipe(
+              Effect.timeoutOrElse({
+                duration: STOP_GRACE,
+                orElse: () => Effect.sync(() => handle.close()),
+              }),
+              Effect.ignore,
+            )
+          }),
           stopTask: (taskId: string) =>
             Effect.tryPromise({
               try: () => handle.stopTask(taskId),
@@ -453,6 +542,15 @@ export const AgentRunnerLive = Layer.effect(
                   catch: (cause) => new AgentRunError({ message: errorMessage(cause) }),
                 }),
               ),
+              Effect.timeoutOrElse({
+                duration: EXTENSIONS_TIMEOUT,
+                orElse: () =>
+                  Effect.fail(
+                    new AgentRunError({
+                      message: `Claude Code did not take them within ${EXTENSIONS_TIMEOUT}.`,
+                    }),
+                  ),
+              }),
             ),
           contextUsage: quietly(
             () => handle.getContextUsage({ detail: "summary" }),

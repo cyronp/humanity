@@ -2,6 +2,7 @@ import { query, type Query } from "@anthropic-ai/claude-agent-sdk"
 import type { PlanUsage, ProviderModel } from "@humanity/contracts"
 import { Context, Data, Effect, Layer } from "effect"
 import { ChildProcess, type ChildProcessSpawner } from "effect/process"
+import { statSync } from "node:fs"
 import { homedir } from "node:os"
 import { ServerConfig } from "../ServerConfig.ts"
 import type { ReportedAccount } from "./account.ts"
@@ -139,26 +140,48 @@ export const asksBeforeSkillShell = (versionOutput: string): boolean => {
   return version !== undefined && !isOutdated(version, SKILL_SHELL_HOOK_VERSION)
 }
 
+const skillShellSupportCache = new Map<string, boolean>()
+
+const skillShellCacheKey = (launch: CliLaunch): string | undefined => {
+  try {
+    const info = statSync(claudeExecutable(launch))
+    return JSON.stringify([launch.path, launch.command, launch.args, info.mtimeMs, info.size])
+  } catch {
+    return undefined
+  }
+}
+
 export const launchAsksBeforeSkillShell = (
   spawner: ChildProcessSpawner.ChildProcessSpawner["Service"],
   launch: CliLaunch,
 ): Effect.Effect<boolean> =>
-  runProcess(
-    spawner,
-    ChildProcess.make(launch.command, [...launch.args, "--version"], {
-      extendEnv: true,
-      stdin: "ignore",
-    }),
-  ).pipe(
-    Effect.map(({ stdout, exitCode }) => exitCode === 0 && asksBeforeSkillShell(stdout)),
-    Effect.timeoutOrElse({ duration: VERSION_TIMEOUT, orElse: () => Effect.succeed(false) }),
-    Effect.orElseSucceed(() => false),
-  )
+  Effect.suspend(() => {
+    const cacheKey = skillShellCacheKey(launch)
+    const cached = cacheKey === undefined ? undefined : skillShellSupportCache.get(cacheKey)
+    if (cached !== undefined) return Effect.succeed(cached)
+    return runProcess(
+      spawner,
+      ChildProcess.make(launch.command, [...launch.args, "--version"], {
+        extendEnv: true,
+        stdin: "ignore",
+      }),
+    ).pipe(
+      Effect.map(({ stdout, exitCode }) => {
+        if (exitCode !== 0) return false
+        const supported = asksBeforeSkillShell(stdout)
+        if (cacheKey !== undefined) skillShellSupportCache.set(cacheKey, supported)
+        return supported
+      }),
+      Effect.timeoutOrElse({ duration: VERSION_TIMEOUT, orElse: () => Effect.succeed(false) }),
+      Effect.orElseSucceed(() => false),
+    )
+  })
 
 export class ClaudeCode extends Context.Service<
   ClaudeCode,
   {
     readonly configDir: string
+    readonly executable: () => string
     readonly launch: () => CliLaunch | undefined
     readonly environment: Record<string, string>
     readonly probe: (configDir?: string) => Effect.Effect<ProbeResult, ClaudeProbeFailed>
@@ -173,10 +196,12 @@ export class ClaudeCode extends Context.Service<
       const config = yield* ServerConfig
       const environment = claudeEnvironment(process.env)
       const launch = () => locateCli(CLI_COMMANDS["claude-code"])
+      const executable = () => launch()?.path ?? CLI_COMMANDS["claude-code"]
       const envFor = (configDir: string | undefined) =>
         configDir === undefined ? environment : { ...environment, CLAUDE_CONFIG_DIR: configDir }
       return {
         configDir: claudeConfigDir(process.env, homedir()),
+        executable,
         launch,
         environment,
         probe: (configDir) => probe(config.home, envFor(configDir), launch()),
@@ -199,6 +224,7 @@ export class ClaudeCode extends Context.Service<
   ) =>
     Layer.succeed(ClaudeCode, {
       configDir: options.configDir ?? "/home/test/.claude",
+      executable: () => CLI_COMMANDS["claude-code"],
       launch: () => ({
         path: "/usr/local/bin/claude",
         command: "/usr/local/bin/claude",

@@ -287,8 +287,8 @@ export function ProjectTrust({ project }: { readonly project: Project }) {
     <SettingsGroup title="Repository settings">
       <SettingsRows>
         <SwitchSetting
-          label="Use this repository's Claude Code settings"
-          detail="They can run code without asking. While off, Claude Code won't start in repositories that need them"
+          label="Use this repository's agent settings"
+          detail="They can run code without asking. While off, agents won't start in repositories that need them"
           checked={project.settings.trustRepositorySettings}
           onCheckedChange={(trustRepositorySettings) => void change({ trustRepositorySettings })}
         />

@@ -161,24 +161,32 @@ export const OPEN_THREAD_TOOL_DEFINITION = {
   _meta: { "anthropic/alwaysLoad": true },
 }
 
+const withAntigravityAlwaysLoad = (tool: unknown): unknown => {
+  if (!isRecord(tool)) return tool
+  const meta = isRecord(tool["_meta"]) ? tool["_meta"] : undefined
+  if (meta === undefined || meta["anthropic/alwaysLoad"] !== true) return tool
+  return { ...tool, _meta: { ...meta, "antigravity/alwaysLoad": true } }
+}
+
 const listTools = (
   tools: HumanityTools,
   catalog: ReadonlyArray<ServedSkill> = tools.skills?.catalog ?? [],
-): ReadonlyArray<unknown> => [
-  ...(tools.openThread === undefined ? [] : [OPEN_THREAD_TOOL_DEFINITION]),
-  ...(tools.threadResult === undefined ? [] : [THREAD_RESULT_TOOL_DEFINITION]),
-  ...(tools.threads === undefined ? [] : THREAD_CONTROL_TOOL_DEFINITIONS),
-  ...(tools.terminal === undefined ? [] : TERMINAL_TOOL_DEFINITIONS),
-  ...(tools.preview === undefined ? [] : PREVIEW_TOOL_DEFINITIONS),
-  ...(tools.checks === undefined ? [] : CHECK_TOOL_DEFINITIONS),
-  ...(tools.forge === undefined ? [] : FORGE_TOOL_DEFINITIONS),
-  ...(tools.visuals === undefined ? [] : VISUAL_TOOL_DEFINITIONS),
-  ...(tools.review === undefined ? [] : REVIEW_TOOL_DEFINITIONS),
-  ...(tools.plan === undefined ? [] : [PLAN_TOOL_DEFINITION]),
-  ...(tools.suggest === undefined ? [] : [SUGGEST_TOOL_DEFINITION]),
-  ...(tools.skills === undefined || catalog.length === 0 ? [] : [skillToolDefinition(catalog)]),
-  ...(tools.history === undefined ? [] : [THREAD_HISTORY_TOOL_DEFINITION]),
-]
+): ReadonlyArray<unknown> =>
+  [
+    ...(tools.openThread === undefined ? [] : [OPEN_THREAD_TOOL_DEFINITION]),
+    ...(tools.threadResult === undefined ? [] : [THREAD_RESULT_TOOL_DEFINITION]),
+    ...(tools.threads === undefined ? [] : THREAD_CONTROL_TOOL_DEFINITIONS),
+    ...(tools.terminal === undefined ? [] : TERMINAL_TOOL_DEFINITIONS),
+    ...(tools.preview === undefined ? [] : PREVIEW_TOOL_DEFINITIONS),
+    ...(tools.checks === undefined ? [] : CHECK_TOOL_DEFINITIONS),
+    ...(tools.forge === undefined ? [] : FORGE_TOOL_DEFINITIONS),
+    ...(tools.visuals === undefined ? [] : VISUAL_TOOL_DEFINITIONS),
+    ...(tools.review === undefined ? [] : REVIEW_TOOL_DEFINITIONS),
+    ...(tools.plan === undefined ? [] : [PLAN_TOOL_DEFINITION]),
+    ...(tools.suggest === undefined ? [] : [SUGGEST_TOOL_DEFINITION]),
+    ...(tools.skills === undefined || catalog.length === 0 ? [] : [skillToolDefinition(catalog)]),
+    ...(tools.history === undefined ? [] : [THREAD_HISTORY_TOOL_DEFINITION]),
+  ].map(withAntigravityAlwaysLoad)
 
 export interface McpReply {
   readonly status: number

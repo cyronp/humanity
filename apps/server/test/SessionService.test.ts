@@ -7,7 +7,7 @@ import {
   type PlanUsage,
   type SessionEvent,
 } from "@humanity/contracts"
-import { Effect, Fiber, Layer, Ref, Stream } from "effect"
+import { type Cause, Effect, Fiber, Layer, Queue, Ref, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -1482,4 +1482,159 @@ describe("SessionService", () => {
       )
     }),
   )
+
+  it.live("does not leave a thread working when its agent goes away in the middle of a turn", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      const asked: Array<string> = []
+      const leaving = Layer.succeed(AgentRunner, {
+        start: (options) =>
+          Effect.gen(function* () {
+            const said = yield* Queue.unbounded<unknown, Cause.Done>()
+            return {
+              messages: Stream.fromQueue(said),
+              send: () =>
+                Effect.gen(function* () {
+                  yield* Queue.offer(said, {
+                    type: "system",
+                    subtype: "init",
+                    model: "fake-model",
+                    tools: [],
+                    mcp_servers: [],
+                    session_id: "s1",
+                  })
+                  yield* options
+                    .canUseTool({ toolName: "Bash", input: { command: "ls" }, toolUseId: "t1" })
+                    .pipe(
+                      Effect.tap((decision) => Effect.sync(() => asked.push(decision.behavior))),
+                      Effect.forkDetach,
+                    )
+                  yield* Effect.sleep("200 millis")
+                  yield* Queue.end(said)
+                }).pipe(Effect.forkDetach, Effect.asVoid),
+              interrupt: Effect.void,
+              setModel: () => Effect.void,
+              setEffort: () => Effect.void,
+              applyExtensions: () => Effect.void,
+              contextUsage: Effect.succeed(undefined),
+              planUsage: Effect.succeed(undefined),
+            }
+          }),
+      })
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const project = yield* addProject(repo)
+        const session = yield* sessions.create({
+          projectId: project.id,
+          prompt: "hello",
+          autonomy: "ask",
+        })
+        yield* waitForStatus(session.id, "waiting_for_human")
+        yield* waitForStatus(session.id, "error")
+        const last = (yield* contents(session.id)).messages.at(-1)?.content
+        assert.include(last?._tag === "notice" ? last.text : "", "closed before it finished")
+        yield* eventually(
+          "the question to be withdrawn",
+          Effect.sync(() => (asked.length > 0 ? true : undefined)),
+        )
+        assert.deepStrictEqual(asked, ["deny"])
+      }).pipe(
+        Effect.provide(
+          services(
+            home,
+            () => [],
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            Layer.merge(
+              AgentRunnerFake(() => []),
+              leaving,
+            ),
+          ),
+        ),
+      )
+    }),
+  )
+
+  for (const [how, ends] of [
+    ["ends its turn late", true],
+    ["is closed because it never stops", false],
+  ] as const) {
+    it.live(`does not lose a message sent while a stopped agent ${how}`, () =>
+      Effect.gen(function* () {
+        const { home, repo } = yield* setup()
+        const heard: Array<string> = []
+        let starts = 0
+        const slow = Layer.succeed(AgentRunner, {
+          start: () =>
+            Effect.gen(function* () {
+              const run = ++starts
+              const said = yield* Queue.unbounded<unknown, AgentRunError>()
+              const result = (subtype: string) => ({
+                type: "result",
+                subtype,
+                is_error: subtype !== "success",
+              })
+              return {
+                messages: Stream.fromQueue(said),
+                send: ({ text }) =>
+                  Effect.gen(function* () {
+                    heard.push(`${run}: ${text.split("\n").at(-1)}`)
+                    yield* Queue.offer(said, {
+                      type: "system",
+                      subtype: "init",
+                      model: "fake-model",
+                      tools: [],
+                      session_id: "s1",
+                    })
+                    if (heard.length > 1) yield* Queue.offer(said, result("success"))
+                  }),
+                interrupt: (ends
+                  ? Queue.offer(said, result("error_during_execution"))
+                  : Queue.fail(said, new AgentRunError({ message: "It did not stop." }))
+                ).pipe(Effect.delay("300 millis"), Effect.forkDetach, Effect.asVoid),
+                setModel: () => Effect.void,
+                setEffort: () => Effect.void,
+                applyExtensions: () => Effect.void,
+                contextUsage: Effect.succeed(undefined),
+                planUsage: Effect.succeed(undefined),
+              }
+            }),
+        })
+        yield* Effect.gen(function* () {
+          const sessions = yield* SessionService
+          const project = yield* addProject(repo)
+          const session = yield* sessions.create({ projectId: project.id, prompt: "first" })
+          yield* eventually(
+            "the first message",
+            Effect.sync(() => (heard.length === 1 ? true : undefined)),
+          )
+          yield* sessions.interrupt(session.id)
+          yield* sessions.sendMessage(session.id, "second")
+          assert.strictEqual((yield* contents(session.id)).queued.length, 1)
+          yield* waitForStatus(session.id, "idle")
+          assert.deepStrictEqual(heard, ["1: first", ends ? "1: second" : "2: second"])
+          assert.deepStrictEqual((yield* contents(session.id)).queued, [])
+        }).pipe(
+          Effect.provide(
+            services(
+              home,
+              () => [],
+              undefined,
+              undefined,
+              undefined,
+              undefined,
+              undefined,
+              Layer.merge(
+                AgentRunnerFake(() => []),
+                slow,
+              ),
+            ),
+          ),
+        )
+      }),
+    )
+  }
 })

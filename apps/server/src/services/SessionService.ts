@@ -185,6 +185,7 @@ import { PreviewBridge } from "../preview/PreviewBridge.ts"
 import { PreviewService } from "../preview/PreviewService.ts"
 import { TerminalService } from "../terminal/TerminalService.ts"
 import { PROVIDER_TRAITS } from "../agent/providerTraits.ts"
+import { type LogUnreadable, makeLogUnreadable } from "../agent/unreadable.ts"
 import { placeEdit, planChange, reviewTarget } from "../agent/review.ts"
 import { SessionRepo } from "../db/SessionRepo.ts"
 import { type PreparedAttachment, prepareAttachments, toAgentAttachment } from "./attachments.ts"
@@ -290,6 +291,8 @@ const MAX_DECISION_SUMMARY = 1_000
 const SCHEDULE_CHECK_MS = 30_000
 
 const STOP_WAIT = "5 seconds"
+// Longer than a runner gives its agent to stop.
+const STOP_LIMIT = "20 seconds"
 
 export interface SendOptions {
   readonly steer?: boolean
@@ -302,6 +305,9 @@ interface ActiveRun {
   readonly scope: Scope.Closeable
   interrupted: boolean
   settled?: Deferred.Deferred<void>
+  /** The queued message that goes out once a stopped turn has ended. */
+  afterStop?: string
+  readonly logUnreadable: LogUnreadable
   initSeen: boolean
   answeredBy: string | undefined
   readonly denied: Set<string>
@@ -1306,6 +1312,9 @@ export class SessionService extends Context.Service<
       const handleRaw = (session: Session, state: ActiveRun) => (raw: unknown) =>
         Effect.gen(function* () {
           const normalized = PROVIDER_TRAITS[session.provider].normalize(raw)
+          if ("unreadable" in normalized && normalized.unreadable !== undefined) {
+            yield* state.logUnreadable(normalized.unreadable, raw)
+          }
           if (normalized._tag === "Skip") return
           if (normalized._tag === "TextDelta") {
             yield* startOwnTurn(session, state)
@@ -1381,7 +1390,7 @@ export class SessionService extends Context.Service<
 
           const answered =
             (content._tag === "assistant" && content.parentToolUseId === null) ||
-            (content._tag === "result" && !content.isError)
+            (content._tag === "result" && !content.isError && state.initSeen)
           if (state.handoffSent && answered) {
             state.handoffSent = false
             resumeFallback.delete(session.id)
@@ -1426,6 +1435,7 @@ export class SessionService extends Context.Service<
             }
             state.interrupted = false
             if (state.settled !== undefined) yield* Deferred.succeed(state.settled, undefined)
+            yield* sendAfterStop(session.id, state)
           }
         })
 
@@ -1680,6 +1690,7 @@ export class SessionService extends Context.Service<
               tasks: NO_TASKS,
               endedTask: undefined,
               suggestion: null,
+              logUnreadable: makeLogUnreadable(PROVIDER_NAMES[session.provider]),
             }
             const projectInfo = yield* projects.get(session.projectId).pipe(Effect.option)
             const trustProjectSettings = Option.match(projectInfo, {
@@ -1713,6 +1724,8 @@ export class SessionService extends Context.Service<
                 trustProjectSettings,
                 suggestsPrompts: (yield* preferences.composer).suggestPrompts,
                 canUseTool: decide(session, state),
+                onNotice: (text) =>
+                  Effect.asVoid(addMessage(session.id, { _tag: "notice", level: "warning", text })),
                 asksFirst: (toolName, input) =>
                   Effect.map(sensitiveIn(session, toolName, input), (path) => path !== undefined),
               })
@@ -1723,7 +1736,16 @@ export class SessionService extends Context.Service<
             yield* run.messages.pipe(
               Stream.runForEach(handleRaw(session, ready)),
               Effect.matchCauseEffect({
-                onSuccess: () => Effect.void,
+                onSuccess: () =>
+                  Effect.gen(function* () {
+                    if (active.get(session.id) !== ready || !ready.inTurn || ready.interrupted) {
+                      return
+                    }
+                    const reason = `${PROVIDER_NAMES[session.provider]} closed before it finished. Send a message to go on.`
+                    yield* addMessage(session.id, { _tag: "notice", level: "error", text: reason })
+                    yield* setStatus(session.id, "error", reason)
+                    yield* scheduleArenaEvaluation(session.id)
+                  }),
                 onFailure: (cause) =>
                   Effect.gen(function* () {
                     const reason = Option.match(Exit.findErrorOption(Exit.failCause(cause)), {
@@ -1756,9 +1778,13 @@ export class SessionService extends Context.Service<
                 Effect.gen(function* () {
                   if (active.get(session.id) === ready) {
                     active.delete(session.id)
+                    // Nobody is left to hear the answers to what the agent asked.
+                    yield* approvals.expireSession(session.id)
                     yield* setTasks(session.id, ready, NO_TASKS)
                     yield* setSuggestion(session.id, ready, null)
+                    yield* sendAfterStop(session.id, ready)
                   }
+                  yield* Scope.close(scope, Exit.void).pipe(Effect.forkIn(serviceScope))
                   if (!retryResume.delete(session.id)) return
                   retriedResume.add(session.id)
                   yield* resendAfterFallback(session.id).pipe(Effect.forkIn(serviceScope))
@@ -2063,6 +2089,41 @@ export class SessionService extends Context.Service<
           yield* deliver(session, record.text, files, record.mentions)
         })
 
+      // A stopped agent may still be ending its turn, or not end it and be closed. A message
+      // sent to it then would be lost with it.
+      const isStopping = (sessionId: string) => {
+        const state = active.get(sessionId)
+        return state !== undefined && state.interrupted && state.inTurn
+      }
+
+      const waitForStop = (sessionId: string, queuedId: string) =>
+        Effect.gen(function* () {
+          const state = active.get(sessionId)
+          if (state === undefined || state.afterStop !== undefined) return
+          state.afterStop = queuedId
+          yield* Effect.sleep(STOP_LIMIT).pipe(
+            Effect.andThen(
+              Effect.suspend(() =>
+                active.get(sessionId) === state && state.afterStop === queuedId
+                  ? Effect.andThen(stopRun(sessionId), sendAfterStop(sessionId, state))
+                  : Effect.void,
+              ),
+            ),
+            Effect.forkIn(serviceScope),
+          )
+        })
+
+      const sendAfterStop = (sessionId: string, state: ActiveRun) =>
+        Effect.suspend(() => {
+          const queuedId = state.afterStop
+          if (queuedId === undefined) return Effect.void
+          delete state.afterStop
+          return deliverNextQueued(sessionId, queuedId).pipe(
+            Effect.forkIn(serviceScope),
+            Effect.asVoid,
+          )
+        })
+
       const deliverNextQueued = (sessionId: string, queuedId?: string): Effect.Effect<void> =>
         Effect.gen(function* () {
           const next = (yield* queue.list(sessionId)).find((record) =>
@@ -2120,6 +2181,7 @@ export class SessionService extends Context.Service<
             yield* queue.release(queuedId)
             return yield* publishQueue(sessionId)
           }
+          if (isStopping(sessionId)) return yield* waitForStop(sessionId, queuedId)
           yield* deliverNextQueued(sessionId, queuedId)
         }).pipe(
           Effect.catchTag("SessionNotFound", () => Effect.void),
@@ -2163,6 +2225,7 @@ export class SessionService extends Context.Service<
         const session = yield* get(sessionId)
         if (!acceptsMessages(session)) return yield* new SessionEnded({ sessionId })
         if (!isBusy(session)) {
+          if (isStopping(sessionId)) return yield* waitForStop(sessionId, queuedId)
           const record = yield* takeQueued(sessionId, queuedId)
           return yield* deliverQueued(session, record).pipe(
             Effect.tapError(() => queue.add(record).pipe(Effect.andThen(publishQueue(sessionId)))),
@@ -2233,7 +2296,8 @@ export class SessionService extends Context.Service<
           return
         }
         if (session.cliSince != null) yield* cliHandover.takeBack(sessionId)
-        if (isBusy(session)) {
+        const stopping = isStopping(sessionId)
+        if (stopping || isBusy(session)) {
           const queuedId = randomUUID()
           yield* queue.add({
             id: queuedId,
@@ -2244,6 +2308,7 @@ export class SessionService extends Context.Service<
             createdAt: yield* now,
           })
           yield* publishQueue(sessionId)
+          if (stopping) return yield* waitForStop(sessionId, queuedId)
           if (options.steer !== true) return
           return yield* sendQueuedNow(sessionId, queuedId).pipe(
             Effect.catchTags({

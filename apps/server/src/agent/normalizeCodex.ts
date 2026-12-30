@@ -9,7 +9,7 @@ import {
   type ThreadItem,
   TurnCompleted,
 } from "../codex/protocol.ts"
-import { decode } from "../unknown.ts"
+import { decode, isRecord } from "../unknown.ts"
 import { type Normalized, toolResultText } from "./normalize.ts"
 
 export const CODEX_READY = "humanity/ready"
@@ -92,7 +92,7 @@ export const codexToolCall = (
         toolName: SHELL_TOOL,
         input: {
           command: item.command ?? "",
-          ...(item.cwd === undefined ? {} : { cwd: item.cwd }),
+          ...(item.cwd == null ? {} : { cwd: item.cwd }),
         },
       }
     case "fileChange":
@@ -108,15 +108,13 @@ export const codexToolCall = (
     case "webSearch":
       return { toolName: "WebSearch", input: { query: item.query ?? "" } }
     case "imageView":
-      return item.path === undefined
-        ? undefined
-        : { toolName: "Read", input: { file_path: item.path } }
+      return item.path == null ? undefined : { toolName: "Read", input: { file_path: item.path } }
     case "collabAgentToolCall":
       return {
         toolName: "Agent",
         input: {
           description: item.tool ?? "Sub-agent",
-          ...(item.prompt === undefined ? {} : { prompt: item.prompt }),
+          ...(item.prompt == null ? {} : { prompt: item.prompt }),
         },
       }
     case "dynamicToolCall":
@@ -164,7 +162,7 @@ const toolResult = (item: ThreadItem): { readonly content: string; readonly isEr
     }
     case "dynamicToolCall":
       return {
-        content: toolResultText(item.contentItems),
+        content: toolResultText(item.contentItems ?? undefined),
         isError: item.success === false || item.status === "failed",
       }
     default:
@@ -173,18 +171,35 @@ const toolResult = (item: ThreadItem): { readonly content: string; readonly isEr
 }
 
 const skip: Normalized = { _tag: "Skip" }
+const unreadable = (method: string): Normalized => ({ _tag: "Skip", unreadable: method })
+
+// A turn's end is never skipped: without it the thread would look busy for good.
+const endedTurn = (params: unknown): (typeof TurnCompleted.Type)["turn"] => {
+  const turn = isRecord(params) && isRecord(params["turn"]) ? params["turn"] : {}
+  const { status, error } = turn
+  const message = isRecord(error) ? error["message"] : undefined
+  return {
+    id: "",
+    status: typeof status === "string" ? status : "completed",
+    ...(typeof message === "string" ? { error: { message } } : {}),
+  }
+}
 
 export const normalizeCodexEvent = (raw: unknown): Normalized => {
   const event = decodeEvent(raw)
   if (Option.isNone(event)) {
-    return { _tag: "Message", content: { _tag: "other", type: "unknown", subtype: null } }
+    return {
+      _tag: "Message",
+      content: { _tag: "other", type: "unknown", subtype: null },
+      unreadable: "event",
+    }
   }
   const { method, params, usage } = event.value
 
   switch (method) {
     case CODEX_READY: {
       const ready = decodeReady(params)
-      if (Option.isNone(ready)) return skip
+      if (Option.isNone(ready)) return unreadable(method)
       return {
         _tag: "Message",
         content: {
@@ -199,7 +214,7 @@ export const normalizeCodexEvent = (raw: unknown): Normalized => {
     }
     case CODEX_PLAN_STARTED: {
       const plan = decodePlan(params)
-      if (Option.isNone(plan)) return skip
+      if (Option.isNone(plan)) return unreadable(method)
       return {
         _tag: "Message",
         content: {
@@ -223,7 +238,7 @@ export const normalizeCodexEvent = (raw: unknown): Normalized => {
     }
     case CODEX_PLAN_COMPLETED: {
       const plan = decodePlan(params)
-      if (Option.isNone(plan)) return skip
+      if (Option.isNone(plan)) return unreadable(method)
       return {
         _tag: "Message",
         content: {
@@ -235,24 +250,25 @@ export const normalizeCodexEvent = (raw: unknown): Normalized => {
     }
     case "item/agentMessage/delta": {
       const delta = decodeDelta(params)
-      return Option.isSome(delta) ? { _tag: "TextDelta", text: delta.value.delta } : skip
+      if (Option.isNone(delta)) return unreadable(method)
+      return { _tag: "TextDelta", text: delta.value.delta }
     }
     case "item/commandExecution/outputDelta": {
       const delta = decodeCommandOutputDelta(params)
-      return Option.isSome(delta) && delta.value.delta !== ""
+      if (Option.isNone(delta)) return unreadable(method)
+      return delta.value.delta !== ""
         ? { _tag: "ToolOutputDelta", toolUseId: delta.value.itemId, text: delta.value.delta }
         : skip
     }
     case "item/reasoning/summaryTextDelta":
     case "item/reasoning/textDelta": {
       const delta = decodeReasoningDelta(params)
-      return Option.isSome(delta) && delta.value.delta !== ""
-        ? { _tag: "ThinkingDelta", text: delta.value.delta }
-        : skip
+      if (Option.isNone(delta)) return unreadable(method)
+      return delta.value.delta !== "" ? { _tag: "ThinkingDelta", text: delta.value.delta } : skip
     }
     case "item/started": {
       const started = decodeItem(params)
-      if (Option.isNone(started)) return skip
+      if (Option.isNone(started)) return unreadable(method)
       const call = codexToolCall(started.value.item)
       if (call === undefined) return skip
       return {
@@ -266,7 +282,7 @@ export const normalizeCodexEvent = (raw: unknown): Normalized => {
     }
     case "item/completed": {
       const completed = decodeItem(params)
-      if (Option.isNone(completed)) return skip
+      if (Option.isNone(completed)) return unreadable(method)
       const { item } = completed.value
       if (item.type === "agentMessage") {
         const text = item.text ?? ""
@@ -277,7 +293,14 @@ export const normalizeCodexEvent = (raw: unknown): Normalized => {
         }
       }
       if (item.type === "reasoning") {
-        const text = (item.summary ?? []).join("\n\n").trim()
+        const rawContent = (item.content ?? []).filter(
+          (entry): entry is string => typeof entry === "string",
+        )
+        const parts =
+          item.summary !== null && item.summary !== undefined && item.summary.length > 0
+            ? item.summary
+            : rawContent
+        const text = parts.join("\n\n").trim()
         if (text === "") return skip
         return {
           _tag: "Message",
@@ -310,11 +333,11 @@ export const normalizeCodexEvent = (raw: unknown): Normalized => {
     }
     case "turn/completed": {
       const completed = decodeTurn(params)
-      if (Option.isNone(completed)) return skip
-      const { turn } = completed.value
+      const turn = Option.isSome(completed) ? completed.value.turn : endedTurn(params)
       const cached = usage?.cachedInputTokens ?? 0
       return {
         _tag: "Message",
+        ...(Option.isNone(completed) ? { unreadable: method } : {}),
         content: {
           _tag: "result",
           subtype: turn.status === "completed" ? "success" : turn.status,

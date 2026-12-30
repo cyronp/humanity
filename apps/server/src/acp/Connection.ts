@@ -1,4 +1,4 @@
-import { Data, Deferred, Effect, Option, Queue, type Scope, Stream } from "effect"
+import { Data, Deferred, Effect, Fiber, Option, Queue, type Scope, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { InitializeResponse, PROTOCOL_VERSION } from "./protocol.ts"
 import { decode, isRecord } from "../unknown.ts"
@@ -46,6 +46,15 @@ const parseLine = (line: string): Record<string, unknown> | undefined => {
 }
 
 const decodeInitialize = decode(InitializeResponse)
+
+const errorReason = (error: unknown): string => {
+  if (!isRecord(error) || typeof error["message"] !== "string") return JSON.stringify(error)
+  const { message, data } = error
+  const detail = isRecord(data) ? (data["details"] ?? data["message"]) : data
+  return typeof detail !== "string" || detail.trim() === "" || message.includes(detail)
+    ? message
+    : `${message}: ${detail}`
+}
 
 export const connectAcp = (
   options: AcpConnectionOptions,
@@ -124,11 +133,7 @@ export const connectAcp = (
         if (error === undefined || error === null) {
           yield* Deferred.succeed(waiter, message["result"])
         } else {
-          const detail = isRecord(error) ? error["message"] : undefined
-          yield* Deferred.fail(
-            waiter,
-            new AcpFailed({ reason: typeof detail === "string" ? detail : JSON.stringify(error) }),
-          )
+          yield* Deferred.fail(waiter, new AcpFailed({ reason: errorReason(error) }))
         }
       })
 
@@ -146,7 +151,7 @@ export const connectAcp = (
       yield* Deferred.fail(stopped, stoppedBecause)
     })
 
-    yield* handle.stderr.pipe(
+    const lastWords = yield* handle.stderr.pipe(
       Stream.decodeText(),
       Stream.splitLines,
       Stream.runForEach((line) =>
@@ -169,6 +174,8 @@ export const connectAcp = (
         ),
       ),
       Effect.ignore,
+      // What it said last can arrive after its output closed.
+      Effect.andThen(Fiber.await(lastWords).pipe(Effect.timeoutOption("1 second"))),
       Effect.andThen(stop),
       Effect.forkIn(scope),
     )
@@ -191,6 +198,7 @@ export const connectAcp = (
       clientCapabilities: {
         fs: { readTextFile: false, writeTextFile: false },
         terminal: false,
+        elicitation: { form: {}, url: {} },
       },
     }).pipe(
       Effect.timeoutOrElse({

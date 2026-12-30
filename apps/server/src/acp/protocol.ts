@@ -9,7 +9,12 @@ export const InitializeResponse = Schema.Struct({
   agentCapabilities: nullable(
     Schema.Struct({
       loadSession: nullable(Schema.Boolean),
-      promptCapabilities: nullable(Schema.Struct({ image: nullable(Schema.Boolean) })),
+      promptCapabilities: nullable(
+        Schema.Struct({
+          image: nullable(Schema.Boolean),
+          embeddedContext: nullable(Schema.Boolean),
+        }),
+      ),
       mcpCapabilities: nullable(
         Schema.Struct({ http: nullable(Schema.Boolean), sse: nullable(Schema.Boolean) }),
       ),
@@ -35,7 +40,8 @@ export const ConfigOption = Schema.Struct({
 })
 export type ConfigOption = typeof ConfigOption.Type
 
-export const ConfigOptions = Schema.Array(ConfigOption)
+// Read one by one, so that an option of a kind Humanity does not know costs only itself.
+export const ConfigOptions = Schema.Array(Schema.Unknown)
 
 export const SessionModes = Schema.Struct({
   currentModeId: Schema.String,
@@ -101,7 +107,10 @@ export const SessionUpdate = Schema.Struct({
   update: Schema.Struct({ sessionUpdate: Schema.String }),
 })
 
-export const ChunkUpdate = Schema.Struct({ content: ContentBlock })
+export const ChunkUpdate = Schema.Struct({
+  content: ContentBlock,
+  messageId: nullable(Schema.String),
+})
 
 export const UsageUpdate = Schema.Struct({ used: Schema.Number, size: Schema.Number })
 
@@ -121,14 +130,25 @@ export const PermissionRequest = Schema.Struct({
   _meta: Schema.optional(Schema.Unknown),
 })
 
+export const ElicitationCreateRequest = Schema.Struct({
+  sessionId: nullable(Schema.String),
+  toolCallId: nullable(Schema.String),
+  elicitationId: nullable(Schema.String),
+  mode: nullable(Schema.String),
+  message: Schema.String,
+  url: nullable(Schema.String),
+  requestedSchema: Schema.optional(Schema.Unknown),
+  _meta: Schema.optional(Schema.Unknown),
+})
+
 export const PromptResponse = Schema.Struct({
   stopReason: Schema.String,
-  usage: nullable(
-    Schema.Struct({
-      inputTokens: Schema.Number,
-      outputTokens: Schema.Number,
-      cachedReadTokens: nullable(Schema.Number),
-      cachedWriteTokens: nullable(Schema.Number),
-    }),
-  ),
+  usage: Schema.optional(Schema.Unknown),
+})
+
+export const PromptUsage = Schema.Struct({
+  inputTokens: Schema.Number,
+  outputTokens: Schema.Number,
+  cachedReadTokens: nullable(Schema.Number),
+  cachedWriteTokens: nullable(Schema.Number),
 })

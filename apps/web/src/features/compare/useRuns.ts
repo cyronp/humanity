@@ -15,18 +15,21 @@ const runKeyOf = (session: Session): string | undefined =>
     ? undefined
     : `${session.groupId}:${session.archivedAt == null ? "open" : "archived"}`
 
-const runsByKeyAtom = Atom.map(allSessionsAtom, (result): ReadonlyMap<string, ReadonlyArray<Session>> => {
-  if (!AsyncResult.isSuccess(result)) return EMPTY_RUN_MAP
-  const map = new Map<string, Array<Session>>()
-  for (const session of result.value) {
-    const key = runKeyOf(session)
-    if (key === undefined) continue
-    const list = map.get(key)
-    if (list === undefined) map.set(key, [session])
-    else list.push(session)
-  }
-  return map
-}).pipe(Atom.keepAlive)
+const runsByKeyAtom = Atom.map(
+  allSessionsAtom,
+  (result): ReadonlyMap<string, ReadonlyArray<Session>> => {
+    if (!AsyncResult.isSuccess(result)) return EMPTY_RUN_MAP
+    const map = new Map<string, Array<Session>>()
+    for (const session of result.value) {
+      const key = runKeyOf(session)
+      if (key === undefined) continue
+      const list = map.get(key)
+      if (list === undefined) map.set(key, [session])
+      else list.push(session)
+    }
+    return map
+  },
+).pipe(Atom.keepAlive)
 
 const runsForKeyAtom = Atom.family((key: string) =>
   key === ""

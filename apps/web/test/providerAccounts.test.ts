@@ -5,6 +5,7 @@ import {
   accountLine,
   connectionFacts,
   signInCommand,
+  signInHint,
   signInUsesPowerShell,
   summarizeAccount,
 } from "@/features/providers/accounts/summary"
@@ -173,7 +174,7 @@ describe("signInCommand", () => {
   it("is the CLI's own login for the default login", () => {
     expect(signInCommand("claude-code", { home: null, executable: null })).toBe("claude auth login")
     expect(signInCommand("codex", { home: null, executable: "codex" })).toBe("codex login")
-    expect(signInCommand("antigravity", { home: null, executable: "agy" })).toBe("agy acp --login")
+    expect(signInCommand("antigravity", { home: null, executable: "agy" })).toBe("agy login")
   })
 
   it("runs the executable Humanity runs, quoted where it needs it", () => {
@@ -211,10 +212,10 @@ describe("signInCommand", () => {
       "$env:CODEX_HOME = 'C:\\Users\\o''neil\\.codex-work'; & 'C:\\Humanity\\codex.exe' login; Remove-Item Env:CODEX_HOME",
     )
     expect(signInCommand("antigravity", { home: "/home/me/.gemini-work", executable: "agy" })).toBe(
-      "GEMINI_HOME=/home/me/.gemini-work AGY_ACP_FORCE_FILE_STORAGE=1 agy acp --login",
+      "GEMINI_HOME=/home/me/.gemini-work AGY_ACP_FORCE_FILE_STORAGE=1 AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 agy login",
     )
     expect(signInCommand("antigravity", { home: "C:\\g", executable: "agy" })).toBe(
-      "$env:GEMINI_HOME = 'C:\\g'; $env:AGY_ACP_FORCE_FILE_STORAGE = '1'; agy acp --login; Remove-Item Env:GEMINI_HOME, Env:AGY_ACP_FORCE_FILE_STORAGE",
+      "$env:GEMINI_HOME = 'C:\\g'; $env:AGY_ACP_FORCE_FILE_STORAGE = '1'; $env:AGY_CLI_FORCE_FILE_TOKEN_STORAGE = '1'; agy login; Remove-Item Env:GEMINI_HOME, Env:AGY_ACP_FORCE_FILE_STORAGE, Env:AGY_CLI_FORCE_FILE_TOKEN_STORAGE",
     )
   })
 
@@ -222,6 +223,11 @@ describe("signInCommand", () => {
     expect(signInUsesPowerShell({ home: "C:\\a", executable: "codex" })).toBe(true)
     expect(signInUsesPowerShell({ home: null, executable: "C:\\Humanity\\codex.exe" })).toBe(true)
     expect(signInUsesPowerShell({ home: null, executable: "codex" })).toBe(false)
+  })
+
+  it("offers sign-in guidance for Kiro", () => {
+    expect(signInHint("kiro", true)).toContain("--use-device-flow")
+    expect(signInHint("kiro", false)).toContain("sign out")
   })
 
   it("leaves nothing in a path for the shell to read as its own", () => {

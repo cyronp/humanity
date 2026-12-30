@@ -38,12 +38,22 @@ describe("normalizeCodexEvent", () => {
     })
   })
 
-  it("shows a reasoning summary as thinking, and nothing for an empty one", () => {
+  it("shows a reasoning summary or raw content as thinking, and nothing for an empty one", () => {
     expect(completed({ type: "reasoning", id: "r1", summary: ["First", "Then"] })).toEqual({
       _tag: "Message",
       content: {
         _tag: "assistant",
         blocks: [{ _tag: "thinking", text: "First\n\nThen" }],
+        parentToolUseId: null,
+      },
+    })
+    expect(
+      completed({ type: "reasoning", id: "r1b", summary: [], content: ["Raw thought"] }),
+    ).toEqual({
+      _tag: "Message",
+      content: {
+        _tag: "assistant",
+        blocks: [{ _tag: "thinking", text: "Raw thought" }],
         parentToolUseId: null,
       },
     })
@@ -256,6 +266,18 @@ describe("normalizeCodexEvent", () => {
         text: "Codex compacted the conversation to free context.",
       },
     })
+  })
+
+  it("shows a call whose fields Codex left empty", () => {
+    expect(
+      started({ type: "collabAgentToolCall", id: "sub2", tool: "wait", prompt: null }),
+    ).toMatchObject({ content: { blocks: [{ toolName: "Agent", toolUseId: "sub2" }] } })
+  })
+
+  it("ends the turn even when it cannot read how it went", () => {
+    expect(
+      normalizeCodexEvent(codexEvent("turn/completed", { turn: { id: "turn1", status: 7 } })),
+    ).toMatchObject({ content: { _tag: "result" } })
   })
 
   it("skips what Humanity does not show", () => {

@@ -129,6 +129,38 @@ describe("codexPlanUsage", () => {
   it("has nothing to say for a login without limits", () => {
     expect(codexPlanUsage({ rateLimits: { primary: null, secondary: null } })).toBeUndefined()
   })
+
+  it("includes model-scoped buckets from rateLimitsByLimitId", () => {
+    expect(
+      codexPlanUsage({
+        rateLimits: {
+          limitId: "codex",
+          primary: { usedPercent: 10, windowDurationMins: 300, resetsAt: null },
+          secondary: { usedPercent: 20, windowDurationMins: 10_080, resetsAt: null },
+        },
+        rateLimitsByLimitId: {
+          codex: {
+            limitId: "codex",
+            primary: { usedPercent: 10, windowDurationMins: 300, resetsAt: null },
+            secondary: null,
+          },
+          codex_spark: {
+            limitId: "codex_spark",
+            limitName: "Codex Spark",
+            primary: { usedPercent: 55, windowDurationMins: 300, resetsAt: null },
+            secondary: { usedPercent: 30, windowDurationMins: 10_080, resetsAt: null },
+          },
+        },
+      }),
+    ).toEqual({
+      fiveHour: { utilization: 10, resetsAt: null },
+      sevenDay: { utilization: 20, resetsAt: null },
+      models: [
+        { name: "Codex Spark (5-hour limit)", utilization: 55, resetsAt: null },
+        { name: "Codex Spark (7-day limit)", utilization: 30, resetsAt: null },
+      ],
+    })
+  })
 })
 
 describe("codexUserInput", () => {

@@ -1,5 +1,5 @@
 import { GITLAB_DEFAULT_HOST, HumanityRpcs, RPC_PATH, TOKEN_PARAM } from "@humanity/contracts"
-import { Effect, Fiber, Layer, Ref, Stream } from "effect"
+import { type Duration, Effect, Fiber, Layer, Option, Ref, Stream } from "effect"
 import {
   HttpBody,
   HttpRouter,
@@ -13,7 +13,13 @@ import { Readable } from "node:stream"
 import { promisify } from "node:util"
 import { gzip } from "node:zlib"
 import { AuthToken } from "../AuthToken.ts"
-import { answerMcp, HumanityMcp, MCP_PARSE_ERROR, MCP_PATH } from "../mcp/HumanityMcp.ts"
+import {
+  answerMcp,
+  HumanityMcp,
+  MCP_PARSE_ERROR,
+  MCP_PATH,
+  type McpReply,
+} from "../mcp/HumanityMcp.ts"
 import { ServerConfig } from "../ServerConfig.ts"
 import { GitLabService } from "../services/GitLabService.ts"
 
@@ -58,6 +64,43 @@ const AuthCheckRoute = HttpRouter.use(
   }),
 )
 
+const EVENT_STREAM = "text/event-stream"
+const MCP_JSON_WITHIN = "10 seconds"
+const MCP_KEEP_ALIVE = "15 seconds"
+
+const mcpJson = (reply: McpReply) =>
+  reply.body === undefined
+    ? HttpServerResponse.empty({ status: reply.status })
+    : HttpServerResponse.jsonUnsafe(reply.body, { status: reply.status })
+
+// A tool can wait for hours on the human. HTTP clients give up on a request that stays silent
+// for minutes, so an answer that takes longer goes out as a stream that is kept alive.
+export const mcpHeldOpen = (
+  answer: Effect.Effect<McpReply>,
+  jsonWithin: Duration.Input = MCP_JSON_WITHIN,
+  keepAlive: Duration.Input = MCP_KEEP_ALIVE,
+): Effect.Effect<HttpServerResponse.HttpServerResponse> =>
+  Effect.gen(function* () {
+    const answering = yield* Effect.forkDetach(answer)
+    const stop = Fiber.interrupt(answering)
+    const early = yield* Fiber.join(answering).pipe(
+      Effect.timeoutOption(jsonWithin),
+      Effect.onInterrupt(() => stop),
+    )
+    if (Option.isSome(early)) return mcpJson(early.value)
+    const said = Stream.fromEffect(Fiber.join(answering)).pipe(
+      Stream.map((reply) => `event: message\ndata: ${JSON.stringify(reply.body)}\n\n`),
+    )
+    const waiting = Stream.tick(keepAlive).pipe(Stream.map(() => ": waiting\n\n"))
+    return HttpServerResponse.stream(
+      Stream.merge(said, waiting, { haltStrategy: "left" }).pipe(
+        Stream.ensuring(stop),
+        Stream.encodeText,
+      ),
+      { contentType: EVENT_STREAM, headers: { "cache-control": "no-cache" } },
+    )
+  })
+
 const McpRoute = HttpRouter.use(
   Effect.fn(function* (router) {
     const mcp = yield* HumanityMcp
@@ -65,17 +108,18 @@ const McpRoute = HttpRouter.use(
       const tools = mcp.toolsFor(request.headers["authorization"])
       if (tools === undefined) return Effect.succeed(unauthorized)
       return request.text.pipe(
-        Effect.flatMap((text) =>
-          Effect.try({ try: (): unknown => JSON.parse(text), catch: () => MCP_PARSE_ERROR }).pipe(
+        Effect.flatMap((text) => {
+          const answer = Effect.try({
+            try: (): unknown => JSON.parse(text),
+            catch: () => MCP_PARSE_ERROR,
+          }).pipe(
             Effect.flatMap((body) => answerMcp(tools, body)),
             Effect.catch((reply) => Effect.succeed(reply)),
-          ),
-        ),
-        Effect.map((reply) =>
-          reply.body === undefined
-            ? HttpServerResponse.empty({ status: reply.status })
-            : HttpServerResponse.jsonUnsafe(reply.body, { status: reply.status }),
-        ),
+          )
+          return request.headers["accept"]?.includes(EVENT_STREAM) === true
+            ? mcpHeldOpen(answer)
+            : Effect.map(answer, mcpJson)
+        }),
         Effect.orElseSucceed(() => HttpServerResponse.empty({ status: 400 })),
       )
     })

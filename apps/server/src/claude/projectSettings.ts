@@ -1,23 +1,27 @@
 import { Effect } from "effect"
 import { ChildProcess, type ChildProcessSpawner } from "effect/process"
 import { readdir, readFile } from "node:fs/promises"
-import { join } from "node:path"
+import { dirname, join, resolve } from "node:path"
 import { runProcess } from "../process.ts"
 import { isRecord } from "../unknown.ts"
 
 const RUNNING_SETTINGS: ReadonlyArray<string> = [
   "hooks",
   "statusLine",
+  "subagentStatusLine",
   "fileSuggestion",
   "apiKeyHelper",
+  "proxyAuthHelper",
   "awsAuthRefresh",
   "awsCredentialExport",
+  "gcpAuthRefresh",
   "otelHeadersHelper",
   "env",
   "enableAllProjectMcpServers",
   "enabledMcpjsonServers",
   "enabledPlugins",
   "extraKnownMarketplaces",
+  "additionalMarketplaces",
 ]
 
 export const claudeProjectSettingsPath = (cwd: string): string =>
@@ -29,7 +33,7 @@ const isEmpty = (value: unknown) =>
   (Array.isArray(value) && value.length === 0) ||
   (isRecord(value) && Object.keys(value).length === 0)
 
-const TRUST_HINT = `If you trust this repository, turn on "Use this repository's Claude Code settings" in Settings, under Projects, then send your message again.`
+const TRUST_HINT = `If you trust this repository, turn on "Use this repository's agent settings" in Settings, under Projects, then send your message again.`
 
 const unreadable = (path: string) =>
   `Humanity could not read ${path}, so it cannot tell whether this repository's Claude Code settings would run programs of their own. ${TRUST_HINT}`
@@ -121,53 +125,91 @@ const skillFilesIn = async (folder: string): Promise<ReadonlyArray<string>> => [
 const agentFilesIn = async (folder: string): Promise<ReadonlyArray<string>> =>
   commandFiles(join(folder, ".claude", "agents"))
 
+const samePath = (left: string, right: string) =>
+  process.platform === "win32" ? left.toLowerCase() === right.toLowerCase() : left === right
+
+const ancestorFolders = (cwd: string, topLevel: string | undefined): ReadonlyArray<string> => {
+  if (topLevel === undefined || topLevel.trim() === "") return []
+  const root = resolve(topLevel.trim())
+  const found: Array<string> = []
+  let current = resolve(cwd)
+  while (!samePath(current, root)) {
+    const parent = dirname(current)
+    if (samePath(parent, current)) return []
+    found.push(parent)
+    current = parent
+  }
+  return found
+}
+
+const gitEnv = { GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" }
+
 export const claudeFoldersIn = (
   spawner: ChildProcessSpawner.ChildProcessSpawner["Service"],
   cwd: string,
 ): Effect.Effect<ReadonlyArray<string>> =>
-  runProcess(
-    spawner,
-    ChildProcess.make(
-      "git",
-      [
-        "ls-files",
-        "--cached",
-        "--others",
-        "--exclude-standard",
-        "-z",
-        "--",
-        ":(glob,icase)**/.claude",
-        ":(glob,icase)**/.claude/**",
-      ],
-      { cwd, extendEnv: true, env: { GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" } },
-    ),
+  Effect.all(
+    [
+      runProcess(
+        spawner,
+        ChildProcess.make(
+          "git",
+          [
+            "ls-files",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "-z",
+            "--",
+            ":(glob,icase)**/.claude",
+            ":(glob,icase)**/.claude/**",
+          ],
+          { cwd, extendEnv: true, env: gitEnv },
+        ),
+      ).pipe(Effect.orElseSucceed(() => ({ stdout: "", stderr: "", exitCode: 1 }))),
+      runProcess(
+        spawner,
+        ChildProcess.make("git", ["rev-parse", "--show-toplevel"], {
+          cwd,
+          extendEnv: true,
+          env: gitEnv,
+        }),
+      ).pipe(Effect.orElseSucceed(() => ({ stdout: "", stderr: "", exitCode: 1 }))),
+    ],
+    { concurrency: 2 },
   ).pipe(
-    Effect.map(({ stdout, exitCode }) => {
+    Effect.map(([listed, top]) => {
       const folders = new Set([cwd])
-      if (exitCode !== 0) return [...folders]
-      for (const file of stdout.split("\0")) {
-        const segments = file.split("/")
-        const at = segments.findIndex((segment) => segment.toLowerCase() === ".claude")
-        if (at >= 0) folders.add(join(cwd, ...segments.slice(0, at)))
+      if (top.exitCode === 0) {
+        for (const ancestor of ancestorFolders(cwd, top.stdout)) folders.add(ancestor)
+      }
+      if (listed.exitCode === 0) {
+        for (const file of listed.stdout.split("\0")) {
+          const segments = file.split("/")
+          const at = segments.findIndex((segment) => segment.toLowerCase() === ".claude")
+          if (at >= 0) folders.add(join(cwd, ...segments.slice(0, at)))
+        }
       }
       return [...folders]
     }),
-    Effect.orElseSucceed(() => [cwd]),
   )
 
 export const readClaudeProjectSettingsProblem = async (
   cwd: string,
   folders: ReadonlyArray<string> = [cwd],
 ): Promise<string | undefined> => {
-  const path = claudeProjectSettingsPath(cwd)
-  const read = await readFile(path, "utf8").then(
-    (text) => ({ text }),
-    (cause: unknown) => (isMissing(cause) ? { text: undefined } : undefined),
-  )
-  const problem =
-    read === undefined ? unreadable(path) : claudeProjectSettingsProblem(read.text, path)
-  if (problem !== undefined) return problem
-  for (const folder of folders) {
+  const checked = [...new Set([cwd, ...folders])]
+  for (const folder of checked) {
+    const path = claudeProjectSettingsPath(folder)
+    const read = await readFile(path, "utf8").then(
+      (text) => ({ text }),
+      (cause: unknown) => (isMissing(cause) ? { text: undefined } : undefined),
+    )
+    const problem =
+      read === undefined ? unreadable(path) : claudeProjectSettingsProblem(read.text, path)
+    if (problem !== undefined) return problem
+  }
+  for (const folder of checked) {
     for (const file of await skillFilesIn(folder)) {
       const text = await readFile(file, "utf8").catch(() => undefined)
       const found = text === undefined ? undefined : claudeSkillProblem(text, file)

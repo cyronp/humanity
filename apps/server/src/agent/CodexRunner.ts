@@ -2,7 +2,6 @@ import {
   AUTO_TOOLS,
   type ContextUsage,
   HUMANITY_MCP_SERVER,
-  MCP_REQUEST_TOOL,
   OPEN_THREAD_TOOL_NAME,
   parseMcpToolName,
   PATCH_TOOL,
@@ -24,6 +23,7 @@ import {
   ConfigResponse,
   ElicitationRequest,
   ItemNotification,
+  PatchUpdated,
   PlanUpdated,
   ThreadResponse,
   type ThreadItem,
@@ -32,7 +32,7 @@ import {
   TurnResponse,
   UserInputRequest,
 } from "../codex/protocol.ts"
-import { decode } from "../unknown.ts"
+import { decode, isRecord } from "../unknown.ts"
 import {
   type AgentExtensions,
   type AgentRun,
@@ -40,6 +40,7 @@ import {
   type AgentRunOptions,
   type AgentUserMessage,
 } from "./AgentRunner.ts"
+import { answerMcpRequest } from "./mcpRequest.ts"
 import { withMentions } from "./mentions.ts"
 import {
   CODEX_PLAN_COMPLETED,
@@ -49,6 +50,7 @@ import {
   type CodexTurnUsage,
   patchInput,
 } from "./normalizeCodex.ts"
+import { makeLogUnreadable } from "./unreadable.ts"
 
 export type CodexConnect = (options: {
   readonly codexHome?: string | undefined
@@ -72,27 +74,38 @@ export const codexInstructions = (offersOpenThread: boolean, workspace?: string)
   ].join("\n\n")
 
 const APPROVAL_POLICY = "untrusted"
+// Codex types into a command it left running without asking anyone. Without a terminal it cannot;
+// Humanity's own terminal tools ask.
+const NO_TYPING = { unified_exec_tty: false }
 const APPROVALS_REVIEWER = "user"
+
+const OPEN_TIMEOUT = "2 minutes"
+export const CODEX_STOP_GRACE = "15 seconds"
 
 const decodeThread = decode(ThreadResponse)
 const decodeTurn = decode(TurnResponse)
 const decodeConfig = decode(ConfigResponse)
 const decodeUsage = decode(TokenUsageUpdated)
 const decodeItem = decode(ItemNotification)
+const decodePatchUpdated = decode(PatchUpdated)
 const decodePlan = decode(PlanUpdated)
 const decodeApproval = decode(ApprovalRequest)
 const decodeUserInput = decode(UserInputRequest)
 const decodeElicitation = decode(ElicitationRequest)
 
-const threadIdOf = (params: unknown): string | undefined => {
-  if (typeof params !== "object" || params === null) return undefined
-  const id = (params as { readonly threadId?: unknown }).threadId
+const idIn = (params: unknown, key: "threadId" | "turnId"): string | undefined => {
+  const id = isRecord(params) ? params[key] : undefined
   return typeof id === "string" ? id : undefined
 }
 
+const threadIdOf = (params: unknown) => idIn(params, "threadId")
+
 const textInput = (text: string) => ({ type: "text", text, text_elements: [] })
 
-export const codexUserInput = (message: AgentUserMessage): ReadonlyArray<unknown> => {
+export const codexUserInput = (
+  message: AgentUserMessage,
+  notes: ReadonlyArray<string> = [],
+): ReadonlyArray<unknown> => {
   const images: Array<unknown> = []
   let text = message.text
   for (const file of message.attachments) {
@@ -108,6 +121,9 @@ export const codexUserInput = (message: AgentUserMessage): ReadonlyArray<unknown
         break
     }
   }
+  if (notes.length > 0) {
+    text = `[About calls that were declined in your last turn]\n${notes.join("\n")}\n\n${text}`
+  }
   return [...images, textInput(text)]
 }
 
@@ -120,14 +136,29 @@ const humanityAutoTools: Record<string, unknown> = Object.fromEntries(
   }),
 )
 
+const promptOnlyTools = (entry: unknown): Record<string, unknown> | undefined => {
+  if (!isRecord(entry) || !isRecord(entry["tools"])) return undefined
+  const tools = Object.keys(entry["tools"])
+  if (tools.length === 0) return undefined
+  return Object.fromEntries(tools.map((tool) => [tool, { approval_mode: "prompt" }]))
+}
+
 const mcpServerConfig = (
   extensions: AgentExtensions,
-  configured: ReadonlyArray<string>,
+  configured: Readonly<Record<string, unknown>>,
 ): Record<string, unknown> => {
   const servers: Record<string, unknown> = {}
-  for (const name of configured) servers[name] = { default_tools_approval_mode: "prompt" }
+  for (const [name, entry] of Object.entries(configured)) {
+    const tools = promptOnlyTools(entry)
+    servers[name] = {
+      default_tools_approval_mode: "prompt",
+      ...(tools === undefined ? {} : { tools }),
+    }
+  }
   for (const [name, server] of Object.entries(extensions.mcpServers)) {
     if (server.type === "sse") continue
+    const existingTools =
+      name === HUMANITY_MCP_SERVER ? undefined : promptOnlyTools(configured[name])
     servers[name] = {
       ...(server.type === "stdio"
         ? { command: server.command, args: [...server.args], env: { ...server.env } }
@@ -139,16 +170,21 @@ const mcpServerConfig = (
               : { tool_timeout_sec: server.timeoutMs / 1000 }),
           }),
       default_tools_approval_mode: "prompt",
-      ...(name === HUMANITY_MCP_SERVER ? { tools: humanityAutoTools } : {}),
+      ...(name === HUMANITY_MCP_SERVER
+        ? { tools: humanityAutoTools }
+        : existingTools === undefined
+          ? {}
+          : { tools: existingTools }),
     }
   }
   return servers
 }
 
-const asksForInput = (schema: unknown): boolean => {
-  if (typeof schema !== "object" || schema === null) return false
-  const properties = (schema as { readonly properties?: unknown }).properties
-  return typeof properties === "object" && properties !== null && Object.keys(properties).length > 0
+interface CodexTurn {
+  id: string | undefined
+  readonly done: Deferred.Deferred<void>
+  readonly stopping: Deferred.Deferred<void>
+  interrupt: boolean
 }
 
 export const startCodexRun =
@@ -162,7 +198,9 @@ export const startCodexRun =
       yield* Effect.addFinalizer(() => Queue.end(outbox))
       const emit = (event: unknown) => Queue.offer(outbox, event).pipe(Effect.asVoid)
 
-      const patches = new Map<string, ThreadItem>()
+      const patches = new Map<string, Pick<ThreadItem, "changes">>()
+      const spawnedTurns = new Map<string, string>()
+      const notes: Array<string> = []
       let model = options.model
       let effort = options.effort
       let defaultModel: string | undefined
@@ -171,59 +209,107 @@ export const startCodexRun =
       let effortOverridden = options.effort !== undefined
       let server: AppServer | undefined
       let threadId: string | undefined
-      let turn:
-        | { id: string | undefined; readonly done: Deferred.Deferred<void>; interrupt: boolean }
-        | undefined
+      let turn: CodexTurn | undefined
       let usage: (typeof TokenUsageUpdated.Type)["tokenUsage"] | undefined
       let usedBeforeTurn: TokenBreakdown | undefined
       let requests = 0
+      const logUnreadable = makeLogUnreadable("Codex")
 
-      const recordPatch = ({ method, params }: ServerMessage) => {
-        if (method !== "item/started") return
-        const from = threadIdOf(params)
-        if (from !== undefined && threadId !== undefined && from !== threadId) return
-        const started = decodeItem(params)
-        if (Option.isSome(started) && started.value.item.type === "fileChange") {
-          patches.set(started.value.item.id, started.value.item)
+      // Runs in order with Codex's requests, for the agents it spawned as well:
+      // their file changes are asked about under their own thread.
+      const follow = ({ method, params }: ServerMessage) => {
+        switch (method) {
+          case "item/started": {
+            const started = decodeItem(params)
+            if (Option.isSome(started) && started.value.item.type === "fileChange") {
+              patches.set(started.value.item.id, started.value.item)
+            }
+            return
+          }
+          case "item/fileChange/patchUpdated": {
+            const updated = decodePatchUpdated(params)
+            if (Option.isSome(updated)) patches.set(updated.value.itemId, updated.value)
+            return
+          }
+          case "item/completed": {
+            const completed = decodeItem(params)
+            if (Option.isSome(completed)) patches.delete(completed.value.item.id)
+            return
+          }
+          case "turn/started":
+          case "turn/completed": {
+            const from = threadIdOf(params)
+            if (from === undefined || threadId === undefined || from === threadId) return
+            const spawned = method === "turn/started" ? decodeTurn(params) : Option.none()
+            if (Option.isSome(spawned)) spawnedTurns.set(from, spawned.value.turn.id)
+            else spawnedTurns.delete(from)
+          }
         }
       }
 
-      const steer = (message: string) =>
+      const steer = (asked: unknown, message: string) =>
         Effect.suspend(() => {
-          const active = turn?.id
-          if (server === undefined || threadId === undefined || active === undefined) {
-            return Effect.void
-          }
+          const during = turn
+          const thread = threadIdOf(asked) ?? threadId
+          const active = idIn(asked, "turnId") ?? during?.id
+          const keep = Effect.sync(() => {
+            if (during?.interrupt !== true) notes.push(message)
+          })
+          if (server === undefined || thread === undefined || active === undefined) return keep
           return server
             .request("turn/steer", {
-              threadId,
+              threadId: thread,
               expectedTurnId: active,
               input: [textInput(message)],
             })
-            .pipe(Effect.ignore)
+            .pipe(
+              Effect.asVoid,
+              Effect.catch(() => keep),
+            )
         })
 
-      const approval = (toolName: string, input: Record<string, unknown>, toolUseId: string) =>
+      const approval = (
+        asked: unknown,
+        toolName: string,
+        input: Record<string, unknown>,
+        toolUseId: string,
+      ) =>
         Effect.map(options.canUseTool({ toolName, input, toolUseId }), (decision): ServerReply =>
           decision.behavior === "allow"
             ? { result: { decision: "accept" } }
-            : { result: { decision: "decline" }, afterwards: steer(decision.message) },
+            : { result: { decision: "decline" }, afterwards: steer(asked, decision.message) },
         )
 
       const onRequest = (request: ServerMessage): Effect.Effect<ServerReply, CodexFailed> => {
         switch (request.method) {
           case "item/commandExecution/requestApproval": {
             const asked = decodeApproval(request.params)
-            if (Option.isNone(asked)) return Effect.succeed({ result: { decision: "decline" } })
-            const { itemId, command, cwd, reason } = asked.value
+            if (Option.isNone(asked)) {
+              return Effect.as(logUnreadable(request.method, request.params), {
+                result: { decision: "decline" },
+                afterwards: steer(request.params, "NOT RUN: Humanity could not read this command."),
+              })
+            }
+            const { itemId, approvalId, command, cwd, reason, kind } = asked.value
+            const network = asked.value.networkApprovalContext
+            const what =
+              kind === "writeStdin"
+                ? "Type into a command that is already running"
+                : network == null
+                  ? undefined
+                  : `Connect to ${network.host}`
+            const description =
+              [what, reason ?? undefined].filter((part) => part !== undefined).join(": ") ||
+              undefined
             return approval(
+              request.params,
               SHELL_TOOL,
               {
                 command: command ?? "",
                 ...(typeof cwd === "string" ? { cwd } : {}),
-                ...(typeof reason === "string" ? { description: reason } : {}),
+                ...(description === undefined ? {} : { description }),
               },
-              itemId,
+              approvalId ?? itemId,
             )
           }
           case "item/fileChange/requestApproval": {
@@ -232,17 +318,22 @@ export const startCodexRun =
               ? patches.get(asked.value.itemId)?.changes
               : undefined
             if (Option.isNone(asked) || changes === undefined) {
-              return Effect.succeed({
+              return Effect.as(logUnreadable(request.method, request.params), {
                 result: { decision: "decline" },
-                afterwards: steer("NOT APPLIED: Humanity could not read this file change."),
+                afterwards: steer(
+                  request.params,
+                  "NOT APPLIED: Humanity could not read this file change.",
+                ),
               })
             }
-            return approval(PATCH_TOOL, patchInput(changes), asked.value.itemId)
+            return approval(request.params, PATCH_TOOL, patchInput(changes), asked.value.itemId)
           }
           case "item/tool/requestUserInput": {
             const asked = decodeUserInput(request.params)
             if (Option.isNone(asked) || asked.value.questions.length === 0) {
-              return Effect.succeed({ result: { answers: {} } })
+              return Effect.as(logUnreadable(request.method, request.params), {
+                result: { answers: {} },
+              })
             }
             const { itemId, questions } = asked.value
             const input = {
@@ -256,7 +347,10 @@ export const startCodexRun =
               options.canUseTool({ toolName: QUESTION_TOOL, input, toolUseId: itemId }),
               (decision): ServerReply => {
                 if (decision.behavior === "deny") {
-                  return { result: { answers: {} }, afterwards: steer(decision.message) }
+                  return {
+                    result: { answers: {} },
+                    afterwards: steer(request.params, decision.message),
+                  }
                 }
                 const given = (decision.updatedInput?.["answers"] ?? {}) as Record<string, unknown>
                 const answers: Record<string, { answers: Array<string> }> = {}
@@ -270,22 +364,31 @@ export const startCodexRun =
           }
           case "mcpServer/elicitation/request": {
             const asked = decodeElicitation(request.params)
-            const decline: ServerReply = {
-              result: { action: "decline", content: null, _meta: null },
+            if (Option.isNone(asked)) {
+              return Effect.as(logUnreadable(request.method, request.params), {
+                result: { action: "decline", content: null, _meta: null },
+              })
             }
-            if (Option.isNone(asked)) return Effect.succeed(decline)
-            const { serverName, mode, message, requestedSchema } = asked.value
-            if (mode !== "form" || asksForInput(requestedSchema)) return Effect.succeed(decline)
+            const { serverName, mode, message, url, requestedSchema } = asked.value
+            const normalizedMode = mode === "openai/form" || mode === "openaiForm" ? "form" : mode
             return Effect.map(
-              options.canUseTool({
-                toolName: MCP_REQUEST_TOOL,
-                input: { server: serverName, message: message ?? "" },
-                toolUseId: `mcp-request-${++requests}`,
+              answerMcpRequest(options, {
+                id: `mcp-request-${++requests}`,
+                server: serverName,
+                mode: normalizedMode,
+                message: message ?? "",
+                url: url ?? undefined,
+                schema: requestedSchema,
               }),
-              (decision): ServerReply =>
-                decision.behavior === "allow"
-                  ? { result: { action: "accept", content: {}, _meta: null } }
-                  : { ...decline, afterwards: steer(decision.message) },
+              (answer): ServerReply =>
+                answer.action === "accept"
+                  ? { result: { ...answer, _meta: null } }
+                  : {
+                      result: { action: "decline", content: null, _meta: null },
+                      ...(answer.said === undefined
+                        ? {}
+                        : { afterwards: steer(request.params, answer.said) }),
+                    },
             )
           }
           case "item/permissions/requestApproval":
@@ -294,8 +397,11 @@ export const startCodexRun =
           case "applyPatchApproval":
             return Effect.succeed({ result: { decision: "denied" } })
           default:
-            return Effect.fail(
-              new CodexFailed({ reason: `Humanity does not answer ${request.method}.` }),
+            return Effect.andThen(
+              logUnreadable(request.method, request.params),
+              Effect.fail(
+                new CodexFailed({ reason: `Humanity does not answer ${request.method}.` }),
+              ),
             )
         }
       }
@@ -334,18 +440,8 @@ export const startCodexRun =
               if (Option.isSome(updated)) usage = updated.value.tokenUsage
               return
             }
-            case "item/started": {
-              const started = decodeItem(params)
-              if (Option.isSome(started) && started.value.item.type === "fileChange") {
-                patches.set(started.value.item.id, started.value.item)
-              }
-              return yield* emit(codexEvent(method, params))
-            }
-            case "item/completed": {
-              const completed = decodeItem(params)
-              if (Option.isSome(completed)) patches.delete(completed.value.item.id)
-              return yield* emit(codexEvent(method, params))
-            }
+            case "item/started":
+            case "item/completed":
             case "item/agentMessage/delta":
             case "item/commandExecution/outputDelta":
             case "item/reasoning/summaryTextDelta":
@@ -353,7 +449,8 @@ export const startCodexRun =
               return yield* emit(codexEvent(method, params))
             case "turn/plan/updated": {
               const updated = decodePlan(params)
-              if (Option.isNone(updated) || updated.value.plan.length === 0) return
+              if (Option.isNone(updated)) return yield* logUnreadable(method, params)
+              if (updated.value.plan.length === 0) return
               const plan = { id: `humanity-plan-${randomUUID()}`, plan: updated.value.plan }
               yield* emit(codexEvent(CODEX_PLAN_STARTED, plan))
               return yield* emit(codexEvent(CODEX_PLAN_COMPLETED, plan))
@@ -364,52 +461,97 @@ export const startCodexRun =
           }
         })
 
-      const interruptTurn = Effect.suspend(() => {
-        if (turn === undefined) return Effect.void
-        if (server === undefined || threadId === undefined || turn.id === undefined) {
-          turn.interrupt = true
-          return Effect.void
-        }
-        return server
-          .request("turn/interrupt", { threadId, turnId: turn.id })
+      const interruptOne = (connected: AppServer, thread: string, turnId: string) =>
+        connected
+          .request("turn/interrupt", { threadId: thread, turnId })
           .pipe(Effect.timeoutOption("10 seconds"), Effect.ignore)
+
+      // Stopped before its turn began: the messages must not run once Codex is up.
+      const dropWaiting = Effect.flatMap(Queue.clear(inbox), (waiting) =>
+        waiting.length === 0
+          ? Effect.void
+          : emit(
+              codexEvent("turn/completed", {
+                turn: { id: "", status: "interrupted", error: null, durationMs: 0 },
+              }),
+            ),
+      )
+
+      const interruptTurn = Effect.suspend(() => {
+        const current = turn
+        if (current === undefined) return dropWaiting
+        current.interrupt = true
+        const stopping = Deferred.succeed(current.stopping, undefined)
+        const connected = server
+        if (connected === undefined || threadId === undefined || current.id === undefined) {
+          return stopping
+        }
+        return Effect.andThen(
+          stopping,
+          Effect.forEach(
+            [[threadId, current.id] as const, ...spawnedTurns],
+            ([thread, turnId]) => interruptOne(connected, thread, turnId),
+            { concurrency: "unbounded", discard: true },
+          ),
+        )
       })
 
       const runTurn = (connected: AppServer, thread: string, message: AgentUserMessage) =>
         Effect.gen(function* () {
-          const current = { id: undefined, done: yield* Deferred.make<void>(), interrupt: false }
+          const current: CodexTurn = {
+            id: undefined,
+            done: yield* Deferred.make<void>(),
+            stopping: yield* Deferred.make<void>(),
+            interrupt: false,
+          }
           turn = current
           usedBeforeTurn = usage?.total
           const turnModel = model ?? (modelOverridden ? defaultModel : undefined)
           const turnEffort = effort ?? (effortOverridden ? defaultEffort : undefined)
-          const started = yield* Effect.result(
-            connected.request("turn/start", {
-              threadId: thread,
-              input: codexUserInput(yield* withMentions(options.cwd, message)),
-              approvalPolicy: APPROVAL_POLICY,
-              approvalsReviewer: APPROVALS_REVIEWER,
-              sandboxPolicy: { type: "dangerFullAccess" },
-              ...(turnModel === undefined ? {} : { model: turnModel }),
-              ...(turnEffort === undefined ? {} : { effort: turnEffort }),
-            }),
-          )
-          if (started._tag === "Failure") {
-            yield* emit(
-              codexEvent("turn/completed", {
-                turn: {
-                  id: "",
-                  status: "failed",
-                  error: { message: started.failure.reason },
-                  durationMs: 0,
-                },
+          const told = notes.splice(0)
+          const running = Effect.gen(function* () {
+            const started = yield* Effect.result(
+              connected.request("turn/start", {
+                threadId: thread,
+                input: codexUserInput(yield* withMentions(options.cwd, message), told),
+                approvalPolicy: APPROVAL_POLICY,
+                approvalsReviewer: APPROVALS_REVIEWER,
+                sandboxPolicy: { type: "dangerFullAccess" },
+                ...(turnModel === undefined ? {} : { model: turnModel }),
+                ...(turnEffort === undefined ? {} : { effort: turnEffort }),
               }),
             )
-            return yield* endTurn
-          }
-          const named = decodeTurn(started.success)
-          if (Option.isSome(named) && turn === current) turn.id ??= named.value.turn.id
-          if (current.interrupt) yield* interruptTurn
-          yield* Deferred.await(current.done)
+            if (started._tag === "Failure") {
+              notes.unshift(...told)
+              yield* emit(
+                codexEvent("turn/completed", {
+                  turn: {
+                    id: "",
+                    status: "failed",
+                    error: { message: started.failure.reason },
+                    durationMs: 0,
+                  },
+                }),
+              )
+              return yield* endTurn
+            }
+            const named = decodeTurn(started.success)
+            if (Option.isSome(named) && turn === current) turn.id ??= named.value.turn.id
+            if (current.interrupt) yield* interruptTurn
+            yield* Deferred.await(current.done)
+          })
+          const stuck = Deferred.await(current.stopping).pipe(
+            Effect.andThen(Effect.sleep(CODEX_STOP_GRACE)),
+            Effect.andThen(
+              Effect.fail(
+                new CodexFailed({
+                  reason:
+                    "Codex did not stop when asked, so Humanity closed it. Send a message to go on.",
+                }),
+              ),
+            ),
+          )
+          yield* Effect.raceFirst(running, stuck)
         })
 
       const main = Effect.gen(function* () {
@@ -418,15 +560,18 @@ export const startCodexRun =
           codexHome: options.configDir,
           environment: options.environment,
           onRequest,
-          onNotification: (message) => Effect.sync(() => recordPatch(message)),
+          onNotification: (message) => Effect.sync(() => follow(message)),
         })
         server = connected
-        const configured = yield* connected.request("config/read", { includeLayers: false }).pipe(
-          Effect.map((response) =>
-            Object.keys(Option.getOrUndefined(decodeConfig(response))?.config.mcp_servers ?? {}),
-          ),
-          Effect.orElseSucceed((): Array<string> => []),
-        )
+        const configured = yield* connected
+          .request("config/read", { includeLayers: false, cwd: options.cwd })
+          .pipe(
+            Effect.map(
+              (response): Readonly<Record<string, unknown>> =>
+                Option.getOrUndefined(decodeConfig(response))?.config.mcp_servers ?? {},
+            ),
+            Effect.orElseSucceed((): Readonly<Record<string, unknown>> => ({})),
+          )
         const mcpServers = mcpServerConfig(options.extensions, configured)
         const settings = {
           cwd: options.cwd,
@@ -434,27 +579,43 @@ export const startCodexRun =
           approvalsReviewer: APPROVALS_REVIEWER,
           sandbox: "danger-full-access",
           developerInstructions: codexInstructions(options.offersOpenThread, options.workspace),
-          ...(Object.keys(mcpServers).length === 0 ? {} : { config: { mcp_servers: mcpServers } }),
+          config: {
+            features: {
+              ...NO_TYPING,
+              ...(options.trustProjectSettings === true ? {} : { hooks: false }),
+            },
+            ...(Object.keys(mcpServers).length === 0 ? {} : { mcp_servers: mcpServers }),
+          },
           ...(model === undefined ? {} : { model }),
         }
-        const opened = decodeThread(
+        const opening =
           options.resume === undefined
-            ? yield* connected.request("thread/start", {
+            ? connected.request("thread/start", {
                 ...settings,
                 ...(options.ephemeral === true ? { ephemeral: true } : {}),
               })
             : options.forkAt === undefined
-              ? yield* connected.request("thread/resume", {
+              ? connected.request("thread/resume", {
                   threadId: options.resume,
                   excludeTurns: true,
                   ...settings,
                 })
-              : yield* connected.request("thread/fork", {
+              : connected.request("thread/fork", {
                   threadId: options.resume,
                   lastTurnId: options.forkAt,
                   excludeTurns: true,
                   ...settings,
-                }),
+                })
+        const opened = decodeThread(
+          yield* opening.pipe(
+            Effect.timeoutOrElse({
+              duration: OPEN_TIMEOUT,
+              orElse: () =>
+                Effect.fail(
+                  new CodexFailed({ reason: `Codex did not open the thread in ${OPEN_TIMEOUT}.` }),
+                ),
+            }),
+          ),
         )
         if (Option.isNone(opened)) {
           return yield* new CodexFailed({ reason: "Codex did not say which thread it opened." })
