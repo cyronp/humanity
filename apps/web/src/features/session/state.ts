@@ -66,6 +66,11 @@ const withStatus = (view: SessionView, status: SessionStatus): SessionView => ({
   session: { ...view.session, status },
 })
 
+const OUTPUT_LIMIT = 200_000
+
+const appendOutput = (previous: string, text: string) =>
+  text.length >= OUTPUT_LIMIT ? text.slice(-OUTPUT_LIMIT) : (previous + text).slice(-OUTPUT_LIMIT)
+
 export const reduceSessionEvent = (
   view: SessionView | undefined,
   event: SessionEvent,
@@ -164,8 +169,7 @@ export const reduceSessionEvent = (
     case "ToolOutputDelta": {
       const existing = view.toolCalls[event.toolUseId]
       if (existing === undefined || existing.status !== "running") return view
-      const combined = (existing.output?.content ?? "") + event.text
-      const content = combined.length > 200_000 ? combined.slice(-200_000) : combined
+      const content = appendOutput(existing.output?.content ?? "", event.text)
       return {
         ...view,
         toolCalls: {
@@ -271,8 +275,26 @@ export const reduceSessionEvents = (
         const existing = calls[event.toolUseId]
         if (existing === undefined || existing.status !== "running") break
         if (nextToolCalls === undefined) nextToolCalls = { ...current.toolCalls }
-        const combined = (existing.output?.content ?? "") + event.text
-        const content = combined.length > 200_000 ? combined.slice(-200_000) : combined
+        // Only the last OUTPUT_LIMIT characters survive. Avoid repeatedly copying the tail.
+        const start = i
+        while (i + 1 < events.length) {
+          const next = events[i + 1]!
+          if (next._tag !== "ToolOutputDelta" || next.toolUseId !== event.toolUseId) break
+          i++
+        }
+        let text = event.text
+        if (i > start) {
+          const chunks: string[] = []
+          let remaining = OUTPUT_LIMIT
+          for (let j = i; j >= start && remaining > 0; j--) {
+            const part = events[j]!
+            if (part._tag !== "ToolOutputDelta") break
+            chunks.push(part.text.slice(-remaining))
+            remaining -= part.text.length
+          }
+          text = chunks.reverse().join("")
+        }
+        const content = appendOutput(existing.output?.content ?? "", text)
         nextToolCalls[event.toolUseId] = {
           ...existing,
           output: { toolUseId: existing.toolUseId, content, isError: false },
