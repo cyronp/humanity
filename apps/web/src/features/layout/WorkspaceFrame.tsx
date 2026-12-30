@@ -79,11 +79,14 @@ import {
 } from "@/features/terminal/showTerminal"
 import type { DockCommands } from "@/features/terminal/TerminalDock"
 
+const loadTerminalDock = () => import("@/features/terminal/TerminalDock")
+
 const TerminalDock = lazy(() =>
-  import("@/features/terminal/TerminalDock").then((module) => ({ default: module.TerminalDock })),
+  loadTerminalDock().then((module) => ({ default: module.TerminalDock })),
 )
 import { setFocusMode, useFocusMode } from "@/features/focus/focusState"
 import { prefersReducedMotion } from "@/lib/motion"
+import { preloadWhenIdle } from "@/lib/preload"
 import { useStoredWidth } from "@/lib/resize"
 import { useThreadMemory } from "@/lib/threadMemory"
 import { useShortcut } from "@/lib/useShortcut"
@@ -178,6 +181,7 @@ export function WorkspaceFrame({
   readonly children: ReactNode
 }) {
   const owner = terminals === undefined ? "" : terminalOwnerKey(terminals.owner)
+  useEffect(() => preloadWhenIdle(loadTerminalDock), [])
   const active = useIsActivePane()
   const shared = useSharesWindow()
   const smallWindow = useIsBelowWidth(BESIDE_MIN_WIDTH)

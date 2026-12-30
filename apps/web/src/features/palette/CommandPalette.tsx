@@ -1,12 +1,13 @@
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from "react"
+import { preloadWhenIdle } from "@/lib/preload"
 import { insideTerminal, isMac } from "@/lib/shortcuts"
 import type { ThreadFilters } from "./filters.ts"
 import { isPaletteShortcut } from "./registry.ts"
 
+const loadDialog = () => import("./CommandPaletteDialog.tsx")
+
 const CommandPaletteDialog = lazy(() =>
-  import("./CommandPaletteDialog.tsx").then((module) => ({
-    default: module.CommandPaletteDialog,
-  })),
+  loadDialog().then((module) => ({ default: module.CommandPaletteDialog })),
 )
 
 export interface MessageSearch {
@@ -20,6 +21,8 @@ export interface MessageSearch {
 export function CommandPalette({ messages }: { readonly messages?: MessageSearch | undefined }) {
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
+
+  useEffect(() => preloadWhenIdle(loadDialog), [])
 
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {

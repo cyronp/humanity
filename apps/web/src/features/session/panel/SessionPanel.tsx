@@ -37,6 +37,7 @@ import {
   useState,
 } from "react"
 import { ResizeHandle } from "@/components/ResizeHandle"
+import { preloadWhenIdle } from "@/lib/preload"
 import { useStoredWidth } from "@/lib/resize"
 import { type PaletteCommand, usePaletteCommands } from "@/features/palette/registry"
 import { ErrorNote } from "@/components/ErrorNote"
@@ -87,7 +88,9 @@ import { dismissGuest, useOpenGuests } from "./guests.ts"
 import { onGitViewRequest } from "./gitViewRequest.ts"
 import { chooseScope, scopeKey, type TurnsByMessage, useDiffScope } from "./diffScope.ts"
 
-const FilesPanel = lazy(() => import("@/features/files/FilesPanel"))
+const loadFilesPanel = () => import("@/features/files/FilesPanel")
+
+const FilesPanel = lazy(loadFilesPanel)
 const NotesPanel = lazy(() => import("@/features/notes/NotesPanel"))
 const ReplayPanel = lazy(() => import("@/features/replay/ReplayPanel"))
 const VisualPanel = lazy(() => import("@/features/visual/VisualPanel"))
@@ -165,6 +168,7 @@ function ToolButtons({
   onSplit,
   counted,
 }: ToolRailProps & { readonly counted: Partial<Record<ShelfTool, ShelfBadge>> }) {
+  useEffect(() => preloadWhenIdle(loadFilesPanel), [])
   const pageErrors = usePageErrorCount(session.id)
   const opened = useOpenGuests(session.id)
   const here = guests.filter(
