@@ -438,26 +438,46 @@ const memorySettings = (extra: MockHandlers = {}) =>
     },
   )
 
-/** Recognition on this device, saying the same sentence every time. */
+const SAID = "Cut the range at 90 days. Then run the tests again and tell me".split(" ")
+const FINISHED_WORDS = 6
+
 const installFakeSpeech = () => {
-  class FakeRecognition {
-    static available = () => Promise.resolve("available")
-    static install = () => Promise.resolve(true)
-    onresult: ((event: unknown) => void) | null = null
-    onend: (() => void) | null = null
-    onerror: ((event: unknown) => void) | null = null
-    start() {
-      setTimeout(() => {
-        const heard = { isFinal: false, length: 1, 0: { transcript: "Cut the range at 90 days" } }
-        this.onresult?.({ results: { length: 1, 0: heard } })
-      }, 200)
+  const words = SAID.map((text, index) => ({ text, start: index / 2, end: (index + 1) / 2 }))
+  class FakeRecognizer extends EventTarget {
+    postMessage({ type, run }: { readonly type: string; readonly run: number }) {
+      const say = (message: object) =>
+        this.dispatchEvent(new MessageEvent("message", { data: { run, ...message } }))
+      const finished = { type: "commit", words: words.slice(0, FINISHED_WORDS) }
+      const open = words.slice(FINISHED_WORDS)
+      if (type === "start") {
+        setTimeout(
+          () => say({ type: "heard", events: [finished, { type: "partial", open, tail: [] }] }),
+          200,
+        )
+      }
+      if (type === "finish") {
+        setTimeout(() => say({ type: "finished", events: [{ type: "commit", words: open }] }), 50)
+      }
     }
-    stop() {
-      this.onend?.()
-    }
-    abort() {}
+    terminate() {}
   }
-  Object.assign(window, { SpeechRecognition: FakeRecognition })
+  Object.assign(window, { Worker: FakeRecognizer })
+  const listen = () => {
+    const context = new AudioContext()
+    const voice = context.createMediaStreamDestination()
+    for (const [frequency, volume] of [
+      [140, 0.5],
+      [420, 0.25],
+      [900, 0.12],
+      [2100, 0.05],
+    ] as const) {
+      const tone = new OscillatorNode(context, { frequency, type: "sawtooth" })
+      tone.connect(new GainNode(context, { gain: volume })).connect(voice)
+      tone.start()
+    }
+    return Promise.resolve(voice.stream)
+  }
+  Object.assign(navigator.mediaDevices, { getUserMedia: listen })
 }
 
 const REPORTS = "http://localhost:5173/reports"
@@ -601,7 +621,13 @@ export const insightScenarios: Readonly<Record<string, Scenario>> = {
         ),
     },
   ),
-  dictation: scenario({}, { before: installFakeSpeech }),
+  dictation: scenario(
+    { extra: { "Speech.installed": () => value(["en-ru-uk"]) } },
+    {
+      before: installFakeSpeech,
+      storage: { "humanity.preferences": JSON.stringify({ dictationLanguages: ["en"] }) },
+    },
+  ),
   "quiet-hours": scenario(
     {},
     {

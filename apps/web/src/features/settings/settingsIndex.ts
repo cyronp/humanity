@@ -73,6 +73,12 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
   },
   {
     section: "chat",
+    label: "Voice language",
+    keywords: ["voice input", "dictation", "speech", "transcription"],
+  },
+  { section: "chat", label: "Microphone", keywords: ["voice input", "dictation", "headset"] },
+  {
+    section: "chat",
     label: "Thinking",
     keywords: ["show thinking expanded", "folded", "collapsed", "open"],
   },

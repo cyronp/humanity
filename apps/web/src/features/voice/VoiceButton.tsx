@@ -1,181 +1,96 @@
 import { cn } from "cn"
-import { Mic, MicOff, X } from "lucide-react"
-import { type PointerEvent, useEffect, useEffectEvent, useRef, useState } from "react"
+import { Mic } from "lucide-react"
+import { type PointerEvent, useRef, useState } from "react"
 import { InputGroupButton } from "@/components/ui/input-group"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import {
-  type Dictation,
-  recognitionClass,
-  speechSupport,
-  type SpeechSupport,
-  startDictation,
-} from "./speech.ts"
+import { shortcutLabel } from "@/lib/shortcuts"
+import { useShortcut } from "@/lib/useShortcut"
+import type { Voice } from "./useDictation.ts"
+import { VoiceMenu } from "./VoiceMenu.tsx"
 
 const HOLD_MS = 350
 
-/** Dictation into the draft: hold to talk, or press once to start and again to stop. */
 export function VoiceButton({
-  onDictated,
+  voice,
+  onTalk,
+  onFocusBox,
   disabled = false,
 }: {
-  readonly onDictated: (text: string) => void
+  readonly voice: Voice
+  readonly onTalk: () => void
+  readonly onFocusBox: () => void
   readonly disabled?: boolean
 }) {
-  const [support, setSupport] = useState<SpeechSupport>("checking")
-  const [heard, setHeard] = useState<string>()
-  const [problem, setProblem] = useState<string>()
-  const running = useRef<Dictation | undefined>(undefined)
   const pressedAt = useRef<number | undefined>(undefined)
-  const listening = heard !== undefined
-  const lang = navigator.language
+  const [configuring, setConfiguring] = useState(false)
+  const { listening, active } = voice
 
-  useEffect(() => {
-    let current = true
-    void speechSupport(recognitionClass(), lang).then((state) => {
-      if (current) setSupport(state)
-    })
-    return () => {
-      current = false
-    }
-  }, [lang])
+  const label = active ? "Stop voice input" : "Start voice input"
+  const unavailable = disabled || !voice.ready
 
-  const cancel = useEffectEvent(() => {
-    running.current?.cancel()
-    running.current = undefined
-  })
-  // Another thread unmounts this. A closed or hidden window stops the microphone as well.
-  useEffect(() => {
-    const hidden = () => {
-      if (document.visibilityState === "hidden") cancel()
-    }
-    window.addEventListener("pagehide", cancel)
-    document.addEventListener("visibilitychange", hidden)
-    return () => {
-      window.removeEventListener("pagehide", cancel)
-      document.removeEventListener("visibilitychange", hidden)
-      cancel()
-    }
-  }, [])
-
-  const start = () => {
-    const api = recognitionClass()
-    if (api === undefined || running.current !== undefined) return
-    setProblem(undefined)
-    setHeard("")
-    running.current = startDictation(api, lang, {
-      heard: setHeard,
-      done: (text, failure) => {
-        running.current = undefined
-        setHeard(undefined)
-        setProblem(failure)
-        if (text !== undefined) onDictated(text)
-      },
-    })
-  }
+  useShortcut(
+    "composer.voice",
+    unavailable
+      ? undefined
+      : () => {
+          if (active) voice.stop()
+          else onTalk()
+          onFocusBox()
+        },
+  )
 
   const press = () => {
-    if (listening) {
+    if (active) {
       pressedAt.current = undefined
-      running.current?.stop()
+      voice.stop()
       return
     }
     pressedAt.current = performance.now()
-    start()
+    onTalk()
   }
   const release = () => {
     const since = pressedAt.current
     pressedAt.current = undefined
-    if (since !== undefined && performance.now() - since > HOLD_MS) running.current?.stop()
-  }
-
-  const install = async () => {
-    const api = recognitionClass()
-    setSupport("installing")
-    const installed = await api
-      ?.install?.({ langs: [lang], processLocally: true })
-      .catch(() => false)
-    setSupport(installed === true ? "ready" : "unavailable")
-  }
-
-  if (support !== "ready") {
-    return (
-      <Popover>
-        <PopoverTrigger asChild disabled={disabled || support === "checking"}>
-          <InputGroupButton variant="muted" size="icon-sm" aria-label="Dictate a message">
-            <MicOff />
-          </InputGroupButton>
-        </PopoverTrigger>
-        <PopoverContent side="top" align="end" className="w-72 text-2sm">
-          <p className="font-medium">
-            {support === "installing" ? "Getting the speech model…" : "Dictation is not set up"}
-          </p>
-          <p className="text-muted-foreground">
-            {support === "installable"
-              ? `Your browser can recognize speech on this device, once it has downloaded the model for ${lang}.`
-              : support === "installing"
-                ? "You can go on typing. The microphone is off."
-                : "Humanity only uses speech recognition that runs on this device, and this browser offers none for your language."}
-          </p>
-          {support === "installable" && (
-            <Button size="sm" className="self-start" onClick={() => void install()}>
-              Download the model
-            </Button>
-          )}
-        </PopoverContent>
-      </Popover>
-    )
+    if (since !== undefined && performance.now() - since > HOLD_MS) voice.stop()
   }
 
   return (
-    <>
+    <span className="relative flex shrink-0">
       <span role="status" className="sr-only">
-        {listening ? "Listening" : (problem ?? "")}
+        {listening ? `Listening in ${voice.language.name}` : ""}
       </span>
-      {listening && (
-        <span className="flex min-w-0 items-center gap-1">
-          <span className="max-w-48 truncate text-2sm text-muted-foreground" title={heard}>
-            {heard === "" ? "Listening…" : heard}
-          </span>
-          <InputGroupButton
-            variant="muted"
-            size="icon-sm"
-            aria-label="Cancel dictation"
-            onClick={() => {
-              pressedAt.current = undefined
-              running.current?.cancel()
-            }}
-          >
-            <X />
-          </InputGroupButton>
-        </span>
+      {configuring && (
+        <VoiceMenu voice={voice} onClose={() => setConfiguring(false)} onClosed={onFocusBox} />
       )}
       <Tooltip>
         <TooltipTrigger asChild>
           <InputGroupButton
             variant="muted"
             size="icon-sm"
-            disabled={disabled}
-            aria-pressed={listening}
-            aria-label={listening ? "Stop dictating" : "Dictate a message"}
+            disabled={unavailable}
+            aria-pressed={active}
+            aria-haspopup="menu"
+            aria-label={label}
             className={cn(
               "touch-none",
-              listening && "bg-destructive/15 text-destructive hover:text-destructive",
-              problem !== undefined && "text-warning",
+              active && "bg-destructive/15 text-destructive hover:text-destructive",
             )}
+            onContextMenu={(event) => {
+              event.preventDefault()
+              if (pressedAt.current === undefined) setConfiguring(true)
+            }}
             onPointerDown={(event: PointerEvent<HTMLButtonElement>) => {
-              if (event.button !== 0) return
+              if (event.button !== 0 || event.ctrlKey) return
               event.currentTarget.setPointerCapture(event.pointerId)
               press()
             }}
             onPointerUp={release}
             onPointerCancel={release}
             onKeyDown={(event) => {
-              if (event.key === "Escape" && listening) {
+              if (event.key === "Escape" && active) {
                 event.preventDefault()
                 event.stopPropagation()
-                running.current?.cancel()
+                voice.cancel()
                 return
               }
               if (event.key !== " " && event.key !== "Enter") return
@@ -189,10 +104,8 @@ export function VoiceButton({
             <Mic />
           </InputGroupButton>
         </TooltipTrigger>
-        <TooltipContent>
-          {problem ?? "Press or hold to talk. Audio stays on this device."}
-        </TooltipContent>
+        <TooltipContent>{`${label} (${shortcutLabel("composer.voice")})`}</TooltipContent>
       </Tooltip>
-    </>
+    </span>
   )
 }

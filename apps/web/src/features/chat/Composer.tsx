@@ -44,6 +44,7 @@ import { useUiPreferences } from "@/lib/uiPreferences"
 import { useAction } from "@/lib/useAction"
 import { SaveTemplateRow, TemplateModelRow } from "@/features/library/TemplateRows"
 import { useTemplateCommands } from "@/features/library/useTemplates"
+import { VoiceBars } from "@/features/voice/VoiceBars"
 import { VoiceButton } from "@/features/voice/VoiceButton"
 import { useTool } from "@/features/workflow/useWorkflow"
 import { AddMenu } from "./AddMenu.tsx"
@@ -118,7 +119,7 @@ export const Composer = memo(function Composer({
     persistKey: sessionId,
     projectId,
   })
-  const { text, setText, message, files, textarea, insert } = draft
+  const { text, setText, message, files, textarea, insert, voice } = draft
   const [pickerOpen, setPickerOpen] = useState(false)
   const pickerQueue = useRef<Promise<void>>(Promise.resolve())
   const inOrder = (task: () => Promise<void>) => {
@@ -158,12 +159,14 @@ export const Composer = memo(function Composer({
   const blocked = disabled || pending || lost || files.reading || empty
 
   const submit = async (way: Way = "usual") => {
-    if (blocked || draft.holdForBlanks()) return
+    if (blocked || (!voice.active && draft.holdForBlanks())) return
+    const said = await draft.heard()
+    if (said === "") return
     setLastWay(way)
     const exit = await send({
       payload: {
         sessionId,
-        text: message,
+        text: said,
         ...draft.extras,
         ...(way === "steer" ? { steer: true } : {}),
         ...(way === "stop" ? { stopFirst: true } : {}),
@@ -388,28 +391,34 @@ export const Composer = memo(function Composer({
         className="max-h-60"
         footer={
           <>
-            <AddMenu
-              projectId={projectId}
-              onFiles={(picked) => void files.add(picked)}
-              onInsert={insert}
-              templates={library ? draft.templates : undefined}
-              onTemplate={draft.applyTemplate}
-              onSaveTemplate={text.trim() === "" ? undefined : () => draft.setSaving(true)}
-              disabled={disabled || pending}
-            />
-            <AutonomyPicker
-              value={autonomy}
-              projectId={projectId}
-              onChange={changeAutonomy}
-              disabled={disabled || pending}
-            />
-            <KeyHint
-              typing={!disabled && !empty}
-              suggesting={suggested !== undefined && text === ""}
-              className="mx-auto hidden min-w-0 shrink-999 overflow-hidden @2xl/composer:flex"
-            />
+            {voice.active ? (
+              <VoiceBars voice={voice} />
+            ) : (
+              <>
+                <AddMenu
+                  projectId={projectId}
+                  onFiles={(picked) => void files.add(picked)}
+                  onInsert={insert}
+                  templates={library ? draft.templates : undefined}
+                  onTemplate={draft.applyTemplate}
+                  onSaveTemplate={text.trim() === "" ? undefined : () => draft.setSaving(true)}
+                  disabled={disabled || pending}
+                />
+                <AutonomyPicker
+                  value={autonomy}
+                  projectId={projectId}
+                  onChange={changeAutonomy}
+                  disabled={disabled || pending}
+                />
+                <KeyHint
+                  typing={!disabled && !empty}
+                  suggesting={suggested !== undefined && text === ""}
+                  className="mx-auto hidden min-w-0 shrink-999 overflow-hidden @2xl/composer:flex"
+                />
+              </>
+            )}
             <div className="ml-auto flex min-w-0 items-center gap-1">
-              {!disabled && (
+              {!disabled && !voice.active && (
                 <UsageRing
                   sessionId={sessionId}
                   provider={provider}
@@ -419,21 +428,28 @@ export const Composer = memo(function Composer({
                   stopped={limit !== undefined}
                 />
               )}
-              <ModelPicker
-                provider={provider}
-                value={model}
-                onChange={(choice) => inOrder(() => changeModel(choice))}
-                effort={effort}
-                onEffortChange={(next) => inOrder(() => changeEffort(next))}
-                locked={busy}
-                movesThread
-                accountId={accountId}
-                open={pickerOpen}
-                onOpenChange={setPickerOpen}
-                disabled={disabled || pending}
-              />
+              {!voice.active && (
+                <ModelPicker
+                  provider={provider}
+                  value={model}
+                  onChange={(choice) => inOrder(() => changeModel(choice))}
+                  effort={effort}
+                  onEffortChange={(next) => inOrder(() => changeEffort(next))}
+                  locked={busy}
+                  movesThread
+                  accountId={accountId}
+                  open={pickerOpen}
+                  onOpenChange={setPickerOpen}
+                  disabled={disabled || pending}
+                />
+              )}
               {!disabled && dictation && (
-                <VoiceButton onDictated={draft.dictate} disabled={pending} />
+                <VoiceButton
+                  voice={voice}
+                  onTalk={draft.dictate}
+                  onFocusBox={focus}
+                  disabled={pending}
+                />
               )}
               {busy && !disabled && empty ? (
                 <StopButton onStop={() => void stop()} stopping={stopping.pending} />

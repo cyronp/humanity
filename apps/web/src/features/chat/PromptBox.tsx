@@ -6,6 +6,7 @@ import {
   type ReactNode,
   useEffect,
   useId,
+  useRef,
   useState,
 } from "react"
 import { IconButton } from "@/components/IconButton"
@@ -31,7 +32,9 @@ import { BlanksRow } from "@/features/library/TemplateRows"
 import { useTemplates } from "@/features/library/useTemplates"
 import { usePromptInsert } from "@/features/extensions/usePromptInsert"
 import { useToolOffer } from "@/features/workflow/useWorkflow"
-import { withDictation } from "@/features/voice/speech"
+import { spokenText, withDictation } from "@/features/voice/transcript"
+import { useDictation } from "@/features/voice/useDictation"
+import { VoiceRows } from "@/features/voice/VoiceRows"
 import {
   AttachmentTray,
   dropTargetClass,
@@ -176,15 +179,30 @@ export const usePromptDraft = ({
     selectAt(first)
     return true
   }
-  const dictate = (dictated: string) => {
-    const next = withDictation(
-      // Words may have been typed since the recording started.
-      textarea.current?.value ?? text,
-      textarea.current?.selectionEnd ?? text.length,
-      dictated,
-    )
-    setText(next.text)
-    focusAt(next.caret)
+  const voice = useDictation()
+  const [spokenAt, setSpokenAt] = useState(0)
+  const awaited = useRef(false)
+  const spoken = withDictation(text, spokenAt, spokenText(voice.words))
+  const shown = voice.active ? spoken.text : text
+  const said = voice.active
+    ? withDictation(text, spokenAt, spokenText(voice.words.filter((word) => word.settled))).text
+    : text
+  const dictate = () => {
+    const at = textarea.current?.selectionEnd ?? text.length
+    setSpokenAt(at)
+    voice.start((dictated) => {
+      setText((current) => withDictation(current, at, dictated).text)
+      focusAt(withDictation(text, at, dictated).caret)
+    })
+  }
+  const heard = async (): Promise<string> => {
+    if (!voice.active) return composeMessage(settled.text, blocks)
+    if (awaited.current) return ""
+    awaited.current = true
+    const dictated = await voice.finish()
+    awaited.current = false
+    if (blanks.length > 0) return ""
+    return composeMessage(withDictation(settled.text, spokenAt, dictated).text, blocks)
   }
   const slash = useSlashMenu({
     projectId,
@@ -200,13 +218,13 @@ export const usePromptDraft = ({
   useEffect(() => {
     if (persistKey === undefined) return
     writeComposerDraft(persistKey, {
-      text,
+      text: said,
       chosen,
       attachments: storedAttachments(items),
       blocks,
       template,
     })
-  }, [persistKey, text, chosen, items, blocks, template])
+  }, [persistKey, said, chosen, items, blocks, template])
   const extras = {
     ...(files.uploads.length === 0 ? {} : { attachments: files.uploads }),
     ...(mentions.picked.length === 0 ? {} : { mentions: mentions.picked }),
@@ -227,7 +245,8 @@ export const usePromptDraft = ({
     setText,
     height,
     setHeight,
-    message: composeMessage(settled.text, blocks),
+    shown,
+    message: composeMessage(voice.active ? shown : settled.text, blocks),
     blocks,
     fold,
     unfold,
@@ -250,7 +269,10 @@ export const usePromptDraft = ({
     keepModel: () => setTaken((current) => current && { ...current, model: null }),
     saving,
     setSaving,
+    voice,
+    spoken: voice.active ? { start: spoken.start, words: voice.words } : undefined,
     dictate,
+    heard,
     mentions,
     slash,
     extras,
@@ -297,6 +319,7 @@ export function PromptBox({
   readonly sending?: boolean
 }) {
   const { text, setText, height, setHeight, textarea, mentions, files, slash, blocks } = draft
+  const { shown, spoken, voice } = draft
   const idBase = useId()
   const mentionIds = fileMentionIds(idBase)
   const skillIds = slashMenuIds(idBase)
@@ -306,6 +329,12 @@ export function PromptBox({
   const recalling = recalled !== undefined && text === recalled
   const [pasted, setPasted] = useState<string>()
   const folded = blocks.find((block) => block.id === pasted)
+
+  const spokenLast =
+    spoken !== undefined && spoken.start + spokenText(spoken.words).length === shown.length
+  useEffect(() => {
+    if (spokenLast) textarea.current?.scrollTo({ top: textarea.current.scrollHeight })
+  }, [spokenLast, shown, textarea])
 
   const fill = (next: string) => {
     setText(next)
@@ -344,7 +373,19 @@ export function PromptBox({
     return true
   }
 
+  const whileDictating = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Escape") {
+      event.preventDefault()
+      event.stopPropagation()
+      voice.cancel()
+    } else if (sendKeyPressed(event)) {
+      event.preventDefault()
+      onSubmit()
+    }
+  }
+
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (voice.active) return whileDictating(event)
     if (slash.onKeyDown(event)) return
     if (mentions.onKeyDown(event)) return
     if (stepBlank(event)) return
@@ -383,6 +424,7 @@ export function PromptBox({
       shelf={
         <>
           {shelf}
+          <VoiceRows voice={voice} />
           <ShelfError
             title="Some files were not attached."
             message={files.error}
@@ -486,7 +528,8 @@ export function PromptBox({
         />
         <MentionTextarea
           ref={textarea}
-          value={text}
+          value={shown}
+          spoken={spoken}
           mentions={mentions.picked}
           blanks={draft.template?.blanks ?? NO_BLANKS}
           {...mentions.textareaProps}
@@ -507,18 +550,20 @@ export function PromptBox({
                 : mentionIds.option(mentions.menu.highlighted)
           }
           onKeyDown={onKeyDown}
-          onPaste={disabled || sending ? undefined : onPaste}
+          onPaste={disabled || sending || voice.active ? undefined : onPaste}
           placeholder={
             files.dragging
               ? "Drop up to 10 images, PDFs or text files"
-              : (suggestion ?? placeholder)
+              : voice.active
+                ? "Listening…"
+                : (suggestion ?? placeholder)
           }
           aria-description={
             suggestion !== undefined && text === ""
               ? "Suggested message. Press Tab to use it."
               : undefined
           }
-          readOnly={sending}
+          readOnly={sending || voice.active}
           disabled={disabled}
           rows={3}
           autoFocus={autoFocus}

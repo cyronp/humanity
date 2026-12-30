@@ -51,6 +51,7 @@ import { SaveTemplateRow, TemplateModelRow } from "@/features/library/TemplateRo
 import { useWantedModel } from "@/features/library/templates"
 import { useTemplateCommands } from "@/features/library/useTemplates"
 import { NewThreadMemory } from "@/features/memory/NewThreadMemory"
+import { VoiceBars } from "@/features/voice/VoiceBars"
 import { VoiceButton } from "@/features/voice/VoiceButton"
 import { registerComposer } from "@/features/chat/composerBus"
 
@@ -249,7 +250,7 @@ function NewChatForm({
       if (wanted !== null && about(wanted).available) setModel(wanted)
     },
   })
-  const { files, insert } = draft
+  const { files, insert, voice } = draft
   const { provider, model } = chosenModel ?? defaults
   const lost = useConnectionLost()
   const fileAdd = files.add
@@ -277,7 +278,9 @@ function NewChatForm({
 
   const submit = async (event?: FormEvent) => {
     event?.preventDefault()
-    if (blocked || draft.holdForBlanks()) return
+    if (blocked || (!voice.active && draft.holdForBlanks())) return
+    const said = await draft.heard()
+    if (said === "") return
     setPending(true)
     setError(undefined)
     if (extra.length > 0) {
@@ -285,7 +288,7 @@ function NewChatForm({
         payload: {
           projectId: project.id,
           ...(chosen === undefined ? {} : { baseBranch: chosen }),
-          prompt,
+          prompt: said,
           ...draft.extras,
           autonomy,
           excludedMemories,
@@ -313,7 +316,7 @@ function NewChatForm({
       payload: {
         projectId: project.id,
         ...(chosen === undefined ? {} : { baseBranch: chosen }),
-        prompt,
+        prompt: said,
         ...draft.extras,
         autonomy,
         excludedMemories,
@@ -396,45 +399,62 @@ function NewChatForm({
           className="max-h-72"
           footer={
             <>
-              <AddMenu
-                projectId={project.id}
-                onFiles={(picked) => void files.add(picked)}
-                onInsert={insert}
-                templates={library ? draft.templates : undefined}
-                onTemplate={draft.applyTemplate}
-                onSaveTemplate={draft.text.trim() === "" ? undefined : () => draft.setSaving(true)}
-                disabled={pending}
-              />
-              {!plain && (
-                <BranchPicker
-                  project={project}
-                  value={shownBranch}
-                  onChange={(name) => setChosenBranch({ projectId: project.id, name })}
-                  disabled={pending}
-                />
+              {voice.active ? (
+                <VoiceBars voice={voice} />
+              ) : (
+                <>
+                  <AddMenu
+                    projectId={project.id}
+                    onFiles={(picked) => void files.add(picked)}
+                    onInsert={insert}
+                    templates={library ? draft.templates : undefined}
+                    onTemplate={draft.applyTemplate}
+                    onSaveTemplate={
+                      draft.text.trim() === "" ? undefined : () => draft.setSaving(true)
+                    }
+                    disabled={pending}
+                  />
+                  {!plain && (
+                    <BranchPicker
+                      project={project}
+                      value={shownBranch}
+                      onChange={(name) => setChosenBranch({ projectId: project.id, name })}
+                      disabled={pending}
+                    />
+                  )}
+                  <AutonomyPicker
+                    value={autonomy}
+                    projectId={project.id}
+                    onChange={setAutonomy}
+                    disabled={pending}
+                  />
+                </>
               )}
-              <AutonomyPicker
-                value={autonomy}
-                projectId={project.id}
-                onChange={setAutonomy}
-                disabled={pending}
-              />
               <div className="ml-auto flex min-w-0 items-center gap-1">
-                <ModelPicker
-                  provider={provider}
-                  value={model}
-                  onChange={setModel}
-                  effort={effort}
-                  onEffortChange={setEffort}
-                  disabled={pending}
-                  offersCompare={!plain}
-                  compare={
-                    compares
-                      ? { others: extra, max: COMPARE_RUNS.max, onOthersChange: setExtra }
-                      : undefined
-                  }
-                />
-                {dictation && <VoiceButton onDictated={draft.dictate} disabled={pending} />}
+                {!voice.active && (
+                  <ModelPicker
+                    provider={provider}
+                    value={model}
+                    onChange={setModel}
+                    effort={effort}
+                    onEffortChange={setEffort}
+                    disabled={pending}
+                    offersCompare={!plain}
+                    compare={
+                      compares
+                        ? { others: extra, max: COMPARE_RUNS.max, onOthersChange: setExtra }
+                        : undefined
+                    }
+                  />
+                )}
+                {dictation && (
+                  <VoiceButton
+                    voice={voice}
+                    onTalk={draft.dictate}
+                    onFocusBox={() => draft.textarea.current?.focus()}
+                    disabled={pending}
+                  />
+                )}
                 <SendButton
                   ready={!blocked}
                   disabled={blocked}

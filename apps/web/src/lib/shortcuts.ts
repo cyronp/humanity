@@ -159,6 +159,12 @@ export const SHORTCUTS = [
     keys: ["Mod+Shift+M"],
   },
   {
+    id: "composer.voice",
+    category: "Chat & Composer",
+    title: "Start or stop voice input",
+    keys: ["Mod+Shift+D"],
+  },
+  {
     id: "composer.history",
     category: "Chat & Composer",
     title: "Your earlier or later prompts",

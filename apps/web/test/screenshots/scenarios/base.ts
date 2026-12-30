@@ -107,6 +107,7 @@ export const baseHandlers = (options: BaseOptions): MockHandlers => ({
   "Outcomes.preferences": () => value(DEFAULT_MODEL_INTELLIGENCE),
   "Library.bookmarks": () => value([]),
   "Library.templates": () => value([]),
+  "Speech.installed": () => value([]),
   "Activity.forecasts": () => value([]),
   "ArenaReview.list": () => value([]),
   "Captures.evidence": () => value({ captures: [], flows: [], results: [] }),

@@ -270,6 +270,13 @@ describe("daemon", () => {
 
         const wrong = yield* http.get("/api/auth", { headers: { authorization: "Bearer nope" } })
         assert.strictEqual(wrong.status, 401)
+
+        const speech = "/api/speech/tinyasr.wasm"
+        assert.strictEqual((yield* http.get(speech)).status, 401)
+        const missing = yield* http.get(speech, {
+          headers: { authorization: `Bearer ${token.value}` },
+        })
+        assert.strictEqual(missing.status, 404)
       }).pipe(Effect.provide(daemon(home)))
     }),
   )

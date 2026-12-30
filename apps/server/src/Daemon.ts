@@ -48,6 +48,7 @@ import { ProjectsHandlers } from "./rpc/ProjectsHandlers.ts"
 import { PullRequestsHandlers } from "./rpc/PullRequestsHandlers.ts"
 import { CapturesHandlers, ReplayHandlers } from "./rpc/ReplayHandlers.ts"
 import { SessionsHandlers } from "./rpc/SessionsHandlers.ts"
+import { SpeechHandlers } from "./rpc/SpeechHandlers.ts"
 import { SystemHandlers } from "./rpc/SystemHandlers.ts"
 import { TerminalsHandlers } from "./rpc/TerminalsHandlers.ts"
 import { UpdatesHandlers } from "./rpc/UpdatesHandlers.ts"
@@ -87,6 +88,7 @@ import { SessionService } from "./services/SessionService.ts"
 import { SystemService } from "./services/SystemService.ts"
 import { ThreadTelemetry } from "./services/ThreadTelemetry.ts"
 import { UpdateService } from "./services/UpdateService.ts"
+import { SpeechService } from "./speech/SpeechService.ts"
 import { PtyHost } from "./terminal/PtyHost.ts"
 import { TerminalService } from "./terminal/TerminalService.ts"
 import { ProviderAccounts } from "./services/ProviderAccounts.ts"
@@ -112,6 +114,7 @@ export const Services = Layer.mergeAll(
     UpdateService.layer,
     PreviewFiles.layer,
     SystemService.layer,
+    SpeechService.layer.pipe(Layer.provide(FetchHttpClient.layer)),
   ).pipe(
     Layer.provideMerge(ForgeSync.layer),
     Layer.provideMerge(SessionService.layer),
@@ -165,6 +168,7 @@ export const RpcHandlers = Layer.mergeAll(
   ImportsHandlers,
   LimitHandoffHandlers,
   ArenaReviewHandlers,
+  SpeechHandlers,
 )
 
 export const App = HttpApp.pipe(Layer.provide(RpcHandlers), Layer.provideMerge(Services))

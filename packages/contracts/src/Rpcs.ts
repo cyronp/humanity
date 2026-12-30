@@ -23,6 +23,7 @@ import { ProjectsRpcs } from "./rpc/Projects.ts"
 import { ProvidersRpcs } from "./rpc/Providers.ts"
 import { PullRequestsRpcs } from "./rpc/PullRequests.ts"
 import { SessionsRpcs } from "./rpc/Sessions.ts"
+import { SpeechRpcs } from "./rpc/Speech.ts"
 import { SystemRpcs } from "./rpc/System.ts"
 import { TerminalsRpcs } from "./rpc/Terminals.ts"
 import { UpdatesRpcs } from "./rpc/Updates.ts"
@@ -53,6 +54,7 @@ export const HumanityRpcs = ProjectsRpcs.merge(
   ImportsRpcs,
   HandoffRpcs,
   ArenaReviewRpcs,
+  SpeechRpcs,
 )
 
 export const RPC_PATH = "/rpc"

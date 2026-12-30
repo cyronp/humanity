@@ -1,4 +1,10 @@
-import { GITLAB_DEFAULT_HOST, HumanityRpcs, RPC_PATH, TOKEN_PARAM } from "@humanity/contracts"
+import {
+  GITLAB_DEFAULT_HOST,
+  HumanityRpcs,
+  RPC_PATH,
+  SPEECH_PATH,
+  TOKEN_PARAM,
+} from "@humanity/contracts"
 import { type Duration, Effect, Fiber, Layer, Option, Ref, Stream } from "effect"
 import {
   HttpBody,
@@ -22,6 +28,7 @@ import {
 } from "../mcp/HumanityMcp.ts"
 import { ServerConfig } from "../ServerConfig.ts"
 import { GitLabService } from "../services/GitLabService.ts"
+import { SpeechService } from "../speech/SpeechService.ts"
 
 const gzipAsync = promisify(gzip)
 const COMPRESSIBLE_MIME = /^(?:text\/|application\/(?:javascript|json|xml|wasm)|image\/svg\+xml)/i
@@ -60,6 +67,25 @@ const AuthCheckRoute = HttpRouter.use(
           ? HttpServerResponse.jsonUnsafe({ ok: true })
           : unauthorized,
       ),
+    )
+  }),
+)
+
+const SpeechRoute = HttpRouter.use(
+  Effect.fn(function* (router) {
+    const token = yield* AuthToken
+    const speech = yield* SpeechService
+    yield* router.add("GET", `${SPEECH_PATH}/:name`, (request) =>
+      Effect.gen(function* () {
+        if (!token.matches(bearerToken(request))) return unauthorized
+        const { name = "" } = yield* HttpRouter.params
+        const path = yield* speech.file(name)
+        if (path === undefined) return HttpServerResponse.empty({ status: 404 })
+        return yield* HttpServerResponse.file(path, {
+          contentType: "application/octet-stream",
+          headers: { "cache-control": "no-store" },
+        }).pipe(Effect.orElseSucceed(() => HttpServerResponse.empty({ status: 404 })))
+      }),
     )
   }),
 )
@@ -336,4 +362,4 @@ const StaticRoute = Layer.unwrap(
   }),
 )
 
-export const HttpApp = Layer.mergeAll(RpcRoute, AuthCheckRoute, McpRoute, StaticRoute)
+export const HttpApp = Layer.mergeAll(RpcRoute, AuthCheckRoute, SpeechRoute, McpRoute, StaticRoute)
