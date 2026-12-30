@@ -143,6 +143,14 @@ export function Workspace({
     [session.id],
   )
   const terminalFiles = useTerminalFiles(session)
+  const terminals = useMemo(
+    () => ({
+      owner: terminalOwner,
+      unavailable: session.status === "ended" ? "This thread has ended." : undefined,
+      files: terminalFiles,
+    }),
+    [terminalOwner, session.status, terminalFiles],
+  )
   useEffect(() => {
     if (!canReference) return
     return registerComposer(session.id, {
@@ -353,11 +361,7 @@ export function Workspace({
 
   return (
     <WorkspaceFrame
-      terminals={{
-        owner: terminalOwner,
-        unavailable: session.status === "ended" ? "This thread has ended." : undefined,
-        files: terminalFiles,
-      }}
+      terminals={terminals}
       header={(actions) => <ThreadHeader project={project} session={session} actions={actions} />}
       tools={toolsOf(session.projectId)}
       guests={guests}
@@ -468,8 +472,7 @@ export function Workspace({
               topInset={searching ? SEARCH_TOP_INSET : undefined}
               messages={messages}
               toolCalls={transcript.toolCalls}
-              draft={view.draft}
-              thinkingDraft={view.thinkingDraft}
+              liveSessionId={session.id}
               working={session.status === "running"}
               approvals={byToolUse}
               worktreePath={session.worktreePath}

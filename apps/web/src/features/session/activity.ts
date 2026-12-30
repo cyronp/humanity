@@ -33,7 +33,8 @@ export interface ThreadActivity {
 
 export const turnStartOf = (messages: ReadonlyArray<ChatMessage>): string | undefined => {
   let start: string | undefined
-  for (const { content, createdAt } of messages.toReversed()) {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const { content, createdAt } = messages[i]!
     if (content._tag === "result") return start ?? createdAt
     if (content._tag === "user") start = createdAt
   }

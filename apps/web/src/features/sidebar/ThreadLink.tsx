@@ -8,7 +8,7 @@ import {
   isNoProject,
   NO_PROJECT,
 } from "@humanity/contracts"
-import type { ComponentType, ReactNode, SVGProps } from "react"
+import { type ComponentType, memo, type ReactNode, type SVGProps } from "react"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import {
@@ -52,7 +52,7 @@ import { useOpenBeside } from "@/features/panes/openBeside"
 import { useShownThreads } from "@/features/panes/shownThreads"
 import { type NowKind, threadNow, type ThreadNow } from "./threadNow.ts"
 
-export function ThreadLink({
+export const ThreadLink = memo(function ThreadLink({
   session,
   project,
   activeId,
@@ -142,7 +142,7 @@ export function ThreadLink({
       )}
     </Link>
   )
-}
+})
 
 function TitleLine({
   session,

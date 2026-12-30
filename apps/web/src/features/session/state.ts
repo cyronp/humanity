@@ -212,7 +212,119 @@ export const reduceSessionEvent = (
 export const reduceSessionEvents = (
   view: SessionView | undefined,
   events: ReadonlyArray<SessionEvent>,
-): SessionView | undefined => events.reduce(reduceSessionEvent, view)
+): SessionView | undefined => {
+  if (events.length === 0) return view
+  if (events.length === 1) return reduceSessionEvent(view, events[0]!)
+
+  let current = view
+  // Mutable draft copies allocated lazily only when mutated in this batch.
+  let nextToolCalls: Record<string, ToolCall> | undefined
+  let nextMessages: Array<ChatMessage> | undefined
+  let messageIds: Set<string> | undefined
+  let nextDraft: string | undefined
+  let nextThinkingDraft: string | undefined
+  let dirty = false
+
+  const flush = () => {
+    if (!dirty || current === undefined) return
+    current = {
+      ...current,
+      ...(nextMessages === undefined ? {} : { messages: nextMessages }),
+      ...(nextToolCalls === undefined ? {} : { toolCalls: nextToolCalls }),
+      ...(nextDraft === undefined ? {} : { draft: nextDraft }),
+      ...(nextThinkingDraft === undefined ? {} : { thinkingDraft: nextThinkingDraft }),
+    }
+    nextToolCalls = undefined
+    nextMessages = undefined
+    messageIds = undefined
+    nextDraft = undefined
+    nextThinkingDraft = undefined
+    dirty = false
+  }
+
+  for (let i = 0; i < events.length; i++) {
+    const event = events[i]!
+    if (event._tag === "Snapshot") {
+      nextToolCalls = undefined
+      nextMessages = undefined
+      messageIds = undefined
+      nextDraft = undefined
+      nextThinkingDraft = undefined
+      dirty = false
+      current = reduceSessionEvent(current, event)
+      continue
+    }
+    if (current === undefined) continue
+
+    switch (event._tag) {
+      case "TextDelta":
+        nextDraft = (nextDraft ?? current.draft) + event.text
+        nextThinkingDraft = ""
+        dirty = true
+        break
+      case "ThinkingDelta":
+        nextThinkingDraft = (nextThinkingDraft ?? current.thinkingDraft) + event.text
+        dirty = true
+        break
+      case "ToolOutputDelta": {
+        const calls = nextToolCalls ?? current.toolCalls
+        const existing = calls[event.toolUseId]
+        if (existing === undefined || existing.status !== "running") break
+        if (nextToolCalls === undefined) nextToolCalls = { ...current.toolCalls }
+        const combined = (existing.output?.content ?? "") + event.text
+        const content = combined.length > 200_000 ? combined.slice(-200_000) : combined
+        nextToolCalls[event.toolUseId] = {
+          ...existing,
+          output: { toolUseId: existing.toolUseId, content, isError: false },
+        }
+        dirty = true
+        break
+      }
+      case "ToolCallStarted":
+      case "ToolCallFinished": {
+        if (nextToolCalls === undefined) nextToolCalls = { ...current.toolCalls }
+        nextToolCalls[event.toolCall.toolUseId] = event.toolCall
+        dirty = true
+        break
+      }
+      case "AgentMessage": {
+        const list = nextMessages ?? current.messages
+        if (messageIds === undefined) {
+          messageIds = new Set<string>()
+          for (let j = 0; j < list.length; j++) messageIds.add(list[j]!.id)
+        }
+        if (messageIds.has(event.message.id)) break
+        if (nextMessages === undefined) nextMessages = [...current.messages]
+        nextMessages.push(event.message)
+        messageIds.add(event.message.id)
+        const content = event.message.content
+        const endsDraft =
+          content._tag === "result" ||
+          (content._tag === "assistant" &&
+            content.parentToolUseId === null &&
+            content.blocks.some((block) => block._tag === "text"))
+        const endsThinking =
+          content._tag === "result" ||
+          (content._tag === "assistant" &&
+            content.parentToolUseId === null &&
+            content.blocks.some(
+              (block) =>
+                block._tag === "thinking" || block._tag === "text" || block._tag === "tool_use",
+            ))
+        if (endsDraft) nextDraft = ""
+        if (endsThinking) nextThinkingDraft = ""
+        dirty = true
+        break
+      }
+      default:
+        flush()
+        current = reduceSessionEvent(current, event)
+        break
+    }
+  }
+  flush()
+  return current
+}
 
 export interface EarlierPages {
   readonly attachedTo: string
@@ -246,6 +358,28 @@ export const joinEarlier = (
     hasEarlier: pages.hasEarlier,
   }
 }
+
+export const sameStableSessionView = (a: SessionView, b: SessionView): boolean =>
+  a === b ||
+  (a.session === b.session &&
+    a.messages === b.messages &&
+    a.hasEarlier === b.hasEarlier &&
+    a.toolCalls === b.toolCalls &&
+    a.skills === b.skills &&
+    a.approvals === b.approvals &&
+    a.error === b.error &&
+    a.usage === b.usage &&
+    a.turnChanges === b.turnChanges &&
+    a.queued === b.queued &&
+    a.todos === b.todos &&
+    a.tasks === b.tasks &&
+    a.agentComments === b.agentComments &&
+    a.suggestion === b.suggestion)
+
+export const stripSessionDrafts = (view: SessionView): SessionView =>
+  view.draft === "" && view.thinkingDraft === ""
+    ? view
+    : { ...view, draft: "", thinkingDraft: "" }
 
 export const isBusy = (status: SessionStatus): boolean =>
   status === "running" || status === "waiting_for_human"

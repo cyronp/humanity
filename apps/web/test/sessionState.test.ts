@@ -19,6 +19,8 @@ import {
   pendingConfirmations,
   reduceSessionEvent,
   reduceSessionEvents,
+  sameStableSessionView,
+  stripSessionDrafts,
   type SessionView,
 } from "@/features/session/state"
 
@@ -361,6 +363,23 @@ describe("reduceSessionEvent", () => {
     expect(after?.messages).toBe(before?.messages)
     expect(after?.toolCalls).toBe(before?.toolCalls)
     expect(after?.approvals).toBe(before?.approvals)
+    expect(before && after && sameStableSessionView(before, after)).toBe(true)
+    expect(after && stripSessionDrafts(after).draft).toBe("")
+  })
+
+  it("coalesces batches of deltas in reduceSessionEvents identically to step-by-step reduction", () => {
+    const start = fold([snapshot(), { _tag: "ToolCallStarted", toolCall: toolCall("running") }])
+    const batch: ReadonlyArray<SessionEvent> = [
+      { _tag: "ThinkingDelta", text: "a" },
+      { _tag: "ThinkingDelta", text: "b" },
+      { _tag: "TextDelta", text: "hello " },
+      { _tag: "TextDelta", text: "world" },
+      { _tag: "ToolOutputDelta", toolUseId: "toolu_1", text: "line 1\n" },
+      { _tag: "ToolOutputDelta", toolUseId: "toolu_1", text: "line 2\n" },
+      { _tag: "AgentMessage", message: message("m1", { _tag: "user", text: "hi" }) },
+      { _tag: "AgentMessage", message: message("m1", { _tag: "user", text: "dup" }) },
+    ]
+    expect(reduceSessionEvents(start, batch)).toEqual(fold(batch, start))
   })
 })
 

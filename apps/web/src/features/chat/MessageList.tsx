@@ -23,7 +23,7 @@ import {
 import { useAtomValue } from "@effect/atom-react"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
-import { allSessionsAtom } from "@/features/session/atoms"
+import { allSessionsAtom, sessionDraftAtom } from "@/features/session/atoms"
 import {
   type CSSProperties,
   Fragment,
@@ -31,6 +31,7 @@ import {
   type ReactNode,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react"
 import { Button } from "@/components/ui/button"
@@ -59,7 +60,7 @@ import { soundsLikeRule } from "@/features/workflow/offers"
 import { CopyButton } from "@/components/CopyButton"
 import { IconButton } from "@/components/IconButton"
 import { StepRow } from "@/features/tools/StepRow"
-import { AgentTurn } from "./AgentTurn.tsx"
+import { AgentTurn, type AgentTurnProps } from "./AgentTurn.tsx"
 import { LiveStep } from "./TurnTrace.tsx"
 import { CliHandoffLine } from "./CliHandoffLine.tsx"
 import { useChatThread } from "./RichLinks.tsx"
@@ -99,12 +100,19 @@ const FOCUS_SCROLL_MARGIN = 16
 const END_GAP = 16
 const EAGER_ITEMS = 4
 const EAGER_STYLE: CSSProperties = { contentVisibility: "visible" }
+const WINDOW_THRESHOLD = 60
+const WINDOW_KEEP_TAIL = 40
+const WINDOW_ROOT_MARGIN = "1200px 0px"
+const DEFAULT_ITEM_HEIGHT = 160
+
+const trimDraft = (text: string) => (text.trim() === "" ? "" : text)
 
 export function MessageList({
   messages,
   toolCalls,
   draft: streamed,
-  thinkingDraft: streamedThought = "",
+  thinkingDraft: streamedThought,
+  liveSessionId,
   working,
   approvals,
   worktreePath,
@@ -124,8 +132,10 @@ export function MessageList({
 }: {
   readonly messages: ReadonlyArray<ChatMessage>
   readonly toolCalls: Readonly<Record<string, ToolCall>>
-  readonly draft: string
+  readonly draft?: string | undefined
   readonly thinkingDraft?: string | undefined
+  /** When set and draft/thinkingDraft are omitted, subscribes directly to sessionDraftAtom. */
+  readonly liveSessionId?: SessionId | undefined
   readonly working: boolean
   readonly approvals: ReadonlyMap<string, Approval>
   readonly worktreePath: string
@@ -145,9 +155,10 @@ export function MessageList({
   readonly rewind?: { readonly messageId: string; readonly card: ReactNode } | undefined
   readonly startAtTop?: boolean
 }) {
+  const usesLiveDraft = liveSessionId !== undefined && streamed === undefined
   // An agent can start with blank lines. Nothing is written until there is something to read.
-  const draft = streamed.trim() === "" ? "" : streamed
-  const thinkingDraft = streamedThought.trim() === "" ? "" : streamedThought
+  const draft = trimDraft(streamed ?? "")
+  const thinkingDraft = trimDraft(streamedThought ?? "")
   const items = useMemo(() => transcriptItems(messages), [messages])
   const lastRule = useMemo(() => lastRuleIn(items), [items])
   const owners = useMemo(() => itemOfMessage(items), [items])
@@ -155,6 +166,7 @@ export function MessageList({
   const undoable = useMemo(() => undoableRewinds(messages), [messages])
   const turns = useMemo(() => turnEnds(messages), [messages])
   const plans = useMemo(() => plansIn(messages), [messages])
+  const latestPlan = plans.at(-1)?.toolUseId
   const asked = useMemo(() => waitingPlan(approvals.values()), [approvals])
   const waiting = asked === undefined ? undefined : shownPlan(plans, asked.confirmation)
   const waitingItem = waiting === undefined ? undefined : owners.get(waiting.messageId)
@@ -209,8 +221,12 @@ export function MessageList({
                   } as CSSProperties
                 }
               >
-                {items.length === 0 && draft === "" && empty !== undefined && (
-                  <MessageScrollerItem messageId="empty">{empty}</MessageScrollerItem>
+                {items.length === 0 && empty !== undefined && (
+                  usesLiveDraft ? (
+                    <LiveEmpty sessionId={liveSessionId} empty={empty} />
+                  ) : draft === "" ? (
+                    <MessageScrollerItem messageId="empty">{empty}</MessageScrollerItem>
+                  ) : null
                 )}
                 {earlier !== undefined && (
                   <MessageScrollerItem messageId="earlier">{earlier}</MessageScrollerItem>
@@ -236,69 +252,43 @@ export function MessageList({
                 {underPrompt !== undefined && firstPrompt === undefined && (
                   <MessageScrollerItem messageId="under-prompt">{underPrompt}</MessageScrollerItem>
                 )}
-                {items.map((item, index) => (
-                  <Fragment key={item.id}>
-                    <MessageScrollerItem
-                      messageId={item.id}
-                      style={index >= items.length - EAGER_ITEMS ? EAGER_STYLE : undefined}
-                      className={cn(
-                        "rounded-lg ring-offset-4 ring-offset-background transition-[box-shadow,opacity] duration-[700ms,150ms]",
-                        item.id === highlighted && "ring-2 ring-primary/40",
-                        rewindFrom !== -1 && index >= rewindFrom && "opacity-40",
-                      )}
-                    >
-                      {item._tag === "turn" ? (
-                        <AgentTurn
-                          messages={item.messages}
-                          startedAt={item.startedAt}
-                          live={item.id === liveTurn}
-                          writing={item.id === liveTurn && draft !== ""}
-                          thinkingDraft={item.id === liveTurn ? thinkingDraft : undefined}
-                          focused={item.id === focusedItem}
-                          end={turnEndOf(item.messages, turns)}
-                          changes={changesOf(item.messages, turnChanges)}
-                          toolCalls={toolCalls}
-                          approvals={approvals}
-                          worktreePath={worktreePath}
-                          latestPlan={plans.at(-1)?.toolUseId}
-                        />
-                      ) : (
-                        <TranscriptEntry
-                          message={item.message}
-                          delivered={delivered.has(item.id)}
-                          undoable={undoable.has(item.id)}
-                          focused={item.id === focusedItem}
-                        />
-                      )}
-                      <KeptUnder item={item} rule={item.id === lastRule} />
-                    </MessageScrollerItem>
-                    {rewind !== undefined && index === rewindFrom && (
-                      <MessageScrollerItem messageId="rewind">{rewind.card}</MessageScrollerItem>
-                    )}
-                    {underPrompt !== undefined && item.id === firstPrompt && (
-                      <MessageScrollerItem messageId="under-prompt">
-                        {underPrompt}
-                      </MessageScrollerItem>
-                    )}
-                  </Fragment>
-                ))}
-                {draft !== "" && (
-                  <MessageScrollerItem messageId="draft">
-                    <Message>
-                      <MessageBody>
-                        <Markdown text={draft} size="reading" streaming />
-                      </MessageBody>
-                    </Message>
-                  </MessageScrollerItem>
-                )}
-                {draft === "" && working && liveTurn === undefined && (
-                  <MessageScrollerItem messageId="working">
-                    {thinkingDraft !== "" ? (
-                      <LiveStep thought={thinkingDraft} />
-                    ) : (
-                      <StepRow running label="Working" />
-                    )}
-                  </MessageScrollerItem>
+                <TranscriptItemsList
+                  items={items}
+                  viewport={viewport}
+                  liveTurn={liveTurn}
+                  liveSessionId={usesLiveDraft ? liveSessionId : undefined}
+                  draft={draft}
+                  thinkingDraft={thinkingDraft}
+                  highlighted={highlighted}
+                  focusedItem={focusedItem}
+                  waitingItem={waitingItem}
+                  firstPrompt={firstPrompt}
+                  rewindFrom={rewindFrom}
+                  rewindCard={rewind?.card}
+                  underPrompt={underPrompt}
+                  lastRule={lastRule}
+                  delivered={delivered}
+                  undoable={undoable}
+                  turns={turns}
+                  turnChanges={turnChanges}
+                  toolCalls={toolCalls}
+                  approvals={approvals}
+                  worktreePath={worktreePath}
+                  latestPlan={latestPlan}
+                />
+                {usesLiveDraft ? (
+                  <LiveDraftTail
+                    sessionId={liveSessionId}
+                    working={working}
+                    hasLiveTurn={liveTurn !== undefined}
+                  />
+                ) : (
+                  <StaticDraftTail
+                    draft={draft}
+                    thinkingDraft={thinkingDraft}
+                    working={working}
+                    hasLiveTurn={liveTurn !== undefined}
+                  />
                 )}
                 {thread !== null && <ThreadKeep sessionId={thread.id} />}
                 {footer !== undefined && (
@@ -321,6 +311,278 @@ export function MessageList({
   )
 }
 
+function LiveEmpty({
+  sessionId,
+  empty,
+}: {
+  readonly sessionId: SessionId
+  readonly empty: ReactNode
+}) {
+  const { draft } = useAtomValue(sessionDraftAtom(sessionId))
+  if (trimDraft(draft) !== "") return null
+  return <MessageScrollerItem messageId="empty">{empty}</MessageScrollerItem>
+}
+
+function LiveAgentTurn({
+  sessionId,
+  ...props
+}: Omit<AgentTurnProps, "writing" | "thinkingDraft"> & { readonly sessionId: SessionId }) {
+  const { draft, thinkingDraft } = useAtomValue(sessionDraftAtom(sessionId))
+  const trimmedDraft = trimDraft(draft)
+  const trimmedThought = trimDraft(thinkingDraft)
+  return (
+    <AgentTurn
+      {...props}
+      writing={trimmedDraft !== ""}
+      thinkingDraft={trimmedThought === "" ? undefined : trimmedThought}
+    />
+  )
+}
+
+function LiveDraftTail({
+  sessionId,
+  working,
+  hasLiveTurn,
+}: {
+  readonly sessionId: SessionId
+  readonly working: boolean
+  readonly hasLiveTurn: boolean
+}) {
+  const { draft, thinkingDraft } = useAtomValue(sessionDraftAtom(sessionId))
+  return (
+    <StaticDraftTail
+      draft={trimDraft(draft)}
+      thinkingDraft={trimDraft(thinkingDraft)}
+      working={working}
+      hasLiveTurn={hasLiveTurn}
+    />
+  )
+}
+
+function StaticDraftTail({
+  draft,
+  thinkingDraft,
+  working,
+  hasLiveTurn,
+}: {
+  readonly draft: string
+  readonly thinkingDraft: string
+  readonly working: boolean
+  readonly hasLiveTurn: boolean
+}) {
+  if (draft !== "") {
+    return (
+      <MessageScrollerItem messageId="draft">
+        <Message>
+          <MessageBody>
+            <Markdown text={draft} size="reading" streaming />
+          </MessageBody>
+        </Message>
+      </MessageScrollerItem>
+    )
+  }
+  if (working && !hasLiveTurn) {
+    return (
+      <MessageScrollerItem messageId="working">
+        {thinkingDraft !== "" ? (
+          <LiveStep thought={thinkingDraft} />
+        ) : (
+          <StepRow running label="Working" />
+        )}
+      </MessageScrollerItem>
+    )
+  }
+  return null
+}
+
+/**
+ * Keeps far-offscreen historical turns lightweight on long transcripts (>60 items)
+ * while keeping their MessageScrollerItem wrapper mounted with measured height so
+ * scroll position, PromptIndex, and scrollToMessage remain intact.
+ */
+function DeferredItem({
+  viewport,
+  alwaysMounted,
+  children,
+}: {
+  readonly viewport: HTMLDivElement | null
+  readonly alwaysMounted: boolean
+  readonly children: ReactNode
+}) {
+  const host = useRef<HTMLDivElement>(null)
+  const [visible, setVisible] = useState(alwaysMounted)
+  const [height, setHeight] = useState(DEFAULT_ITEM_HEIGHT)
+
+  useEffect(() => {
+    if (alwaysMounted || viewport === null || typeof IntersectionObserver === "undefined") return
+    const node = host.current
+    if (node === null) return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0]
+        if (entry === undefined) return
+        if (entry.isIntersecting) {
+          setVisible(true)
+        } else {
+          const measured = node.offsetHeight
+          if (measured > 0) setHeight(measured)
+          setVisible(false)
+        }
+      },
+      { root: viewport, rootMargin: WINDOW_ROOT_MARGIN },
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [alwaysMounted, viewport])
+
+  if (alwaysMounted || viewport === null || typeof IntersectionObserver === "undefined") {
+    return <>{children}</>
+  }
+  return (
+    <div ref={host} style={visible ? undefined : { minHeight: height }}>
+      {visible ? children : null}
+    </div>
+  )
+}
+
+const TranscriptItemsList = memo(function TranscriptItemsList({
+  items,
+  viewport,
+  liveTurn,
+  liveSessionId,
+  draft,
+  thinkingDraft,
+  highlighted,
+  focusedItem,
+  waitingItem,
+  firstPrompt,
+  rewindFrom,
+  rewindCard,
+  underPrompt,
+  lastRule,
+  delivered,
+  undoable,
+  turns,
+  turnChanges,
+  toolCalls,
+  approvals,
+  worktreePath,
+  latestPlan,
+}: {
+  readonly items: ReadonlyArray<TranscriptItem>
+  readonly viewport: HTMLDivElement | null
+  readonly liveTurn: string | undefined
+  readonly liveSessionId: SessionId | undefined
+  readonly draft: string
+  readonly thinkingDraft: string
+  readonly highlighted: string | undefined
+  readonly focusedItem: string | undefined
+  readonly waitingItem: string | undefined
+  readonly firstPrompt: string | undefined
+  readonly rewindFrom: number
+  readonly rewindCard: ReactNode
+  readonly underPrompt: ReactNode
+  readonly lastRule: string | undefined
+  readonly delivered: ReadonlySet<string>
+  readonly undoable: ReadonlySet<string>
+  readonly turns: ReturnType<typeof turnEnds>
+  readonly turnChanges: Readonly<Record<string, TurnChanges>> | undefined
+  readonly toolCalls: Readonly<Record<string, ToolCall>>
+  readonly approvals: ReadonlyMap<string, Approval>
+  readonly worktreePath: string
+  readonly latestPlan: string | undefined
+}) {
+  const windowing = items.length > WINDOW_THRESHOLD
+  const eagerCutoff = items.length - WINDOW_KEEP_TAIL
+  return (
+    <>
+      {items.map((item, index) => {
+        const isLive = item.id === liveTurn
+        const alwaysMounted =
+          !windowing ||
+          index >= eagerCutoff ||
+          isLive ||
+          item.id === focusedItem ||
+          item.id === highlighted ||
+          item.id === waitingItem ||
+          item.id === firstPrompt ||
+          (rewindFrom !== -1 && index === rewindFrom)
+        const body = (
+          <>
+            {item._tag === "turn" ? (
+              isLive && liveSessionId !== undefined ? (
+                <LiveAgentTurn
+                  sessionId={liveSessionId}
+                  messages={item.messages}
+                  startedAt={item.startedAt}
+                  live
+                  focused={item.id === focusedItem}
+                  end={turnEndOf(item.messages, turns)}
+                  changes={changesOf(item.messages, turnChanges)}
+                  toolCalls={toolCalls}
+                  approvals={approvals}
+                  worktreePath={worktreePath}
+                  latestPlan={latestPlan}
+                />
+              ) : (
+                <AgentTurn
+                  messages={item.messages}
+                  startedAt={item.startedAt}
+                  live={isLive}
+                  writing={isLive && draft !== ""}
+                  thinkingDraft={isLive ? thinkingDraft : undefined}
+                  focused={item.id === focusedItem}
+                  end={turnEndOf(item.messages, turns)}
+                  changes={changesOf(item.messages, turnChanges)}
+                  toolCalls={toolCalls}
+                  approvals={approvals}
+                  worktreePath={worktreePath}
+                  latestPlan={latestPlan}
+                />
+              )
+            ) : (
+              <TranscriptEntry
+                message={item.message}
+                delivered={delivered.has(item.id)}
+                undoable={undoable.has(item.id)}
+                focused={item.id === focusedItem}
+              />
+            )}
+            <KeptUnder item={item} rule={item.id === lastRule} />
+          </>
+        )
+        return (
+          <Fragment key={item.id}>
+            <MessageScrollerItem
+              messageId={item.id}
+              style={index >= items.length - EAGER_ITEMS ? EAGER_STYLE : undefined}
+              className={cn(
+                "rounded-lg ring-offset-4 ring-offset-background transition-[box-shadow,opacity] duration-[700ms,150ms]",
+                item.id === highlighted && "ring-2 ring-primary/40",
+                rewindFrom !== -1 && index >= rewindFrom && "opacity-40",
+              )}
+            >
+              {windowing && !alwaysMounted ? (
+                <DeferredItem viewport={viewport} alwaysMounted={false}>
+                  {body}
+                </DeferredItem>
+              ) : (
+                body
+              )}
+            </MessageScrollerItem>
+            {rewindCard !== undefined && index === rewindFrom && (
+              <MessageScrollerItem messageId="rewind">{rewindCard}</MessageScrollerItem>
+            )}
+            {underPrompt !== undefined && item.id === firstPrompt && (
+              <MessageScrollerItem messageId="under-prompt">{underPrompt}</MessageScrollerItem>
+            )}
+          </Fragment>
+        )
+      })}
+    </>
+  )
+})
+
 type TranscriptItem = ReturnType<typeof transcriptItems>[number]
 
 const lastRuleIn = (items: ReadonlyArray<TranscriptItem>): string | undefined =>
@@ -332,7 +594,7 @@ const lastRuleIn = (items: ReadonlyArray<TranscriptItem>): string | undefined =>
   )?.id
 
 /** What was kept from a prompt, or from the reply it got. */
-function KeptUnder({
+const KeptUnder = memo(function KeptUnder({
   item,
   rule,
 }: {
@@ -352,7 +614,7 @@ function KeptUnder({
       <KeptHere place={id} className="ml-auto w-full max-w-[85%]" />
     </>
   )
-}
+})
 
 function GoToSent({ sessionId }: { readonly sessionId: string }) {
   const { scrollToEnd } = useMessageScroller()

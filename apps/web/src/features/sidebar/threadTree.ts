@@ -37,26 +37,64 @@ export const threadTree = (shown: ReadonlyArray<Thread>): ReadonlyArray<ThreadNo
 
 const URGENCY: ReadonlyArray<SessionStatus> = ["waiting_for_human", "error", "running"]
 
-export const childAttention = (
-  sessionId: string,
-  sessions: ReadonlyArray<Session>,
+const urgencyRank = (status: SessionStatus): number => URGENCY.indexOf(status)
+
+const moreUrgent = (
+  current: SessionStatus | undefined,
+  candidate: SessionStatus | undefined,
 ): SessionStatus | undefined => {
+  if (candidate === undefined) return current
+  const candidateRank = urgencyRank(candidate)
+  if (candidateRank === -1) return current
+  if (current === undefined) return candidate
+  return candidateRank < urgencyRank(current) ? candidate : current
+}
+
+const attentionCache = new WeakMap<ReadonlyArray<Session>, ReadonlyMap<string, SessionStatus>>()
+
+/** Precomputes the most urgent descendant status for every session in O(N), cached per array. */
+export const childAttentionMap = (
+  sessions: ReadonlyArray<Session>,
+): ReadonlyMap<string, SessionStatus> => {
+  const cached = attentionCache.get(sessions)
+  if (cached !== undefined) return cached
   const byParent = new Map<string, Array<Session>>()
   for (const session of sessions) {
     if (session.parentId == null) continue
-    const siblings = byParent.get(session.parentId) ?? []
-    siblings.push(session)
-    byParent.set(session.parentId, siblings)
+    const siblings = byParent.get(session.parentId)
+    if (siblings === undefined) byParent.set(session.parentId, [session])
+    else siblings.push(session)
   }
-  const statuses = new Set<SessionStatus>()
-  const seen = new Set<string>([sessionId])
-  const queue = [...(byParent.get(sessionId) ?? [])]
-  while (queue.length > 0) {
-    const next = queue.shift()
-    if (next === undefined || seen.has(next.id)) continue
-    seen.add(next.id)
-    statuses.add(next.status)
-    queue.push(...(byParent.get(next.id) ?? []))
+  const result = new Map<string, SessionStatus>()
+  const memo = new Map<string, SessionStatus | undefined>()
+  const visiting = new Set<string>()
+
+  const resolve = (sessionId: string): SessionStatus | undefined => {
+    if (memo.has(sessionId)) return memo.get(sessionId)
+    if (visiting.has(sessionId)) return undefined
+    visiting.add(sessionId)
+    let best: SessionStatus | undefined
+    const children = byParent.get(sessionId)
+    if (children !== undefined) {
+      for (const child of children) {
+        best = moreUrgent(best, child.status)
+        if (best === URGENCY[0]) break
+        best = moreUrgent(best, resolve(child.id))
+        if (best === URGENCY[0]) break
+      }
+    }
+    visiting.delete(sessionId)
+    memo.set(sessionId, best)
+    if (best !== undefined) result.set(sessionId, best)
+    return best
   }
-  return URGENCY.find((status) => statuses.has(status))
+
+  for (const parentId of byParent.keys()) resolve(parentId)
+  attentionCache.set(sessions, result)
+  return result
 }
+
+export const childAttention = (
+  sessionId: string,
+  sessions: ReadonlyArray<Session>,
+): SessionStatus | undefined => childAttentionMap(sessions).get(sessionId)

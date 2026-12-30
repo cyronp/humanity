@@ -4,7 +4,12 @@ import { useAtomValue } from "@effect/atom-react"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { HumanityClient, keys } from "@/lib/rpc"
 import { pageVisible, whileVisible } from "@/lib/visibility"
-import { reduceSessionEvents, type SessionView } from "./state.ts"
+import {
+  reduceSessionEvents,
+  sameStableSessionView,
+  type SessionView,
+  stripSessionDrafts,
+} from "./state.ts"
 
 export const allSessionsAtom = HumanityClient.runtime
   .atom(() =>
@@ -31,6 +36,58 @@ export const sessionViewAtom = Atom.family((sessionId: SessionId) =>
     )
     .pipe(Atom.setIdleTTL(THREAD_IDLE_TTL)),
 )
+
+export interface SessionDraft {
+  readonly draft: string
+  readonly thinkingDraft: string
+}
+
+const EMPTY_DRAFT: SessionDraft = { draft: "", thinkingDraft: "" }
+
+/** Live streaming draft/thinking text for a thread, isolated from the rest of SessionView. */
+export const sessionDraftAtom = Atom.family((sessionId: SessionId) => {
+  let prev: SessionDraft = EMPTY_DRAFT
+  return Atom.map(sessionViewAtom(sessionId), (result): SessionDraft => {
+    if (!AsyncResult.isSuccess(result) || result.value === undefined) {
+      prev = EMPTY_DRAFT
+      return EMPTY_DRAFT
+    }
+    const { draft, thinkingDraft } = result.value
+    if (prev.draft === draft && prev.thinkingDraft === thinkingDraft) return prev
+    prev = draft === "" && thinkingDraft === "" ? EMPTY_DRAFT : { draft, thinkingDraft }
+    return prev
+  }).pipe(Atom.setIdleTTL(THREAD_IDLE_TTL))
+})
+
+/**
+ * SessionView with referential stability across TextDelta / ThinkingDelta updates.
+ * Streaming text is subscribed to separately via sessionDraftAtom so Workspace chrome
+ * does not re-render on every 50ms streaming chunk.
+ */
+export const sessionStableViewAtom = Atom.family((sessionId: SessionId) => {
+  let prevResult: AsyncResult.AsyncResult<SessionView | undefined, unknown> | undefined
+  let prevView: SessionView | undefined
+  return Atom.map(sessionViewAtom(sessionId), (result) => {
+    if (!AsyncResult.isSuccess(result) || result.value === undefined) {
+      prevResult = result
+      prevView = undefined
+      return result
+    }
+    const nextView = result.value
+    if (
+      prevResult !== undefined &&
+      prevView !== undefined &&
+      sameStableSessionView(prevView, nextView)
+    ) {
+      return prevResult
+    }
+    const stripped = stripSessionDrafts(nextView)
+    const nextResult = stripped === nextView ? result : AsyncResult.success(stripped)
+    prevResult = nextResult
+    prevView = stripped
+    return nextResult
+  }).pipe(Atom.setIdleTTL(THREAD_IDLE_TTL))
+})
 
 export const earlierMessagesAtom = HumanityClient.mutation("Sessions.earlierMessages")
 
