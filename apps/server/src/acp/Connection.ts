@@ -1,4 +1,4 @@
-import { Data, Deferred, Effect, Option, Queue, type Scope, Stream } from "effect"
+import { Data, Deferred, Effect, Fiber, Option, Queue, type Scope, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { InitializeResponse, PROTOCOL_VERSION } from "./protocol.ts"
 import { decode, isRecord } from "../unknown.ts"
@@ -151,7 +151,7 @@ export const connectAcp = (
       yield* Deferred.fail(stopped, stoppedBecause)
     })
 
-    yield* handle.stderr.pipe(
+    const lastWords = yield* handle.stderr.pipe(
       Stream.decodeText(),
       Stream.splitLines,
       Stream.runForEach((line) =>
@@ -174,6 +174,8 @@ export const connectAcp = (
         ),
       ),
       Effect.ignore,
+      // What it said last can arrive after its output closed.
+      Effect.andThen(Fiber.await(lastWords).pipe(Effect.timeoutOption("1 second"))),
       Effect.andThen(stop),
       Effect.forkIn(scope),
     )

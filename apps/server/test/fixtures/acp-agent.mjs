@@ -1,5 +1,7 @@
+import { closeSync } from "node:fs"
 import process from "node:process"
 import { createInterface } from "node:readline"
+import { setTimeout } from "node:timers"
 
 const send = (message) =>
   process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`)
@@ -50,6 +52,12 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     case "die":
       process.stderr.write("fatal: out of credits\n")
       return process.exit(3)
+    case "die slowly":
+      closeSync(1)
+      return setTimeout(() => {
+        process.stderr.write("fatal: out of credits\n")
+        process.exit(3)
+      }, 100)
     case "ping":
       return send({ method: "session/update", params: { pong: true } })
   }

@@ -117,6 +117,14 @@ describe("an ACP connection", () => {
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 
+  it.live("waits for its last words when its output closes first", () =>
+    Effect.gen(function* () {
+      const { connection } = yield* connect()
+      const failure = yield* Effect.flip(connection.request("die slowly"))
+      assert.strictEqual(failure.reason, "Fixture stopped unexpectedly.\nfatal: out of credits")
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
   it.live("says so when the agent cannot be started", () =>
     Effect.gen(function* () {
       const failure = yield* Effect.flip(

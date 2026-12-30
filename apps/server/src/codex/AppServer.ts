@@ -1,4 +1,14 @@
-import { type Cause, Data, Deferred, Effect, Option, Queue, type Scope, Stream } from "effect"
+import {
+  type Cause,
+  Data,
+  Deferred,
+  Effect,
+  Fiber,
+  Option,
+  Queue,
+  type Scope,
+  Stream,
+} from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { InitializeResponse, RequestResolved } from "./protocol.ts"
 import { decode, isRecord } from "../unknown.ts"
@@ -180,7 +190,7 @@ export const connectAppServer = (
       yield* Queue.fail(notifications, failure)
     })
 
-    yield* handle.stderr.pipe(
+    const lastWords = yield* handle.stderr.pipe(
       Stream.decodeText(),
       Stream.splitLines,
       Stream.runForEach((line) =>
@@ -203,6 +213,8 @@ export const connectAppServer = (
         ),
       ),
       Effect.ignore,
+      // What it said last can arrive after its output closed.
+      Effect.andThen(Fiber.await(lastWords).pipe(Effect.timeoutOption("1 second"))),
       Effect.andThen(stop),
       Effect.forkIn(scope),
     )
