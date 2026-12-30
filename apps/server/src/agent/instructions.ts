@@ -47,6 +47,7 @@ export const workspaceContext = (context: WorkspaceContext): string =>
       : context.inWorktree
         ? `Folder: a git worktree of this thread's own at ${context.folder}, on branch ${context.branch}; the project's default branch is ${context.defaultBranch}. No other thread edits these files.`
         : `Folder: the project's checkout at ${context.folder}, on branch ${context.branch}. Other threads may work in this folder too, so expect files to change under you.`,
+    "File changes outside that folder are denied in every mode, including in a scratch, notes or memory folder your own tools gave you. Put temporary files inside the folder and delete them when you are done.",
     ...(context.noProject === true
       ? []
       : [

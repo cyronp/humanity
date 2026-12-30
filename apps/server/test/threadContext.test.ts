@@ -73,6 +73,19 @@ describe("a thread's workspace context", () => {
     assert.include(text, "Sensitive files")
   })
 
+  it("says in every kind of thread that file changes stay in the folder", () => {
+    for (const thread of [
+      base,
+      { ...base, autonomy: "auto" as const },
+      { ...base, inWorktree: false },
+      { ...base, noProject: true, branch: "", inWorktree: false },
+    ]) {
+      const text = workspaceContext(thread)
+      assert.include(text, "File changes outside that folder are denied in every mode")
+      assert.include(text, "scratch, notes or memory folder")
+    }
+  })
+
   it("reaches every provider's instructions", () => {
     const text = workspaceContext(base)
     assert.include(systemPromptAppend(false, text), "<humanity-workspace>")
