@@ -1881,8 +1881,7 @@ export class SessionService extends Context.Service<
       const resendAfterFallback = (sessionId: string): Effect.Effect<void> =>
         Effect.gen(function* () {
           const session = yield* get(sessionId)
-          const messages = yield* repo.listMessages(sessionId)
-          const last = messages.findLast((message) => message.content._tag === "user")
+          const last = yield* repo.latestMessage(sessionId, "user")
           if (last?.content._tag !== "user") return
           const handoff = yield* repo.getPendingHandoff(sessionId)
           const state = yield* ensureRun(session)
@@ -2964,7 +2963,7 @@ export class SessionService extends Context.Service<
         if (session.model === model) return session
         yield* repo.update(sessionId, { model, updatedAt: session.updatedAt })
         yield* outcomes.moved(sessionId)
-        const unsent = unsentSwitch(yield* repo.listMessages(sessionId))
+        const unsent = yield* repo.unsentSwitch(sessionId)
         if (unsent !== undefined && unsent.content.model !== model) {
           const message: ChatMessage = { ...unsent, content: { ...unsent.content, model } }
           yield* repo.updateMessage(message)

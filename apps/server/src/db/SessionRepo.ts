@@ -348,6 +348,16 @@ export class SessionRepo extends Context.Service<
     readonly insertMessage: (message: ChatMessage, raw: unknown) => Effect.Effect<void>
     readonly deleteMessage: (sessionId: string, messageId: string) => Effect.Effect<void>
     readonly updateMessage: (message: ChatMessage) => Effect.Effect<void>
+    readonly unsentSwitch: (
+      sessionId: string,
+    ) => Effect.Effect<
+      | (ChatMessage & { readonly content: Extract<MessageContent, { _tag: "provider_switch" }> })
+      | undefined
+    >
+    readonly latestMessage: (
+      sessionId: string,
+      role: "user" | "provider_switch",
+    ) => Effect.Effect<ChatMessage | undefined>
     readonly listMessages: (sessionId: string) => Effect.Effect<ReadonlyArray<ChatMessage>>
     readonly transcriptPage: (
       sessionId: string,
@@ -432,6 +442,24 @@ export class SessionRepo extends Context.Service<
         Request: Schema.Array(Schema.String),
         Result: SessionRow,
         execute: (statuses) => sql`SELECT * FROM sessions WHERE ${sql.in("status", statuses)}`,
+      })
+      const latest = SqlSchema.findOneOption({
+        Request: Schema.Struct({ sessionId: Schema.String, role: Schema.String }),
+        Result: MessageRow,
+        execute: ({
+          sessionId,
+          role,
+        }) => sql`SELECT id, session_id, normalized_json, created_at FROM messages
+          WHERE session_id = ${sessionId} AND role = ${role}
+          ORDER BY rowid DESC LIMIT 1`,
+      })
+      const lastSwitch = SqlSchema.findOneOption({
+        Request: Schema.String,
+        Result: MessageRow,
+        execute: (sessionId) => sql`SELECT id, session_id, normalized_json, created_at FROM messages
+          WHERE session_id = ${sessionId} AND role = 'provider_switch'
+            AND rowid > COALESCE((SELECT MAX(rowid) FROM messages WHERE session_id = ${sessionId} AND role = 'user'),0)
+          ORDER BY rowid DESC LIMIT 1`,
       })
       const findMessages = SqlSchema.findAll({
         Request: Schema.String,
@@ -1405,6 +1433,22 @@ export class SessionRepo extends Context.Service<
         deleteMessage,
         updateMessage,
         getPendingHandoffSource,
+        unsentSwitch: (sessionId) =>
+          lastSwitch(sessionId).pipe(
+            Effect.map((row) => {
+              if (Option.isNone(row)) return undefined
+              const message = toMessage(row.value)
+              return message.content._tag === "provider_switch"
+                ? { ...message, content: message.content }
+                : undefined
+            }),
+            Effect.orDie,
+          ),
+        latestMessage: (sessionId, role) =>
+          latest({ sessionId, role }).pipe(
+            Effect.map(Option.match({ onNone: () => undefined, onSome: toMessage })),
+            Effect.orDie,
+          ),
         listMessages,
         transcriptPage,
         insertToolCall,
