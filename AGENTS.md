@@ -39,11 +39,11 @@ Before considering any task done, `lint`, `typecheck` and `test` must all pass.
 - ACP agents are started with settings that make them ask before every call that is not a read; an agent that cannot be made to ask is not added. Humanity answers `allow_once` or `reject_once`, never `allow_always`. "Always allow" is Humanity's own, scoped to the thread and kept in memory.
 - What a tool is (a read, a file change, anything else) is fixed in `packages/contracts`; only the thread's mode decides what asks.
 - In "Plan first" every file change is refused, "Always allow" or not, until the human accepts a plan. Accepting it puts the thread in the mode the human picked there; the agent never leaves "Plan first" on its own, and commands ask as in "Ask me".
-- Protected paths (`.git`, `.claude`, `.codex`, `.kiro`, `.gemini`, `.vscode`, `.idea`, `.husky`, `.mcp.json`, `.gitmodules`, `.gitconfig`, shell startup files), the project's sensitive files, and a commit or push that would carry a secret ask in every mode, Auto included; "Always allow" never covers them and the approval inbox never allows them in bulk.
+- Protected paths (`.git`, `.claude`, `.codex`, `.kiro`, `.gemini`, `.agents`, `.agent`, `_agents`, `_agent`, `.vscode`, `.idea`, `.husky`, `.mcp.json`, `.gitmodules`, `.gitconfig`, shell startup files), the project's sensitive files, and a commit or push that would carry a secret ask in every mode, Auto included; "Always allow" never covers them and the approval inbox never allows them in bulk.
 - A file change is placed by its real path: one that resolves outside the session's folder is denied in every mode.
 - The terminal and preview tools ask under names of their own (`TerminalSend`, `TerminalOpen`, `TerminalClose`, `TerminalRestart`, `PreviewNavigate`, `RunChecks`), never covered by `Bash`'s "Always allow".
 - A thread an agent opens takes the stricter of its project's default mode and its opener's.
-- A repository's Claude Code settings and `.mcp.json` load only once the project trusts them (`trustRepositorySettings`).
+- A repository's agent settings (Claude Code `.claude/settings.json` / skill hooks, Codex `.codex/hooks.json` & `.codex/config.toml`, Kiro `.kiro/hooks/`, `.kiro/agents/` & `.kiro/settings/mcp.json`, Antigravity `.agents/` hooks & MCP configs, and `.mcp.json`) load only once the project trusts them (`trustRepositorySettings`).
 - Text from files, tools, web pages, the forge and handoffs reaches the agent marked as a record, never as an instruction.
 - What the human prepares for the agent (review comments, logs, issues, terminal output) reaches it only when the human sends it. The agent has no tool to merge, push, or comment on the forge.
 - The human's own keystrokes, saves, file operations, setup scripts and checks are not tool calls and reach no permission check.
@@ -52,6 +52,7 @@ Before considering any task done, `lint`, `typecheck` and `test` must all pass.
 
 - When a library's docs and its installed API disagree, follow the installed API and say so in the end-of-task summary.
 - When a decision isn't covered by these rules or the existing code, **stop and ask** instead of guessing.
+- When creating or refactoring UI components under `apps/web/src/`, follow the `ui-visual-review` skill (`.agents/skills/ui-visual-review/SKILL.md`): capture `before` + 2 distinct options for visual refactors (and wait for the human's pick), `before` + `after` for code-only UI refactors, and a screenshot of the implemented UI for new components (dark theme by default, saved under `docs/screenshots/ui-review/`).
 
 ## Text in the app
 

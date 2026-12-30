@@ -3,6 +3,6 @@ dist
 .turbo
 package-lock.json
 apps/web/src/routeTree.gen.ts
-CLAUDE.MD
+CLAUDE.md
 release
 apps/web/test/screenshots/capture/
