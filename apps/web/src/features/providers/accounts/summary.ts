@@ -52,11 +52,14 @@ const COPY: Readonly<Record<AgentProvider, ProviderCopy>> = {
     account: "Google account",
     plan: null,
     apiKey: "API key",
-    login: "acp --login",
+    login: "login",
     homeVariable: "GEMINI_HOME",
-    loginVariables: [["AGY_ACP_FORCE_FILE_STORAGE", "1"]],
-    hint: null,
-    wrongAccount: null,
+    loginVariables: [
+      ["AGY_ACP_FORCE_FILE_STORAGE", "1"],
+      ["AGY_CLI_FORCE_FILE_TOKEN_STORAGE", "1"],
+    ],
+    hint: "Choose your Google account in the browser.",
+    wrongAccount: "If it picks the wrong one, sign out in your browser or pass --no-browser.",
   },
 }
 

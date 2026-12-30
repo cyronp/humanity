@@ -273,7 +273,7 @@ describe("ExtensionsService", () => {
               ["frontend", "user", "~/.claude/skills", ["claude-code"]],
               ["shared", "user", "~/.claude/skills", ["claude-code"]],
               ["design", "user", "Claude Code plugin design", ["claude-code"]],
-              ["foundry", "user", "~/.agents/skills", ["codex"]],
+              ["foundry", "user", "~/.agents/skills", ["codex", "antigravity"]],
               ["architecture", "user", "~/.codex/skills", ["codex"]],
               ["shared", "user", "~/.codex/skills", ["codex"]],
               ["slides", "user", "~/.gemini/config/skills", ["antigravity"]],
@@ -342,6 +342,7 @@ describe("ExtensionsService", () => {
           )
           assert.notInclude(yield* served("antigravity"), "slides")
           assert.notInclude(yield* served("antigravity"), "release")
+          assert.notInclude(yield* served("antigravity"), "foundry")
           assert.notInclude(yield* served("kiro"), "specs")
         }).pipe(Effect.provide(services(home)))
       }),

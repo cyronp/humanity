@@ -74,9 +74,10 @@ describe("the queue's line", () => {
       title: "Next:",
       detail: "a",
     })
-    expect(queueLine("antigravity", true, [message("a")], now)?.detail).toMatch(
-      /takes it when the turn ends/,
-    )
+    expect(queueLine("antigravity", true, [message("a")], now)).toEqual({
+      title: "Next:",
+      detail: "a",
+    })
     expect(queueLine("claude-code", true, [message("a"), message("b")], now)).toEqual({
       title: "2 queued.",
       detail: "Next: a",

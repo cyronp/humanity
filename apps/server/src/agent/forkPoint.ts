@@ -27,14 +27,26 @@ export const codexAnchor = (raw: unknown): string | undefined => {
   return typeof id === "string" && id !== "" ? id : undefined
 }
 
+export const acpAnchor = (raw: unknown): string | undefined => {
+  if (!isRecord(raw) || raw["type"] !== "acp") return undefined
+  const method = raw["method"]
+  if (method !== "message" && method !== "thought" && method !== "turn/completed") {
+    return undefined
+  }
+  const params = raw["params"]
+  const id = isRecord(params) ? params["messageId"] : undefined
+  return typeof id === "string" && id !== "" ? id : undefined
+}
+
 const anchorOf = (provider: AgentProvider, raw: unknown): string | undefined => {
   switch (provider) {
     case "claude-code":
       return claudeAnchor(raw)
     case "codex":
       return codexAnchor(raw)
-    case "kiro":
     case "antigravity":
+      return acpAnchor(raw)
+    case "kiro":
       return undefined
   }
 }
@@ -52,6 +64,10 @@ export const compactRawAnchor = (raw: unknown): unknown => {
   const codex = codexAnchor(raw)
   if (codex !== undefined) {
     return { type: "codex", method: "turn/completed", params: { turn: { id: codex } } }
+  }
+  const acp = acpAnchor(raw)
+  if (acp !== undefined && isRecord(raw)) {
+    return { type: "acp", method: raw["method"], params: { messageId: acp } }
   }
   return undefined
 }

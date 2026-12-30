@@ -117,15 +117,47 @@ export const acpToolCall = (call: ToolCallFields): NamedTool => {
       if (changes.length > 0) return { toolName: PATCH_TOOL, input: { changes } }
       break
     }
-    case "read":
-      if (path !== undefined) return { toolName: "Read", input: { file_path: path } }
+    case "read": {
+      const readPath =
+        path ??
+        (() => {
+          const fallback = stringOf(raw, [
+            "Path",
+            "path",
+            "file_path",
+            "AbsolutePath",
+            "absolute_path",
+            "TargetFile",
+            "target_file",
+          ])
+          return fallback === undefined ? undefined : acpPath(fallback)
+        })()
+      if (readPath !== undefined) return { toolName: "Read", input: { file_path: readPath } }
       break
+    }
     case "search": {
-      const pattern = stringOf(raw, ["pattern", "query", "regex"]) ?? title
-      return { toolName: "Grep", input: { pattern, ...(path === undefined ? {} : { path }) } }
+      const pattern =
+        stringOf(raw, ["pattern", "Pattern", "query", "Query", "regex", "Regex"]) ?? title
+      const searchPath =
+        path ??
+        (() => {
+          const fallback = stringOf(raw, [
+            "SearchPath",
+            "search_path",
+            "Path",
+            "path",
+            "DirectoryPath",
+            "directory_path",
+          ])
+          return fallback === undefined ? undefined : acpPath(fallback)
+        })()
+      return {
+        toolName: "Grep",
+        input: { pattern, ...(searchPath === undefined ? {} : { path: searchPath }) },
+      }
     }
     case "fetch": {
-      const url = stringOf(raw, ["url", "uri"])
+      const url = stringOf(raw, ["url", "Url", "URL", "uri", "Uri"])
       if (url !== undefined) return { toolName: "WebFetch", input: { url } }
       break
     }

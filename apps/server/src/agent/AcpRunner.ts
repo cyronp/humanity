@@ -1,4 +1,10 @@
-import { type ContextUsage, QUESTION_TOOL, type ReasoningEffort } from "@humanity/contracts"
+import {
+  type ContextUsage,
+  parseMcpToolName,
+  type PlanUsage,
+  QUESTION_TOOL,
+  type ReasoningEffort,
+} from "@humanity/contracts"
 import {
   type Cause,
   Clock,
@@ -18,6 +24,7 @@ import {
   ChunkUpdate,
   ConfigOption,
   ConfigOptionUpdate,
+  ElicitationCreateRequest,
   type InitializeResponse,
   ModeUpdate,
   type PermissionOption,
@@ -53,6 +60,7 @@ import {
   type AcpTurnCompleted,
   type NamedTool,
 } from "./normalizeAcp.ts"
+import { answerMcpRequest } from "./mcpRequest.ts"
 import { makeLogUnreadable } from "./unreadable.ts"
 import { decode, isRecord } from "../unknown.ts"
 import { mentionedFiles } from "./mentions.ts"
@@ -69,6 +77,7 @@ export type AcpUpdate = Readonly<Record<string, unknown>> & { readonly sessionUp
 
 export interface AcpRunContext {
   readonly cwd: string
+  readonly configDir?: string | undefined
   readonly mcpServers: ReadonlyArray<string>
   readonly offersOpenThread: boolean
   readonly workspace?: string | undefined
@@ -82,6 +91,7 @@ export interface AcpProfile {
     sessionId: string,
     message: string,
   ) => Effect.Effect<void, AcpFailed>
+  readonly steerPrompt?: boolean
   readonly settings?: ReadonlyArray<{ readonly id: string; readonly value: string }>
   readonly lateModelOption?: string
   readonly update?: (update: AcpUpdate) => AcpUpdate | undefined
@@ -95,7 +105,9 @@ export interface AcpProfile {
   readonly review?: (request: unknown) => ReadonlyArray<string> | undefined
   readonly mode?: string
   readonly sessionMeta?: (agent: InitializeResponse) => Record<string, unknown> | undefined
+  readonly forkMeta?: (messageId: string) => Record<string, unknown>
   readonly question?: (call: ToolCallFields) => boolean
+  readonly planUsage?: () => Effect.Effect<PlanUsage | undefined>
   readonly instructionsInPrompt?: string | ((agent: InitializeResponse) => string | undefined)
 }
 
@@ -121,6 +133,7 @@ const decodeToolCall = decode(ToolCallFields)
 const decodeUsage = decode(UsageUpdate)
 const decodeConfigUpdate = decode(ConfigOptionUpdate)
 const decodePermission = decode(PermissionRequest)
+const decodeElicitation = decode(ElicitationCreateRequest)
 const decodePrompt = decode(PromptResponse)
 const decodePromptUsage = decode(PromptUsage)
 const decodeConfigOption = decode(ConfigOption)
@@ -235,11 +248,13 @@ export const acpPrompt = (
   message: AgentUserMessage,
   options: {
     readonly images: boolean
+    readonly embeddedContext?: boolean
     readonly notes?: ReadonlyArray<string>
     readonly links?: ReadonlyArray<AcpFileLink>
   },
 ): ReadonlyArray<unknown> => {
   const images: Array<unknown> = []
+  const resources: Array<unknown> = []
   let text = message.text
   for (const file of message.attachments) {
     switch (file.kind) {
@@ -254,7 +269,18 @@ export const acpPrompt = (
         text += `\n\n<file name="${file.name}">\n${file.text}\n</file>`
         break
       case "pdf":
-        text += `\n\n[The PDF ${file.name} was attached, but this agent cannot read PDF files.]`
+        if (options.embeddedContext === true) {
+          resources.push({
+            type: "resource",
+            resource: {
+              uri: `file:///${encodeURIComponent(file.name)}`,
+              mimeType: "application/pdf",
+              blob: file.base64,
+            },
+          })
+        } else {
+          text += `\n\n[The PDF ${file.name} was attached, but this agent cannot read PDF files.]`
+        }
         break
     }
   }
@@ -263,7 +289,7 @@ export const acpPrompt = (
     text = `[About calls that were declined in your last turn]\n${notes.join("\n")}\n\n${text}`
   }
   const links = (options.links ?? []).map((link) => ({ type: "resource_link", ...link }))
-  return [...images, { type: "text", text }, ...links]
+  return [...images, ...resources, { type: "text", text }, ...links]
 }
 
 export const acpOptionValues = (option: ConfigOption): ReadonlyArray<string> | undefined => {
@@ -316,6 +342,7 @@ export const startAcpRun =
     Effect.gen(function* () {
       const profile = makeProfile({
         cwd: options.cwd,
+        configDir: options.configDir,
         mcpServers: Object.keys(options.extensions.mcpServers),
         offersOpenThread: options.offersOpenThread,
         workspace: options.workspace,
@@ -355,6 +382,9 @@ export const startAcpRun =
       let plans = 0
       let text = ""
       let thought = ""
+      let textMessageId: string | undefined
+      let thoughtMessageId: string | undefined
+      let lastMessageId: string | undefined
 
       const setConfigOptions = (now: ReadonlyArray<ConfigOption>) =>
         Effect.suspend(() => {
@@ -368,13 +398,27 @@ export const startAcpRun =
 
       const flushThought = Effect.suspend(() => {
         const said = thought
+        const messageId = thoughtMessageId
         thought = ""
-        return said === "" ? Effect.void : emit(ACP_THOUGHT, { text: said })
+        thoughtMessageId = undefined
+        return said === ""
+          ? Effect.void
+          : emit(ACP_THOUGHT, {
+              text: said,
+              ...(messageId === undefined ? {} : { messageId }),
+            })
       })
       const flushText = Effect.suspend(() => {
         const said = text
+        const messageId = textMessageId
         text = ""
-        return said === "" ? Effect.void : emit(ACP_TEXT, { text: said })
+        textMessageId = undefined
+        return said === ""
+          ? Effect.void
+          : emit(ACP_TEXT, {
+              text: said,
+              ...(messageId === undefined ? {} : { messageId }),
+            })
       })
       const flush = Effect.andThen(flushThought, flushText)
 
@@ -548,15 +592,70 @@ export const startAcpRun =
           return selected(allowOnce)
         })
 
+      const elicitationServer = (
+        toolCallId: string | null | undefined,
+        meta: unknown,
+      ): Effect.Effect<string> =>
+        Effect.gen(function* () {
+          if (isRecord(meta)) {
+            const direct = meta["serverName"] ?? meta["server"]
+            if (typeof direct === "string" && direct.trim() !== "") return direct.trim()
+          }
+          if (typeof toolCallId === "string" && toolCallId !== "") {
+            const tracked = tools.get(toolCallId)
+            if (tracked !== undefined) {
+              const call = yield* named(tracked.fields)
+              const parsed = parseMcpToolName(call.toolName)
+              if (parsed !== undefined) return parsed.server
+            }
+          }
+          return product
+        })
+
+      const onElicitation = (params: unknown) =>
+        Effect.gen(function* () {
+          if (sessionId === undefined) return { action: "cancel" }
+          const asked = decodeElicitation(params)
+          if (Option.isNone(asked)) {
+            yield* logUnreadable("elicitation/create", params)
+            return { action: "decline" }
+          }
+          const { elicitationId, toolCallId, mode, message, url, requestedSchema, _meta } =
+            asked.value
+          const server = yield* elicitationServer(toolCallId, _meta)
+          const id = elicitationId ?? toolCallId ?? `elicitation-${randomUUID()}`
+          const answer = yield* Effect.raceFirst(
+            answerMcpRequest(options, {
+              id,
+              server,
+              mode: mode ?? undefined,
+              message,
+              url: url ?? undefined,
+              schema: requestedSchema,
+            }),
+            cancelledTurn,
+          )
+          if (answer === undefined) return { action: "cancel" }
+          if (answer.action === "accept") {
+            return answer.content === null
+              ? { action: "accept" }
+              : { action: "accept", content: answer.content }
+          }
+          if (answer.said !== undefined) yield* explain(answer.said)
+          return { action: "decline" }
+        })
+
       const onRequest = (request: AgentMessage): Effect.Effect<unknown, AcpFailed> =>
         request.method === "session/request_permission"
           ? onPermission(request.params)
-          : Effect.fail(
-              new AcpFailed({
-                reason: `Humanity does not answer ${request.method}.`,
-                unsupported: true,
-              }),
-            )
+          : request.method === "elicitation/create"
+            ? onElicitation(request.params)
+            : Effect.fail(
+                new AcpFailed({
+                  reason: `Humanity does not answer ${request.method}.`,
+                  unsupported: true,
+                }),
+              )
 
       const onNotification = ({ method, params }: AgentMessage) =>
         Effect.gen(function* () {
@@ -599,6 +698,10 @@ export const startAcpRun =
               const chunk = said.value.content.text ?? ""
               if (chunk === "" || inSubtask) return
               yield* flushThought
+              if (typeof said.value.messageId === "string" && said.value.messageId !== "") {
+                textMessageId = said.value.messageId
+                lastMessageId = said.value.messageId
+              }
               text += chunk
               return yield* emit(ACP_TEXT_DELTA, { text: chunk })
             }
@@ -608,6 +711,10 @@ export const startAcpRun =
               const chunk = said.value.content.text ?? ""
               if (chunk === "" || inSubtask) return
               yield* flushText
+              if (typeof said.value.messageId === "string" && said.value.messageId !== "") {
+                thoughtMessageId = said.value.messageId
+                lastMessageId = said.value.messageId
+              }
               thought += chunk
               return yield* emit(ACP_THOUGHT_DELTA, { text: chunk })
             }
@@ -812,6 +919,7 @@ export const startAcpRun =
           }
           turn = current
           finished.clear()
+          lastMessageId = undefined
           const startedAt = yield* Clock.currentTimeMillis
           const told = notes.splice(0)
           const instructions = pendingInstructions
@@ -843,6 +951,9 @@ export const startAcpRun =
                       },
                   {
                     images: connected.agent.agentCapabilities?.promptCapabilities?.image === true,
+                    embeddedContext:
+                      connected.agent.agentCapabilities?.promptCapabilities?.embeddedContext ===
+                      true,
                     notes: told,
                     links,
                   },
@@ -880,6 +991,8 @@ export const startAcpRun =
           else pendingInstructions = undefined
           if (answered._tag === "Failure" && answered.failure === stuck) return yield* stuck
           const usage = Option.getOrUndefined(decodePromptUsage(prompted?.usage))
+          const turnMessageId = lastMessageId
+          lastMessageId = undefined
           yield* emit(ACP_TURN_COMPLETED, {
             stopReason:
               prompted?.stopReason ?? (answered._tag === "Success" ? "end_turn" : "failed"),
@@ -894,10 +1007,16 @@ export const startAcpRun =
                     cachedReadTokens: usage.cachedReadTokens ?? 0,
                     cachedWriteTokens: usage.cachedWriteTokens ?? 0,
                   },
-          } satisfies AcpTurnCompleted)
+            ...(turnMessageId === undefined ? {} : { messageId: turnMessageId }),
+          })
         })
 
-      const reopen = (connected: AcpConnection, session: string, settings: object, fork: boolean) =>
+      const reopen = (
+        connected: AcpConnection,
+        session: string,
+        settings: Record<string, unknown>,
+        fork: boolean,
+      ) =>
         Effect.gen(function* () {
           const can = connected.agent.agentCapabilities
           if (fork) {
@@ -908,9 +1027,16 @@ export const startAcpRun =
                 reason: `${product} cannot fork an existing session.`,
               })
             }
+            const extraMeta =
+              options.forkAt !== undefined && options.forkAt !== ""
+                ? profile.forkMeta?.(options.forkAt)
+                : undefined
+            const mergedMeta =
+              extraMeta === undefined ? settings["_meta"] : mergeMeta(settings["_meta"], extraMeta)
             const response = yield* connected.request("session/fork", {
               sessionId: session,
               ...settings,
+              ...(mergedMeta === undefined ? {} : { _meta: mergedMeta }),
             })
             return Option.getOrUndefined(decodeSession(response))
           }
@@ -1017,19 +1143,44 @@ export const startAcpRun =
       )
 
       const steerTurn = (message: AgentUserMessage) =>
-        Effect.suspend(() =>
-          turn === undefined
-            ? Effect.succeed(false)
-            : steerWith(message.text).pipe(
-                Effect.as(true),
-                Effect.orElseSucceed(() => false),
-              ),
-        )
+        Effect.gen(function* () {
+          if (profile.steerPrompt === true) {
+            if (
+              turn === undefined ||
+              !turn.prompted ||
+              connection === undefined ||
+              sessionId === undefined
+            ) {
+              return false
+            }
+            const connected = connection
+            const activeSession = sessionId
+            const links = yield* acpFileLinks(options.cwd, message.mentions ?? [])
+            const prompt = acpPrompt(message, {
+              images: connected.agent.agentCapabilities?.promptCapabilities?.image === true,
+              embeddedContext:
+                connected.agent.agentCapabilities?.promptCapabilities?.embeddedContext === true,
+              links,
+            })
+            yield* connected.request("session/prompt", { sessionId: activeSession, prompt }).pipe(
+              Effect.catch((error) => Effect.logWarning("acp steer prompt failed", error.reason)),
+              Effect.forkIn(own),
+            )
+            return true
+          }
+          if (turn === undefined) return false
+          return yield* steerWith(message.text).pipe(
+            Effect.as(true),
+            Effect.orElseSucceed(() => false),
+          )
+        })
 
       return {
         messages: Stream.fromQueue(outbox),
         send: (message: AgentUserMessage) => Queue.offer(inbox, message).pipe(Effect.asVoid),
-        ...(profile.steer === undefined ? {} : { steer: steerTurn }),
+        ...(profile.steer === undefined && profile.steerPrompt !== true
+          ? {}
+          : { steer: steerTurn }),
         interrupt: interruptTurn,
         setModel: (next: string | undefined) =>
           Effect.gen(function* () {
@@ -1078,6 +1229,7 @@ export const startAcpRun =
             }),
           ),
         contextUsage: Effect.sync(() => context),
-        planUsage: Effect.succeed(undefined),
+        planUsage:
+          profile.planUsage === undefined ? Effect.succeed(undefined) : profile.planUsage(),
       } satisfies AgentRun
     })

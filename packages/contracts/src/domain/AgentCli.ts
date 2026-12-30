@@ -5,7 +5,7 @@ export const CLI_MINIMUM_VERSIONS: Readonly<Record<AgentProvider, string | null>
   "claude-code": "2.1.358",
   codex: "0.169.0",
   kiro: "3.0.0",
-  antigravity: "1.5.2",
+  antigravity: "1.6.0",
 }
 
 export const CLI_COMMANDS: Readonly<Record<AgentProvider, string>> = {

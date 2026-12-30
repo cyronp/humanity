@@ -121,10 +121,19 @@ describe("acpToolCall", () => {
       acpToolCall(call({ kind: "read", title: "Read a.ts", locations: [{ path: "/w/a.ts" }] })),
     ).toEqual({ toolName: "Read", input: { file_path: "/w/a.ts" } })
     expect(
+      acpToolCall(call({ kind: "read", title: "Read a.ts", rawInput: { Path: "/w/b.ts" } })),
+    ).toEqual({ toolName: "Read", input: { file_path: "/w/b.ts" } })
+    expect(
       acpToolCall(call({ kind: "search", title: "TODO", rawInput: { pattern: "TODO" } })),
     ).toEqual({
       toolName: "Grep",
       input: { pattern: "TODO" },
+    })
+    expect(
+      acpToolCall(call({ kind: "search", rawInput: { Pattern: "FIXME", SearchPath: "/w/src" } })),
+    ).toEqual({
+      toolName: "Grep",
+      input: { pattern: "FIXME", path: "/w/src" },
     })
   })
 

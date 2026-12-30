@@ -5,6 +5,7 @@ import {
   antigravityEdit,
   antigravityMcpTool,
   antigravityModelsFromList,
+  antigravityPlanUsage,
   antigravityProfile,
   antigravitySettingsProblem,
   antigravitySignedIn,
@@ -102,6 +103,10 @@ describe("antigravitySettingsProblem", () => {
     assert.include(problem, 'the allow rule "mcp(linter/*)"')
     assert.notInclude(problem, "read_file(docs/)")
     assert.include(problem, path)
+    assert.include(
+      antigravitySettingsProblem(JSON.stringify({ allowNonWorkspaceAccess: true }), path),
+      '"allowNonWorkspaceAccess": true',
+    )
   })
 
   it("does not guess at settings it cannot read", () => {
@@ -126,6 +131,16 @@ describe("antigravityMcpTool", () => {
     assert.strictEqual(
       antigravityMcpTool(call({ name: "mcp_humanity_terminal_send" }), servers)?.toolName,
       "mcp__humanity__terminal_send",
+    )
+    assert.deepStrictEqual(
+      antigravityMcpTool(
+        call({
+          name: "call_mcp_tool",
+          rawInput: { ServerName: "my_docs", ToolName: "search_all", Arguments: { q: "acp" } },
+        }),
+        servers,
+      ),
+      { toolName: "mcp__my_docs__search_all", input: { q: "acp" } },
     )
     assert.isUndefined(antigravityMcpTool(call({ title: "Run mcp_unknown_tool" }), servers))
     assert.isUndefined(antigravityMcpTool(call({ title: "npm test" }), servers))
@@ -188,6 +203,52 @@ describe("antigravityEdit", () => {
       assert.deepStrictEqual(written?.input, {
         changes: [{ path: "/work/repo/notes.md", kind: "add", diff: "# Notes\n" }],
       })
+
+      const modernWrite = yield* antigravityEdit(
+        call({
+          kind: "edit",
+          rawInput: { Path: "/work/repo/src/app.ts", Content: "five\n", Append: true },
+        }),
+        cwd,
+        read,
+      )
+      assert.deepStrictEqual(modernWrite?.input, {
+        changes: [
+          {
+            path: "/work/repo/src/app.ts",
+            kind: "update",
+            diff: "@@ -2,3 +2,4 @@\n two\n three\n four\n+five",
+          },
+        ],
+      })
+
+      const modernMultiEdit = yield* antigravityEdit(
+        call({
+          kind: "edit",
+          rawInput: {
+            Path: "/work/repo/src/app.ts",
+            Edits: [
+              { Target: "one\n", Replacement: "ONE\n" },
+              { Target: "four\n", Replacement: "FOUR\n" },
+            ],
+          },
+          content: [
+            { type: "diff", path: "/work/repo/src/app.ts", oldText: "one\n", newText: "ONE\n" },
+            { type: "diff", path: "/work/repo/src/app.ts", oldText: "four\n", newText: "FOUR\n" },
+          ],
+        }),
+        cwd,
+        read,
+      )
+      assert.deepStrictEqual(modernMultiEdit?.input, {
+        changes: [
+          {
+            path: "/work/repo/src/app.ts",
+            kind: "update",
+            diff: "@@ -1,4 +1,4 @@\n-one\n+ONE\n two\n three\n-four\n+FOUR",
+          },
+        ],
+      })
     }),
   )
 
@@ -231,8 +292,14 @@ describe("antigravityProfile", () => {
     assert.isFalse(profile.question?.(call({ toolCallId: "call_7" })))
   })
 
-  it("adds Humanity's instructions in sessionMeta when supported, and falls back to the prompt otherwise", () => {
-    assert.isUndefined(profile.sessionMeta?.({}))
+  it("adds Humanity's instructions and eager MCP server in sessionMeta when supported", () => {
+    assert.deepStrictEqual(profile.sessionMeta?.({}), {
+      antigravity: { eagerMcpServers: ["humanity"] },
+    })
+    assert.isTrue(profile.steerPrompt)
+    assert.deepStrictEqual(profile.forkMeta?.("step-9"), {
+      jetbrains: { air: { fork: { messageId: "step-9" } } },
+    })
     const fallback =
       typeof profile.instructionsInPrompt === "function"
         ? profile.instructionsInPrompt({})
@@ -242,8 +309,12 @@ describe("antigravityProfile", () => {
       agentCapabilities: { _meta: { antigravity: { systemPrompt: { append: true } } } },
     }
     const meta = profile.sessionMeta?.(supported)
-    const append = (meta?.["antigravity"] as { systemPrompt: { append: string } }).systemPrompt
-      .append
+    const antigravity = meta?.["antigravity"] as {
+      eagerMcpServers: ReadonlyArray<string>
+      systemPrompt: { append: string }
+    }
+    assert.deepStrictEqual(antigravity.eagerMcpServers, ["humanity"])
+    const append = antigravity.systemPrompt.append
     assert.include(append, "running inside Humanity")
     assert.notInclude(append, "open_thread")
     assert.isUndefined(
@@ -251,5 +322,55 @@ describe("antigravityProfile", () => {
         ? profile.instructionsInPrompt(supported)
         : undefined,
     )
+  })
+})
+
+describe("antigravityPlanUsage", () => {
+  it("reads 5-hour and weekly quotas from agy usage JSON", () => {
+    const plan = antigravityPlanUsage(
+      JSON.stringify({
+        quota: {
+          "gemini-5h": {
+            remaining_fraction: 0.78,
+            reset_time: "2026-12-30T21:00:00Z",
+          },
+          "gemini-weekly": {
+            remaining_fraction: 0.9378,
+            reset_time: "2027-01-06T07:50:32Z",
+          },
+          "disabled-bucket": {
+            remaining_fraction: 0,
+            disabled: true,
+          },
+        },
+      }),
+    )
+    assert.deepStrictEqual(plan, {
+      fiveHour: { utilization: 22, resetsAt: "2026-12-30T21:00:00.000Z" },
+      sevenDay: { utilization: 6.22, resetsAt: "2027-01-06T07:50:32.000Z" },
+      models: [],
+    })
+  })
+
+  it("normalizes epoch reset timestamps and ignores non-quota payloads", () => {
+    const plan = antigravityPlanUsage(
+      JSON.stringify({
+        quotas: [
+          {
+            id: "claude-5h",
+            display_name: "Claude (5h)",
+            remaining_fraction: 1,
+            reset_time: "1970-01-01T00:00:00Z",
+          },
+        ],
+      }),
+    )
+    assert.deepStrictEqual(plan, {
+      fiveHour: { utilization: 0, resetsAt: null },
+      sevenDay: null,
+      models: [],
+    })
+    assert.isUndefined(antigravityPlanUsage("{}"))
+    assert.isUndefined(antigravityPlanUsage("not json"))
   })
 })

@@ -8,6 +8,7 @@ import {
   type SessionUsage,
 } from "@humanity/contracts"
 import { DateTime, Effect, Option } from "effect"
+import { Antigravity } from "../antigravity/Antigravity.ts"
 import { ClaudeCode } from "../claude/ClaudeCode.ts"
 import { Codex } from "../codex/Codex.ts"
 import { SessionRepo } from "../db/SessionRepo.ts"
@@ -23,6 +24,7 @@ export const makeSessionUsage = Effect.gen(function* () {
   const accounts = yield* ProviderAccounts
   const claude = yield* ClaudeCode
   const codex = yield* Codex
+  const antigravity = yield* Antigravity
   const planReaders: Readonly<
     Record<
       AgentProvider,
@@ -32,7 +34,7 @@ export const makeSessionUsage = Effect.gen(function* () {
     "claude-code": claude.planUsage,
     codex: codex.planUsage,
     kiro: null,
-    antigravity: null,
+    antigravity: antigravity.planUsage,
   }
 
   const store = (
@@ -107,7 +109,14 @@ export const makeSessionUsage = Effect.gen(function* () {
         Effect.flatMap(accounts.codex.configDirFor(accountId), (dir) => codex.planUsage(dir)),
     },
     { provider: "kiro", accounts: signedIn(accounts.kiro) },
-    { provider: "antigravity", accounts: signedIn(accounts.antigravity) },
+    {
+      provider: "antigravity",
+      accounts: signedIn(accounts.antigravity),
+      plan: (accountId) =>
+        Effect.flatMap(accounts.antigravity.configDirFor(accountId), (dir) =>
+          antigravity.planUsage(dir),
+        ),
+    },
   ])
 
   return { store, refreshIdle, otherAccounts: readAccountsUsage }

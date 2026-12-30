@@ -41,6 +41,10 @@ import { withMentions } from "./mentions.ts"
 import { systemPromptAppend } from "./instructions.ts"
 import { Kiro } from "../kiro/Kiro.ts"
 import { Antigravity } from "../antigravity/Antigravity.ts"
+import {
+  antigravityFoldersIn,
+  readAntigravityProjectSettingsProblem,
+} from "../antigravity/projectSettings.ts"
 import { claudeFoldersIn, readClaudeProjectSettingsProblem } from "../claude/projectSettings.ts"
 import { HUMANITY_TOOL_TIMEOUT_MS } from "../mcp/HumanityMcp.ts"
 import { APP_VERSION } from "../version.ts"
@@ -239,7 +243,19 @@ export const AgentRunnerLive = Layer.effect(
     const kiro = yield* Kiro
     const startKiro = startAcpRun(kiro.connect, kiro.profile)
     const antigravity = yield* Antigravity
-    const startAntigravity = startAcpRun(antigravity.connect, antigravity.profile)
+    const runAntigravity = startAcpRun(antigravity.connect, antigravity.profile)
+    const startAntigravity = (options: AgentRunOptions) =>
+      Effect.gen(function* () {
+        if (options.trustProjectSettings !== true) {
+          const problem = yield* antigravityFoldersIn(spawner, options.cwd).pipe(
+            Effect.flatMap((folders) =>
+              Effect.promise(() => readAntigravityProjectSettingsProblem(options.cwd, folders)),
+            ),
+          )
+          if (problem !== undefined) return notStarted(problem)
+        }
+        return yield* runAntigravity(options)
+      })
 
     const startClaude = (options: AgentRunOptions) =>
       Effect.gen(function* () {

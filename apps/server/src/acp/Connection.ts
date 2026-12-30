@@ -198,6 +198,7 @@ export const connectAcp = (
       clientCapabilities: {
         fs: { readTextFile: false, writeTextFile: false },
         terminal: false,
+        elicitation: { form: {}, url: {} },
       },
     }).pipe(
       Effect.timeoutOrElse({

@@ -1124,23 +1124,99 @@ describe("an ACP run", () => {
       }),
   )
 
-  it.live("forks a session natively via session/fork when advertised", () =>
+  it.live(
+    "forks a session natively via session/fork with forkMeta and captures messageId anchors",
+    () =>
+      Effect.gen(function* () {
+        const agent = yield* fakeAgent({
+          agentCapabilities: { sessionCapabilities: { fork: {} } },
+        })
+        agent.answers["session/fork"] = () => ({ sessionId: "session-forked" })
+        const run = yield* startAcpRun(agent.connect, () => ({
+          product: "Test agent",
+          sessionMeta: () => ({ antigravity: { eagerMcpServers: ["humanity"] } }),
+          forkMeta: (messageId) => ({ jetbrains: { air: { fork: { messageId } } } }),
+        }))(runOptions(allow, { resume: "session-old", forkAt: "msg-42" }))
+        const [ready] = yield* take(run, 1)
+        assert.deepStrictEqual(agent.called("session/fork")[0]?.params, {
+          sessionId: "session-old",
+          cwd: "/work/repo",
+          mcpServers: [],
+          _meta: {
+            antigravity: { eagerMcpServers: ["humanity"] },
+            jetbrains: { air: { fork: { messageId: "msg-42" } } },
+          },
+        })
+        assert.deepStrictEqual(ready?.params, { sessionId: "session-forked", model: "" })
+
+        yield* run.send({ text: "Continue", attachments: [] })
+        yield* waitFor(agent)("session/prompt")
+        yield* agent.update(
+          "agent_message_chunk",
+          {
+            content: { type: "text", text: "Done." },
+            messageId: "msg-43",
+          },
+          "session-forked",
+        )
+        yield* agent.endTurn()
+        const events = yield* take(run, 3)
+        assert.deepStrictEqual(events[1]?.params, { text: "Done.", messageId: "msg-43" })
+        assert.strictEqual((events[2]?.params as Record<string, unknown>)["messageId"], "msg-43")
+      }),
+  )
+
+  it.live("steers a running turn via concurrent session/prompt when steerPrompt is enabled", () =>
     Effect.gen(function* () {
-      const agent = yield* fakeAgent({
-        agentCapabilities: { sessionCapabilities: { fork: {} } },
+      const agent = yield* fakeAgent()
+      const run = yield* startAcpRun(agent.connect, () => ({
+        product: "Test agent",
+        steerPrompt: true,
+      }))(runOptions(allow))
+      assert.isFalse(yield* run.steer!({ text: "Too early", attachments: [] }))
+      yield* run.send({ text: "Start", attachments: [] })
+      yield* waitFor(agent)("session/prompt")
+      assert.isTrue(yield* run.steer!({ text: "Actually do B", attachments: [] }))
+      const second = yield* waitFor(agent)("session/prompt", 2)
+      assert.deepStrictEqual(second?.params, {
+        sessionId: SESSION,
+        prompt: [{ type: "text", text: "Actually do B" }],
       })
-      agent.answers["session/fork"] = () => ({ sessionId: "session-forked" })
+    }),
+  )
+
+  it.live("answers ACP elicitation/create requests through Humanity's question UI", () =>
+    Effect.gen(function* () {
+      const agent = yield* fakeAgent()
       const run = yield* startAcpRun(
         agent.connect,
         profile,
-      )(runOptions(allow, { resume: "session-old", forkAt: "turn-1" }))
-      const [ready] = yield* take(run, 1)
-      assert.deepStrictEqual(agent.called("session/fork")[0]?.params, {
-        sessionId: "session-old",
-        cwd: "/work/repo",
-        mcpServers: [],
+      )(
+        runOptions((request) => {
+          const questions = (request.input["questions"] ?? []) as ReadonlyArray<{
+            readonly question: string
+          }>
+          return {
+            behavior: "allow",
+            updatedInput: {
+              answers: Object.fromEntries(questions.map((q) => [q.question, "staging"])),
+            },
+          }
+        }),
+      )
+      yield* run.send({ text: "Deploy", attachments: [] })
+      yield* waitFor(agent)("session/prompt")
+      const answer = yield* agent.ask("elicitation/create", {
+        elicitationId: "e1",
+        mode: "form",
+        message: "Pick a target",
+        requestedSchema: {
+          type: "object",
+          properties: { env: { type: "string", enum: ["staging", "prod"] } },
+          required: ["env"],
+        },
       })
-      assert.deepStrictEqual(ready?.params, { sessionId: "session-forked", model: "" })
+      assert.deepStrictEqual(answer, { action: "accept", content: { env: "staging" } })
     }),
   )
 })
@@ -1155,12 +1231,27 @@ describe("acpPrompt", () => {
     ],
   } as const
 
-  it("sends images to an agent that reads them, and files inline", () => {
+  it("sends images and embedded PDFs when the agent advertises support", () => {
     assert.deepStrictEqual(acpPrompt(message, { images: true }), [
       { type: "image", data: "AAAA", mimeType: "image/png" },
       {
         type: "text",
         text: 'Look\n\n<file name="notes.md">\nhello\n</file>\n\n[The PDF spec.pdf was attached, but this agent cannot read PDF files.]',
+      },
+    ])
+    assert.deepStrictEqual(acpPrompt(message, { images: true, embeddedContext: true }), [
+      { type: "image", data: "AAAA", mimeType: "image/png" },
+      {
+        type: "resource",
+        resource: {
+          uri: "file:///spec.pdf",
+          mimeType: "application/pdf",
+          blob: "BBBB",
+        },
+      },
+      {
+        type: "text",
+        text: 'Look\n\n<file name="notes.md">\nhello\n</file>',
       },
     ])
   })

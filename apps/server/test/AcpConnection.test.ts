@@ -43,7 +43,11 @@ describe("an ACP connection", () => {
       assert.deepStrictEqual(yield* connection.request("client"), {
         protocolVersion: 1,
         clientInfo: { name: "humanity", title: "Humanity", version: "0.1.0" },
-        clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+        clientCapabilities: {
+          fs: { readTextFile: false, writeTextFile: false },
+          terminal: false,
+          elicitation: { form: {}, url: {} },
+        },
       })
       assert.deepStrictEqual(yield* connection.request("echo", { a: 1 }), { a: 1 })
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
