@@ -5,7 +5,10 @@ import {
   PATCH_TOOL,
   PROVIDER_NAMES,
   QUESTION_TOOL,
+  describePreviewAct,
   forgeCall,
+  PREVIEW_ACT_TOOL,
+  PreviewAct,
   POWERSHELL_TOOL,
   SHELL_TOOL,
   checksOverview,
@@ -25,6 +28,7 @@ import {
   visualIn,
   visualText,
 } from "@humanity/contracts"
+import { Option, Schema } from "effect"
 import { isRecord } from "../unknown.ts"
 
 export interface HistoryEntry {
@@ -150,6 +154,15 @@ export const describeCall = (name: string, input: unknown): string => {
         ? "Inspected the Browser's page"
         : `Inspected \`${selector}\` in the Browser's page`
     }
+    case PREVIEW_ACT_TOOL:
+    case "mcp__humanity__preview_act": {
+      const act = Schema.decodeUnknownOption(PreviewAct)(fields)
+      return `Used the Browser's page${Option.isSome(act) ? `: ${oneLine(describePreviewAct(act.value))}` : ""}`
+    }
+    case "mcp__humanity__preview_wait_for":
+      return `Waited for ${stringField(fields, "text", "selector") ?? "the Browser's page"} in the Browser`
+    case "mcp__humanity__preview_resize":
+      return "Resized the Browser's page"
     case "mcp__humanity__preview_list_servers":
       return "Listed the local servers"
     case TERMINAL_RESTART_TOOL:

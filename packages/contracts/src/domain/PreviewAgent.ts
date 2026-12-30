@@ -2,6 +2,45 @@ import { Schema } from "effect"
 
 export const PageIssueKind = Schema.Literals(["all", "console", "network"])
 
+export const PreviewAct = Schema.Union([
+  Schema.Struct({ action: Schema.Literal("click"), selector: Schema.NonEmptyString }),
+  Schema.Struct({ action: Schema.Literal("hover"), selector: Schema.NonEmptyString }),
+  Schema.Struct({
+    action: Schema.Literal("type"),
+    selector: Schema.NonEmptyString,
+    text: Schema.String,
+  }),
+  Schema.Struct({
+    action: Schema.Literal("select"),
+    selector: Schema.NonEmptyString,
+    text: Schema.String,
+  }),
+  Schema.Struct({
+    action: Schema.Literal("press"),
+    selector: Schema.optional(Schema.String),
+    key: Schema.NonEmptyString,
+  }),
+  Schema.Struct({ action: Schema.Literal("scroll"), selector: Schema.NonEmptyString }),
+])
+export type PreviewAct = typeof PreviewAct.Type
+
+export const describePreviewAct = (act: PreviewAct): string => {
+  switch (act.action) {
+    case "click":
+      return `Click ${act.selector}`
+    case "hover":
+      return `Hover over ${act.selector}`
+    case "type":
+      return `Type "${act.text}" in ${act.selector}`
+    case "select":
+      return `Choose "${act.text}" in ${act.selector}`
+    case "press":
+      return `Press ${act.key}${act.selector === undefined ? "" : ` in ${act.selector}`}`
+    case "scroll":
+      return `Scroll to ${act.selector}`
+  }
+}
+
 export const PreviewAgentAction = Schema.Union([
   Schema.TaggedStruct("Navigate", { url: Schema.String }),
   Schema.TaggedStruct("Issues", {
@@ -14,6 +53,19 @@ export const PreviewAgentAction = Schema.Union([
     fullPage: Schema.Boolean,
   }),
   Schema.TaggedStruct("Inspect", { selector: Schema.NullOr(Schema.String) }),
+  Schema.TaggedStruct("Act", { act: PreviewAct }),
+  Schema.TaggedStruct("WaitFor", {
+    selector: Schema.NullOr(Schema.String),
+    text: Schema.NullOr(Schema.String),
+    gone: Schema.Boolean,
+    timeoutMs: Schema.Int,
+  }),
+  Schema.TaggedStruct("Resize", {
+    device: Schema.NullOr(Schema.String),
+    landscape: Schema.Boolean,
+    width: Schema.NullOr(Schema.Int),
+    height: Schema.NullOr(Schema.Int),
+  }),
 ])
 export type PreviewAgentAction = typeof PreviewAgentAction.Type
 

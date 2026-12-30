@@ -5,6 +5,7 @@ import {
   type PendingConfirmation,
   parseMcpToolName,
   type ProjectId,
+  PREVIEW_ACT_TOOL,
   PREVIEW_NAVIGATE_TOOL,
   RUN_CHECKS_TOOL,
   type SecretFinding,
@@ -52,6 +53,9 @@ function CallPreview({ confirmation }: { readonly confirmation: PendingConfirmat
   const command = input["command"]
   const url = confirmation.toolName === PREVIEW_NAVIGATE_TOOL ? input["url"] : undefined
   const text = typeof url === "string" ? url : typeof command === "string" ? command : undefined
+  if (confirmation.toolName === PREVIEW_ACT_TOOL && typeof input["description"] === "string") {
+    return <p className="px-3.5 py-3 font-mono text-xs break-words">{input["description"]}</p>
+  }
   if (text === undefined) return <JsonBlock value={confirmation.input} className={BARE} />
   return (
     <CodeBlock size="sm" className={BARE}>
@@ -79,7 +83,12 @@ const terminalAction = (name: string) =>
 
 const toolLabel = (name: string, input: unknown): string | undefined => {
   if (forgeCall(name, input) !== undefined) return forgeBranches(asRecord(input))
-  if (name === SHELL_TOOL || name === RUN_CHECKS_TOOL || name === PREVIEW_NAVIGATE_TOOL)
+  if (
+    name === SHELL_TOOL ||
+    name === RUN_CHECKS_TOOL ||
+    name === PREVIEW_NAVIGATE_TOOL ||
+    name === PREVIEW_ACT_TOOL
+  )
     return undefined
   if (isTerminalCommandTool(name)) {
     const terminal = asRecord(input)["terminal"]
@@ -130,6 +139,7 @@ const promptFor = (confirmation: PendingConfirmation, secrets: boolean): string 
   const forge = forgeCall(confirmation.toolName, confirmation.input)
   if (forge !== undefined) return `${forge.asks}?`
   if (confirmation.toolName === PREVIEW_NAVIGATE_TOOL) return "Allow opening this page?"
+  if (confirmation.toolName === PREVIEW_ACT_TOOL) return "Allow this on the page?"
   if (confirmation.toolName === RUN_CHECKS_TOOL) return "Allow running the checks?"
   return command === undefined ? "Allow this call?" : "Allow this command?"
 }
@@ -182,7 +192,10 @@ export const ConfirmationCard = memo(function ConfirmationCard({
   }
 
   const input = asRecord(confirmation.input)
-  const description = typeof input["description"] === "string" ? input["description"].trim() : ""
+  const description =
+    typeof input["description"] === "string" && confirmation.toolName !== PREVIEW_ACT_TOOL
+      ? input["description"].trim()
+      : ""
   const named = isTerminalCommandTool(confirmation.toolName) && description !== ""
   const tool = named ? undefined : toolLabel(confirmation.toolName, confirmation.input)
   const secrets = confirmation.secrets ?? []

@@ -23,7 +23,7 @@ import {
   ScrollText,
 } from "lucide-react"
 import { TerminalOutput } from "../CodeBlock.tsx"
-import { stringField } from "../inputs.ts"
+import { numberField, stringField } from "../inputs.ts"
 import { said, type ToolCallProps, type ToolRenderer } from "../registry.ts"
 import { DetailSection, Line } from "./common.tsx"
 
@@ -60,7 +60,9 @@ function ForgeSummary({ toolName, input, call, state }: ToolCallProps) {
       </Line>
     )
   }
-  const about = (output === undefined ? undefined : forgeSubjectOf(output)) ?? forge.about
+  const subject = output === undefined ? undefined : forgeSubjectOf(output)
+  const numbered = numberField(input, "number") !== undefined
+  const about = (numbered ? subject?.replace(/^[#!]\d+ /, "") : subject) ?? forge.about
   return <Line verb={verb}>{about !== undefined && <span className="truncate">{about}</span>}</Line>
 }
 

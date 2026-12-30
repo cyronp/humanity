@@ -1,14 +1,19 @@
 import {
+  describePreviewAct,
   isScreenshotName,
   type LocalServer,
+  PREVIEW_ACT_TOOL,
+  PREVIEW_DEVICES,
   PREVIEW_NAVIGATE_TOOL,
   PREVIEW_SCREENSHOT_PREFIX,
+  PreviewAct,
   type PreviewAgentAction,
   type PreviewToolName,
   previewTarget,
   type SessionId,
   type TerminalInfo,
   terminalLabel,
+  VIEWPORT_LIMITS,
 } from "@humanity/contracts"
 import { Effect, type FileSystem, Option, Schema } from "effect"
 import { randomUUID } from "node:crypto"
@@ -32,6 +37,8 @@ export const MAX_SCREENSHOTS_PER_THREAD = 20
 const NAVIGATE_TIMEOUT = "20 seconds"
 const READ_TIMEOUT = "10 seconds"
 const SCREENSHOT_TIMEOUT = "30 seconds"
+const DEFAULT_WAIT_SECONDS = 10
+const MAX_WAIT_SECONDS = 60
 
 const ALWAYS_LOAD = { "anthropic/alwaysLoad": true } as const
 
@@ -112,6 +119,63 @@ export const PREVIEW_TOOL_DEFINITIONS = [
     annotations: { readOnlyHint: true, openWorldHint: false },
     _meta: ALWAYS_LOAD,
   },
+  {
+    name: "preview_act",
+    title: "Use the page",
+    description:
+      "Acts on the local page the Browser shows, as a person would: `click`, `hover` or `scroll` to an element, `type` text in a field (replacing what it holds), `select` an option, or `press` a key (`Enter`, `Escape`, `ArrowDown`). Take the selector from preview_inspect. Then check the result with preview_wait_for or preview_screenshot. Needs the desktop app.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        action: { type: "string", enum: ["click", "hover", "type", "select", "press", "scroll"] },
+        selector: { ...selectorArgument, description: "Needed by all but `press`." },
+        text: { type: "string", description: "What to type, or the option to select." },
+        key: { type: "string", description: "The key to press." },
+      },
+      required: ["action"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  },
+  {
+    name: "preview_wait_for",
+    title: "Wait for the page",
+    description:
+      "Waits until the page the Browser shows has a visible element matching `selector`, or the `text`; with `gone: true`, until it no longer has it. Needs the desktop app.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        selector: selectorArgument,
+        text: { type: "string" },
+        gone: { type: "boolean" },
+        timeout_seconds: {
+          type: "integer",
+          minimum: 1,
+          maximum: 60,
+          description: "10 if left out.",
+        },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: "preview_resize",
+    title: "Resize the page",
+    description:
+      "Shows the page at another size: a `device`, or a `width` and `height` in pixels. With neither, it fills the Browser again.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        device: { type: "string", enum: PREVIEW_DEVICES.map((device) => device.id) },
+        landscape: { type: "boolean" },
+        width: { type: "integer", minimum: VIEWPORT_LIMITS.min, maximum: VIEWPORT_LIMITS.max },
+        height: { type: "integer", minimum: VIEWPORT_LIMITS.min, maximum: VIEWPORT_LIMITS.max },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  },
 ]
 
 const NavigateArgs = Schema.Struct({ url: Schema.String })
@@ -123,6 +187,20 @@ const IssuesArgs = Schema.Struct({
 const ScreenshotArgs = Schema.Struct({
   selector: Schema.optional(Schema.String),
   full_page: Schema.optional(Schema.Boolean),
+})
+const WaitArgs = Schema.Struct({
+  selector: Schema.optional(Schema.String),
+  text: Schema.optional(Schema.String),
+  gone: Schema.optional(Schema.Boolean),
+  timeout_seconds: Schema.optional(
+    Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: MAX_WAIT_SECONDS })),
+  ),
+})
+const ResizeArgs = Schema.Struct({
+  device: Schema.optional(Schema.String),
+  landscape: Schema.optional(Schema.Boolean),
+  width: Schema.optional(Schema.Int),
+  height: Schema.optional(Schema.Int),
 })
 const InspectArgs = Schema.Struct({ selector: Schema.optional(Schema.String) })
 
@@ -280,6 +358,69 @@ export const makePreviewTools = (deps: PreviewToolsDeps) => {
       return "isError" in reply ? reply : ok(reply.text)
     })
 
+  const act = (args: unknown, toolUseId: string | undefined) =>
+    Effect.gen(function* () {
+      const decoded = decode(PreviewAct, args)
+      if (Option.isNone(decoded)) return invalid("preview_act")
+      const wanted = decoded.value
+      const decision = yield* deps.decide({
+        toolName: PREVIEW_ACT_TOOL,
+        input: { ...wanted, description: describePreviewAct(wanted) },
+        toolUseId: toolUseId ?? `preview-${randomUUID()}`,
+      })
+      if (decision.behavior === "deny") return fail(`Nothing was done. ${decision.message}`)
+      const reply = yield* ask({ _tag: "Act", act: wanted }, READ_TIMEOUT)
+      return "isError" in reply ? reply : ok(reply.text)
+    })
+
+  const waitFor = (args: unknown) =>
+    Effect.gen(function* () {
+      const decoded = decode(WaitArgs, args)
+      if (Option.isNone(decoded)) return invalid("preview_wait_for")
+      const { selector, text, gone = false, timeout_seconds } = decoded.value
+      if ((selector ?? "") === "" && (text ?? "") === "") {
+        return fail("Pass a selector or a text to wait for.")
+      }
+      const seconds = timeout_seconds ?? DEFAULT_WAIT_SECONDS
+      const reply = yield* ask(
+        {
+          _tag: "WaitFor",
+          selector: selector || null,
+          text: text || null,
+          gone,
+          timeoutMs: seconds * 1000,
+        },
+        `${seconds + 5} seconds`,
+      )
+      return "isError" in reply ? reply : ok(reply.text)
+    })
+
+  const resize = (args: unknown) =>
+    Effect.gen(function* () {
+      const decoded = decode(ResizeArgs, args)
+      if (Option.isNone(decoded)) return invalid("preview_resize")
+      const { device, landscape = false, width, height } = decoded.value
+      if (device !== undefined && !PREVIEW_DEVICES.some((each) => each.id === device)) {
+        return fail(
+          `No device "${device}". Those it knows: ${PREVIEW_DEVICES.map((each) => each.id).join(", ")}.`,
+        )
+      }
+      if ((width === undefined) !== (height === undefined)) {
+        return fail("Pass width and height together.")
+      }
+      const reply = yield* ask(
+        {
+          _tag: "Resize",
+          device: device ?? null,
+          landscape,
+          width: width ?? null,
+          height: height ?? null,
+        },
+        READ_TIMEOUT,
+      )
+      return "isError" in reply ? reply : ok(reply.text)
+    })
+
   return (
     tool: PreviewToolName,
     args: unknown,
@@ -296,6 +437,12 @@ export const makePreviewTools = (deps: PreviewToolsDeps) => {
         return screenshot(args)
       case "preview_inspect":
         return inspect(args)
+      case "preview_act":
+        return act(args, toolUseId)
+      case "preview_wait_for":
+        return waitFor(args)
+      case "preview_resize":
+        return resize(args)
     }
   }
 }

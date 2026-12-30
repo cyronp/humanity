@@ -7,6 +7,7 @@ import {
   parseMcpToolName,
   parseQuestions,
   planIn,
+  PREVIEW_ACT_TOOL,
   type Project,
   QUESTION_TOOL,
   type Session,
@@ -121,6 +122,12 @@ export const positionOf = (keys: ReadonlyArray<string>, selection: Selection): n
   return found >= 0 ? found : Math.max(0, Math.min(selection.index, keys.length - 1))
 }
 
+const asPageAct = ({ toolName, input }: PendingConfirmation): string | undefined => {
+  if (toolName !== PREVIEW_ACT_TOOL || typeof input !== "object" || input === null) return undefined
+  const about = (input as Readonly<Record<string, unknown>>)["description"]
+  return typeof about === "string" ? about : undefined
+}
+
 export const approvalTitle = (approval: Approval): string => {
   if (approval._tag === "change") return approval.change.filePath
   const plan = planOf(approval.confirmation)
@@ -134,7 +141,9 @@ export const approvalTitle = (approval: Approval): string => {
     typeof input === "object" && input !== null
       ? (input as Record<string, unknown>)["command"]
       : undefined
-  return typeof command === "string" ? command : approval.confirmation.toolName
+  if (typeof command === "string") return command
+  const about = asPageAct(approval.confirmation)
+  return about ?? approval.confirmation.toolName
 }
 
 export type RequestKind = "change" | "question" | "plan" | "command" | "tool"
