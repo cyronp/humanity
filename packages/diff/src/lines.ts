@@ -51,13 +51,28 @@ export const hunkReference = (filePath: string, hunk: DiffHunk): string =>
     : `${filePath}:${span(hunk.oldStart, hunk.oldLines)} (removed lines)`
 
 export const currentLineNumbers = (rows: ReadonlyArray<DiffLine>): Array<number | undefined> => {
-  const kept = rows.map((row) => row.newNumber)
-  return rows.map((row, position) => {
-    if (row.newNumber !== undefined) return row.newNumber
-    if (row.kind !== "remove") return undefined
-    const next = kept.slice(position + 1).find((number) => number !== undefined)
-    if (next !== undefined) return next
-    const previous = kept.slice(0, position).findLast((number) => number !== undefined)
-    return previous === undefined ? undefined : previous + 1
-  })
+  const length = rows.length
+  const nextNew = new Array<number | undefined>(length)
+  let next: number | undefined
+  for (let i = length - 1; i >= 0; i--) {
+    const newNumber = rows[i]?.newNumber
+    if (newNumber !== undefined) next = newNumber
+    nextNew[i] = next
+  }
+
+  const result = new Array<number | undefined>(length)
+  let prev: number | undefined
+  for (let i = 0; i < length; i++) {
+    const row = rows[i]!
+    if (row.newNumber !== undefined) {
+      prev = row.newNumber
+      result[i] = row.newNumber
+    } else if (row.kind !== "remove") {
+      result[i] = undefined
+    } else {
+      const after = i + 1 < length ? nextNew[i + 1] : undefined
+      result[i] = after !== undefined ? after : prev === undefined ? undefined : prev + 1
+    }
+  }
+  return result
 }
