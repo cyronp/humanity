@@ -12,7 +12,7 @@ import { homedir } from "node:os"
 import { isAbsolute, join, resolve } from "node:path"
 import { AcpFailed, connectAcp } from "../acp/Connection.ts"
 import { type ToolCallFields } from "../acp/protocol.ts"
-import type { AcpConnect, AcpProfile, AcpUpdate } from "../agent/AcpRunner.ts"
+import type { AcpConnect, AcpProfile, AcpRunContext, AcpUpdate } from "../agent/AcpRunner.ts"
 import { locateCli } from "../agent/installedCli.ts"
 import { acpPatchFile, acpPath, type NamedTool } from "../agent/normalizeAcp.ts"
 import { isInsideDir } from "../paths.ts"
@@ -32,7 +32,15 @@ export interface KiroProbe {
   readonly cliVersion: string | null
   readonly kiroHome: string
   readonly signedIn: boolean
+  readonly email?: string | null | undefined
+  readonly accountType?: string | null | undefined
   readonly models: ReadonlyArray<ProviderModel>
+}
+
+export interface KiroWhoami {
+  readonly signedIn: boolean
+  readonly email?: string | undefined
+  readonly accountType?: string | undefined
 }
 
 const PROBE_TIMEOUT = "30 seconds"
@@ -51,13 +59,51 @@ const stringOf = (record: Record<string, unknown>, key: string): string | undefi
 export const kiroCliVersion = (output: string): string | null =>
   /\d+\.\d+\.\d+[\w.-]*/.exec(output)?.[0] ?? null
 
+const nonEmptyString = (value: unknown): string | undefined => {
+  if (typeof value !== "string") return undefined
+  const trimmed = value.trim()
+  return trimmed === "" ? undefined : trimmed
+}
+
+export const kiroWhoami = (output: {
+  readonly exitCode: number
+  readonly stdout: string
+}): KiroWhoami | undefined => {
+  if (output.exitCode === 0) {
+    let email: string | undefined
+    let accountType: string | undefined
+    try {
+      const parsed: unknown = JSON.parse(output.stdout.trim())
+      if (isRecord(parsed)) {
+        const account = isRecord(parsed["account"]) ? parsed["account"] : undefined
+        email =
+          nonEmptyString(parsed["email"]) ??
+          (account === undefined ? undefined : nonEmptyString(account["email"]))
+        accountType =
+          nonEmptyString(parsed["accountType"]) ??
+          nonEmptyString(parsed["account_type"]) ??
+          (account === undefined
+            ? undefined
+            : (nonEmptyString(account["accountType"]) ?? nonEmptyString(account["type"])))
+      }
+    } catch {
+      // Non-JSON exit 0 still indicates signed in.
+    }
+    return {
+      signedIn: true,
+      ...(email === undefined ? {} : { email }),
+      ...(accountType === undefined ? {} : { accountType }),
+    }
+  }
+  return output.stdout.replace(/\s/g, "").includes('"account":null')
+    ? { signedIn: false }
+    : undefined
+}
+
 export const kiroSignedIn = (output: {
   readonly exitCode: number
   readonly stdout: string
-}): boolean | undefined => {
-  if (output.exitCode === 0) return true
-  return output.stdout.replace(/\s/g, "").includes('"account":null') ? false : undefined
-}
+}): boolean | undefined => kiroWhoami(output)?.signedIn
 
 const ModelList = Schema.fromJsonString(
   Schema.Struct({
@@ -95,8 +141,18 @@ const steeringNoteFilter = () => {
   return (update: AcpUpdate): AcpUpdate => {
     if (update.sessionUpdate === "session_info_update") {
       const kind = kiroMeta(update)["kind"]
-      if (kind === "steering_injected") state = { held: "", inNote: false }
-      else if (kind === "steering_cleared") state = undefined
+      if (kind === "steering_injected") {
+        state = { held: "", inNote: false }
+      } else if (kind === "steering_cleared") {
+        const flushed = state?.held ?? ""
+        state = undefined
+        if (flushed !== "") {
+          return {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: flushed },
+          }
+        }
+      }
       return update
     }
     const content = update["content"]
@@ -242,7 +298,7 @@ export class Kiro extends Context.Service<
     readonly executable: () => string
     readonly home: string
     readonly connect: AcpConnect
-    readonly profile: (run: { readonly cwd: string }) => AcpProfile
+    readonly profile: (run: AcpRunContext) => AcpProfile
     readonly probe: (kiroHome?: string) => Effect.Effect<KiroProbe, AcpFailed>
   }
 >()("humanity/Kiro") {
@@ -256,7 +312,11 @@ export class Kiro extends Context.Service<
           (entry): entry is [string, string] => entry[1] !== undefined,
         ),
       )
-      const home = env["KIRO_HOME"] ?? join(homedir(), ".kiro")
+      const configuredHome = env["KIRO_HOME"]?.trim()
+      const home =
+        configuredHome !== undefined && configuredHome !== ""
+          ? configuredHome
+          : join(homedir(), ".kiro")
       const launch = () => locateCli(CLI_COMMANDS.kiro)
       const executable = () => launch()?.path ?? CLI_COMMANDS.kiro
       const notInstalled = () =>
@@ -317,16 +377,18 @@ export class Kiro extends Context.Service<
 
       const probe = (kiroHome?: string) =>
         Effect.gen(function* () {
-          const version = yield* cli(kiroHome, ["--version"])
-          const whoami = yield* cli(kiroHome, ["whoami", "--format", "json"])
-          const signedIn = kiroSignedIn(whoami)
-          if (signedIn === undefined) {
-            const said = (whoami.stderr.trim() || whoami.stdout.trim()).slice(0, 300)
+          const [version, whoamiOutput] = yield* Effect.all(
+            [cli(kiroHome, ["--version"]), cli(kiroHome, ["whoami", "--format", "json"])],
+            { concurrency: 2 },
+          )
+          const whoami = kiroWhoami(whoamiOutput)
+          if (whoami === undefined) {
+            const said = (whoamiOutput.stderr.trim() || whoamiOutput.stdout.trim()).slice(0, 300)
             return yield* new AcpFailed({
               reason: `Kiro did not say who is signed in (kiro-cli whoami).${said === "" ? "" : `\n${said}`}`,
             })
           }
-          const models = signedIn
+          const models = whoami.signedIn
             ? yield* cli(kiroHome, ["chat", "--list-models", "--format", "json"]).pipe(
                 Effect.map((listed) =>
                   listed.exitCode === 0 ? kiroModelsFromList(listed.stdout) : [],
@@ -337,7 +399,9 @@ export class Kiro extends Context.Service<
           return {
             cliVersion: kiroCliVersion(version.stdout),
             kiroHome: kiroHome ?? home,
-            signedIn,
+            signedIn: whoami.signedIn,
+            ...(whoami.email === undefined ? {} : { email: whoami.email }),
+            ...(whoami.accountType === undefined ? {} : { accountType: whoami.accountType }),
             models,
           } satisfies KiroProbe
         })

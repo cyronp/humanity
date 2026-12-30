@@ -41,6 +41,7 @@ import { answerMcpRequest } from "./mcpRequest.ts"
 import { withMentions } from "./mentions.ts"
 import { systemPromptAppend } from "./instructions.ts"
 import { Kiro } from "../kiro/Kiro.ts"
+import { kiroFoldersIn, readKiroProjectSettingsProblem } from "../kiro/projectSettings.ts"
 import { Antigravity } from "../antigravity/Antigravity.ts"
 import {
   antigravityFoldersIn,
@@ -259,7 +260,19 @@ export const AgentRunnerLive = Layer.effect(
         return yield* runCodex(options)
       })
     const kiro = yield* Kiro
-    const startKiro = startAcpRun(kiro.connect, kiro.profile)
+    const runKiro = startAcpRun(kiro.connect, kiro.profile)
+    const startKiro = (options: AgentRunOptions) =>
+      Effect.gen(function* () {
+        if (options.trustProjectSettings !== true) {
+          const problem = yield* kiroFoldersIn(spawner, options.cwd).pipe(
+            Effect.flatMap((folders) =>
+              Effect.promise(() => readKiroProjectSettingsProblem(options.cwd, folders)),
+            ),
+          )
+          if (problem !== undefined) return notStarted(problem)
+        }
+        return yield* runKiro(options)
+      })
     const antigravity = yield* Antigravity
     const runAntigravity = startAcpRun(antigravity.connect, antigravity.profile)
     const startAntigravity = (options: AgentRunOptions) =>

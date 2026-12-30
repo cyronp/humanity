@@ -45,8 +45,8 @@ const COPY: Readonly<Record<AgentProvider, ProviderCopy>> = {
     login: "login",
     homeVariable: "KIRO_HOME",
     loginVariables: [],
-    hint: null,
-    wrongAccount: null,
+    hint: "Sign in with your Kiro account in the browser, or pass --use-device-flow on a headless machine.",
+    wrongAccount: "If it picks the wrong one, sign out in your browser first.",
   },
   antigravity: {
     account: "Google account",

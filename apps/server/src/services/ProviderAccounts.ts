@@ -1,6 +1,5 @@
 import {
   type AgentProvider,
-  planConnection,
   type ProviderConnection,
   type ProviderModel,
   type ProviderStatus,
@@ -50,15 +49,36 @@ export const classifyCodexAccount = (account: CodexProbe["account"]): ProviderCo
   }
 }
 
+const ACCOUNT_TYPE_LABELS: Readonly<Record<string, string>> = {
+  builderid: "Builder ID",
+  externalidp: "Enterprise SSO",
+  social: "Social",
+}
+
+const formatAccountType = (accountType: string | null | undefined): string | undefined => {
+  if (typeof accountType !== "string") return undefined
+  const trimmed = accountType.trim()
+  if (trimmed === "") return undefined
+  return ACCOUNT_TYPE_LABELS[trimmed.toLowerCase()] ?? trimmed
+}
+
 export const classifyCliAccount = (
   product: string,
-  probe: { readonly signedIn: boolean; readonly cliVersion: string | null },
-): ProviderConnection =>
-  probe.signedIn
-    ? planConnection(
-        probe.cliVersion === null ? `${product} CLI` : `${product} CLI ${probe.cliVersion}`,
-      )
-    : { _tag: "SignedOut" }
+  probe: {
+    readonly signedIn: boolean
+    readonly cliVersion: string | null
+    readonly email?: string | null | undefined
+    readonly accountType?: string | null | undefined
+  },
+): ProviderConnection => {
+  if (!probe.signedIn) return { _tag: "SignedOut" }
+  const base = probe.cliVersion === null ? `${product} CLI` : `${product} CLI ${probe.cliVersion}`
+  const accountLabel = formatAccountType(probe.accountType)
+  const label = accountLabel === undefined ? base : `${base} (${accountLabel})`
+  const email =
+    typeof probe.email === "string" && probe.email.trim() !== "" ? probe.email.trim() : null
+  return connected("plan", label, email)
+}
 
 interface Probed {
   readonly connection: ProviderConnection

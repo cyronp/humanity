@@ -5,6 +5,7 @@ import {
   accountLine,
   connectionFacts,
   signInCommand,
+  signInHint,
   signInUsesPowerShell,
   summarizeAccount,
 } from "@/features/providers/accounts/summary"
@@ -222,6 +223,11 @@ describe("signInCommand", () => {
     expect(signInUsesPowerShell({ home: "C:\\a", executable: "codex" })).toBe(true)
     expect(signInUsesPowerShell({ home: null, executable: "C:\\Humanity\\codex.exe" })).toBe(true)
     expect(signInUsesPowerShell({ home: null, executable: "codex" })).toBe(false)
+  })
+
+  it("offers sign-in guidance for Kiro", () => {
+    expect(signInHint("kiro", true)).toContain("--use-device-flow")
+    expect(signInHint("kiro", false)).toContain("sign out")
   })
 
   it("leaves nothing in a path for the shell to read as its own", () => {
