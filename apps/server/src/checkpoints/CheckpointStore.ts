@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto"
 import { join, resolve } from "node:path"
 import { isInsideDir } from "../paths.ts"
 import { ServerConfig } from "../ServerConfig.ts"
-import { type DiffOptions, diffFlags, GitService } from "../services/GitService.ts"
+import { type DiffOptions, diffFlags, GitService, parseNumstatZ } from "../services/GitService.ts"
 
 export const diffTotals = (files: ReadonlyArray<FileDiff>) => {
   let additions = 0
@@ -101,6 +101,12 @@ export class CheckpointStore extends Context.Service<
       checkpoint: string,
       target: string,
     ) => Effect.Effect<ReadonlyArray<string>, CheckpointFailed>
+    readonly totals: (
+      sessionId: string,
+      folder: string,
+      from: string,
+      to: string,
+    ) => Effect.Effect<ReturnType<typeof diffTotals>, CheckpointFailed>
     readonly fileDiffs: (
       sessionId: string,
       folder: string,
@@ -383,6 +389,32 @@ export class CheckpointStore extends Context.Service<
       const changedPaths = (sessionId: string, folder: string, from: string, to: string) =>
         from === to ? Effect.succeed([]) : Cache.get(pathCache, { sessionId, folder, from, to })
 
+      const totals = (sessionId: string, folder: string, from: string, to: string) =>
+        from === to
+          ? Effect.succeed(diffTotals([]))
+          : Effect.map(
+              run(sessionId, folder, [
+                "diff",
+                "--no-ext-diff",
+                "--find-renames",
+                "--numstat",
+                "-z",
+                from,
+                to,
+                "--",
+              ]),
+              (output) => {
+                const entries = parseNumstatZ(output)
+                let additions = 0,
+                  deletions = 0
+                for (const entry of entries) {
+                  additions += entry.additions
+                  deletions += entry.deletions
+                }
+                return { files: entries.length, additions, deletions }
+              },
+            )
+
       const fileDiffs = (
         sessionId: string,
         folder: string,
@@ -411,6 +443,7 @@ export class CheckpointStore extends Context.Service<
         changesSince,
         restore,
         materialize,
+        totals,
         fileDiffs,
         changedPaths,
         trees,

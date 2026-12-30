@@ -1463,9 +1463,7 @@ export class SessionService extends Context.Service<
             start.folder,
             Option.getOrUndefined(latest)?.commit ?? start.commit,
           )
-          const totals = diffTotals(
-            yield* checkpoints.fileDiffs(sessionId, start.folder, start.commit, end),
-          )
+          const totals = yield* checkpoints.totals(sessionId, start.folder, start.commit, end)
           if (totals.files === 0) return false
           const changes = { messageId, ...totals }
           yield* checkpointRepo.insertTurnChanges({
