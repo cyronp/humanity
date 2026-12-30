@@ -147,6 +147,10 @@ const ToolResultContent = Schema.Struct({
   is_error: Schema.optional(Schema.NullOr(Schema.Boolean)),
 })
 const TypedBlock = Schema.Struct({ type: Schema.String })
+const ToolReference = Schema.Struct({
+  type: Schema.Literal("tool_reference"),
+  tool_name: Schema.String,
+})
 
 const decodeInit = decode(InitMessage)
 const NO_MODEL = "<synthetic>"
@@ -188,6 +192,7 @@ const decodeThinking = decode(ThinkingContent)
 const decodeToolUse = decode(ToolUseContent)
 const decodeToolResult = decode(ToolResultContent)
 const decodeTyped = decode(TypedBlock)
+const decodeReference = decode(ToolReference)
 
 export type Normalized =
   | {
@@ -243,6 +248,8 @@ export const toolResultText = (content: string | ReadonlyArray<unknown> | undefi
     .map((block) => {
       const text = decodeText(block)
       if (Option.isSome(text)) return text.value.text
+      const reference = decodeReference(block)
+      if (Option.isSome(reference)) return reference.value.tool_name
       const typed = decodeTyped(block)
       return Option.isSome(typed) ? `[${typed.value.type}]` : ""
     })
