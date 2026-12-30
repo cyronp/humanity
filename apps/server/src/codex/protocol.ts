@@ -146,6 +146,7 @@ export const TurnCompleted = Schema.Struct({
 
 export const ApprovalRequest = Schema.Struct({
   itemId: Schema.String,
+  kind: nullable(Schema.String),
   reason: nullable(Schema.String),
   command: nullable(Schema.String),
   cwd: nullable(Schema.String),
@@ -170,5 +171,6 @@ export const ElicitationRequest = Schema.Struct({
   serverName: Schema.String,
   mode: Schema.String,
   message: Schema.optional(Schema.String),
+  url: nullable(Schema.String),
   requestedSchema: Schema.optional(Schema.Unknown),
 })

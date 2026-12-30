@@ -154,6 +154,8 @@ export type Normalized =
       readonly sdkSessionId?: string
       readonly model?: string
       readonly structuredResult?: unknown
+      /** What the agent sent that Humanity does not understand. */
+      readonly unreadable?: string
     }
   | { readonly _tag: "TextDelta"; readonly text: string }
   | { readonly _tag: "ThinkingDelta"; readonly text: string }
@@ -167,7 +169,7 @@ export type Normalized =
     }
   | { readonly _tag: "Tasks"; readonly change: TasksChange }
   | { readonly _tag: "Suggestion"; readonly text: string }
-  | { readonly _tag: "Skip" }
+  | { readonly _tag: "Skip"; readonly unreadable?: string }
 
 const message = (content: MessageContent, extra: Partial<Normalized> = {}): Normalized =>
   ({ _tag: "Message", content, ...extra }) as Normalized
@@ -304,7 +306,7 @@ export const normalizeSdkMessage = (raw: unknown): Normalized => {
   if (Option.isSome(result)) {
     const value = result.value
     const usage = value.usage
-    return message({
+    const content: MessageContent = {
       _tag: "result",
       subtype: value.subtype,
       isError: value.is_error === true || value.subtype !== "success",
@@ -319,7 +321,8 @@ export const normalizeSdkMessage = (raw: unknown): Normalized => {
         cacheReadTokens: usage?.cache_read_input_tokens ?? 0,
         cacheCreationTokens: usage?.cache_creation_input_tokens ?? 0,
       },
-    })
+    }
+    return message(content, Option.isNone(decodeResult(raw)) ? { unreadable: "result" } : {})
   }
 
   const tasks = tasksChangeOf(raw)
@@ -328,7 +331,11 @@ export const normalizeSdkMessage = (raw: unknown): Normalized => {
   const any = decodeAny(raw)
   if (Option.isSome(any)) {
     if (any.value.type === "stream_event") return { _tag: "Skip" }
-    return message({ _tag: "other", type: any.value.type, subtype: any.value.subtype ?? null })
+    const { type, subtype } = any.value
+    return message(
+      { _tag: "other", type, subtype: subtype ?? null },
+      type === "assistant" || type === "user" || subtype === "init" ? { unreadable: type } : {},
+    )
   }
-  return message({ _tag: "other", type: "unknown", subtype: null })
+  return message({ _tag: "other", type: "unknown", subtype: null }, { unreadable: "message" })
 }

@@ -53,6 +53,7 @@ import {
   type AcpTurnCompleted,
   type NamedTool,
 } from "./normalizeAcp.ts"
+import { makeLogUnreadable } from "./unreadable.ts"
 import { decode, isRecord } from "../unknown.ts"
 import { mentionedFiles } from "./mentions.ts"
 
@@ -320,6 +321,7 @@ export const startAcpRun =
         workspace: options.workspace,
       })
       const { product } = profile
+      const logUnreadable = makeLogUnreadable(product)
       const outer = yield* Effect.scope
       const own = yield* Scope.fork(outer)
       const outbox = yield* Queue.unbounded<unknown, AgentRunError | Cause.Done>()
@@ -496,6 +498,7 @@ export const startAcpRun =
           const asked = decodePermission(params)
           if (sessionId === undefined) return CANCELLED
           if (Option.isNone(asked)) {
+            yield* logUnreadable("session/request_permission", params)
             yield* explain("NOT RUN: Humanity could not read what this call would do.")
             return rejectionIn(params)
           }
@@ -559,7 +562,7 @@ export const startAcpRun =
         Effect.gen(function* () {
           if (method !== "session/update") return
           const notified = decodeUpdate(params)
-          if (Option.isNone(notified)) return
+          if (Option.isNone(notified)) return yield* logUnreadable(method, params)
           const raw = (params as { readonly update: AcpUpdate }).update
           if (notified.value.sessionId !== sessionId) {
             // A sub-agent's session: only what it asked Humanity about is shown here.
@@ -591,14 +594,18 @@ export const startAcpRun =
           const inSubtask = subtask !== undefined && !subtask.owner
           switch (update.sessionUpdate) {
             case "agent_message_chunk": {
-              const chunk = Option.getOrUndefined(decodeChunk(update))?.content.text ?? ""
+              const said = decodeChunk(update)
+              if (Option.isNone(said)) return yield* logUnreadable(update.sessionUpdate, update)
+              const chunk = said.value.content.text ?? ""
               if (chunk === "" || inSubtask) return
               yield* flushThought
               text += chunk
               return yield* emit(ACP_TEXT_DELTA, { text: chunk })
             }
             case "agent_thought_chunk": {
-              const chunk = Option.getOrUndefined(decodeChunk(update))?.content.text ?? ""
+              const said = decodeChunk(update)
+              if (Option.isNone(said)) return yield* logUnreadable(update.sessionUpdate, update)
+              const chunk = said.value.content.text ?? ""
               if (chunk === "" || inSubtask) return
               yield* flushText
               thought += chunk
@@ -607,7 +614,7 @@ export const startAcpRun =
             case "tool_call":
             case "tool_call_update": {
               const call = decodeToolCall(update)
-              if (Option.isNone(call)) return
+              if (Option.isNone(call)) return yield* logUnreadable(update.sessionUpdate, update)
               if (subtask?.owner === true) subtasks.set(subtask.id, call.value.toolCallId)
               return yield* onToolCall(
                 call.value,
@@ -617,7 +624,7 @@ export const startAcpRun =
             case "plan": {
               if (inSubtask) return
               const todos = acpPlanTodos(update)
-              if (todos === undefined) return
+              if (todos === undefined) return yield* logUnreadable(update.sessionUpdate, update)
               plans += 1
               const toolCallId = `humanity-plan-${planRun}-${plans}`
               yield* flush

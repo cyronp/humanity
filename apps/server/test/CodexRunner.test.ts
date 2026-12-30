@@ -137,6 +137,7 @@ describe("a Codex run", () => {
       assert.strictEqual(thread?.["approvalPolicy"], "untrusted")
       assert.strictEqual(thread?.["approvalsReviewer"], "user")
       assert.deepStrictEqual(thread?.["config"], {
+        features: { unified_exec_tty: false },
         mcp_servers: {
           figma: { default_tools_approval_mode: "prompt" },
           docs: {
@@ -442,6 +443,30 @@ describe("a Codex run", () => {
       yield* run.interrupt
       yield* TestClock.adjust("16 seconds")
       assert.include((yield* Fiber.join(failing)).message, "did not stop when asked")
+    }).pipe(Effect.scoped),
+  )
+
+  it.live("says so when a command approval is about typing into a running one", () =>
+    Effect.gen(function* () {
+      const codex = yield* fakeCodex
+      const asked: Array<ToolPermissionRequest> = []
+      const run = yield* startCodexRun(codex.connect)(
+        runOptions((request) => {
+          asked.push(request)
+          return { behavior: "allow" }
+        }),
+      )
+      yield* run.send({ text: "Go", attachments: [] })
+      yield* waitFor(codex)("turn/start")
+      yield* codex.ask("item/commandExecution/requestApproval", {
+        itemId: "cmd-1",
+        kind: "writeStdin",
+        command: "psql",
+      })
+      assert.deepStrictEqual(asked[0]?.input, {
+        command: "psql",
+        description: "Type into a command that is already running",
+      })
     }).pipe(Effect.scoped),
   )
 

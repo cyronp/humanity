@@ -11,11 +11,10 @@ import {
 import {
   type ContextUsage,
   HUMANITY_MCP_SERVER,
-  MCP_REQUEST_TOOL,
   type ReasoningEffort,
   toolMode,
 } from "@humanity/contracts"
-import { Effect, Layer, Option, Stream } from "effect"
+import { Deferred, Effect, Layer, Option, Queue, Stream } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import {
   ClaudeCode,
@@ -37,6 +36,7 @@ import {
 } from "./AgentRunner.ts"
 import { startCodexRun } from "./CodexRunner.ts"
 import { startAcpRun } from "./AcpRunner.ts"
+import { answerMcpRequest } from "./mcpRequest.ts"
 import { withMentions } from "./mentions.ts"
 import { systemPromptAppend } from "./instructions.ts"
 import { Kiro } from "../kiro/Kiro.ts"
@@ -86,6 +86,13 @@ export { systemPromptAppend }
 const MCP_WAIT = "20 seconds"
 const EXTENSIONS_TIMEOUT = "30 seconds"
 const STOP_GRACE = "15 seconds"
+
+// Claude Code never saw the message, so it does not say that its turn ended.
+const STOPPED_BEFORE_START = {
+  type: "result",
+  subtype: "error_during_execution",
+  is_error: true,
+}
 
 const OWN_PLAN_TOOLS = ["EnterPlanMode", "ExitPlanMode"] as const
 
@@ -194,12 +201,6 @@ const userContent = (message: AgentUserMessage): SDKUserMessage["message"]["cont
   ]
 }
 
-const asksForInput = (schema: unknown): boolean => {
-  if (typeof schema !== "object" || schema === null) return false
-  const properties = (schema as { readonly properties?: unknown }).properties
-  return typeof properties === "object" && properties !== null && Object.keys(properties).length > 0
-}
-
 const sdkMcpServerConfig = (
   name: string,
   server: AgentExtensions["mcpServers"][string],
@@ -275,28 +276,29 @@ export const AgentRunnerLive = Layer.effect(
             }),
           )
 
-        const onElicitation: OnElicitation = (request, { signal, requestId }) => {
-          if (
-            (request.mode !== undefined && request.mode !== "form") ||
-            asksForInput(request.requestedSchema)
-          ) {
-            return Promise.resolve<ElicitationResult>({ action: "decline" })
-          }
-          return runPromise(
-            options.canUseTool({
-              toolName: MCP_REQUEST_TOOL,
-              input: { server: request.serverName, message: request.message },
-              toolUseId: requestId,
+        const onElicitation: OnElicitation = (request, { signal, requestId }) =>
+          runPromise(
+            answerMcpRequest(options, {
+              id: requestId,
+              server: request.serverName,
+              mode: request.mode,
+              message: request.message,
+              url: request.url,
+              schema: request.requestedSchema,
             }),
             { signal },
           ).then(
-            (decision): ElicitationResult =>
-              decision.behavior === "allow"
-                ? { action: "accept", content: {} }
+            (answer): ElicitationResult =>
+              answer.action === "accept"
+                ? {
+                    action: "accept",
+                    ...(answer.content === null
+                      ? {}
+                      : { content: answer.content as NonNullable<ElicitationResult["content"]> }),
+                  }
                 : { action: "decline" },
             (): ElicitationResult => ({ action: "decline" }),
           )
-        }
 
         const handle = query({
           prompt: inbox,
@@ -399,7 +401,8 @@ export const AgentRunnerLive = Layer.effect(
                 Effect.timeoutOption(MCP_WAIT),
                 Effect.asVoid,
               )
-        let stops = 0
+        const waiting = new Set<Deferred.Deferred<void>>()
+        const dropped = yield* Queue.unbounded<unknown>()
 
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
@@ -409,24 +412,31 @@ export const AgentRunnerLive = Layer.effect(
         )
 
         return {
-          messages: Stream.fromAsyncIterable(
-            handle,
-            (cause) => new AgentRunError({ message: errorMessage(cause) }),
+          messages: Stream.merge(
+            Stream.fromAsyncIterable(
+              handle,
+              (cause) => new AgentRunError({ message: errorMessage(cause) }),
+            ),
+            Stream.fromQueue(dropped),
+            { haltStrategy: "left" },
           ),
           send: (message: AgentUserMessage) =>
-            Effect.suspend(() => {
-              const before = stops
-              return waitInitialMcp.pipe(
-                Effect.andThen(withMentions(options.cwd, message)),
-                Effect.map((said) => {
-                  if (stops !== before) return
-                  inbox.push({
-                    type: "user",
-                    message: { role: "user", content: userContent(said) },
-                    parent_tool_use_id: null,
-                  })
-                }),
-              )
+            Effect.gen(function* () {
+              const stopped = yield* Deferred.make<void>()
+              waiting.add(stopped)
+              const said = yield* Effect.raceFirst(
+                Effect.andThen(waitInitialMcp, withMentions(options.cwd, message)),
+                Effect.as(Deferred.await(stopped), undefined),
+              ).pipe(Effect.ensuring(Effect.sync(() => waiting.delete(stopped))))
+              if (said === undefined) {
+                yield* Queue.offer(dropped, STOPPED_BEFORE_START)
+                return
+              }
+              inbox.push({
+                type: "user",
+                message: { role: "user", content: userContent(said) },
+                parent_tool_use_id: null,
+              })
             }),
           steer: (message: AgentUserMessage) =>
             waitInitialMcp.pipe(
@@ -442,7 +452,12 @@ export const AgentRunnerLive = Layer.effect(
               }),
             ),
           interrupt: Effect.suspend(() => {
-            stops += 1
+            // Claude Code is not at work yet: only the message is taken back.
+            if (waiting.size > 0) {
+              return Effect.forEach(waiting, (stopped) => Deferred.succeed(stopped, undefined), {
+                discard: true,
+              })
+            }
             return Effect.tryPromise(() => handle.interrupt()).pipe(
               Effect.timeoutOrElse({
                 duration: STOP_GRACE,

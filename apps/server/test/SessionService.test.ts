@@ -1557,4 +1557,84 @@ describe("SessionService", () => {
       )
     }),
   )
+
+  for (const [how, ends] of [
+    ["ends its turn late", true],
+    ["is closed because it never stops", false],
+  ] as const) {
+    it.live(`does not lose a message sent while a stopped agent ${how}`, () =>
+      Effect.gen(function* () {
+        const { home, repo } = yield* setup()
+        const heard: Array<string> = []
+        let starts = 0
+        const slow = Layer.succeed(AgentRunner, {
+          start: () =>
+            Effect.gen(function* () {
+              const run = ++starts
+              const said = yield* Queue.unbounded<unknown, AgentRunError>()
+              const result = (subtype: string) => ({
+                type: "result",
+                subtype,
+                is_error: subtype !== "success",
+              })
+              return {
+                messages: Stream.fromQueue(said),
+                send: ({ text }) =>
+                  Effect.gen(function* () {
+                    heard.push(`${run}: ${text.split("\n").at(-1)}`)
+                    yield* Queue.offer(said, {
+                      type: "system",
+                      subtype: "init",
+                      model: "fake-model",
+                      tools: [],
+                      session_id: "s1",
+                    })
+                    if (heard.length > 1) yield* Queue.offer(said, result("success"))
+                  }),
+                interrupt: (ends
+                  ? Queue.offer(said, result("error_during_execution"))
+                  : Queue.fail(said, new AgentRunError({ message: "It did not stop." }))
+                ).pipe(Effect.delay("300 millis"), Effect.forkDetach, Effect.asVoid),
+                setModel: () => Effect.void,
+                setEffort: () => Effect.void,
+                applyExtensions: () => Effect.void,
+                contextUsage: Effect.succeed(undefined),
+                planUsage: Effect.succeed(undefined),
+              }
+            }),
+        })
+        yield* Effect.gen(function* () {
+          const sessions = yield* SessionService
+          const project = yield* addProject(repo)
+          const session = yield* sessions.create({ projectId: project.id, prompt: "first" })
+          yield* eventually(
+            "the first message",
+            Effect.sync(() => (heard.length === 1 ? true : undefined)),
+          )
+          yield* sessions.interrupt(session.id)
+          yield* sessions.sendMessage(session.id, "second")
+          assert.strictEqual((yield* contents(session.id)).queued.length, 1)
+          yield* waitForStatus(session.id, "idle")
+          assert.deepStrictEqual(heard, ["1: first", ends ? "1: second" : "2: second"])
+          assert.deepStrictEqual((yield* contents(session.id)).queued, [])
+        }).pipe(
+          Effect.provide(
+            services(
+              home,
+              () => [],
+              undefined,
+              undefined,
+              undefined,
+              undefined,
+              undefined,
+              Layer.merge(
+                AgentRunnerFake(() => []),
+                slow,
+              ),
+            ),
+          ),
+        )
+      }),
+    )
+  }
 })

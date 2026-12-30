@@ -219,6 +219,7 @@ describe("normalizeSdkMessage", () => {
     })
     expect(normalizeSdkMessage("garbage")).toEqual({
       _tag: "Message",
+      unreadable: "message",
       content: { _tag: "other", type: "unknown", subtype: null },
     })
   })

@@ -2,7 +2,6 @@ import {
   AUTO_TOOLS,
   type ContextUsage,
   HUMANITY_MCP_SERVER,
-  MCP_REQUEST_TOOL,
   OPEN_THREAD_TOOL_NAME,
   parseMcpToolName,
   PATCH_TOOL,
@@ -41,6 +40,7 @@ import {
   type AgentRunOptions,
   type AgentUserMessage,
 } from "./AgentRunner.ts"
+import { answerMcpRequest } from "./mcpRequest.ts"
 import { withMentions } from "./mentions.ts"
 import {
   CODEX_PLAN_COMPLETED,
@@ -50,6 +50,7 @@ import {
   type CodexTurnUsage,
   patchInput,
 } from "./normalizeCodex.ts"
+import { makeLogUnreadable } from "./unreadable.ts"
 
 export type CodexConnect = (options: {
   readonly codexHome?: string | undefined
@@ -73,6 +74,9 @@ export const codexInstructions = (offersOpenThread: boolean, workspace?: string)
   ].join("\n\n")
 
 const APPROVAL_POLICY = "untrusted"
+// Codex types into a command it left running without asking anyone. Without a terminal it cannot;
+// Humanity's own terminal tools ask.
+const NO_TYPING = { unified_exec_tty: false }
 const APPROVALS_REVIEWER = "user"
 
 const OPEN_TIMEOUT = "2 minutes"
@@ -157,12 +161,6 @@ const mcpServerConfig = (
   return servers
 }
 
-const asksForInput = (schema: unknown): boolean => {
-  if (typeof schema !== "object" || schema === null) return false
-  const properties = (schema as { readonly properties?: unknown }).properties
-  return typeof properties === "object" && properties !== null && Object.keys(properties).length > 0
-}
-
 interface CodexTurn {
   id: string | undefined
   readonly done: Deferred.Deferred<void>
@@ -196,6 +194,7 @@ export const startCodexRun =
       let usage: (typeof TokenUsageUpdated.Type)["tokenUsage"] | undefined
       let usedBeforeTurn: TokenBreakdown | undefined
       let requests = 0
+      const logUnreadable = makeLogUnreadable("Codex")
 
       // Runs in order with Codex's requests, for the agents it spawned as well:
       // their file changes are asked about under their own thread.
@@ -267,14 +266,22 @@ export const startCodexRun =
           case "item/commandExecution/requestApproval": {
             const asked = decodeApproval(request.params)
             if (Option.isNone(asked)) {
-              return Effect.succeed({
+              return Effect.as(logUnreadable(request.method, request.params), {
                 result: { decision: "decline" },
                 afterwards: steer(request.params, "NOT RUN: Humanity could not read this command."),
               })
             }
-            const { itemId, command, cwd, reason, networkApprovalContext: network } = asked.value
+            const { itemId, command, cwd, reason, kind } = asked.value
+            const network = asked.value.networkApprovalContext
+            const what =
+              kind === "writeStdin"
+                ? "Type into a command that is already running"
+                : network == null
+                  ? undefined
+                  : `Connect to ${network.host}`
             const description =
-              reason ?? (network == null ? undefined : `Connect to ${network.host}`)
+              [what, reason ?? undefined].filter((part) => part !== undefined).join(": ") ||
+              undefined
             return approval(
               request.params,
               SHELL_TOOL,
@@ -292,7 +299,7 @@ export const startCodexRun =
               ? patches.get(asked.value.itemId)?.changes
               : undefined
             if (Option.isNone(asked) || changes === undefined) {
-              return Effect.succeed({
+              return Effect.as(logUnreadable(request.method, request.params), {
                 result: { decision: "decline" },
                 afterwards: steer(
                   request.params,
@@ -305,7 +312,9 @@ export const startCodexRun =
           case "item/tool/requestUserInput": {
             const asked = decodeUserInput(request.params)
             if (Option.isNone(asked) || asked.value.questions.length === 0) {
-              return Effect.succeed({ result: { answers: {} } })
+              return Effect.as(logUnreadable(request.method, request.params), {
+                result: { answers: {} },
+              })
             }
             const { itemId, questions } = asked.value
             const input = {
@@ -336,22 +345,30 @@ export const startCodexRun =
           }
           case "mcpServer/elicitation/request": {
             const asked = decodeElicitation(request.params)
-            const decline: ServerReply = {
-              result: { action: "decline", content: null, _meta: null },
+            if (Option.isNone(asked)) {
+              return Effect.as(logUnreadable(request.method, request.params), {
+                result: { action: "decline", content: null, _meta: null },
+              })
             }
-            if (Option.isNone(asked)) return Effect.succeed(decline)
-            const { serverName, mode, message, requestedSchema } = asked.value
-            if (mode !== "form" || asksForInput(requestedSchema)) return Effect.succeed(decline)
+            const { serverName, mode, message, url, requestedSchema } = asked.value
             return Effect.map(
-              options.canUseTool({
-                toolName: MCP_REQUEST_TOOL,
-                input: { server: serverName, message: message ?? "" },
-                toolUseId: `mcp-request-${++requests}`,
+              answerMcpRequest(options, {
+                id: `mcp-request-${++requests}`,
+                server: serverName,
+                mode,
+                message: message ?? "",
+                url: url ?? undefined,
+                schema: requestedSchema,
               }),
-              (decision): ServerReply =>
-                decision.behavior === "allow"
-                  ? { result: { action: "accept", content: {}, _meta: null } }
-                  : { ...decline, afterwards: steer(request.params, decision.message) },
+              (answer): ServerReply =>
+                answer.action === "accept"
+                  ? { result: { ...answer, _meta: null } }
+                  : {
+                      result: { action: "decline", content: null, _meta: null },
+                      ...(answer.said === undefined
+                        ? {}
+                        : { afterwards: steer(request.params, answer.said) }),
+                    },
             )
           }
           case "item/permissions/requestApproval":
@@ -360,8 +377,11 @@ export const startCodexRun =
           case "applyPatchApproval":
             return Effect.succeed({ result: { decision: "denied" } })
           default:
-            return Effect.fail(
-              new CodexFailed({ reason: `Humanity does not answer ${request.method}.` }),
+            return Effect.andThen(
+              logUnreadable(request.method, request.params),
+              Effect.fail(
+                new CodexFailed({ reason: `Humanity does not answer ${request.method}.` }),
+              ),
             )
         }
       }
@@ -409,7 +429,8 @@ export const startCodexRun =
               return yield* emit(codexEvent(method, params))
             case "turn/plan/updated": {
               const updated = decodePlan(params)
-              if (Option.isNone(updated) || updated.value.plan.length === 0) return
+              if (Option.isNone(updated)) return yield* logUnreadable(method, params)
+              if (updated.value.plan.length === 0) return
               const plan = { id: `humanity-plan-${randomUUID()}`, plan: updated.value.plan }
               yield* emit(codexEvent(CODEX_PLAN_STARTED, plan))
               return yield* emit(codexEvent(CODEX_PLAN_COMPLETED, plan))
@@ -535,7 +556,10 @@ export const startCodexRun =
           approvalsReviewer: APPROVALS_REVIEWER,
           sandbox: "danger-full-access",
           developerInstructions: codexInstructions(options.offersOpenThread, options.workspace),
-          ...(Object.keys(mcpServers).length === 0 ? {} : { config: { mcp_servers: mcpServers } }),
+          config: {
+            features: NO_TYPING,
+            ...(Object.keys(mcpServers).length === 0 ? {} : { mcp_servers: mcpServers }),
+          },
           ...(model === undefined ? {} : { model }),
         }
         const opening =

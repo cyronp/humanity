@@ -280,6 +280,7 @@ describe("normalizeAcpEvent", () => {
     expect(normalizeAcpEvent(acpEvent("something/else", {}))).toEqual({ _tag: "Skip" })
     expect(normalizeAcpEvent({ type: "codex" })).toEqual({
       _tag: "Message",
+      unreadable: "event",
       content: { _tag: "other", type: "unknown", subtype: null },
     })
   })

@@ -13,6 +13,7 @@ export const Question = Schema.Struct({
   header: Schema.optional(Schema.String),
   options: Schema.Array(QuestionOption),
   multiSelect: Schema.optional(Schema.Boolean),
+  link: Schema.optional(Schema.String),
 })
 export type Question = typeof Question.Type
 

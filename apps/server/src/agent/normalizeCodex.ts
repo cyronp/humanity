@@ -171,6 +171,7 @@ const toolResult = (item: ThreadItem): { readonly content: string; readonly isEr
 }
 
 const skip: Normalized = { _tag: "Skip" }
+const unreadable = (method: string): Normalized => ({ _tag: "Skip", unreadable: method })
 
 // A turn's end is never skipped: without it the thread would look busy for good.
 const endedTurn = (params: unknown): (typeof TurnCompleted.Type)["turn"] => {
@@ -187,14 +188,18 @@ const endedTurn = (params: unknown): (typeof TurnCompleted.Type)["turn"] => {
 export const normalizeCodexEvent = (raw: unknown): Normalized => {
   const event = decodeEvent(raw)
   if (Option.isNone(event)) {
-    return { _tag: "Message", content: { _tag: "other", type: "unknown", subtype: null } }
+    return {
+      _tag: "Message",
+      content: { _tag: "other", type: "unknown", subtype: null },
+      unreadable: "event",
+    }
   }
   const { method, params, usage } = event.value
 
   switch (method) {
     case CODEX_READY: {
       const ready = decodeReady(params)
-      if (Option.isNone(ready)) return skip
+      if (Option.isNone(ready)) return unreadable(method)
       return {
         _tag: "Message",
         content: {
@@ -209,7 +214,7 @@ export const normalizeCodexEvent = (raw: unknown): Normalized => {
     }
     case CODEX_PLAN_STARTED: {
       const plan = decodePlan(params)
-      if (Option.isNone(plan)) return skip
+      if (Option.isNone(plan)) return unreadable(method)
       return {
         _tag: "Message",
         content: {
@@ -233,7 +238,7 @@ export const normalizeCodexEvent = (raw: unknown): Normalized => {
     }
     case CODEX_PLAN_COMPLETED: {
       const plan = decodePlan(params)
-      if (Option.isNone(plan)) return skip
+      if (Option.isNone(plan)) return unreadable(method)
       return {
         _tag: "Message",
         content: {
@@ -245,24 +250,25 @@ export const normalizeCodexEvent = (raw: unknown): Normalized => {
     }
     case "item/agentMessage/delta": {
       const delta = decodeDelta(params)
-      return Option.isSome(delta) ? { _tag: "TextDelta", text: delta.value.delta } : skip
+      if (Option.isNone(delta)) return unreadable(method)
+      return { _tag: "TextDelta", text: delta.value.delta }
     }
     case "item/commandExecution/outputDelta": {
       const delta = decodeCommandOutputDelta(params)
-      return Option.isSome(delta) && delta.value.delta !== ""
+      if (Option.isNone(delta)) return unreadable(method)
+      return delta.value.delta !== ""
         ? { _tag: "ToolOutputDelta", toolUseId: delta.value.itemId, text: delta.value.delta }
         : skip
     }
     case "item/reasoning/summaryTextDelta":
     case "item/reasoning/textDelta": {
       const delta = decodeReasoningDelta(params)
-      return Option.isSome(delta) && delta.value.delta !== ""
-        ? { _tag: "ThinkingDelta", text: delta.value.delta }
-        : skip
+      if (Option.isNone(delta)) return unreadable(method)
+      return delta.value.delta !== "" ? { _tag: "ThinkingDelta", text: delta.value.delta } : skip
     }
     case "item/started": {
       const started = decodeItem(params)
-      if (Option.isNone(started)) return skip
+      if (Option.isNone(started)) return unreadable(method)
       const call = codexToolCall(started.value.item)
       if (call === undefined) return skip
       return {
@@ -276,7 +282,7 @@ export const normalizeCodexEvent = (raw: unknown): Normalized => {
     }
     case "item/completed": {
       const completed = decodeItem(params)
-      if (Option.isNone(completed)) return skip
+      if (Option.isNone(completed)) return unreadable(method)
       const { item } = completed.value
       if (item.type === "agentMessage") {
         const text = item.text ?? ""
@@ -319,13 +325,12 @@ export const normalizeCodexEvent = (raw: unknown): Normalized => {
       }
     }
     case "turn/completed": {
-      const turn = Option.match(decodeTurn(params), {
-        onNone: () => endedTurn(params),
-        onSome: (completed) => completed.turn,
-      })
+      const completed = decodeTurn(params)
+      const turn = Option.isSome(completed) ? completed.value.turn : endedTurn(params)
       const cached = usage?.cachedInputTokens ?? 0
       return {
         _tag: "Message",
+        ...(Option.isNone(completed) ? { unreadable: method } : {}),
         content: {
           _tag: "result",
           subtype: turn.status === "completed" ? "success" : turn.status,

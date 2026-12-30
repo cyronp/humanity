@@ -150,7 +150,20 @@ export function QuestionPanel({
                 <QuestionnairePrimitive.Title className="contents">
                   <TrayHeader
                     title={question.question}
-                    detail={multi ? "Pick all that apply." : undefined}
+                    detail={
+                      question.link !== undefined && /^https?:/i.test(question.link) ? (
+                        <a
+                          href={question.link}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="underline underline-offset-2"
+                        >
+                          {question.link}
+                        </a>
+                      ) : multi ? (
+                        "Pick all that apply."
+                      ) : undefined
+                    }
                   >
                     {questions.length > 1 && (
                       <QuestionnaireProgress className="min-h-0 min-w-0 shrink-0 leading-5 font-normal">
