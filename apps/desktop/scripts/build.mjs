@@ -19,6 +19,7 @@ const packageDir = (require, name) => {
 
 const shared = {
   bundle: true,
+  minify: true,
   platform: "node",
   target: "node22",
   conditions: ["source"],
