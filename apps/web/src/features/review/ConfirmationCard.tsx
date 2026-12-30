@@ -14,6 +14,7 @@ import {
   TERMINAL_OPEN_TOOL,
   TERMINAL_RESTART_TOOL,
   isNoProject,
+  outsidePathOf,
 } from "@humanity/contracts"
 import { Exit } from "effect"
 import { ShieldAlert } from "lucide-react"
@@ -147,8 +148,10 @@ export const ConfirmationCard = memo(function ConfirmationCard({
 }) {
   const { run: decide, error, pending } = useAction(decideConfirmationAtom)
   const addRule = useAction(addPermissionRuleAtom)
+  const outsidePath = outsidePathOf(confirmation.toolName, confirmation.input)
   const rule =
     projectId === undefined ||
+    outsidePath !== undefined ||
     isNoProject(projectId) ||
     sensitivePath !== undefined ||
     (confirmation.secrets?.length ?? 0) > 0
@@ -177,7 +180,7 @@ export const ConfirmationCard = memo(function ConfirmationCard({
   const carriesSecrets = secrets.length > 0
   const guard: Guard | undefined = carriesSecrets
     ? "secret"
-    : sensitivePath !== undefined
+    : sensitivePath !== undefined || outsidePath !== undefined
       ? "always-asks"
       : undefined
 
@@ -200,6 +203,10 @@ export const ConfirmationCard = memo(function ConfirmationCard({
       flag={
         carriesSecrets ? (
           <SecretsFlag count={secrets.length} />
+        ) : outsidePath !== undefined ? (
+          <AsksAlwaysFlag icon={ShieldAlert} why="Files outside the folder always ask.">
+            Outside this thread's folder: <span className="font-mono">{outsidePath}</span>
+          </AsksAlwaysFlag>
         ) : sensitivePath !== undefined ? (
           <AsksAlwaysFlag icon={ShieldAlert} why="This path always asks.">
             Names <span className="font-mono">{sensitivePath}</span>

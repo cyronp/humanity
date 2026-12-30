@@ -1,6 +1,7 @@
 import {
   type Approval,
   isProtectedPath,
+  outsidePathOf,
   type PendingConfirmation,
   parseMcpToolName,
   parseQuestions,
@@ -44,12 +45,13 @@ export const inboxThreads = (
 
 const planOf = ({ toolName, input }: PendingConfirmation) => planIn(toolName, input)
 
-export type FlagReason = "question" | "plan" | "protected" | "sensitive" | "secrets"
+export type FlagReason = "question" | "plan" | "protected" | "outside" | "sensitive" | "secrets"
 
 export const FLAG_TEXT: Readonly<Record<FlagReason, string>> = {
   question: "a question only you can answer",
   plan: "a plan to read before the work starts",
   protected: "a file that makes things run",
+  outside: "a file outside the thread's folder",
   sensitive: "a sensitive file",
   secrets: "a commit or push that carries a secret",
 }
@@ -75,6 +77,7 @@ export const flagOf = (
   if (confirmation.toolName === QUESTION_TOOL) return "question"
   if (planOf(confirmation) !== undefined) return "plan"
   if ((confirmation.secrets?.length ?? 0) > 0) return "secrets"
+  if (outsidePathOf(confirmation.toolName, confirmation.input) !== undefined) return "outside"
   return sensitivePathNamed(
     sensitivePatterns,
     confirmation.toolName,

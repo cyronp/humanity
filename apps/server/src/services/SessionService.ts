@@ -74,6 +74,7 @@ import {
   type TimeSpent,
   type OpenedThread,
   type PendingConfirmation,
+  OUTSIDE_PATH,
   PLAN_TOOL,
   PlanUsageUnavailable,
   type Project,
@@ -1039,7 +1040,7 @@ export class SessionService extends Context.Service<
               const guarded =
                 granted === "auto" && placement?.protectedPath !== undefined ? "review" : granted
               const mode =
-                secrets.length > 0
+                secrets.length > 0 || placement?.outsidePath !== undefined
                   ? "confirm"
                   : guarded === "auto" && sensitivePath !== undefined
                     ? tool === "review"
@@ -1053,7 +1054,17 @@ export class SessionService extends Context.Service<
                 case "review":
                   return yield* review(session, request, trace)
                 case "confirm":
-                  return yield* confirm(session, request, trace, secrets)
+                  return yield* confirm(
+                    session,
+                    placement?.outsidePath === undefined
+                      ? request
+                      : {
+                          ...request,
+                          input: { ...request.input, [OUTSIDE_PATH]: placement.outsidePath },
+                        },
+                    trace,
+                    secrets,
+                  )
               }
             })
             if (decision.behavior === "deny") state.denied.add(request.toolUseId)

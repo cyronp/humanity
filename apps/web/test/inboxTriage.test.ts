@@ -4,6 +4,7 @@ import {
   ChangeId,
   ConfirmationId,
   DEFAULT_PROJECT_SETTINGS,
+  OUTSIDE_PATH,
   PLAN_TOOL,
   type Project,
   type Session,
@@ -104,6 +105,18 @@ describe("approval inbox triage", () => {
     if (thread === undefined) throw new Error("a thread was expected")
     expect(bulkPlan(thread).allow).toEqual([])
     expect(bulkPlan(thread).flagged.map((flag) => flag.reason)).toEqual(["plan"])
+  })
+
+  it("never bulk-allows a change outside the thread's folder", () => {
+    const outside = confirmation("o1", "a", "Write", {
+      file_path: "/home/me/notes.md",
+      content: "",
+      [OUTSIDE_PATH]: "/home/me/notes.md",
+    })
+    const [thread] = inboxThreads([outside], [session("a")], [project])
+    if (thread === undefined) throw new Error("a thread was expected")
+    expect(bulkPlan(thread).allow).toEqual([])
+    expect(bulkPlan(thread).flagged.map((flag) => flag.reason)).toEqual(["outside"])
   })
 
   it("moves the focus within the list", () => {

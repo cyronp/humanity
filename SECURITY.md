@@ -18,5 +18,5 @@ Only the latest release and the `main` branch receive security fixes.
 - The daemon binds to `127.0.0.1` only and refuses WebSocket connections without the token in `~/.humanity/auth-token`. Treat that token like a password.
 - Never expose the daemon's port to a network without putting your own authenticated, encrypted tunnel in front of it.
 - Threads in **Auto mode** run commands and edit files without asking. Use **Ask me** for repositories or tasks you do not trust. Threads in **Plan first** change no file until you accept a plan, then work in the mode you pick there.
-- Humanity never uses the Agent SDK's `bypassPermissions` mode, and never writes outside `~/.humanity/` or the folder a session works in.
+- Humanity never uses the Agent SDK's `bypassPermissions` mode, and never writes outside `~/.humanity/` or the folder a session works in, unless you allow an agent's file change there.
 - API keys and tokens are never stored in the database.

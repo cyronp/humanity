@@ -185,6 +185,15 @@ export const mayChangeFiles = (toolName: string) =>
 
 const EDIT_TOOLS: ReadonlyArray<string> = ["Edit", "Write", "NotebookEdit", PATCH_TOOL]
 
+export const OUTSIDE_PATH = "outside"
+
+export const outsidePathOf = (toolName: string, input: unknown): string | undefined => {
+  if (!EDIT_TOOLS.includes(toolName) || typeof input !== "object" || input === null)
+    return undefined
+  const path = (input as Readonly<Record<string, unknown>>)[OUTSIDE_PATH]
+  return typeof path === "string" ? path : undefined
+}
+
 export const toolMode = (toolName: string): ToolMode =>
   toolName === QUESTION_TOOL
     ? "confirm"

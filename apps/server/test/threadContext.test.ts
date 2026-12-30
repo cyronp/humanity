@@ -81,7 +81,7 @@ describe("a thread's workspace context", () => {
       { ...base, noProject: true, branch: "", inWorktree: false },
     ]) {
       const text = workspaceContext(thread)
-      assert.include(text, "File changes outside that folder are denied in every mode")
+      assert.include(text, "File changes outside that folder wait for the human in every mode")
       assert.include(text, "scratch, notes or memory folder")
     }
   })
