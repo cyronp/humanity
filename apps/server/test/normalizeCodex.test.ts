@@ -258,6 +258,18 @@ describe("normalizeCodexEvent", () => {
     })
   })
 
+  it("shows a call whose fields Codex left empty", () => {
+    expect(
+      started({ type: "collabAgentToolCall", id: "sub2", tool: "wait", prompt: null }),
+    ).toMatchObject({ content: { blocks: [{ toolName: "Agent", toolUseId: "sub2" }] } })
+  })
+
+  it("ends the turn even when it cannot read how it went", () => {
+    expect(
+      normalizeCodexEvent(codexEvent("turn/completed", { turn: { id: "turn1", status: 7 } })),
+    ).toMatchObject({ content: { _tag: "result" } })
+  })
+
   it("skips what Humanity does not show", () => {
     expect(started({ type: "userMessage", id: "u1" })).toEqual({ _tag: "Skip" })
     expect(normalizeCodexEvent(codexEvent("thread/status/changed", {}))).toEqual({ _tag: "Skip" })

@@ -9,7 +9,7 @@ import {
   type ThreadItem,
   TurnCompleted,
 } from "../codex/protocol.ts"
-import { decode } from "../unknown.ts"
+import { decode, isRecord } from "../unknown.ts"
 import { type Normalized, toolResultText } from "./normalize.ts"
 
 export const CODEX_READY = "humanity/ready"
@@ -92,7 +92,7 @@ export const codexToolCall = (
         toolName: SHELL_TOOL,
         input: {
           command: item.command ?? "",
-          ...(item.cwd === undefined ? {} : { cwd: item.cwd }),
+          ...(item.cwd == null ? {} : { cwd: item.cwd }),
         },
       }
     case "fileChange":
@@ -108,15 +108,13 @@ export const codexToolCall = (
     case "webSearch":
       return { toolName: "WebSearch", input: { query: item.query ?? "" } }
     case "imageView":
-      return item.path === undefined
-        ? undefined
-        : { toolName: "Read", input: { file_path: item.path } }
+      return item.path == null ? undefined : { toolName: "Read", input: { file_path: item.path } }
     case "collabAgentToolCall":
       return {
         toolName: "Agent",
         input: {
           description: item.tool ?? "Sub-agent",
-          ...(item.prompt === undefined ? {} : { prompt: item.prompt }),
+          ...(item.prompt == null ? {} : { prompt: item.prompt }),
         },
       }
     case "dynamicToolCall":
@@ -164,7 +162,7 @@ const toolResult = (item: ThreadItem): { readonly content: string; readonly isEr
     }
     case "dynamicToolCall":
       return {
-        content: toolResultText(item.contentItems),
+        content: toolResultText(item.contentItems ?? undefined),
         isError: item.success === false || item.status === "failed",
       }
     default:
@@ -173,6 +171,18 @@ const toolResult = (item: ThreadItem): { readonly content: string; readonly isEr
 }
 
 const skip: Normalized = { _tag: "Skip" }
+
+// A turn's end is never skipped: without it the thread would look busy for good.
+const endedTurn = (params: unknown): (typeof TurnCompleted.Type)["turn"] => {
+  const turn = isRecord(params) && isRecord(params["turn"]) ? params["turn"] : {}
+  const { status, error } = turn
+  const message = isRecord(error) ? error["message"] : undefined
+  return {
+    id: "",
+    status: typeof status === "string" ? status : "completed",
+    ...(typeof message === "string" ? { error: { message } } : {}),
+  }
+}
 
 export const normalizeCodexEvent = (raw: unknown): Normalized => {
   const event = decodeEvent(raw)
@@ -309,9 +319,10 @@ export const normalizeCodexEvent = (raw: unknown): Normalized => {
       }
     }
     case "turn/completed": {
-      const completed = decodeTurn(params)
-      if (Option.isNone(completed)) return skip
-      const { turn } = completed.value
+      const turn = Option.match(decodeTurn(params), {
+        onNone: () => endedTurn(params),
+        onSome: (completed) => completed.turn,
+      })
       const cached = usage?.cachedInputTokens ?? 0
       return {
         _tag: "Message",

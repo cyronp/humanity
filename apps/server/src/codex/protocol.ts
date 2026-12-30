@@ -90,28 +90,37 @@ export const PatchChange = Schema.Struct({
 export const ThreadItem = Schema.Struct({
   type: Schema.String,
   id: Schema.String,
-  text: Schema.optional(Schema.String),
-  summary: Schema.optional(Schema.Array(Schema.String)),
-  command: Schema.optional(Schema.String),
-  cwd: Schema.optional(Schema.String),
+  text: nullable(Schema.String),
+  summary: nullable(Schema.Array(Schema.String)),
+  command: nullable(Schema.String),
+  cwd: nullable(Schema.String),
   aggregatedOutput: nullable(Schema.String),
   exitCode: nullable(Schema.Number),
   changes: Schema.optional(Schema.Array(PatchChange)),
-  server: Schema.optional(Schema.String),
-  tool: Schema.optional(Schema.String),
+  server: nullable(Schema.String),
+  tool: nullable(Schema.String),
   arguments: Schema.optional(Schema.Unknown),
   result: nullable(Schema.Struct({ content: Schema.Array(Schema.Unknown) })),
   error: nullable(Schema.Struct({ message: Schema.String })),
-  query: Schema.optional(Schema.String),
-  path: Schema.optional(Schema.String),
-  prompt: Schema.optional(Schema.String),
-  contentItems: Schema.optional(Schema.Array(Schema.Unknown)),
+  query: nullable(Schema.String),
+  path: nullable(Schema.String),
+  prompt: nullable(Schema.String),
+  contentItems: nullable(Schema.Array(Schema.Unknown)),
   success: nullable(Schema.Boolean),
   status: Schema.optional(Schema.String),
 })
 export type ThreadItem = typeof ThreadItem.Type
 
 export const ItemNotification = Schema.Struct({ item: ThreadItem })
+
+export const PatchUpdated = Schema.Struct({
+  itemId: Schema.String,
+  changes: Schema.Array(PatchChange),
+})
+
+export const RequestResolved = Schema.Struct({
+  requestId: Schema.Union([Schema.String, Schema.Number]),
+})
 
 export const AgentMessageDelta = Schema.Struct({ delta: Schema.String })
 
@@ -140,6 +149,7 @@ export const ApprovalRequest = Schema.Struct({
   reason: nullable(Schema.String),
   command: nullable(Schema.String),
   cwd: nullable(Schema.String),
+  networkApprovalContext: nullable(Schema.Struct({ host: Schema.String })),
 })
 
 export const UserInputRequest = Schema.Struct({

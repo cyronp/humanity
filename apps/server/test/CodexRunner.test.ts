@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
-import { type Cause, Effect, Queue, Stream } from "effect"
+import { type Cause, Effect, Fiber, Queue, Stream } from "effect"
+import { TestClock } from "effect/testing"
 import type {
   AgentRunOptions,
   PermissionDecision,
@@ -24,6 +25,7 @@ const fakeCodex = Effect.gen(function* () {
   const notifications = yield* Queue.unbounded<ServerMessage, CodexFailed | Cause.Done>()
   const calls: Array<Call> = []
   let onRequest: ((request: ServerMessage) => Effect.Effect<ServerReply, CodexFailed>) | undefined
+  let onNotification: ((notification: ServerMessage) => Effect.Effect<void>) | undefined
   let turns = 0
 
   const answers: Record<string, () => unknown> = {
@@ -36,6 +38,7 @@ const fakeCodex = Effect.gen(function* () {
   const connect: CodexConnect = (options) =>
     Effect.sync(() => {
       onRequest = options.onRequest
+      onNotification = options.onNotification
       return {
         cliVersion: "0.0.0",
         codexHome: undefined,
@@ -50,10 +53,17 @@ const fakeCodex = Effect.gen(function* () {
 
   return {
     connect,
+    answers,
     calls,
     called: (method: string) => calls.filter((call) => call.method === method),
     notify: (method: string, params: Record<string, unknown>) =>
-      Queue.offer(notifications, { method, params: { threadId: "thread-1", ...params } }),
+      Effect.suspend(() => {
+        const message = { method, params: { threadId: "thread-1", ...params } }
+        return Effect.andThen(
+          onNotification?.(message) ?? Effect.void,
+          Queue.offer(notifications, message),
+        )
+      }),
     ask: (method: string, params: Record<string, unknown>) =>
       Effect.suspend(() => {
         if (onRequest === undefined) return Effect.die("Codex is not connected yet")
@@ -308,6 +318,130 @@ describe("a Codex run", () => {
       const unknown = yield* codex.ask("item/fileChange/requestApproval", { itemId: "patch-9" })
       assert.deepStrictEqual(unknown.result, { decision: "decline" })
       assert.strictEqual(asked.length, 1)
+    }).pipe(Effect.scoped),
+  )
+
+  it.live("asks about the file changes of an agent Codex spawned, as last announced", () =>
+    Effect.gen(function* () {
+      const codex = yield* fakeCodex
+      const asked: Array<ToolPermissionRequest> = []
+      const run = yield* startCodexRun(codex.connect)(
+        runOptions((request) => {
+          asked.push(request)
+          return asked.length === 1
+            ? { behavior: "allow" }
+            : { behavior: "deny", message: "DENIED: not that one." }
+        }),
+      )
+      yield* run.send({ text: "Delegate it", attachments: [] })
+      yield* waitFor(codex)("turn/start")
+      const spawned = { threadId: "thread-2", turnId: "turn-of-2" }
+      const change = (path: string) => ({ path, kind: { type: "add" }, diff: "hi\n" })
+      yield* codex.notify("item/started", {
+        ...spawned,
+        item: { type: "fileChange", id: "patch-1", status: "inProgress", changes: [] },
+      })
+      yield* codex.notify("item/fileChange/patchUpdated", {
+        ...spawned,
+        itemId: "patch-1",
+        changes: [change("/work/repo/child.txt")],
+      })
+      const request = { ...spawned, itemId: "patch-1" }
+      const allowed = yield* codex.ask("item/fileChange/requestApproval", request)
+      assert.deepStrictEqual(allowed.result, { decision: "accept" })
+      assert.deepStrictEqual(asked[0]?.input, {
+        changes: [{ path: "/work/repo/child.txt", kind: "add", diff: "hi\n" }],
+      })
+
+      const denied = yield* codex.ask("item/fileChange/requestApproval", request)
+      yield* denied.afterwards ?? Effect.void
+      const steered = codex.called("turn/steer")[0]?.params
+      assert.strictEqual(steered?.["threadId"], "thread-2")
+      assert.strictEqual(steered?.["expectedTurnId"], "turn-of-2")
+    }).pipe(Effect.scoped),
+  )
+
+  it.live("keeps the human's reason for the next turn when Codex no longer takes it", () =>
+    Effect.gen(function* () {
+      const codex = yield* fakeCodex
+      const connect: CodexConnect = (options) =>
+        Effect.map(codex.connect(options), (server) => ({
+          ...server,
+          request: (method, params) =>
+            method === "turn/steer"
+              ? Effect.fail(new CodexFailed({ reason: "no active turn to steer" }))
+              : server.request(method, params),
+        }))
+      const run = yield* startCodexRun(connect)(
+        runOptions(() => ({ behavior: "deny", message: "DENIED: use the staging key." })),
+      )
+      yield* run.send({ text: "Deploy", attachments: [] })
+      yield* waitFor(codex)("turn/start")
+      const denied = yield* codex.ask("item/commandExecution/requestApproval", {
+        itemId: "cmd-1",
+        command: "deploy",
+      })
+      yield* denied.afterwards ?? Effect.void
+      yield* codex.endTurn("turn-1")
+      yield* run.send({ text: "Go on", attachments: [] })
+      const next = yield* waitFor(codex)("turn/start", 2)
+      const [said] = next?.params["input"] as ReadonlyArray<{ readonly text: string }>
+      assert.include(said?.text ?? "", "DENIED: use the staging key.")
+      assert.include(said?.text ?? "", "Go on")
+    }).pipe(Effect.scoped),
+  )
+
+  it.live("stops the agents Codex spawned together with the turn", () =>
+    Effect.gen(function* () {
+      const codex = yield* fakeCodex
+      const run = yield* startCodexRun(codex.connect)(runOptions(allow))
+      yield* run.send({ text: "Delegate it", attachments: [] })
+      yield* waitFor(codex)("turn/start")
+      yield* codex.notify("turn/started", { turn: { id: "turn-1" } })
+      for (const id of ["2", "3"]) {
+        yield* codex.notify("turn/started", { threadId: `thread-${id}`, turn: { id: `of-${id}` } })
+      }
+      yield* codex.notify("turn/completed", { threadId: "thread-3", turn: { id: "of-3" } })
+      yield* run.interrupt
+      assert.deepStrictEqual(
+        codex.called("turn/interrupt").map((call) => call.params),
+        [
+          { threadId: "thread-1", turnId: "turn-1" },
+          { threadId: "thread-2", turnId: "of-2" },
+        ],
+      )
+    }).pipe(Effect.scoped),
+  )
+
+  it.live("does not run a message that was stopped while Codex was starting", () =>
+    Effect.gen(function* () {
+      const codex = yield* fakeCodex
+      const connect: CodexConnect = (options) =>
+        Effect.andThen(Effect.sleep("50 millis"), codex.connect(options))
+      const run = yield* startCodexRun(connect)(runOptions(allow))
+      yield* run.send({ text: "Delete everything", attachments: [] })
+      yield* run.interrupt
+      const [ended] = Array.from(
+        yield* run.messages.pipe(Stream.take(1), Stream.runCollect),
+      ) as Array<CodexEvent>
+      assert.strictEqual(ended?.method, "turn/completed")
+      yield* run.send({ text: "Only look", attachments: [] })
+      const turn = yield* waitFor(codex)("turn/start")
+      assert.include(JSON.stringify(turn?.params["input"]), "Only look")
+      assert.strictEqual(codex.called("turn/start").length, 1)
+    }).pipe(Effect.scoped),
+  )
+
+  it.effect("closes a Codex that does not stop, so that the thread is not stuck", () =>
+    Effect.gen(function* () {
+      const codex = yield* fakeCodex
+      const run = yield* startCodexRun(codex.connect)(runOptions(allow))
+      yield* run.send({ text: "Go", attachments: [] })
+      yield* TestClock.withLive(waitFor(codex)("turn/start"))
+      const failing = yield* Effect.forkChild(Effect.flip(Stream.runDrain(run.messages)))
+      yield* run.interrupt
+      yield* TestClock.adjust("16 seconds")
+      assert.include((yield* Fiber.join(failing)).message, "did not stop when asked")
     }).pipe(Effect.scoped),
   )
 

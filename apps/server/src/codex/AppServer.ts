@@ -1,6 +1,6 @@
 import { type Cause, Data, Deferred, Effect, Option, Queue, type Scope, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
-import { InitializeResponse } from "./protocol.ts"
+import { InitializeResponse, RequestResolved } from "./protocol.ts"
 import { decode, isRecord } from "../unknown.ts"
 import { APP_VERSION } from "../version.ts"
 
@@ -57,6 +57,7 @@ export const cliVersionOf = (userAgent: string): string | undefined =>
   /^[^/\s]+\/(\S+)/.exec(userAgent)?.[1]
 
 const decodeInitialize = decode(InitializeResponse)
+const decodeResolved = decode(RequestResolved)
 
 export const connectAppServer = (
   options: AppServerOptions,
@@ -67,6 +68,7 @@ export const connectAppServer = (
     const outbound = yield* Queue.unbounded<string>()
     const notifications = yield* Queue.unbounded<ServerMessage, CodexFailed | Cause.Done>()
     const pending = new Map<number, Deferred.Deferred<unknown, CodexFailed>>()
+    const asking = new Map<unknown, Deferred.Deferred<void>>()
     const stderrTail: Array<string> = []
     let nextId = 1
     let stopped: CodexFailed | undefined
@@ -91,7 +93,7 @@ export const connectAppServer = (
     const send = (message: unknown) =>
       Queue.offer(outbound, JSON.stringify(message)).pipe(Effect.asVoid)
 
-    const answer = (id: unknown, request: ServerMessage) =>
+    const reply = (id: unknown, request: ServerMessage) =>
       options.onRequest(request).pipe(
         Effect.catchDefect((defect) =>
           Effect.logWarning("codex request not answered", defect).pipe(
@@ -102,15 +104,29 @@ export const connectAppServer = (
             ),
           ),
         ),
-        Effect.matchEffect({
-          onSuccess: (reply) =>
-            send({ id, result: reply.result }).pipe(
-              Effect.andThen(reply.afterwards ?? Effect.void),
-            ),
-          onFailure: (error) =>
-            send({ id, error: { code: INTERNAL_ERROR, message: error.reason } }),
+        Effect.match({
+          onSuccess: (given) => ({
+            message: { id, result: given.result },
+            afterwards: given.afterwards ?? Effect.void,
+          }),
+          onFailure: (error) => ({
+            message: { id, error: { code: INTERNAL_ERROR, message: error.reason } },
+            afterwards: Effect.void,
+          }),
         }),
       )
+
+    // Codex takes a request back when its turn stops or it settles the question itself.
+    const answer = (id: unknown, request: ServerMessage, withdrawn: Deferred.Deferred<void>) =>
+      Effect.gen(function* () {
+        const given = yield* Effect.raceFirst(
+          reply(id, request),
+          Effect.as(Deferred.await(withdrawn), undefined),
+        ).pipe(Effect.ensuring(Effect.sync(() => asking.delete(id))))
+        if (given === undefined) return
+        yield* send(given.message)
+        yield* given.afterwards
+      })
 
     const dispatch = (line: string) =>
       Effect.gen(function* () {
@@ -120,10 +136,17 @@ export const connectAppServer = (
         if (typeof method === "string") {
           const incoming: ServerMessage = { method, params: message["params"] }
           if (id === undefined || id === null) {
+            if (method === "serverRequest/resolved") {
+              const resolved = Option.getOrUndefined(decodeResolved(incoming.params))
+              const withdrawn = asking.get(resolved?.requestId)
+              if (withdrawn !== undefined) yield* Deferred.succeed(withdrawn, undefined)
+            }
             if (options.onNotification !== undefined) yield* options.onNotification(incoming)
             yield* Queue.offer(notifications, incoming)
           } else {
-            yield* Effect.forkIn(answer(id, incoming), scope)
+            const withdrawn = yield* Deferred.make<void>()
+            asking.set(id, withdrawn)
+            yield* Effect.forkIn(answer(id, incoming, withdrawn), scope)
           }
           return
         }
