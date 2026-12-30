@@ -47,6 +47,8 @@ const SHADOW_CONFIG = [
   "color.ui=never",
 ]
 
+const STORE_AS_ONE_PACK = ["-c", "core.bigFileThreshold=1"]
+
 const SHADOW_ATTRIBUTES = "* -text -filter -ident -working-tree-encoding\n"
 
 const chunks = <A>(items: ReadonlyArray<A>, size: number): Array<ReadonlyArray<A>> =>
@@ -202,7 +204,17 @@ export class CheckpointStore extends Context.Service<
       const writeTree = (sessionId: string, folder: string) =>
         Effect.gen(function* () {
           yield* ensureShadow(sessionId, folder)
-          yield* run(sessionId, folder, ["add", "--all", "--ignore-errors", "--", "."]).pipe(
+          const indexed = yield* fs
+            .exists(join(shadowDir(sessionId), "index"))
+            .pipe(Effect.orElseSucceed(() => true))
+          yield* run(sessionId, folder, [
+            ...(indexed ? [] : STORE_AS_ONE_PACK),
+            "add",
+            "--all",
+            "--ignore-errors",
+            "--",
+            ".",
+          ]).pipe(
             Effect.catch((error) =>
               Effect.logWarning("some files were left out of a checkpoint", error.reason),
             ),
