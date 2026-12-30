@@ -8,6 +8,7 @@ import {
   splitRows,
   toDiffLines,
 } from "@humanity/diff"
+import { useVirtualizer } from "@tanstack/react-virtual"
 import { cn } from "cn"
 import {
   AtSign,
@@ -18,7 +19,14 @@ import {
   SquareArrowOutUpRight,
   Trash2,
 } from "lucide-react"
-import { Fragment, type ReactNode, useMemo, useState } from "react"
+import {
+  Fragment,
+  type ReactNode,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useState,
+} from "react"
 import { Textarea } from "@/components/ui/textarea"
 import { type CodeToken, languageForPath, useHighlightedLines } from "@/lib/highlighter"
 import { Button } from "@/components/ui/button"
@@ -198,6 +206,115 @@ const COMMENT_INSET = "px-[var(--comment-inset,--spacing(2.5))]"
 
 const PINNED_TO_VIEW = cn("sticky left-0 w-[100cqw]", COMMENT_INSET)
 
+const VIRTUALIZE_THRESHOLD = 120
+const DIFF_ROW_HEIGHT = 20
+const DIFF_OVERSCAN = 25
+
+type AnchorKey = string
+const anchorKeyOf = (anchor: Pick<CommentAnchor, "path" | "side" | "line">): AnchorKey =>
+  `${anchor.path}\u0000${anchor.side}\u0000${anchor.line}`
+
+interface AnchorComments {
+  readonly said: Array<AgentComment>
+  readonly own: Array<ReviewComment>
+}
+
+const indexLineComments = (
+  comments: LineComments | undefined,
+): ReadonlyMap<AnchorKey, AnchorComments> => {
+  const map = new Map<AnchorKey, AnchorComments>()
+  if (comments === undefined) return map
+  for (const comment of comments.fromAgent ?? []) {
+    const key = anchorKeyOf(comment)
+    let entry = map.get(key)
+    if (entry === undefined) {
+      entry = { said: [], own: [] }
+      map.set(key, entry)
+    }
+    entry.said.push(comment)
+  }
+  for (const comment of comments.list) {
+    const key = anchorKeyOf(comment)
+    let entry = map.get(key)
+    if (entry === undefined) {
+      entry = { said: [], own: [] }
+      map.set(key, entry)
+    }
+    entry.own.push(comment)
+  }
+  return map
+}
+
+const findVerticalScroller = (element: HTMLElement | null): HTMLElement | null => {
+  let parent = element?.parentElement ?? null
+  while (parent !== null) {
+    const style = getComputedStyle(parent)
+    if (style.overflowY === "auto" || style.overflowY === "scroll") return parent
+    parent = parent.parentElement
+  }
+  return null
+}
+
+const offsetWithin = (element: HTMLElement, ancestor: HTMLElement): number => {
+  const elRect = element.getBoundingClientRect()
+  const ancRect = ancestor.getBoundingClientRect()
+  return elRect.top - ancRect.top + ancestor.scrollTop
+}
+
+const useHunkVirtualizer = (count: number) => {
+  const enabled = count >= VIRTUALIZE_THRESHOLD
+  const [table, setTable] = useState<HTMLTableElement | null>(null)
+  const [scroller, setScroller] = useState<HTMLElement | null>(null)
+  const [scrollMargin, setScrollMargin] = useState(0)
+
+  const attachTable = useCallback(
+    (node: HTMLTableElement | null) => {
+      setTable(node)
+      if (!enabled || node === null) {
+        setScroller(null)
+        setScrollMargin(0)
+        return
+      }
+      const parent = findVerticalScroller(node)
+      setScroller(parent)
+      setScrollMargin(parent === null ? 0 : offsetWithin(node, parent))
+    },
+    [enabled],
+  )
+
+  useLayoutEffect(() => {
+    if (!enabled || table === null || scroller === null || typeof ResizeObserver === "undefined") {
+      return
+    }
+    const observer = new ResizeObserver(() => setScrollMargin(offsetWithin(table, scroller)))
+    if (scroller.firstElementChild !== null) observer.observe(scroller.firstElementChild)
+    observer.observe(scroller)
+    return () => observer.disconnect()
+  }, [enabled, table, scroller])
+
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const virtualizer = useVirtualizer({
+    count: enabled && scroller !== null ? count : 0,
+    getScrollElement: () => scroller,
+    estimateSize: () => DIFF_ROW_HEIGHT,
+    overscan: DIFF_OVERSCAN,
+    scrollMargin,
+  })
+
+  const active = enabled && scroller !== null
+  const items = active ? virtualizer.getVirtualItems() : undefined
+  const topPad =
+    active && items !== undefined && items.length > 0
+      ? Math.max(0, items[0]!.start - scrollMargin)
+      : 0
+  const bottomPad =
+    active && items !== undefined && items.length > 0
+      ? Math.max(0, virtualizer.getTotalSize() - (items.at(-1)!.end - scrollMargin))
+      : 0
+
+  return { attachTable, active, items, topPad, bottomPad, measureElement: virtualizer.measureElement }
+}
+
 export function HunkLines({
   hunk,
   filePath,
@@ -213,10 +330,16 @@ export function HunkLines({
   const texts = useMemo(() => rows.map((row) => row.text), [rows])
   const marks = useMemo(() => wordMarks(rows), [rows])
   const tokens = useHighlightedLines(texts, languageForPath(filePath))
+  const indexedComments = useMemo(() => indexLineComments(comments), [comments])
+  const writingKey = writing === undefined ? undefined : anchorKeyOf(writing)
   const gutter = useMemo(() => {
     const digits = rows.map((row) => String(row.newNumber ?? row.oldNumber ?? "").length)
     return `calc(${Math.max(MIN_DIGITS, ...digits)}ch + 0.625rem)`
   }, [rows])
+
+  const { attachTable, active, items, topPad, bottomPad, measureElement } = useHunkVirtualizer(
+    layout === "unified" ? rows.length : 0,
+  )
 
   if (layout === "split") {
     return (
@@ -226,7 +349,9 @@ export function HunkLines({
         marks={marks}
         filePath={filePath}
         comments={comments}
+        indexedComments={indexedComments}
         writing={writing}
+        writingKey={writingKey}
         setWriting={setWriting}
         gutter={gutter}
       />
@@ -238,88 +363,115 @@ export function HunkLines({
   const acts = writes || opens || onReference !== undefined
   const span = acts ? 4 : 3
 
-  return (
-    <ScrollArea orientation="horizontal" className="@container/hunk">
-      <table className="w-full border-collapse font-mono text-xs leading-5">
-        <tbody>
-          {rows.map((row, position) => {
-            const anchor = comments === undefined ? undefined : anchorOf(filePath, row)
-            return (
-              <Fragment key={position}>
-                <tr className={cn("group/row", ROW_STYLES[row.kind])}>
-                  <td
-                    style={{ width: gutter, minWidth: gutter }}
-                    className="p-0 text-right text-muted-foreground select-none"
+  const renderRow = (position: number, measure?: (node: Element | null) => void) => {
+    const row = rows[position]!
+    const anchor = comments === undefined ? undefined : anchorOf(filePath, row)
+    const key = anchor === undefined ? undefined : anchorKeyOf(anchor)
+    const hasRowComments =
+      key !== undefined && (indexedComments.has(key) || (writingKey !== undefined && writingKey === key))
+    return (
+      <Fragment key={position}>
+        <tr
+          ref={measure}
+          data-index={measure === undefined ? undefined : position}
+          className={cn("group/row", ROW_STYLES[row.kind])}
+        >
+          <td
+            style={{ width: gutter, minWidth: gutter }}
+            className="p-0 text-right text-muted-foreground select-none"
+          >
+            {row.newNumber ?? row.oldNumber ?? ""}
+          </td>
+          <td
+            className={cn(
+              "w-6 min-w-6 p-0 text-center select-none",
+              row.kind === "add" && "text-git-added",
+              row.kind === "remove" && "text-git-deleted",
+            )}
+          >
+            {SIGN[row.kind]}
+          </td>
+          <td className="w-full pr-4 whitespace-pre">
+            {row.kind === "meta" ? (
+              row.text
+            ) : (
+              <CodeLine
+                text={row.text}
+                tokens={tokens?.[position]}
+                marks={marks.get(position)}
+                markClassName={MARK_CLASS[row.kind]}
+              />
+            )}
+          </td>
+          {acts && (
+            <td className="sticky right-0 p-0 select-none">
+              <div className={LINE_ACTIONS}>
+                {writes && anchor !== undefined && (
+                  <button
+                    type="button"
+                    onClick={() => setWriting(anchor)}
+                    data-comment-line={row.kind}
+                    className={LINE_ACTION}
+                    aria-label={`Comment on line ${anchor.line} for the agent`}
+                    title="Comment"
                   >
-                    {row.newNumber ?? row.oldNumber ?? ""}
-                  </td>
-                  <td
-                    className={cn(
-                      "w-6 min-w-6 p-0 text-center select-none",
-                      row.kind === "add" && "text-git-added",
-                      row.kind === "remove" && "text-git-deleted",
-                    )}
-                  >
-                    {SIGN[row.kind]}
-                  </td>
-                  <td className="w-full pr-4 whitespace-pre">
-                    {row.kind === "meta" ? (
-                      row.text
-                    ) : (
-                      <CodeLine
-                        text={row.text}
-                        tokens={tokens?.[position]}
-                        marks={marks.get(position)}
-                        markClassName={MARK_CLASS[row.kind]}
-                      />
-                    )}
-                  </td>
-                  {acts && (
-                    <td className="sticky right-0 p-0 select-none">
-                      <div className={LINE_ACTIONS}>
-                        {writes && anchor !== undefined && (
-                          <button
-                            type="button"
-                            onClick={() => setWriting(anchor)}
-                            data-comment-line={row.kind}
-                            className={LINE_ACTION}
-                            aria-label={`Comment on line ${anchor.line} for the agent`}
-                            title="Comment"
-                          >
-                            <MessageSquarePlus className="size-3" />
-                          </button>
-                        )}
-                        {opens && (
-                          <OpenLine
-                            root={editorRoot}
-                            filePath={filePath}
-                            line={current[position]}
-                            onOpenFile={onOpenFile}
-                          />
-                        )}
-                        {onReference !== undefined && (
-                          <ReferenceLine
-                            reference={lineReference(filePath, row)}
-                            onReference={onReference}
-                          />
-                        )}
-                      </div>
-                    </td>
-                  )}
-                </tr>
-                {comments !== undefined && anchor !== undefined && (
-                  <CommentRows
-                    comments={comments}
-                    anchors={[anchor]}
-                    writing={writing}
-                    onWritten={() => setWriting(undefined)}
-                    span={span}
-                    className={PINNED_TO_VIEW}
+                    <MessageSquarePlus className="size-3" />
+                  </button>
+                )}
+                {opens && (
+                  <OpenLine
+                    root={editorRoot}
+                    filePath={filePath}
+                    line={current[position]}
+                    onOpenFile={onOpenFile}
                   />
                 )}
-              </Fragment>
-            )
-          })}
+                {onReference !== undefined && (
+                  <ReferenceLine
+                    reference={lineReference(filePath, row)}
+                    onReference={onReference}
+                  />
+                )}
+              </div>
+            </td>
+          )}
+        </tr>
+        {comments !== undefined && anchor !== undefined && hasRowComments && (
+          <CommentRows
+            comments={comments}
+            indexedComments={indexedComments}
+            anchors={[anchor]}
+            writing={writing}
+            onWritten={() => setWriting(undefined)}
+            span={span}
+            className={PINNED_TO_VIEW}
+          />
+        )}
+      </Fragment>
+    )
+  }
+
+  return (
+    <ScrollArea orientation="horizontal" className="@container/hunk">
+      <table ref={attachTable} className="w-full border-collapse font-mono text-xs leading-5">
+        <tbody>
+          {active && items !== undefined ? (
+            <>
+              {topPad > 0 && (
+                <tr aria-hidden="true">
+                  <td colSpan={span} style={{ height: topPad, padding: 0 }} />
+                </tr>
+              )}
+              {items.map((item) => renderRow(item.index, measureElement))}
+              {bottomPad > 0 && (
+                <tr aria-hidden="true">
+                  <td colSpan={span} style={{ height: bottomPad, padding: 0 }} />
+                </tr>
+              )}
+            </>
+          ) : (
+            rows.map((_, position) => renderRow(position))
+          )}
         </tbody>
       </table>
     </ScrollArea>
@@ -332,7 +484,9 @@ function SplitLines({
   marks,
   filePath,
   comments,
+  indexedComments,
   writing,
+  writingKey,
   setWriting,
   gutter,
 }: {
@@ -341,11 +495,16 @@ function SplitLines({
   readonly marks: ReadonlyMap<number, ReadonlyArray<CodeMark>>
   readonly filePath: string
   readonly comments: LineComments | undefined
+  readonly indexedComments: ReadonlyMap<AnchorKey, AnchorComments>
   readonly writing: CommentAnchor | undefined
+  readonly writingKey: AnchorKey | undefined
   readonly setWriting: (anchor: CommentAnchor | undefined) => void
   readonly gutter: string
 }) {
   const pairs = useMemo(() => splitRows(rows), [rows])
+  const { attachTable, active, items, topPad, bottomPad, measureElement } = useHunkVirtualizer(
+    pairs.length,
+  )
   const side = (position: number | undefined, which: "left" | "right") => {
     const row = position === undefined ? undefined : rows[position]
     if (row === undefined || position === undefined) {
@@ -412,8 +571,53 @@ function SplitLines({
       </>
     )
   }
+
+  const renderPair = (index: number, measure?: (node: Element | null) => void) => {
+    const { left, right } = pairs[index]!
+    const anchors: Array<CommentAnchor> = []
+    let hasPairComments = false
+    if (comments !== undefined) {
+      for (const position of [left, right]) {
+        const row = position === undefined ? undefined : rows[position]
+        const anchor = row === undefined ? undefined : anchorOf(filePath, row)
+        if (anchor === undefined) continue
+        anchors.push(anchor)
+        const key = anchorKeyOf(anchor)
+        if (indexedComments.has(key) || (writingKey !== undefined && writingKey === key)) {
+          hasPairComments = true
+        }
+      }
+    }
+    return (
+      <Fragment key={index}>
+        <tr
+          ref={measure}
+          data-index={measure === undefined ? undefined : index}
+          className="group/row"
+        >
+          {side(left, "left")}
+          {side(right, "right")}
+        </tr>
+        {comments !== undefined && hasPairComments && (
+          <CommentRows
+            comments={comments}
+            indexedComments={indexedComments}
+            anchors={anchors}
+            writing={writing}
+            onWritten={() => setWriting(undefined)}
+            span={4}
+            className={COMMENT_INSET}
+          />
+        )}
+      </Fragment>
+    )
+  }
+
   return (
-    <table className="w-full table-fixed border-collapse font-mono text-xs leading-5">
+    <table
+      ref={attachTable}
+      className="w-full table-fixed border-collapse font-mono text-xs leading-5"
+    >
       <colgroup>
         <col style={{ width: gutter }} />
         <col />
@@ -421,31 +625,23 @@ function SplitLines({
         <col />
       </colgroup>
       <tbody>
-        {pairs.map(({ left, right }, index) => {
-          const anchors = [left, right].flatMap((position) => {
-            const row = position === undefined ? undefined : rows[position]
-            const anchor = row === undefined ? undefined : anchorOf(filePath, row)
-            return anchor === undefined ? [] : [anchor]
-          })
-          return (
-            <Fragment key={index}>
-              <tr className="group/row">
-                {side(left, "left")}
-                {side(right, "right")}
+        {active && items !== undefined ? (
+          <>
+            {topPad > 0 && (
+              <tr aria-hidden="true">
+                <td colSpan={4} style={{ height: topPad, padding: 0 }} />
               </tr>
-              {comments !== undefined && (
-                <CommentRows
-                  comments={comments}
-                  anchors={anchors}
-                  writing={writing}
-                  onWritten={() => setWriting(undefined)}
-                  span={4}
-                  className={COMMENT_INSET}
-                />
-              )}
-            </Fragment>
-          )
-        })}
+            )}
+            {items.map((item) => renderPair(item.index, measureElement))}
+            {bottomPad > 0 && (
+              <tr aria-hidden="true">
+                <td colSpan={4} style={{ height: bottomPad, padding: 0 }} />
+              </tr>
+            )}
+          </>
+        ) : (
+          pairs.map((_, index) => renderPair(index))
+        )}
       </tbody>
     </table>
   )
@@ -453,6 +649,7 @@ function SplitLines({
 
 function CommentRows({
   comments,
+  indexedComments,
   anchors,
   writing,
   onWritten,
@@ -460,15 +657,26 @@ function CommentRows({
   className,
 }: {
   readonly comments: LineComments
+  readonly indexedComments: ReadonlyMap<AnchorKey, AnchorComments>
   readonly anchors: ReadonlyArray<CommentAnchor>
   readonly writing: CommentAnchor | undefined
   readonly onWritten: () => void
   readonly span: number
   readonly className: string
 }) {
+  const said: Array<AgentComment> = []
+  const own: Array<ReviewComment> = []
+  const seenKeys = new Set<AnchorKey>()
+  for (const anchor of anchors) {
+    const key = anchorKeyOf(anchor)
+    if (seenKeys.has(key)) continue
+    seenKeys.add(key)
+    const entry = indexedComments.get(key)
+    if (entry === undefined) continue
+    said.push(...entry.said)
+    own.push(...entry.own)
+  }
   const isHere = (anchor: CommentAnchor) => anchors.some((each) => sameAnchor(anchor, each))
-  const said = (comments.fromAgent ?? []).filter(isHere)
-  const own = comments.list.filter(isHere)
   const answersTo = (id: string) => own.filter((comment) => comment.answers?.id === id)
   const loose = own.filter((comment) => !said.some((each) => each.id === comment.answers?.id))
   const row = (key: string, content: ReactNode) => (
