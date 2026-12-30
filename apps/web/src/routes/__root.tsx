@@ -1,5 +1,5 @@
 import { createRootRoute, Link, Outlet } from "@tanstack/react-router"
-import type { CSSProperties } from "react"
+import { type CSSProperties, lazy, Suspense } from "react"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { AppHeaderHost } from "@/features/layout/AppHeader"
 import { WithAppPanel } from "@/features/layout/AppPanel"
@@ -10,9 +10,7 @@ import { ApprovalInbox } from "@/features/review/ApprovalInbox"
 import { NotificationWatcher } from "@/features/notifications/NotificationWatcher"
 import { UnreadWatcher } from "@/features/sidebar/UnreadWatcher"
 import { CommandPalette, type MessageSearch } from "@/features/palette/CommandPalette"
-import { MessageResults } from "@/features/palette/MessageResults"
 import { SecretsDialog } from "@/features/secrets/SecretsDialog"
-import { Onboarding } from "@/features/onboarding/Onboarding"
 import { useOnboarding } from "@/features/onboarding/state"
 import { AddRepositoryDialog } from "@/features/projects/AddRepositoryDialog"
 import { ArenaPreviewDialog } from "@/features/compare/ArenaPreviewDialog"
@@ -25,12 +23,25 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { ResizeHandle } from "@/components/ResizeHandle"
 import { useStoredWidth } from "@/lib/resize"
 
+const Onboarding = lazy(() =>
+  import("@/features/onboarding/Onboarding").then((module) => ({ default: module.Onboarding })),
+)
+const LazyMessageResults = lazy(() =>
+  import("@/features/palette/MessageResults").then((module) => ({ default: module.MessageResults })),
+)
+
 const SIDEBAR_DEFAULT_WIDTH = 304
 const SIDEBAR_MIN_WIDTH = 256
 const SIDEBAR_MAX_WIDTH = 520
 const SIDEBAR_MAX_SHARE = 0.4
 
-const MESSAGE_SEARCH: MessageSearch = { Results: MessageResults }
+const MESSAGE_SEARCH: MessageSearch = {
+  Results: (props) => (
+    <Suspense fallback={null}>
+      <LazyMessageResults {...props} />
+    </Suspense>
+  ),
+}
 
 export const Route = createRootRoute({
   component: RootLayout,
@@ -80,7 +91,13 @@ function RootLayout() {
               className="min-h-0 flex-1"
               viewportClassName="[&>div]:flex! [&>div]:h-full [&>div]:flex-col"
             >
-              {onboarding.open ? <Onboarding step={onboarding.step} /> : <Outlet />}
+              {onboarding.open ? (
+                <Suspense fallback={null}>
+                  <Onboarding step={onboarding.step} />
+                </Suspense>
+              ) : (
+                <Outlet />
+              )}
             </ScrollArea>
           </WithAppPanel>
         </AppHeaderHost>
