@@ -360,6 +360,8 @@ export class SessionRepo extends Context.Service<
       sessionId: string,
       role: "user" | "provider_switch",
     ) => Effect.Effect<ChatMessage | undefined>
+    readonly countMessages: (sessionId: string, role: "user") => Effect.Effect<number>
+    readonly lastAgentMessage: (sessionId: string) => Effect.Effect<ChatMessage | undefined>
     readonly listMessages: (sessionId: string) => Effect.Effect<ReadonlyArray<ChatMessage>>
     readonly transcriptPage: (
       sessionId: string,
@@ -460,6 +462,19 @@ export class SessionRepo extends Context.Service<
           role,
         }) => sql`SELECT id, session_id, normalized_json, created_at FROM messages
           WHERE session_id = ${sessionId} AND role = ${role}
+          ORDER BY rowid DESC LIMIT 1`,
+      })
+      const latestAgentReply = SqlSchema.findOneOption({
+        Request: Schema.String,
+        Result: MessageRow,
+        execute: (sessionId) => sql`SELECT id, session_id, normalized_json, created_at FROM messages
+          WHERE session_id = ${sessionId} AND role = 'assistant'
+            AND json_extract(normalized_json, '$.parentToolUseId') IS NULL
+            AND EXISTS (
+              SELECT 1 FROM json_each(normalized_json, '$.blocks') block
+              WHERE json_extract(block.value, '$._tag') = 'text'
+                AND trim(json_extract(block.value, '$.text'), char(9, 10, 13, 32)) <> ''
+            )
           ORDER BY rowid DESC LIMIT 1`,
       })
       const lastSwitch = SqlSchema.findOneOption({
@@ -1188,6 +1203,94 @@ export class SessionRepo extends Context.Service<
         execute: (id) => sql`SELECT import_mtime FROM sessions WHERE id = ${id}`,
       })
 
+      const writeImportedMessages = (sessionId: string, messages: ImportedThreadRows["messages"]) =>
+        Effect.gen(function* () {
+          const stored = yield* sql<{
+            readonly id: string
+            readonly normalized_json: string
+            readonly created_at: string
+          }>`SELECT id, normalized_json, created_at FROM messages WHERE session_id = ${sessionId} ORDER BY rowid`
+          let kept = 0
+          for (const { message } of messages) {
+            const row = stored[kept]
+            if (
+              row === undefined ||
+              row.id !== message.id ||
+              row.created_at !== message.createdAt ||
+              row.normalized_json !== (yield* encodeMessage(message.content))
+            ) {
+              break
+            }
+            kept += 1
+          }
+          const outdated = stored.slice(kept).map((row) => row.id)
+          for (const chunk of chunksOf(outdated, 500)) {
+            yield* sql`DELETE FROM messages WHERE session_id = ${sessionId} AND ${sql.in("id", chunk)}`
+          }
+          yield* unindexMessages(sql, sessionId, outdated)
+          for (const { message, raw } of messages.slice(kept)) yield* insertMessage(message, raw)
+        })
+
+      const writeImportedToolCalls = (sessionId: string, toolCalls: ReadonlyArray<ToolCall>) =>
+        Effect.gen(function* () {
+          const stored = new Map(
+            (yield* sql<{
+              readonly tool_use_id: string
+              readonly tool_name: string
+              readonly input_json: string
+              readonly output_json: string | null
+              readonly parent_tool_use_id: string | null
+              readonly status: string
+              readonly started_at: string
+              readonly finished_at: string | null
+            }>`
+              SELECT tool_use_id, tool_name, input_json, output_json, parent_tool_use_id, status, started_at, finished_at
+              FROM tool_calls WHERE session_id = ${sessionId}
+            `).map((row) => [row.tool_use_id, row]),
+          )
+          for (const toolCall of toolCalls) {
+            const row = {
+              tool_name: toolCall.toolName,
+              input_json: safeJson(toolCall.input),
+              output_json:
+                toolCall.output === null ? null : yield* encodeOutput({ result: toolCall.output }),
+              parent_tool_use_id: toolCall.parentToolUseId ?? null,
+              status: toolCall.status,
+              started_at: toolCall.startedAt,
+              finished_at: toolCall.finishedAt,
+            }
+            const known = stored.get(toolCall.toolUseId)
+            stored.delete(toolCall.toolUseId)
+            if (known === undefined) {
+              yield* sql`
+                INSERT INTO tool_calls ${sql.insert({
+                  id: toolCall.id,
+                  session_id: toolCall.sessionId,
+                  tool_use_id: toolCall.toolUseId,
+                  ...row,
+                })}
+                ON CONFLICT (session_id, tool_use_id) DO NOTHING
+              `
+            } else if (
+              known.tool_name !== row.tool_name ||
+              known.input_json !== row.input_json ||
+              known.output_json !== row.output_json ||
+              known.parent_tool_use_id !== row.parent_tool_use_id ||
+              known.status !== row.status ||
+              known.started_at !== row.started_at ||
+              known.finished_at !== row.finished_at
+            ) {
+              yield* sql`
+                UPDATE tool_calls SET ${sql.update(row)}
+                WHERE session_id = ${sessionId} AND tool_use_id = ${toolCall.toolUseId}
+              `
+            }
+          }
+          for (const chunk of chunksOf([...stored.keys()], 500)) {
+            yield* sql`DELETE FROM tool_calls WHERE session_id = ${sessionId} AND ${sql.in("tool_use_id", chunk)}`
+          }
+        })
+
       const writeImported = ({
         session,
         sourceId,
@@ -1225,29 +1328,8 @@ export class SessionRepo extends Context.Service<
               created_at = excluded.created_at,
               updated_at = excluded.updated_at
           `
-          yield* sql`DELETE FROM messages WHERE session_id = ${session.id}`
-          yield* unindexSession(sql, session.id)
-          yield* sql`DELETE FROM tool_calls WHERE session_id = ${session.id}`
-          for (const { message, raw } of messages) yield* insertMessage(message, raw)
-          for (const toolCall of toolCalls) {
-            const output =
-              toolCall.output === null ? null : yield* encodeOutput({ result: toolCall.output })
-            yield* sql`
-              INSERT INTO tool_calls ${sql.insert({
-                id: toolCall.id,
-                session_id: toolCall.sessionId,
-                tool_use_id: toolCall.toolUseId,
-                tool_name: toolCall.toolName,
-                input_json: safeJson(toolCall.input),
-                output_json: output,
-                parent_tool_use_id: toolCall.parentToolUseId ?? null,
-                status: toolCall.status,
-                started_at: toolCall.startedAt,
-                finished_at: toolCall.finishedAt,
-              })}
-              ON CONFLICT (session_id, tool_use_id) DO NOTHING
-            `
-          }
+          yield* writeImportedMessages(session.id, messages)
+          yield* writeImportedToolCalls(session.id, toolCalls)
           return true
         }).pipe(sql.withTransaction, Effect.orDie)
 
@@ -1461,6 +1543,18 @@ export class SessionRepo extends Context.Service<
           ),
         latestMessage: (sessionId, role) =>
           latest({ sessionId, role }).pipe(
+            Effect.map(Option.match({ onNone: () => undefined, onSome: toMessage })),
+            Effect.orDie,
+          ),
+        countMessages: (sessionId, role) =>
+          sql<{ readonly count: number }>`
+            SELECT COUNT(*) AS count FROM messages WHERE session_id = ${sessionId} AND role = ${role}
+          `.pipe(
+            Effect.map((rows) => rows[0]?.count ?? 0),
+            Effect.orDie,
+          ),
+        lastAgentMessage: (sessionId) =>
+          latestAgentReply(sessionId).pipe(
             Effect.map(Option.match({ onNone: () => undefined, onSome: toMessage })),
             Effect.orDie,
           ),
