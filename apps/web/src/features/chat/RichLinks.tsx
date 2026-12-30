@@ -40,6 +40,7 @@ import {
   looksLikeCommit,
   parseFileReference,
   parseForgeLink,
+  parseLinkedFile,
   remoteImageAddress,
   resolveFile,
   sameForgeItem,
@@ -193,7 +194,7 @@ const indexOf = (files: ReadonlyArray<string>): FileIndex => {
 
 function FileLink({ target, children }: { readonly target: string; readonly children: ReactNode }) {
   const session = useContext(ChatThread)
-  const reference = parseFileReference(target)
+  const reference = parseLinkedFile(target)
   const fallback = <span>{children}</span>
   if (session === null || reference === undefined) return fallback
   return (

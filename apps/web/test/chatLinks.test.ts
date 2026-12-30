@@ -12,6 +12,7 @@ import {
   looksLikeCommit,
   parseFileReference,
   parseForgeLink,
+  parseLinkedFile,
   remarkFileLinks,
   resolveFile,
   sameForgeItem,
@@ -185,6 +186,41 @@ describe("links in the agent's markdown", () => {
     expect(file?.startsWith(FILE_LINK)).toBe(true)
     expect(fileLinkTarget(file ?? "")).toBe("src/app.ts#L4")
     expect(web).toBe("https://example.com/")
+  })
+
+  it("opens a file: address inside the thread's folder, on Windows and elsewhere", () => {
+    const index = indexFiles(["src/app.ts"])
+    const opened = (address: string, folder: string) => {
+      const [href = ""] = hrefs(`See [app.ts](${address}).`)
+      const reference = parseLinkedFile(fileLinkTarget(href) ?? "")
+      return reference && { ...reference, path: resolveFile(reference.path, index, folder) }
+    }
+    const app = { path: "src/app.ts", line: null }
+    expect(opened("file:///C:/work/repo/src/app.ts", "C:\\work\\repo")).toEqual(app)
+    expect(opened("file:///c%3A/work/repo/src/app.ts#L4", "C:\\work\\repo")).toEqual({
+      ...app,
+      line: 4,
+    })
+    expect(opened("file:///C:/My%20Work/repo/src/app.ts", "C:\\My Work\\repo")).toEqual(app)
+    expect(opened("file:///work/repo/src/app.ts:9", "/work/repo")).toEqual({ ...app, line: 9 })
+    expect(opened("file:///elsewhere/src/app.ts", "/work/repo")?.path).toBeUndefined()
+    expect(opened("file://server/share/src/app.ts", "/share")?.path).toBeUndefined()
+  })
+
+  it("never shows a file: address as blocked, and still blocks a script", () => {
+    const html = (markdown: string) =>
+      renderToStaticMarkup(
+        createElement(
+          Streamdown,
+          {
+            mode: "static",
+            remarkPlugins: [...Object.values(defaultRemarkPlugins), remarkFileLinks],
+          },
+          markdown,
+        ),
+      )
+    expect(html("[app.ts](file:///C:/work/100%/app.ts)")).not.toContain("[blocked]")
+    expect(html("[app.ts](javascript:alert(1))")).toContain("[blocked]")
   })
 
   it("leaves a link to a thread as it is", () => {

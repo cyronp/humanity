@@ -144,9 +144,12 @@ export interface FileReference {
 
 const REFERENCE = /^(.+?)(?:#L(\d+)(?:-L?\d+)?|:(\d+)(?::\d+)?(?:-\d+)?)?$/
 
-export const parseFileReference = (raw: string): FileReference | undefined => {
+export const parseFileReference = (raw: string): FileReference | undefined =>
+  /\s/.test(raw.trim()) ? undefined : parseLinkedFile(raw)
+
+export const parseLinkedFile = (raw: string): FileReference | undefined => {
   const text = raw.trim()
-  if (text === "" || text.length > 400 || /\s/.test(text) || text.includes("://")) return undefined
+  if (text === "" || text.length > 400 || text.includes("://")) return undefined
   const match = REFERENCE.exec(text)
   if (match === null) return undefined
   const path = (match[1] ?? "").replace(/\\/g, "/").replace(/^\.\//, "")
@@ -228,10 +231,26 @@ const namesFile = (url: string) =>
   !hasScheme(url) &&
   parseThreadHref(url) === undefined
 
+const decoded = (text: string): string => {
+  try {
+    return decodeURIComponent(text)
+  } catch {
+    return text
+  }
+}
+
+const fileUrlPath = (url: string): string | undefined => {
+  if (!/^file:/i.test(url) || !URL.canParse(url)) return undefined
+  const { host, pathname, hash } = new URL(url)
+  const path = decoded(pathname)
+  return (host === "" ? path.replace(/^\/(?=[a-z]:)/i, "") : `//${host}${path}`) + hash
+}
+
 const markFileLinks = (node: MarkdownNode) => {
   if ((node.type === "link" || node.type === "definition") && typeof node.url === "string") {
     const url = node.url.trim()
-    if (namesFile(url)) node.url = FILE_LINK + encodeURIComponent(url)
+    const file = fileUrlPath(url) ?? (namesFile(url) ? url : undefined)
+    if (file !== undefined) node.url = FILE_LINK + encodeURIComponent(file)
   }
   for (const child of node.children ?? []) markFileLinks(child)
 }
