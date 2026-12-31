@@ -22,14 +22,13 @@ import {
   Sparkles,
 } from "lucide-react"
 import { type ComponentProps, type ReactNode, useId, useState } from "react"
-import { Hint } from "@/components/Hint"
+import { Hint, Hinted } from "@/components/Hint"
 import { ErrorNote } from "@/components/ErrorNote"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useProject } from "@/features/projects/atoms"
 import { describeCause } from "@/lib/errors"
 import { keys } from "@/lib/rpc"
@@ -130,26 +129,6 @@ export function WriteButton({
     >
       {writing ? <Spinner className="size-3.5" /> : <Sparkles />}
     </IconButton>
-  )
-}
-
-export function Hinted({
-  hint,
-  children,
-}: {
-  readonly hint: string | null
-  readonly children: ReactNode
-}) {
-  if (hint === null) return children
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span tabIndex={0} className="inline-flex rounded-lg">
-          {children}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent className="max-w-xs">{hint}</TooltipContent>
-    </Tooltip>
   )
 }
 

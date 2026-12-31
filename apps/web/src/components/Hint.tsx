@@ -1,3 +1,4 @@
+import { cn } from "cn"
 import { Slot } from "radix-ui"
 import { type ComponentProps, type ReactElement, type ReactNode, useState } from "react"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -32,5 +33,27 @@ export function LineHint({ children, ...props }: HintProps) {
     >
       {children}
     </Slot.Root>
+  )
+}
+
+export function Hinted({
+  hint,
+  className,
+  children,
+}: {
+  readonly hint: string | null
+  readonly className?: string
+  readonly children: ReactNode
+}) {
+  if (hint === null) return children
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span tabIndex={0} className={cn("inline-flex rounded-lg", className)}>
+          {children}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-xs">{hint}</TooltipContent>
+    </Tooltip>
   )
 }

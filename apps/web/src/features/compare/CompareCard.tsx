@@ -27,7 +27,7 @@ import {
   Sparkles,
 } from "lucide-react"
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react"
-import { Hint } from "@/components/Hint"
+import { Hint, Hinted } from "@/components/Hint"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
@@ -314,18 +314,21 @@ export function CompareCard({
                 <Columns3 className="size-3" />
                 Previews
               </Button>
-              <Button
-                variant="muted"
-                size="xs"
-                className="h-7 rounded-full"
-                aria-expanded={panel === "review"}
-                disabled={working}
-                title={working ? "When every run is done" : "Ask another agent to compare the runs"}
-                onClick={() => setPanel(panel === "review" ? "none" : "review")}
-              >
-                <MessageCircleQuestion className="size-3" />
-                Opinion
-              </Button>
+              <Hinted hint={working ? "When every run is done" : null}>
+                <Hint label="Ask another agent to compare the runs">
+                  <Button
+                    variant="muted"
+                    size="xs"
+                    className="h-7 rounded-full"
+                    aria-expanded={panel === "review"}
+                    disabled={working}
+                    onClick={() => setPanel(panel === "review" ? "none" : "review")}
+                  >
+                    <MessageCircleQuestion className="size-3" />
+                    Opinion
+                  </Button>
+                </Hint>
+              </Hinted>
             </>
           )}
           {suites.length > 0 ? (

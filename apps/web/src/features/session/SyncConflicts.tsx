@@ -1,6 +1,7 @@
 import { conflictsPrompt, type RebaseConflicts } from "@humanity/contracts"
 import { Cause, Exit, Predicate } from "effect"
 import { FileWarning, Sparkles } from "lucide-react"
+import { Hinted } from "@/components/Hint"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { requestOpenFile } from "@/features/files/openRequest"
@@ -58,19 +59,20 @@ export function SyncConflicts({
           ))}
         </ul>
       </ScrollArea>
-      <Button
-        size="sm"
-        className="h-8 self-end rounded-full px-3"
-        disabled={!canAsk}
-        title={canAsk ? undefined : "Wait for the agent to finish its turn"}
-        onClick={() => {
-          sendToComposer(sessionId, conflictsPrompt(conflicts))
-          onDone()
-        }}
-      >
-        <Sparkles />
-        Ask agent to resolve conflicts
-      </Button>
+      <Hinted hint={canAsk ? null : "Wait for the agent to finish its turn"} className="self-end">
+        <Button
+          size="sm"
+          className="h-8 self-end rounded-full px-3"
+          disabled={!canAsk}
+          onClick={() => {
+            sendToComposer(sessionId, conflictsPrompt(conflicts))
+            onDone()
+          }}
+        >
+          <Sparkles />
+          Ask agent to resolve conflicts
+        </Button>
+      </Hinted>
     </div>
   )
 }
