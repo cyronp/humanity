@@ -30,6 +30,7 @@ export interface AgentTurnProps {
   readonly writing: boolean
   readonly thinkingDraft?: string | undefined
   readonly focused: boolean
+  readonly findTool?: string | undefined
   readonly end: TurnEnd | undefined
   readonly changes?: TurnChanges | undefined
   readonly toolCalls: Readonly<Record<string, ToolCall>>
@@ -71,6 +72,7 @@ const sameTurn = (a: AgentTurnProps, b: AgentTurnProps) =>
   a.writing === b.writing &&
   a.thinkingDraft === b.thinkingDraft &&
   a.focused === b.focused &&
+  a.findTool === b.findTool &&
   a.changes === b.changes &&
   a.worktreePath === b.worktreePath &&
   a.latestPlan === b.latestPlan &&
@@ -96,6 +98,7 @@ export const AgentTurn = memo(function AgentTurn({
   writing,
   thinkingDraft,
   focused,
+  findTool,
   end,
   changes,
   toolCalls,
@@ -132,6 +135,7 @@ export const AgentTurn = memo(function AgentTurn({
   const [chosenInFocus, setChosenInFocus] = useState<boolean>()
   const open = (focusing ? chosenInFocus : chosen) ?? (focused || (expandToolCalls && !focusing))
   const context: StepContext = {
+    findTool,
     toolCalls,
     approvals,
     worktreePath,
@@ -202,6 +206,7 @@ export const AgentTurn = memo(function AgentTurn({
             call={toolCalls[part.toolUseId]}
             live={live}
             latest={part.toolUseId === latestPlan}
+            reveal={part.toolUseId === findTool}
           />
         ) : part._tag === "suggestion" ? (
           <SuggestedKeep
@@ -210,14 +215,16 @@ export const AgentTurn = memo(function AgentTurn({
             call={toolCalls[part.toolUseId]}
           />
         ) : (
-          <VisualCard key={part.toolUseId} visual={part.visual} />
+          <div key={part.toolUseId} data-find-tool={part.toolUseId} className="contents">
+            <VisualCard visual={part.visual} />
+          </div>
         ),
       )}
       {thinking && open && parts.reply.length > 0 && <LiveStep thought={thought} />}
       {error !== undefined && (
         <p className="flex min-w-0 items-start gap-2 text-2sm text-destructive">
           <TriangleAlert aria-hidden="true" className="mt-0.75 size-3.5 shrink-0" />
-          <span className="min-w-0 wrap-break-word whitespace-pre-wrap">
+          <span data-find-error className="min-w-0 wrap-break-word whitespace-pre-wrap">
             {error.subtype === "error_during_execution"
               ? "Stopped before finishing."
               : (error.text ?? error.subtype)}

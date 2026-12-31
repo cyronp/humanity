@@ -153,7 +153,12 @@ export const Composer = memo(function Composer({
   const empty = message === ""
   const suggests = useSuggestsPrompts()
   const suggested =
-    suggests && !disabled && !busy && !stopping.pending && session.cliSince == null
+    suggests &&
+    !disabled &&
+    !busy &&
+    !stopping.pending &&
+    session.cliSince == null &&
+    !draft.blocks.some((block) => block.kind === "citation")
       ? (suggestion ?? undefined)
       : undefined
   const blocked = disabled || pending || lost || files.reading || empty

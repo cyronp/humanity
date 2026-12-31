@@ -1,7 +1,7 @@
 import { type ChecksResult, type ForgeIssueDetail, plural } from "@humanity/contracts"
 
 export type BlockKind =
-  "checks" | "comments" | "issue" | "terminal" | "page" | "element" | "log" | "paste"
+  "checks" | "comments" | "issue" | "terminal" | "page" | "element" | "log" | "paste" | "citation"
 
 export interface BlockLabel {
   readonly kind: BlockKind
@@ -25,10 +25,18 @@ export const lineCount = (text: string): number => text.trimEnd().split(/\r\n|\r
 export const isLongPaste = (text: string): boolean =>
   text.length > PASTE_CHARACTERS || lineCount(text) > PASTE_LINES
 
+const messagePart = (block: DraftBlock): string => {
+  const text = block.text.trim()
+  if (block.kind !== "citation" || !text) return text
+  const quoted = text
+    .split("\n")
+    .map((line) => (line ? `> ${line}` : ">"))
+    .join("\n")
+  return `From the agent’s reply:\n${quoted}`
+}
+
 export const composeMessage = (text: string, blocks: ReadonlyArray<DraftBlock>): string =>
-  [text.trim(), ...blocks.map((block) => block.text.trim())]
-    .filter((part) => part !== "")
-    .join("\n\n")
+  [text.trim(), ...blocks.map(messagePart)].filter((part) => part !== "").join("\n\n")
 
 const joined = (...parts: ReadonlyArray<string>): string =>
   parts.filter((part) => part !== "").join(", ")
@@ -77,6 +85,14 @@ export const pasteLabel = (text: string): BlockLabel => ({
   title: "Pasted text",
   detail: plural(lineCount(text), "line"),
 })
+
+export const citation = (selection: string): { text: string; label: BlockLabel } => {
+  const quote = selection.trim().replaceAll(/\r\n?/g, "\n")
+  return {
+    text: quote,
+    label: { kind: "citation", title: "Agent reply", detail: quote.replaceAll(/\s+/g, " ") },
+  }
+}
 
 export const spliceText = (
   text: string,

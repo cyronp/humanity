@@ -45,7 +45,11 @@ export const Markdown = memo(function Markdown({
   return (
     <Streamdown
       key={`${colorTheme}-${theme}`}
-      className={cn(SIZE[size], !streaming && "[&_p]:text-pretty")}
+      className={cn(
+        SIZE[size],
+        (size === "reading" || size === "plan") && "agent-reply",
+        !streaming && "[&_p]:text-pretty",
+      )}
       mode={streaming ? "streaming" : "static"}
       isAnimating={streaming}
       plugins={plugins}

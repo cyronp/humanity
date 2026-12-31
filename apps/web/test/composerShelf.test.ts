@@ -2,6 +2,7 @@ import type { ChecksResult, PlanUsage } from "@humanity/contracts"
 import { describe, expect, it } from "vitest"
 import {
   checksLabel,
+  citation,
   commentsLabel,
   composeMessage,
   type DraftBlock,
@@ -20,6 +21,33 @@ import { createClaims } from "@/lib/claims"
 const block = (text: string): DraftBlock => ({ id: text, kind: "log", title: "Log", text })
 
 describe("folded blocks", () => {
+  it("keeps the prompt first and marks every line of an agent citation as quoted", () => {
+    const { text, label } = citation("First line\r\n\r\n  next line")
+    expect(text).toBe("First line\n\n  next line")
+    expect(label).toEqual({
+      kind: "citation",
+      title: "Agent reply",
+      detail: "First line next line",
+    })
+    expect(composeMessage("Explain this", [{ id: "one", text, ...label }])).toBe(
+      "Explain this\n\nFrom the agent’s reply:\n> First line\n>\n>   next line",
+    )
+  })
+
+  it("quotes updated excerpts once and leaves other blocks unchanged", () => {
+    const first = citation("old")
+    const second = citation("second")
+    expect(
+      composeMessage("Compare", [
+        { id: "a", ...first.label, text: "revised" },
+        block("Log entry"),
+        { id: "b", ...second.label, text: second.text },
+      ]),
+    ).toBe(
+      "Compare\n\nFrom the agent’s reply:\n> revised\n\nLog entry\n\nFrom the agent’s reply:\n> second",
+    )
+  })
+
   it("go with the message as plain text, after what was typed", () => {
     expect(composeMessage("  /fix this ", [block("one\n"), block("two")])).toBe(
       "/fix this\n\none\n\ntwo",

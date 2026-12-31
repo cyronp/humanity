@@ -1,30 +1,20 @@
 import { useAtomValue } from "@effect/atom-react"
 import { liveToolsAtom } from "@/features/session/atoms"
 import type { SessionId, ChatMessage, ToolCall } from "@humanity/contracts"
-import { ChevronDown, ChevronUp, ListTree, Search, X } from "lucide-react"
-import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react"
-import { cn } from "cn"
+import { ChevronDown, ChevronUp, Search, X } from "lucide-react"
+import { type KeyboardEvent, useEffect, useMemo, useState, type RefObject } from "react"
 import { IconButton } from "@/components/IconButton"
 import { Input } from "@/components/ui/input"
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import {
-  FILTER_LABELS,
-  filterCounts,
-  searchTranscript,
+  findPattern,
+  transcriptResults,
   stepHit,
-  TRANSCRIPT_FILTERS,
-  type TranscriptFilter,
+  type TranscriptFind,
   transcriptEntries,
-  transcriptOutline,
 } from "./transcriptIndex.ts"
 
 export function TranscriptSearch({
+  input,
   sessionId,
   messages,
   toolCalls,
@@ -32,167 +22,100 @@ export function TranscriptSearch({
   onFocus,
   onClose,
 }: {
+  readonly input: RefObject<HTMLInputElement | null>
   readonly sessionId: SessionId
   readonly messages: ReadonlyArray<ChatMessage>
   readonly toolCalls: Readonly<Record<string, ToolCall>>
   readonly hasEarlier: boolean
-  readonly onFocus: (messageId: string) => void
+  readonly onFocus: (target: TranscriptFind | undefined) => void
   readonly onClose: () => void
 }) {
   const [query, setQuery] = useState("")
-  const [filter, setFilter] = useState<TranscriptFilter>("all")
-  const [current, setCurrent] = useState(-1)
-  const input = useRef<HTMLInputElement>(null)
+  const [index, setIndex] = useState(0)
   const live = useAtomValue(liveToolsAtom(sessionId))
   const entries = useMemo(
     () => transcriptEntries(messages, live ? { ...toolCalls, ...live } : toolCalls),
     [messages, toolCalls, live],
   )
-  const hits = useMemo(() => searchTranscript(entries, query, filter), [entries, query, filter])
-  const counts = useMemo(() => filterCounts(entries, query), [entries, query])
-  const outline = useMemo(() => transcriptOutline(entries), [entries])
+  const pattern = useMemo(() => findPattern(query), [query])
+  const hits = useMemo(() => transcriptResults(entries, pattern), [entries, pattern])
+  const current = Math.min(index, hits.length - 1)
 
   useEffect(() => {
     input.current?.focus()
     input.current?.select()
-  }, [])
+  }, [input])
 
-  const go = (index: number) => {
-    const hit = hits[index]
-    if (hit === undefined) return
-    setCurrent(index)
-    onFocus(hit.messageId)
-  }
+  useEffect(() => {
+    onFocus(pattern && current >= 0 ? { pattern, hits, current } : undefined)
+  }, [current, hits, onFocus, pattern])
+
+  const go = (direction: 1 | -1) => setIndex(stepHit(hits.length, current, direction))
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Escape") {
       event.preventDefault()
       onClose()
-    } else if (event.key === "Enter") {
+    } else if (
+      event.key === "Enter" &&
+      event.target === input.current &&
+      !event.nativeEvent.isComposing
+    ) {
       event.preventDefault()
-      go(stepHit(hits.length, current, event.shiftKey ? -1 : 1))
+      go(event.shiftKey ? -1 : 1)
     }
   }
 
-  const position =
-    hits.length === 0
-      ? query.trim() === "" && filter === "all"
-        ? ""
-        : "No results"
-      : `${current === -1 ? "–" : current + 1} of ${hits.length}`
+  const position = !pattern
+    ? ""
+    : hits.length === 0
+      ? "No results"
+      : `${current + 1} / ${hits.length}`
 
   return (
     <div
       role="search"
       aria-label="Search this thread"
-      className="pointer-events-auto flex w-[min(40rem,calc(100%-2rem))] flex-col gap-1.5 border bg-popover p-1.5 shadow-lg smooth-20 **:data-[slot=button]:rounded-full"
+      className="pointer-events-auto flex w-[min(24.5rem,calc(100%-2rem))] items-center gap-1 border bg-popover px-1.5 py-1 shadow-lg smooth-16 **:data-[slot=button]:rounded-full"
       onKeyDown={onKeyDown}
     >
-      <div className="flex items-center gap-1">
-        <Search className="ml-1.5 size-4 shrink-0 text-muted-foreground" />
-        <Input
-          ref={input}
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value)
-            setCurrent(-1)
-          }}
-          placeholder="Search this thread"
-          aria-label="Search this thread"
-          className="h-7 border-0 bg-transparent px-1.5 shadow-none focus-visible:ring-0 dark:bg-transparent"
-        />
-        <span
-          className="shrink-0 px-1 text-xs text-muted-foreground tabular-nums"
-          aria-live="polite"
-        >
-          {position}
-        </span>
-        <IconButton
-          variant="ghost"
-          size="icon-xs"
-          label="Previous result (Shift+Enter)"
-          disabled={hits.length === 0}
-          onClick={() => go(stepHit(hits.length, current, -1))}
-        >
-          <ChevronUp />
-        </IconButton>
-        <IconButton
-          variant="ghost"
-          size="icon-xs"
-          label="Next result (Enter)"
-          disabled={hits.length === 0}
-          onClick={() => go(stepHit(hits.length, current, 1))}
-        >
-          <ChevronDown />
-        </IconButton>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <IconButton variant="ghost" size="icon-xs" label="Jump to a turn">
-              <ListTree />
-            </IconButton>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="max-h-96 w-96">
-            <DropdownMenuLabel className="text-xs text-muted-foreground">
-              {outline.length === 1 ? "1 turn" : `${outline.length} turns`}
-              {hasEarlier ? " loaded" : ""}
-            </DropdownMenuLabel>
-            {outline.map((turn) => (
-              <DropdownMenuItem
-                key={turn.messageId}
-                onSelect={() => onFocus(turn.messageId)}
-                className="gap-2"
-              >
-                <span className="w-5 shrink-0 text-right text-xs text-muted-foreground tabular-nums">
-                  {turn.turn}
-                </span>
-                <span className="min-w-0 flex-1 truncate">{turn.title}</span>
-                {turn.edits > 0 && (
-                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                    {turn.edits} edit{turn.edits === 1 ? "" : "s"}
-                  </span>
-                )}
-                {turn.errors > 0 && (
-                  <span className="shrink-0 text-xs text-destructive tabular-nums">
-                    {turn.errors} error{turn.errors === 1 ? "" : "s"}
-                  </span>
-                )}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <IconButton variant="ghost" size="icon-xs" label="Close search (Esc)" onClick={onClose}>
-          <X />
-        </IconButton>
-      </div>
-      <div className="flex flex-wrap items-center gap-1 px-1" role="group" aria-label="Show">
-        {TRANSCRIPT_FILTERS.map((each) => (
-          <button
-            key={each}
-            type="button"
-            aria-pressed={filter === each}
-            onClick={() => {
-              setFilter(each)
-              setCurrent(-1)
-            }}
-            className={cn(
-              "flex items-center gap-1 rounded-full px-2 py-0.5 text-xs transition-colors",
-              filter === each
-                ? "bg-foreground/12 text-foreground"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground",
-            )}
-          >
-            {FILTER_LABELS[each]}
-            {(each !== "all" || query.trim() !== "") && (
-              <span className="tabular-nums text-muted-foreground">{counts[each]}</span>
-            )}
-          </button>
-        ))}
-        {hasEarlier && (
-          <span className="ml-auto text-xs text-muted-foreground">
-            Searches the loaded messages
-          </span>
-        )}
-      </div>
+      <Search className="ml-1.5 size-4 shrink-0 text-muted-foreground" />
+      <Input
+        ref={input}
+        value={query}
+        onChange={(event) => {
+          setQuery(event.target.value)
+          setIndex(0)
+        }}
+        placeholder="Find in thread"
+        aria-description={hasEarlier ? "Searches the loaded messages" : undefined}
+        aria-label="Search this thread"
+        className="h-7 min-w-0 border-0 bg-transparent px-1.5 shadow-none focus-visible:ring-0 dark:bg-transparent"
+      />
+      <span className="shrink-0 px-1 text-xs text-muted-foreground tabular-nums" aria-live="polite">
+        {position}
+      </span>
+      <IconButton
+        variant="ghost"
+        size="icon-xs"
+        label="Previous result (Shift+Enter)"
+        disabled={hits.length === 0}
+        onClick={() => go(-1)}
+      >
+        <ChevronUp />
+      </IconButton>
+      <IconButton
+        variant="ghost"
+        size="icon-xs"
+        label="Next result (Enter)"
+        disabled={hits.length === 0}
+        onClick={() => go(1)}
+      >
+        <ChevronDown />
+      </IconButton>
+      <IconButton variant="ghost" size="icon-xs" label="Close search (Esc)" onClick={onClose}>
+        <X />
+      </IconButton>
     </div>
   )
 }

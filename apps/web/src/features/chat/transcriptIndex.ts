@@ -2,26 +2,19 @@ import {
   type ChatMessage,
   planIn,
   planText,
+  replacePattern,
+  splitReply,
   type ToolCall,
   visualIn,
   visualText,
 } from "@humanity/contracts"
-import { toolPhase } from "./turns.ts"
-
-export const TRANSCRIPT_FILTERS = ["all", "prompts", "edits", "errors"] as const
-export type TranscriptFilter = (typeof TRANSCRIPT_FILTERS)[number]
-
-export const FILTER_LABELS: Readonly<Record<TranscriptFilter, string>> = {
-  all: "All",
-  prompts: "User prompts",
-  edits: "File edits",
-  errors: "Errors",
-}
+import { transcriptItems } from "./turns.ts"
 
 export interface TranscriptEntry {
   readonly messageId: string
-  readonly turn: number
-  readonly kind: "prompt" | "reply" | "edit" | "tool" | "error"
+  readonly toolUseId?: string
+  readonly inTrace?: boolean
+  readonly kind: "prompt" | "reply" | "tool" | "error"
   readonly text: string
 }
 
@@ -49,24 +42,52 @@ const pathOf = (input: unknown): string => {
   return typeof command === "string" ? command : ""
 }
 
+// Match the readable label across inline formatting. Keep code contents literal.
+const readableReply = (markdown: string) =>
+  markdown.replace(
+    /(`{1,3})([^`]+)\1|\[([^\]\n]+)\]\([^)\n]*\)|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*/g,
+    (
+      _all,
+      _ticks,
+      code: string | undefined,
+      label: string | undefined,
+      bold: string | undefined,
+      italic: string,
+    ) => code ?? label ?? bold ?? italic,
+  )
+
 export const transcriptEntries = (
   messages: ReadonlyArray<ChatMessage>,
   toolCalls: Readonly<Record<string, ToolCall>>,
 ): ReadonlyArray<TranscriptEntry> => {
   const entries: Array<TranscriptEntry> = []
-  let turn = 0
+  // The transcript folds everything before the last ordinary tool call into the trace.
+  const work = new Set(
+    transcriptItems(messages).flatMap((item) => {
+      if (item._tag !== "turn") return []
+      return splitReply(
+        item.messages.flatMap(({ content }) =>
+          content._tag === "assistant" && content.parentToolUseId === null ? content.blocks : [],
+        ),
+      ).work
+    }),
+  )
   for (const message of messages) {
     const content = message.content
     switch (content._tag) {
       case "user":
-        turn += 1
-        entries.push({ messageId: message.id, turn, kind: "prompt", text: content.text })
+        entries.push({ messageId: message.id, kind: "prompt", text: content.text })
         break
       case "assistant":
         if (content.parentToolUseId !== null) break
         for (const block of content.blocks) {
           if (block._tag === "text") {
-            entries.push({ messageId: message.id, turn, kind: "reply", text: block.text })
+            entries.push({
+              messageId: message.id,
+              kind: "reply",
+              text: readableReply(block.text),
+              inTrace: work.has(block),
+            })
           } else if (block._tag === "tool_use") {
             const visual = visualIn(block.toolName, block.input)
             const plan = planIn(block.toolName, block.input)
@@ -75,9 +96,14 @@ export const transcriptEntries = (
                 ? visualText(visual)
                 : plan === undefined
                   ? undefined
-                  : planText(plan)
+                  : readableReply(planText(plan))
             if (shown !== undefined) {
-              entries.push({ messageId: message.id, turn, kind: "reply", text: shown })
+              entries.push({
+                messageId: message.id,
+                toolUseId: block.toolUseId,
+                kind: "reply",
+                text: shown,
+              })
               continue
             }
             const call = toolCalls[block.toolUseId]
@@ -85,26 +111,23 @@ export const transcriptEntries = (
             const failed = call?.status === "failed" || call?.status === "denied"
             entries.push({
               messageId: message.id,
-              turn,
-              kind: failed ? "error" : toolPhase(block.toolName).kind === "edit" ? "edit" : "tool",
+              toolUseId: block.toolUseId,
+              inTrace: true,
+              kind: failed ? "error" : "tool",
               text: failed ? `${text} ${call.status}` : text,
             })
-            if (failed && toolPhase(block.toolName).kind === "edit") {
-              entries.push({ messageId: message.id, turn, kind: "edit", text })
-            }
           }
         }
         break
       case "notice":
         if (content.level === "error") {
-          entries.push({ messageId: message.id, turn, kind: "error", text: content.text })
+          entries.push({ messageId: message.id, kind: "error", text: content.text })
         }
         break
       case "result":
         if (content.isError) {
           entries.push({
             messageId: message.id,
-            turn,
             kind: "error",
             text: content.text ?? content.subtype,
           })
@@ -117,82 +140,38 @@ export const transcriptEntries = (
   return entries
 }
 
-const matchesFilter = (entry: TranscriptEntry, filter: TranscriptFilter) => {
-  switch (filter) {
-    case "all":
-      return true
-    case "prompts":
-      return entry.kind === "prompt"
-    case "edits":
-      return entry.kind === "edit"
-    case "errors":
-      return entry.kind === "error"
-  }
+export interface TranscriptHit extends TranscriptEntry {
+  readonly start: number
+  readonly end: number
 }
 
-export const searchTranscript = (
+export interface TranscriptFind {
+  readonly pattern: RegExp
+  readonly hits: ReadonlyArray<TranscriptHit>
+  readonly current: number
+}
+
+export const findPattern = (query: string): RegExp | undefined =>
+  query.trim() === ""
+    ? undefined
+    : replacePattern({ query, caseSensitive: false, wholeWord: false, regex: false })
+
+export const transcriptResults = (
   entries: ReadonlyArray<TranscriptEntry>,
-  query: string,
-  filter: TranscriptFilter,
-): ReadonlyArray<TranscriptEntry> => {
-  const needle = query.trim().toLowerCase()
-  if (needle === "" && filter === "all") return []
-  const seen = new Set<string>()
-  const hits: Array<TranscriptEntry> = []
+  pattern: RegExp | undefined,
+): ReadonlyArray<TranscriptHit> => {
+  if (!pattern) return []
+  const hits: TranscriptHit[] = []
   for (const entry of entries) {
-    if (!matchesFilter(entry, filter)) continue
-    if (needle !== "" && !entry.text.toLowerCase().includes(needle)) continue
-    if (seen.has(entry.messageId)) continue
-    seen.add(entry.messageId)
-    hits.push(entry)
+    for (const match of entry.text.matchAll(pattern)) {
+      hits.push({ ...entry, start: match.index, end: match.index + match[0].length })
+    }
   }
   return hits
 }
 
-export const filterCounts = (
-  entries: ReadonlyArray<TranscriptEntry>,
-  query: string,
-): Readonly<Record<TranscriptFilter, number>> => ({
-  all: searchTranscript(entries, query, "all").length,
-  prompts: searchTranscript(entries, query, "prompts").length,
-  edits: searchTranscript(entries, query, "edits").length,
-  errors: searchTranscript(entries, query, "errors").length,
-})
-
-export interface OutlineTurn {
-  readonly messageId: string
-  readonly turn: number
-  readonly title: string
-  readonly edits: number
-  readonly errors: number
+export const stepHit = (count: number, current: number, direction: 1 | -1): number => {
+  if (count === 0) return -1
+  if (current < 0) return direction === 1 ? 0 : count - 1
+  return (current + direction + count) % count
 }
-
-export const transcriptOutline = (
-  entries: ReadonlyArray<TranscriptEntry>,
-): ReadonlyArray<OutlineTurn> => {
-  const turns: Array<OutlineTurn> = []
-  for (const entry of entries) {
-    if (entry.kind === "prompt") {
-      const line = entry.text.trim().split(/\r?\n/, 1)[0] ?? ""
-      turns.push({
-        messageId: entry.messageId,
-        turn: entry.turn,
-        title: line.length > 80 ? `${line.slice(0, 79)}…` : line || "(attachments only)",
-        edits: 0,
-        errors: 0,
-      })
-      continue
-    }
-    const current = turns.at(-1)
-    if (current === undefined || current.turn !== entry.turn) continue
-    turns[turns.length - 1] = {
-      ...current,
-      edits: current.edits + (entry.kind === "edit" ? 1 : 0),
-      errors: current.errors + (entry.kind === "error" ? 1 : 0),
-    }
-  }
-  return turns
-}
-
-export const stepHit = (count: number, current: number, direction: 1 | -1): number =>
-  count === 0 ? -1 : (((current + direction) % count) + count) % count

@@ -56,6 +56,7 @@ import { CompareCard, RunFiles } from "@/features/compare/CompareCard"
 import { flippedTo, showCompare } from "@/features/compare/compare"
 import { type PaletteCommand, usePaletteCommands } from "@/features/palette/registry"
 import { TranscriptSearch } from "@/features/chat/TranscriptSearch"
+import type { TranscriptFind } from "@/features/chat/transcriptIndex"
 import { filesActionFor, requestFilesAction } from "@/features/files/openRequest"
 import { useIsActivePane } from "@/lib/activePane"
 import { insideTerminal, isMac, modPressed, modShortcut } from "@/lib/shortcuts"
@@ -73,7 +74,7 @@ export interface WorkspaceSearch {
   readonly message?: string | undefined
 }
 
-const SEARCH_TOP_INSET = 144
+const SEARCH_TOP_INSET = 110
 
 const useWithoutBudgetPause = (
   sessionId: SessionId,
@@ -187,8 +188,9 @@ export function Workspace({
     [session.id],
   )
   const [searching, setSearching] = useState(false)
-  const [searchFocus, setSearchFocus] = useState<string>()
-  const focus = searchFocus ?? search.message
+  const searchInput = useRef<HTMLInputElement>(null)
+  const [find, setFind] = useState<TranscriptFind>()
+  const focus = find?.hits[find.current]?.messageId ?? search.message
   const messages = useWithoutBudgetPause(session.id, transcript.messages, focus)
   const lastResult = useMemo(
     () =>
@@ -222,6 +224,8 @@ export function Workspace({
       if (event.target instanceof Element && event.target.closest(".cm-editor") !== null) return
       event.preventDefault()
       setSearching(true)
+      searchInput.current?.focus()
+      searchInput.current?.select()
     }
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
@@ -430,14 +434,15 @@ export function Workspace({
           {searching && (
             <div className="pointer-events-none absolute inset-x-0 top-14 z-20 flex justify-center">
               <TranscriptSearch
+                input={searchInput}
                 sessionId={session.id}
                 messages={transcript.messages}
                 toolCalls={transcript.toolCalls}
                 hasEarlier={transcript.hasEarlier}
-                onFocus={setSearchFocus}
+                onFocus={setFind}
                 onClose={() => {
                   setSearching(false)
-                  setSearchFocus(undefined)
+                  setFind(undefined)
                 }}
               />
             </div>
@@ -445,6 +450,7 @@ export function Workspace({
           <ChatThreadProvider session={session}>
             <MessageList
               focus={focus}
+              find={find}
               startAtTop={startAtTop}
               rewind={
                 rewinding === undefined

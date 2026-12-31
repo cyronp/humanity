@@ -7,6 +7,15 @@
 
 @custom-variant dark (&:is(.dark *));
 
+::highlight(thread-match) {
+  background-color: color-mix(in oklab, var(--warning) 35%, transparent);
+}
+
+::highlight(thread-current) {
+  background-color: var(--warning);
+  color: var(--warning-foreground);
+}
+
 @theme static {
   --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
