@@ -3,6 +3,7 @@ import {
   HumanityRpcs,
   RPC_PATH,
   SPEECH_PATH,
+  SPEECH_TRANSCRIBE_PATH,
   TOKEN_PARAM,
 } from "@humanity/contracts"
 import { type Duration, Effect, Fiber, Layer, Option, Ref, Stream } from "effect"
@@ -71,6 +72,8 @@ const AuthCheckRoute = HttpRouter.use(
   }),
 )
 
+const MAX_TRANSCRIBE_BYTES = 16_000 * 4 * 600 // 10 minutes of 16kHz float32 PCM
+
 const SpeechRoute = HttpRouter.use(
   Effect.fn(function* (router) {
     const token = yield* AuthToken
@@ -85,6 +88,38 @@ const SpeechRoute = HttpRouter.use(
           contentType: "application/octet-stream",
           headers: { "cache-control": "no-store" },
         }).pipe(Effect.orElseSucceed(() => HttpServerResponse.empty({ status: 404 })))
+      }),
+    )
+    yield* router.add("POST", SPEECH_TRANSCRIBE_PATH, (request) =>
+      Effect.gen(function* () {
+        if (!token.matches(bearerToken(request))) return unauthorized
+        const parsed = new URL(request.url, "http://humanity.local")
+        const modelId = parsed.searchParams.get("model") ?? ""
+        const language = parsed.searchParams.get("language") ?? "en"
+        if (modelId === "") {
+          return HttpServerResponse.jsonUnsafe({ error: "Missing voice model." }, { status: 400 })
+        }
+        const raw = yield* request.arrayBuffer.pipe(
+          Effect.map((buf) => new Uint8Array(buf)),
+          Effect.orElseSucceed(() => new Uint8Array(0)),
+        )
+        if (raw.byteLength === 0 || raw.byteLength > MAX_TRANSCRIBE_BYTES || raw.byteLength % 4 !== 0) {
+          return HttpServerResponse.jsonUnsafe(
+            { error: "Invalid audio recording payload." },
+            { status: 400 },
+          )
+        }
+        const aligned =
+          raw.byteOffset % 4 === 0 ? raw : Uint8Array.from(raw)
+        const pcm = new Float32Array(aligned.buffer, aligned.byteOffset, aligned.byteLength / 4)
+        return yield* speech.transcribe({ modelId, language, pcm }).pipe(
+          Effect.map((text) => HttpServerResponse.jsonUnsafe({ text })),
+          Effect.catch((error) =>
+            Effect.succeed(
+              HttpServerResponse.jsonUnsafe({ error: error.reason }, { status: 422 }),
+            ),
+          ),
+        )
       }),
     )
   }),

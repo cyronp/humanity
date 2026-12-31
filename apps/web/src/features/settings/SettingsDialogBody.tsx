@@ -11,6 +11,7 @@ import {
   HardDrive,
   Info,
   MessageSquare,
+  Mic,
   NotepadText,
   Plug,
   RefreshCw,
@@ -84,6 +85,9 @@ const DataSettings = lazy(() =>
 const ChatSettings = lazy(() =>
   import("./ChatSettings.tsx").then((module) => ({ default: module.ChatSettings })),
 )
+const VoiceSettings = lazy(() =>
+  import("./VoiceSettings.tsx").then((module) => ({ default: module.VoiceSettings })),
+)
 const McpSettings = lazy(() =>
   import("./ExtensionsSettings.tsx").then((module) => ({ default: module.McpSettings })),
 )
@@ -140,6 +144,7 @@ const SECTION_VIEWS: Record<
   general: { icon: SlidersHorizontal, View: GeneralSettings },
   workflow: { icon: Workflow, View: WorkflowSettings },
   chat: { icon: MessageSquare, View: ChatSettings },
+  voice: { icon: Mic, View: VoiceSettings },
   editor: { icon: FileCode, View: EditorSettings },
   terminal: { icon: SquareTerminal, View: TerminalSettings },
   browser: { icon: Globe, View: BrowserSettings },

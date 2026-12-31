@@ -16,3 +16,21 @@ export const installModelAtom = HumanityClient.runtime
     { reactivityKeys: [keys.speech] },
   )
   .pipe(Atom.keepAlive)
+
+export const voiceModelsStatusAtom = HumanityClient.query("Speech.voiceModels", undefined, {
+  reactivityKeys: [keys.speech],
+})
+
+export const installVoiceModelAtom = HumanityClient.runtime
+  .fn(
+    (modelId: string) =>
+      Stream.unwrap(
+        HumanityClient.use((client) =>
+          Effect.succeed(client("Speech.installVoiceModel", { modelId })),
+        ),
+      ).pipe(Stream.map((download) => ({ modelId, ...download }))),
+    { reactivityKeys: [keys.speech] },
+  )
+  .pipe(Atom.keepAlive)
+
+export const removeVoiceModelAtom = HumanityClient.mutation("Speech.removeVoiceModel")

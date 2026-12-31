@@ -1,4 +1,9 @@
-import type { SpeechLanguage } from "@humanity/contracts"
+import {
+  SPEECH_TRANSCRIBE_PATH,
+  type SpeechLanguage,
+  TINYASR_VOICE_MODEL_ID,
+} from "@humanity/contracts"
+import { readToken } from "@/lib/token"
 import { type Microphone, microphoneProblem, openMicrophone } from "./microphone.ts"
 import { startRecognition } from "./recognizer.ts"
 import { EMPTY_TRANSCRIPT, finishedText, hear, spokenWords, type SpokenWord } from "./transcript.ts"
@@ -29,8 +34,56 @@ const ENGINE_FAILED: DictationProblem = {
 
 let running: { readonly keep: () => void } | undefined
 
+const concatPcm = (chunks: ReadonlyArray<Float32Array>): Float32Array => {
+  const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0)
+  const out = new Float32Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    out.set(chunk, offset)
+    offset += chunk.length
+  }
+  return out
+}
+
+const transcribeServer = async (
+  modelId: string,
+  language: string,
+  pcm: Float32Array,
+  signal: AbortSignal,
+): Promise<string> => {
+  if (pcm.length === 0) return ""
+  const token = readToken() ?? ""
+  const query = new URLSearchParams({ model: modelId, language })
+  const body = new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength)
+  const response = await fetch(`${SPEECH_TRANSCRIBE_PATH}?${query.toString()}`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${token}`,
+      "content-type": "application/octet-stream",
+    },
+    body: new Uint8Array(body),
+    signal,
+  })
+  const data = (await response.json().catch(() => ({}))) as {
+    readonly text?: string
+    readonly error?: string
+  }
+  if (!response.ok) {
+    throw new Error(data.error ?? `Transcription failed (${response.status}).`)
+  }
+  return (data.text ?? "").trim()
+}
+
 export const startDictation = (
-  { language, microphone }: { readonly language: SpeechLanguage; readonly microphone: string },
+  {
+    language,
+    microphone,
+    voiceModel = TINYASR_VOICE_MODEL_ID,
+  }: {
+    readonly language: SpeechLanguage
+    readonly microphone: string
+    readonly voiceModel?: string | undefined
+  },
   on: DictationEvents,
   { open, recognize } = { open: openMicrophone, recognize: startRecognition },
 ): Dictation => {
@@ -39,6 +92,7 @@ export const startDictation = (
   let input: Microphone | undefined
   let opening = 0
   let phase: "listening" | "finishing" | "over" = "listening"
+  let currentLanguage = language
 
   const mute = () => {
     opening += 1
@@ -51,6 +105,83 @@ export const startDictation = (
     mute()
     if (running === self) running = undefined
     on.done(text, problem)
+  }
+
+  const useNativeModel = voiceModel !== TINYASR_VOICE_MODEL_ID
+
+  if (useNativeModel) {
+    const chunks: Array<Float32Array> = []
+    const controller = new AbortController()
+
+    const stop = () => {
+      if (phase !== "listening") return
+      phase = "finishing"
+      mute()
+      on.finishing()
+      const pcm = concatPcm(chunks)
+      chunks.length = 0
+      void transcribeServer(voiceModel, currentLanguage.code, pcm, controller.signal).then(
+        (text) => end(text),
+        (error: unknown) => {
+          if (controller.signal.aborted) return
+          end("", {
+            title: "Voice input stopped.",
+            detail: error instanceof Error ? error.message : ENGINE_FAILED.detail,
+          })
+        },
+      )
+    }
+
+    const listenOn = (id: string) => {
+      if (phase !== "listening") return
+      mute()
+      const mine = opening
+      void open(id, {
+        audio: (samples) => {
+          if (mine === opening) chunks.push(samples)
+        },
+        unplugged: () => {
+          if (mine === opening) stop()
+        },
+      }).then(
+        (opened) => {
+          if (mine !== opening) return opened.close()
+          input = opened
+          on.listening(opened.analyser)
+        },
+        (error: unknown) => {
+          if (mine !== opening) return
+          controller.abort()
+          end("", {
+            title: "The microphone is not available.",
+            detail: microphoneProblem(error),
+          })
+        },
+      )
+    }
+
+    const self = {
+      keep: () => {
+        controller.abort()
+        end("")
+      },
+    }
+    const dictation: Dictation = {
+      stop,
+      cancel: () => {
+        if (phase === "over") return
+        controller.abort()
+        chunks.length = 0
+        end("")
+      },
+      speak: (next) => {
+        currentLanguage = next
+      },
+      listenOn,
+    }
+    running = self
+    listenOn(microphone)
+    return dictation
   }
 
   const recognition = recognize({

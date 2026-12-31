@@ -44,7 +44,7 @@ export const useDictation = () => {
     setWords(NOTHING)
     setPhase("listening")
     running.current = startDictation(
-      { language, microphone: options.microphone },
+      { language, microphone: options.microphone, voiceModel: options.voiceModel },
       {
         listening: setAnalyser,
         heard: setWords,

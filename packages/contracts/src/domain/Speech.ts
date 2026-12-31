@@ -160,9 +160,159 @@ export type SpeechFile = SpeechEngineFile | `${SpeechModelId}.tzf.gz`
 export const speechModelFile = (model: SpeechModelId): SpeechFile => `${model}.tzf.gz`
 
 export const SPEECH_PATH = "/api/speech"
+export const SPEECH_TRANSCRIBE_PATH = "/api/speech/transcribe"
 
 export const SpeechDownload = Schema.Struct({
   receivedBytes: Schema.Number,
   totalBytes: Schema.Number,
 })
 export type SpeechDownload = typeof SpeechDownload.Type
+
+export * from "./SpeechCatalog.ts"
+import {
+  TINYASR_VOICE_MODEL_ID,
+  VOICE_CATALOG_MODELS,
+  type VoiceCatalogModel,
+} from "./SpeechCatalog.ts"
+
+export type VoiceRecommendationRole = "recommended" | "faster" | "accurate"
+export type SpeechBenchmarkTier = "cpu" | "accelerated"
+
+export const VoiceCatalogModelId = Schema.Literals(
+  VOICE_CATALOG_MODELS.map((model) => model.id) as [string, ...Array<string>],
+)
+export type VoiceCatalogModelId = typeof VoiceCatalogModelId.Type
+
+export const VoiceModelChoiceId = Schema.Union([
+  Schema.Literal(TINYASR_VOICE_MODEL_ID),
+  VoiceCatalogModelId,
+])
+export type VoiceModelChoiceId = typeof VoiceModelChoiceId.Type
+
+export const VoiceModelsStatus = Schema.Struct({
+  installed: Schema.Array(Schema.String),
+  nativeAvailable: Schema.Boolean,
+  accelerated: Schema.Boolean,
+})
+export type VoiceModelsStatus = typeof VoiceModelsStatus.Type
+
+export const voiceCatalogModelById = (id: string): VoiceCatalogModel | undefined =>
+  VOICE_CATALOG_MODELS.find((model) => model.id === id)
+
+export const voiceCatalogDownloadUrl = (model: VoiceCatalogModel): string =>
+  `https://huggingface.co/${model.id}/resolve/${model.revision}/${model.filename}`
+
+const RECOMMENDATION_POLICY = {
+  speedTradeErrorShare: 0.2,
+  errorOffsetPercent: 3,
+  instantWaitSeconds: 1.5,
+  worstLanguageWeight: 0.5,
+  streamingErrorDiscount: 0.05,
+  overallMaxWaitSeconds: 5,
+  maxLanguageErrorPercent: 20,
+  accurateMaxWaitSeconds: 10,
+  fastMaxWaitSeconds: 4,
+} as const
+
+/** Base ISO-639 code of a Humanity speech language code (e.g. "zh-Hans" -> "zh", "no-Bokmål" -> "no"). */
+export const baseSpeechLanguageCode = (code: string): string => {
+  const lower = code.toLowerCase()
+  if (lower.startsWith("zh")) return "zh"
+  if (lower.startsWith("sr")) return "sr"
+  const [head] = lower.split(/[-_]/)
+  return head ?? lower
+}
+
+/**
+ * Recommends the best overall ("recommended"), quicker ("faster"), and highest-accuracy ("accurate")
+ * local voice models for the selected languages and hardware tier, using T3 Code's scoring policy.
+ */
+export const recommendVoiceModels = (
+  models: ReadonlyArray<VoiceCatalogModel>,
+  languages: ReadonlyArray<string>,
+  tier: SpeechBenchmarkTier,
+): ReadonlyMap<string, VoiceRecommendationRole> => {
+  const wanted = [...new Set(languages.map(baseSpeechLanguageCode).filter((code) => code !== ""))]
+  const roles = new Map<string, VoiceRecommendationRole>()
+  if (wanted.length === 0) return roles
+  const policy = RECOMMENDATION_POLICY
+  const scored = models.flatMap((model) => {
+    if (!wanted.every((language) => model.languages.includes(language))) return []
+    const errors = wanted.map((language) => model.benchmark.accuracy[language]?.errorPercent)
+    const wait = model.benchmark.secondsPer30s[tier]
+    if (
+      wait == null ||
+      !Number.isFinite(wait) ||
+      wait < 0 ||
+      errors.some((error) => error === undefined || !Number.isFinite(error) || error < 0)
+    ) {
+      return []
+    }
+    const measured = errors as Array<number>
+    const error = Math.exp(
+      measured.reduce((sum, value) => sum + Math.log(Math.max(value, 0.01)), 0) / measured.length,
+    )
+    const worst = Math.max(...measured)
+    const blended = (1 - policy.worstLanguageWeight) * error + policy.worstLanguageWeight * worst
+    const accuracy = model.supportsStreaming
+      ? blended * (1 - policy.streamingErrorDiscount)
+      : blended
+    const speedWeight = Math.log(1 / (1 - policy.speedTradeErrorShare)) / Math.log(3)
+    return [
+      {
+        id: model.id,
+        error,
+        worst,
+        wait,
+        cost:
+          Math.log(accuracy + policy.errorOffsetPercent) +
+          speedWeight * Math.log(Math.max(wait, policy.instantWaitSeconds)),
+      },
+    ]
+  })
+  if (scored.length === 0) return roles
+  const useful = scored.filter((model) => model.worst < policy.maxLanguageErrorPercent)
+  const pool = useful.length > 0 ? useful : scored
+  const lowest = (
+    items: ReadonlyArray<(typeof scored)[number]>,
+    score: (item: (typeof scored)[number]) => number,
+  ) =>
+    items.reduce<(typeof scored)[number] | undefined>(
+      (best, item) => (best === undefined || score(item) < score(best) ? item : best),
+      undefined,
+    )
+  const withinBudget = pool.filter((model) => model.wait <= policy.overallMaxWaitSeconds)
+  const withinAccurateBudget = pool.filter((model) => model.wait <= policy.accurateMaxWaitSeconds)
+  const best = (
+    useful.length > 0
+      ? (lowest(withinBudget, (model) => model.cost) ??
+        lowest(withinAccurateBudget, (model) => model.cost) ??
+        lowest(pool, (model) => model.wait + model.error / 1000))
+      : lowest(pool, (model) => model.worst + model.error / 1000)
+  )!
+  const quicker = pool.filter((model) => model.wait < best.wait)
+  const fast =
+    useful.length > 0
+      ? (lowest(
+          quicker.filter((model) => model.wait <= policy.fastMaxWaitSeconds),
+          (model) => model.error,
+        ) ?? lowest(quicker, (model) => model.wait + model.error / 1000))
+      : undefined
+  const accurate =
+    useful.length > 0
+      ? lowest(
+          pool.filter(
+            (model) => model.error < best.error && model.wait <= policy.accurateMaxWaitSeconds,
+          ),
+          (model) => model.error,
+        )
+      : undefined
+  for (const [model, role] of [
+    [best, "recommended"],
+    [fast, "faster"],
+    [accurate, "accurate"],
+  ] as const) {
+    if (model !== undefined && !roles.has(model.id)) roles.set(model.id, role)
+  }
+  return roles
+}
