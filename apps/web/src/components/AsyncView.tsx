@@ -1,6 +1,6 @@
 import type { Cause } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import type { ReactNode } from "react"
+import { type ReactNode, useState } from "react"
 import { ErrorNote } from "@/components/ErrorNote"
 import { Skeleton } from "@/components/ui/skeleton"
 import { describeCause } from "@/lib/errors"
@@ -16,6 +16,9 @@ export function AsyncView<A, E>({
   readonly loading?: ReactNode
   readonly children: (value: A) => ReactNode
 }) {
+  const initial = AsyncResult.isInitial(result)
+  const [waited, setWaited] = useState(initial)
+  if (initial && !waited) setWaited(true)
   return AsyncResult.match(result, {
     onInitial: () => loading ?? <Skeleton className="h-20 w-full" aria-busy="true" />,
     onFailure: (failure) => (
@@ -24,6 +27,13 @@ export function AsyncView<A, E>({
         message={describeCause(failure.cause as Cause.Cause<unknown>)}
       />
     ),
-    onSuccess: (success) => children(success.value),
+    onSuccess: (success) =>
+      waited ? (
+        <div className="contents *:animate-in *:duration-150 *:fade-in-0">
+          {children(success.value)}
+        </div>
+      ) : (
+        children(success.value)
+      ),
   })
 }

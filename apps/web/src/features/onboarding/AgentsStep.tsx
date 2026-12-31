@@ -21,6 +21,7 @@ import { terminalPreferencesAtom } from "@/features/terminal/atoms"
 import { TerminalView } from "@/features/terminal/TerminalView"
 import { usePollWhile } from "@/lib/usePollWhile"
 import { useHistoryImport } from "./historyImport.ts"
+import { Expand } from "@/components/motion/Expand"
 
 export function AgentsStep({ claudeReady }: { readonly claudeReady: boolean }) {
   return (
@@ -104,7 +105,9 @@ function AccountRow({
           {signIn.error !== undefined && (
             <InlineError className="px-2.5 pb-2">{signIn.error}</InlineError>
           )}
-          {open && signIn.terminal !== undefined && <SignInTerminal info={signIn.terminal} />}
+          <Expand open={open}>
+            {signIn.terminal !== undefined && <SignInTerminal info={signIn.terminal} />}
+          </Expand>
         </>
       }
     >

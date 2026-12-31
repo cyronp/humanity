@@ -93,7 +93,7 @@ export function BulkBar() {
     <div
       role="toolbar"
       aria-label="Selected threads"
-      className="@container/bulk mx-2 mb-1 flex flex-col gap-1 bg-foreground/5 p-1.5 smooth-16 **:data-[slot=button]:rounded-full"
+      className="animate-in fade-in-0 slide-in-from-bottom-2 duration-150 ease-out @container/bulk mx-2 mb-1 flex flex-col gap-1 bg-foreground/5 p-1.5 smooth-16 **:data-[slot=button]:rounded-full"
     >
       <div className="flex items-center gap-1">
         <span className="min-w-0 flex-1 pl-2.25 text-xs font-medium">

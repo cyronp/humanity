@@ -1,5 +1,6 @@
 import { cn } from "cn"
 import { Hint } from "@/components/Hint"
+import { slideSelection } from "@/lib/slideSelection"
 import type { ReactNode } from "react"
 
 export interface Pill<T extends string> {
@@ -26,9 +27,10 @@ export function Pills<T extends string>({
 }) {
   return (
     <div
+      ref={slideSelection}
       role="group"
       aria-label={label}
-      className={cn("flex gap-0.5", className)}
+      className={cn("isolate flex gap-0.5", className)}
       onKeyDown={(event) => {
         // Else the list around it runs its highlighted row.
         if (event.key === "Enter") event.stopPropagation()
@@ -43,7 +45,8 @@ export function Pills<T extends string>({
             onClick={() => onChange(option.value)}
             className={cn(
               "flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-2sm text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
-              option.value === value && "bg-foreground/10 text-foreground",
+              option.value === value &&
+                "slide-pill text-foreground [--slide-pill:color-mix(in_oklab,var(--foreground)_10%,transparent)]",
             )}
           >
             {option.icon !== undefined && (

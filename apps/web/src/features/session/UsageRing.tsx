@@ -204,7 +204,10 @@ function ContextSection({
         value={used}
         aria-label="Context used"
         className="h-1.5"
-        indicatorClassName={cn("rounded-full", BAR_CLASS[level])}
+        indicatorClassName={cn(
+          "rounded-full transition-[width] duration-200 ease-out",
+          BAR_CLASS[level],
+        )}
       />
       <p className="text-xs text-muted-foreground tabular-nums">
         {formatTokens(context.usedTokens)} of {formatTokens(context.maxTokens)} tokens used. When
@@ -394,7 +397,10 @@ function PlanRowMeter({ row }: { readonly row: PlanRow }) {
         value={Math.min(100, Math.max(0, row.utilization))}
         aria-label={row.label}
         className="h-1.5"
-        indicatorClassName={cn("rounded-full", BAR_CLASS[level])}
+        indicatorClassName={cn(
+          "rounded-full transition-[width] duration-200 ease-out",
+          BAR_CLASS[level],
+        )}
       />
     </div>
   )
@@ -484,7 +490,7 @@ function MiniMeter({ window }: { readonly window: CompactWindow }) {
       </span>
       <span className="flex h-1 w-8 overflow-hidden rounded-full bg-muted" aria-hidden>
         <span
-          className={cn("rounded-full", BAR_CLASS[level])}
+          className={cn("rounded-full transition-[width] duration-200 ease-out", BAR_CLASS[level])}
           style={{ width: `${Math.min(100, Math.max(0, window.used))}%` }}
         />
       </span>

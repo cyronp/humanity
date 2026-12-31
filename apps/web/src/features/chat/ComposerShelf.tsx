@@ -14,6 +14,7 @@ import { IconButton } from "@/components/IconButton"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { type ShelfPlace, type ShelfTone, type ShelfUrgency, topPlace } from "./shelfPlaces.ts"
+import { Expand } from "@/components/motion/Expand"
 
 const TONE: Readonly<Record<ShelfTone, string>> = {
   muted: "text-muted-foreground",
@@ -72,7 +73,7 @@ export function Shelf({
       <div
         data-slot="composer-tab"
         className={cn(
-          "mx-4.5 -mb-px flex min-w-0 flex-col overflow-hidden rounded-t-xl border border-b-0 transition-colors duration-150 empty:hidden **:data-[slot=button]:rounded-full motion-reduce:transition-none",
+          "mx-4.5 -mb-px flex min-w-0 flex-col overflow-hidden rounded-t-xl border border-b-0 animate-in fade-in-0 slide-in-from-bottom-3 ease-out transition-colors duration-150 empty:hidden **:data-[slot=button]:rounded-full motion-reduce:transition-none",
           TAB[top?.tone ?? "muted"],
           className,
         )}
@@ -98,23 +99,24 @@ export function ShelfSlot({
   useLayoutEffect(() => join?.({ id, urgency, tone }), [join, id, urgency, tone])
   if (shelf === null) return children(null)
   const first = shelf.top === id
-  if (!first && !shelf.open) return null
   return (
-    <div className={cn("min-w-0", first ? "order-last" : "border-b border-border/60")}>
-      {children(
-        first && shelf.others > 0 ? (
-          <Button
-            type="button"
-            variant="muted"
-            size="xs"
-            aria-expanded={shelf.open}
-            onClick={shelf.toggle}
-          >
-            {shelf.open ? "Less" : `${shelf.others} more`}
-          </Button>
-        ) : null,
-      )}
-    </div>
+    <Expand open={first || shelf.open} rootClassName={cn(first && "order-last")}>
+      <div className={cn("min-w-0", !first && "border-b border-border/60")}>
+        {children(
+          first && shelf.others > 0 ? (
+            <Button
+              type="button"
+              variant="muted"
+              size="xs"
+              aria-expanded={shelf.open}
+              onClick={shelf.toggle}
+            >
+              {shelf.open ? "Less" : `${shelf.others} more`}
+            </Button>
+          ) : null,
+        )}
+      </div>
+    </Expand>
   )
 }
 

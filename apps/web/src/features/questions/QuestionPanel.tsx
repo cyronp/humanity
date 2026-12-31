@@ -80,6 +80,7 @@ export function QuestionPanel({
     questions.map(() => EMPTY_QUESTION_DRAFT),
   )
   const [active, setActive] = useState(0)
+  const [came, setCame] = useState<string>()
   const form = useRef<HTMLFormElement>(null)
 
   const inActivePane = useIsActivePane()
@@ -122,7 +123,9 @@ export function QuestionPanel({
           ref={form}
           item={itemName(step)}
           onItemChange={(name) => {
-            setStep(Number(name.slice("question-".length)))
+            const next = Number(name.slice("question-".length))
+            setCame(next > step ? "slide-in-from-right-4" : "slide-in-from-left-4")
+            setStep(next)
             setActive(0)
           }}
           shortcuts="numbers"
@@ -146,7 +149,12 @@ export function QuestionPanel({
                 multiple={multi}
                 required
                 aria-label={`The agent asks: ${question.question}`}
-                className="gap-0"
+                className={cn(
+                  "gap-0",
+                  came !== undefined &&
+                    index === step &&
+                    cn("animate-in duration-150 ease-out fade-in-0", came),
+                )}
               >
                 <QuestionnairePrimitive.Title className="contents">
                   <TrayHeader

@@ -25,6 +25,8 @@ import {
   type ToolStep,
   turnOutcome,
 } from "./turns.ts"
+import { Expand } from "@/components/motion/Expand"
+import { Swap } from "@/components/motion/Swap"
 
 const PART =
   "flex min-h-6 min-w-0 items-center gap-1.5 rounded-md transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
@@ -63,6 +65,9 @@ export function TurnLine({
   readonly context: StepContext
 }) {
   const [checkShown, setCheckShown] = useState(false)
+  const [ran, setRan] = useState(live)
+  if (live && !ran) setRan(true)
+  const finished = ran && !live && "animate-in duration-200 ease-out fade-in-0 zoom-in-50"
   const outcome = useMemo(
     () =>
       live
@@ -90,7 +95,11 @@ export function TurnLine({
   if (!open && !live && !pending && (!failed || outcome?.check?.passed === true))
     return (
       <CollapsibleTrigger
-        className={cn(PART, "cursor-pointer text-2sm text-muted-foreground hover:text-foreground")}
+        className={cn(
+          PART,
+          "cursor-pointer text-2sm text-muted-foreground hover:text-foreground",
+          ran && "animate-in duration-150 ease-out fade-in-0",
+        )}
         aria-label="Show the steps"
       >
         {ms === undefined ? "Show work" : "Worked for " + formatWorked(ms)}
@@ -111,11 +120,18 @@ export function TurnLine({
           <span className={PART}>
             <PixelLoader className="mr-0.5 shrink-0 text-foreground" />
             <span className="min-w-0 truncate">
-              {open || pending ? (
-                "Working"
-              ) : (
-                <CurrentStep steps={steps} writing={writing} thought={thought} context={context} />
-              )}
+              <Swap text id={open || pending ? "working" : currentStepId(steps, writing, context)}>
+                {open || pending ? (
+                  "Working"
+                ) : (
+                  <CurrentStep
+                    steps={steps}
+                    writing={writing}
+                    thought={thought}
+                    context={context}
+                  />
+                )}
+              </Swap>
             </span>
           </span>
         ) : (
@@ -163,11 +179,14 @@ export function TurnLine({
                   onClick={() => setCheckShown(!checkShown)}
                 >
                   {check.passed ? (
-                    <CircleCheck aria-hidden="true" className="size-3.5 shrink-0 text-success" />
+                    <CircleCheck
+                      aria-hidden="true"
+                      className={cn("size-3.5 shrink-0 text-success", finished)}
+                    />
                   ) : (
                     <CircleAlert
                       aria-hidden="true"
-                      className="size-3.5 shrink-0 text-destructive"
+                      className={cn("size-3.5 shrink-0 text-destructive", finished)}
                     />
                   )}
                   <code className="truncate font-mono text-xs text-foreground">
@@ -200,10 +219,12 @@ export function TurnLine({
           </CollapsibleTrigger>
         </Hint>
       </div>
-      {check !== undefined && checkShown && (
-        <div className="pt-1.5 text-xs">
-          <StepDetail {...propsOf(check.tool, context)} />
-        </div>
+      {check !== undefined && (
+        <Expand open={checkShown}>
+          <div className="pt-1.5 text-xs">
+            <StepDetail {...propsOf(check.tool, context)} />
+          </div>
+        </Expand>
       )}
     </>
   )
@@ -213,6 +234,14 @@ function StepDetail(props: ToolCallProps) {
   const { Detail } = findRenderer(toolRenderers, props.toolName, props.input)
   return <Detail {...props} />
 }
+
+const currentStepId = (
+  steps: ReadonlyArray<Step>,
+  writing: boolean,
+  context: StepContext,
+): string =>
+  steps.filter(isToolStep).findLast((each) => isCurrent(stateOf(each, context)))?.toolUseId ??
+  (writing ? "writing" : "thinking")
 
 function CurrentStep({
   steps,

@@ -17,6 +17,7 @@
 }
 
 @theme static {
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 
@@ -435,6 +436,10 @@
     }
   }
 }
+span[data-sd-animate] {
+  animation-fill-mode: backwards;
+}
+
 [data-streamdown="table-wrapper"]:not([data-streamdown="table-fullscreen"] *),
 [data-streamdown="mermaid-block"] {
   position: relative;
@@ -566,13 +571,15 @@
     height: 1.5rem;
     font-size: var(--text-2sm);
     &[data-state="on"] {
-      background-color: var(--background);
-      box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+      --slide-pill: var(--background);
+      &::before {
+        box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+      }
     }
   }
 }
 .dark .settings-fields [data-slot="toggle-group-item"][data-state="on"] {
-  background-color: color-mix(in oklab, var(--foreground) 16%, transparent);
+  --slide-pill: color-mix(in oklab, var(--foreground) 16%, transparent);
 }
 .deep-glow {
   overflow: hidden;
@@ -635,7 +642,33 @@
     opacity: 0.35;
   }
 }
+@utility slide-pill {
+  position: relative;
+  &::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: -1;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    corner-shape: inherit;
+    background-color: var(--slide-pill, var(--selected));
+    pointer-events: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
+  *:not(.animate-spin),
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+  }
   .deep-glow::before,
   .deep-glow::after {
     animation: none;
@@ -643,6 +676,14 @@
 }
 
 /* Focus mode hides the sidebar where it stands, so its scroll and open groups are kept. */
-[data-focus-mode] [data-slot="sidebar"] {
+[data-focus-mode] [data-slot="sidebar"][data-floating] {
   display: none;
+}
+[data-focus-mode] [data-slot="sidebar-gap"] {
+  width: 0;
+}
+[data-focus-mode] [data-slot="sidebar-container"] {
+  left: calc(var(--sidebar-width) * -1);
+  visibility: hidden;
+  transition-property: left, visibility;
 }

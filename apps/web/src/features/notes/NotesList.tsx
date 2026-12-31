@@ -143,8 +143,8 @@ export function NotesList({
             tabIndex={0}
             aria-label={`${name}, focus to edit`}
             className={cn(
-              "min-h-5 min-w-0 flex-1 cursor-text outline-none",
-              segment.done && "text-muted-foreground line-through",
+              "min-h-5 min-w-0 flex-1 cursor-text line-through decoration-transparent transition-[color,text-decoration-color] duration-200 ease-out outline-none",
+              segment.done && "text-muted-foreground decoration-current",
             )}
             onFocus={(event) => {
               if (event.target === event.currentTarget) setEditing({ kind: "task", line, count: 1 })

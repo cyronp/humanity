@@ -1,4 +1,11 @@
-import { calls, dropSocket, installMockSocket, unmockedCalls } from "./mockSocket.ts"
+import {
+  answerWith,
+  calls,
+  dropSocket,
+  installMockSocket,
+  pushTo,
+  unmockedCalls,
+} from "./mockSocket.ts"
 import { scenarios } from "./scenarios/index.ts"
 
 const params = new URLSearchParams(window.location.search)
@@ -24,6 +31,8 @@ if (scenario === undefined) {
     __unmockedCalls: unmockedCalls,
     __calls: calls,
     __dropSocket: dropSocket,
+    __pushTo: pushTo,
+    __answerWith: answerWith,
   })
   window.history.replaceState(null, "", scenario.path)
   scenario.before?.()

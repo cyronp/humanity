@@ -25,6 +25,7 @@ import { PanelEmpty } from "@/components/PanelEmpty"
 import { commitDiffAtom, sessionCommitsAtom } from "../atoms.ts"
 import { ForgeLink } from "./ForgeLink.tsx"
 import { usePullRequest } from "./usePullRequestFeed.ts"
+import { Expand } from "@/components/motion/Expand"
 
 export function CommitsTab({
   session,
@@ -140,41 +141,43 @@ export function CommitRow({
         expanded={expanded}
         onToggle={session === undefined ? undefined : toggle}
       />
-      {expanded && (
-        <li className="pb-1 pl-6">
-          {loaded?.state === "loading" && (
-            <p className="flex items-center gap-2 px-2.5 py-2 text-2sm text-muted-foreground">
-              <Spinner /> Reading the commit…
-            </p>
-          )}
-          {loaded?.state === "failed" && (
-            <p className="px-2.5 py-2 text-2sm text-destructive">{loaded.error}</p>
-          )}
-          {loaded?.state === "done" &&
-            loaded.files.map((file) => (
-              <FileDiffView
-                key={`${file.kind}:${file.filePath}`}
-                file={file}
-                flat
-                open={openFiles.has(file.filePath)}
-                onOpenChange={(open) =>
-                  setOpenFiles((current) => {
-                    const next = new Set(current)
-                    if (open) next.add(file.filePath)
-                    else next.delete(file.filePath)
-                    return next
-                  })
-                }
-                review={{ layout: diffLayout }}
-                onOpenFile={
-                  session === undefined
-                    ? undefined
-                    : (path, line) => requestOpenFile(session.id, path, line)
-                }
-              />
-            ))}
-        </li>
-      )}
+      <li className="pl-6 has-[>[data-slot=collapsible]>[hidden]]:hidden">
+        <Expand open={expanded}>
+          <div className="pb-1">
+            {loaded?.state === "loading" && (
+              <p className="flex items-center gap-2 px-2.5 py-2 text-2sm text-muted-foreground">
+                <Spinner /> Reading the commit…
+              </p>
+            )}
+            {loaded?.state === "failed" && (
+              <p className="px-2.5 py-2 text-2sm text-destructive">{loaded.error}</p>
+            )}
+            {loaded?.state === "done" &&
+              loaded.files.map((file) => (
+                <FileDiffView
+                  key={`${file.kind}:${file.filePath}`}
+                  file={file}
+                  flat
+                  open={openFiles.has(file.filePath)}
+                  onOpenChange={(open) =>
+                    setOpenFiles((current) => {
+                      const next = new Set(current)
+                      if (open) next.add(file.filePath)
+                      else next.delete(file.filePath)
+                      return next
+                    })
+                  }
+                  review={{ layout: diffLayout }}
+                  onOpenFile={
+                    session === undefined
+                      ? undefined
+                      : (path, line) => requestOpenFile(session.id, path, line)
+                  }
+                />
+              ))}
+          </div>
+        </Expand>
+      </li>
     </>
   )
 }

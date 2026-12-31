@@ -7,7 +7,7 @@ import {
   pageIssuesMessage,
   plural,
 } from "@humanity/contracts"
-import { ChevronDown, ChevronRight, CircleAlert } from "lucide-react"
+import { ChevronRight, CircleAlert } from "lucide-react"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -148,11 +148,12 @@ export function IssuesDrawer({
           <span className="min-w-0 truncate">
             {open ? issuesSummary(issues) : `${plural(issues.length, "error")} on this page`}
           </span>
-          {open ? (
-            <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
-          ) : (
-            <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
-          )}
+          <ChevronRight
+            className={cn(
+              "size-3.5 shrink-0 text-muted-foreground transition-transform duration-200",
+              open && "rotate-90",
+            )}
+          />
         </button>
         {onAdd !== undefined && (
           <Button
@@ -171,7 +172,7 @@ export function IssuesDrawer({
         )}
       </div>
       {open && (
-        <>
+        <div className="flex min-h-0 animate-in flex-col duration-150 ease-out fade-in-0">
           <div className="flex items-center gap-2 px-3 py-1.5">
             <Checkbox
               className={SMALL_CHECKBOX}
@@ -243,11 +244,12 @@ export function IssuesDrawer({
                         aria-expanded={isOpen}
                         onClick={() => setExpanded((current) => toggle(current, issue.id))}
                       >
-                        {isOpen ? (
-                          <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
-                        ) : (
-                          <ChevronRight className="size-3 shrink-0 text-muted-foreground" />
-                        )}
+                        <ChevronRight
+                          className={cn(
+                            "size-3 shrink-0 text-muted-foreground transition-transform duration-200",
+                            isOpen && "rotate-90",
+                          )}
+                        />
                         <IssueBadge issue={issue} />
                         <span className="min-w-0 flex-1 truncate font-mono text-xs">
                           {issue.kind === "console"
@@ -262,13 +264,17 @@ export function IssuesDrawer({
                         </time>
                       </button>
                     </div>
-                    {isOpen && <IssueDetails issue={issue} />}
+                    {isOpen && (
+                      <div className="animate-in duration-150 ease-out fade-in-0">
+                        <IssueDetails issue={issue} />
+                      </div>
+                    )}
                   </li>
                 )
               })}
             </ul>
           </ScrollArea>
-        </>
+        </div>
       )}
     </section>
   )

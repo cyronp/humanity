@@ -73,6 +73,8 @@ import {
 } from "./compare.ts"
 import { runsTitle } from "./runs.ts"
 import { useGroupRuns } from "./useRuns.ts"
+import { Expand } from "@/components/motion/Expand"
+import { glideIntoView } from "@/lib/motion"
 
 const REFRESH_MS = 4000
 
@@ -217,10 +219,8 @@ export function CompareCard({
     if (filePath !== undefined) change({ file: filePath })
     if (run.id !== session.id) pick(run)
     requestAnimationFrame(() => {
-      document.getElementById(`arena-files-${groupId}`)?.scrollIntoView({
-        block: "nearest",
-        behavior: "smooth",
-      })
+      const files = document.getElementById(`arena-files-${groupId}`)
+      if (files !== null) glideIntoView(files, "nearest")
     })
   }
 
@@ -447,22 +447,26 @@ export function CompareCard({
         </table>
       </div>
 
-      {inspected !== undefined && inspectedRun !== undefined && inspectedEval !== undefined && (
-        <ArenaEvidenceDrawer
-          modelName={nameOf(inspectedRun)}
-          evaluation={inspectedEval}
-          suite={inspectedSuite}
-          onOpenFile={(filePath) => openFileDiff(inspectedRun, filePath)}
-          onClose={() => setInspected(undefined)}
-        />
-      )}
+      <Expand
+        open={inspected !== undefined && inspectedRun !== undefined && inspectedEval !== undefined}
+      >
+        {inspected !== undefined && inspectedRun !== undefined && inspectedEval !== undefined && (
+          <ArenaEvidenceDrawer
+            modelName={nameOf(inspectedRun)}
+            evaluation={inspectedEval}
+            suite={inspectedSuite}
+            onOpenFile={(filePath) => openFileDiff(inspectedRun, filePath)}
+            onClose={() => setInspected(undefined)}
+          />
+        )}
+      </Expand>
 
-      {panel === "review" && (
+      <Expand open={panel === "review"}>
         <ArenaReviewPanel groupId={groupId} session={session} onClose={() => setPanel("none")} />
-      )}
+      </Expand>
       <ArenaReviews groupId={groupId} project={project.id} />
 
-      {panel === "apply" && session.status !== "ended" && (
+      <Expand open={panel === "apply" && session.status !== "ended"}>
         <ArenaApplyPanel
           key={session.id}
           groupId={groupId}
@@ -475,22 +479,24 @@ export function CompareCard({
           }}
           onClose={() => setPanel("none")}
         />
-      )}
+      </Expand>
 
-      {panel === "combine" && comparison !== undefined && (
-        <ArenaCombinePanel
-          groupId={groupId}
-          projectId={project.id}
-          runs={comparison.runs}
-          nameOf={nameOf}
-          onCombined={(combined) => {
-            setPanel("none")
-            void refreshComparison()
-            pick(combined)
-          }}
-          onClose={() => setPanel("none")}
-        />
-      )}
+      <Expand open={panel === "combine" && comparison !== undefined}>
+        {comparison !== undefined && (
+          <ArenaCombinePanel
+            groupId={groupId}
+            projectId={project.id}
+            runs={comparison.runs}
+            nameOf={nameOf}
+            onCombined={(combined) => {
+              setPanel("none")
+              void refreshComparison()
+              pick(combined)
+            }}
+            onClose={() => setPanel("none")}
+          />
+        )}
+      </Expand>
 
       {!decided && session.status !== "ended" && (
         <ArenaFooter

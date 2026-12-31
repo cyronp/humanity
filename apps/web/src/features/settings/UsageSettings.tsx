@@ -575,7 +575,7 @@ function BreakdownLine({
         className="h-1 w-20 shrink-0 overflow-hidden rounded-full bg-foreground/10 max-sm:hidden"
       >
         <span
-          className="block h-full rounded-full bg-foreground/40"
+          className="block h-full rounded-full bg-foreground/40 transition-[width] duration-200 ease-out"
           style={{
             width: `max(0.25rem, ${shareOf(tokens, peak) * 100}%)`,
             ...(row.provider === undefined ? {} : { background: PROVIDER_COLOR[row.provider] }),
@@ -791,7 +791,7 @@ function LimitBar({
           className="relative col-span-3 row-start-2 my-2 h-3 rounded-full bg-foreground/10 @min-[500px]:col-span-1 @min-[500px]:row-auto @min-[500px]:my-1.5"
         >
           <div
-            className="h-full rounded-full"
+            className="h-full rounded-full transition-[width] duration-200 ease-out"
             style={{ width: width + "%", backgroundColor: PROVIDER_COLOR[provider] }}
           />
           {tick !== undefined && (

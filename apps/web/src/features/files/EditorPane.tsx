@@ -73,6 +73,8 @@ import { FileIcon } from "./FileIcon.tsx"
 import { nameOf } from "./tree.ts"
 import type { DocSnapshot, FileWorkspace, WorkspaceSnapshot } from "./workspace.ts"
 import "./editor.css"
+import { Reorder } from "@/components/motion/Reorder"
+import { useActiveInView } from "@/lib/useActiveInView"
 
 const FilePreview = lazy(() => import("./FilePreview.tsx"))
 
@@ -236,6 +238,9 @@ export function EditorPane({
     else workspace.close(path)
   }
 
+  const tabStrip = useRef<HTMLDivElement>(null)
+  useActiveInView(tabStrip, active, snapshot.tabs.open.length)
+
   const compare = async (path: string) => {
     const disk = await workspace.readDisk(path)
     const mine = workspace.contentOf(path)
@@ -271,22 +276,25 @@ export function EditorPane({
       />
       {snapshot.tabs.open.length > 1 && (
         <div
+          ref={tabStrip}
           role="tablist"
           aria-label="Open files"
-          className="flex h-8 shrink-0 items-center gap-0.5 overflow-x-auto px-1 pb-1 scrollbar-none"
+          className="relative flex h-8 shrink-0 scroll-fade-x items-center gap-0.5 overflow-x-auto px-1 pb-1 scrollbar-none"
         >
-          {snapshot.tabs.open.map((path) => (
-            <EditorTab
-              key={path}
-              path={path}
-              doc={snapshot.docs.get(path)}
-              active={path === active}
-              icons={icons}
-              onSelect={() => workspace.activate(path)}
-              onClose={() => requestClose(path)}
-              onMenu={(x, y) => setTabMenu({ x, y, path })}
-            />
-          ))}
+          <Reorder order={snapshot.tabs.open.join("\n")} list={tabStrip}>
+            {snapshot.tabs.open.map((path) => (
+              <EditorTab
+                key={path}
+                path={path}
+                doc={snapshot.docs.get(path)}
+                active={path === active}
+                icons={icons}
+                onSelect={() => workspace.activate(path)}
+                onClose={() => requestClose(path)}
+                onMenu={(x, y) => setTabMenu({ x, y, path })}
+              />
+            ))}
+          </Reorder>
         </div>
       )}
       <PaneWell>
@@ -523,6 +531,7 @@ function EditorTab({
   const dirty = doc?.view.kind === "text" && doc.view.dirty
   return (
     <div
+      data-motion-key={path}
       className={cn(
         "group/tab flex h-7 shrink-0 items-center gap-1.5 rounded-[10px] pr-0.5 pl-2 text-xs",
         active ? "bg-selected text-foreground" : "text-muted-foreground hover:bg-foreground/8",

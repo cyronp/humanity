@@ -1,3 +1,4 @@
+import { cn } from "cn"
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import type {
   Autonomy,
@@ -68,6 +69,7 @@ export function NewChat({
   readonly draftOf?: string | undefined
 }) {
   const projects = useAtomValue(projectsAtom)
+  const [waited] = useState(AsyncResult.isInitial(projects))
   const sessions = useAtomValue(allSessionsAtom)
   const statuses = useProviderStatuses()
   const list = AsyncResult.isSuccess(projects) ? projects.value : []
@@ -150,12 +152,16 @@ export function NewChat({
               ),
               onSuccess: () =>
                 project === undefined ? null : (
-                  <NewChatForm
-                    project={project}
-                    defaults={defaults}
-                    initialPrompt={initialPrompt}
-                    draftOf={draftOf}
-                  />
+                  <div
+                    className={cn("contents", waited && "*:animate-in *:duration-150 *:fade-in-0")}
+                  >
+                    <NewChatForm
+                      project={project}
+                      defaults={defaults}
+                      initialPrompt={initialPrompt}
+                      draftOf={draftOf}
+                    />
+                  </div>
                 ),
             })}
           </div>

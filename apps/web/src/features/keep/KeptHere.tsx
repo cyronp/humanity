@@ -17,6 +17,9 @@ import { type Kept, keptFrom } from "./keeping.ts"
 
 const NONE: ReadonlyArray<Kept> = []
 
+const ARRIVES =
+  "h-auto min-w-0 overflow-clip transition-[height,opacity] duration-200 ease-out [interpolate-size:allow-keywords] [overflow-clip-margin:0.5rem] starting:h-0 starting:opacity-0"
+
 /** Under a message: the card open for it, what was kept from it, and what might be worth it. */
 export function KeptHere({
   place,
@@ -31,11 +34,15 @@ export function KeptHere({
   const open = useOpenKeep(place)
   const kept = byMessage.get(place) ?? NONE
   const shows = open !== undefined && kinds.length > 0
+  const [touched, setTouched] = useState(false)
+  if (shows && !touched) setTouched(true)
   if (!shows && kept.length === 0) return null
   return (
     <div className={cn("flex min-w-0 flex-col gap-2 pt-2", className)}>
       {kept.map((each) => (
-        <KeptItem key={idOf(each)} kept={each} />
+        <div key={idOf(each)} className={cn("min-w-0", touched && ARRIVES)}>
+          <KeptItem kept={each} />
+        </div>
       ))}
       {shows && (
         <KeepCard
@@ -45,6 +52,7 @@ export function KeptHere({
           {...(open.kind === undefined ? {} : { kind: open.kind })}
           show={show}
           onDone={() => closeKeep(place)}
+          className={ARRIVES}
         />
       )}
     </div>
@@ -116,7 +124,9 @@ function KeptItem({ kept, kind }: { readonly kept: Kept; readonly kind?: KeepSug
     )
   }
   return editing ? (
-    <EditKept kept={kept} show={show} onDone={done} />
+    <div className={ARRIVES}>
+      <EditKept kept={kept} show={show} onDone={done} />
+    </div>
   ) : (
     <Receipt kept={kept} onEdit={() => setEditing(true)} />
   )

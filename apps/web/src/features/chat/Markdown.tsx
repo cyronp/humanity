@@ -22,6 +22,14 @@ const components = {
   pre: MarkdownPre,
 }
 
+const WORDS_FADE_IN = {
+  animation: "fadeIn",
+  duration: 120,
+  easing: "ease-out",
+  stagger: 8,
+  maxBacklogMs: 120,
+} as const
+
 const SIZE = {
   reading:
     "text-sm leading-relaxed [&_h1]:text-xl [&_h2]:text-lg [&_h3]:text-base [&_h4]:text-sm [&_pre]:text-2sm [&_[data-streamdown=inline-code]]:text-[0.86em]",
@@ -54,6 +62,7 @@ export const Markdown = memo(function Markdown({
         )}
         mode={streaming ? "streaming" : "static"}
         isAnimating={streaming}
+        animated={WORDS_FADE_IN}
         plugins={plugins}
         mermaid={mermaid}
         remarkPlugins={remarkPlugins}

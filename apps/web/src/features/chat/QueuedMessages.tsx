@@ -38,6 +38,7 @@ import { inOrder, moveTo, sameOrder } from "./queueOrder.ts"
 import { readSentMessage } from "./sentBlocks.ts"
 import { SentBlocks } from "./SentBlocks.tsx"
 import { SentText } from "./SentText.tsx"
+import { Reorder } from "@/components/motion/Reorder"
 
 export const sendNowHint = (
   provider: AgentProvider,
@@ -148,7 +149,7 @@ export function QueuedMessages({
       ref={list}
       role="list"
       aria-label="Queued messages, in order"
-      className="flex min-w-0 flex-col gap-2"
+      className="relative flex min-w-0 animate-in flex-col gap-2 duration-150 ease-out fade-in-0"
       onDragOver={(event) => {
         if (!event.dataTransfer.types.includes(QUEUE_DRAG_TYPE)) return
         event.preventDefault()
@@ -162,117 +163,121 @@ export function QueuedMessages({
         void save(ids)
       }}
     >
-      {shown.map((message, index) => {
-        if (editing?.id === message.id)
+      <Reorder order={shown.map((message) => message.id).join(" ")} list={list}>
+        {shown.map((message, index) => {
+          if (editing?.id === message.id)
+            return (
+              <EditQueued
+                key={message.id}
+                sessionId={sessionId}
+                message={editing}
+                gone={!queued.some((item) => item.id === editing.id && item.text === editing.text)}
+                onClose={() => {
+                  setEditing(undefined)
+                  onDone?.()
+                }}
+              />
+            )
+          const hint = sendNowHint(provider, busy, message)
+          const waitsForYou = !busy && message === next
           return (
-            <EditQueued
+            <div
               key={message.id}
-              sessionId={sessionId}
-              message={editing}
-              gone={!queued.some((item) => item.id === editing.id && item.text === editing.text)}
-              onClose={() => {
-                setEditing(undefined)
-                onDone?.()
-              }}
-            />
-          )
-        const hint = sendNowHint(provider, busy, message)
-        const waitsForYou = !busy && message === next
-        return (
-          <div
-            key={message.id}
-            role="listitem"
-            className={cn(
-              "group/queued flex min-w-0 flex-col items-end gap-1 duration-150 animate-in fade-in-0 motion-reduce:animate-none",
-              dragged === message.id && "opacity-40",
-            )}
-            onDragEnter={() => {
-              if (dragged !== undefined && dragged !== message.id) {
-                setOrder(moveTo(ids, dragged, index))
-              }
-            }}
-          >
-            <QueuedBubble
-              message={message}
-              note={queuedNote(
-                message,
-                undefined,
-                AsyncResult.isSuccess(sessions) && message.after !== undefined
-                  ? threadNames(message.after, sessions.value)
-                  : undefined,
+              role="listitem"
+              data-motion-key={message.id}
+              className={cn(
+                "group/queued flex min-w-0 flex-col items-end gap-1",
+                dragged === message.id && "opacity-40",
               )}
+              onDragEnter={(event) => {
+                if (event.currentTarget.getAnimations().length > 0) return
+                if (dragged !== undefined && dragged !== message.id) {
+                  setOrder(moveTo(ids, dragged, index))
+                }
+              }}
             >
-              <div className="flex shrink-0 items-center gap-0.5">
-                <span className={cn("flex items-center gap-0.5", REVEAL)}>
-                  {waiting.length > 1 && (
-                    <Hint label="Drag to reorder">
-                      <button
-                        type="button"
-                        draggable
-                        data-queue-handle={message.id}
-                        aria-label={`Move “${message.text.slice(0, 60)}”, ${index + 1} of ${waiting.length}`}
-                        className="flex size-6 shrink-0 cursor-grab items-center justify-center rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 active:cursor-grabbing"
-                        onKeyDown={(event) => onHandleKey(event, message.id, index)}
-                        onDragStart={(event) => onDragStart(event, message.id)}
-                        onDragEnd={() => {
-                          if (!dropped.current) setOrder(undefined)
-                          setDragged(undefined)
-                        }}
-                      >
-                        <GripVertical className="size-3.5" />
-                      </button>
-                    </Hint>
-                  )}
-                  <IconButton
-                    type="button"
-                    variant="muted"
-                    size="icon-xs"
-                    label="Remove"
-                    disabled={disabled}
-                    onClick={() => void change(message, unqueue.run)}
-                  >
-                    <X />
-                  </IconButton>
-                  <IconButton
-                    type="button"
-                    variant="muted"
-                    size="icon-xs"
-                    label="Edit"
-                    disabled={disabled}
-                    onClick={() => setEditing(message)}
-                  >
-                    <Pencil />
-                  </IconButton>
-                  {hint === undefined && !waitsForYou && (
+              <QueuedBubble
+                message={message}
+                note={queuedNote(
+                  message,
+                  undefined,
+                  AsyncResult.isSuccess(sessions) && message.after !== undefined
+                    ? threadNames(message.after, sessions.value)
+                    : undefined,
+                )}
+              >
+                <div className="flex shrink-0 items-center gap-0.5">
+                  <span className={cn("flex items-center gap-0.5", REVEAL)}>
+                    {waiting.length > 1 && (
+                      <Hint label="Drag to reorder">
+                        <button
+                          type="button"
+                          draggable
+                          data-queue-handle={message.id}
+                          aria-label={`Move “${message.text.slice(0, 60)}”, ${index + 1} of ${waiting.length}`}
+                          className="flex size-6 shrink-0 cursor-grab items-center justify-center rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 active:cursor-grabbing"
+                          onKeyDown={(event) => onHandleKey(event, message.id, index)}
+                          onDragStart={(event) => onDragStart(event, message.id)}
+                          onDragEnd={() => {
+                            if (!dropped.current) setOrder(undefined)
+                            setDragged(undefined)
+                          }}
+                        >
+                          <GripVertical className="size-3.5" />
+                        </button>
+                      </Hint>
+                    )}
                     <IconButton
                       type="button"
                       variant="muted"
                       size="icon-xs"
-                      label="Send now"
+                      label="Remove"
+                      disabled={disabled}
+                      onClick={() => void change(message, unqueue.run)}
+                    >
+                      <X />
+                    </IconButton>
+                    <IconButton
+                      type="button"
+                      variant="muted"
+                      size="icon-xs"
+                      label="Edit"
+                      disabled={disabled}
+                      onClick={() => setEditing(message)}
+                    >
+                      <Pencil />
+                    </IconButton>
+                    {hint === undefined && !waitsForYou && (
+                      <IconButton
+                        type="button"
+                        variant="muted"
+                        size="icon-xs"
+                        label="Send now"
+                        disabled={disabled}
+                        onClick={() => void change(message, sendNow.run)}
+                      >
+                        {busy ? <CornerDownLeft /> : <ArrowUp />}
+                      </IconButton>
+                    )}
+                  </span>
+                  {waitsForYou && (
+                    <Button
+                      type="button"
+                      variant="muted"
+                      size="xs"
                       disabled={disabled}
                       onClick={() => void change(message, sendNow.run)}
                     >
-                      {busy ? <CornerDownLeft /> : <ArrowUp />}
-                    </IconButton>
+                      <ArrowUp />
+                      Send
+                    </Button>
                   )}
-                </span>
-                {waitsForYou && (
-                  <Button
-                    type="button"
-                    variant="muted"
-                    size="xs"
-                    disabled={disabled}
-                    onClick={() => void change(message, sendNow.run)}
-                  >
-                    <ArrowUp />
-                    Send
-                  </Button>
-                )}
-              </div>
-            </QueuedBubble>
-          </div>
-        )
-      })}
+                </div>
+              </QueuedBubble>
+            </div>
+          )
+        })}
+      </Reorder>
     </div>
   )
 }

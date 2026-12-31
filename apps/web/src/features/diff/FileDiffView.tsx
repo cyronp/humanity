@@ -39,6 +39,7 @@ import {
   HunkLines,
   type LineComments,
 } from "./HunkView.tsx"
+import { EXPAND } from "@/components/motion/Expand"
 
 export interface FileReview {
   readonly layout?: DiffLayout | undefined
@@ -163,6 +164,11 @@ export const diffLinks = (
       : (line: number) => onOpenFile(file.filePath, line),
 })
 
+const SHORT_LINES = 200
+
+const isShort = (file: FileDiff): boolean =>
+  file.hunks.reduce((total, hunk) => total + hunk.lines.length, 0) <= SHORT_LINES
+
 export function FileDiffView({
   file,
   onReference,
@@ -189,8 +195,10 @@ export function FileDiffView({
   readonly onOpenChange?: ((open: boolean) => void) | undefined
 }) {
   const [openHere, setOpenHere] = useState(false)
+  const [toggled, setToggled] = useState(false)
   const open = openProp ?? openHere
   const setOpen = (next: boolean) => {
+    setToggled(true)
     setOpenHere(next)
     onOpenChange?.(next)
   }
@@ -263,7 +271,13 @@ export function FileDiffView({
                 />
               )}
         </header>
-        <CollapsibleContent className={cn(flat && "border-b border-border/60")}>
+        <CollapsibleContent
+          className={cn(
+            isShort(file) ? EXPAND : "animate-in duration-150 ease-out fade-in-0",
+            !toggled && "data-open:animate-none",
+            flat && "border-b border-border/60",
+          )}
+        >
           <FileDiffBody file={file} links={links} comments={comments} review={review} wrap={flat} />
         </CollapsibleContent>
       </section>

@@ -31,10 +31,19 @@ import { type CheckEvidence, evidenceLabel, proofRows, verified } from "./proof.
 import { ProofChecklist, type ProofSources } from "./ProofChecklist.tsx"
 import { ReportSection } from "./ReportSection.tsx"
 import type { TurnCheck } from "./turnResult.ts"
+import { Swap } from "@/components/motion/Swap"
 
 type Tone = TurnCheck["tone"] | "none"
 
 export function CheckIcon({ tone, none }: { readonly tone: Tone; readonly none?: ReactNode }) {
+  return (
+    <Swap id={tone}>
+      <ToneIcon tone={tone} none={none} />
+    </Swap>
+  )
+}
+
+function ToneIcon({ tone, none }: { readonly tone: Tone; readonly none?: ReactNode }) {
   switch (tone) {
     case "running":
       return <LoaderCircle aria-hidden="true" className="size-3.5 shrink-0 animate-spin" />

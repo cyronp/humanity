@@ -22,6 +22,7 @@ import { useThreadMenu } from "./ThreadMenu.tsx"
 import { useDropTarget, useThreadDrag } from "./threadDrag.ts"
 import type { MouseEvent, ReactNode } from "react"
 import type { Session } from "@humanity/contracts"
+import { Expand } from "@/components/motion/Expand"
 
 const FIRST_PAGE = 10
 const NEXT_PAGE = 25
@@ -86,7 +87,7 @@ export function ThreadHistory({
         <span className="sr-only"> threads</span>
         <ChevronDown className={cn("size-3.5 transition-transform", !open && "-rotate-90")} />
       </Button>
-      {open && (
+      <Expand open={open}>
         <SidebarGroupContent id={listId} className="pt-1">
           {ended.length === 0 ? (
             <p className="px-2 py-1 text-xs text-muted-foreground">
@@ -126,7 +127,7 @@ export function ThreadHistory({
           )}
           {menu.element}
         </SidebarGroupContent>
-      )}
+      </Expand>
     </SidebarGroup>
   )
 }

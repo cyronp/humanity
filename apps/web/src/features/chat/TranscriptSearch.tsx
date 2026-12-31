@@ -83,7 +83,7 @@ export function TranscriptSearch({
     <div
       role="search"
       aria-label="Search this thread"
-      className="pointer-events-auto flex w-[min(24.5rem,calc(100%-2rem))] items-center gap-1 border bg-popover px-1.5 py-1 shadow-lg smooth-16 **:data-[slot=button]:rounded-full"
+      className="pointer-events-auto animate-in fade-in-0 slide-in-from-top-2 duration-150 ease-out flex w-[min(24.5rem,calc(100%-2rem))] items-center gap-1 border bg-popover px-1.5 py-1 shadow-lg smooth-16 **:data-[slot=button]:rounded-full"
       onKeyDown={onKeyDown}
     >
       <Search className="ml-1.5 size-4 shrink-0 text-muted-foreground" />

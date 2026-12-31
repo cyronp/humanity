@@ -21,6 +21,7 @@ export function Tray({
     <div className="flex min-w-0 flex-col">
       {shelf !== undefined && <Shelf className="mx-7">{shelf}</Shelf>}
       <div
+        data-slot="tray"
         className={cn(
           TRAY_SURFACE,
           "flex flex-col overflow-hidden supports-backdrop-filter:bg-popover/80 supports-backdrop-filter:backdrop-blur-xl",

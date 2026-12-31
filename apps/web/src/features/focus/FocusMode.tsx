@@ -7,6 +7,7 @@ import { InboxButton } from "@/features/review/ApprovalInbox"
 import { shortcutLabel } from "@/lib/shortcuts"
 import { useShortcut } from "@/lib/useShortcut"
 import { restoreFocus, setFocusMode, toggleFocusMode, useFocusMode } from "./focusState.ts"
+import { Reveal } from "@/components/motion/Reveal"
 
 /** Hides what is not the thread. The panels stay as they are underneath. */
 export function FocusMode() {
@@ -38,9 +39,12 @@ export function FocusMode() {
     }
   }, [on])
 
-  if (!on) return null
   return (
-    <div className="fixed bottom-3 left-3 z-40 flex items-center gap-1">
+    <Reveal
+      open={on}
+      enter="fade-in-0 slide-in-from-bottom-2"
+      className="fixed bottom-3 left-3 z-40 flex items-center gap-1"
+    >
       <InboxButton />
       <Hint label={shortcutLabel("focus.toggle")}>
         <Button
@@ -53,6 +57,6 @@ export function FocusMode() {
           Leave focus mode
         </Button>
       </Hint>
-    </div>
+    </Reveal>
   )
 }

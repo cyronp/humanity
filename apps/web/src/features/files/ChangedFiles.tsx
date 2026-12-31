@@ -5,6 +5,7 @@ import { FILE_STATUS } from "@/features/diff/FileStatus"
 import { useStoredFlag } from "@/features/terminal/dock"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { type ChangeKind, nameOf } from "./tree.ts"
+import { Expand } from "@/components/motion/Expand"
 
 const FILE_ROW =
   "flex h-7 w-full min-w-0 items-center gap-2 rounded-lg px-2.5 text-left font-mono text-xs outline-none hover:bg-foreground/5 focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
@@ -79,7 +80,7 @@ export function ChangedFiles({
         <span className="tabular-nums">{files.size}</span>
         <ChevronRight className={cn("size-3 transition-transform", shown && "rotate-90")} />
       </button>
-      {shown && (
+      <Expand open={shown} rootClassName="flex min-h-0 flex-col" className="flex min-h-0 flex-col">
         <ScrollArea className="min-h-0" viewportClassName="px-1">
           {[...files].map(([path, kind]) => (
             <FileRow
@@ -91,7 +92,7 @@ export function ChangedFiles({
             />
           ))}
         </ScrollArea>
-      )}
+      </Expand>
     </section>
   )
 }

@@ -642,6 +642,21 @@ const tryingMerges = (before: ReadonlyArray<MergeSimulation>): Scenario => {
 
 export const evidenceScenarios: Readonly<Record<string, Scenario>> = {
   "home-since-away": { ...inThread(), path: "/" },
+  "home-since-away-long": {
+    ...inThread(),
+    path: "/",
+    handlers: {
+      ...inThread().handlers,
+      "Briefing.get": () =>
+        value({
+          acknowledgedAt: at(-120),
+          entries: Array.from({ length: 4 }, (_, round) =>
+            NEWS.map((each) => ({ ...each, id: `${each.id}-${round}` })),
+          ).flat(),
+        }),
+      "Briefing.acknowledge": () => value({ acknowledgedAt: at(0), entries: [] }),
+    },
+  },
   replay: inThread(
     () =>
       void import("@/features/replay/atoms").then((all) => all.openReplay({ sessionId: THREAD })),

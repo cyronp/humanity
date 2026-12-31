@@ -15,8 +15,9 @@ function Checkbox({ className, ...props }: React.ComponentProps<typeof CheckboxP
       {...props}
     >
       <CheckboxPrimitive.Indicator
+        forceMount
         data-slot="checkbox-indicator"
-        className="grid place-content-center text-current transition-none [&>svg]:size-3.5"
+        className="grid place-content-center text-current transition-[opacity,scale] duration-150 ease-out data-[state=unchecked]:scale-50 data-[state=unchecked]:opacity-0 [&>svg]:size-3.5"
       >
         <CheckIcon className="group-data-[state=indeterminate]/checkbox:hidden" />
         <MinusIcon className="hidden group-data-[state=indeterminate]/checkbox:block" />

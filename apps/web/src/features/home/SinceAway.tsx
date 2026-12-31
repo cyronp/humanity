@@ -20,6 +20,8 @@ import { HumanityClient, keys } from "@/lib/rpc"
 import { useAction } from "@/lib/useAction"
 import { whenOf } from "@/lib/when"
 import { groupByProject, sessionPulse } from "./awayGroups.ts"
+import { cn } from "cn"
+import { Reveal } from "@/components/motion/Reveal"
 
 export const briefingAtom = HumanityClient.query("Briefing.get", undefined, {
   reactivityKeys: [keys.briefing],
@@ -77,12 +79,13 @@ export function SinceAway() {
   const projects = useAtomValue(threadProjectsAtom)
   const [all, setAll] = useState(false)
 
-  if (!AsyncResult.isSuccess(result) || result.value.entries.length === 0) return null
-  const { entries } = result.value
+  const entries = AsyncResult.isSuccess(result) ? result.value.entries : []
   const list = AsyncResult.isSuccess(projects) ? projects.value : []
   const groups = groupByProject(all ? entries : entries.slice(0, SHOWN))
   return (
-    <section
+    <Reveal
+      open={entries.length > 0}
+      role="region"
       aria-labelledby="since-away"
       className="mt-6 flex w-full max-w-184 flex-col gap-3 px-1 text-left"
     >
@@ -99,7 +102,7 @@ export function SinceAway() {
           </h3>
           <ul>
             {own.map((entry) => (
-              <BriefingRow key={entry.id} entry={entry} />
+              <BriefingRow key={entry.id} entry={entry} grows={entries.indexOf(entry) >= SHOWN} />
             ))}
           </ul>
         </div>
@@ -109,15 +112,17 @@ export function SinceAway() {
           Show {entries.length - SHOWN} more
         </Button>
       )}
-    </section>
+    </Reveal>
   )
 }
 
 export function BriefingRow({
   entry,
+  grows = false,
   onOpened,
 }: {
   readonly entry: BriefingEntry
+  readonly grows?: boolean
   readonly onOpened?: () => void
 }) {
   const navigate = useNavigate()
@@ -130,7 +135,12 @@ export function BriefingRow({
         ? "text-warning"
         : "text-muted-foreground"
   return (
-    <li>
+    <li
+      className={cn(
+        grows &&
+          "h-auto overflow-clip transition-[height,opacity] duration-200 ease-out [interpolate-size:allow-keywords] [overflow-clip-margin:0.5rem] starting:h-0 starting:opacity-0",
+      )}
+    >
       <button
         type="button"
         onClick={() => {

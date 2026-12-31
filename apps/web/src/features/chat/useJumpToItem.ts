@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef } from "react"
 import { useMessageScroller } from "@/components/ui/message-scroller"
-import { prefersReducedMotion } from "@/lib/motion"
+import { glideBehavior } from "@/lib/motion"
 
-const GLIDE_SCREENS = 1.5
 const GLIDE_MAX_MS = 900
 const STEADY_FRAMES = 4
 const MAX_FRAMES = 40
@@ -44,7 +43,7 @@ export const useJumpToItem = (viewport: HTMLElement | null): ((itemId: string) =
       cancel.current = stop
       for (const type of INTENT_EVENTS) viewport.addEventListener(type, stop, { passive: true })
       const away = Math.abs(item.getBoundingClientRect().top - viewport.getBoundingClientRect().top)
-      if (prefersReducedMotion() || away > viewport.clientHeight * GLIDE_SCREENS) {
+      if (glideBehavior(away, viewport.clientHeight) === "instant") {
         hold()
         return
       }

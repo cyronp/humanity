@@ -23,7 +23,7 @@ export function HomePulse() {
   if (briefing === undefined) return null
   const { needsYou, working, ready } = briefing
   return (
-    <div className="mt-3 flex min-h-7 flex-wrap justify-center gap-1">
+    <div className="mt-3 animate-in fade-in-0 duration-150 ease-out flex min-h-7 flex-wrap justify-center gap-1">
       <PulseLink
         threads={needsYou}
         label={needsYou.length === 1 ? "needs you" : "need you"}

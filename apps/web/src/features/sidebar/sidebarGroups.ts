@@ -149,6 +149,25 @@ export const layoutThreads = (
   ...layout.tail.flatMap((section) => threadTree(section.threads)),
 ]
 
+const groupOrder = (nodes: ReadonlyArray<GroupNode>): ReadonlyArray<string> =>
+  nodes.flatMap((node) => [
+    node.group.id,
+    ...groupOrder(node.groups),
+    ...node.threads.map(({ thread }) => thread.session.id),
+  ])
+
+const sectionOrder = (section: ThreadSection): ReadonlyArray<string> => [
+  section.key,
+  ...threadTree(section.threads).map(({ thread }) => thread.session.id),
+]
+
+export const layoutOrder = (layout: SidebarLayout): string =>
+  [
+    ...layout.head.flatMap(sectionOrder),
+    ...groupOrder(layout.groups ?? []),
+    ...layout.tail.flatMap(sectionOrder),
+  ].join(" ")
+
 export const descendantIds = (node: GroupNode): ReadonlyArray<string> =>
   node.groups.flatMap((child) => [child.group.id, ...descendantIds(child)])
 

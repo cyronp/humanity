@@ -88,6 +88,9 @@ import { usePullRequest, usePullRequestFeed } from "./usePullRequestFeed.ts"
 import { dismissGuest, useOpenGuests } from "./guests.ts"
 import { onGitViewRequest } from "./gitViewRequest.ts"
 import { chooseScope, scopeKey, type TurnsByMessage, useDiffScope } from "./diffScope.ts"
+import { Swap } from "@/components/motion/Swap"
+import { slideSelection } from "@/lib/slideSelection"
+import { useActiveInView } from "@/lib/useActiveInView"
 
 const loadFilesPanel = () => import("@/features/files/FilesPanel")
 
@@ -714,6 +717,9 @@ function GitBody({
       )}
     </div>
   )
+  const tabStrip = useRef<HTMLDivElement>(null)
+  useEffect(() => slideSelection(tabStrip.current), [])
+  useActiveInView(tabStrip, view, GIT_VIEWS.length)
   const split = wide && view === "changes" && scope !== undefined && shown > 0
   const panelProps = {
     role: "tabpanel",
@@ -746,9 +752,10 @@ function GitBody({
           {heading}
         </div>
         <div
+          ref={tabStrip}
           role="tablist"
           aria-label="Source control"
-          className="flex min-w-0 flex-1 gap-0.5 overflow-x-auto scroll-fade-e scrollbar-none"
+          className="isolate flex min-w-0 flex-1 gap-0.5 overflow-x-auto scroll-fade-e scrollbar-none"
         >
           {GIT_VIEWS.map((each) => {
             const selected = each === view
@@ -767,7 +774,7 @@ function GitBody({
                   className={cn(
                     "flex h-7 shrink-0 items-center gap-1.5 rounded-[10px] px-2.5 @max-[18rem]/git:px-2 whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
                     selected
-                      ? "bg-selected font-medium text-foreground"
+                      ? "slide-pill font-medium text-foreground"
                       : "text-muted-foreground hover:bg-foreground/8 hover:text-foreground",
                   )}
                 >
@@ -814,7 +821,11 @@ function GitBody({
           <ScrollArea className="min-h-0 flex-1">
             <div
               {...panelProps}
-              className={cn("flex flex-col", view === "pull-request" && "p-3.5")}
+              key={view}
+              className={cn(
+                "flex animate-in flex-col duration-100 ease-out fade-in-0",
+                view === "pull-request" && "p-3.5",
+              )}
             >
               {view === "changes" && changes}
               {view === "commits" && (
@@ -857,7 +868,11 @@ function ChecksMark({ checks }: { readonly checks: ReadonlyArray<PullRequestChec
   if (overall === "none") return null
   const status = overall === "failure" ? "failure" : overall === "pending" ? "running" : "success"
   const { Icon, className, label } = CHECK_ICON[status]
-  return <Icon className={cn("size-3.5", className)} aria-label={label} />
+  return (
+    <Swap id={status}>
+      <Icon className={cn("size-3.5", className)} aria-label={label} />
+    </Swap>
+  )
 }
 
 function BranchName({ name }: { readonly name: string | null }) {

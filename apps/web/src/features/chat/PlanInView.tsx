@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef } from "react"
 import { useMessageScroller, useMessageScrollerScrollable } from "@/components/ui/message-scroller"
+import { glideToItem } from "@/lib/motion"
 
 export function PlanInView({
   confirmationId,
@@ -24,7 +25,7 @@ export function PlanInView({
     if (viewport === null || item == null) return
     const top = Number.parseFloat(getComputedStyle(item.parentElement ?? item).paddingTop) || 0
     if (item.offsetHeight <= viewport.clientHeight - top - inset) return
-    scrollToMessage(itemId, { behavior: "auto" })
+    scrollToMessage(itemId, { behavior: glideToItem(viewport, itemId) })
   })
 
   useEffect(() => {

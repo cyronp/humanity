@@ -3,6 +3,7 @@ import { ChevronRight } from "lucide-react"
 import { type ReactNode, useState } from "react"
 import { PixelLoader } from "@/components/brand/PixelLoader"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+import { EXPAND } from "@/components/motion/Expand"
 
 const ROW =
   "flex min-h-6 w-full min-w-0 items-center gap-2 text-left text-2sm text-muted-foreground"
@@ -72,7 +73,7 @@ export function StepContent({
   readonly children: ReactNode
 }) {
   return (
-    <CollapsibleContent className="min-w-0 overflow-hidden duration-200 [--radix-accordion-content-height:var(--radix-collapsible-content-height)] data-open:animate-accordion-down data-closed:animate-accordion-up">
+    <CollapsibleContent className={EXPAND}>
       <div className={cn("min-w-0 wrap-break-word", className)}>{children}</div>
     </CollapsibleContent>
   )

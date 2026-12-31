@@ -11,7 +11,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { Hint } from "@/components/Hint"
 import {
   DropdownMenuCheckboxItem,
@@ -25,6 +25,8 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { IconButton } from "@/components/IconButton"
 import { type BrowserTab, tabLabel } from "./browser.ts"
+import { Reorder } from "@/components/motion/Reorder"
+import { useActiveInView } from "@/lib/useActiveInView"
 
 const CATEGORIES = ["Phone", "Tablet", "Desktop"] as const
 
@@ -157,59 +159,65 @@ export function TabStrip({
   readonly onClose: (id: string) => void
   readonly onNew: () => void
 }) {
+  const strip = useRef<HTMLDivElement>(null)
+  useActiveInView(strip, active, tabs.length)
   return (
     <div
+      ref={strip}
       role="tablist"
       aria-label="Browser tabs"
-      className="flex h-8 shrink-0 items-center gap-0.5 overflow-x-auto px-1 pb-1 scrollbar-none"
+      className="relative flex h-8 shrink-0 scroll-fade-x items-center gap-0.5 overflow-x-auto px-1 pb-1 scrollbar-none"
     >
-      {tabs.map((tab) => {
-        const selected = tab.id === active
-        const icon = icons?.get(tab.id)
-        return (
-          <div
-            key={tab.id}
-            className={cn(
-              "group/tab flex h-7 max-w-44 min-w-24 shrink items-center rounded-[10px] text-xs",
-              selected
-                ? "bg-selected text-foreground"
-                : "text-muted-foreground hover:bg-foreground/8",
-            )}
-          >
-            <Hint label={tab.url ?? "New tab"}>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                onClick={() => onSelect(tab.id)}
-                onAuxClick={(event) => {
-                  if (event.button === 1) {
-                    event.preventDefault()
-                    onClose(tab.id)
-                  }
-                }}
-                className="flex h-full min-w-0 flex-1 items-center gap-1.5 pl-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <TabIcon key={icon} src={icon} />
-                <span className="truncate">{tabLabel(tab)}</span>
-              </button>
-            </Hint>
-            <Hint label="Close">
-              <button
-                type="button"
-                aria-label={`Close ${tabLabel(tab)}`}
-                onClick={() => onClose(tab.id)}
-                className={cn(
-                  "mr-0.5 flex size-6 shrink-0 items-center justify-center rounded-lg hover:bg-foreground/10",
-                  !selected && "opacity-0 group-hover/tab:opacity-100 focus-visible:opacity-100",
-                )}
-              >
-                <X className="size-3" />
-              </button>
-            </Hint>
-          </div>
-        )
-      })}
+      <Reorder order={tabs.map(({ id }) => id).join(" ")} list={strip}>
+        {tabs.map((tab) => {
+          const selected = tab.id === active
+          const icon = icons?.get(tab.id)
+          return (
+            <div
+              key={tab.id}
+              data-motion-key={tab.id}
+              className={cn(
+                "group/tab flex h-7 max-w-44 min-w-24 shrink items-center rounded-[10px] text-xs",
+                selected
+                  ? "bg-selected text-foreground"
+                  : "text-muted-foreground hover:bg-foreground/8",
+              )}
+            >
+              <Hint label={tab.url ?? "New tab"}>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => onSelect(tab.id)}
+                  onAuxClick={(event) => {
+                    if (event.button === 1) {
+                      event.preventDefault()
+                      onClose(tab.id)
+                    }
+                  }}
+                  className="flex h-full min-w-0 flex-1 items-center gap-1.5 pl-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <TabIcon key={icon} src={icon} />
+                  <span className="truncate">{tabLabel(tab)}</span>
+                </button>
+              </Hint>
+              <Hint label="Close">
+                <button
+                  type="button"
+                  aria-label={`Close ${tabLabel(tab)}`}
+                  onClick={() => onClose(tab.id)}
+                  className={cn(
+                    "mr-0.5 flex size-6 shrink-0 items-center justify-center rounded-lg hover:bg-foreground/10",
+                    !selected && "opacity-0 group-hover/tab:opacity-100 focus-visible:opacity-100",
+                  )}
+                >
+                  <X className="size-3" />
+                </button>
+              </Hint>
+            </div>
+          )
+        })}
+      </Reorder>
       <IconButton variant="ghost" size="icon-xs" label="New tab" onClick={onNew}>
         <Plus />
       </IconButton>

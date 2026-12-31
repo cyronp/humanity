@@ -3,7 +3,7 @@ import { Schema } from "effect"
 import { RpcSchema } from "effect/rpc"
 
 export type MockReply =
-  | { readonly _tag: "value"; readonly value: unknown }
+  | { readonly _tag: "value"; readonly value: unknown; readonly afterMs?: number }
   | {
       readonly _tag: "stream"
       readonly values: ReadonlyArray<unknown>
@@ -81,6 +81,20 @@ export const dropSocket = (): void => {
   for (const socket of sockets) socket.close()
 }
 
+const pushers = new Map<string, Set<(value: unknown) => void>>()
+const shown = new Map<string, unknown>()
+const answers = new Map<string, MockReply>()
+
+export const pushTo = (tag: string, next: (last: never) => unknown): void => {
+  const value = next(shown.get(tag) as never)
+  shown.set(tag, value)
+  for (const push of pushers.get(tag) ?? []) push(value)
+}
+
+export const answerWith = (tag: string, reply: MockReply): void => {
+  answers.set(tag, reply)
+}
+
 export const installMockSocket = (handlers: MockHandlers): void => {
   class MockWebSocket extends EventTarget {
     static readonly CONNECTING = 0
@@ -119,11 +133,11 @@ export const installMockSocket = (handlers: MockHandlers): void => {
       if (typeof handler === "function") (handler as (event: Event) => void).call(this, event)
     }
 
-    private reply(message: unknown) {
+    private reply(message: unknown, afterMs = 0) {
       setTimeout(() => {
         if (this.readyState !== 1) return
         this.emit(new MessageEvent("message", { data: JSON.stringify(message) }))
-      }, 0)
+      }, afterMs)
     }
 
     send(data: string) {
@@ -150,7 +164,7 @@ export const installMockSocket = (handlers: MockHandlers): void => {
       }
       let said: MockReply
       try {
-        said = handler(decoderFor(tag)(message["payload"]) as never)
+        said = answers.get(tag) ?? handler(decoderFor(tag)(message["payload"]) as never)
       } catch (cause) {
         console.warn(`[mock] ${tag} threw`, cause)
         return
@@ -170,11 +184,14 @@ export const installMockSocket = (handlers: MockHandlers): void => {
           })
           return
         case "value":
-          this.reply({
-            _tag: "Exit",
-            requestId,
-            exit: { _tag: "Success", value: encode(said.value) ?? null },
-          })
+          this.reply(
+            {
+              _tag: "Exit",
+              requestId,
+              exit: { _tag: "Success", value: encode(said.value) ?? null },
+            },
+            said.afterMs,
+          )
           return
         case "stream":
           if (said.values.length > 0) {
@@ -182,6 +199,13 @@ export const installMockSocket = (handlers: MockHandlers): void => {
           }
           said.listen?.((value) =>
             this.reply({ _tag: "Chunk", requestId, values: [encode(value)] }),
+          )
+          shown.set(tag, said.values.at(-1))
+          pushers.set(
+            tag,
+            (pushers.get(tag) ?? new Set()).add((value) =>
+              this.reply({ _tag: "Chunk", requestId, values: [encode(value)] }),
+            ),
           )
           if (said.ends === true) {
             this.reply({ _tag: "Exit", requestId, exit: { _tag: "Success", value: null } })

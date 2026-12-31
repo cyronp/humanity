@@ -203,6 +203,9 @@ export function ThreadPanes({
                 className={cn(
                   "relative flex min-w-0 flex-1 flex-col",
                   both && "min-w-[min(20rem,45%)]",
+                  both &&
+                    at > 0 &&
+                    "animate-in fade-in-0 slide-in-from-right-3 duration-150 ease-out",
                   !active && !both && "hidden",
                 )}
                 style={both ? { flexGrow: at === 0 ? share : 1 - share } : undefined}

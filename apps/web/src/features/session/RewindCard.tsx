@@ -15,6 +15,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { describeCause } from "@/lib/errors"
 import { rewindAtom, rewindPreviewAtom } from "./atoms.ts"
+import { glideIntoView } from "@/lib/motion"
 
 const CHANGE_LABEL: Record<
   CheckpointChange["since"],
@@ -74,7 +75,9 @@ export function RewindCard({
 
   useEffect(() => card.current?.focus({ preventScroll: true }), [])
   useEffect(() => {
-    const frame = requestAnimationFrame(() => card.current?.scrollIntoView({ block: "nearest" }))
+    const frame = requestAnimationFrame(() => {
+      if (card.current !== null) glideIntoView(card.current, "nearest")
+    })
     return () => cancelAnimationFrame(frame)
   }, [preview])
 

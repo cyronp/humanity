@@ -2,6 +2,7 @@ import { useLayoutEffect, useState } from "react"
 import { createPortal } from "react-dom"
 import { useMessageScroller } from "@/components/ui/message-scroller"
 import type { TranscriptEntry, TranscriptFind } from "./transcriptIndex.ts"
+import { glideBehavior } from "@/lib/motion"
 
 const sourceOf = (entry: TranscriptEntry) => {
   if (entry.toolUseId !== undefined) {
@@ -145,7 +146,7 @@ export function TranscriptHighlights({
       if (rect.top < start || rect.bottom > end) {
         const offset = rect.top - row.getBoundingClientRect().top
         scrollToMessage(item, {
-          behavior: "auto",
+          behavior: glideBehavior(rect.top - start, end - start),
           scrollMargin: Math.max(0, (end - start - rect.height) / 2) - offset,
         })
       }
