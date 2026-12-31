@@ -249,9 +249,9 @@ const layersOf = (recipe: ModeRecipe, mode: Mode, hues: Hues): Palette["layers"]
   }
   const line = (alpha: number) => layer(lch(0.99, tint * 0.5, hue), alpha)
   return {
-    border: line(0.12),
-    input: line(0.16),
-    "sidebar-border": line(0.1),
+    border: line(0.09),
+    input: line(0.13),
+    "sidebar-border": line(0.075),
     "diff-added": change(0.55, added, 0.15, 0.2),
     "diff-added-word": change(0.5, added, 0.15, 0.2),
     "diff-deleted": change(0.55, red, 0.18, 0.2),

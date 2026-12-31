@@ -44,7 +44,8 @@ const ALWAYS_LOAD = { "anthropic/alwaysLoad": true } as const
 
 const selectorArgument = {
   type: "string",
-  description: "A CSS selector, matched in the page the Browser shows (`#checkout button`).",
+  description:
+    "A semantic ref from preview_inspect (preferred, e.g. `@e3`) or a CSS selector (`#checkout button`).",
 }
 
 export const PREVIEW_TOOL_DEFINITIONS = [
@@ -61,13 +62,14 @@ export const PREVIEW_TOOL_DEFINITIONS = [
     name: "preview_navigate",
     title: "Open a page in the Browser",
     description:
-      "Opens a local address (localhost, 127.0.0.1, [::1]) in this thread's Browser, the one the human sees beside the chat, and waits for it to load. Opening a server this thread's terminals started runs at once; any other address is a command the human may be asked about first. Humanity's own ports are refused.",
+      "Opens a local address (localhost, 127.0.0.1, [::1]) in this thread's Browser, the one the human sees beside the chat, and waits for it to load. Pass `url` or a local `port` (with optional `path`). Opening a server this thread's terminals started runs at once; any other address is a command the human may be asked about first. Humanity's own ports are refused.",
     inputSchema: {
       type: "object",
       properties: {
         url: { type: "string", description: "The address, such as `localhost:5173/reports`." },
+        port: { type: "integer", minimum: 1, maximum: 65535, description: "Local dev-server port." },
+        path: { type: "string", description: "Optional path when using `port`, e.g. `/settings`." },
       },
-      required: ["url"],
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
@@ -191,7 +193,11 @@ export const PREVIEW_TOOL_DEFINITIONS = [
   },
 ]
 
-const NavigateArgs = Schema.Struct({ url: Schema.String })
+const NavigateArgs = Schema.Struct({
+  url: Schema.optional(Schema.String),
+  port: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 65535 }))),
+  path: Schema.optional(Schema.String),
+})
 const IssuesArgs = Schema.Struct({
   since: Schema.optional(Schema.Int),
   kind: Schema.optional(Schema.Literals(["all", "console", "network"])),
@@ -282,7 +288,15 @@ export const makePreviewTools = (deps: PreviewToolsDeps) => {
     Effect.gen(function* () {
       const decoded = decode(NavigateArgs, args)
       if (Option.isNone(decoded)) return invalid("preview_navigate")
-      const target = previewTarget(decoded.value.url, deps.ownPorts)
+      const { url: rawUrl, port: rawPort, path: rawPath } = decoded.value
+      const resolvedUrl =
+        rawUrl !== undefined && rawUrl.trim() !== ""
+          ? rawUrl
+          : rawPort !== undefined
+            ? `http://localhost:${rawPort}${rawPath === undefined ? "" : rawPath.startsWith("/") ? rawPath : `/${rawPath}`}`
+            : undefined
+      if (resolvedUrl === undefined) return invalid("preview_navigate")
+      const target = previewTarget(resolvedUrl, deps.ownPorts)
       if (target._tag === "Refused") return fail(`Nothing was opened. ${target.reason}`)
       const url = new URL(target.url)
       const port = Number(url.port || (url.protocol === "https:" ? 443 : 80))

@@ -30,6 +30,7 @@ export const ScheduledTask = Schema.Struct({
   nextRunAt: Schema.NullOr(Schema.String),
   lastRunAt: Schema.NullOr(Schema.String),
   lastSessionId: Schema.NullOr(SessionId),
+  bindToSessionId: Schema.optional(Schema.NullOr(SessionId)),
   problem: Schema.NullOr(Schema.String),
   createdAt: Schema.String,
 })

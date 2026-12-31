@@ -34,11 +34,9 @@ export function ChatBox({
         <InputGroup
           aria-busy={sending || undefined}
           className={cn(
-            "tray z-10 h-auto flex-col smooth-25! border-(--frame) shadow-sm",
-            "dark:[--frame:var(--muted)] dark:[--tray:var(--muted)]",
-            "bg-(--tray)/70 backdrop-blur-xl has-disabled:bg-(--tray)/70 dark:bg-(--tray)/70 dark:has-disabled:bg-(--tray)/70",
+            "z-10 h-auto flex-col rounded-2xl border-border/90 bg-card shadow-[0_2px_12px_rgb(0_0_0/0.16),inset_0_1px_0_oklch(1_0_0/5%)] transition-colors",
             "has-disabled:opacity-100 has-[[data-slot=input-group-control]:disabled]:*:opacity-50",
-            "has-[[data-slot=input-group-control]:focus-visible]:border-(--frame) has-[[data-slot=input-group-control]:focus-visible]:ring-0",
+            "has-[[data-slot=input-group-control]:focus-visible]:border-ring/50 has-[[data-slot=input-group-control]:focus-visible]:ring-0",
             "*:transition-opacity aria-busy:*:opacity-60 aria-busy:*:delay-200",
             className,
           )}
@@ -59,7 +57,7 @@ export function ChatBox({
 
 export function ChatBoxWell({ children }: { readonly children: ReactNode }) {
   return (
-    <div className="flex w-full min-w-0 flex-col overflow-hidden border-(--frame) bg-background/50 smooth-24 dark:bg-popover/50 [[data-slot=composer-rows]:not(:empty)~&]:border-t">
+    <div className="flex w-full min-w-0 flex-col overflow-hidden rounded-xl border-border/70 bg-background/55 [[data-slot=composer-rows]:not(:empty)~&]:border-t">
       {children}
     </div>
   )

@@ -335,6 +335,7 @@ describe("archiving merged threads", { timeout: 60_000 }, () => {
         const sessions = yield* SessionService
         const preferences = yield* PreferencesService
         const { look } = yield* MergedThreads
+        yield* preferences.setThreads({ archiveMergedSince: null })
         const id = yield* thread(repo)
         github.forge.state = "closed"
         github.forge.mergedAt = MERGED_AT

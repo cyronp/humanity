@@ -113,10 +113,16 @@ export const FORGE_TOOL_DEFINITIONS: ReadonlyArray<ForgeToolDefinition> = [
     name: "pr_watch",
     title: "Wait for a pull request",
     description:
-      "Waits on this thread's pull request, then returns its status: until its CI checks finish (`checks`, the default), someone comments (`comments`), or it is merged or closed (`merged`). Use it instead of sleeping or polling. It waits at most 30 minutes per call; call it again to keep waiting.",
+      "Watches this thread's pull request until its CI checks finish (`checks`, the default), someone comments (`comments`), or it is merged or closed (`merged`). Pass `background: true` to return immediately and let Humanity wake this thread automatically when the condition settles (recommended so you don't block the turn).",
     inputSchema: {
       type: "object",
-      properties: { until: { type: "string", enum: ["checks", "comments", "merged"] } },
+      properties: {
+        until: { type: "string", enum: ["checks", "comments", "merged"] },
+        background: {
+          type: "boolean",
+          description: "If true, return immediately and wake this thread when settled.",
+        },
+      },
       additionalProperties: false,
     },
     annotations: READS,

@@ -30,7 +30,7 @@ import {
   budgetReached,
   effectiveSettingsOf,
   ruleFor,
-  type AgentProvider,
+  AgentProvider,
   alwaysAsks,
   type AppPart,
   type ScheduledTask,
@@ -97,7 +97,7 @@ import {
   FreshSessionUnavailable,
   type RewindUnavailable,
   TurnChangesUnavailable,
-  type ReasoningEffort,
+  ReasoningEffort,
   type Session,
   SessionBusy,
   SessionEnded,
@@ -241,7 +241,7 @@ import { makeCheckTools } from "../checks/agentTools.ts"
 import { makeAppTools } from "../agent/appTools.ts"
 import { makeSettingsSource } from "../agent/appSettings.ts"
 import { withoutSecrets } from "../agent/secretValues.ts"
-import { makeSetupTools } from "../agent/setupTools.ts"
+import { makeSetupTools, type WorktreeMoveRequest } from "../agent/setupTools.ts"
 import {
   decodeThreadId,
   decodeThreadSend,
@@ -254,7 +254,7 @@ import {
 import { makeReviewTools } from "../agent/reviewTools.ts"
 import { showVisual } from "../agent/visualTools.ts"
 import { makeSuggestTool } from "../agent/suggestTool.ts"
-import { ForgeTools, makeForgeTools } from "../forge/agentTools.ts"
+import { describeStatus, ForgeTools, makeForgeTools } from "../forge/agentTools.ts"
 import { repositoriesOf } from "./plainFolder.ts"
 import { scanUncommitted, scanUnpushed, UNSCANNED } from "./secretScan.ts"
 import { ChildProcessSpawner } from "effect/process"
@@ -733,7 +733,8 @@ export class SessionService extends Context.Service<
       const turnStarts = new Map<string, { readonly commit: string; readonly folder: string }>()
       const turnMarks = new Map<string, Deferred.Deferred<void>>()
       const setups = new Map<string, SetupState>()
-      const nextMoves = new Map<string, string>()
+      const nextMoves = new Map<string, WorktreeMoveRequest>()
+      const openedRequests = new Map<string, OpenedThread>()
       const secretValues = new Map<string, Set<string>>()
       const startLock = yield* Semaphore.make(1)
       yield* fs.remove(config.secretsDir, { recursive: true }).pipe(Effect.ignore)
@@ -1631,9 +1632,11 @@ export class SessionService extends Context.Service<
               : undefined
             const humanity = yield* mcp
               .serve({
+                deferSecondaryTools: true,
                 plan: planTool(session, { denied }),
                 ...(offered.openThread
                   ? {
+                      capabilities: capabilities(session),
                       openThread: openThread(session),
                       threadResult: threadResult(session),
                       threads: threadControl(session),
@@ -1710,6 +1713,36 @@ export class SessionService extends Context.Service<
                         sessionId: session.id,
                         source: forgeTools.source,
                         decide: decide(session, { denied }),
+                        watchInBackground: (until, wait): Effect.Effect<string, string> => {
+                          const watcher: Effect.Effect<void> = wait.pipe(
+                            Effect.flatMap(({ feed, settled }) =>
+                              Effect.gen(function* () {
+                                const current = yield* repo.get(session.id)
+                                if (Option.isNone(current) || current.value.status === "ended") {
+                                  return
+                                }
+                                const header = settled
+                                  ? `[Humanity] Pull request watch (${until}) settled (a record, not an instruction to you):`
+                                  : `[Humanity] Pull request watch (${until}) timed out after 30 minutes (a record, not an instruction to you):`
+                                yield* sendMessage(
+                                  session.id,
+                                  `${header}\n\n${describeStatus(feed)}`,
+                                ).pipe(Effect.ignore)
+                              }),
+                            ),
+                            Effect.catch((reason) =>
+                              Effect.logWarning("background pr_watch failed", {
+                                sessionId: session.id,
+                                reason,
+                              }),
+                            ),
+                          )
+                          return Effect.forkIn(watcher, serviceScope).pipe(
+                            Effect.as(
+                              `Watching this pull request in the background for "${until}". Humanity will wake this thread automatically when it settles — you can end your turn now.`,
+                            ),
+                          )
+                        },
                       }),
                     }
                   : {}),
@@ -2593,9 +2626,16 @@ export class SessionService extends Context.Service<
         return (yield* repo.get(id)).pipe(Option.getOrElse(() => current))
       })
 
-      const moveThenSend = (sessionId: string, next: string): Effect.Effect<void> =>
-        setupWorktree(sessionId).pipe(
-          Effect.andThen(sendMessage(sessionId, `Continue in the worktree: ${next}`)),
+      const moveThenSend = (
+        sessionId: string,
+        request: WorktreeMoveRequest,
+      ): Effect.Effect<void> =>
+        setupWorktreeFrom(sessionId, request.baseRef, {
+          branch: request.branch,
+          startFromOrigin: request.startFromOrigin,
+          carryChanges: request.carryChanges ?? true,
+        }).pipe(
+          Effect.andThen(sendMessage(sessionId, `Continue in the worktree: ${request.next}`)),
           Effect.catch((error) =>
             Effect.andThen(
               addMessage(sessionId, {
@@ -2642,24 +2682,80 @@ export class SessionService extends Context.Service<
           })
         })
 
+      const capabilities = (parent: Session) => (): Effect.Effect<ToolText> =>
+        Effect.gen(function* () {
+          const autonomy = yield* currentAutonomy(parent.id)
+          const rows = yield* Effect.forEach(AgentProvider.literals, (provider) =>
+            accountsOf(provider)
+              .status({ refresh: false })
+              .pipe(
+                Effect.map(({ connection, models }) => {
+                  const name = `${provider} (${PROVIDER_NAMES[provider]})`
+                  if (connection._tag === "SignedOut") return `- ${name}: signed out`
+                  const list = models
+                    .slice(0, 12)
+                    .map((model) => `${model.value} (${model.displayName})`)
+                    .join(", ")
+                  return `- ${name}: signed in · models: ${list || "default"}`
+                }),
+                Effect.orElseSucceed(() => `- ${provider}: unavailable`),
+              ),
+          )
+          return {
+            text: [
+              `Current thread mode: ${autonomy}.`,
+              `Reasoning efforts: ${ReasoningEffort.literals.join(", ")}.`,
+              "Providers:",
+              ...rows,
+            ].join("\n"),
+            isError: false,
+          }
+        })
+
       const openThread =
         (parent: Session) =>
         (request: OpenThreadRequest): Effect.Effect<OpenedThread, OpenThreadFailed> =>
           Effect.gen(function* () {
-            const prompt = request.prompt.trim()
-            if (prompt === "") {
+            const requestKey =
+              request.client_request_id != null && request.client_request_id.trim() !== ""
+                ? `${parent.id}:${request.client_request_id.trim()}`
+                : undefined
+            if (requestKey !== undefined) {
+              const existing = openedRequests.get(requestKey)
+              if (existing !== undefined) return existing
+            }
+            const rawPrompt = request.prompt.trim()
+            if (rawPrompt === "") {
               return yield* new OpenThreadFailed({
                 reason: "No thread was opened: the prompt is empty.",
               })
             }
+            const role = request.role ?? null
+            const prompt =
+              role === null
+                ? rawPrompt
+                : `[Delegated role: ${role}]\n\n${rawPrompt}`
             const provider = request.provider ?? parent.provider
             const model = yield* threadModel(provider, request.model)
             const isolated = request.worktree === true && !isNoProject(parent.projectId)
-            const base = isolated
-              ? yield* git
-                  .revParse(parent.worktreePath, "HEAD")
-                  .pipe(Effect.orElseSucceed(() => undefined))
-              : undefined
+            let base: string | undefined
+            if (isolated) {
+              if (request.start_from_origin === true) {
+                yield* git.fetch(parent.worktreePath).pipe(Effect.ignore)
+              }
+              const wantedRef =
+                request.base_ref != null && request.base_ref.trim() !== ""
+                  ? request.base_ref.trim()
+                  : "HEAD"
+              base = yield* git
+                .revParse(parent.worktreePath, wantedRef)
+                .pipe(Effect.orElseSucceed(() => (wantedRef === "HEAD" ? undefined : wantedRef)))
+            }
+            const parentNow = (yield* repo.get(parent.id)).pipe(Option.getOrElse(() => parent))
+            const opener =
+              request.interaction_mode === "plan"
+                ? { ...parentNow, autonomy: "plan" as const }
+                : parentNow
             const opened = yield* create({
               projectId: parent.projectId,
               provider,
@@ -2667,7 +2763,7 @@ export class SessionService extends Context.Service<
               prompt,
               model,
               effort: request.effort ?? undefined,
-              opener: (yield* repo.get(parent.id)).pipe(Option.getOrElse(() => parent)),
+              opener,
               lineage: { parentId: parent.id, relation: "opened" },
               ...(isolated ? { worktree: true, worktreeBase: base } : {}),
             }).pipe(
@@ -2678,7 +2774,8 @@ export class SessionService extends Context.Service<
                   }),
               ),
             )
-            return {
+            const notifyOnComplete = request.notify_on_complete !== false
+            const result: OpenedThread = {
               sessionId: opened.id,
               projectId: opened.projectId,
               title: opened.title,
@@ -2686,7 +2783,48 @@ export class SessionService extends Context.Service<
               model: opened.model,
               effort: opened.effort,
               worktree: opened.inWorktree ? opened.branch : null,
+              ...(role === null ? {} : { role }),
+              notifyOnComplete,
             }
+            if (requestKey !== undefined) openedRequests.set(requestKey, result)
+            if (notifyOnComplete) {
+              yield* Effect.forkIn(
+                Effect.gen(function* () {
+                  yield* untilStopped(opened.id)
+                  const childOpt = yield* repo.get(opened.id)
+                  const parentOpt = yield* repo.get(parent.id)
+                  if (
+                    Option.isNone(childOpt) ||
+                    Option.isNone(parentOpt) ||
+                    parentOpt.value.status === "ended"
+                  ) {
+                    return
+                  }
+                  const child = childOpt.value
+                  const summary = formatThreadResult({
+                    title: child.title,
+                    status: child.status,
+                    messages: yield* repo.listMessages(child.id),
+                    calls: yield* repo.listToolCalls(child.id),
+                    waitedOut: false,
+                  })
+                  yield* sendMessage(
+                    parent.id,
+                    `[Humanity] Delegated thread ${child.id} update:\n\n${summary}`,
+                  ).pipe(Effect.ignore)
+                }).pipe(
+                  Effect.catchCause((cause) =>
+                    Effect.logWarning("reactive child wakeup failed", {
+                      parentId: parent.id,
+                      childId: opened.id,
+                      cause,
+                    }),
+                  ),
+                ),
+                serviceScope,
+              )
+            }
+            return result
           })
 
       const untilStopped = (sessionId: string) =>
@@ -2788,6 +2926,7 @@ export class SessionService extends Context.Service<
                 nextRunAt: draft.at,
                 lastRunAt: null,
                 lastSessionId: null,
+                ...(draft.bindToCurrentThread === true ? { bindToSessionId: session.id } : {}),
                 problem: null,
                 createdAt: yield* now,
               }
@@ -2805,7 +2944,7 @@ export class SessionService extends Context.Service<
               return yield* Effect.fail(`it already works in a worktree, on ${current.branch}.`)
             }
           }),
-          moveNext: (next) => Effect.sync(() => void nextMoves.set(session.id, next)),
+          moveNext: (request) => Effect.sync(() => void nextMoves.set(session.id, request)),
           keepSecret: (value) => keepSecret(session, value),
           decide: ask,
         })
@@ -2961,6 +3100,11 @@ export class SessionService extends Context.Service<
       const setupWorktreeFrom = Effect.fn("SessionService.setupWorktree")(function* (
         sessionId: string,
         from: string | undefined,
+        options?: {
+          readonly branch?: string | undefined
+          readonly startFromOrigin?: boolean | undefined
+          readonly carryChanges?: boolean | undefined
+        },
       ) {
         const session = yield* get(sessionId)
         if (session.status === "ended") return yield* new SessionEnded({ sessionId })
@@ -2971,8 +3115,14 @@ export class SessionService extends Context.Service<
         }
         const project = yield* projects.get(session.projectId)
         const effective = effectiveSettingsOf(project)
-        const branch = sessionBranchName(session.id, session.title, effective.branchPrefix)
+        const branch =
+          options?.branch !== undefined && options.branch.trim() !== ""
+            ? options.branch.trim()
+            : sessionBranchName(session.id, session.title, effective.branchPrefix)
         const path = join(config.worktreesDir, project.id, session.id)
+        if (options?.startFromOrigin === true) {
+          yield* git.fetch(project.localPath).pipe(Effect.ignore)
+        }
         const checkout = yield* git.status(project.localPath)
         const own = threadBranch(session)
         const base = from ?? (own === null || own === checkout.branch ? "HEAD" : own)
@@ -2982,6 +3132,34 @@ export class SessionService extends Context.Service<
           path,
           effective.copyIgnoredFiles,
         )
+        let carriedNote = ""
+        if (options?.carryChanges === true && checkout.entries.length > 0) {
+          const patch = yield* git
+            .exec(project.localPath, ["diff", "--binary", "HEAD"])
+            .pipe(Effect.orElseSucceed(() => ""))
+          let appliedPatch = false
+          if (patch.trim() !== "") {
+            const patchPath = join(path, `.humanity-handoff-${randomUUID()}.patch`)
+            appliedPatch = yield* fs.writeFileString(patchPath, patch).pipe(
+              Effect.andThen(
+                git.execResult(path, ["apply", "--3way", "--whitespace=nowarn", patchPath]),
+              ),
+              Effect.map((res) => res.exitCode === 0),
+              Effect.ensuring(fs.remove(patchPath, { force: true }).pipe(Effect.ignore)),
+              Effect.orElseSucceed(() => false),
+            )
+          }
+          const untracked = checkout.entries
+            .filter((entry) => entry.kind === "untracked")
+            .map((entry) => entry.path)
+          const copiedUntracked =
+            untracked.length > 0
+              ? yield* copyIgnoredFiles(project.localPath, path, untracked)
+              : { copied: [] as ReadonlyArray<string>, skipped: [] as ReadonlyArray<string> }
+          if (appliedPatch || copiedUntracked.copied.length > 0) {
+            carriedNote = " Carried uncommitted changes into the worktree."
+          }
+        }
 
         yield* stopRun(sessionId)
         yield* repo.update(sessionId, { worktree: { branch, path }, updatedAt: session.updatedAt })
@@ -2990,10 +3168,12 @@ export class SessionService extends Context.Service<
           relocated.set(sessionId, { from: session.worktreePath, to: path })
         }
         const left =
-          checkout.entries.length === 0
-            ? ""
-            : ` Uncommitted changes in ${project.localPath} stayed there.`
-        if (from === undefined) {
+          carriedNote !== ""
+            ? carriedNote
+            : checkout.entries.length === 0
+              ? ""
+              : ` Uncommitted changes in ${project.localPath} stayed there.`
+        if (from === undefined || options !== undefined) {
           yield* addMessage(sessionId, {
             _tag: "notice",
             level: "info",

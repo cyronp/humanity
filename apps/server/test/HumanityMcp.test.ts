@@ -187,6 +187,62 @@ describe("Humanity's MCP server", () => {
     }),
   )
 
+  it.effect("defers secondary tools behind tool_search and tool_call when enabled", () =>
+    Effect.gen(function* () {
+      const { tools } = recordingTools()
+      let calledVisual: string | undefined
+      const deferred: HumanityTools = {
+        ...tools,
+        deferSecondaryTools: true,
+        capabilities: () => Effect.succeed({ text: "Providers:\n- claude-code: signed in", isError: false }),
+        visuals: (name) =>
+          Effect.sync(() => {
+            calledVisual = name
+            return { text: "chart shown", isError: false }
+          }),
+      }
+      const listed = yield* answerMcp(deferred, call(10, "tools/list"))
+      const names = (
+        listed.body as { result: { tools: ReadonlyArray<{ name: string }> } }
+      ).result.tools.map((tool) => tool.name)
+      assert.include(names, "orchestrator_capabilities")
+      assert.include(names, "tool_search")
+      assert.include(names, "tool_call")
+      assert.notInclude(names, "show_chart")
+
+      const caps = yield* answerMcp(
+        deferred,
+        call(11, "tools/call", { name: "orchestrator_capabilities", arguments: {} }),
+      )
+      assert.include(
+        (caps.body as { result: { content: [{ text: string }] } }).result.content[0].text,
+        "claude-code: signed in",
+      )
+
+      const found = yield* answerMcp(
+        deferred,
+        call(12, "tools/call", { name: "tool_search", arguments: { query: "chart" } }),
+      )
+      assert.include(
+        (found.body as { result: { content: [{ text: string }] } }).result.content[0].text,
+        "show_chart",
+      )
+
+      const invoked = yield* answerMcp(
+        deferred,
+        call(13, "tools/call", {
+          name: "tool_call",
+          arguments: { name: "show_chart", arguments: { title: "Demo" } },
+        }),
+      )
+      assert.strictEqual(calledVisual, "show_chart")
+      assert.strictEqual(
+        (invoked.body as { result: { content: [{ text: string }] } }).result.content[0].text,
+        "chart shown",
+      )
+    }),
+  )
+
   it("costs about as many tokens as Settings says", () => {
     const sent = (tool: {
       readonly name: string

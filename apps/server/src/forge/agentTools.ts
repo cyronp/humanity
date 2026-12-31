@@ -253,6 +253,7 @@ const ListArgs = Schema.Struct({ state: State })
 const ReadArgs = Schema.Struct({ number: PullNumber })
 const WatchArgs = Schema.Struct({
   until: Schema.optional(Schema.Literals(["checks", "comments", "merged"])),
+  background: Schema.optional(Schema.Boolean),
 })
 const CreateArgs = Schema.Struct({
   title: Schema.NonEmptyString,
@@ -318,9 +319,18 @@ export interface ForgeToolsDeps {
   readonly sessionId: string
   readonly source: () => ForgeSource | undefined
   readonly decide: (request: ToolPermissionRequest) => Effect.Effect<PermissionDecision>
+  readonly watchInBackground?: (
+    until: WatchUntil,
+    wait: Effect.Effect<{ readonly feed: PullRequestFeed; readonly settled: boolean }, string>,
+  ) => Effect.Effect<string, string>
 }
 
-export const makeForgeTools = ({ sessionId, source, decide }: ForgeToolsDeps) => {
+export const makeForgeTools = ({
+  sessionId,
+  source,
+  decide,
+  watchInBackground,
+}: ForgeToolsDeps) => {
   const ask = (
     tool: ForgeWriteToolName,
     input: Record<string, unknown>,
@@ -383,8 +393,13 @@ export const makeForgeTools = ({ sessionId, source, decide }: ForgeToolsDeps) =>
         })
       case "pr_watch":
         return Effect.gen(function* () {
-          const until = (yield* decode(WatchArgs)).until ?? "checks"
-          const { feed, settled } = yield* found.waitFor(sessionId, until, PR_WATCH_MAX_MS)
+          const parsed = yield* decode(WatchArgs)
+          const until = parsed.until ?? "checks"
+          const wait = found.waitFor(sessionId, until, PR_WATCH_MAX_MS)
+          if (parsed.background === true && watchInBackground !== undefined) {
+            return yield* watchInBackground(until, wait)
+          }
+          const { feed, settled } = yield* wait
           const status = describeStatus(feed)
           return settled
             ? status

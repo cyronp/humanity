@@ -2,11 +2,11 @@ import { type BranchPublication, isNoProject } from "@humanity/contracts"
 import type { ShortcutId } from "@/lib/shortcuts"
 import { threadMemory, type ThreadMemory } from "@/lib/threadMemory"
 
-export const SHELF_TOOLS = ["files", "git", "browser", "notes"] as const
+export const SHELF_TOOLS = ["files", "git", "browser"] as const
 export type RailTool = (typeof SHELF_TOOLS)[number]
 
 /** Tools that join the shelf when they are opened, and leave it when they are closed. */
-export const GUEST_TOOLS = ["replay", "visual", "bug"] as const
+export const GUEST_TOOLS = ["notes", "replay", "visual", "bug"] as const
 export type GuestTool = (typeof GUEST_TOOLS)[number]
 
 export type ShelfTool = RailTool | GuestTool

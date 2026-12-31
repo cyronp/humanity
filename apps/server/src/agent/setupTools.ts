@@ -142,6 +142,10 @@ export const SETUP_TOOL_DEFINITIONS = [
         model: { type: "string" },
         effort: { type: "string", enum: [...ReasoningEffort.literals] },
         worktree: { type: "boolean", description: "Give each thread a worktree of its own." },
+        bind_to_current_thread: {
+          type: "boolean",
+          description: "Post each scheduled run into this thread instead of opening a new one.",
+        },
         id: { type: "string" },
       },
       required: ["action"],
@@ -153,10 +157,19 @@ export const SETUP_TOOL_DEFINITIONS = [
     name: "worktree_handoff",
     title: "Move this thread to a worktree",
     description:
-      "Moves this thread from the project's checkout to a git worktree and branch of its own, when the human asks. Uncommitted changes stay in the checkout: commit what should come along. The move happens when your turn ends, so end it right after; Humanity then sends you `next`, what is left to do.",
+      "Moves this thread from the project's checkout to a git worktree and branch of its own, when the human asks. Carries uncommitted changes along by default (`carry_changes: true`). The move happens when your turn ends, so end it right after; Humanity then sends you `next`, what is left to do.",
     inputSchema: {
       type: "object",
-      properties: { next: { type: "string" } },
+      properties: {
+        next: { type: "string" },
+        branch: { type: "string", description: "Optional branch name for the new worktree." },
+        base_ref: { type: "string", description: "Optional git ref to branch from." },
+        start_from_origin: { type: "boolean", description: "Fetch origin before branching." },
+        carry_changes: {
+          type: "boolean",
+          description: "Carry uncommitted edits into the new worktree (default true).",
+        },
+      },
       required: ["next"],
       additionalProperties: false,
     },
@@ -236,10 +249,17 @@ const ScheduleArgs = Schema.Struct({
   model: Schema.optional(Schema.String),
   effort: Schema.optional(ReasoningEffort),
   worktree: Schema.optional(Schema.Boolean),
+  bind_to_current_thread: Schema.optional(Schema.Boolean),
   id: Schema.optional(Schema.String),
 })
 
-const MoveArgs = Schema.Struct({ next: Words })
+const MoveArgs = Schema.Struct({
+  next: Words,
+  branch: Schema.optional(Words.check(Schema.isMaxLength(120))),
+  base_ref: Schema.optional(Words.check(Schema.isMaxLength(120))),
+  start_from_origin: Schema.optional(Schema.Boolean),
+  carry_changes: Schema.optional(Schema.Boolean),
+})
 
 const SecretArgs = Schema.Struct({
   label: Words.check(Schema.isMaxLength(80)),
@@ -256,6 +276,15 @@ export interface ScheduleDraft {
   readonly model: string | undefined
   readonly effort: ReasoningEffort | null
   readonly worktree: boolean
+  readonly bindToCurrentThread?: boolean
+}
+
+export interface WorktreeMoveRequest {
+  readonly next: string
+  readonly branch?: string | undefined
+  readonly baseRef?: string | undefined
+  readonly startFromOrigin?: boolean | undefined
+  readonly carryChanges?: boolean | undefined
 }
 
 export interface SetupSource {
@@ -272,7 +301,7 @@ export interface SetupSource {
   readonly schedule: (draft: ScheduleDraft) => Effect.Effect<ScheduledTask, string>
   readonly unschedule: (id: string) => Effect.Effect<unknown>
   readonly canMove: Effect.Effect<void, string>
-  readonly moveNext: (next: string) => Effect.Effect<void>
+  readonly moveNext: (request: WorktreeMoveRequest) => Effect.Effect<void>
   readonly keepSecret: (value: string) => Effect.Effect<string, string>
   readonly now?: () => Date
   readonly decide: (request: ToolPermissionRequest) => Effect.Effect<PermissionDecision>
@@ -513,6 +542,7 @@ export const makeSetupTools = (source: SetupSource) => {
         model: wanted.model,
         effort: wanted.effort ?? null,
         worktree: wanted.worktree === true,
+        ...(wanted.bind_to_current_thread === true ? { bindToCurrentThread: true } : {}),
       })
       return ok(`Scheduled:\n${describeTask(task)}\nThe human sees it in Settings, under Chat.`)
     }).pipe(Effect.catch((reason) => Effect.succeed(fail(`Nothing was scheduled: ${reason}`))))
@@ -524,7 +554,13 @@ export const makeSetupTools = (source: SetupSource) => {
       yield* source.canMove
       const decision = yield* allowed("worktree_handoff", decoded.value, toolUseId)
       if (decision.behavior === "deny") return fail(decision.message)
-      yield* source.moveNext(decoded.value.next)
+      yield* source.moveNext({
+        next: decoded.value.next,
+        branch: decoded.value.branch,
+        baseRef: decoded.value.base_ref,
+        startFromOrigin: decoded.value.start_from_origin,
+        carryChanges: decoded.value.carry_changes ?? true,
+      })
       return ok(
         "The thread moves when your turn ends. End it now, without more tool calls; Humanity sends you `next` in the worktree.",
       )

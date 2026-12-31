@@ -5,6 +5,8 @@ export type ColorScheme = typeof ColorScheme.Type
 
 export const COLOR_THEME_NAMES = {
   default: "Default",
+  slate: "Slate",
+  paper: "Paper",
   vscode: "VS Code",
   github: "GitHub",
   one: "One",

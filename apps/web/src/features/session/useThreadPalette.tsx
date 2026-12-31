@@ -46,8 +46,11 @@ import { contextInspector } from "./contextParts.ts"
 import { useCheckSuites, useRunChecks } from "./ChecksButton.tsx"
 import { withSecretsCheck } from "@/features/secrets/secretsPrompt"
 import { chooseScope } from "./panel/diffScope.ts"
+import { guestPanel } from "./panel/guests.ts"
 import { requestGitView } from "./panel/gitViewRequest.ts"
 import { REVIEW_CHANGES } from "./panel/reviewRequest.ts"
+
+const notesPanel = guestPanel<{ readonly sessionId: string }>("notes")
 
 const outcomeOf = (exit: Exit.Exit<unknown, unknown>): PaletteOutcome =>
   Exit.isSuccess(exit) ? undefined : { error: describeCause(exit.cause) }
@@ -108,6 +111,13 @@ export function useThreadPalette(
         group: "This thread",
         keywords: ["screenshot", "before", "after", "responsive", "viewport"],
         run: () => visualPanel.show({ sessionId: session.id }),
+      },
+      {
+        id: "thread.notes",
+        title: "Open thread notes",
+        group: "This thread",
+        keywords: ["notes", "scratchpad", "memo"],
+        run: () => notesPanel.show({ sessionId: session.id }),
       },
       {
         id: "thread.context",

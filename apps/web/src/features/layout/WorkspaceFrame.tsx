@@ -100,7 +100,6 @@ const SHELF_KEYWORDS: Readonly<Record<RailTool, ReadonlyArray<string>>> = {
   files: ["editor", "tree", "explorer"],
   git: ["commit", "push", "pull request", "changes", "diff", "commits", "checks", "merge"],
   browser: ["preview", "localhost", "web", "page"],
-  notes: ["scratchpad", "todo", "memo"],
 }
 
 const DOCK_WIDTH = "clamp(480px, 40%, 640px)"

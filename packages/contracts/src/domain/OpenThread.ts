@@ -3,6 +3,18 @@ import { ProjectId } from "./Project.ts"
 import { AgentProvider, PROVIDER_NAMES } from "./Provider.ts"
 import { ReasoningEffort, SessionId } from "./Session.ts"
 
+export const ThreadRole = Schema.Literals([
+  "implementation",
+  "research",
+  "review",
+  "test",
+  "general",
+])
+export type ThreadRole = typeof ThreadRole.Type
+
+export const ThreadInteractionMode = Schema.Literals(["default", "plan"])
+export type ThreadInteractionMode = typeof ThreadInteractionMode.Type
+
 export const OpenedThread = Schema.Struct({
   sessionId: SessionId,
   projectId: ProjectId,
@@ -11,6 +23,8 @@ export const OpenedThread = Schema.Struct({
   model: Schema.NullOr(Schema.String),
   effort: Schema.NullOr(ReasoningEffort),
   worktree: Schema.optional(Schema.NullOr(Schema.String)),
+  role: Schema.optional(Schema.NullOr(ThreadRole)),
+  notifyOnComplete: Schema.optional(Schema.Boolean),
 })
 export type OpenedThread = typeof OpenedThread.Type
 
@@ -72,10 +86,13 @@ export const formatOpenedThread = (thread: OpenedThread): string => {
     thread.model ?? "the default model",
     ...(thread.effort === null ? [] : [`${thread.effort} effort`]),
   ].join(", ")
+  const reactive = thread.notifyOnComplete === true
   return [
-    `Opened the thread "${thread.title}" on ${PROVIDER_NAMES[thread.provider]}, ${runsOn}${thread.worktree === undefined || thread.worktree === null ? "" : `, in a worktree of its own on branch ${thread.worktree}`}. It is working now.`,
+    `Opened the thread "${thread.title}"${thread.role ? ` (${thread.role})` : ""} on ${PROVIDER_NAMES[thread.provider]}, ${runsOn}${thread.worktree === undefined || thread.worktree === null ? "" : `, in a worktree of its own on branch ${thread.worktree}`}. It is working now.`,
     `When you tell the human about it, link to it inline in your sentence, with exactly this markdown: ${threadMarkdownLink(thread)}`,
     "Humanity shows that link as the project's icon and the thread's title, so add no id, path or separate link.",
-    `To wait for it to finish, or to read what it did, call thread_result with thread_id "${thread.sessionId}". thread_diff shows its changes, thread_send gives it a follow-up once it stopped, thread_cancel stops it.`,
+    reactive
+      ? `Humanity will wake this thread automatically with its result when it stops, so you can continue other work or end your turn without blocking. To wait explicitly or check right away, call thread_result with thread_id "${thread.sessionId}" (pass wait: false to check immediately). thread_diff shows its changes, thread_send gives it a follow-up once it stopped, thread_cancel stops it.`
+      : `To wait for it to finish, or to read what it did, call thread_result with thread_id "${thread.sessionId}". thread_diff shows its changes, thread_send gives it a follow-up once it stopped, thread_cancel stops it.`,
   ].join("\n")
 }

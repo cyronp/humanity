@@ -23,35 +23,40 @@ export class Scheduler extends Context.Service<Scheduler, { readonly look: Effec
               ? null
               : nextRunAfter(task.nextRunAt, task.repeat, new Date(now))
           yield* schedules.update(task.id, { nextRunAt, lastRunAt: now, problem: null })
-          yield* sessions
-            .create({
-              projectId: task.projectId,
-              title: task.title,
-              prompt: task.prompt,
-              provider: task.provider,
-              model: task.model ?? undefined,
-              effort: task.effort ?? undefined,
-              worktree: task.worktree,
-              opener: { autonomy: task.autonomy, afterPlan: null },
-            })
-            .pipe(
-              Effect.flatMap((session) =>
-                nextRunAt === null
-                  ? schedules.remove(task.id)
-                  : schedules.update(task.id, {
-                      nextRunAt,
-                      lastRunAt: now,
-                      lastSessionId: session.id,
-                    }),
-              ),
-              Effect.catch((error) =>
-                schedules.update(task.id, {
-                  nextRunAt,
-                  lastRunAt: now,
-                  problem: error.message || error._tag,
-                }),
-              ),
-            )
+          const runBound =
+            task.bindToSessionId == null
+              ? undefined
+              : sessions.sendMessage(task.bindToSessionId, task.prompt).pipe(
+                  Effect.as({ id: task.bindToSessionId }),
+                )
+          const runNew = sessions.create({
+            projectId: task.projectId,
+            title: task.title,
+            prompt: task.prompt,
+            provider: task.provider,
+            model: task.model ?? undefined,
+            effort: task.effort ?? undefined,
+            worktree: task.worktree,
+            opener: { autonomy: task.autonomy, afterPlan: null },
+          })
+          yield* (runBound === undefined ? runNew : runBound.pipe(Effect.catch(() => runNew))).pipe(
+            Effect.flatMap((session) =>
+              nextRunAt === null
+                ? schedules.remove(task.id)
+                : schedules.update(task.id, {
+                    nextRunAt,
+                    lastRunAt: now,
+                    lastSessionId: session.id,
+                  }),
+            ),
+            Effect.catch((error) =>
+              schedules.update(task.id, {
+                nextRunAt,
+                lastRunAt: now,
+                problem: error.message || error._tag,
+              }),
+            ),
+          )
           yield* events.publishApp({ _tag: "Changed", part: "schedules" })
         }).pipe(
           Effect.catchCause((cause) =>
