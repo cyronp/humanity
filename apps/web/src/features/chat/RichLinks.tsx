@@ -39,7 +39,9 @@ import {
   modifierKey,
   textOf,
 } from "./InlineAction.tsx"
+import { ImagePreview } from "./ImagePreview.tsx"
 import { LinkCard } from "./LinkCard.tsx"
+import { LinkHover } from "./LinkHover.tsx"
 import { LocalAddress } from "./LocalAddress.tsx"
 import { BranchReference, ColorReference, Reference } from "./References.tsx"
 import { isColor, loneAddress, referenceOf, richReference } from "./richText.ts"
@@ -307,15 +309,12 @@ function ScreenshotLink({
   const { ref, open } = useGalleryImage(image)
   if (!AsyncResult.isSuccess(result) || open === undefined) return <span>{children}</span>
   return (
-    <InlineAction
-      title={`View screenshot ${name}`}
-      ref={ref}
-      onPress={open}
-      className={cn(FILE_CHIP, "wrap-anywhere")}
-    >
-      <Image className="size-[0.95em] shrink-0" aria-hidden />
-      <span>{children}</span>
-    </InlineAction>
+    <LinkHover card={<ImagePreview image={image} />}>
+      <InlineAction ref={ref} onPress={open} className={cn(FILE_CHIP, "wrap-anywhere")}>
+        <Image className="size-[0.95em] shrink-0" aria-hidden />
+        <span>{children}</span>
+      </InlineAction>
+    </LinkHover>
   )
 }
 

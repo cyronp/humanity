@@ -2,6 +2,8 @@ import type { Session } from "@humanity/contracts"
 import { cn } from "cn"
 import { isDisplayableImagePath, resolveWorkspacePath } from "@/features/chat/chatLinks"
 import { useChatThread } from "@/features/chat/chatThread"
+import { FileCard } from "@/features/chat/FileCard"
+import { LinkHover } from "@/features/chat/LinkHover"
 import { useOpenFile, useResolvedFile } from "@/features/chat/FileReference"
 import { folderOf, nameOf } from "@/features/diff/FileDiffView"
 import { type ReactNode, useMemo } from "react"
@@ -81,12 +83,14 @@ function PathLink({
     event.preventDefault()
     openFile()
   }
-  return (
+  const link = (
     <code
       ref={ref}
       role="link"
       tabIndex={0}
-      title={`Open ${resolved}${line === undefined ? "" : `:${line}`}${inFiles ? " in Files" : ""}`}
+      title={
+        inFiles ? `Open ${resolved}${line === undefined ? "" : `:${line}`} in Files` : undefined
+      }
       onClick={open}
       onKeyDown={(event) => {
         if (event.key === "Enter") open(event)
@@ -98,6 +102,13 @@ function PathLink({
     >
       <PathParts path={path} />
     </code>
+  )
+  return inFiles ? (
+    link
+  ) : (
+    <LinkHover card={<FileCard sessionId={session.id} path={resolved} line={null} />}>
+      {link}
+    </LinkHover>
   )
 }
 
