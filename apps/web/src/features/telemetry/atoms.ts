@@ -63,12 +63,32 @@ const samePr = (a: ThreadTelemetry["pullRequest"], b: ThreadTelemetry["pullReque
   )
 }
 
-const sameTelemetry = (a: ThreadTelemetry, b: ThreadTelemetry): boolean =>
+const sameProgress = (a: ThreadTelemetry["progress"], b: ThreadTelemetry["progress"]): boolean =>
+  a === b ||
+  (a !== null && b !== null && a.done === b.done && a.total === b.total && a.step === b.step)
+
+const sameStuck = (a: ThreadTelemetry["stuck"], b: ThreadTelemetry["stuck"]): boolean =>
+  a === b || (a !== null && b !== null && a.key === b.key && a.count === b.count)
+
+const sameStop = (a: ThreadTelemetry["stopped"], b: ThreadTelemetry["stopped"]): boolean => {
+  if (a === b) return true
+  if (a === null || b === null || a._tag !== b._tag) return false
+  return (
+    a._tag !== "limit" ||
+    b._tag !== "limit" ||
+    (a.resetsAt === b.resetsAt && a.goesOnAt === b.goesOnAt)
+  )
+}
+
+export const sameTelemetry = (a: ThreadTelemetry, b: ThreadTelemetry): boolean =>
   a === b ||
   (a.sessionId === b.sessionId &&
     a.pending === b.pending &&
     a.activity === b.activity &&
     a.backgroundAgents === b.backgroundAgents &&
+    sameProgress(a.progress, b.progress) &&
+    sameStuck(a.stuck, b.stuck) &&
+    sameStop(a.stopped, b.stopped) &&
     sameDiff(a.diff, b.diff) &&
     sameToReview(a.toReview, b.toReview) &&
     samePr(a.pullRequest, b.pullRequest))

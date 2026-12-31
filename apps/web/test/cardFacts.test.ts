@@ -33,6 +33,9 @@ const telemetry = (extra: Partial<ThreadTelemetry> = {}): ThreadTelemetry => ({
   pending: 0,
   activity: null,
   backgroundAgents: 0,
+  progress: null,
+  stuck: null,
+  stopped: null,
   diff: null,
   toReview: null,
   pullRequest: null,
@@ -112,13 +115,46 @@ describe("cardFacts", () => {
     })
   })
 
+  it("names a tool call as one, though the row calls it a command", () => {
+    const card = waiting(confirm("mcp__linear__create_issue", {}))
+    expect(card.label).toBe("1 tool call to allow")
+    expect(card.line).toMatchObject({ kind: "command", word: "Command" })
+  })
+
+  it("tells the step and the tool call of an agent with a checklist", () => {
+    const progress = { done: 3, total: 4, step: "Wire the chart" }
+    expect(
+      cardFacts(session("running"), telemetry({ progress, activity: "Editing a.ts" }), []),
+    ).toMatchObject({ label: "3 of 4 done", details: ["Wire the chart", "Editing a.ts"] })
+  })
+
+  it("keeps a failing command as it is written", () => {
+    const stuck = { key: "k", command: "npm test", count: 3 }
+    expect(cardFacts(session("running"), telemetry({ stuck }), [])).toMatchObject({
+      label: "Stuck",
+      details: ["npm test failed 3 times"],
+    })
+  })
+
+  it("says why a thread rests", () => {
+    const card = (status: SessionStatus, extra: Partial<ThreadTelemetry>) =>
+      cardFacts(session(status), telemetry(extra), [])
+    expect(card("interrupted", { stopped: { _tag: "restart" } })).toMatchObject({
+      label: "Stopped",
+      details: ["By a restart"],
+    })
+    expect(
+      card("error", { stopped: { _tag: "limit", resetsAt: null, goesOnAt: null } }),
+    ).toMatchObject({ label: "Plan limit reached", details: [] })
+  })
+
   it("says what goes on when nothing is asked", () => {
     expect(
       cardFacts(session("running"), telemetry({ activity: "Editing src/a.ts" }), []),
-    ).toMatchObject({ label: "Working", detail: "Editing src/a.ts" })
+    ).toMatchObject({ label: "Working", details: ["Editing src/a.ts"] })
     expect(cardFacts(session("idle"), telemetry({ backgroundAgents: 2 }), [])).toMatchObject({
-      label: "Working",
-      detail: "2 sub-agents in the background",
+      label: "Waiting for agents",
+      details: ["2 sub-agents in the background"],
     })
     expect(
       cardFacts(
@@ -126,7 +162,7 @@ describe("cardFacts", () => {
         telemetry({ toReview: { files: 0, additions: 0, deletions: 0, commits: 2 } }),
         [],
       ),
-    ).toMatchObject({ label: "Ready to review", detail: "2 commits not merged" })
+    ).toMatchObject({ label: "Ready to review", details: ["2 commits not merged"] })
     expect(cardFacts(session("idle"), undefined, []).label).toBeUndefined()
   })
 })

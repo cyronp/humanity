@@ -11,6 +11,9 @@ const FORWARDED: ReadonlySet<SessionEvent["_tag"]> = new Set([
   "TurnChangesRecorded",
   "ApprovalRequested",
   "ApprovalResolved",
+  "TodosChanged",
+  "QueueChanged",
+  "UsageUpdated",
 ])
 
 export class SessionEvents extends Context.Service<

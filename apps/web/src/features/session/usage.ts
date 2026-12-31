@@ -2,9 +2,11 @@ import {
   type AccountUsage,
   type AgentProvider,
   type ContextUsage,
+  limitResetsAt,
   type PlanUsage,
   type PlanWindow,
   PROVIDER_NAMES,
+  windowOpen,
 } from "@humanity/contracts"
 
 export type UsageLevel = "ok" | "notice" | "warning" | "critical"
@@ -22,12 +24,6 @@ export interface PlanRow extends PlanWindow {
   readonly blocking: boolean
 }
 
-const stillOpen = (window: PlanWindow, now: Date): boolean => {
-  if (window.resetsAt === null) return true
-  const resets = Date.parse(window.resetsAt)
-  return Number.isNaN(resets) || resets > now.getTime()
-}
-
 export const planRows = (plan: PlanUsage | null, now: Date): ReadonlyArray<PlanRow> => {
   if (plan === null) return []
   const rows: Array<PlanRow> = [
@@ -41,11 +37,11 @@ export const planRows = (plan: PlanUsage | null, now: Date): ReadonlyArray<PlanR
       ...window,
     })),
   ]
-  return rows.filter((row) => stillOpen(row, now))
+  return rows.filter((row) => windowOpen(row, now))
 }
 
 export const windowUsed = (window: PlanWindow | null, now: Date): number | null =>
-  window === null ? null : stillOpen(window, now) ? window.utilization : 0
+  window === null ? null : windowOpen(window, now) ? window.utilization : 0
 
 export interface CompactWindow {
   readonly short: string
@@ -130,18 +126,10 @@ export const usageLimit = (
   error: string | null,
   plan: PlanUsage | null,
   now: Date,
-): UsageLimit | undefined => {
-  if (error === null || !hitUsageLimit(error, plan, now)) return undefined
-  const full = planRows(plan, now).filter((row) => row.utilization >= 100)
-  const blocking = full.filter((row) => row.blocking)
-  const waits = (blocking.length > 0 ? blocking : full).map((row) => Date.parse(row.resetsAt ?? ""))
-  return {
-    resetsAt:
-      waits.length === 0 || waits.some(Number.isNaN)
-        ? null
-        : new Date(Math.max(...waits)).toISOString(),
-  }
-}
+): UsageLimit | undefined =>
+  error === null || !hitUsageLimit(error, plan, now)
+    ? undefined
+    : { resetsAt: limitResetsAt(plan, now) }
 
 const RESET_MARGIN_MS = 60_000
 

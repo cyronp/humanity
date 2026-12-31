@@ -59,6 +59,7 @@ import { chatVisuals } from "./visuals.ts"
 import { liveTurn } from "./liveTurn.ts"
 import { working } from "./working.ts"
 import { attention } from "./attention.ts"
+import { sidebarStatuses } from "./sidebarStatuses.ts"
 import { composerScenarios } from "./composer.ts"
 import {
   homeAllQuiet,
@@ -94,6 +95,7 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   ...liveTurn,
   ...working,
   ...attention,
+  ...sidebarStatuses,
   ...planScenarios,
   activity,
   "activity-refused": activityRefused,

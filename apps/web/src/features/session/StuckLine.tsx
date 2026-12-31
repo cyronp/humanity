@@ -12,9 +12,8 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { NowAction, NowLine } from "@/features/chat/NowLine"
 import { useAction } from "@/lib/useAction"
 import { interruptAtom } from "./atoms.ts"
+import { useDismissedStuck } from "./stuckRuns.ts"
 import { reportFailure } from "./threadFailure.ts"
-
-const dismissedRuns = new Set<string>()
 
 const MAX_SHOWN = 6_000
 
@@ -27,7 +26,6 @@ export function StuckLine({
   readonly toolCalls: Readonly<Record<string, ToolCall>>
   readonly onSwitch: (() => void) | undefined
 }) {
-  const [, redraw] = useState(0)
   const [inspecting, setInspecting] = useState(false)
   const pause = useAction(interruptAtom)
   const run = useMemo(
@@ -37,9 +35,9 @@ export function StuckLine({
       ),
     [toolCalls],
   )
-  const key = `${session.id}\n${run?.key ?? ""}`
+  const { dismissed, dismiss } = useDismissedStuck(session.id, run?.key)
   const working = session.status === "running"
-  if (run === undefined || dismissedRuns.has(key) || (!working && !inspecting)) return null
+  if (run === undefined || dismissed || (!working && !inspecting)) return null
   const stop = async () =>
     reportFailure(
       session.id,
@@ -61,14 +59,7 @@ export function StuckLine({
           </NowAction>
         )}
         {onSwitch !== undefined && <NowAction onClick={onSwitch}>Switch model</NowAction>}
-        <NowAction
-          onClick={() => {
-            dismissedRuns.add(key)
-            redraw((count) => count + 1)
-          }}
-        >
-          Dismiss
-        </NowAction>
+        <NowAction onClick={dismiss}>Dismiss</NowAction>
       </NowLine>
       <Dialog open={inspecting} onOpenChange={setInspecting}>
         <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-2xl">

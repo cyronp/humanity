@@ -1,4 +1,10 @@
-import { checksFailed, plural, type Session, type ThreadTelemetry } from "@humanity/contracts"
+import {
+  checksFailed,
+  goesOnByItself,
+  plural,
+  type Session,
+  type ThreadTelemetry,
+} from "@humanity/contracts"
 
 export interface Attention {
   readonly waiting: number
@@ -15,7 +21,9 @@ export const attentionOf = (
   const facts = new Map(telemetry.map((entry) => [entry.sessionId, entry]))
   return {
     waiting: sessions.filter((session) => session.status === "waiting_for_human").length,
-    errors: sessions.filter((session) => session.status === "error").length,
+    errors: sessions.filter(
+      (session) => session.status === "error" && !goesOnByItself(facts.get(session.id)),
+    ).length,
     checks: sessions.filter((session) => checksFailed(session, facts.get(session.id))).length,
   }
 }

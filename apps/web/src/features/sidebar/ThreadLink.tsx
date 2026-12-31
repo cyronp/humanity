@@ -1,6 +1,5 @@
 import {
   attentionLevel,
-  checksFailed,
   type MessageHit,
   type Project,
   type Session,
@@ -11,15 +10,7 @@ import {
 import { memo, type ReactNode } from "react"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
-import {
-  Archive,
-  ArchiveRestore,
-  CircleX,
-  GitBranch,
-  GitFork,
-  Network,
-  PencilLine,
-} from "lucide-react"
+import { Archive, ArchiveRestore, GitBranch, GitFork, Network, PencilLine } from "lucide-react"
 import { runsTitle } from "@/features/compare/runs"
 import { useRunsOf } from "@/features/compare/useRuns"
 import { SearchSnippet } from "@/components/SearchSnippet"
@@ -30,11 +21,6 @@ import { STATUS_TONE, TONE_TEXT } from "@/features/session/statusTone"
 import { formatElapsed, useNow } from "@/lib/elapsed"
 import { useUiPreferences } from "@/lib/uiPreferences"
 import { THREAD_STATE, ThreadStatus } from "@/features/session/ThreadStatus"
-import {
-  approvalSession,
-  usePendingApprovals,
-  useThreadTelemetry,
-} from "@/features/telemetry/atoms"
 import { PullRequestIcon } from "@/features/telemetry/ThreadBadges"
 import { useAtom } from "@effect/atom-react"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -43,9 +29,11 @@ import { selectedThreadsAtom, toggleSelected } from "./atoms.ts"
 import { useOpenBeside } from "@/features/panes/openBeside"
 import { useShownThreads } from "@/features/panes/shownThreads"
 import { childAttentionLabel } from "./childAttention.ts"
-import { MONO, NOW } from "./nowLook.ts"
+import { NowIcon, spokenBefore } from "./NowIcon.tsx"
+import { AT_REST, MONO, NOW } from "./nowLook.ts"
 import { ThreadCard } from "./ThreadCard.tsx"
-import { threadNow, type ThreadNow } from "./threadNow.ts"
+import type { ThreadNow } from "./threadNow.ts"
+import { useThreadNow } from "./useThreadNow.ts"
 
 export const ThreadLink = memo(function ThreadLink({
   session,
@@ -227,22 +215,17 @@ function MinimalRow({
   readonly hit: MessageHit | undefined
   readonly archived: boolean
 }) {
-  const telemetry = useThreadTelemetry(session.id)
+  const { line } = useThreadNow(session)
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
       <TitleLine session={session} runs={runs}>
-        {checksFailed(session, telemetry) ? (
-          <span className="shrink-0 text-destructive">
-            <CircleX className="size-3.5" aria-hidden />
-            <span className="sr-only">Checks failed</span>
-          </span>
+        {archived || line === undefined ? (
+          <ThreadStatus status={session.status} archived={archived} iconOnly titled={false} />
         ) : (
-          <ThreadStatus
-            status={attentionLevel(session, telemetry) === "working" ? "running" : session.status}
-            archived={archived}
-            iconOnly
-            titled={false}
-          />
+          <span className={cn("shrink-0", TONE_TEXT[NOW[line.kind].tone])}>
+            <NowIcon line={line} />
+            <span className="sr-only">{`${spokenBefore(line)}${line.word}`}</span>
+          </span>
         )}
         {attention !== undefined && <ChildAttention status={attention} />}
       </TitleLine>
@@ -273,18 +256,15 @@ function FullRow({
   readonly hit: MessageHit | undefined
   readonly archived: boolean
 }) {
-  const telemetry = useThreadTelemetry(session.id)
-  const requests = usePendingApprovals().filter(
-    (approval) => approvalSession(approval) === session.id,
-  )
-  const line = threadNow(session, telemetry, requests)
-  const quiet = line === undefined && !open && runs.every((run) => run.unreadAt == null)
+  const { telemetry, line } = useThreadNow(session)
+  const settled =
+    line === undefined ||
+    (AT_REST.has(line.kind) && attentionLevel(session, telemetry) === "recent")
+  const quiet = settled && !open && runs.every((run) => run.unreadAt == null)
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
       <TitleLine session={session} runs={runs} quiet={quiet}>
-        {(archived || session.status === "interrupted") && (
-          <ThreadStatus status={session.status} archived={archived} iconOnly titled={false} />
-        )}
+        {archived && <ThreadStatus status={session.status} archived iconOnly titled={false} />}
         {attention !== undefined && <ChildAttention status={attention} />}
       </TitleLine>
       <div className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
@@ -329,12 +309,16 @@ function ThreadBranch({ session }: { readonly session: Session }) {
 }
 
 function NowLine({ line }: { readonly line: ThreadNow }) {
-  const { icon: Icon, tone } = NOW[line.kind]
   return (
     <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-      <span className={cn("flex shrink-0 items-center gap-1", TONE_TEXT[tone])}>
-        <Icon className="size-3.5 shrink-0" aria-hidden />
-        {line.kind === "review" && <span className="sr-only">To review: </span>}
+      <span
+        className={cn(
+          "flex shrink-0 items-center gap-1 tabular-nums",
+          TONE_TEXT[NOW[line.kind].tone],
+        )}
+      >
+        <NowIcon line={line} />
+        {line.progress !== undefined && <span className="sr-only">{spokenBefore(line)}</span>}
         {line.word}
       </span>
       <span className={cn("min-w-0 truncate tabular-nums", MONO.has(line.kind) && "font-mono")}>

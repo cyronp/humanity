@@ -364,6 +364,10 @@ export class SessionRepo extends Context.Service<
       sessionId: string,
       role: "user" | "provider_switch",
     ) => Effect.Effect<ChatMessage | undefined>
+    readonly lastMessage: (
+      sessionId: string,
+      roles?: ReadonlyArray<MessageContent["_tag"]>,
+    ) => Effect.Effect<ChatMessage | undefined>
     readonly countMessages: (sessionId: string, role: "user") => Effect.Effect<number>
     readonly lastAgentMessage: (sessionId: string) => Effect.Effect<ChatMessage | undefined>
     readonly listMessages: (sessionId: string) => Effect.Effect<ReadonlyArray<ChatMessage>>
@@ -466,6 +470,19 @@ export class SessionRepo extends Context.Service<
           role,
         }) => sql`SELECT id, session_id, normalized_json, created_at FROM messages
           WHERE session_id = ${sessionId} AND role = ${role}
+          ORDER BY rowid DESC LIMIT 1`,
+      })
+      const latestOf = SqlSchema.findOneOption({
+        Request: Schema.Struct({
+          sessionId: Schema.String,
+          roles: Schema.UndefinedOr(Schema.Array(Schema.String)),
+        }),
+        Result: MessageRow,
+        execute: ({
+          sessionId,
+          roles,
+        }) => sql`SELECT id, session_id, normalized_json, created_at FROM messages
+          WHERE session_id = ${sessionId} ${roles === undefined ? sql.literal("") : sql`AND ${sql.in("role", roles)}`}
           ORDER BY rowid DESC LIMIT 1`,
       })
       const latestAgentReply = SqlSchema.findOneOption({
@@ -1551,6 +1568,11 @@ export class SessionRepo extends Context.Service<
           ),
         latestMessage: (sessionId, role) =>
           latest({ sessionId, role }).pipe(
+            Effect.map(Option.match({ onNone: () => undefined, onSome: toMessage })),
+            Effect.orDie,
+          ),
+        lastMessage: (sessionId, roles) =>
+          latestOf({ sessionId, roles }).pipe(
             Effect.map(Option.match({ onNone: () => undefined, onSome: toMessage })),
             Effect.orDie,
           ),

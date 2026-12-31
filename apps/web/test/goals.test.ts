@@ -52,7 +52,7 @@ describe("a thread with a goal", () => {
 
   it("says in the sidebar that it waits for its agents", () => {
     expect(threadNow(session({ goal: "waiting" }), undefined, [])).toMatchObject({
-      kind: "working",
+      kind: "agents",
       word: "Goal",
     })
   })
