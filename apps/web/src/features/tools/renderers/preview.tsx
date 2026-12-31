@@ -21,7 +21,11 @@ import {
   Video,
 } from "lucide-react"
 import { requestPreview } from "@/features/browser/browser"
-import { LocalChatImage, screenshotAtom } from "@/features/chat/ChatImage"
+import { LocalChatImage } from "@/features/chat/ChatImage"
+import { localImage } from "@/features/chat/imageGallery"
+import { ImagePreview } from "@/features/chat/ImagePreview"
+import { screenshotAtom } from "@/features/chat/imageSource"
+import { LinkHover } from "@/features/chat/LinkHover"
 import { usePaneOwner } from "@/features/layout/pane"
 import { TerminalOutput } from "../CodeBlock.tsx"
 import { numberField, stringField } from "../inputs.ts"
@@ -88,11 +92,19 @@ function Thumbnail({ sessionId, name }: { readonly sessionId: string; readonly n
     )
   }
   return (
-    <img
-      src={`data:image/png;base64,${result.value}`}
-      alt="The page the agent captured"
-      className="h-5 w-8 shrink-0 self-center rounded border object-cover object-top"
-    />
+    <LinkHover
+      card={
+        <ImagePreview
+          image={localImage(sessionId, { _tag: "screenshot", name, displayPath: name })}
+        />
+      }
+    >
+      <img
+        src={`data:image/png;base64,${result.value}`}
+        alt="The page the agent captured"
+        className="h-5 w-8 shrink-0 self-center rounded border object-cover object-top"
+      />
+    </LinkHover>
   )
 }
 

@@ -328,7 +328,11 @@ const drawBeforeShot = (): string => {
   context.font = "600 22px system-ui"
   context.fillText("Couldn't load the 7 day report", 52, 146)
   context.font = "16px system-ui"
-  context.fillText("The server answered 500 for range=7d. Try again, or pick another range.", 52, 182)
+  context.fillText(
+    "The server answered 500 for range=7d. Try again, or pick another range.",
+    52,
+    182,
+  )
   return canvas.toDataURL("image/png").split(",")[1] ?? ""
 }
 
@@ -380,7 +384,8 @@ const imageCardsWork = toolTurn(
       id: "v2",
       name: "mcp__humanity__preview_navigate",
       input: { url: "localhost:5173/reports?range=7d" },
-      output: "Opened http://localhost:5173/reports?range=7d (Reports · Acme) in the thread's Browser.",
+      output:
+        "Opened http://localhost:5173/reports?range=7d (Reports · Acme) in the thread's Browser.",
     },
     {
       id: "v3",
@@ -441,6 +446,91 @@ export const agentImages: Scenario = {
           base64: drawEmptyState(),
           size: 48_000,
           version: `v-${payload.path}`,
+        }),
+    },
+  }),
+}
+
+const drawNumbered = (label: string, color: string): string => {
+  const canvas = document.createElement("canvas")
+  canvas.width = 1440
+  canvas.height = 2200
+  const context = canvas.getContext("2d")
+  if (context === null) return ""
+  context.fillStyle = color
+  context.fillRect(0, 0, 1440, 2200)
+  context.fillStyle = "#ffffff"
+  context.font = "600 96px system-ui"
+  context.textAlign = "center"
+  context.fillText(label, 720, 300)
+  return canvas.toDataURL("image/png").split(",")[1] ?? ""
+}
+
+const OPTION_IMAGES: Readonly<Record<string, string>> = {
+  "docs/screenshots/before.png": "#334155",
+  "docs/screenshots/option-a.png": "#1d4ed8",
+  "docs/screenshots/option-b.png": "#15803d",
+}
+
+const optionReads = toolTurn(
+  "s-verify",
+  ["option-b", "before", "option-a"].map((name) => ({
+    id: `read-${name}`,
+    name: "Read",
+    input: { file_path: `docs/screenshots/${name}.png` },
+    output: `Read image docs/screenshots/${name}.png`,
+  })),
+  -4,
+)
+
+export const agentImageLinks: Scenario = {
+  path: "/projects/p-acme/sessions/s-verify",
+  handlers: baseHandlers({
+    projects,
+    sessions: [cardsThread, ...backgroundThreads],
+    files: IMAGE_FILES,
+    views: {
+      "s-verify": [
+        snapshot({
+          session: cardsThread,
+          messages: [
+            userText("s-verify", "What did it look like?", -9),
+            assistantText("s-verify", "Like this: ![Empty](docs/refunds-empty.png)", -8),
+            turnResult("s-verify", -8, 4_000),
+            userText("s-verify", "Show me two options for the report page.", -5),
+            ...optionReads.messages,
+            assistantText(
+              "s-verify",
+              [
+                "Both options are ready:",
+                "",
+                "- [Before](docs/screenshots/before.png)",
+                "- [Option A](docs/screenshots/option-a.png)",
+                "- [Option B](docs/screenshots/option-b.png)",
+                "",
+                "The change is in [reports.ts:42](src/api/reports.ts:42).",
+              ].join("\n"),
+              -3,
+            ),
+            turnResult("s-verify", -3, 72_000),
+          ],
+          toolCalls: optionReads.toolCalls,
+          contextUsed: 52_000,
+        }),
+      ],
+    },
+    extra: {
+      "Files.read": ({ path }: { readonly path: string }) =>
+        value({
+          _tag: "Image",
+          path,
+          mimeType: "image/png",
+          base64: drawNumbered(
+            path.slice(path.lastIndexOf("/") + 1),
+            OPTION_IMAGES[path] ?? "#7c2d12",
+          ),
+          size: 48_000,
+          version: `v-${path}`,
         }),
     },
   }),

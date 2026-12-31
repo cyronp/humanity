@@ -4,10 +4,29 @@ import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
 import { CodeLine } from "@/components/CodeLine"
 import { languageForPath, useHighlightedLines } from "@/lib/highlighter"
+import { isDisplayableImagePath } from "./chatLinks.ts"
 import { excerptOf } from "./excerpt.ts"
+import { localImage } from "./imageGallery.ts"
+import { ImagePreview } from "./ImagePreview.tsx"
 import { excerptAtom } from "./richAtoms.ts"
 
 export function FileCard({
+  sessionId,
+  path,
+  line,
+}: {
+  readonly sessionId: SessionId
+  readonly path: string
+  readonly line: number | null
+}) {
+  return line === null && isDisplayableImagePath(path) ? (
+    <ImagePreview image={localImage(sessionId, { _tag: "workspace", path, displayPath: path })} />
+  ) : (
+    <TextCard sessionId={sessionId} path={path} line={line} />
+  )
+}
+
+function TextCard({
   sessionId,
   path,
   line,
@@ -26,13 +45,6 @@ export function FileCard({
       </p>
       {file?._tag === "Text" && file.content.trim() !== "" && (
         <Excerpt path={path} content={file.content} line={line} />
-      )}
-      {file?._tag === "Image" && (
-        <img
-          src={`data:${file.mimeType};base64,${file.base64}`}
-          alt=""
-          className="max-h-40 self-start rounded-md object-contain"
-        />
       )}
     </>
   )

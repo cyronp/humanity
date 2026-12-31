@@ -5,10 +5,18 @@ import { AsyncResult } from "effect/reactivity"
 import { type ReactNode, useMemo } from "react"
 import { fileListAtom } from "@/features/files/atoms"
 import { requestOpenFile } from "@/features/files/openRequest"
-import { type FileIndex, indexFiles, resolveFile, resolveWorkspacePath } from "./chatLinks.ts"
+import {
+  type FileIndex,
+  indexFiles,
+  isDisplayableImagePath,
+  resolveFile,
+  resolveWorkspacePath,
+} from "./chatLinks.ts"
 import { FileCard } from "./FileCard.tsx"
 import { FileTypeIcon } from "./FileTypeIcon.tsx"
 import { FILE_CHIP, InlineAction, textOf } from "./InlineAction.tsx"
+import { useGalleryImage } from "./ImageLightbox.tsx"
+import { localImage } from "./imageGallery.ts"
 import { LinkHover } from "./LinkHover.tsx"
 
 const indexes = new WeakMap<ReadonlyArray<string>, FileIndex>()
@@ -34,6 +42,31 @@ export const useResolvedFile = (session: Session, path: string): string | undefi
   )
 }
 
+export const useOpenFile = (
+  sessionId: string,
+  path: string | undefined,
+  line: number | null,
+  name?: string,
+) => {
+  const image = useMemo(
+    () =>
+      path === undefined || line !== null || !isDisplayableImagePath(path)
+        ? undefined
+        : localImage(sessionId, { _tag: "workspace", path, displayPath: path }, name),
+    [line, name, path, sessionId],
+  )
+  const { ref, open } = useGalleryImage(image)
+  return {
+    ref,
+    inFiles: open === undefined,
+    open:
+      open ??
+      (() => {
+        if (path !== undefined) requestOpenFile(sessionId, path, line)
+      }),
+  }
+}
+
 export function FileReference({
   session,
   path,
@@ -54,11 +87,13 @@ export function FileReference({
     if (allowUnlisted) return resolveWorkspacePath(path, session.worktreePath, index)
     return index === undefined ? undefined : resolveFile(path, index, session.worktreePath)
   }, [allowUnlisted, index, path, session.worktreePath])
+  const { ref, open } = useOpenFile(session.id, resolved, line, textOf(linkText))
   if (resolved === undefined) return children
   return (
     <LinkHover card={<FileCard sessionId={session.id} path={resolved} line={line} />}>
       <InlineAction
-        onPress={() => requestOpenFile(session.id, resolved, line)}
+        ref={ref}
+        onPress={open}
         className={cn(
           FILE_CHIP,
           "wrap-anywhere",

@@ -8,7 +8,7 @@ import { defaultComponents } from "streamdown"
 import { sessionCommitsAtom } from "@/features/session/atoms"
 import { requestGitView } from "@/features/session/panel/gitViewRequest"
 import { ThreadMention } from "@/features/session/ThreadMention"
-import { ChatImageCard, LocalChatImage, screenshotAtom } from "./ChatImage.tsx"
+import { ChatImageCard, LocalChatImage } from "./ChatImage.tsx"
 import {
   fileLinkTarget,
   findCommit,
@@ -26,7 +26,9 @@ import {
 import { ChatThread, OwnWords, StillWriting, useChatThread } from "./chatThread.ts"
 import { FileReference, useFileIndex } from "./FileReference.tsx"
 import { ForgeAnchor } from "./ForgeAnchor.tsx"
-import { ImageLightboxProvider, useOpenImageLightbox } from "./ImageLightbox.tsx"
+import { ImageLightboxProvider, useGalleryImage } from "./ImageLightbox.tsx"
+import { localImage } from "./imageGallery.ts"
+import { screenshotAtom } from "./imageSource.ts"
 import {
   CHIP,
   FILE_CHIP,
@@ -37,7 +39,9 @@ import {
   modifierKey,
   textOf,
 } from "./InlineAction.tsx"
+import { ImagePreview } from "./ImagePreview.tsx"
 import { LinkCard } from "./LinkCard.tsx"
+import { LinkHover } from "./LinkHover.tsx"
 import { LocalAddress } from "./LocalAddress.tsx"
 import { BranchReference, ColorReference, Reference } from "./References.tsx"
 import { isColor, loneAddress, referenceOf, richReference } from "./richText.ts"
@@ -104,10 +108,12 @@ export function MarkdownImage(props: ImageProps) {
     const alt = props.alt ?? ""
     return (
       <ChatImageCard
-        src={src}
-        alt={alt || "Image"}
-        downloadName={alt ? `${alt.replace(/[^\w.-]+/g, "-")}.png` : "image.png"}
-        size="markdown"
+        image={{
+          source: { _tag: "data", src },
+          alt: alt || "Image",
+          downloadName: alt ? `${alt.replace(/[^\w.-]+/g, "-")}.png` : "image.png",
+          sessionId: session?.id ?? "",
+        }}
         insideLink={linked}
       />
     )
@@ -294,25 +300,21 @@ function ScreenshotLink({
   readonly name: string
   readonly children: ReactNode
 }) {
-  const openLightbox = useOpenImageLightbox()
   const result = useAtomValue(screenshotAtom(`${sessionId}/${name}`))
-  const label = textOf(children).trim() || name
-  if (!AsyncResult.isSuccess(result) || openLightbox === null) return <span>{children}</span>
-  const src = `data:image/png;base64,${result.value}`
+  const label = textOf(children)
+  const image = useMemo(
+    () => localImage(sessionId, { _tag: "screenshot", name, displayPath: name }, label),
+    [label, name, sessionId],
+  )
+  const { ref, open } = useGalleryImage(image)
+  if (!AsyncResult.isSuccess(result) || open === undefined) return <span>{children}</span>
   return (
-    <InlineAction
-      title={`View screenshot ${name}`}
-      onPress={() =>
-        openLightbox({
-          images: [{ src, alt: label, downloadName: name, sessionId }],
-          index: 0,
-        })
-      }
-      className={cn(FILE_CHIP, "wrap-anywhere")}
-    >
-      <Image className="size-[0.95em] shrink-0" aria-hidden />
-      <span>{children}</span>
-    </InlineAction>
+    <LinkHover card={<ImagePreview image={image} />}>
+      <InlineAction ref={ref} onPress={open} className={cn(FILE_CHIP, "wrap-anywhere")}>
+        <Image className="size-[0.95em] shrink-0" aria-hidden />
+        <span>{children}</span>
+      </InlineAction>
+    </LinkHover>
   )
 }
 

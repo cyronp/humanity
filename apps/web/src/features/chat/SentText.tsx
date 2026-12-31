@@ -1,8 +1,9 @@
-import { useMemo } from "react"
-import { requestOpenFile } from "@/features/files/openRequest"
+import type { Session } from "@humanity/contracts"
+import { type ReactNode, useMemo } from "react"
 import { OwnWords, useChatThread } from "./chatThread.ts"
 import { FileCard } from "./FileCard.tsx"
 import { splitMentions } from "./fileMention.ts"
+import { useOpenFile } from "./FileReference.tsx"
 import { FileTypeIcon } from "./FileTypeIcon.tsx"
 import { InlineAction, Lead } from "./InlineAction.tsx"
 import { LinkCard } from "./LinkCard.tsx"
@@ -121,8 +122,27 @@ function Mention({ path }: { readonly path: string }) {
   if (session === null || path.endsWith("/"))
     return <span className="font-medium text-file-ref">{label}</span>
   return (
+    <MentionedFile session={session} path={path}>
+      {label}
+    </MentionedFile>
+  )
+}
+
+function MentionedFile({
+  session,
+  path,
+  children,
+}: {
+  readonly session: Session
+  readonly path: string
+  readonly children: ReactNode
+}) {
+  const { ref, open } = useOpenFile(session.id, path, null)
+  return (
     <LinkHover card={<FileCard sessionId={session.id} path={path} line={null} />}>
-      <InlineAction onPress={() => requestOpenFile(session.id, path)}>{label}</InlineAction>
+      <InlineAction ref={ref} onPress={open}>
+        {children}
+      </InlineAction>
     </LinkHover>
   )
 }

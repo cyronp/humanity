@@ -165,7 +165,12 @@ describe("local image and screenshot parsing", () => {
 
   it("collects turn screenshots and read images while omitting ones already embedded in the reply", () => {
     const SHOT_2 = "2026-12-14T10-05-00-000Z-11223344.png"
-    const call = (toolUseId: string, toolName: string, content: string, isError = false): ToolCall => ({
+    const call = (
+      toolUseId: string,
+      toolName: string,
+      content: string,
+      isError = false,
+    ): ToolCall => ({
       id: toolUseId,
       toolUseId,
       sessionId: "s-1" as SessionId,
@@ -244,6 +249,25 @@ describe("local image and screenshot parsing", () => {
         label: "empty.png",
         detail: "docs/empty.png",
       },
+    ])
+
+    const presented = turnMediaOf(
+      steps,
+      toolCalls,
+      [
+        {
+          _tag: "text",
+          text: `\`\`\`\n${SHOT}\n\`\`\`\nSee \`docs/empty.png\`, then [the page](${SHOT_2}) and [\`Empty\`](docs/empty.png).`,
+        },
+      ],
+      "s-1",
+      FOLDER,
+      FILES,
+    )
+    expect(presented.map(({ key, label }) => [key, label])).toEqual([
+      ["file:docs/empty.png", "Empty"],
+      [`shot:${SHOT_2}`, "the page"],
+      [`shot:${SHOT}`, "Screenshot · .err"],
     ])
   })
 })

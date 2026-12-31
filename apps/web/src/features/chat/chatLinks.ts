@@ -439,14 +439,31 @@ export interface TurnMediaItem {
   readonly detail?: string | undefined
 }
 
-const markdownImageTargets = (text: string): ReadonlyArray<string> => {
-  const targets: Array<string> = []
-  const pattern = /!\[[^\]]*\]\(\s*(?:<([^>\n]+)>|([^\s)]+))/g
-  for (const match of text.matchAll(pattern)) {
-    const raw = (match[1] ?? match[2] ?? "").trim()
-    if (raw !== "") targets.push(fileUrlPath(raw) ?? raw)
+const mediaKey = (source: LocalImageSource): string =>
+  source._tag === "screenshot" ? `shot:${source.name}` : `file:${source.path}`
+
+const MENTION = /(!?)\[([^\]\n]*)\]\(\s*(?:<([^>\n]+)>|([^\s)]+))|`([^`\n]+)`/g
+
+const mentionedImages = (
+  reply: ReadonlyArray<ReplyPart>,
+  parse: (raw: string) => LocalImageSource | undefined,
+) => {
+  const embedded = new Set<string>()
+  const linked = new Map<string, string | undefined>()
+  for (const part of reply) {
+    if (part._tag !== "text") continue
+    for (const [, bang, text = "", angled, plain, code] of part.text
+      .replace(/^ {0,3}```[\s\S]*?^ {0,3}```/gm, "")
+      .matchAll(MENTION)) {
+      const raw = (angled ?? plain ?? code ?? "").trim()
+      const source = parse(fileUrlPath(raw) ?? raw)
+      if (source === undefined) continue
+      const key = mediaKey(source)
+      if (bang === "!") embedded.add(key)
+      else linked.set(key, linked.get(key) ?? (text.replaceAll("`", "").trim() || undefined))
+    }
   }
-  return targets
+  return { embedded, linked }
 }
 
 const screenshotDetailOf = (output: string): string | undefined => {
@@ -471,16 +488,9 @@ export const turnMediaOf = (
   folder: string,
   index?: FileIndex,
 ): ReadonlyArray<TurnMediaItem> => {
-  const embedded = new Set<string>()
-  for (const part of reply) {
-    if (part._tag !== "text") continue
-    for (const raw of markdownImageTargets(part.text)) {
-      const parsed = parseLocalImage(raw, sessionId, folder, index)
-      if (parsed !== undefined) {
-        embedded.add(parsed._tag === "screenshot" ? `shot:${parsed.name}` : `file:${parsed.path}`)
-      }
-    }
-  }
+  const { embedded, linked } = mentionedImages(reply, (raw) =>
+    parseLocalImage(raw, sessionId, folder, index),
+  )
   const seen = new Set<string>()
   const items: Array<TurnMediaItem> = []
   for (const step of steps) {
@@ -518,7 +528,7 @@ export const turnMediaOf = (
       if (filePath === undefined) continue
       const parsed = parseLocalImage(filePath, sessionId, folder, index)
       if (parsed === undefined) continue
-      const key = parsed._tag === "screenshot" ? `shot:${parsed.name}` : `file:${parsed.path}`
+      const key = mediaKey(parsed)
       if (seen.has(key) || embedded.has(key)) continue
       seen.add(key)
       const basename = parsed.displayPath.slice(parsed.displayPath.lastIndexOf("/") + 1)
@@ -530,7 +540,11 @@ export const turnMediaOf = (
       })
     }
   }
+  const order = [...linked.keys()]
+  const placeOf = ({ key }: TurnMediaItem) => (linked.has(key) ? order.indexOf(key) : order.length)
   return items
+    .map((item) => ({ ...item, label: linked.get(item.key) ?? item.label }))
+    .sort((a, b) => placeOf(a) - placeOf(b))
 }
 
 export const remoteImageAddress = (src: string, page = location.origin): string | undefined => {
