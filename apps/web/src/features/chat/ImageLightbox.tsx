@@ -17,12 +17,14 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react"
 import { IconButton } from "@/components/IconButton"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { Spinner } from "@/components/ui/spinner"
 import { requestOpenFile } from "@/features/files/openRequest"
 import { cn } from "cn"
@@ -34,6 +36,7 @@ import {
   type PlacedImage,
 } from "./imageGallery.ts"
 import { useImageSrc } from "./imageSource.ts"
+import { fitScale, IMAGE_MARGIN, type Size, toggledZoom, wheelZoom } from "./imageZoom.ts"
 
 const placedImages = new Map<Element, GalleryImage>()
 
@@ -165,6 +168,11 @@ export function CopyImageButton({
   )
 }
 
+function Preload({ image }: { readonly image: GalleryImage }) {
+  useImageSrc(image)
+  return null
+}
+
 function ImageLightboxDialog({
   gallery: { images, index: start },
   onClose,
@@ -202,13 +210,16 @@ function ImageLightboxDialog({
         className="flex h-[90vh] max-h-[90vh] w-[92vw] max-w-[92vw] flex-col gap-0 overflow-hidden border-white/10 bg-zinc-950/95 p-0 text-zinc-100 shadow-2xl sm:max-w-[92vw]"
       >
         <LightboxImage
-          key={imageKey(image)}
           image={image}
           position={images.length > 1 ? `${index + 1} / ${images.length}` : undefined}
           onClose={onClose}
         />
         {images.length > 1 && (
           <>
+            {[index - 1, index + 1].map((at) => {
+              const near = images[(at + images.length) % images.length]
+              return near === undefined ? null : <Preload key={at} image={near} />
+            })}
             <IconButton
               variant="ghost"
               size="icon"
@@ -244,11 +255,62 @@ function LightboxImage({
   readonly onClose: () => void
 }) {
   const loaded = useImageSrc(image)
-  const [broken, setBroken] = useState(false)
-  const [zoomed, setZoomed] = useState(false)
-  const [size, setSize] = useState<{ readonly w: number; readonly h: number } | null>(null)
-  const src = loaded.status === "ready" && !broken ? loaded.src : undefined
+  const [broken, setBroken] = useState<string>()
+  const [size, setSize] = useState<Size | null>(null)
+  const [zoom, setZoom] = useState<number | null>(null)
+  const [view, setView] = useState<Size>({ w: 0, h: 0 })
+  const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
+  const picture = useRef<HTMLImageElement>(null)
+  const held = useRef<{ x: number; y: number; atX: number; atY: number } | null>(null)
+  const dragged = useRef(false)
+  const grabbed = useRef({ x: 0, y: 0 })
+  const src = loaded.status === "ready" && loaded.src !== broken ? loaded.src : undefined
   const path = image.source._tag === "workspace" ? image.source.path : undefined
+  const fit = size === null ? 1 : fitScale(size, view)
+  const scale = zoom ?? fit
+
+  const hold = useCallback((x: number, y: number) => {
+    const box = picture.current?.getBoundingClientRect()
+    if (box === undefined || box.width === 0 || box.height === 0) return
+    held.current = { x, y, atX: (x - box.left) / box.width, atY: (y - box.top) / box.height }
+  }, [])
+
+  useLayoutEffect(() => {
+    const point = held.current
+    const box = picture.current?.getBoundingClientRect()
+    held.current = null
+    if (point === null || box === undefined || viewport === null) return
+    viewport.scrollBy(
+      box.left + point.atX * box.width - point.x,
+      box.top + point.atY * box.height - point.y,
+    )
+  }, [scale, viewport])
+
+  useEffect(() => {
+    if (viewport === null) return
+    const observer = new ResizeObserver(() =>
+      setView({ w: viewport.clientWidth, h: viewport.clientHeight }),
+    )
+    observer.observe(viewport)
+    return () => observer.disconnect()
+  }, [viewport])
+
+  useEffect(() => {
+    if (viewport === null) return
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return
+      event.preventDefault()
+      hold(event.clientX, event.clientY)
+      setZoom((current) => wheelZoom(current, fit, event.deltaY))
+    }
+    viewport.addEventListener("wheel", onWheel, { passive: false })
+    return () => viewport.removeEventListener("wheel", onWheel)
+  }, [fit, hold, viewport])
+
+  const toggle = (x: number, y: number) => {
+    hold(x, y)
+    setZoom((current) => toggledZoom(current, fit))
+  }
 
   const title = image.alt || image.downloadName
   const meta = [
@@ -286,6 +348,7 @@ function LightboxImage({
           )}
           {src !== undefined && (
             <CopyImageButton
+              key={imageKey(image)}
               src={src}
               size="icon-sm"
               className="text-zinc-300 hover:bg-white/10 hover:text-white"
@@ -306,10 +369,13 @@ function LightboxImage({
                 variant="ghost"
                 size="icon-sm"
                 className="text-zinc-300 hover:bg-white/10 hover:text-white"
-                label={zoomed ? "Fit to window" : "Actual size"}
-                onClick={() => setZoomed((current) => !current)}
+                label={zoom !== null ? "Fit to window" : fit < 1 ? "Actual size" : "Zoom in"}
+                onClick={() => {
+                  const box = viewport?.getBoundingClientRect()
+                  if (box !== undefined) toggle(box.left + box.width / 2, box.top + box.height / 2)
+                }}
               >
-                {zoomed ? <ZoomOut className="size-4" /> : <ZoomIn className="size-4" />}
+                {zoom !== null ? <ZoomOut className="size-4" /> : <ZoomIn className="size-4" />}
               </IconButton>
             </>
           )}
@@ -325,30 +391,67 @@ function LightboxImage({
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1 overflow-auto p-6">
-        {src !== undefined ? (
-          <img
-            src={src}
-            alt={title}
-            onError={() => setBroken(true)}
-            onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) =>
-              setSize({ w: naturalWidth, h: naturalHeight })
-            }
-            onClick={() => setZoomed((current) => !current)}
-            className={cn(
-              "m-auto rounded-md border border-white/10 shadow-2xl",
-              zoomed
-                ? "max-h-none max-w-none cursor-zoom-out"
-                : "max-h-full max-w-full cursor-zoom-in object-contain",
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <ScrollArea
+          orientation="both"
+          className="min-h-0 flex-1"
+          viewportProps={{ ref: setViewport }}
+        >
+          <div
+            className="grid w-max place-items-center"
+            style={{ minWidth: view.w, minHeight: view.h, padding: IMAGE_MARGIN }}
+          >
+            <img
+              ref={picture}
+              src={src}
+              alt={title}
+              draggable={false}
+              onError={() => setBroken(src)}
+              onLoad={(event) => {
+                const { naturalWidth, naturalHeight } = event.currentTarget
+                const next = { w: naturalWidth || 300, h: naturalHeight || 150 }
+                if (next.w === size?.w && next.h === size.h) return
+                setSize(next)
+                setZoom(null)
+              }}
+              onPointerDown={(event) => {
+                dragged.current = false
+                if (zoom === null || event.button !== 0 || event.pointerType !== "mouse") return
+                grabbed.current = { x: event.clientX, y: event.clientY }
+                event.currentTarget.setPointerCapture(event.pointerId)
+              }}
+              onPointerMove={(event) => {
+                if (viewport === null || !event.currentTarget.hasPointerCapture(event.pointerId))
+                  return
+                const { x, y } = grabbed.current
+                if (event.clientX === x && event.clientY === y) return
+                dragged.current = true
+                grabbed.current = { x: event.clientX, y: event.clientY }
+                viewport.scrollBy(x - event.clientX, y - event.clientY)
+              }}
+              onClick={(event) => {
+                if (!dragged.current) toggle(event.clientX, event.clientY)
+              }}
+              style={size === null ? undefined : { width: size.w * scale, height: size.h * scale }}
+              className={cn(
+                "max-w-none rounded-md object-contain shadow-2xl outline outline-white/10 select-none",
+                zoom === null ? "cursor-zoom-in" : "cursor-grab active:cursor-grabbing",
+                (src === undefined || size === null) && "invisible",
+              )}
+            />
+          </div>
+        </ScrollArea>
+        {src === undefined && (
+          <div className="absolute inset-0 grid place-items-center text-sm text-zinc-400">
+            {loaded.status === "loading" ? (
+              <Spinner className="size-5" />
+            ) : (
+              <p className="flex items-center gap-2">
+                <ImageOff className="size-4 shrink-0" aria-hidden />
+                Image unavailable
+              </p>
             )}
-          />
-        ) : loaded.status === "loading" ? (
-          <Spinner className="m-auto size-5 text-zinc-400" />
-        ) : (
-          <p className="m-auto flex items-center gap-2 text-sm text-zinc-400">
-            <ImageOff className="size-4 shrink-0" aria-hidden />
-            Image unavailable
-          </p>
+          </div>
         )}
       </div>
     </>
