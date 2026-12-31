@@ -63,9 +63,10 @@ describe("threadNow", () => {
     expect(line("running", { activity: "Editing src/a b.ts" })).toBe(
       "working: Working Editing src/a b.ts",
     )
-    expect(line("running")).toBe("working: Working")
+    expect(line("running")).toBe("working: Working Thinking")
     expect(line("idle", { backgroundAgents: 1 })).toBe("agents: Agents 1 sub-agent")
-    expect(line("idle", {}, { goal: "running" })).toBe("working: Working")
+    expect(line("idle", {}, { goal: "running" })).toBe("working: Working On its goal")
+    expect(line("idle", {}, { goal: "waiting" })).toBe("agents: Goal Waiting for its agents")
   })
 
   it("counts the finished steps of a checklist", () => {
@@ -89,7 +90,7 @@ describe("threadNow", () => {
     expect(line("error")).toBe("error: Error Stopped before it finished")
     expect(line("waiting_for_human")).toBe("question: Asks Waiting for you")
     expect(line("idle", { pullRequest: pullRequest({ ci: "failing" }) })).toBe(
-      "checks: Checks failed #42",
+      "checks: Checks failed Pull request #42",
     )
   })
 
@@ -98,26 +99,26 @@ describe("threadNow", () => {
       line("error", { stopped: { _tag: "limit", resetsAt, goesOnAt } })
     const later = "2026-12-01T13:00:00.000Z"
     const clock = formatWhen(later, at)
-    expect(limit(later)).toBe(`limit: Limit resets at ${clock}`)
-    expect(limit(null, later)).toBe(`limit: Limit goes on at ${clock}`)
-    expect(limit("2026-12-01T11:00:00.000Z")).toBe("limit: Limit has reset")
-    expect(limit(null)).toBe("limit: Limit reached")
+    expect(limit(later)).toBe(`limit: Limit Resets at ${clock}`)
+    expect(limit(null, later)).toBe(`limit: Limit Goes on at ${clock}`)
+    expect(limit("2026-12-01T11:00:00.000Z")).toBe("limit: Limit Has reset")
+    expect(limit(null)).toBe("limit: Limit Plan limit reached")
   })
 
   it("says who stopped a thread, once that is known", () => {
     expect(line("interrupted")).toBe("stopped: Stopped")
-    expect(line("interrupted", { stopped: { _tag: "human" } })).toBe("stopped: Stopped by you")
+    expect(line("interrupted", { stopped: { _tag: "human" } })).toBe("stopped: Stopped By you")
     expect(line("interrupted", { stopped: { _tag: "restart" } })).toBe(
-      "stopped: Stopped by a restart",
+      "stopped: Stopped By a restart",
     )
   })
 
   it("says that a thread goes on in the terminal", () => {
     const cliSince = "2026-12-01T11:00:00.000Z"
     expect(line("idle", { toReview: work(1) }, { cliSince })).toBe(
-      "cli: In the terminal open in Claude Code",
+      "cli: Terminal Open in Claude Code",
     )
-    expect(line("running", {}, { cliSince })).toBe("working: Working")
+    expect(line("running", {}, { cliSince })).toBe("working: Working Thinking")
   })
 
   it("names what is left to review: files, else the pull request, else commits", () => {
@@ -126,28 +127,30 @@ describe("threadNow", () => {
     )
     expect(
       line("idle", { toReview: work(0, 2), pullRequest: pullRequest({ ci: "passing" }) }),
-    ).toBe("review: Review #42 checks passing")
-    expect(line("idle", { pullRequest: pullRequest() })).toBe("review: Review #42 open")
+    ).toBe("review: Review #42, checks passing")
+    expect(line("idle", { pullRequest: pullRequest() })).toBe("review: Review Pull request #42")
     expect(line("idle", { pullRequest: pullRequest({ state: "draft", ci: "pending" }) })).toBe(
-      "review: Review #42 draft, checks running",
+      "review: Review #42, draft, checks running",
     )
     expect(line("idle", { toReview: work(0, 1) })).toBe("review: Review 1 commit not merged")
   })
 
   it("says that a pull request merges when ready, unless files are left or checks failed", () => {
     const held = pullRequest({ mergesWhenReady: true, ci: "pending" })
-    expect(line("idle", { toReview: work(0, 2), pullRequest: held })).toBe("merging: Merging #42")
+    expect(line("idle", { toReview: work(0, 2), pullRequest: held })).toBe(
+      "merging: Merging Pull request #42",
+    )
     expect(line("idle", { toReview: work(1), pullRequest: held })).toBe(
       "review: Review 1 file +12 −3",
     )
     expect(line("idle", { pullRequest: { ...held, ci: "failing" } })).toBe(
-      "checks: Checks failed #42",
+      "checks: Checks failed Pull request #42",
     )
   })
 
   it("says that the thread's own pull request is merged", () => {
     const merged = pullRequest({ state: "merged" })
-    expect(line("idle", { pullRequest: merged })).toBe("merged: Merged #42")
+    expect(line("idle", { pullRequest: merged })).toBe("merged: Merged Pull request #42")
     expect(line("idle", { pullRequest: { ...merged, own: false } })).toBeUndefined()
     expect(line("idle", { pullRequest: merged, toReview: work(0, 1) })).toBe(
       "review: Review 1 commit not merged",

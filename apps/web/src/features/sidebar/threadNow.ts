@@ -40,6 +40,8 @@ const CHECKS: Readonly<Record<CiState, string>> = {
   pending: "checks running",
 }
 
+export const LIMIT_REACHED = "Plan limit reached"
+
 const now = (kind: NowKind, word: string, detail: string, more = 0): ThreadNow => ({
   kind,
   word,
@@ -57,22 +59,24 @@ const working = (telemetry: ThreadTelemetry | undefined): ThreadNow => {
     const { done, total, step } = progress
     return { ...now("working", `${done} of ${total}`, step), progress: { done, total } }
   }
-  return now("working", "Working", telemetry?.activity ?? "")
+  return now("working", "Working", telemetry?.activity ?? "Thinking")
 }
 
 const limitDetail = (stop: Extract<ThreadStop, { _tag: "limit" }>, at: Date): string => {
-  if (stop.goesOnAt !== null) return `goes on at ${formatWhen(stop.goesOnAt, at)}`
-  if (stop.resetsAt === null) return "reached"
+  if (stop.goesOnAt !== null) return `Goes on at ${formatWhen(stop.goesOnAt, at)}`
+  if (stop.resetsAt === null) return LIMIT_REACHED
   return Date.parse(stop.resetsAt) > at.getTime()
-    ? `resets at ${formatWhen(stop.resetsAt, at)}`
-    : "has reset"
+    ? `Resets at ${formatWhen(stop.resetsAt, at)}`
+    : "Has reset"
 }
 
 const STOPPED_BY: Readonly<Record<ThreadStop["_tag"], string>> = {
-  human: "by you",
-  restart: "by a restart",
+  human: "By you",
+  restart: "By a restart",
   limit: "",
 }
+
+const pullRequestName = (number: number) => `Pull request #${number}`
 
 const leftToReview = ({ toReview, pullRequest }: ThreadTelemetry): ThreadNow => {
   if (toReview !== null && toReview.files > 0) {
@@ -85,7 +89,11 @@ const leftToReview = ({ toReview, pullRequest }: ThreadTelemetry): ThreadNow => 
   ) {
     const { ci, number, state } = pullRequest
     const known = [...(state === "draft" ? ["draft"] : []), ...(ci === null ? [] : [CHECKS[ci]])]
-    return now("review", "Review", `#${number} ${known.join(", ") || "open"}`)
+    return now(
+      "review",
+      "Review",
+      known.length === 0 ? pullRequestName(number) : `#${number}, ${known.join(", ")}`,
+    )
   }
   return now("review", "Review", `${plural(toReview?.commits ?? 0, "commit")} not merged`)
 }
@@ -96,14 +104,14 @@ const atRest = (
 ): ThreadNow | undefined => {
   const pullRequest = telemetry?.pullRequest?.own === true ? telemetry.pullRequest : undefined
   if (pullRequest?.mergesWhenReady === true && pullRequest.state !== "merged") {
-    return now("merging", "Merging", `#${pullRequest.number}`)
+    return now("merging", "Merging", pullRequestName(pullRequest.number))
   }
   if (session.status === "interrupted") {
     const stop = telemetry?.stopped
     return now("stopped", "Stopped", stop == null ? "" : STOPPED_BY[stop._tag])
   }
   return pullRequest?.state === "merged"
-    ? now("merged", "Merged", `#${pullRequest.number}`)
+    ? now("merged", "Merged", pullRequestName(pullRequest.number))
     : undefined
 }
 
@@ -122,7 +130,7 @@ export const threadNow = (
   if (session.status === "running") return working(telemetry)
   if (session.status === "ended") return undefined
   if (session.cliSince != null) {
-    return now("cli", "In the terminal", `open in ${PROVIDER_NAMES[session.provider]}`)
+    return now("cli", "Terminal", `Open in ${PROVIDER_NAMES[session.provider]}`)
   }
   if (session.status === "error") {
     const stop = telemetry?.stopped
@@ -130,15 +138,17 @@ export const threadNow = (
       ? now("limit", "Limit", limitDetail(stop, at))
       : now("error", "Error", "Stopped before it finished")
   }
-  if (session.goal === "waiting") return now("agents", "Goal", "waiting for its agents")
-  if (session.startsAfter !== undefined) return now("later", "Not started", "waits for a thread")
+  if (session.goal === "waiting") return now("agents", "Goal", "Waiting for its agents")
+  if (session.startsAfter !== undefined) return now("later", "Not started", "Waits for a thread")
   switch (attentionLevel(session, telemetry)) {
-    case "needs-you":
-      return now("checks", "Checks failed", `#${telemetry?.pullRequest?.number ?? ""}`)
+    case "needs-you": {
+      const number = telemetry?.pullRequest?.number
+      return now("checks", "Checks failed", number === undefined ? "" : pullRequestName(number))
+    }
     case "working": {
       const agents = telemetry?.backgroundAgents ?? 0
       return agents === 0
-        ? now("working", "Working", "")
+        ? now("working", "Working", "On its goal")
         : now("agents", "Agents", plural(agents, "sub-agent"))
     }
     case "review":

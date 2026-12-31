@@ -1,7 +1,8 @@
 import type { Approval, Session, ThreadTelemetry } from "@humanity/contracts"
 import { at, changeApproval, confirmationApproval, type Scenario, session } from "../fixtures.ts"
+import { value } from "../mockSocket.ts"
 import { baseHandlers } from "./base.ts"
-import { ACME, projects } from "./world.ts"
+import { ACME, BILLING, projects } from "./world.ts"
 
 const sessions: Array<Session> = []
 const telemetry: Array<ThreadTelemetry> = []
@@ -160,6 +161,60 @@ thread(
 )
 thread("webhook-retries", "Explain the webhook retries", 180)
 
+const everyStatus = { sessions: sessions.splice(0), telemetry: telemetry.splice(0) }
+
+thread(
+  "checkout",
+  "Rework the checkout",
+  2,
+  { status: "running", projectId: BILLING },
+  { pullRequest: pullRequest(251, { ci: "pending" }) },
+)
+thread("checkout-tests", "Test the checkout", 1, {
+  status: "running",
+  projectId: BILLING,
+  parentId: "checkout",
+  provider: "codex",
+})
+thread(
+  "checkout-copy",
+  "Write the checkout's texts",
+  1,
+  { status: "running", projectId: BILLING, parentId: "checkout", provider: "antigravity" },
+  { activity: "Editing texts.ts" },
+)
+for (const [run, provider] of (["claude-code", "codex", "kiro"] as const).entries()) {
+  thread(
+    `chart-${run}`,
+    "Draw the revenue chart",
+    20,
+    { provider, groupId: "chart" },
+    { toReview: { files: 2, additions: 40, deletions: 3, commits: 0 } },
+  )
+}
+thread("no-project", "Compare two hosting plans", 90, {
+  projectId: "no-project",
+  branch: "",
+  inWorktree: false,
+  provider: "kiro",
+})
+thread(
+  "launch-page",
+  "Build the launch page",
+  30,
+  { sidebarGroupId: "launch" },
+  { toReview: { files: 5, additions: 210, deletions: 8, commits: 0 } },
+)
+thread("launch-email", "Write the launch email", 45, {
+  sidebarGroupId: "launch",
+  provider: "antigravity",
+})
+thread("old-parser", "Remove the old date parser from every page that still uses it", 4000, {
+  status: "ended",
+  provider: "codex",
+})
+thread("old-spike", "Try the new router", 5000, { status: "ended" })
+
 const pending: ReadonlyArray<Approval> = [
   changeApproval({
     id: "c1",
@@ -199,11 +254,19 @@ const pending: ReadonlyArray<Approval> = [
 
 const statuses: Scenario = {
   path: "/",
-  handlers: baseHandlers({ projects, sessions, views: {}, pending, telemetry }),
+  handlers: baseHandlers({ projects, ...everyStatus, views: {}, pending }),
 }
 
 export const sidebarStatuses: Readonly<Record<string, Scenario>> = {
   "sidebar-statuses": statuses,
+  "sidebar-families": {
+    path: "/",
+    handlers: {
+      ...baseHandlers({ projects, sessions, telemetry, views: {} }),
+      "Sessions.sidebarGroups": () =>
+        value([{ id: "launch", name: "Launch", parentId: null, position: 0, createdAt: at(-90) }]),
+    },
+  },
   "sidebar-statuses-minimal": {
     ...statuses,
     storage: { "humanity.preferences": JSON.stringify({ threadRows: "minimal" }) },

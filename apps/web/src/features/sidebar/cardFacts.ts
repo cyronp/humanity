@@ -8,7 +8,7 @@ import {
 } from "@humanity/contracts"
 import { approvalTitle, requestLine, type RequestKind } from "@/features/review/inboxTriage"
 import { shortPath } from "@/features/tools/inputs"
-import { type NowKind, type ThreadNow, threadNow } from "./threadNow.ts"
+import { LIMIT_REACHED, type NowKind, type ThreadNow, threadNow } from "./threadNow.ts"
 
 const SHOWN = 5
 
@@ -85,13 +85,11 @@ const LABELS: Readonly<Record<NowKind, string>> = {
   review: "Ready to review",
   merging: "Waiting to merge",
   later: "Not started",
-  limit: "Plan limit reached",
+  limit: LIMIT_REACHED,
   stopped: "Stopped",
   cli: "In the terminal",
   merged: "Merged",
 }
-
-const sentence = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`
 
 const ownChanges = (telemetry: ThreadTelemetry | undefined): CardChanges | undefined => {
   const own = telemetry?.toReview
@@ -125,12 +123,12 @@ const detailsOf = (
       return files === 0 && commits > 0 ? [`${plural(commits, "commit")} not merged`] : []
     }
     case "limit":
-      return line.detail === "reached" ? [] : [sentence(line.detail)]
+      return line.detail === LIMIT_REACHED ? [] : [line.detail]
     case "stuck":
       return [line.detail]
     case "stopped":
     case "cli":
-      return line.detail === "" ? [] : [sentence(line.detail)]
+      return line.detail === "" ? [] : [line.detail]
     default:
       return []
   }

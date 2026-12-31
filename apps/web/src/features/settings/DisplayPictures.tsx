@@ -4,11 +4,13 @@ import {
   ChevronDown,
   ChevronRight,
   CircleCheck,
+  FileDiff,
   GitBranch,
   PencilLine,
   Terminal,
 } from "lucide-react"
 import type { ReactNode } from "react"
+import { ClaudeIcon } from "@/features/providers/ProviderIcon"
 import type { ThreadRows } from "@/lib/uiPreferences"
 import { Bar, Line, Picture } from "./PictureParts.tsx"
 
@@ -58,16 +60,16 @@ const THREADS = [
   {
     title: "CSV export",
     branch: "csv-export",
-    doing: "Edits export.ts",
+    doing: "Editing export.ts",
     time: "2m",
     working: true,
   },
-  { title: "Fix the login", branch: "fix-login", doing: "Finished", time: "1h", working: false },
+  { title: "Fix the login", branch: "fix-login", doing: "2 files", time: "1h", working: false },
 ] as const
 
 export function ThreadRowsPicture({ rows }: { readonly rows: ThreadRows }) {
   return (
-    <Picture className={cn("h-32 justify-start pt-3.5", rows === "full" ? "gap-2" : "gap-1.5")}>
+    <Picture className={cn("h-32 justify-start pt-3.5", rows === "full" ? "gap-2.5" : "gap-1.5")}>
       {THREADS.map(({ title, branch, doing, time, working }) => (
         <span key={title} className="flex flex-col">
           <span className="flex items-center gap-1.5 [&_svg]:size-3 [&_svg]:shrink-0">
@@ -78,14 +80,30 @@ export function ThreadRowsPicture({ rows }: { readonly rows: ThreadRows }) {
                 <CircleCheck className="text-success" />
               ))}
             <span className="min-w-0 flex-1 truncate font-medium text-foreground">{title}</span>
-            {time}
+            {rows === "minimal" ? (
+              time
+            ) : (
+              <span
+                className={cn(
+                  "flex items-center gap-1",
+                  working ? "text-foreground" : "text-success",
+                )}
+              >
+                {working ? "Working" : "Review"}
+                {working ? <PencilLine /> : <FileDiff />}
+              </span>
+            )}
           </span>
           {rows === "full" && (
             <>
-              <Line icon={<GitBranch />}>
-                <span className="font-mono text-[10.5px]">{branch}</span>
-              </Line>
-              <Line icon={working ? <PencilLine /> : <CircleCheck />}>{doing}</Line>
+              <span className="truncate">{doing}</span>
+              <span className="flex items-center gap-1.5">
+                <Line icon={<GitBranch />}>
+                  <span className="font-mono text-[10.5px]">{branch}</span>
+                </Line>
+                <span className="ml-auto">{time}</span>
+                <ClaudeIcon className="size-3" />
+              </span>
             </>
           )}
         </span>
