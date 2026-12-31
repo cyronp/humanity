@@ -32,6 +32,7 @@ import { descendantIds, type GroupNode, storeClosedGroups } from "./sidebarGroup
 import { useDropTarget } from "./threadDrag.ts"
 import { ThreadList, useMinimalRows } from "./ThreadList.tsx"
 import type { ThreadNode } from "./threadTree.ts"
+import { Expand } from "@/components/motion/Expand"
 
 const NESTED = "ml-[15px] flex flex-col gap-0.5 border-l border-sidebar-border pl-1.5"
 
@@ -150,7 +151,7 @@ function GroupBlock({
     onError(Exit.isFailure(exit) ? describeCause(exit.cause) : undefined)
 
   return (
-    <div className="flex flex-col gap-0.5" {...drop.props}>
+    <div className="flex flex-col" {...drop.props}>
       {renaming ? (
         <GroupNameInput
           initial={group.name}
@@ -166,6 +167,7 @@ function GroupBlock({
         />
       ) : (
         <div
+          data-motion-key={`group:${group.id}`}
           className={cn(
             "group/sidebar-group relative flex h-8 items-center rounded-md text-2sm hover:bg-sidebar-accent",
             drop.over && "bg-sidebar-accent outline-1 outline-sidebar-ring outline-dashed",
@@ -248,20 +250,24 @@ function GroupBlock({
           </DropdownMenu>
         </div>
       )}
-      {open && (node.groups.length > 0 || node.threads.length > 0 || addingInside) && (
-        <div className={NESTED}>
-          {node.groups.map((child) => (
-            <GroupBlock
-              key={child.group.id}
-              node={child}
-              renderThread={renderThread}
-              newInput={newInput}
-              onError={onError}
-            />
-          ))}
-          {newInput(group.id)}
-          {node.threads.length > 0 && <ThreadList>{node.threads.map(renderThread)}</ThreadList>}
-        </div>
+      {(node.groups.length > 0 || node.threads.length > 0 || addingInside) && (
+        <Expand open={open}>
+          <div className="pt-0.5">
+            <div className={NESTED}>
+              {node.groups.map((child) => (
+                <GroupBlock
+                  key={child.group.id}
+                  node={child}
+                  renderThread={renderThread}
+                  newInput={newInput}
+                  onError={onError}
+                />
+              ))}
+              {newInput(group.id)}
+              {node.threads.length > 0 && <ThreadList>{node.threads.map(renderThread)}</ThreadList>}
+            </div>
+          </div>
+        </Expand>
       )}
     </div>
   )

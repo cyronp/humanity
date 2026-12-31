@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest"
 import {
   groupChoices,
   groupThreads,
+  layoutOrder,
   layoutThreads,
   sidebarLayout,
 } from "@/features/sidebar/sidebarGroups"
@@ -129,6 +130,14 @@ describe("sidebarLayout", () => {
     expect(layout.tail.map((section) => [section.label, section.threads])).toEqual([
       ["Recent", [threads[3], threads[4]]],
     ])
+  })
+
+  it("orders headings and threads as they are drawn", () => {
+    const layout = sidebarLayout(threads, "none", groups, true, nothing)
+    const order = layoutOrder(layout).split(" ")
+    expect(order.at(0)).toBe("pinned")
+    expect(order.slice(-3)).toEqual(["ungrouped", "d", "e"])
+    expect(new Set(order).size).toBe(order.length)
   })
 
   it("leaves the human's groups out when grouped by project", () => {

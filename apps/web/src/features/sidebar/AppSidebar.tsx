@@ -44,7 +44,7 @@ import { groupNamingAtom, sidebarGroupsAtom, threadFilterAtom } from "./atoms.ts
 import { SidebarGroupTree } from "./SidebarGroups.tsx"
 import { DropArea, DropZone } from "./ThreadDrop.tsx"
 import { dropErrorAtom, useThreadDrag } from "./threadDrag.ts"
-import { sidebarLayout } from "./sidebarGroups.ts"
+import { layoutOrder, sidebarLayout } from "./sidebarGroups.ts"
 import { ThreadFilterMenu } from "./ThreadFilterMenu.tsx"
 import { ThreadHistory } from "./ThreadHistory.tsx"
 import { useMessageMatches } from "./messageMatches.ts"
@@ -67,6 +67,8 @@ import {
   type ThreadSection,
   WORKING_KEY,
 } from "./threadFilter.ts"
+import { Reorder } from "@/components/motion/Reorder"
+import { glideIntoView } from "@/lib/motion"
 
 const CARD_DELAY = 500
 
@@ -272,10 +274,10 @@ function Conversations({
   const { sessionId: activeId } = useParams({ strict: false })
   const menu = useThreadMenu()
   const telemetry = useAllTelemetry()
+  const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    document
-      .querySelector(`[data-thread-link="${activeId ?? ""}"]`)
-      ?.scrollIntoView({ block: "nearest" })
+    const link = document.querySelector(`[data-thread-link="${activeId ?? ""}"]`)
+    if (link !== null) glideIntoView(link, "nearest")
   }, [activeId])
 
   const byId = useMemo(
@@ -352,39 +354,41 @@ function Conversations({
   )
   const hasPinned = layout.head.some((section) => section.key === "pinned")
   return (
-    <>
-      {!hasPinned && <DropZone target={{ kind: "pinned" }} label="Drop here to pin it" />}
-      {layout.head.map((section) =>
-        section.key === "pinned" ? (
-          <DropArea key={section.key} target={{ kind: "pinned" }}>
-            <Section section={section} renderThread={renderThread} />
-          </DropArea>
-        ) : (
-          <Section key={section.key} section={section} renderThread={renderThread} />
-        ),
-      )}
-      {showsGroups && layout.groups !== undefined && (
-        <SidebarGroupTree nodes={layout.groups} renderThread={renderThread} />
-      )}
-      {showsGroups && layout.tail.length === 0 && (
-        <DropZone target={{ kind: "ungrouped" }} label="Drop here to ungroup" />
-      )}
-      {layout.tail.map((section) =>
-        showsGroups ? (
-          <DropArea key={section.key} target={{ kind: "ungrouped" }}>
-            <Section section={section} renderThread={renderThread} />
-          </DropArea>
-        ) : (
-          <Section key={section.key} section={section} renderThread={renderThread} />
-        ),
-      )}
-      {dropError !== undefined && (
-        <p role="alert" className="px-2 pt-1 text-xs text-destructive">
-          {dropError}
-        </p>
-      )}
+    <div ref={list} className="relative">
+      <Reorder order={layoutOrder(layout)} list={list} still={query !== ""}>
+        {!hasPinned && <DropZone target={{ kind: "pinned" }} label="Drop here to pin it" />}
+        {layout.head.map((section) =>
+          section.key === "pinned" ? (
+            <DropArea key={section.key} target={{ kind: "pinned" }}>
+              <Section section={section} renderThread={renderThread} />
+            </DropArea>
+          ) : (
+            <Section key={section.key} section={section} renderThread={renderThread} />
+          ),
+        )}
+        {showsGroups && layout.groups !== undefined && (
+          <SidebarGroupTree nodes={layout.groups} renderThread={renderThread} />
+        )}
+        {showsGroups && layout.tail.length === 0 && (
+          <DropZone target={{ kind: "ungrouped" }} label="Drop here to ungroup" />
+        )}
+        {layout.tail.map((section) =>
+          showsGroups ? (
+            <DropArea key={section.key} target={{ kind: "ungrouped" }}>
+              <Section section={section} renderThread={renderThread} />
+            </DropArea>
+          ) : (
+            <Section key={section.key} section={section} renderThread={renderThread} />
+          ),
+        )}
+        {dropError !== undefined && (
+          <p role="alert" className="px-2 pt-1 text-xs text-destructive">
+            {dropError}
+          </p>
+        )}
+      </Reorder>
       {menu.element}
-    </>
+    </div>
   )
 }
 
@@ -400,6 +404,7 @@ function Section({
     <section aria-label={section.label} className={cn("flex flex-col", minimal ? "pb-3" : "pb-5")}>
       {section.label !== undefined && (
         <h2
+          data-motion-key={`section:${section.key}`}
           className={cn(
             "flex items-center gap-1.5 px-2 pb-1 text-xs font-medium text-muted-foreground",
             section.key === NEEDS_YOU_KEY && "text-warning",
@@ -432,6 +437,7 @@ export function ThreadItem({
   return (
     <SidebarMenuItem
       {...drag}
+      data-motion-key={session.id}
       style={depth === 0 ? undefined : { marginLeft: `${depth * 0.75}rem` }}
       className={cn(
         "data-dragging:opacity-40",

@@ -35,6 +35,7 @@ import { ThreadCard } from "./ThreadCard.tsx"
 import { useMinimalRows } from "./ThreadList.tsx"
 import type { ThreadNow } from "./threadNow.ts"
 import { useThreadNow } from "./useThreadNow.ts"
+import { Swap } from "@/components/motion/Swap"
 
 export const ThreadLink = memo(function ThreadLink({
   session,
@@ -100,7 +101,7 @@ export const ThreadLink = memo(function ThreadLink({
           checked={isSelected}
           tabIndex={-1}
           aria-label={isSelected ? "Selected" : "Not selected"}
-          className="mt-0.5 pointer-events-none"
+          className="mt-0.5 pointer-events-none transition-[margin,opacity] duration-150 ease-out starting:-ml-6 starting:opacity-0"
         />
       )}
       {minimal ? (
@@ -170,7 +171,7 @@ function TitleLine({
       </span>
       <DraftMark sessionId={session.id} />
       {runs.some((run) => run.unreadAt != null) && (
-        <span className="size-1.5 shrink-0 rounded-full bg-foreground">
+        <span className="size-1.5 shrink-0 rounded-full bg-foreground transition-[scale] duration-200 ease-out starting:scale-0">
           <span className="sr-only">Unread</span>
         </span>
       )}
@@ -223,14 +224,16 @@ function MinimalRow({
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
       <TitleLine session={session} runs={runs} end={<TimeOrArchive session={session} />}>
-        {archived || line === undefined ? (
-          <ThreadStatus status={session.status} archived={archived} iconOnly titled={false} />
-        ) : (
-          <span className={cn("shrink-0", TONE_TEXT[NOW[line.kind].tone])}>
-            <NowIcon line={line} />
-            <span className="sr-only">{`${spokenBefore(line)}${line.word}`}</span>
-          </span>
-        )}
+        <Swap id={statusId(session, line, archived)}>
+          {archived || line === undefined ? (
+            <ThreadStatus status={session.status} archived={archived} iconOnly titled={false} />
+          ) : (
+            <span className={cn("shrink-0", TONE_TEXT[NOW[line.kind].tone])}>
+              <NowIcon line={line} />
+              <span className="sr-only">{`${spokenBefore(line)}${line.word}`}</span>
+            </span>
+          )}
+        </Swap>
       </TitleLine>
       {hit !== undefined && (
         <SearchSnippet
@@ -312,31 +315,34 @@ function RowStatus({
   readonly inArchive: boolean
 }) {
   const archived = !inArchive && isShelved(session)
-  if (line === undefined || archived) {
-    return inArchive ? null : (
-      <span className="text-xs">
+  if (line === undefined && inArchive) return null
+  return (
+    <Swap id={statusId(session, line, archived)} text end className="shrink-0 text-xs">
+      {line === undefined || archived ? (
         <ThreadStatus
           status={session.status}
           archived={archived}
           titled={false}
           className="flex-row-reverse gap-1.5"
         />
-      </span>
-    )
-  }
-  return (
-    <span
-      className={cn(
-        "flex shrink-0 items-center gap-1.5 text-xs tabular-nums",
-        TONE_TEXT[NOW[line.kind].tone],
+      ) : (
+        <span
+          className={cn(
+            "flex shrink-0 items-center gap-1.5 tabular-nums",
+            TONE_TEXT[NOW[line.kind].tone],
+          )}
+        >
+          {line.progress !== undefined && <span className="sr-only">{spokenBefore(line)}</span>}
+          {line.word}
+          <NowIcon line={line} />
+        </span>
       )}
-    >
-      {line.progress !== undefined && <span className="sr-only">{spokenBefore(line)}</span>}
-      {line.word}
-      <NowIcon line={line} />
-    </span>
+    </Swap>
   )
 }
+
+const statusId = (session: Session, line: ThreadNow | undefined, archived: boolean): string =>
+  line === undefined || archived ? `${session.status}:${archived}` : line.kind
 
 function RowDetail({ line, urgent }: { readonly line: ThreadNow; readonly urgent: boolean }) {
   return (
