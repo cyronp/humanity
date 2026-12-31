@@ -37,7 +37,14 @@ export function PictureChoice<Value extends string>({
           const option = options.find((candidate) => candidate.value === next)
           if (option !== undefined) onChange(option.value)
         }}
-        className="grid gap-2.5 @md:grid-cols-2"
+        className={cn(
+          "grid gap-3",
+          options.length >= 4
+            ? "@md:grid-cols-2 @4xl:grid-cols-4"
+            : options.length === 3
+              ? "@md:grid-cols-3"
+              : "@md:grid-cols-2",
+        )}
       >
         {options.map(({ value: option, label, tag, detail, picture }) => (
           <ToggleGroupPrimitive.Item

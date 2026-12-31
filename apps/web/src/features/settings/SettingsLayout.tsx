@@ -30,7 +30,7 @@ export function SettingsHeader({
   readonly children?: ReactNode
 }) {
   return (
-    <div className="flex h-13 shrink-0 items-center gap-2 pr-2 pl-4 md:pr-4 md:pl-6">
+    <div className="flex h-14 shrink-0 items-center gap-3 pr-2 pl-4 md:pr-6 md:pl-8">
       <h2 id={id} className="shrink-0 text-lg font-semibold tracking-tight">
         {title}
       </h2>
@@ -92,7 +92,12 @@ export function SettingsScroll({
       className="min-h-0 min-w-0 flex-1"
       viewportClassName="scroll-fade-y [--scroll-fade-size:1.5rem]"
     >
-      <div className={cn("flex w-full min-w-0 flex-col px-4 pt-2 pb-10 md:px-6", className)}>
+      <div
+        className={cn(
+          "@container/settings-pane flex w-full min-w-0 flex-col px-4 pt-2 pb-12 md:px-8",
+          className,
+        )}
+      >
         {children}
       </div>
     </ScrollArea>
@@ -171,7 +176,7 @@ export function SettingsSplit({
 }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <nav aria-label={label} className="w-full shrink-0 px-4 pt-1 pb-4 md:px-6">
+      <nav aria-label={label} className="w-full shrink-0 px-4 pt-1 pb-4 md:px-8">
         <ul className="flex flex-wrap gap-1">
           {items.map((item) => {
             const active = item.id === selected
@@ -236,12 +241,12 @@ export function SettingsRow({
       data-setting={label}
       data-setting-row=""
       className={cn(
-        "flex gap-x-4 gap-y-2",
-        stacked ? "flex-col py-3" : "min-h-12 flex-wrap items-center justify-between py-2",
+        "flex gap-x-6 gap-y-2",
+        stacked ? "flex-col py-3.5" : "min-h-13 flex-wrap items-center justify-between py-2.5",
         HIGHLIGHT,
       )}
     >
-      <div className={cn("flex min-w-0 flex-col", !stacked && "flex-1 basis-56")}>
+      <div className={cn("flex min-w-0 flex-col", !stacked && "flex-1 basis-64")}>
         <span id={labelId} className="text-sm">
           {label}
         </span>
@@ -256,7 +261,7 @@ export function SettingsRow({
 export function SettingsCards({ children }: { readonly children: ReactNode }) {
   return (
     <div className="@container pt-2">
-      <div className="grid gap-2.5 @md:grid-cols-2">{children}</div>
+      <div className="grid gap-3 @md:grid-cols-2 @4xl:grid-cols-3">{children}</div>
     </div>
   )
 }
