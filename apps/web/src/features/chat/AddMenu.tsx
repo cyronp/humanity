@@ -8,7 +8,7 @@ import {
 } from "@humanity/contracts"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
-import { CircleDot, NotepadText, Paperclip, Plus, Server, Settings2, Sparkles } from "lucide-react"
+import { CircleDot, NotepadText, Paperclip, Plus, Settings2, Sparkles } from "lucide-react"
 import { useRef, useState } from "react"
 import { InlineError } from "@/components/InlineError"
 import { Badge } from "@/components/ui/badge"
@@ -29,6 +29,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { extensionsAtom } from "@/features/extensions/atoms"
+import { McpBrandIcon } from "@/features/extensions/McpBrandIcon"
 import {
   describeTransport,
   mcpMention,
@@ -334,7 +335,7 @@ function Entries({
               key={`${skill.source}:${skill.location}:${skill.name}`}
               value={`skill ${skill.source} ${skill.location} ${skill.invocation}`}
               keywords={[skill.name, skill.invocation, skill.description]}
-              onSelect={() => onPick({ kind: "skill", invocation: skill.invocation })}
+              onSelect={() => onPick({ kind: "skill", invocation: `$${skill.name}` })}
               title={skill.description}
               className="items-start"
             >
@@ -366,7 +367,11 @@ function Entries({
               title={`Mention ${mcpMention(server.name)}`}
               className="items-start"
             >
-              <Server className="mt-0.5 text-muted-foreground" />
+              <McpBrandIcon
+                name={server.name}
+                transport={server.transport}
+                className="mt-0.5"
+              />
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="flex items-center gap-2">
                   <span className="truncate">{server.name}</span>

@@ -1,7 +1,9 @@
 import { SPEECH_LANGUAGES, SPEECH_MODELS, type SpeechLanguage } from "@humanity/contracts"
+import { Settings2 } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -11,6 +13,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { openSettings } from "@/features/settings/settings"
 import { formatBytes } from "@/features/system/atoms"
 import { byName, speechLanguage } from "./languages.ts"
 import type { Voice } from "./useDictation.ts"
@@ -98,6 +101,16 @@ export function VoiceMenu({
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          onSelect={() => {
+            onClose()
+            openSettings("voice")
+          }}
+        >
+          <Settings2 className="size-4 text-muted-foreground" />
+          <span className="min-w-0 flex-1 truncate">Voice model: {voice.voiceModelName}</span>
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )

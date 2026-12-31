@@ -1,9 +1,7 @@
-import { useAtomValue } from "@effect/atom-react"
-import type { ProjectId, PromptTemplate, Skill } from "@humanity/contracts"
-import { AsyncResult } from "effect/reactivity"
-import { type KeyboardEvent, type RefObject, useState } from "react"
-import { extensionsAtom } from "@/features/extensions/atoms"
-import { applySlashSkill, type SlashOption, slashOptions, slashQuery } from "./composerKeys.ts"
+import type { PromptTemplate } from "@humanity/contracts"
+import { type KeyboardEvent, type RefObject, useMemo, useState } from "react"
+import { applySlashText, type SlashOption, slashOptions, slashQuery } from "./composerKeys.ts"
+import { SLASH_COMMANDS, type SlashCommandAction } from "./slashCommands.ts"
 
 export interface SlashMenuState {
   readonly options: ReadonlyArray<SlashOption>
@@ -12,40 +10,51 @@ export interface SlashMenuState {
   readonly pick: (option: SlashOption) => void
 }
 
-const NO_SKILLS: ReadonlyArray<Skill> = []
 const NO_OPTIONS: ReadonlyArray<SlashOption> = []
 
 export const useSlashMenu = ({
-  projectId,
   text,
   setText,
   textarea,
   disabled,
   templates,
   onTemplate,
+  onCommandAction,
+  inThread = false,
 }: {
-  readonly projectId: ProjectId | undefined
   readonly text: string
   readonly setText: (text: string) => void
   readonly textarea: RefObject<HTMLTextAreaElement | null>
   readonly disabled: boolean
   readonly templates: ReadonlyArray<PromptTemplate>
   readonly onTemplate: (template: PromptTemplate) => void
+  readonly onCommandAction?: ((action: SlashCommandAction) => void) | undefined
+  readonly inThread?: boolean | undefined
 }) => {
-  const result = useAtomValue(extensionsAtom(projectId ?? null))
-  const all =
-    projectId !== undefined && AsyncResult.isSuccess(result) ? result.value.skills : NO_SKILLS
+  const availableCommands = useMemo(
+    () => SLASH_COMMANDS.filter((command) => inThread || !command.threadOnly),
+    [inThread],
+  )
   const [dismissed, setDismissed] = useState<string>()
   const [highlight, setHighlight] = useState({ query: "", index: 0 })
   const query = disabled || dismissed === text ? undefined : slashQuery(text, text.length)
   const options =
-    query === undefined ? NO_OPTIONS : slashOptions(templates, all, query).slice(0, 40)
+    query === undefined ? NO_OPTIONS : slashOptions(availableCommands, templates, query).slice(0, 40)
   const index =
     highlight.query === query ? Math.min(highlight.index, Math.max(0, options.length - 1)) : 0
 
   const pick = (option: SlashOption) => {
     if (option.type === "template") return onTemplate(option.template)
-    const next = applySlashSkill(text, option.skill.invocation)
+    const { run } = option.command
+    if (run.kind === "action") {
+      const rest = text.slice(text.search(/\s|$/)).trimStart()
+      setText(rest)
+      onCommandAction?.(run.action)
+      requestAnimationFrame(() => textarea.current?.focus())
+      return
+    }
+    const replacement = run.kind === "prefix" ? run.prefix : run.text
+    const next = applySlashText(text, replacement)
     setText(next.text)
     requestAnimationFrame(() => {
       textarea.current?.focus()
@@ -54,7 +63,7 @@ export const useSlashMenu = ({
   }
 
   const menu: SlashMenuState | undefined =
-    query === undefined || all.length + templates.length === 0
+    query === undefined
       ? undefined
       : {
           options,

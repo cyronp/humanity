@@ -27,7 +27,6 @@ import {
 } from "./SettingsLayout.tsx"
 import { ScheduledThreads } from "./ScheduledThreads.tsx"
 import { SwitchSetting } from "./SettingsFields.tsx"
-import { VoiceSettings } from "./VoiceSettings.tsx"
 import { useComposerPreferences } from "./composerPreferences.ts"
 import { useThreadPreferences } from "./threadPreferences.ts"
 
@@ -70,9 +69,6 @@ export function ChatSettings() {
         </SettingsGroup>
         <SettingsGroup title="Composer">
           <ComposerSettings />
-        </SettingsGroup>
-        <SettingsGroup title="Voice input">
-          <VoiceSettings />
         </SettingsGroup>
         <SettingsGroup title="Display">
           <DisplaySettings />

@@ -55,9 +55,18 @@ import { FileMentionMenu, fileMentionIds } from "./FileMentionMenu.tsx"
 import { useSkills } from "./References.tsx"
 import { MentionTextarea } from "./MentionTextarea.tsx"
 import { COMPOSER_MAX_HEIGHT, settledHeight } from "./composerHeight.ts"
-import { type Recalled, slashQuery, stepHistory, takesSuggestion } from "./composerKeys.ts"
+import {
+  type Recalled,
+  skillMentionToken,
+  slashQuery,
+  stepHistory,
+  takesSuggestion,
+} from "./composerKeys.ts"
+import { SkillMenu, skillMenuIds } from "./SkillMenu.tsx"
+import type { SlashCommandAction } from "./slashCommands.ts"
 import { SlashMenu, slashMenuIds } from "./SlashMenu.tsx"
 import { type FileSearch, type SymbolSearch, useFileMention } from "./useFileMention.ts"
+import { useSkillMenu } from "./useSkillMenu.ts"
 import { useSlashMenu } from "./useSlashMenu.ts"
 
 export const usePromptDraft = ({
@@ -70,6 +79,8 @@ export const usePromptDraft = ({
   startFrom = persistKey,
   projectId,
   onTemplate,
+  onCommandAction,
+  inThread = false,
 }: {
   readonly persistKey?: string | undefined
   readonly startFrom?: string | undefined
@@ -80,6 +91,8 @@ export const usePromptDraft = ({
   readonly recentScope: string
   readonly disabled: boolean
   readonly onTemplate?: ((template: UsedTemplate) => void) | undefined
+  readonly onCommandAction?: ((action: SlashCommandAction) => void) | undefined
+  readonly inThread?: boolean | undefined
 }) => {
   const [restored] = useState<ComposerDraft>(() =>
     startFrom === undefined ? EMPTY_COMPOSER_DRAFT : readComposerDraft(startFrom),
@@ -140,7 +153,10 @@ export const usePromptDraft = ({
   })
   const templates = useTemplates(projectId)
   const skills = useSkills(projectId)
-  const invocations = useMemo(() => new Set(skills.map((skill) => skill.invocation)), [skills])
+  const invocations = useMemo(
+    () => new Set(skills.flatMap((skill) => [skillMentionToken(skill), skill.invocation])),
+    [skills],
+  )
   const [taken, setTaken] = useState<UsedTemplate | undefined>(restored.template)
   const [writing, setWriting] = useState<OpenBlank>()
   const [held, setHeld] = useState(false)
@@ -214,13 +230,21 @@ export const usePromptDraft = ({
     return composeMessage(withDictation(settled.text, spokenAt, dictated).text, blocks)
   }
   const slash = useSlashMenu({
-    projectId,
     text,
     setText,
     textarea,
     disabled,
     templates,
     onTemplate: applyTemplate,
+    onCommandAction,
+    inThread,
+  })
+  const skillMenu = useSkillMenu({
+    projectId,
+    text,
+    setText,
+    textarea,
+    disabled,
   })
   const { chosen } = mentions
   const items = files.items
@@ -299,6 +323,7 @@ export const usePromptDraft = ({
     restoreDraft,
     mentions,
     slash,
+    skillMenu,
     extras,
     sent,
   }
@@ -342,11 +367,13 @@ export function PromptBox({
   readonly shelf?: ReactNode
   readonly sending?: boolean
 }) {
-  const { text, setText, height, setHeight, textarea, mentions, files, slash, blocks } = draft
+  const { text, setText, height, setHeight, textarea, mentions, files, slash, skillMenu, blocks } =
+    draft
   const { shown, spoken, voice } = draft
   const idBase = useId()
   const mentionIds = fileMentionIds(idBase)
-  const skillIds = slashMenuIds(idBase)
+  const slashIds = slashMenuIds(idBase)
+  const dollarSkillIds = skillMenuIds(idBase)
   const { recalled } = draft
   const citations = blocks.filter((block) => block.kind === "citation")
   const lastCitation = citations.at(-1)
@@ -417,6 +444,7 @@ export function PromptBox({
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (voice.active) return whileDictating(event)
     if (slash.onKeyDown(event)) return
+    if (skillMenu.onKeyDown(event)) return
     if (mentions.onKeyDown(event)) return
     if (stepBlank(event)) return
     if (acceptSuggestion(event)) return
@@ -468,6 +496,8 @@ export function PromptBox({
       behind={
         slash.menu !== undefined ? (
           <SlashMenu menu={slash.menu} idBase={idBase} />
+        ) : skillMenu.menu !== undefined ? (
+          <SkillMenu menu={skillMenu.menu} idBase={idBase} />
         ) : (
           mentions.menu !== undefined && <FileMentionMenu menu={mentions.menu} idBase={idBase} />
         )
@@ -520,21 +550,35 @@ export function PromptBox({
           skills={draft.invocations}
           blanks={draft.template?.blanks ?? NO_BLANKS}
           {...mentions.textareaProps}
+          onChange={(event) => {
+            mentions.textareaProps.onChange(event)
+            skillMenu.syncCaret(event.currentTarget)
+          }}
+          onSelect={(event) => {
+            mentions.textareaProps.onSelect(event)
+            skillMenu.syncCaret(event.currentTarget)
+          }}
           aria-controls={
             slash.menu !== undefined
-              ? skillIds.list
-              : mentions.menu === undefined
-                ? undefined
-                : mentionIds.list
+              ? slashIds.list
+              : skillMenu.menu !== undefined
+                ? dollarSkillIds.list
+                : mentions.menu === undefined
+                  ? undefined
+                  : mentionIds.list
           }
           aria-activedescendant={
             slash.menu !== undefined
               ? slash.menu.options.length === 0
                 ? undefined
-                : skillIds.option(slash.menu.highlighted)
-              : mentions.menu === undefined || mentions.menu.highlighted < 0
-                ? undefined
-                : mentionIds.option(mentions.menu.highlighted)
+                : slashIds.option(slash.menu.highlighted)
+              : skillMenu.menu !== undefined
+                ? skillMenu.menu.skills.length === 0
+                  ? undefined
+                  : dollarSkillIds.option(skillMenu.menu.highlighted)
+                : mentions.menu === undefined || mentions.menu.highlighted < 0
+                  ? undefined
+                  : mentionIds.option(mentions.menu.highlighted)
           }
           onKeyDown={onKeyDown}
           onPaste={disabled || sending || voice.active ? undefined : onPaste}

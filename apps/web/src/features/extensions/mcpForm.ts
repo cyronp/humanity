@@ -1,4 +1,5 @@
 import {
+  type DiscoveredMcpServer,
   type McpServer,
   type McpTransportInput,
   trimCharacters,
@@ -59,6 +60,37 @@ export const draftFromServer = (server: McpServer): McpDraft => {
         transport: transport._tag,
         url: transport.url,
         headers: savedEntries(transport.headers),
+      }
+}
+
+export const draftFromDiscovered = (server: DiscoveredMcpServer): McpDraft => {
+  const transport = server.transport
+  const cleanName = server.name.replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 64)
+  return transport._tag === "stdio"
+    ? {
+        ...EMPTY_DRAFT,
+        name: cleanName,
+        transport: "stdio",
+        command: transport.command,
+        args: transport.args.join("\n"),
+        env: transport.env.map((name) => ({
+          id: entryId(),
+          name,
+          value: server.envValues?.[name] ?? "",
+          saved: false,
+        })),
+      }
+    : {
+        ...EMPTY_DRAFT,
+        name: cleanName,
+        transport: transport._tag,
+        url: transport.url,
+        headers: transport.headers.map((name) => ({
+          id: entryId(),
+          name,
+          value: server.headerValues?.[name] ?? "",
+          saved: false,
+        })),
       }
 }
 

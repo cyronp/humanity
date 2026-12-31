@@ -77,11 +77,26 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
     keywords: ["suggestions", "prompt", "autocomplete", "tab", "composer"],
   },
   {
-    section: "chat",
+    section: "voice",
     label: "Voice language",
     keywords: ["voice input", "dictation", "speech", "transcription"],
   },
-  { section: "chat", label: "Microphone", keywords: ["voice input", "dictation", "headset"] },
+  { section: "voice", label: "Microphone", keywords: ["voice input", "dictation", "headset"] },
+  {
+    section: "voice",
+    label: "Voice model",
+    keywords: [
+      "whisper",
+      "parakeet",
+      "moonshine",
+      "canary",
+      "cohere",
+      "tinyasr",
+      "gguf",
+      "local speech",
+      "recommended",
+    ],
+  },
   {
     section: "chat",
     label: "Thinking",

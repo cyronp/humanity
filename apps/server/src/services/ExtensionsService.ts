@@ -21,6 +21,7 @@ import {
   toAgentMcpServer,
   writeMcpConfig,
 } from "../extensions/mcpConfig.ts"
+import { discoverAgentMcpServers } from "../extensions/agentMcpDiscovery.ts"
 import {
   claudeDir,
   CliHomes,
@@ -232,16 +233,18 @@ export class ExtensionsService extends Context.Service<
 
       const list = (projectPath: string | undefined) =>
         Effect.gen(function* () {
-          const [ownServers, repoServers, skills] = yield* Effect.all(
+          const [ownServers, repoServers, discoveredMcpServers, skills] = yield* Effect.all(
             [
               humanityServers,
               projectPath === undefined ? Effect.succeed([]) : projectServers(projectPath),
+              discoverAgentMcpServers(fs, homes),
               findSkills(projectPath),
             ],
             { concurrency: "unbounded" },
           )
           return {
             mcpServers: [...ownServers, ...repoServers],
+            discoveredMcpServers,
             skills: skills.map(skillView),
           } satisfies Extensions
         }).pipe(Effect.withSpan("ExtensionsService.list"))

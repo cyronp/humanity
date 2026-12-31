@@ -255,6 +255,9 @@ function NewChatForm({
     onTemplate: ({ model: wanted }) => {
       if (wanted !== null && about(wanted).available) setModel(wanted)
     },
+    onCommandAction: (action) => {
+      if (action.type === "autonomy") setAutonomy(action.autonomy)
+    },
   })
   const { files, insert, voice } = draft
   const { provider, model } = chosenModel ?? defaults
@@ -398,7 +401,11 @@ function NewChatForm({
             </>
           }
           onSubmit={() => void submit()}
-          placeholder={plain ? "Ask anything. / skills." : "Ask anything. / skills, @ files."}
+          placeholder={
+            plain
+              ? "Ask anything. / commands, $ skills."
+              : "Ask anything. / commands, $ skills, @ files."
+          }
           label="First message to the agent"
           autoFocus
           minHeight={80}

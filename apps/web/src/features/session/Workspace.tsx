@@ -600,7 +600,7 @@ export function Workspace({
               className="absolute inset-x-0 bottom-0 h-26 bg-linear-to-t from-background from-[1.25rem] to-transparent"
             />
           )}
-          <div className="relative max-h-[calc(100svh-3.5rem)] shrink-0 scrollbar-thin scrollbar-gutter-stable overflow-y-auto has-[[data-slot=file-mention-menu]]:overflow-visible has-[[data-slot=slash-menu]]:overflow-visible">
+          <div className="relative max-h-[calc(100svh-3.5rem)] shrink-0 scrollbar-thin scrollbar-gutter-stable overflow-y-auto has-[[data-slot=file-mention-menu]]:overflow-visible has-[[data-slot=skill-menu]]:overflow-visible has-[[data-slot=slash-menu]]:overflow-visible">
             <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 p-4 *:pointer-events-auto">
               {asking ? (
                 <div className="@container/composer flex animate-in flex-col duration-150 ease-out slide-in-from-bottom-2 [&_[data-slot=tray]>*]:animate-in [&_[data-slot=tray]>*]:duration-150 [&_[data-slot=tray]>*]:fade-in-0">

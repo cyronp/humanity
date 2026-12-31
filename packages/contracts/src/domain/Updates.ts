@@ -23,16 +23,33 @@ export const UpdateState = Schema.Union([
 ])
 export type UpdateState = typeof UpdateState.Type
 
+export const TrackRelease = Schema.Struct({
+  track: UpdateTrack,
+  version: Schema.String,
+  name: Schema.String,
+  publishedAt: Schema.NullOr(Schema.String),
+  url: Schema.String,
+  hasUpdate: Schema.Boolean,
+})
+export type TrackRelease = typeof TrackRelease.Type
+
+export const UpdateTracks = Schema.Struct({
+  stable: Schema.NullOr(TrackRelease),
+  nightly: Schema.NullOr(TrackRelease),
+})
+export type UpdateTracks = typeof UpdateTracks.Type
+
 export const UpdateStatus = Schema.Struct({
   currentVersion: Schema.NullOr(Schema.String),
   preferences: UpdatePreferences,
   state: UpdateState,
+  tracks: Schema.optional(UpdateTracks),
 })
 export type UpdateStatus = typeof UpdateStatus.Type
 
 export const DesktopUpdateCommand = Schema.Union([
   Schema.TaggedStruct("Configure", { preferences: UpdatePreferences }),
   Schema.TaggedStruct("Check", {}),
-  Schema.TaggedStruct("Install", {}),
+  Schema.TaggedStruct("Install", { track: Schema.optional(UpdateTrack) }),
 ])
 export type DesktopUpdateCommand = typeof DesktopUpdateCommand.Type

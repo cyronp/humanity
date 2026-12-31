@@ -39,8 +39,33 @@ export type GoalStatus = typeof GoalStatus.Type
 export const goalGoesOn = (status: GoalStatus | null | undefined): boolean =>
   status === "running" || status === "waiting"
 
-export const withoutGoalSignal = (text: string): string =>
-  text.replace(/(?:^|\n)[\s*_`>#-]*GOAL_[A-Z]*[\s*_`.!]*$/, "")
+const GOAL_SIGNAL_LINE = /^[\s*_`>#-]*GOAL_[A-Z]*[\s*_`.!]*$/
+
+export const withoutGoalSignal = (text: string): string => {
+  let end = text.length
+  while (end > 0) {
+    const prev = text.lastIndexOf("\n", end - 1)
+    const lineStart = prev + 1
+    const line = text.slice(lineStart, end)
+    if (line.trim() === "") {
+      end = prev === -1 ? 0 : prev
+      continue
+    }
+    if (GOAL_SIGNAL_LINE.test(line)) {
+      if (prev === -1) return ""
+      let cut = prev
+      while (cut > 0) {
+        const before = text.lastIndexOf("\n", cut - 1)
+        const prevLine = text.slice(before + 1, cut)
+        if (prevLine.trim() !== "") break
+        cut = before === -1 ? 0 : before
+      }
+      return text.slice(0, cut)
+    }
+    return text
+  }
+  return text
+}
 
 export const RESTART_NOTICE =
   "The Humanity daemon restarted while the agent was working. Send a message to resume."

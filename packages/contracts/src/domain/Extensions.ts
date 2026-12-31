@@ -37,6 +37,24 @@ export const McpServer = Schema.Struct({
 })
 export type McpServer = typeof McpServer.Type
 
+export const DiscoveredMcpSource = Schema.Struct({
+  agent: Schema.String,
+  file: Schema.String,
+  project: Schema.optional(Schema.String),
+  disabled: Schema.optional(Schema.Boolean),
+})
+export type DiscoveredMcpSource = typeof DiscoveredMcpSource.Type
+
+export const DiscoveredMcpServer = Schema.Struct({
+  name: Schema.String,
+  transport: McpTransport,
+  valuesToEnter: Schema.Array(Schema.String),
+  envValues: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  headerValues: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  sources: Schema.Array(DiscoveredMcpSource),
+})
+export type DiscoveredMcpServer = typeof DiscoveredMcpServer.Type
+
 export const EnvVarName = Schema.String.check(Schema.isPattern(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/))
 
 export const HeaderName = Schema.String.check(
@@ -88,6 +106,7 @@ export type SkillInput = typeof SkillInput.Type
 
 export const Extensions = Schema.Struct({
   mcpServers: Schema.Array(McpServer),
+  discoveredMcpServers: Schema.optional(Schema.Array(DiscoveredMcpServer)),
   skills: Schema.Array(Skill),
 })
 export type Extensions = typeof Extensions.Type

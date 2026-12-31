@@ -5,6 +5,7 @@ import {
   UpdatePreferences,
   UpdateState,
   UpdateStatus,
+  UpdateTrack,
 } from "../domain/Updates.ts"
 import { UpdatesUnavailable } from "../Errors.ts"
 
@@ -21,6 +22,10 @@ export const UpdatesRpcs = RpcGroup.make(
     error: UpdatesUnavailable,
   }),
   Rpc.make("Updates.install", {
+    error: UpdatesUnavailable,
+  }),
+  Rpc.make("Updates.installTrack", {
+    payload: { track: UpdateTrack },
     error: UpdatesUnavailable,
   }),
   Rpc.make("Updates.attachDesktop", {

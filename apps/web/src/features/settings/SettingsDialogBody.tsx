@@ -11,6 +11,7 @@ import {
   HardDrive,
   Info,
   MessageSquare,
+  Mic,
   NotepadText,
   Plug,
   RefreshCw,
@@ -84,6 +85,9 @@ const DataSettings = lazy(() =>
 const ChatSettings = lazy(() =>
   import("./ChatSettings.tsx").then((module) => ({ default: module.ChatSettings })),
 )
+const VoiceSettings = lazy(() =>
+  import("./VoiceSettings.tsx").then((module) => ({ default: module.VoiceSettings })),
+)
 const McpSettings = lazy(() =>
   import("./ExtensionsSettings.tsx").then((module) => ({ default: module.McpSettings })),
 )
@@ -140,6 +144,7 @@ const SECTION_VIEWS: Record<
   general: { icon: SlidersHorizontal, View: GeneralSettings },
   workflow: { icon: Workflow, View: WorkflowSettings },
   chat: { icon: MessageSquare, View: ChatSettings },
+  voice: { icon: Mic, View: VoiceSettings },
   editor: { icon: FileCode, View: EditorSettings },
   terminal: { icon: SquareTerminal, View: TerminalSettings },
   browser: { icon: Globe, View: BrowserSettings },
@@ -193,7 +198,7 @@ export function SettingsDialog() {
     >
       <DialogContent
         showCloseButton={false}
-        className="flex h-[min(46rem,var(--dialog-max-height))] overflow-visible border-0 bg-transparent p-0 sm:max-w-[min(60rem,calc(100%-2rem))]"
+        className="flex h-[min(54rem,var(--dialog-max-height))] overflow-visible border-0 bg-transparent p-0 sm:max-w-[min(78rem,calc(100%-2rem))]"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus()
@@ -213,7 +218,7 @@ export function SettingsDialog() {
         <DialogDescription className="sr-only">Humanity's settings.</DialogDescription>
 
         <div className="tray flex min-h-0 min-w-0 flex-1 flex-col gap-1 border p-1 shadow-xl smooth-25 md:flex-row">
-          <nav aria-label="Settings sections" className="flex shrink-0 flex-col md:min-h-0 md:w-49">
+          <nav aria-label="Settings sections" className="flex shrink-0 flex-col md:min-h-0 md:w-56">
             <label className="flex h-11 shrink-0 cursor-text items-center gap-2.5 px-3 text-muted-foreground md:h-13.5">
               <Search className="size-4 shrink-0" aria-hidden="true" />
               <input

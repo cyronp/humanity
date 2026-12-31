@@ -36,6 +36,7 @@ export interface UiPreferences {
   readonly ignoreWhitespace: boolean
   readonly dictationLanguages: ReadonlyArray<string>
   readonly microphone: string
+  readonly voiceModel: string
 }
 
 export const DEFAULT_UI_PREFERENCES: UiPreferences = {
@@ -57,6 +58,7 @@ export const DEFAULT_UI_PREFERENCES: UiPreferences = {
   ignoreWhitespace: false,
   dictationLanguages: [],
   microphone: "",
+  voiceModel: "tinyasr",
 }
 
 const STORAGE_KEY = "humanity.preferences"
@@ -103,6 +105,10 @@ export const parseUiPreferences = (raw: string | null): UiPreferences => {
     dictationLanguages: texts(record["dictationLanguages"], fallback.dictationLanguages),
     microphone:
       typeof record["microphone"] === "string" ? record["microphone"] : fallback.microphone,
+    voiceModel:
+      typeof record["voiceModel"] === "string" && record["voiceModel"] !== ""
+        ? record["voiceModel"]
+        : fallback.voiceModel,
   }
 }
 

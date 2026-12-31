@@ -81,7 +81,7 @@ export const totalTokens = (amount: UsageAmount): number =>
 export const usageModelKey = (model: string): string =>
   model
     .toLowerCase()
-    .replace(/\[.*?\]/g, "")
+    .replace(/\[[^[\]]*\]/g, "")
     .replace(/^(?:[a-z]+\.)*anthropic\./, "")
     .replace(/[-@]\d{8}.*$/, "")
     .replace(/-thinking$/, "")

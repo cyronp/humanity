@@ -10,6 +10,7 @@ export const UpdatesHandlers = UpdatesRpcs.toLayer(
       "Updates.setPreferences": ({ preferences }) => updates.setPreferences(preferences),
       "Updates.check": () => updates.check,
       "Updates.install": () => updates.install,
+      "Updates.installTrack": ({ track }) => updates.installTrack(track),
       "Updates.attachDesktop": ({ version }) => updates.attachDesktop(version),
       "Updates.report": ({ state }) => updates.report(state),
     })

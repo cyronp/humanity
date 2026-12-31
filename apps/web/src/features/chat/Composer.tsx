@@ -158,6 +158,20 @@ export const Composer = memo(function Composer({
     disabled,
     persistKey: sessionId,
     projectId,
+    inThread: true,
+    onCommandAction: (action) => {
+      switch (action.type) {
+        case "autonomy":
+          void changeAutonomy(action.autonomy)
+          return
+        case "model":
+          setPickerOpen(true)
+          return
+        case "stash":
+          stash()
+          return
+      }
+    },
   })
   const { text, setText, message, files, textarea, insert, voice } = draft
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -461,7 +475,7 @@ export const Composer = memo(function Composer({
                   ? queued.length > 0
                     ? "Queue another message"
                     : "Queue a message for when it finishes"
-                  : "Ask anything. / skills, @ files."
+                  : "Ask anything. / commands, $ skills, @ files."
         }
         shelf={
           <>

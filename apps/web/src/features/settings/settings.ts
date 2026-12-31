@@ -11,6 +11,7 @@ export const SETTINGS_SECTIONS = [
   "general",
   "workflow",
   "chat",
+  "voice",
   "editor",
   "terminal",
   "browser",
@@ -33,7 +34,7 @@ export const SECTION_GROUPS: ReadonlyArray<{
   readonly sections: ReadonlyArray<SettingsSection>
 }> = [
   { label: "Activity", sections: ["usage", "outcomes", "decisions", "memory"] },
-  { label: "App", sections: ["general", "workflow", "chat", "editor", "terminal", "browser"] },
+  { label: "App", sections: ["general", "workflow", "chat", "voice", "editor", "terminal", "browser"] },
   { label: "Agent", sections: ["providers", "tools", "mcp", "skills", "templates"] },
   { label: "Workspace", sections: ["projects", "repositories", "commits"] },
   { label: "Humanity", sections: ["data", "updates", "about"] },
@@ -111,6 +112,23 @@ export const SECTION_INFO: Record<
       "thinking",
       "tool calls",
       "expanded",
+    ],
+  },
+  voice: {
+    label: "Voice",
+    keywords: [
+      "dictation",
+      "speech",
+      "microphone",
+      "transcription",
+      "whisper",
+      "parakeet",
+      "moonshine",
+      "canary",
+      "cohere",
+      "tinyasr",
+      "voice model",
+      "language",
     ],
   },
   editor: {

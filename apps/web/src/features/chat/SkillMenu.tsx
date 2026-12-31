@@ -1,0 +1,85 @@
+import type { Skill } from "@humanity/contracts"
+import { cn } from "cn"
+import { Sparkles } from "lucide-react"
+import { useEffect } from "react"
+import { Badge } from "@/components/ui/badge"
+import { ScrollArea } from "@/components/ui/scroll-area"
+import { TAG } from "@/features/extensions/styles"
+import { skillMentionToken } from "./composerKeys.ts"
+import type { SkillMenuState } from "./useSkillMenu.ts"
+
+export const skillMenuIds = (base: string) => ({
+  list: `${base}-skills-dollar`,
+  option: (index: number) => `${base}-skill-dollar-${index}`,
+})
+
+const SOURCE_LABEL: Readonly<Record<Skill["source"], string>> = {
+  humanity: "Humanity",
+  project: "repository",
+  user: "yours",
+}
+
+export function SkillMenu({
+  menu,
+  idBase,
+}: {
+  readonly menu: SkillMenuState
+  readonly idBase: string
+}) {
+  const ids = skillMenuIds(idBase)
+  useEffect(() => {
+    document
+      .getElementById(skillMenuIds(idBase).option(menu.highlighted))
+      ?.scrollIntoView({ block: "nearest" })
+  }, [idBase, menu.highlighted])
+
+  return (
+    <div
+      data-slot="skill-menu"
+      onMouseDown={(event) => event.preventDefault()}
+      className="absolute animate-in fade-in-0 slide-in-from-bottom-2 duration-100 ease-out inset-x-0 bottom-[calc(100%-1.75rem)] overflow-hidden rounded-t-[25px] border border-b-0 border-border/60 bg-card pb-7 text-sm text-card-foreground shadow-md"
+    >
+      <ScrollArea viewportClassName="max-h-80 scroll-fade-y scroll-py-4">
+        <div id={ids.list} role="listbox" aria-label="Skills" className="p-1.5">
+          {menu.skills.length === 0 ? (
+            <p className="px-3.75 py-2 text-2sm text-muted-foreground" role="status">
+              No skills match.
+            </p>
+          ) : (
+            menu.skills.map((skill, index) => (
+              <div
+                key={`${skill.source}:${skill.location}:${skill.name}`}
+                id={ids.option(index)}
+                role="option"
+                aria-selected={index === menu.highlighted}
+                onMouseEnter={() => menu.highlight(index)}
+                onClick={() => menu.pick(skill)}
+                className={cn(
+                  "flex cursor-default items-start gap-2.5 px-3.75 py-1.75 select-none smooth-12",
+                  index === menu.highlighted && "bg-foreground/10",
+                )}
+              >
+                <Sparkles className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="truncate font-mono text-xs font-medium">
+                      {skillMentionToken(skill)}
+                    </span>
+                    <Badge variant="secondary" className={cn(TAG, "shrink-0 px-1 text-xs")}>
+                      {SOURCE_LABEL[skill.source]}
+                    </Badge>
+                  </span>
+                  {skill.description !== "" && (
+                    <span className="line-clamp-2 text-xs text-muted-foreground">
+                      {skill.description}
+                    </span>
+                  )}
+                </span>
+              </div>
+            ))
+          )}
+        </div>
+      </ScrollArea>
+    </div>
+  )
+}

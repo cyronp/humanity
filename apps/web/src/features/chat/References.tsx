@@ -44,7 +44,10 @@ export const useSkills = (projectId: ProjectId | undefined): ReadonlyArray<Skill
 }
 
 function SkillReference({ session, text }: { readonly session: Session; readonly text: string }) {
-  const skill = useSkills(session.projectId).find(({ invocation }) => invocation === text)
+  const bare = text.startsWith("$") ? text.slice(1) : undefined
+  const skill = useSkills(session.projectId).find(
+    ({ invocation, name }) => invocation === text || (bare !== undefined && name === bare),
+  )
   if (skill === undefined) return text
   return (
     <LinkHover
