@@ -11,7 +11,7 @@ import {
 import { memo, type ReactNode } from "react"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
-import { Archive, ArchiveRestore, GitBranch, GitFork, Network, PencilLine } from "lucide-react"
+import { Archive, ArchiveRestore, GitBranch, GitFork, PencilLine } from "lucide-react"
 import { runsTitle } from "@/features/compare/runs"
 import { useRunsOf } from "@/features/compare/useRuns"
 import { SearchSnippet } from "@/components/SearchSnippet"
@@ -19,9 +19,9 @@ import { NoProjectIcon, ProjectIcon } from "@/features/projects/ProjectIcon"
 import { ProviderIcon, providersOf } from "@/features/providers/ProviderIcon"
 import { useHasComposerDraft } from "@/features/session/drafts"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { STATUS_TONE, TONE_TEXT } from "@/features/session/statusTone"
+import { TONE_TEXT } from "@/features/session/statusTone"
 import { formatElapsed, useNow } from "@/lib/elapsed"
-import { THREAD_STATE, ThreadStatus } from "@/features/session/ThreadStatus"
+import { ThreadStatus } from "@/features/session/ThreadStatus"
 import { PullRequestIcon } from "@/features/telemetry/ThreadBadges"
 import { useAtom } from "@effect/atom-react"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -29,7 +29,6 @@ import { isShelved } from "./ArchiveThreadButton.tsx"
 import { selectedThreadsAtom, toggleSelected } from "./atoms.ts"
 import { useOpenBeside } from "@/features/panes/openBeside"
 import { useShownThreads } from "@/features/panes/shownThreads"
-import { childAttentionLabel } from "./childAttention.ts"
 import { NowIcon, spokenBefore } from "./NowIcon.tsx"
 import { AT_REST, MONO, NOW } from "./nowLook.ts"
 import { ThreadCard } from "./ThreadCard.tsx"
@@ -108,7 +107,6 @@ export const ThreadLink = memo(function ThreadLink({
         <MinimalRow
           session={session}
           runs={runs}
-          attention={attention}
           hit={hit}
           archived={!inArchive && isShelved(session)}
         />
@@ -118,7 +116,6 @@ export const ThreadLink = memo(function ThreadLink({
           runs={runs}
           project={project}
           open={open !== undefined}
-          attention={attention}
           hit={hit}
           inArchive={inArchive}
         />
@@ -214,13 +211,11 @@ function DraftMark({ sessionId }: { readonly sessionId: string }) {
 function MinimalRow({
   session,
   runs,
-  attention,
   hit,
   archived,
 }: {
   readonly session: Session
   readonly runs: ReadonlyArray<Session>
-  readonly attention: SessionStatus | undefined
   readonly hit: MessageHit | undefined
   readonly archived: boolean
 }) {
@@ -236,7 +231,6 @@ function MinimalRow({
             <span className="sr-only">{`${spokenBefore(line)}${line.word}`}</span>
           </span>
         )}
-        {attention !== undefined && <ChildAttention status={attention} />}
       </TitleLine>
       {hit !== undefined && (
         <SearchSnippet
@@ -253,7 +247,6 @@ function FullRow({
   runs,
   project,
   open,
-  attention,
   hit,
   inArchive,
 }: {
@@ -261,7 +254,6 @@ function FullRow({
   readonly runs: ReadonlyArray<Session>
   readonly project: Project
   readonly open: boolean
-  readonly attention: SessionStatus | undefined
   readonly hit: MessageHit | undefined
   readonly inArchive: boolean
 }) {
@@ -278,9 +270,7 @@ function FullRow({
         runs={runs}
         quiet={quiet}
         end={<RowStatus session={session} line={line} inArchive={inArchive} />}
-      >
-        {attention !== undefined && <ChildAttention status={attention} />}
-      </TitleLine>
+      />
       {line !== undefined && line.detail !== "" && (
         <RowDetail line={line} urgent={level === "needs-you"} />
       )}
@@ -379,24 +369,6 @@ function ThreadBranch({ session }: { readonly session: Session }) {
       <Icon className="size-3 shrink-0" aria-hidden />
       <span className="sr-only">{session.inWorktree ? "Worktree branch " : "Branch "}</span>
       <span className="min-w-0 truncate font-mono text-xs">{session.branch}</span>
-    </span>
-  )
-}
-
-function ChildAttention({ status }: { readonly status: SessionStatus }) {
-  const label = childAttentionLabel(status)
-  const tone = STATUS_TONE[status]
-  const Icon = THREAD_STATE[status].icon
-  return (
-    <span
-      className={cn(
-        "flex shrink-0 items-center gap-0.5 rounded-sm border px-1",
-        tone !== undefined && TONE_TEXT[tone],
-      )}
-    >
-      <Network className="size-3 shrink-0" aria-hidden />
-      <Icon className="size-3 shrink-0" aria-hidden />
-      <span className="sr-only">{label}</span>
     </span>
   )
 }
