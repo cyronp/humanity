@@ -20,6 +20,7 @@ import {
   useRef,
   useState,
 } from "react"
+import { Hint } from "@/components/Hint"
 import { ErrorNote } from "@/components/ErrorNote"
 import { Button } from "@/components/ui/button"
 import {
@@ -228,16 +229,17 @@ export function QuestionPanel({
                   </QuestionnaireChoices>
                 </TrayWell>
                 <TrayFooter>
-                  <Button
-                    variant="muted"
-                    size="sm"
-                    onClick={() => void send({ decision: "deny" })}
-                    disabled={pending}
-                    title="Skips the question"
-                    className={cn(TRAY_BUTTON, "px-2.75")}
-                  >
-                    Talk about it
-                  </Button>
+                  <Hint label="Skips the question">
+                    <Button
+                      variant="muted"
+                      size="sm"
+                      onClick={() => void send({ decision: "deny" })}
+                      disabled={pending}
+                      className={cn(TRAY_BUTTON, "px-2.75")}
+                    >
+                      Talk about it
+                    </Button>
+                  </Hint>
                   <div className="ml-auto flex items-center gap-1">
                     <QuestionnairePrevious
                       variant="muted"

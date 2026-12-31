@@ -12,6 +12,7 @@ import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { CircleCheck } from "lucide-react"
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
+import { Hint } from "@/components/Hint"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -547,12 +548,13 @@ export function DiffTab({
   const progress = (
     <div className="flex min-w-0 items-center gap-2.5">
       {pickable && allPaths.length > 0 && (
-        <Checkbox
-          checked={pickedCount === allPaths.length ? true : pickedCount > 0 && "indeterminate"}
-          onCheckedChange={() => pick(allPaths, pickedCount < allPaths.length)}
-          aria-label="Commit every file"
-          title={`${pickedCount} of ${plural(allPaths.length, "file")} in the next commit`}
-        />
+        <Hint label={`${pickedCount} of ${plural(allPaths.length, "file")} in the next commit`}>
+          <Checkbox
+            checked={pickedCount === allPaths.length ? true : pickedCount > 0 && "indeterminate"}
+            onCheckedChange={() => pick(allPaths, pickedCount < allPaths.length)}
+            aria-label="Commit every file"
+          />
+        </Hint>
       )}
       <ReviewProgress viewed={viewedCount} total={files.length} />
     </div>
@@ -796,21 +798,22 @@ function ViewedButton({
 }) {
   const active = useIsActivePane()
   return (
-    <Button
-      variant="secondary"
-      size="sm"
-      className="shrink-0 gap-1.5 rounded-full px-3"
-      aria-pressed={viewed}
-      onClick={onClick}
-      title={viewed ? "Mark as not viewed" : next === undefined ? undefined : `Next: ${next}`}
-    >
-      {viewed && <CircleCheck />}
-      {viewed || (next === undefined && !committable)
-        ? "Viewed"
-        : next === undefined
-          ? "Viewed, write the commit"
-          : "Viewed, next file"}
-      <Kbd className={active ? undefined : "invisible"}>V</Kbd>
-    </Button>
+    <Hint label={viewed ? "Mark as not viewed" : next === undefined ? undefined : `Next: ${next}`}>
+      <Button
+        variant="secondary"
+        size="sm"
+        className="shrink-0 gap-1.5 rounded-full px-3"
+        aria-pressed={viewed}
+        onClick={onClick}
+      >
+        {viewed && <CircleCheck />}
+        {viewed || (next === undefined && !committable)
+          ? "Viewed"
+          : next === undefined
+            ? "Viewed, write the commit"
+            : "Viewed, next file"}
+        <Kbd className={active ? undefined : "invisible"}>V</Kbd>
+      </Button>
+    </Hint>
   )
 }

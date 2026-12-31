@@ -2,6 +2,7 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import { cn } from "cn"
 import { Exit } from "effect"
 import { useState } from "react"
+import { Hint } from "@/components/Hint"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { formatElapsed, useNow } from "@/lib/elapsed"
@@ -285,16 +286,17 @@ function CommentEntry({
             )}
           </span>
           {comment.url !== null && (
-            <a
-              href={comment.url}
-              target="_blank"
-              rel="noreferrer"
-              className="text-muted-foreground hover:text-foreground"
-              aria-label="Open this comment"
-              title="Open this comment"
-            >
-              <ExternalLink className="size-3.5" />
-            </a>
+            <Hint label="Open this comment">
+              <a
+                href={comment.url}
+                target="_blank"
+                rel="noreferrer"
+                className="text-muted-foreground hover:text-foreground"
+                aria-label="Open this comment"
+              >
+                <ExternalLink className="size-3.5" />
+              </a>
+            </Hint>
           )}
         </span>
       </header>

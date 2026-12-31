@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react"
 import { useState } from "react"
+import { Hint } from "@/components/Hint"
 import { IconButton } from "@/components/IconButton"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
@@ -214,17 +215,18 @@ function ContextRow({
         detail="The agent will soon forget the start."
       >
         {!busy && (
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            disabled={fresh.pending}
-            title="Keeps a record of this thread"
-            onClick={() => void start()}
-          >
-            <RotateCcw />
-            Fresh session
-          </Button>
+          <Hint label="Keeps a record of this thread">
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              disabled={fresh.pending}
+              onClick={() => void start()}
+            >
+              <RotateCcw />
+              Fresh session
+            </Button>
+          </Hint>
         )}
         <IconButton
           type="button"

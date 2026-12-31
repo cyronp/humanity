@@ -12,6 +12,7 @@ import {
   viewportSize,
 } from "@humanity/contracts"
 import { cn } from "cn"
+import { Hint } from "@/components/Hint"
 import type { InsertBlock } from "@/features/chat/blocks"
 import { copyToClipboard } from "@/lib/clipboard"
 import { Exit } from "effect"
@@ -618,17 +619,18 @@ export function BrowserView({
           native && tabUrl !== null ? (
             <NavigationButtons live={live} control={control} />
           ) : (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              disabled={tabUrl === null}
-              onClick={() => (tab === undefined || tabUrl === null ? undefined : reload(tab.id))}
-              aria-label="Reload"
-              title="Reload"
-            >
-              <RotateCw />
-            </Button>
+            <Hint label="Reload">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                disabled={tabUrl === null}
+                onClick={() => (tab === undefined || tabUrl === null ? undefined : reload(tab.id))}
+                aria-label="Reload"
+              >
+                <RotateCw />
+              </Button>
+            </Hint>
           )
         }
       >
@@ -747,14 +749,16 @@ export function BrowserView({
             <span className="min-w-0 flex-1 truncate">
               {download} opens in your browser: the Browser doesn't save downloads.
             </span>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label="Dismiss"
-              onClick={() => setDownload(undefined)}
-            >
-              <X />
-            </Button>
+            <Hint label="Dismiss">
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label="Dismiss"
+                onClick={() => setDownload(undefined)}
+              >
+                <X />
+              </Button>
+            </Hint>
           </p>
         )}
         {native ? (
@@ -920,9 +924,11 @@ function RecordingNotice({
         </>
       )}
       {state._tag !== "Saving" && (
-        <Button variant="ghost" size="icon-xs" aria-label="Dismiss" onClick={onDismiss}>
-          <X />
-        </Button>
+        <Hint label="Dismiss">
+          <Button variant="ghost" size="icon-xs" aria-label="Dismiss" onClick={onDismiss}>
+            <X />
+          </Button>
+        </Hint>
       )}
     </p>
   )

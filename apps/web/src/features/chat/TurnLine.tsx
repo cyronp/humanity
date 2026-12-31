@@ -2,6 +2,7 @@ import { isNoProject, plural, type TurnChanges } from "@humanity/contracts"
 import { cn } from "cn"
 import { ChevronRight, CircleAlert, CircleCheck } from "lucide-react"
 import { type ReactNode, useMemo, useState } from "react"
+import { Hint } from "@/components/Hint"
 import { PixelLoader } from "@/components/brand/PixelLoader"
 import { CollapsibleTrigger } from "@/components/ui/collapsible"
 import { ChangeCount } from "@/features/diff/FileDiffView"
@@ -110,50 +111,58 @@ export function TurnLine({
               (isNoProject(thread?.projectId) ? (
                 <span className={cn(PART, "shrink-0")}>{edited}</span>
               ) : (
-                <button
-                  type="button"
-                  className={cn(PART, "shrink-0 cursor-pointer hover:text-foreground")}
-                  title={changes === undefined ? "Open the changes" : "Show what this turn changed"}
-                  onClick={showChanges}
+                <Hint
+                  label={changes === undefined ? "Open the changes" : "Show what this turn changed"}
                 >
-                  {edited}
-                </button>
+                  <button
+                    type="button"
+                    className={cn(PART, "shrink-0 cursor-pointer hover:text-foreground")}
+                    onClick={showChanges}
+                  >
+                    {edited}
+                  </button>
+                </Hint>
               ))}
             {outcome.files > 0 && outcome.comments > 0 && <span aria-hidden="true">·</span>}
             {outcome.comments > 0 && (
-              <button
-                type="button"
-                className={cn(PART, "shrink-0 cursor-pointer hover:text-foreground")}
-                title="Show them on the changes"
-                onClick={() => showComment(owner, "first")}
-              >
-                Left
-                <span className="font-medium text-foreground">
-                  {plural(outcome.comments, "comment")}
-                </span>
-              </button>
+              <Hint label="Show them on the changes">
+                <button
+                  type="button"
+                  className={cn(PART, "shrink-0 cursor-pointer hover:text-foreground")}
+                  onClick={() => showComment(owner, "first")}
+                >
+                  Left
+                  <span className="font-medium text-foreground">
+                    {plural(outcome.comments, "comment")}
+                  </span>
+                </button>
+              </Hint>
             )}
             {(outcome.files > 0 || outcome.comments > 0) && check !== undefined && (
               <span aria-hidden="true">·</span>
             )}
             {check !== undefined && (
-              <button
-                type="button"
-                className={cn(PART, "cursor-pointer hover:text-foreground")}
-                title="Show its output"
-                aria-expanded={checkShown}
-                onClick={() => setCheckShown(!checkShown)}
-              >
-                {check.passed ? (
-                  <CircleCheck aria-hidden="true" className="size-3.5 shrink-0 text-success" />
-                ) : (
-                  <CircleAlert aria-hidden="true" className="size-3.5 shrink-0 text-destructive" />
-                )}
-                <code className="truncate font-mono text-xs text-foreground">
-                  {stringField(check.tool.input, "command")}
-                </code>
-                <span className="shrink-0">{check.passed ? "passed" : "failed"}</span>
-              </button>
+              <Hint label="Show its output">
+                <button
+                  type="button"
+                  className={cn(PART, "cursor-pointer hover:text-foreground")}
+                  aria-expanded={checkShown}
+                  onClick={() => setCheckShown(!checkShown)}
+                >
+                  {check.passed ? (
+                    <CircleCheck aria-hidden="true" className="size-3.5 shrink-0 text-success" />
+                  ) : (
+                    <CircleAlert
+                      aria-hidden="true"
+                      className="size-3.5 shrink-0 text-destructive"
+                    />
+                  )}
+                  <code className="truncate font-mono text-xs text-foreground">
+                    {stringField(check.tool.input, "command")}
+                  </code>
+                  <span className="shrink-0">{check.passed ? "passed" : "failed"}</span>
+                </button>
+              </Hint>
             )}
             {outcome.otherwise !== undefined && (
               <span className="truncate">{outcome.otherwise}</span>
@@ -163,19 +172,20 @@ export function TurnLine({
         {pending && (
           <span className="shrink-0 text-xs font-medium text-warning">waiting for you</span>
         )}
-        <CollapsibleTrigger
-          className={cn(PART, "group/fold ml-auto shrink-0 cursor-pointer hover:text-foreground")}
-          aria-label={open ? "Hide the steps" : "Show the steps"}
-          title={open ? "Hide the steps" : "Show the steps"}
-        >
-          <span className="tabular-nums">
-            {live ? <LiveElapsed startedAt={startedAt} /> : ms !== undefined && formatWorked(ms)}
-          </span>
-          <ChevronRight
-            aria-hidden="true"
-            className="size-3.5 shrink-0 transition-transform group-aria-expanded/fold:rotate-90"
-          />
-        </CollapsibleTrigger>
+        <Hint label={open ? "Hide the steps" : "Show the steps"}>
+          <CollapsibleTrigger
+            className={cn(PART, "group/fold ml-auto shrink-0 cursor-pointer hover:text-foreground")}
+            aria-label={open ? "Hide the steps" : "Show the steps"}
+          >
+            <span className="tabular-nums">
+              {live ? <LiveElapsed startedAt={startedAt} /> : ms !== undefined && formatWorked(ms)}
+            </span>
+            <ChevronRight
+              aria-hidden="true"
+              className="size-3.5 shrink-0 transition-transform group-aria-expanded/fold:rotate-90"
+            />
+          </CollapsibleTrigger>
+        </Hint>
       </div>
       {check !== undefined && checkShown && (
         <div className="pt-1.5 text-xs">

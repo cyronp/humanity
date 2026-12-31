@@ -18,6 +18,7 @@ import {
   WholeWord,
 } from "lucide-react"
 import { type ReactNode, useEffect, useState } from "react"
+import { Hint } from "@/components/Hint"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -213,57 +214,62 @@ export function FileSearch({
                   ? "Not in any file"
                   : `${plural(result.matches, "result")} in ${plural(result.files.length, "file")}`}
           </span>
-          <Toggle
-            size="sm"
-            pressed={caseSensitive}
-            onPressedChange={setCaseSensitive}
-            aria-label="Match case"
-            title="Match case"
-          >
-            <CaseSensitive />
-          </Toggle>
-          <Toggle
-            size="sm"
-            pressed={wholeWord}
-            onPressedChange={setWholeWord}
-            aria-label="Match whole word"
-            title="Match whole word"
-          >
-            <WholeWord />
-          </Toggle>
-          <Toggle
-            size="sm"
-            pressed={regex}
-            onPressedChange={setRegex}
-            aria-label="Use a regular expression"
-            title="Use a regular expression"
-          >
-            <Regex />
-          </Toggle>
-          <Toggle
-            size="sm"
-            pressed={filters}
-            onPressedChange={(next) => {
-              setFiltering(next)
-              if (next) return
-              setInclude("")
-              setExclude("")
-            }}
-            aria-label="Only some files"
-            title="Only some files"
-          >
-            <ListFilter />
-          </Toggle>
-          {onReplacingChange !== undefined && (
+          <Hint label="Match case">
             <Toggle
               size="sm"
-              pressed={replacing}
-              onPressedChange={onReplacingChange}
-              aria-label="Replace"
-              title="Replace"
+              pressed={caseSensitive}
+              onPressedChange={setCaseSensitive}
+              aria-label="Match case"
             >
-              <Replace />
+              <CaseSensitive />
             </Toggle>
+          </Hint>
+          <Hint label="Match whole word">
+            <Toggle
+              size="sm"
+              pressed={wholeWord}
+              onPressedChange={setWholeWord}
+              aria-label="Match whole word"
+            >
+              <WholeWord />
+            </Toggle>
+          </Hint>
+          <Hint label="Use a regular expression">
+            <Toggle
+              size="sm"
+              pressed={regex}
+              onPressedChange={setRegex}
+              aria-label="Use a regular expression"
+            >
+              <Regex />
+            </Toggle>
+          </Hint>
+          <Hint label="Only some files">
+            <Toggle
+              size="sm"
+              pressed={filters}
+              onPressedChange={(next) => {
+                setFiltering(next)
+                if (next) return
+                setInclude("")
+                setExclude("")
+              }}
+              aria-label="Only some files"
+            >
+              <ListFilter />
+            </Toggle>
+          </Hint>
+          {onReplacingChange !== undefined && (
+            <Hint label="Replace">
+              <Toggle
+                size="sm"
+                pressed={replacing}
+                onPressedChange={onReplacingChange}
+                aria-label="Replace"
+              >
+                <Replace />
+              </Toggle>
+            </Hint>
           )}
         </div>
         {showReplace && (
@@ -374,17 +380,18 @@ export function FileSearch({
                     </span>
                   </button>
                   {showReplace && !unsaved && (
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      disabled={working}
-                      onClick={() => void runReplace([file.path])}
-                      aria-label={`Replace in ${file.path}`}
-                      title="Replace in this file"
-                      className="absolute top-0.5 right-1.5 hidden group-focus-within/file:flex group-hover/file:flex"
-                    >
-                      <Replace />
-                    </Button>
+                    <Hint label="Replace in this file">
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        disabled={working}
+                        onClick={() => void runReplace([file.path])}
+                        aria-label={`Replace in ${file.path}`}
+                        className="absolute top-0.5 right-1.5 hidden group-focus-within/file:flex group-hover/file:flex"
+                      >
+                        <Replace />
+                      </Button>
+                    </Hint>
                   )}
                   {open &&
                     file.matches.map((match) => {

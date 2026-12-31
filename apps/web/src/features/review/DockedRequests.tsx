@@ -7,6 +7,7 @@ import {
 } from "@humanity/contracts"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import { type ReactNode, useState } from "react"
+import { Hint } from "@/components/Hint"
 import { Button } from "@/components/ui/button"
 import { ChangeCard } from "./ChangeCard.tsx"
 import { ConfirmationCard } from "./ConfirmationCard.tsx"
@@ -74,27 +75,31 @@ export function DockedRequests({
   const pager =
     requests.length > 1 ? (
       <span className="-my-0.5 -mr-1 flex items-center gap-0.5 text-xs text-muted-foreground">
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label="Previous request"
-          disabled={at === 0}
-          onClick={() => select(at - 1)}
-        >
-          <ChevronLeft />
-        </Button>
+        <Hint label="Previous request">
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label="Previous request"
+            disabled={at === 0}
+            onClick={() => select(at - 1)}
+          >
+            <ChevronLeft />
+          </Button>
+        </Hint>
         <span className="tabular-nums">
           {at + 1} of {requests.length}
         </span>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label="Next request"
-          disabled={at === requests.length - 1}
-          onClick={() => select(at + 1)}
-        >
-          <ChevronRight />
-        </Button>
+        <Hint label="Next request">
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label="Next request"
+            disabled={at === requests.length - 1}
+            onClick={() => select(at + 1)}
+          >
+            <ChevronRight />
+          </Button>
+        </Hint>
       </span>
     ) : undefined
 

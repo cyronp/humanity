@@ -1,5 +1,6 @@
 import { Images } from "lucide-react"
 import { useState } from "react"
+import { Hint } from "@/components/Hint"
 import {
   Dialog,
   DialogContent,
@@ -15,15 +16,16 @@ export function TurnPageButton({ resultId }: { readonly resultId: string | undef
   if (shots === undefined) return null
   return (
     <>
-      <button
-        type="button"
-        className="flex shrink-0 items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-        onClick={() => setOpen(true)}
-        title="The page before and after"
-      >
-        <Images className="size-3.5" />
-        Page
-      </button>
+      <Hint label="The page before and after">
+        <button
+          type="button"
+          className="flex shrink-0 items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          onClick={() => setOpen(true)}
+        >
+          <Images className="size-3.5" />
+          Page
+        </button>
+      </Hint>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-5xl">
           <DialogHeader>

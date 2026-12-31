@@ -24,6 +24,7 @@ import {
   useRef,
   useState,
 } from "react"
+import { Hint } from "@/components/Hint"
 import { Choice } from "@/components/Choice"
 import { InlineError } from "@/components/InlineError"
 import { Pills } from "@/components/Pills"
@@ -234,17 +235,18 @@ function TakeButtons({
           {label}
         </Button>
       )}
-      <Button
-        size={stage === undefined ? "sm" : "icon-sm"}
-        variant={stage === undefined ? "outline" : "ghost"}
-        disabled={busy}
-        aria-label={`${label} from a file`}
-        title={`${label} from a file`}
-        onClick={() => input.current?.click()}
-      >
-        <ImageUp />
-        {stage === undefined && label.replace("Take", "Add")}
-      </Button>
+      <Hint label={`${label} from a file`}>
+        <Button
+          size={stage === undefined ? "sm" : "icon-sm"}
+          variant={stage === undefined ? "outline" : "ghost"}
+          disabled={busy}
+          aria-label={`${label} from a file`}
+          onClick={() => input.current?.click()}
+        >
+          <ImageUp />
+          {stage === undefined && label.replace("Take", "Add")}
+        </Button>
+      </Hint>
       <input
         ref={input}
         type="file"

@@ -11,6 +11,7 @@ import { cn } from "cn"
 import { Exit } from "effect"
 import { ChevronDown, RefreshCw, RotateCcw, ScanText } from "lucide-react"
 import { memo, useCallback, useEffect, useRef, useState } from "react"
+import { Hint } from "@/components/Hint"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { InputGroupButton } from "@/components/ui/input-group"
@@ -98,20 +99,21 @@ export const UsageRing = memo(function UsageRing({
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <InputGroupButton
-          variant="muted"
-          size="sm"
-          className={cn("shrink-0 px-2 tabular-nums", tone)}
-          aria-label={`Context and plan: ${summary}`}
-          title={summary}
-        >
-          <Ring percent={used} />
-          {shown !== undefined && (
-            <span className={cn("text-2sm", !low && NARROW_HIDDEN)}>{shown}</span>
-          )}
-        </InputGroupButton>
-      </PopoverTrigger>
+      <Hint label={summary}>
+        <PopoverTrigger asChild>
+          <InputGroupButton
+            variant="muted"
+            size="sm"
+            className={cn("shrink-0 px-2 tabular-nums", tone)}
+            aria-label={`Context and plan: ${summary}`}
+          >
+            <Ring percent={used} />
+            {shown !== undefined && (
+              <span className={cn("text-2sm", !low && NARROW_HIDDEN)}>{shown}</span>
+            )}
+          </InputGroupButton>
+        </PopoverTrigger>
+      </Hint>
       <PopoverContent
         side="top"
         align="end"
@@ -339,16 +341,17 @@ function PlanUsagePanel({
           <PopoverTitle>Plan</PopoverTitle>
         </PopoverHeader>
         <RefreshNote state={refresh} />
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          onClick={() => refreshAll(true)}
-          disabled={refreshing}
-          aria-label="Refresh plan usage"
-          title="Refresh"
-        >
-          <RefreshCw className={cn(refreshing && "animate-spin")} aria-hidden />
-        </Button>
+        <Hint label="Refresh">
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            onClick={() => refreshAll(true)}
+            disabled={refreshing}
+            aria-label="Refresh plan usage"
+          >
+            <RefreshCw className={cn(refreshing && "animate-spin")} aria-hidden />
+          </Button>
+        </Hint>
       </div>
       <section className="flex flex-col gap-2.5" aria-label="This thread's account">
         <div className="flex min-w-0 items-center gap-2 text-2sm">

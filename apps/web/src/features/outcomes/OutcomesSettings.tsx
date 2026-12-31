@@ -16,6 +16,7 @@ import {
 import { useNavigate } from "@tanstack/react-router"
 import { AsyncResult } from "effect/reactivity"
 import { useState } from "react"
+import { Hint } from "@/components/Hint"
 import { AsyncView } from "@/components/AsyncView"
 import { Choice } from "@/components/Choice"
 import { ConfirmRemove } from "@/components/ConfirmRemove"
@@ -319,16 +320,17 @@ function OutcomeTable({
                   scope="row"
                   className="sticky left-0 bg-background py-1.5 pr-2 align-top font-normal whitespace-nowrap"
                 >
-                  <button
-                    type="button"
-                    aria-pressed={openKey === row.key}
-                    title="Show its threads"
-                    onClick={() => onOpen(openKey === row.key ? undefined : row.key)}
-                    className="flex items-center gap-1.5 rounded-sm text-left outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring aria-pressed:font-medium"
-                  >
-                    <ProviderIcon provider={row.provider} className="size-3.5 shrink-0" />
-                    {outcomeName(row, known)}
-                  </button>
+                  <Hint label="Show its threads">
+                    <button
+                      type="button"
+                      aria-pressed={openKey === row.key}
+                      onClick={() => onOpen(openKey === row.key ? undefined : row.key)}
+                      className="flex items-center gap-1.5 rounded-sm text-left outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring aria-pressed:font-medium"
+                    >
+                      <ProviderIcon provider={row.provider} className="size-3.5 shrink-0" />
+                      {outcomeName(row, known)}
+                    </button>
+                  </Hint>
                   <span className="text-xs text-muted-foreground">{effortLabel(row.effort)}</span>
                 </th>
                 <Cell value={pass.rate} detail={pass.detail} />

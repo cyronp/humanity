@@ -8,6 +8,7 @@ import { cn } from "cn"
 import { Exit } from "effect"
 import { ChevronDown, Ellipsis, Plus } from "lucide-react"
 import { type ReactNode, useRef, useState } from "react"
+import { Hint } from "@/components/Hint"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -79,15 +80,17 @@ export function SidebarGroupTree({
     <div className="flex flex-col">
       <div className="flex items-center px-2 pt-2 pb-1">
         <p className="text-xs font-medium text-muted-foreground">Groups</p>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="ml-auto size-6 text-muted-foreground"
-          aria-label="New group"
-          onClick={() => setNaming({ mode: "new", parentId: null })}
-        >
-          <Plus className="size-3.5" />
-        </Button>
+        <Hint label="New group">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="ml-auto size-6 text-muted-foreground"
+            aria-label="New group"
+            onClick={() => setNaming({ mode: "new", parentId: null })}
+          >
+            <Plus className="size-3.5" />
+          </Button>
+        </Hint>
       </div>
       <div className="flex flex-col gap-0.5">
         {nodes.map((node) => (
@@ -202,16 +205,18 @@ function GroupBlock({
             {node.count}
           </span>
           <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={`Actions for ${group.name}`}
-                className="absolute right-1 size-6 opacity-0 group-focus-within/sidebar-group:opacity-100 group-hover/sidebar-group:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100"
-              >
-                <Ellipsis />
-              </Button>
-            </DropdownMenuTrigger>
+            <Hint label="More">
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Actions for ${group.name}`}
+                  className="absolute right-1 size-6 opacity-0 group-focus-within/sidebar-group:opacity-100 group-hover/sidebar-group:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100"
+                >
+                  <Ellipsis />
+                </Button>
+              </DropdownMenuTrigger>
+            </Hint>
             <DropdownMenuContent align="end" onCloseAutoFocus={(event) => event.preventDefault()}>
               <DropdownMenuItem onSelect={() => setNaming({ mode: "rename", groupId: group.id })}>
                 Rename

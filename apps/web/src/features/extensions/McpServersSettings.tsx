@@ -3,6 +3,7 @@ import type { McpServer } from "@humanity/contracts"
 import { Exit } from "effect"
 import { ClipboardPaste, Pencil, Plus, Server, X } from "lucide-react"
 import { type FormEvent, useId, useState } from "react"
+import { Hint } from "@/components/Hint"
 import { ErrorNote } from "@/components/ErrorNote"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -170,14 +171,16 @@ function ServerRow({
               onCheckedChange={(checked) => void toggle(checked)}
               className="mr-2"
             />
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={`Edit ${server.name}`}
-              onClick={onEdit}
-            >
-              <Pencil />
-            </Button>
+            <Hint label="Edit">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`Edit ${server.name}`}
+                onClick={onEdit}
+              >
+                <Pencil />
+              </Button>
+            </Hint>
             <ConfirmRemove
               label={`Remove ${server.name}`}
               title={`Remove “${server.name}”?`}
@@ -370,15 +373,17 @@ function Entries({
             className="min-w-0 flex-1 font-mono text-xs md:text-xs"
             autoComplete="new-password"
           />
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={`Remove ${entry.name || "this row"}`}
-            onClick={() => onChange(entries.filter((other) => other.id !== entry.id))}
-          >
-            <X />
-          </Button>
+          <Hint label="Remove">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Remove ${entry.name || "this row"}`}
+              onClick={() => onChange(entries.filter((other) => other.id !== entry.id))}
+            >
+              <X />
+            </Button>
+          </Hint>
         </div>
       ))}
       <Button

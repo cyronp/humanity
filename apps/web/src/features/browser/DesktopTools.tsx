@@ -28,6 +28,7 @@ import {
   X,
 } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
+import { Hint } from "@/components/Hint"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -151,24 +152,25 @@ export function BrowserMenu({
     (tab !== undefined && (tab.zoom !== 1 || tab.viewport._tag !== "fill"))
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label="More for the page"
-          title="More"
-          className="relative text-muted-foreground"
-        >
-          <Ellipsis />
-          {changed && (
-            <span
-              aria-hidden="true"
-              className="absolute top-1 right-1 size-1.5 rounded-full bg-primary"
-            />
-          )}
-        </Button>
-      </DropdownMenuTrigger>
+      <Hint label="More">
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label="More for the page"
+            className="relative text-muted-foreground"
+          >
+            <Ellipsis />
+            {changed && (
+              <span
+                aria-hidden="true"
+                className="absolute top-1 right-1 size-1.5 rounded-full bg-primary"
+              />
+            )}
+          </Button>
+        </DropdownMenuTrigger>
+      </Hint>
       <DropdownMenuContent align="end" className="w-64" onCloseAutoFocus={onCloseAutoFocus}>
         <DropdownMenuItem onSelect={onNewTab}>
           <Plus />
@@ -311,25 +313,31 @@ export function FindBar({
             ? "No matches"
             : `${live.found.active} of ${live.found.matches}`}
       </span>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        aria-label="Previous match"
-        onClick={() => control()?.find(text, { forward: false, next: true })}
-      >
-        <ChevronUp />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        aria-label="Next match"
-        onClick={() => control()?.find(text, { forward: true, next: true })}
-      >
-        <ChevronDown />
-      </Button>
-      <Button variant="ghost" size="icon-xs" aria-label="Close find" onClick={close}>
-        <X />
-      </Button>
+      <Hint label="Previous match">
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label="Previous match"
+          onClick={() => control()?.find(text, { forward: false, next: true })}
+        >
+          <ChevronUp />
+        </Button>
+      </Hint>
+      <Hint label="Next match">
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label="Next match"
+          onClick={() => control()?.find(text, { forward: true, next: true })}
+        >
+          <ChevronDown />
+        </Button>
+      </Hint>
+      <Hint label="Close">
+        <Button variant="ghost" size="icon-xs" aria-label="Close find" onClick={close}>
+          <X />
+        </Button>
+      </Hint>
     </div>
   )
 }
@@ -363,63 +371,58 @@ export function CaptureTools({
   return (
     <>
       {recording !== undefined && (
-        <Button
-          size="sm"
-          variant="ghost"
-          title="Stop recording"
-          aria-label={`Stop recording, ${recording} so far`}
-          className="text-destructive tabular-nums"
-          onClick={onRecord}
-        >
-          <Square className="fill-current" />
-          {recording}
-        </Button>
+        <Hint label="Stop recording">
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label={`Stop recording, ${recording} so far`}
+            className="text-destructive tabular-nums"
+            onClick={onRecord}
+          >
+            <Square className="fill-current" />
+            {recording}
+          </Button>
+        </Hint>
       )}
       {canAttach && (
         <>
-          <Button
-            size="sm"
-            variant={picking ? "secondary" : "ghost"}
-            aria-pressed={picking}
-            title={picking ? "Stop picking (Esc)" : "Pick an element"}
-            onClick={onPick}
-          >
-            <Crosshair />
-            <span className={NARROW_NAME}>Pick</span>
-          </Button>
-          {onAdjust !== undefined && (
+          <Hint label={picking ? "Stop picking (Esc)" : "Pick an element"}>
             <Button
               size="sm"
-              variant={adjusting ? "secondary" : "ghost"}
-              aria-pressed={adjusting}
-              title={adjusting ? "Add to message (Enter)" : "Move elements"}
-              disabled={picking}
-              onClick={onAdjust}
+              variant={picking ? "secondary" : "ghost"}
+              aria-pressed={picking}
+              onClick={onPick}
             >
-              <Move />
-              <span className={NARROW_NAME}>{adjusting ? "Done" : "Adjust"}</span>
+              <Crosshair />
+              <span className={NARROW_NAME}>Pick</span>
             </Button>
+          </Hint>
+          {onAdjust !== undefined && (
+            <Hint label={adjusting ? "Add to message (Enter)" : "Move elements"}>
+              <Button
+                size="sm"
+                variant={adjusting ? "secondary" : "ghost"}
+                aria-pressed={adjusting}
+                disabled={picking}
+                onClick={onAdjust}
+              >
+                <Move />
+                <span className={NARROW_NAME}>{adjusting ? "Done" : "Adjust"}</span>
+              </Button>
+            </Hint>
           )}
-          <Button
-            size="sm"
-            variant="ghost"
-            title="Add a screenshot to your message"
-            disabled={busy}
-            onClick={onScreenshot}
-          >
-            <Camera />
-            <span className={NARROW_NAME}>Screenshot</span>
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            title="Draw on a screenshot"
-            disabled={busy}
-            onClick={onAnnotate}
-          >
-            <PenLine />
-            <span className={NARROW_NAME}>Draw</span>
-          </Button>
+          <Hint label="Add a screenshot to your message">
+            <Button size="sm" variant="ghost" disabled={busy} onClick={onScreenshot}>
+              <Camera />
+              <span className={NARROW_NAME}>Screenshot</span>
+            </Button>
+          </Hint>
+          <Hint label="Draw on a screenshot">
+            <Button size="sm" variant="ghost" disabled={busy} onClick={onAnnotate}>
+              <PenLine />
+              <span className={NARROW_NAME}>Draw</span>
+            </Button>
+          </Hint>
         </>
       )}
     </>

@@ -23,6 +23,7 @@ import {
 import { useAtomValue } from "@effect/atom-react"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
+import { Hint } from "@/components/Hint"
 import { allSessionsAtom, sessionDraftAtom } from "@/features/session/atoms"
 import {
   type CSSProperties,
@@ -888,13 +889,14 @@ function ForkLine({ from, detail }: { readonly from: SessionId; readonly detail:
         {source === undefined ? (
           <span className="truncate">a thread that is gone</span>
         ) : (
-          <ThreadAnchor
-            thread={source}
-            title="Alt+click to open beside"
-            className="truncate rounded-sm font-medium text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {source.title}
-          </ThreadAnchor>
+          <Hint label="Alt+click to open beside">
+            <ThreadAnchor
+              thread={source}
+              className="truncate rounded-sm font-medium text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {source.title}
+            </ThreadAnchor>
+          </Hint>
         )}
       </span>
       <span className="h-px min-w-4 flex-1 bg-border" />

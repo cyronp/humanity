@@ -22,6 +22,7 @@ import {
   Pencil,
   Trash2,
 } from "lucide-react"
+import { Hint } from "@/components/Hint"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -244,17 +245,19 @@ function RowMenu({
   const here = node.folder ? node.id : parentOf(node.id)
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          aria-label={`Actions for ${node.name}`}
-          className="absolute right-1 flex size-6 items-center justify-center rounded-lg text-muted-foreground opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 hover:bg-foreground/10 hover:text-foreground focus-visible:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-100"
-          onClick={(event) => event.stopPropagation()}
-          onKeyDown={(event) => event.stopPropagation()}
-        >
-          <Ellipsis className="size-3.5" />
-        </button>
-      </DropdownMenuTrigger>
+      <Hint label="More">
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            aria-label={`Actions for ${node.name}`}
+            className="absolute right-1 flex size-6 items-center justify-center rounded-lg text-muted-foreground opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 hover:bg-foreground/10 hover:text-foreground focus-visible:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-100"
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => event.stopPropagation()}
+          >
+            <Ellipsis className="size-3.5" />
+          </button>
+        </DropdownMenuTrigger>
+      </Hint>
       <DropdownMenuContent
         align="end"
         className="min-w-56"

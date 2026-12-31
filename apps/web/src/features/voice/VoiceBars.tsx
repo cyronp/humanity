@@ -1,5 +1,6 @@
 import { X } from "lucide-react"
 import { useEffect, useRef } from "react"
+import { Hint } from "@/components/Hint"
 import { InputGroupButton } from "@/components/ui/input-group"
 import { prefersReducedMotion } from "@/lib/motion"
 import { barLevels } from "./levels.ts"
@@ -54,15 +55,16 @@ export function VoiceBars({ voice }: { readonly voice: Voice }) {
 
   return (
     <div className="flex min-w-0 flex-1 items-center gap-2 pr-1 duration-150 animate-in fade-in-0 motion-reduce:animate-none">
-      <InputGroupButton
-        variant="muted"
-        size="icon-sm"
-        aria-label="Cancel voice input"
-        title="Cancel voice input"
-        onClick={voice.cancel}
-      >
-        <X />
-      </InputGroupButton>
+      <Hint label="Cancel voice input">
+        <InputGroupButton
+          variant="muted"
+          size="icon-sm"
+          aria-label="Cancel voice input"
+          onClick={voice.cancel}
+        >
+          <X />
+        </InputGroupButton>
+      </Hint>
       <canvas
         ref={canvas}
         aria-hidden="true"

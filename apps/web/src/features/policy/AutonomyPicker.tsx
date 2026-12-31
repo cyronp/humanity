@@ -4,6 +4,7 @@ import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
 import { FilePen, Hand, type LucideIcon, Map, Zap } from "lucide-react"
 import { useRef, useState } from "react"
+import { Hint } from "@/components/Hint"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -111,27 +112,30 @@ export function AutonomyPicker({
   const named = `${current.label} (${shortcutLabel("composer.permissions")})`
   return (
     <DropdownMenu open={open} onOpenChange={change}>
-      <DropdownMenuTrigger asChild disabled={disabled} ref={trigger}>
-        <InputGroupButton
-          variant="muted"
-          size="sm"
-          className={cn(
-            tone !== undefined && tone !== "auto" && "text-foreground",
-            tone === "auto" && "text-purple-600 hover:text-purple-700 dark:text-purple-400",
-          )}
-          aria-label={starting ? `Start in: ${current.label}` : `Autonomy: ${current.label}`}
-          title={
-            starting
-              ? `Start in ${named}`
-              : tone === undefined
-                ? named
-                : `${named}: not ${isNoProject(projectId) ? "your" : "this project's"} usual`
-          }
-        >
-          <Icon />
-          <span className={cn("text-2sm", NARROW_HIDDEN)}>{current.label}</span>
-        </InputGroupButton>
-      </DropdownMenuTrigger>
+      <Hint
+        label={
+          starting
+            ? `Start in ${named}`
+            : tone === undefined
+              ? named
+              : `${named}: not ${isNoProject(projectId) ? "your" : "this project's"} usual`
+        }
+      >
+        <DropdownMenuTrigger asChild disabled={disabled} ref={trigger}>
+          <InputGroupButton
+            variant="muted"
+            size="sm"
+            className={cn(
+              tone !== undefined && tone !== "auto" && "text-foreground",
+              tone === "auto" && "text-purple-600 hover:text-purple-700 dark:text-purple-400",
+            )}
+            aria-label={starting ? `Start in: ${current.label}` : `Autonomy: ${current.label}`}
+          >
+            <Icon />
+            <span className={cn("text-2sm", NARROW_HIDDEN)}>{current.label}</span>
+          </InputGroupButton>
+        </DropdownMenuTrigger>
+      </Hint>
       <DropdownMenuContent
         side="top"
         align="start"

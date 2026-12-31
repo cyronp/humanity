@@ -9,6 +9,7 @@ import {
 import { cn } from "cn"
 import { Exit } from "effect"
 import { useEffect, useRef, useState } from "react"
+import { Hint } from "@/components/Hint"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -147,17 +148,18 @@ export function RewindCard({
           Cancel
         </Button>
         {restores && (
-          <Button
-            variant="muted"
-            size="sm"
-            className="h-8 rounded-full px-3"
-            title="Restore the files and keep the messages"
-            disabled={busy || pending !== undefined}
-            onClick={() => void run("files")}
-          >
-            {pending === "files" && <Spinner />}
-            Files only
-          </Button>
+          <Hint label="Restore the files and keep the messages">
+            <Button
+              variant="muted"
+              size="sm"
+              className="h-8 rounded-full px-3"
+              disabled={busy || pending !== undefined}
+              onClick={() => void run("files")}
+            >
+              {pending === "files" && <Spinner />}
+              Files only
+            </Button>
+          </Hint>
         )}
         <Button
           size="sm"

@@ -363,18 +363,13 @@ function PickerBody({
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <Tooltip open={tipOpen && others.length > 0 && !open} onOpenChange={setTipOpen}>
+      <Tooltip open={tipOpen && !open} onOpenChange={setTipOpen}>
         <PopoverTrigger asChild disabled={disabled} ref={trigger}>
           <TooltipTrigger asChild>
             <InputGroupButton
               variant="muted"
               size="sm"
               className="max-w-64 min-w-0 shrink"
-              title={
-                others.length === 0
-                  ? `${current === undefined ? selected : current.displayName} (${shortcutLabel("composer.model")})`
-                  : undefined
-              }
               aria-label={`${
                 others.length === 0
                   ? `Model: ${current === undefined ? selected : current.displayName}`
@@ -398,15 +393,21 @@ function PickerBody({
             </InputGroupButton>
           </TooltipTrigger>
         </PopoverTrigger>
-        <TooltipContent side="top" align="end" className="flex flex-col items-start gap-1.5 py-2">
-          <span className="text-muted-foreground">Runs on {runs.length} models</span>
-          {runs.map((run, index) => (
-            <span key={index} className="flex items-center gap-1.5">
-              <ProviderIcon provider={run.provider} className="size-3.5" />
-              {run.name}
-            </span>
-          ))}
-        </TooltipContent>
+        {others.length === 0 ? (
+          <TooltipContent side="top">
+            {`${current === undefined ? selected : current.displayName} (${shortcutLabel("composer.model")})`}
+          </TooltipContent>
+        ) : (
+          <TooltipContent side="top" align="end" className="flex flex-col items-start gap-1.5 py-2">
+            <span className="text-muted-foreground">Runs on {runs.length} models</span>
+            {runs.map((run, index) => (
+              <span key={index} className="flex items-center gap-1.5">
+                <ProviderIcon provider={run.provider} className="size-3.5" />
+                {run.name}
+              </span>
+            ))}
+          </TooltipContent>
+        )}
       </Tooltip>
       <ComposerMenuAnchor />
       <PopoverContent

@@ -1,5 +1,6 @@
 import { type PullRequest, type PullRequestState, forgeTerms } from "@humanity/contracts"
 import { cn } from "cn"
+import { Hint } from "@/components/Hint"
 import {
   ExternalLink,
   GitMerge,
@@ -45,20 +46,21 @@ export function PullRequestHeading({ pullRequest }: { readonly pullRequest: Pull
     <div className="flex items-start gap-2">
       <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", tone)} />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <a
-          href={pullRequest.url}
-          target="_blank"
-          rel="noreferrer"
-          className="text-sm font-medium underline-offset-2 hover:underline"
-          title={`Open this ${terms.noun} on ${terms.site}`}
-        >
-          {pullRequest.title}{" "}
-          <span className="font-normal text-muted-foreground">
-            {terms.symbol}
-            {pullRequest.number}
-          </span>
-          <ExternalLink className="ml-1 inline size-3 text-muted-foreground" />
-        </a>
+        <Hint label={`Open this ${terms.noun} on ${terms.site}`}>
+          <a
+            href={pullRequest.url}
+            target="_blank"
+            rel="noreferrer"
+            className="text-sm font-medium underline-offset-2 hover:underline"
+          >
+            {pullRequest.title}{" "}
+            <span className="font-normal text-muted-foreground">
+              {terms.symbol}
+              {pullRequest.number}
+            </span>
+            <ExternalLink className="ml-1 inline size-3 text-muted-foreground" />
+          </a>
+        </Hint>
         <p className="text-xs text-muted-foreground">
           {label} · <code>{pullRequest.head}</code> into <code>{pullRequest.base}</code> · by{" "}
           {pullRequest.author}

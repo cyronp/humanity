@@ -3,6 +3,7 @@ import type { Session } from "@humanity/contracts"
 import { AsyncResult } from "effect/reactivity"
 import { GitFork, GitMerge, TriangleAlert } from "lucide-react"
 import { type ReactNode, useMemo } from "react"
+import { Hint } from "@/components/Hint"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -40,14 +41,15 @@ export function FileOverlap({
   const summary = fileOverlapSummary(here)
   return (
     <OverlapPopover session={session} overlaps={here}>
-      <button
-        type="button"
-        className="flex size-6 shrink-0 items-center justify-center rounded-md text-warning hover:bg-warning/10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-        aria-label={summary}
-        title={summary}
-      >
-        <TriangleAlert className="size-3.5" />
-      </button>
+      <Hint label={summary}>
+        <button
+          type="button"
+          className="flex size-6 shrink-0 items-center justify-center rounded-md text-warning hover:bg-warning/10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          aria-label={summary}
+        >
+          <TriangleAlert className="size-3.5" />
+        </button>
+      </Hint>
     </OverlapPopover>
   )
 }
@@ -88,13 +90,14 @@ function OverlapPopover({
           <div className="flex flex-col divide-y">
             {overlaps.map(({ session: other, files }) => (
               <div key={other.id} className="flex flex-col gap-1 px-3 py-2">
-                <ThreadAnchor
-                  thread={other}
-                  title="Alt+click to open beside"
-                  className="flex min-w-0 items-center gap-1.5 text-2sm font-medium text-file-ref hover:underline"
-                >
-                  <span className="truncate">{other.title}</span>
-                </ThreadAnchor>
+                <Hint label="Alt+click to open beside">
+                  <ThreadAnchor
+                    thread={other}
+                    className="flex min-w-0 items-center gap-1.5 text-2sm font-medium text-file-ref hover:underline"
+                  >
+                    <span className="truncate">{other.title}</span>
+                  </ThreadAnchor>
+                </Hint>
                 <span className="flex min-w-0 items-center gap-1 font-mono text-xs text-muted-foreground">
                   <GitFork className="size-3 shrink-0" />
                   <span className="truncate">{other.branch}</span>

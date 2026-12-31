@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react"
+import { Hint } from "@/components/Hint"
 import { IconButton } from "@/components/IconButton"
 import { ResizeHandle } from "@/components/ResizeHandle"
 import { Button } from "@/components/ui/button"
@@ -468,20 +469,21 @@ export function PromptBox({
               detail="Up for older, Down to come back."
             >
               {library.offered && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  disabled={library.pending}
-                  title="Turns on templates and bookmarks"
-                  onClick={() =>
-                    void library.turnOn().then((on) => {
-                      if (on) draft.setSaving(true)
-                    })
-                  }
-                >
-                  Save as a template
-                </Button>
+                <Hint label="Turns on templates and bookmarks">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    disabled={library.pending}
+                    onClick={() =>
+                      void library.turnOn().then((on) => {
+                        if (on) draft.setSaving(true)
+                      })
+                    }
+                  >
+                    Save as a template
+                  </Button>
+                </Hint>
               )}
             </ShelfRow>
           )}

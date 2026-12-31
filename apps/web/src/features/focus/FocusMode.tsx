@@ -1,5 +1,6 @@
 import { Minimize2 } from "lucide-react"
 import { useEffect, useMemo } from "react"
+import { Hint } from "@/components/Hint"
 import { Button } from "@/components/ui/button"
 import { type PaletteCommand, usePaletteCommands } from "@/features/palette/registry"
 import { InboxButton } from "@/features/review/ApprovalInbox"
@@ -41,16 +42,17 @@ export function FocusMode() {
   return (
     <div className="fixed bottom-3 left-3 z-40 flex items-center gap-1">
       <InboxButton />
-      <Button
-        variant="outline"
-        size="xs"
-        className="rounded-full"
-        title={shortcutLabel("focus.toggle")}
-        onClick={() => setFocusMode(false)}
-      >
-        <Minimize2 />
-        Leave focus mode
-      </Button>
+      <Hint label={shortcutLabel("focus.toggle")}>
+        <Button
+          variant="outline"
+          size="xs"
+          className="rounded-full"
+          onClick={() => setFocusMode(false)}
+        >
+          <Minimize2 />
+          Leave focus mode
+        </Button>
+      </Hint>
     </div>
   )
 }

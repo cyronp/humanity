@@ -2,6 +2,7 @@ import { type ApprovalDecision, plural } from "@humanity/contracts"
 import { cn } from "cn"
 import { ChevronDown } from "lucide-react"
 import { type KeyboardEvent, useState } from "react"
+import { Hint } from "@/components/Hint"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -121,17 +122,18 @@ export function DecisionActions({
           </Button>
           {splits && (
             <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  size="sm"
-                  disabled={pending}
-                  aria-label="More ways to allow"
-                  title="More ways to allow"
-                  className="h-8 rounded-l-none rounded-r-full border-l border-primary-foreground/20 pr-2 pl-1.5"
-                >
-                  <ChevronDown />
-                </Button>
-              </DropdownMenuTrigger>
+              <Hint label="More ways to allow">
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    size="sm"
+                    disabled={pending}
+                    aria-label="More ways to allow"
+                    className="h-8 rounded-l-none rounded-r-full border-l border-primary-foreground/20 pr-2 pl-1.5"
+                  >
+                    <ChevronDown />
+                  </Button>
+                </DropdownMenuTrigger>
+              </Hint>
               <DropdownMenuContent side="top" align="end" className="w-80 max-w-[calc(100vw-2rem)]">
                 <DropdownMenuItem onSelect={() => decide("allow", true)}>
                   <span className="flex min-w-0 flex-col gap-0.5">

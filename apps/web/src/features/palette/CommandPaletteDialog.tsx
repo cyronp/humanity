@@ -14,6 +14,7 @@ import {
   useRef,
   useState,
 } from "react"
+import { Hint } from "@/components/Hint"
 import { CommandItem, CommandList } from "@/components/ui/command"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Pills } from "@/components/Pills"
@@ -839,21 +840,22 @@ function ThreadItem({
       <span className="group-data-[selected=true]/command-item:hidden">
         <Kind>Thread</Kind>
       </span>
-      <button
-        type="button"
-        tabIndex={-1}
-        title="More actions (→)"
-        aria-label={`More actions for ${session.title}`}
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={(event) => {
-          event.stopPropagation()
-          onActions()
-        }}
-        className="-mr-1 hidden h-6 items-center gap-1 rounded-full pr-1 pl-2 text-xs text-muted-foreground group-data-[selected=true]/command-item:flex hover:bg-foreground/8 hover:text-foreground"
-      >
-        More
-        <ChevronRight className="size-3.5" />
-      </button>
+      <Hint label="More actions (→)">
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label={`More actions for ${session.title}`}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={(event) => {
+            event.stopPropagation()
+            onActions()
+          }}
+          className="-mr-1 hidden h-6 items-center gap-1 rounded-full pr-1 pl-2 text-xs text-muted-foreground group-data-[selected=true]/command-item:flex hover:bg-foreground/8 hover:text-foreground"
+        >
+          More
+          <ChevronRight className="size-3.5" />
+        </button>
+      </Hint>
     </CommandItem>
   )
 }

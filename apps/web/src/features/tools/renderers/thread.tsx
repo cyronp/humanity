@@ -22,6 +22,7 @@ import {
   SquareX,
 } from "lucide-react"
 import type { ReactNode } from "react"
+import { Hint } from "@/components/Hint"
 import { Badge } from "@/components/ui/badge"
 import { CodeBlock } from "../CodeBlock.tsx"
 import { Markdown } from "@/features/chat/Markdown"
@@ -133,14 +134,15 @@ function ThreadTitle({ sessionId }: { readonly sessionId: SessionId }) {
     : undefined
   if (session === undefined) return <span className="truncate">{sessionId}</span>
   return (
-    <ThreadAnchor
-      thread={session}
-      title="Alt+click to open beside"
-      onClick={(event) => event.stopPropagation()}
-      className="truncate text-file-ref underline-offset-2 hover:underline"
-    >
-      {session.title}
-    </ThreadAnchor>
+    <Hint label="Alt+click to open beside">
+      <ThreadAnchor
+        thread={session}
+        onClick={(event) => event.stopPropagation()}
+        className="truncate text-file-ref underline-offset-2 hover:underline"
+      >
+        {session.title}
+      </ThreadAnchor>
+    </Hint>
   )
 }
 

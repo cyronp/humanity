@@ -29,6 +29,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react"
+import { Hint } from "@/components/Hint"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -531,35 +532,37 @@ function EditorTab({
       }}
     >
       {icons && <FileIcon path={path} />}
-      <button
-        type="button"
-        role="tab"
-        aria-selected={active}
-        title={path}
-        onClick={onSelect}
-        className={cn(
-          "max-w-48 truncate py-1 outline-none focus-visible:underline",
-          doc?.conflict !== undefined && "text-warning",
-        )}
-      >
-        {nameOf(path)}
-      </button>
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label={dirty ? `Close ${path} (unsaved)` : `Close ${path}`}
-        title={dirty ? "Unsaved changes" : "Close"}
-        className="group/close flex size-6 items-center justify-center rounded-lg hover:bg-foreground/10"
-      >
-        {dirty ? (
-          <>
-            <Circle className="size-2 fill-current group-hover/close:hidden" />
-            <X className="hidden size-3.5 group-hover/close:block" />
-          </>
-        ) : (
-          <X className={cn("size-3.5", !active && "opacity-0 group-hover/tab:opacity-100")} />
-        )}
-      </button>
+      <Hint label={path}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={active}
+          onClick={onSelect}
+          className={cn(
+            "max-w-48 truncate py-1 outline-none focus-visible:underline",
+            doc?.conflict !== undefined && "text-warning",
+          )}
+        >
+          {nameOf(path)}
+        </button>
+      </Hint>
+      <Hint label={dirty ? "Unsaved changes" : "Close"}>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={dirty ? `Close ${path} (unsaved)` : `Close ${path}`}
+          className="group/close flex size-6 items-center justify-center rounded-lg hover:bg-foreground/10"
+        >
+          {dirty ? (
+            <>
+              <Circle className="size-2 fill-current group-hover/close:hidden" />
+              <X className="hidden size-3.5 group-hover/close:block" />
+            </>
+          ) : (
+            <X className={cn("size-3.5", !active && "opacity-0 group-hover/tab:opacity-100")} />
+          )}
+        </button>
+      </Hint>
     </div>
   )
 }
@@ -638,17 +641,18 @@ function FileHeader({
       )}
       {path !== null && (
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="More for this file"
-              title="More"
-              className="text-muted-foreground"
-            >
-              <Ellipsis />
-            </Button>
-          </DropdownMenuTrigger>
+          <Hint label="More">
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="More for this file"
+                className="text-muted-foreground"
+              >
+                <Ellipsis />
+              </Button>
+            </DropdownMenuTrigger>
+          </Hint>
           <DropdownMenuContent align="end" className="w-64" onCloseAutoFocus={onCloseAutoFocus}>
             {previewMode !== undefined && (
               <>
@@ -755,9 +759,11 @@ function FileFooter({
         </Button>
       )}
       {unsaved && (
-        <Button size="sm" disabled={text.saving} title="Save (Ctrl+S)" onClick={onSave}>
-          Save
-        </Button>
+        <Hint label="Save (Ctrl+S)">
+          <Button size="sm" disabled={text.saving} onClick={onSave}>
+            Save
+          </Button>
+        </Hint>
       )}
     </PaneFooter>
   )

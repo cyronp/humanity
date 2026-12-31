@@ -11,6 +11,7 @@ import { useNavigate } from "@tanstack/react-router"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { GitMerge, TriangleAlert } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
+import { Hint } from "@/components/Hint"
 import { AsyncView } from "@/components/AsyncView"
 import { Choice } from "@/components/Choice"
 import { Pills } from "@/components/Pills"
@@ -143,14 +144,15 @@ function MapView({
           {session === undefined ? (
             "Removed thread"
           ) : (
-            <button
-              type="button"
-              title="Show this thread's changes"
-              onClick={() => openChanges(session)}
-              className="max-w-52 truncate rounded-sm text-file-ref outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {session.title}
-            </button>
+            <Hint label="Show this thread's changes">
+              <button
+                type="button"
+                onClick={() => openChanges(session)}
+                className="max-w-52 truncate rounded-sm text-file-ref outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {session.title}
+              </button>
+            </Hint>
           )}
           {note !== undefined && <span className="shrink-0">{note}</span>}
         </span>

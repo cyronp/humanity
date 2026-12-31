@@ -2,6 +2,7 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import { AsyncResult } from "effect/reactivity"
 import { Bell } from "lucide-react"
 import { useState } from "react"
+import { Hint } from "@/components/Hint"
 import { Pills } from "@/components/Pills"
 import { Button } from "@/components/ui/button"
 import {
@@ -34,18 +35,19 @@ export function UpdatesButton() {
   const waiting = filterEntries(entries, "needs-me").length
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          variant="muted"
-          size="sm"
-          className="shrink-0 gap-1.5 px-2 text-xs tabular-nums"
-          aria-label={`Updates: ${entries.length}, ${waiting} need you`}
-          title="Updates"
-        >
-          <Bell />
-          {entries.length > 99 ? "99+" : entries.length}
-        </Button>
-      </PopoverTrigger>
+      <Hint label="Updates" side="bottom">
+        <PopoverTrigger asChild>
+          <Button
+            variant="muted"
+            size="sm"
+            className="shrink-0 gap-1.5 px-2 text-xs tabular-nums"
+            aria-label={`Updates: ${entries.length}, ${waiting} need you`}
+          >
+            <Bell />
+            {entries.length > 99 ? "99+" : entries.length}
+          </Button>
+        </PopoverTrigger>
+      </Hint>
       <PopoverContent align="start" className="w-104 max-w-[calc(100vw-1rem)] gap-2">
         <div className="flex items-center justify-between gap-2">
           <PopoverHeader>

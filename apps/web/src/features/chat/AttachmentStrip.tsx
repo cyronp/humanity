@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { Hint } from "@/components/Hint"
 import { AttachmentGroup } from "@/components/ui/attachment"
 import { Button } from "@/components/ui/button"
 import { prefersReducedMotion } from "@/lib/motion"
@@ -105,17 +106,19 @@ function PageButton({
   readonly children: ReactNode
 }) {
   return (
-    <Button
-      type="button"
-      variant="muted"
-      size="icon-xs"
-      aria-label={label}
-      disabled={disabled}
-      tabIndex={-1}
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={onClick}
-    >
-      {children}
-    </Button>
+    <Hint label={label}>
+      <Button
+        type="button"
+        variant="muted"
+        size="icon-xs"
+        aria-label={label}
+        disabled={disabled}
+        tabIndex={-1}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={onClick}
+      >
+        {children}
+      </Button>
+    </Hint>
   )
 }

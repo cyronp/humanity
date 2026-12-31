@@ -3,6 +3,7 @@ import { MAX_NOTES_LENGTH, type Session } from "@humanity/contracts"
 import { Exit } from "effect"
 import { Brain, Copy, Ellipsis, FileText, ListChecks } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { Hint } from "@/components/Hint"
 import { InlineError } from "@/components/InlineError"
 import { Button } from "@/components/ui/button"
 import {
@@ -136,19 +137,20 @@ export function NotesPanel({ session }: { readonly session: Session }) {
           {counts.total > 0 && `${counts.done} of ${counts.total} done`}
         </span>
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="More for the notes"
-              onPointerDown={() => (picked.current = selection())}
-              onKeyDown={() => (picked.current = "")}
-              title="More"
-              className="text-muted-foreground"
-            >
-              <Ellipsis />
-            </Button>
-          </DropdownMenuTrigger>
+          <Hint label="More">
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="More for the notes"
+                onPointerDown={() => (picked.current = selection())}
+                onKeyDown={() => (picked.current = "")}
+                className="text-muted-foreground"
+              >
+                <Ellipsis />
+              </Button>
+            </DropdownMenuTrigger>
+          </Hint>
           <DropdownMenuContent align="end" className="w-52">
             <DropdownMenuItem disabled={!ready} onSelect={() => setPlain(!plain)}>
               {plain ? <ListChecks /> : <FileText />}
@@ -221,17 +223,18 @@ export function NotesPanel({ session }: { readonly session: Session }) {
                   : "Only you see these"}
         </span>
         {hasComposer && (
-          <Button
-            size="sm"
-            title="Your notes, or the text selected"
-            disabled={text.trim() === ""}
-            onMouseDown={(event) => {
-              if (selection() !== "") event.preventDefault()
-            }}
-            onClick={sendToChat}
-          >
-            Add to my message
-          </Button>
+          <Hint label="Your notes, or the text selected">
+            <Button
+              size="sm"
+              disabled={text.trim() === ""}
+              onMouseDown={(event) => {
+                if (selection() !== "") event.preventDefault()
+              }}
+              onClick={sendToChat}
+            >
+              Add to my message
+            </Button>
+          </Hint>
         )}
       </PaneFooter>
     </div>

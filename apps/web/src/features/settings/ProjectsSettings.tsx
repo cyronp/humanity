@@ -6,6 +6,7 @@ import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Check, ChevronsUpDown, FolderOpen, Plus } from "lucide-react"
 import type { ReactNode } from "react"
+import { Hint } from "@/components/Hint"
 import { AsyncView } from "@/components/AsyncView"
 import { ConfirmRemove } from "@/components/ConfirmRemove"
 import { Button } from "@/components/ui/button"
@@ -248,14 +249,15 @@ function RemoveProject({ project }: { readonly project: Project }) {
 function OpenProjectFolder({ project }: { readonly project: Project }) {
   const open = useAtomSet(openWorkFolderAtom, { mode: "promiseExit" })
   return (
-    <Button
-      variant="ghost"
-      size="icon-xs"
-      aria-label="Open folder in file manager"
-      title="Open folder in file manager"
-      onClick={() => void open({ payload: { sessionId: null, projectId: project.id } })}
-    >
-      <FolderOpen />
-    </Button>
+    <Hint label="Open folder in file manager">
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        aria-label="Open folder in file manager"
+        onClick={() => void open({ payload: { sessionId: null, projectId: project.id } })}
+      >
+        <FolderOpen />
+      </Button>
+    </Hint>
   )
 }

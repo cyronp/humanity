@@ -8,6 +8,7 @@ import {
 } from "@humanity/contracts"
 import { cn } from "cn"
 import { useState } from "react"
+import { Hint } from "@/components/Hint"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { useAction } from "@/lib/useAction"
@@ -136,16 +137,12 @@ function AddLogButton({
   }
   return (
     <>
-      <Button
-        variant="ghost"
-        size="xs"
-        disabled={pending}
-        onClick={() => void add()}
-        title="Adds the log to your message"
-      >
-        {pending && <Spinner />}
-        {added ? "Added to your message" : "Ask the agent to fix it"}
-      </Button>
+      <Hint label="Adds the log to your message">
+        <Button variant="ghost" size="xs" disabled={pending} onClick={() => void add()}>
+          {pending && <Spinner />}
+          {added ? "Added to your message" : "Ask the agent to fix it"}
+        </Button>
+      </Hint>
       {error !== undefined && <p className="w-full pl-6 text-xs text-destructive">{error}</p>}
     </>
   )

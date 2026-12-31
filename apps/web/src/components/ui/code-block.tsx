@@ -4,6 +4,7 @@ import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 
+import { Hint } from "@/components/Hint"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { useCopy } from "@/lib/clipboard"
@@ -94,21 +95,23 @@ function CodeBlockCopyButton({
 
   return (
     <>
-      <Button
-        data-slot="code-block-copy-button"
-        data-copied={copied || undefined}
-        variant={variant}
-        size={size}
-        aria-label={copied ? "Copied" : "Copy"}
-        className={cn(className)}
-        onClick={(event) => {
-          onClick?.(event)
-          void copy(value)
-        }}
-        {...props}
-      >
-        {copied ? <CheckIcon /> : <CopyIcon />}
-      </Button>
+      <Hint label={copied ? "Copied" : "Copy"}>
+        <Button
+          data-slot="code-block-copy-button"
+          data-copied={copied || undefined}
+          variant={variant}
+          size={size}
+          aria-label={copied ? "Copied" : "Copy"}
+          className={cn(className)}
+          onClick={(event) => {
+            onClick?.(event)
+            void copy(value)
+          }}
+          {...props}
+        >
+          {copied ? <CheckIcon /> : <CopyIcon />}
+        </Button>
+      </Hint>
       <span aria-live="polite" className="sr-only">
         {copied ? "Copied" : ""}
       </span>

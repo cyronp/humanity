@@ -2,6 +2,7 @@ import { useAtom, useAtomSet } from "@effect/atom-react"
 import { Atom } from "effect/reactivity"
 import { Inbox } from "lucide-react"
 import { type KeyboardEvent, lazy, Suspense, useEffect, useMemo } from "react"
+import { Hint } from "@/components/Hint"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent } from "@/components/ui/dialog"
 import { type PaletteCommand, usePaletteCommands } from "@/features/palette/registry"
@@ -83,16 +84,17 @@ export function InboxButton() {
   const count = usePendingApprovals().length
   if (count === 0) return null
   return (
-    <Button
-      variant="muted"
-      size="sm"
-      className="shrink-0 gap-1.5 px-2 text-xs tabular-nums"
-      aria-label={`Approval inbox: ${count} waiting`}
-      title={`Approval inbox (${modShortcut("Shift+A")})`}
-      onClick={() => setOpen(true)}
-    >
-      <Inbox />
-      {count > 99 ? "99+" : count}
-    </Button>
+    <Hint label={`Approval inbox (${modShortcut("Shift+A")})`} side="bottom">
+      <Button
+        variant="muted"
+        size="sm"
+        className="shrink-0 gap-1.5 px-2 text-xs tabular-nums"
+        aria-label={`Approval inbox: ${count} waiting`}
+        onClick={() => setOpen(true)}
+      >
+        <Inbox />
+        {count > 99 ? "99+" : count}
+      </Button>
+    </Hint>
   )
 }

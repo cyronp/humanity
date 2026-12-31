@@ -5,6 +5,7 @@ import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { ArrowUpCircle, ExternalLink, TriangleAlert } from "lucide-react"
 import { useState } from "react"
+import { Hint } from "@/components/Hint"
 import { ErrorNote } from "@/components/ErrorNote"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
@@ -51,17 +52,18 @@ function UpdateButton({
   readonly prominent: boolean
 }) {
   return (
-    <Button
-      variant={prominent ? "default" : "ghost"}
-      size={prominent ? "sm" : "xs"}
-      onClick={update.run}
-      disabled={update.updating}
-      title={update.cli === undefined ? undefined : `Runs ${update.cli.updateCommand}`}
-      className={cn(!prominent && "text-muted-foreground")}
-    >
-      {update.updating ? <Spinner /> : <ArrowUpCircle />}
-      {update.updating ? "Updating…" : "Update"}
-    </Button>
+    <Hint label={update.cli === undefined ? undefined : `Runs ${update.cli.updateCommand}`}>
+      <Button
+        variant={prominent ? "default" : "ghost"}
+        size={prominent ? "sm" : "xs"}
+        onClick={update.run}
+        disabled={update.updating}
+        className={cn(!prominent && "text-muted-foreground")}
+      >
+        {update.updating ? <Spinner /> : <ArrowUpCircle />}
+        {update.updating ? "Updating…" : "Update"}
+      </Button>
+    </Hint>
   )
 }
 

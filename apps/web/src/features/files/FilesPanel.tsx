@@ -25,6 +25,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react"
+import { Hint } from "@/components/Hint"
 import { AsyncView } from "@/components/AsyncView"
 import { ResizeHandle } from "@/components/ResizeHandle"
 import { IconButton } from "@/components/IconButton"
@@ -385,15 +386,16 @@ export default function FilesPanel({
               )}
             />
             {searching && (
-              <button
-                type="button"
-                aria-label="Stop searching"
-                title="Stop searching (Esc)"
-                onClick={leaveSearch}
-                className="absolute inset-y-0 right-0.5 my-auto flex size-6 items-center justify-center rounded-lg text-muted-foreground hover:bg-foreground/8 hover:text-foreground"
-              >
-                <X className="size-3.5" />
-              </button>
+              <Hint label="Stop searching (Esc)">
+                <button
+                  type="button"
+                  aria-label="Stop searching"
+                  onClick={leaveSearch}
+                  className="absolute inset-y-0 right-0.5 my-auto flex size-6 items-center justify-center rounded-lg text-muted-foreground hover:bg-foreground/8 hover:text-foreground"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </Hint>
             )}
           </div>
           {!readOnly && (
@@ -408,17 +410,18 @@ export default function FilesPanel({
             </IconButton>
           )}
           <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="More for the files"
-                title="More"
-                className="text-muted-foreground"
-              >
-                <Ellipsis />
-              </Button>
-            </DropdownMenuTrigger>
+            <Hint label="More">
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="More for the files"
+                  className="text-muted-foreground"
+                >
+                  <Ellipsis />
+                </Button>
+              </DropdownMenuTrigger>
+            </Hint>
             <DropdownMenuContent align="end" className="w-60" onCloseAutoFocus={onCloseAutoFocus}>
               {!readOnly && (
                 <>
