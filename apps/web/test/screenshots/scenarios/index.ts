@@ -18,6 +18,7 @@ import { compareRuns, compareRunsKept, compareRunsLong, compareRunsWorking } fro
 import type { Scenario } from "../fixtures.ts"
 import { draftPersistence, protectedPath, terminalPermission } from "./approvalsAndDrafts.ts"
 import {
+  agentImageLinks,
   agentImages,
   browserErrorsDrawer,
   previewToolCards,
@@ -123,6 +124,7 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   "browser-errors-drawer": browserErrorsDrawer,
   "preview-tool-cards": previewToolCards,
   "agent-images": agentImages,
+  "agent-image-links": agentImageLinks,
   "settings-tools-preview": settingsToolsPreview,
   "project-checks-settings": projectChecksSettings,
   "checks-bar-and-turn": checksBarAndTurn,

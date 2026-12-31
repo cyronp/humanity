@@ -292,7 +292,7 @@ function TurnMediaStrip({
   )
   if (items.length === 0) return null
   return (
-    <div className="flex flex-wrap items-start gap-2.5">
+    <div data-image-group="" className="flex flex-wrap items-start gap-2.5">
       {items.map((item) => (
         <LocalChatImage
           key={item.key}

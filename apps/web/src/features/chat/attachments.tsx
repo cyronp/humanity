@@ -19,6 +19,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react"
@@ -41,11 +42,8 @@ import type { StoredAttachment } from "@/features/session/drafts"
 import { describeCause } from "@/lib/errors"
 import { AttachmentStrip } from "./AttachmentStrip.tsx"
 import { CHIP, CHIP_MEDIA, CHIP_TEXT } from "./BlockChip.tsx"
-import {
-  collectGalleryImages,
-  registerGalleryImage,
-  useOpenImageLightbox,
-} from "./ImageLightbox.tsx"
+import { useGalleryImage } from "./ImageLightbox.tsx"
+import type { GalleryImage } from "./imageGallery.ts"
 
 interface DraftAttachment {
   readonly id: string
@@ -356,51 +354,33 @@ function ImageThumbnail({
   readonly onOpen: () => void
 }) {
   const result = useAtomValue(attachmentAtom(`${sessionId}/${attachment.id}`))
-  const openLightbox = useOpenImageLightbox()
-  const imgRef = useRef<HTMLImageElement | null>(null)
   const src = AsyncResult.isSuccess(result)
     ? `data:${result.value.mediaType};base64,${result.value.data}`
     : undefined
-
-  useEffect(() => {
-    const el = imgRef.current
-    if (el === null) return
-    if (src === undefined) {
-      registerGalleryImage(el, null)
-      return
-    }
-    registerGalleryImage(el, {
-      src,
-      alt: attachment.name,
-      downloadName: attachment.name,
-      sessionId,
-    })
-    return () => registerGalleryImage(el, null)
-  }, [attachment.name, sessionId, src])
+  const image = useMemo<GalleryImage | undefined>(
+    () =>
+      src === undefined
+        ? undefined
+        : {
+            source: { _tag: "data", src },
+            alt: attachment.name,
+            downloadName: attachment.name,
+            sessionId,
+          },
+    [attachment.name, sessionId, src],
+  )
+  const { ref, open } = useGalleryImage(image)
 
   if (src !== undefined) {
     return (
       <Hint label={`Open ${attachment.name}`}>
         <button
           type="button"
-          onClick={() => {
-            if (openLightbox !== null) {
-              openLightbox(
-                collectGalleryImages(imgRef.current, {
-                  src,
-                  alt: attachment.name,
-                  downloadName: attachment.name,
-                  sessionId,
-                }),
-              )
-            } else {
-              onOpen()
-            }
-          }}
+          onClick={open ?? onOpen}
           className="relative cursor-zoom-in overflow-hidden rounded-lg border border-border/50 transition-opacity hover:opacity-95 after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:ring-1 after:ring-inset after:ring-black/10 dark:after:ring-white/12"
         >
           <img
-            ref={imgRef}
+            ref={ref}
             src={src}
             alt={attachment.name}
             className="block max-h-48 max-w-64 object-contain"

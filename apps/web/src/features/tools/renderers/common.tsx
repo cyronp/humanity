@@ -1,9 +1,9 @@
 import type { Session } from "@humanity/contracts"
 import { cn } from "cn"
+import { isDisplayableImagePath, resolveWorkspacePath } from "@/features/chat/chatLinks"
 import { useChatThread } from "@/features/chat/chatThread"
-import { useResolvedFile } from "@/features/chat/FileReference"
+import { useOpenFile, useResolvedFile } from "@/features/chat/FileReference"
 import { folderOf, nameOf } from "@/features/diff/FileDiffView"
-import { requestOpenFile } from "@/features/files/openRequest"
 import { type ReactNode, useMemo } from "react"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { CodeBlock } from "../CodeBlock.tsx"
@@ -70,18 +70,23 @@ function PathLink({
   readonly path: string
   readonly line: number | undefined
 }) {
-  const resolved = useResolvedFile(session, path)
+  const listed = useResolvedFile(session, path)
+  const resolved =
+    listed ??
+    (isDisplayableImagePath(path) ? resolveWorkspacePath(path, session.worktreePath) : undefined)
+  const { ref, inFiles, open: openFile } = useOpenFile(session.id, resolved, line ?? null)
   if (resolved === undefined) return <PlainPath path={path} />
   const open = (event: { stopPropagation: () => void; preventDefault: () => void }) => {
     event.stopPropagation()
     event.preventDefault()
-    requestOpenFile(session.id, resolved, line ?? null)
+    openFile()
   }
   return (
     <code
+      ref={ref}
       role="link"
       tabIndex={0}
-      title={`Open ${resolved}${line === undefined ? "" : `:${line}`} in Files`}
+      title={`Open ${resolved}${line === undefined ? "" : `:${line}`}${inFiles ? " in Files" : ""}`}
       onClick={open}
       onKeyDown={(event) => {
         if (event.key === "Enter") open(event)

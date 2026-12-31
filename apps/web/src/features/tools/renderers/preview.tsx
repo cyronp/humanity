@@ -21,7 +21,8 @@ import {
   Video,
 } from "lucide-react"
 import { requestPreview } from "@/features/browser/browser"
-import { LocalChatImage, screenshotAtom } from "@/features/chat/ChatImage"
+import { LocalChatImage } from "@/features/chat/ChatImage"
+import { screenshotAtom } from "@/features/chat/imageSource"
 import { usePaneOwner } from "@/features/layout/pane"
 import { TerminalOutput } from "../CodeBlock.tsx"
 import { numberField, stringField } from "../inputs.ts"

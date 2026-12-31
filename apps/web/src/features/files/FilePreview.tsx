@@ -52,7 +52,7 @@ export default function FilePreview({
   }
   return (
     <ChatThreadProvider session={session}>
-      <article className="mx-auto w-full max-w-3xl px-6 py-5">
+      <article data-chat-images="" className="mx-auto w-full max-w-3xl px-6 py-5">
         <Streamdown
           key={`${colorTheme}-${theme}`}
           className="text-sm leading-relaxed [&_pre]:text-xs"
