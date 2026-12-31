@@ -3,6 +3,10 @@ import {
   UNCOMMITTED_SHA,
   WritingUnavailable,
   type CheckLog,
+  ciStateOf,
+  type ForgeAddress,
+  type ForgeCard,
+  type ForgeLookup,
   type ForgeIssueDetail,
   type IssueList,
   tailOfLog,
@@ -122,6 +126,8 @@ const targetOf = (remote: Remote | null, branch: string | null): ForgeTarget | n
   return { ...repo, branch }
 }
 
+const GITHUB_HOST = "github.com"
+
 const BLAME_PICTURE_WAIT = "2 seconds"
 
 const FRESH_FEED_WAIT = "8 seconds"
@@ -201,6 +207,12 @@ export class PullRequestService extends Context.Service<
       ForgeIssueDetail,
       ProjectNotFound | GitError | GitHubError | GitLabError | PullRequestUnavailable
     >
+    readonly home: (
+      projectId: string,
+    ) => Effect.Effect<ForgeAddress | null, ProjectNotFound | GitError>
+    readonly lookup: (
+      link: ForgeLookup,
+    ) => Effect.Effect<ForgeCard, GitHubError | GitLabError | PullRequestUnavailable>
     readonly writeDescription: (
       sessionId: string,
       base: string,
@@ -1270,6 +1282,83 @@ export class PullRequestService extends Context.Service<
         return yield* forgeOf(remote).issue(number)
       })
 
+      const home = Effect.fn("PullRequestService.home")(function* (projectId: string) {
+        if (isNoProject(projectId)) return null
+        const remote = yield* remoteOf(yield* projects.get(projectId))
+        if (remote === null) return null
+        return (
+          remote.forge === "github"
+            ? { forge: "github", host: GITHUB_HOST, repo: remote.fullName }
+            : { forge: "gitlab", host: remote.host, repo: remote.fullPath }
+        ) satisfies ForgeAddress
+      })
+
+      const forgeAt = ({ forge, host, repo }: ForgeAddress) =>
+        Effect.gen(function* () {
+          if (forge === "github" && sameHost(host, GITHUB_HOST)) {
+            return forgeOf({ forge, fullName: repo })
+          }
+          const { host: connected } = yield* gitlab.credentials
+          if (forge === "gitlab" && sameHost(host, connected)) {
+            return forgeOf({ forge, host: connected, fullPath: repo })
+          }
+          return yield* new PullRequestUnavailable({ reason: `${host} is not connected.` })
+        })
+
+      const lookup = Effect.fn("PullRequestService.lookup")(function* (link: ForgeLookup) {
+        const { forge, repo } = link.at
+        const client = yield* forgeAt(link.at)
+        if (link._tag === "repo") {
+          const about = yield* client.about
+          return {
+            forge,
+            kind: "repo",
+            repo,
+            number: null,
+            title: about.description ?? "",
+            url: about.url,
+            state: null,
+            author: null,
+            ci: null,
+            date: about.updatedAt,
+          } satisfies ForgeCard
+        }
+        if (link.kind === "issue") {
+          const { issue: found, isPull } = yield* client.item(link.number)
+          if (!isPull) {
+            return {
+              forge,
+              kind: "issue",
+              repo,
+              number: found.number,
+              title: found.title,
+              url: found.url,
+              state: found.state,
+              author: found.author,
+              ci: null,
+              date: found.updatedAt,
+            } satisfies ForgeCard
+          }
+        }
+        const pull = yield* client.pull(link.number)
+        const settled = pull.state === "merged" || pull.state === "closed"
+        const checks = settled
+          ? []
+          : yield* client.checks(pull).pipe(Effect.orElseSucceed(() => []))
+        return {
+          forge,
+          kind: "pull",
+          repo,
+          number: pull.number,
+          title: pull.title,
+          url: pull.url,
+          state: pull.state,
+          author: pull.author,
+          ci: ciStateOf(checks.map((check) => check.status)),
+          date: pull.mergedAt ?? pull.createdAt,
+        } satisfies ForgeCard
+      })
+
       const checkLog = Effect.fn("PullRequestService.checkLog")(function* (
         sessionId: string,
         name: string,
@@ -1518,6 +1607,8 @@ export class PullRequestService extends Context.Service<
         writeDescription,
         issues,
         issue,
+        home,
+        lookup,
         checkLog,
         publication,
         commits: commitsOf,

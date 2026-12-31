@@ -1,40 +1,27 @@
 import {
   attentionLevel,
-  checksFailed,
   type MessageHit,
   type Project,
   type Session,
   type SessionStatus,
   isNoProject,
   NO_PROJECT,
+  PROVIDER_NAMES,
 } from "@humanity/contracts"
 import { memo, type ReactNode } from "react"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
-import {
-  Archive,
-  ArchiveRestore,
-  CircleX,
-  GitBranch,
-  GitFork,
-  Network,
-  PencilLine,
-} from "lucide-react"
+import { Archive, ArchiveRestore, GitBranch, GitFork, PencilLine } from "lucide-react"
 import { runsTitle } from "@/features/compare/runs"
 import { useRunsOf } from "@/features/compare/useRuns"
 import { SearchSnippet } from "@/components/SearchSnippet"
 import { NoProjectIcon, ProjectIcon } from "@/features/projects/ProjectIcon"
+import { ProviderIcon, providersOf } from "@/features/providers/ProviderIcon"
 import { useHasComposerDraft } from "@/features/session/drafts"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { STATUS_TONE, TONE_TEXT } from "@/features/session/statusTone"
+import { TONE_TEXT } from "@/features/session/statusTone"
 import { formatElapsed, useNow } from "@/lib/elapsed"
-import { useUiPreferences } from "@/lib/uiPreferences"
-import { THREAD_STATE, ThreadStatus } from "@/features/session/ThreadStatus"
-import {
-  approvalSession,
-  usePendingApprovals,
-  useThreadTelemetry,
-} from "@/features/telemetry/atoms"
+import { ThreadStatus } from "@/features/session/ThreadStatus"
 import { PullRequestIcon } from "@/features/telemetry/ThreadBadges"
 import { useAtom } from "@effect/atom-react"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -42,10 +29,12 @@ import { isShelved } from "./ArchiveThreadButton.tsx"
 import { selectedThreadsAtom, toggleSelected } from "./atoms.ts"
 import { useOpenBeside } from "@/features/panes/openBeside"
 import { useShownThreads } from "@/features/panes/shownThreads"
-import { childAttentionLabel } from "./childAttention.ts"
-import { MONO, NOW } from "./nowLook.ts"
+import { NowIcon, spokenBefore } from "./NowIcon.tsx"
+import { AT_REST, MONO, NOW } from "./nowLook.ts"
 import { ThreadCard } from "./ThreadCard.tsx"
-import { threadNow, type ThreadNow } from "./threadNow.ts"
+import { useMinimalRows } from "./ThreadList.tsx"
+import type { ThreadNow } from "./threadNow.ts"
+import { useThreadNow } from "./useThreadNow.ts"
 
 export const ThreadLink = memo(function ThreadLink({
   session,
@@ -64,8 +53,7 @@ export const ThreadLink = memo(function ThreadLink({
   readonly hit?: MessageHit | undefined
   readonly inArchive?: boolean
 }) {
-  const [{ threadRows }] = useUiPreferences()
-  const minimal = threadRows === "minimal"
+  const minimal = useMinimalRows()
   const [selected, setSelected] = useAtom(selectedThreadsAtom)
   const selecting = selected.size > 0
   const runs = useRunsOf(session)
@@ -119,7 +107,6 @@ export const ThreadLink = memo(function ThreadLink({
         <MinimalRow
           session={session}
           runs={runs}
-          attention={attention}
           hit={hit}
           archived={!inArchive && isShelved(session)}
         />
@@ -129,9 +116,8 @@ export const ThreadLink = memo(function ThreadLink({
           runs={runs}
           project={project}
           open={open !== undefined}
-          attention={attention}
           hit={hit}
-          archived={!inArchive && isShelved(session)}
+          inArchive={inArchive}
         />
       )}
     </Link>
@@ -162,11 +148,13 @@ function TitleLine({
   session,
   runs,
   quiet = false,
+  end,
   children,
 }: {
   readonly session: Session
   readonly runs: ReadonlyArray<Session>
   readonly quiet?: boolean
+  readonly end: ReactNode
   readonly children?: ReactNode
 }) {
   return (
@@ -186,21 +174,27 @@ function TitleLine({
           <span className="sr-only">Unread</span>
         </span>
       )}
-      <span className="grid min-w-6.5 shrink-0 justify-items-end">
-        <ThreadTime session={session} />
-        <span
-          aria-hidden
-          className="invisible col-start-1 row-start-1 hidden items-center gap-1 border border-transparent px-2 text-xs font-medium whitespace-nowrap group-focus-within/menu-item:inline-flex group-hover/menu-item:inline-flex pointer-coarse:inline-flex"
-        >
-          {isShelved(session) ? (
-            <ArchiveRestore className="size-3" />
-          ) : (
-            <Archive className="size-3" />
-          )}
-          {isShelved(session) ? "Unarchive" : "Archive"}
-        </span>
-      </span>
+      {end}
     </div>
+  )
+}
+
+function TimeOrArchive({ session }: { readonly session: Session }) {
+  return (
+    <span className="grid min-w-6.5 shrink-0 justify-items-end">
+      <ThreadTime session={session} />
+      <span
+        aria-hidden
+        className="invisible col-start-1 row-start-1 hidden items-center gap-1 border-x border-transparent px-2 text-xs font-medium whitespace-nowrap group-focus-within/menu-item:inline-flex group-hover/menu-item:inline-flex pointer-coarse:inline-flex"
+      >
+        {isShelved(session) ? (
+          <ArchiveRestore className="size-3" />
+        ) : (
+          <Archive className="size-3" />
+        )}
+        {isShelved(session) ? "Unarchive" : "Archive"}
+      </span>
+    </span>
   )
 }
 
@@ -217,34 +211,26 @@ function DraftMark({ sessionId }: { readonly sessionId: string }) {
 function MinimalRow({
   session,
   runs,
-  attention,
   hit,
   archived,
 }: {
   readonly session: Session
   readonly runs: ReadonlyArray<Session>
-  readonly attention: SessionStatus | undefined
   readonly hit: MessageHit | undefined
   readonly archived: boolean
 }) {
-  const telemetry = useThreadTelemetry(session.id)
+  const { line } = useThreadNow(session)
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-      <TitleLine session={session} runs={runs}>
-        {checksFailed(session, telemetry) ? (
-          <span className="shrink-0 text-destructive">
-            <CircleX className="size-3.5" aria-hidden />
-            <span className="sr-only">Checks failed</span>
-          </span>
+      <TitleLine session={session} runs={runs} end={<TimeOrArchive session={session} />}>
+        {archived || line === undefined ? (
+          <ThreadStatus status={session.status} archived={archived} iconOnly titled={false} />
         ) : (
-          <ThreadStatus
-            status={attentionLevel(session, telemetry) === "working" ? "running" : session.status}
-            archived={archived}
-            iconOnly
-            titled={false}
-          />
+          <span className={cn("shrink-0", TONE_TEXT[NOW[line.kind].tone])}>
+            <NowIcon line={line} />
+            <span className="sr-only">{`${spokenBefore(line)}${line.word}`}</span>
+          </span>
         )}
-        {attention !== undefined && <ChildAttention status={attention} />}
       </TitleLine>
       {hit !== undefined && (
         <SearchSnippet
@@ -261,51 +247,110 @@ function FullRow({
   runs,
   project,
   open,
-  attention,
   hit,
-  archived,
+  inArchive,
 }: {
   readonly session: Session
   readonly runs: ReadonlyArray<Session>
   readonly project: Project
   readonly open: boolean
-  readonly attention: SessionStatus | undefined
   readonly hit: MessageHit | undefined
-  readonly archived: boolean
+  readonly inArchive: boolean
 }) {
-  const telemetry = useThreadTelemetry(session.id)
-  const requests = usePendingApprovals().filter(
-    (approval) => approvalSession(approval) === session.id,
-  )
-  const line = threadNow(session, telemetry, requests)
-  const quiet = line === undefined && !open && runs.every((run) => run.unreadAt == null)
+  const { telemetry, line } = useThreadNow(session)
+  const level = attentionLevel(session, telemetry)
+  const settled = line === undefined || (AT_REST.has(line.kind) && level === "recent")
+  const quiet = settled && !open && runs.every((run) => run.unreadAt == null)
+  const pullRequest = telemetry?.pullRequest
+  const named = pullRequest != null && line?.detail.includes(`#${pullRequest.number}`) === true
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-      <TitleLine session={session} runs={runs} quiet={quiet}>
-        {(archived || session.status === "interrupted") && (
-          <ThreadStatus status={session.status} archived={archived} iconOnly titled={false} />
-        )}
-        {attention !== undefined && <ChildAttention status={attention} />}
-      </TitleLine>
-      <div className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
-        <ThreadBranch session={session} />
-        {runs.length > 1 && <span className="shrink-0 text-xs">{runs.length} runs</span>}
-        <PullRequestIcon telemetry={telemetry} />
-        {!isNoProject(project.id) && (
-          <span className="shrink-0">
-            <ProjectIcon project={project} className="size-3.5" />
-            <span className="sr-only">{project.name}</span>
-          </span>
-        )}
-      </div>
+    <div className="flex min-w-0 flex-1 flex-col">
+      <TitleLine
+        session={session}
+        runs={runs}
+        quiet={quiet}
+        end={<RowStatus session={session} line={line} inArchive={inArchive} />}
+      />
+      {line !== undefined && line.detail !== "" && (
+        <RowDetail line={line} urgent={level === "needs-you"} />
+      )}
       {hit !== undefined && (
         <SearchSnippet
           snippet={hit.snippet}
           className="line-clamp-2 text-xs text-muted-foreground"
         />
       )}
-      {line !== undefined && <NowLine line={line} />}
+      <div className="flex min-w-0 items-center gap-1.5 text-muted-foreground dark:text-muted-foreground/80">
+        {!isNoProject(project.id) && (
+          <span className="shrink-0">
+            <ProjectIcon project={project} className="size-3.5" />
+            <span className="sr-only">{project.name}</span>
+          </span>
+        )}
+        <ThreadBranch session={session} />
+        {runs.length > 1 && <span className="shrink-0 text-xs">{runs.length} runs</span>}
+        {!named && <PullRequestIcon telemetry={telemetry} />}
+        <TimeOrArchive session={session} />
+        {providersOf(runs).map((provider) => (
+          <span key={provider} className="shrink-0">
+            <ProviderIcon provider={provider} className="size-3.5" />
+            <span className="sr-only">{PROVIDER_NAMES[provider]}</span>
+          </span>
+        ))}
+      </div>
     </div>
+  )
+}
+
+function RowStatus({
+  session,
+  line,
+  inArchive,
+}: {
+  readonly session: Session
+  readonly line: ThreadNow | undefined
+  readonly inArchive: boolean
+}) {
+  const archived = !inArchive && isShelved(session)
+  if (line === undefined || archived) {
+    return inArchive ? null : (
+      <span className="text-xs">
+        <ThreadStatus
+          status={session.status}
+          archived={archived}
+          titled={false}
+          className="flex-row-reverse gap-1.5"
+        />
+      </span>
+    )
+  }
+  return (
+    <span
+      className={cn(
+        "flex shrink-0 items-center gap-1.5 text-xs tabular-nums",
+        TONE_TEXT[NOW[line.kind].tone],
+      )}
+    >
+      {line.progress !== undefined && <span className="sr-only">{spokenBefore(line)}</span>}
+      {line.word}
+      <NowIcon line={line} />
+    </span>
+  )
+}
+
+function RowDetail({ line, urgent }: { readonly line: ThreadNow; readonly urgent: boolean }) {
+  return (
+    <span
+      className={cn(
+        "flex min-w-0 items-center gap-1.5 text-xs tabular-nums",
+        urgent ? "text-foreground/85" : "text-muted-foreground",
+      )}
+    >
+      <span className={cn("min-w-0 truncate", MONO.has(line.kind) && "font-mono")}>
+        {line.detail}
+      </span>
+      {line.more > 0 && <span className="shrink-0">+{line.more}</span>}
+    </span>
   )
 }
 
@@ -324,41 +369,6 @@ function ThreadBranch({ session }: { readonly session: Session }) {
       <Icon className="size-3 shrink-0" aria-hidden />
       <span className="sr-only">{session.inWorktree ? "Worktree branch " : "Branch "}</span>
       <span className="min-w-0 truncate font-mono text-xs">{session.branch}</span>
-    </span>
-  )
-}
-
-function NowLine({ line }: { readonly line: ThreadNow }) {
-  const { icon: Icon, tone } = NOW[line.kind]
-  return (
-    <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-      <span className={cn("flex shrink-0 items-center gap-1", TONE_TEXT[tone])}>
-        <Icon className="size-3.5 shrink-0" aria-hidden />
-        {line.kind === "review" && <span className="sr-only">To review: </span>}
-        {line.word}
-      </span>
-      <span className={cn("min-w-0 truncate tabular-nums", MONO.has(line.kind) && "font-mono")}>
-        {line.detail}
-      </span>
-      {line.more > 0 && <span className="shrink-0 tabular-nums">+{line.more}</span>}
-    </span>
-  )
-}
-
-function ChildAttention({ status }: { readonly status: SessionStatus }) {
-  const label = childAttentionLabel(status)
-  const tone = STATUS_TONE[status]
-  const Icon = THREAD_STATE[status].icon
-  return (
-    <span
-      className={cn(
-        "flex shrink-0 items-center gap-0.5 rounded-sm border px-1",
-        tone !== undefined && TONE_TEXT[tone],
-      )}
-    >
-      <Network className="size-3 shrink-0" aria-hidden />
-      <Icon className="size-3 shrink-0" aria-hidden />
-      <span className="sr-only">{label}</span>
     </span>
   )
 }

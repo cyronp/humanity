@@ -1,6 +1,6 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react"
 import {
-  budgetMessage,
+  type BudgetStatus,
   formatBudget,
   type Project,
   type QueuedMessage,
@@ -20,6 +20,9 @@ import { openSettings } from "@/features/settings/settings"
 import { keys } from "@/lib/rpc"
 import { useAction } from "@/lib/useAction"
 import { NARROW_HIDDEN, ShelfError, ShelfRow } from "./ComposerShelf.tsx"
+
+export const spentLine = ({ scope, unit, spent, cap }: BudgetStatus): string =>
+  `${formatBudget(unit, spent)} of ${scope === "thread" ? "this thread's" : "today's"} ${formatBudget(unit, cap)} is used.`
 
 export function BudgetRow({
   sessionId,
@@ -68,14 +71,10 @@ export function BudgetRow({
       <ShelfRow
         icon={<Gauge />}
         tone="warning"
+        urgency="blocked"
         label="Spend cap reached"
-        title={
-          first === undefined
-            ? "The next message waits for a higher cap."
-            : "Paused before the next turn."
-        }
-        detail={budgetMessage(status)}
-        wrap
+        title="Paused."
+        detail={spentLine(status)}
       >
         <Button
           type="button"
@@ -94,7 +93,7 @@ export function BudgetRow({
             disabled={save.pending || sendNow.pending}
             onClick={() => void raise()}
           >
-            Raise to {formatBudget(status.unit, next)}
+            Raise to {formatBudget(status.unit, next).replace(/\.00$/, "")}
           </Button>
         </Hint>
       </ShelfRow>

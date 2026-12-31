@@ -1,7 +1,10 @@
 import { cn } from "cn"
 import type { ComponentProps, ReactNode } from "react"
 import { Kbd } from "@/components/ui/kbd"
+import { Shelf } from "@/features/chat/ComposerShelf"
 import { useIsActivePane } from "@/lib/activePane"
+
+export const TRAY_SURFACE = "tray rounded-2xl border border-border/65 bg-popover"
 
 export const TRAY_BUTTON = "h-8 min-h-0 rounded-full px-3 sm:min-h-0"
 
@@ -15,14 +18,17 @@ export function Tray({
   readonly children: ReactNode
 }) {
   return (
-    <div className={cn("tray flex flex-col border p-1 shadow-sm smooth-25", className)}>
+    <div className="flex min-w-0 flex-col">
+      {shelf !== undefined && <Shelf className="mx-7">{shelf}</Shelf>}
       <div
-        data-slot="composer-rows"
-        className="flex w-full flex-col divide-y divide-border/60 border-b border-border/60 empty:hidden"
+        className={cn(
+          TRAY_SURFACE,
+          "flex flex-col overflow-hidden supports-backdrop-filter:bg-popover/80 supports-backdrop-filter:backdrop-blur-xl",
+          className,
+        )}
       >
-        {shelf}
+        {children}
       </div>
-      {children}
     </div>
   )
 }
@@ -40,7 +46,7 @@ export function TrayHeader({
   readonly children?: ReactNode
 }) {
   return (
-    <div className={cn("flex min-h-9 w-full items-start gap-3 py-2 pr-2 pl-3.75", className)}>
+    <div className={cn("flex min-h-10 w-full items-start gap-3 py-2.5 pr-3 pl-4.5", className)}>
       <p className="min-w-0 flex-1 text-2sm wrap-anywhere text-muted-foreground">
         <span className="mr-1.5 text-sm font-medium text-foreground">{title}</span>
         {detail}
@@ -65,14 +71,17 @@ export function TrayKey({ children }: { readonly children: string }) {
 }
 
 export function TrayWell({ className, ...props }: ComponentProps<"div">) {
-  return <div className={cn("well min-w-0 overflow-hidden smooth-20", className)} {...props} />
-}
-
-export function TrayFooter({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
-      className={cn("flex flex-wrap items-center gap-1 px-1 pt-1.5 pb-1", className)}
+      className={cn(
+        "min-w-0 overflow-hidden border-y border-border/60 first:border-t-0 last:border-b-0",
+        className,
+      )}
       {...props}
     />
   )
+}
+
+export function TrayFooter({ className, ...props }: ComponentProps<"div">) {
+  return <div className={cn("flex flex-wrap items-center gap-1 p-2", className)} {...props} />
 }

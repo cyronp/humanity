@@ -6,12 +6,7 @@ import { AsyncResult } from "effect/reactivity"
 import { ChevronDown } from "lucide-react"
 import { useId, useState } from "react"
 import { Button } from "@/components/ui/button"
-import {
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarMenu,
-  SidebarMenuItem,
-} from "@/components/ui/sidebar"
+import { SidebarGroup, SidebarGroupContent, SidebarMenuItem } from "@/components/ui/sidebar"
 import { foldRunsBy } from "@/features/compare/runs"
 import { allSessionsAtom } from "@/features/session/atoms"
 import {
@@ -20,8 +15,8 @@ import {
   selectHistory,
   type ThreadFilter,
 } from "./threadFilter.ts"
-import { ArchiveThreadButton } from "./ArchiveThreadButton.tsx"
 import { ThreadLink } from "./ThreadLink.tsx"
+import { ArchivableThread, ThreadList } from "./ThreadList.tsx"
 import { RenamableThread } from "./ThreadRename.tsx"
 import { useThreadMenu } from "./ThreadMenu.tsx"
 import { useDropTarget, useThreadDrag } from "./threadDrag.ts"
@@ -100,7 +95,7 @@ export function ThreadHistory({
                 : "No ended or archived threads yet."}
             </p>
           ) : (
-            <SidebarMenu className="gap-0.5">
+            <ThreadList>
               {shown.map((thread) => (
                 <DraggableItem
                   key={thread.session.id}
@@ -117,7 +112,7 @@ export function ThreadHistory({
                   />
                 </DraggableItem>
               ))}
-            </SidebarMenu>
+            </ThreadList>
           )}
           {remaining > 0 && (
             <Button
@@ -149,11 +144,7 @@ function DraggableItem({
   return (
     <SidebarMenuItem {...drag} className="data-dragging:opacity-40" onContextMenu={onContextMenu}>
       <RenamableThread session={session}>
-        {children}
-        <ArchiveThreadButton
-          session={session}
-          className="absolute top-1 right-1.5 bg-sidebar-accent opacity-0 transition-opacity group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 pointer-coarse:opacity-100"
-        />
+        <ArchivableThread session={session}>{children}</ArchivableThread>
       </RenamableThread>
     </SidebarMenuItem>
   )

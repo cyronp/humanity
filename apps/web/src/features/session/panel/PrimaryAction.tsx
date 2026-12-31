@@ -21,7 +21,7 @@ import {
   GitPullRequest,
   Sparkles,
 } from "lucide-react"
-import { type ComponentProps, type ReactNode, useId, useState } from "react"
+import { type ComponentProps, type ReactNode, useId, useRef, useState } from "react"
 import { Hint, Hinted } from "@/components/Hint"
 import { ErrorNote } from "@/components/ErrorNote"
 import { Button } from "@/components/ui/button"
@@ -43,6 +43,7 @@ import {
   useWritingEnabled,
   writeCommitMessageAtom,
 } from "../atoms.ts"
+import { useIsWide } from "@/lib/useIsWide"
 import { isBusy } from "../state.ts"
 import {
   commitPaths,
@@ -53,6 +54,7 @@ import {
 } from "./publication.ts"
 import { withSecretsCheck } from "@/features/secrets/secretsPrompt"
 import { EMPTY_COMMIT_DRAFT, useCommitDraft } from "../drafts.ts"
+import { useCommitRequest } from "./commitRequest.ts"
 
 export const WAIT_FOR_AGENT = "Available when the agent finishes."
 
@@ -215,16 +217,20 @@ function MethodList<M extends string>({
 
 type CommitMethod = "commit" | "commit-push"
 
+const COMMIT_ROOMY_WIDTH = 360
+
 export function CommitBar({
   session,
   publication,
   files,
+  checks,
   onCommitted,
   onPushFailed,
 }: {
   readonly session: Session
   readonly publication: BranchPublication
   readonly files: ReadonlyArray<FileDiff>
+  readonly checks?: ReactNode
   readonly onCommitted: () => void
   readonly onPushFailed: (error: PanelError) => void
 }) {
@@ -239,7 +245,11 @@ export function CommitBar({
   const setMessage = (next: string) => setCommitDraft((current) => ({ ...current, message: next }))
   const [pending, setPending] = useState<CommitMethod | null>(null)
   const [error, setError] = useState<PanelError>()
+  const field = useRef<HTMLTextAreaElement>(null)
+  const [attachBox, roomy] = useIsWide(COMMIT_ROOMY_WIDTH)
+  useCommitRequest(session.id, () => field.current?.focus())
   const busy = isBusy(session.status)
+  const writeLabel = writing ? "Writing…" : message.trim() === "" ? "Write it" : "Rewrite"
 
   const picked = files.filter((file) => !left.has(file.filePath))
   const everything = picked.length === files.length
@@ -318,13 +328,18 @@ export function CommitBar({
   }
 
   return (
-    <div className="flex shrink-0 flex-col border-t border-(--frame)">
+    <div
+      ref={attachBox}
+      className="m-2.5 flex shrink-0 flex-col overflow-hidden rounded-2xl border border-border/65 bg-popover"
+    >
+      {checks}
       {error !== undefined && (
         <div className="p-3 pb-0">
           <ErrorNote title={error.title} message={error.message} />
         </div>
       )}
       <Textarea
+        ref={field}
         data-commit-message
         value={message}
         onChange={(event) => setMessage(event.target.value)}
@@ -339,21 +354,29 @@ export function CommitBar({
         rows={1}
         className="block max-h-34 min-h-10 resize-none rounded-none border-0 bg-transparent px-3.5 pt-3 pb-1.5 text-2sm shadow-none focus-visible:ring-0 md:text-2sm dark:bg-transparent"
       />
-      <div className="flex flex-wrap items-center justify-end gap-1 p-1.5 pt-0 **:data-[slot=button]:h-8 **:data-[slot=button]:rounded-full **:data-[slot=button]:px-3">
+      <div
+        className={cn(
+          "flex flex-wrap items-center justify-end gap-1 p-1.5 pt-0 **:data-[slot=button]:h-8 **:data-[slot=button]:rounded-full",
+          roomy ? "**:data-[slot=button]:px-3" : "**:data-[slot=button]:px-2.5",
+        )}
+      >
         {writes && (
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={writing || picked.length === 0}
-            onClick={() => void write()}
-            className="mr-auto -ml-1 text-muted-foreground"
-          >
-            {writing ? <Spinner className="size-3.5" /> : <Sparkles />}
-            {writing ? "Writing…" : message.trim() === "" ? "Write it" : "Rewrite"}
-          </Button>
+          <Hint label={roomy ? undefined : writeLabel}>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={writing || picked.length === 0}
+              onClick={() => void write()}
+              aria-label={writeLabel}
+              className="mr-auto -ml-1 text-muted-foreground"
+            >
+              {writing ? <Spinner className="size-3.5" /> : <Sparkles />}
+              {roomy && writeLabel}
+            </Button>
+          </Hint>
         )}
         <Hinted hint={busy ? WAIT_FOR_AGENT : null}>
-          <div className="flex items-center gap-1">
+          <div className={cn("flex items-center", roomy && "gap-1")}>
             {canPush && (
               <Hint label={`Commit, then push ${branch} to origin`}>
                 <Button

@@ -221,7 +221,7 @@ export function ThreadPanes({
                           size="icon-sm"
                           label="Close this side"
                           side="bottom"
-                          className="mr-3.25 text-muted-foreground"
+                          className="mr-[max(0px,calc(0.8125rem-var(--titlebar-controls)))] text-muted-foreground"
                           onClick={() => close(thread)}
                         >
                           <X />

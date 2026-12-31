@@ -1,3 +1,4 @@
+import { cn } from "cn"
 import { lazy, type ReactNode, Suspense, useMemo, useRef } from "react"
 import { ResizeHandle } from "@/components/ResizeHandle"
 import { useSidebarYields } from "@/components/ui/sidebar"
@@ -6,14 +7,14 @@ import { useTool } from "@/features/workflow/useWorkflow"
 import { useIsBelowWidth } from "@/hooks/use-below-width"
 import { useStoredWidth } from "@/lib/resize"
 import { appPanel, type AppPanelRequest } from "./appPanelState.ts"
-import { SharedWindow } from "./pane.ts"
+import { AtWindowCorner, SharedWindow } from "./pane.ts"
 
 const ActivityPanel = lazy(() => import("@/features/activity/ActivityPanel"))
 const ImportPanel = lazy(() => import("@/features/imports/ImportPanel"))
 const MergePanel = lazy(() => import("@/features/merge-simulator/MergePanel"))
 const BookmarksPanel = lazy(() => import("@/features/library/BookmarksPanel"))
 
-const DEFAULT_WIDTH = 416
+const DEFAULT_WIDTH = 480
 const MIN_WIDTH = 320
 const MAX_SHARE = 0.6
 /** Below this the panel covers the page instead of sharing the window with it. */
@@ -82,19 +83,27 @@ export function WithAppPanel({
   const [stored, setWidth] = useStoredWidth("humanity.appPanelWidth")
   const width = Math.max(MIN_WIDTH, stored ?? DEFAULT_WIDTH)
   const row = useRef<HTMLDivElement>(null)
+  const beside = request !== undefined && !covers
   useSidebarYields(request !== undefined)
   const leave = () => {
     if (covers) appPanel.close()
   }
   return (
     <div ref={row} className="relative flex min-h-0 min-w-0 flex-1">
-      <SharedWindow value={request !== undefined && !covers}>
-        <div className="flex min-w-0 flex-1 flex-col">{children}</div>
+      <SharedWindow value={beside}>
+        <AtWindowCorner value={!beside}>
+          <div className="relative flex min-w-0 flex-1 flex-col">{children}</div>
+        </AtWindowCorner>
       </SharedWindow>
       {request !== undefined && (
         <aside
           aria-label={NAMES[request.kind]}
-          className="panel relative z-30 mt-12 flex min-h-0 shrink-0 flex-col border-t border-l max-md:absolute max-md:inset-x-0 max-md:top-12 max-md:bottom-0 max-md:mt-0 max-md:border-l-0"
+          className={cn(
+            "panel flex min-h-0 flex-col",
+            covers
+              ? "absolute inset-x-0 top-12 bottom-0 z-30 border-t"
+              : "relative shrink-0 border-l [--pane-drag:drag] [--pane-end:var(--titlebar-controls)] [--pane-height:3rem]",
+          )}
           style={covers ? undefined : { width, maxWidth: `${MAX_SHARE * 100}%` }}
         >
           {!covers && (

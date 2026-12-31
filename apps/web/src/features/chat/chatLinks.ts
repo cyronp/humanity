@@ -2,6 +2,9 @@ import {
   type ChatMessage,
   type CommitSummary,
   type Forge,
+  type ForgeAddress,
+  FORGE_REPO,
+  type ForgeLookup,
   HUMANITY_MCP_SERVER,
   imageMimeTypeOf,
   isScreenshotName,
@@ -17,18 +20,21 @@ import {
   workspacePathProblem,
 } from "@humanity/contracts"
 
-export type ForgeLinkKind = "pull" | "issue" | "commit" | "repo" | "other"
+export type ForgeLinkKind =
+  "pull" | "issue" | "commit" | "repo" | "file" | "branch" | "compare" | "release" | "run" | "other"
 
 export interface ForgeLink {
   readonly forge: Forge
+  readonly host: string
   readonly kind: ForgeLinkKind
   readonly repo: string
   readonly number: number | null
   readonly label: string
+  readonly detail: string | null
 }
 
-const GITHUB_HOSTS = new Set(["github.com", "www.github.com"])
-const GITLAB_HOSTS = new Set(["gitlab.com", "www.gitlab.com"])
+const GITHUB_HOST = "github.com"
+const GITLAB_HOST = "gitlab.com"
 
 const GITHUB_RESERVED = new Set([
   "about",
@@ -73,6 +79,14 @@ const GITLAB_RESERVED = new Set([
 const NUMBER = /^\d+$/
 const SHA = /^[0-9a-f]{7,40}$/i
 
+const decoded = (text: string): string => {
+  try {
+    return decodeURIComponent(text)
+  } catch {
+    return text
+  }
+}
+
 const httpUrl = (href: string): URL | undefined => {
   try {
     const url = new URL(href)
@@ -82,53 +96,125 @@ const httpUrl = (href: string): URL | undefined => {
   }
 }
 
-const item = (
+const LINES = /^#L(\d+)(?:C\d+)?(?:-L?(\d+)(?:C\d+)?)?$/
+
+const linesOf = (hash: string): string => {
+  const match = LINES.exec(hash)
+  if (match?.[1] === undefined) return ""
+  return match[2] === undefined || match[2] === match[1]
+    ? `:${match[1]}`
+    : `:${match[1]}-${match[2]}`
+}
+
+type Page = Pick<ForgeLink, "kind" | "label"> & Partial<Pick<ForgeLink, "number" | "detail">>
+
+const pageOf = (
   forge: Forge,
   repo: string,
-  section: string | undefined,
-  id: string | undefined,
-  pull: string,
-): ForgeLink => {
-  if (section === undefined) return { forge, kind: "repo", repo, number: null, label: repo }
-  if (section === pull && id !== undefined && NUMBER.test(id)) {
-    const symbol = forge === "github" ? "#" : "!"
-    return { forge, kind: "pull", repo, number: Number(id), label: `${repo}${symbol}${id}` }
+  segments: ReadonlyArray<string>,
+  hash: string,
+): Page => {
+  const [section, id, ...rest] = segments
+  const other: Page = { kind: "other", label: repo }
+  if (section === undefined) return { kind: "repo", label: repo }
+  if (id === undefined) return other
+  const tail = rest.join("/")
+  const whole = segments.slice(1).join("/")
+  if (section === (forge === "github" ? "pull" : "merge_requests") && NUMBER.test(id))
+    return {
+      kind: "pull",
+      number: Number(id),
+      label: `${repo}${forge === "github" ? "#" : "!"}${id}`,
+    }
+  if (section === "issues" && NUMBER.test(id))
+    return { kind: "issue", number: Number(id), label: `${repo}#${id}` }
+  if (section === "commit" && SHA.test(id))
+    return { kind: "commit", label: `${repo}@${id.slice(0, 7)}` }
+  if ((section === "blob" || section === "blame") && tail !== "") {
+    const lines = linesOf(hash)
+    return {
+      kind: "file",
+      label: `${tail.slice(tail.lastIndexOf("/") + 1)}${lines}`,
+      detail: `${tail}${lines}`,
+    }
   }
-  if (section === "issues" && id !== undefined && NUMBER.test(id))
-    return { forge, kind: "issue", repo, number: Number(id), label: `${repo}#${id}` }
-  if (section === "commit" && id !== undefined && SHA.test(id))
-    return { forge, kind: "commit", repo, number: null, label: `${repo}@${id.slice(0, 7)}` }
-  return { forge, kind: "other", repo, number: null, label: repo }
+  if (section === "tree") return { kind: "branch", label: `${repo}@${whole}`, detail: whole }
+  if (section === "compare") return { kind: "compare", label: whole, detail: whole }
+  if (section === "releases") {
+    const tag = forge === "gitlab" ? whole : id === "tag" ? tail : ""
+    return tag === "" ? other : { kind: "release", label: `${repo} ${tag}`, detail: tag }
+  }
+  const run = forge === "github" ? (section === "actions" && id === "runs" ? rest[0] : "") : id
+  if (run !== undefined && NUMBER.test(run)) {
+    if (forge === "github") return { kind: "run", label: `Run ${run}` }
+    if (section === "pipelines") return { kind: "run", label: `Pipeline ${run}` }
+    if (section === "jobs") return { kind: "run", label: `Job ${run}` }
+  }
+  return other
 }
 
 export const parseForgeLink = (href: string): ForgeLink | undefined => {
   const url = httpUrl(href)
   if (url === undefined) return undefined
-  const host = url.hostname.toLowerCase()
-  const segments = url.pathname.split("/").filter((segment) => segment !== "")
-  if (GITHUB_HOSTS.has(host)) {
-    const [owner, name, section, id] = segments
+  const host = url.hostname.toLowerCase().replace(/^www\./, "")
+  const segments = url.pathname
+    .split("/")
+    .filter((segment) => segment !== "")
+    .map(decoded)
+  const linked = (forge: Forge, repo: string, page: ReadonlyArray<string>): ForgeLink => ({
+    forge,
+    host: url.host.toLowerCase().replace(/^www\./, ""),
+    repo,
+    number: null,
+    detail: null,
+    ...pageOf(forge, repo, page, url.hash),
+  })
+  if (host === GITHUB_HOST) {
+    const [owner, name, ...page] = segments
     if (owner === undefined || name === undefined) return undefined
     if (GITHUB_RESERVED.has(owner.toLowerCase())) return undefined
-    return item("github", `${owner}/${name.replace(/\.git$/, "")}`, section, id, "pull")
+    return linked("github", `${owner}/${name.replace(/\.git$/, "")}`, page)
   }
   const dash = segments.indexOf("-")
   if (dash >= 2) {
-    const repo = segments.slice(0, dash).join("/")
-    const section = segments[dash + 1]
-    if (section === undefined) return undefined
-    return item("gitlab", repo, section, segments[dash + 2], "merge_requests")
+    const page = segments.slice(dash + 1)
+    if (page.length === 0) return undefined
+    return linked("gitlab", segments.slice(0, dash).join("/"), page)
   }
-  if (GITLAB_HOSTS.has(host) && segments.length >= 2) {
+  if (host === GITLAB_HOST && segments.length >= 2) {
     const [first = ""] = segments
     if (GITLAB_RESERVED.has(first.toLowerCase())) return undefined
-    return item("gitlab", segments.join("/").replace(/\.git$/, ""), undefined, undefined, "")
+    return linked("gitlab", segments.join("/").replace(/\.git$/, ""), [])
   }
   return undefined
 }
 
+export const onKnownForge = ({ host }: ForgeLink): boolean =>
+  host === GITHUB_HOST || host === GITLAB_HOST
+
+export const forgeLookupOf = (link: ForgeLink): ForgeLookup | undefined => {
+  const at: ForgeAddress = { forge: link.forge, host: link.host, repo: link.repo }
+  if (!FORGE_REPO.test(link.repo) || link.repo.length > 300) return undefined
+  if (link.kind === "repo") return { _tag: "repo", at }
+  if ((link.kind === "pull" || link.kind === "issue") && link.number !== null && link.number > 0)
+    return { _tag: "item", at, kind: link.kind, number: link.number }
+  return undefined
+}
+
+export const forgeItemUrl = (
+  home: ForgeAddress,
+  symbol: "#" | "!",
+  number: number,
+  repo = home.repo,
+): string | undefined => {
+  if (home.forge === "github")
+    return symbol === "#" ? `https://${home.host}/${repo}/issues/${number}` : undefined
+  return `https://${home.host}/${repo}/-/${symbol === "#" ? "issues" : "merge_requests"}/${number}`
+}
+
 export const sameForgeItem = (a: ForgeLink, b: ForgeLink): boolean =>
   a.forge === b.forge &&
+  a.host === b.host &&
   a.kind === b.kind &&
   a.number === b.number &&
   a.repo.toLowerCase() === b.repo.toLowerCase()
@@ -239,14 +325,6 @@ const namesFile = (url: string) =>
   !hasScheme(url) &&
   parseThreadHref(url) === undefined
 
-const decoded = (text: string): string => {
-  try {
-    return decodeURIComponent(text)
-  } catch {
-    return text
-  }
-}
-
 const fileUrlPath = (url: string): string | undefined => {
   if (!/^file:/i.test(url) || !URL.canParse(url)) return undefined
   const { host, pathname, hash } = new URL(url)
@@ -297,7 +375,9 @@ const insideWorktree = (normalized: string, folder: string): string | undefined 
   const inside =
     root !== "" && lower.startsWith(`${rootLower}/`)
       ? normalized.slice(root.length + 1)
-      : root !== "" && unescapedRootLower !== rootLower && lower.startsWith(`${unescapedRootLower}/`)
+      : root !== "" &&
+          unescapedRootLower !== rootLower &&
+          lower.startsWith(`${unescapedRootLower}/`)
         ? normalized.slice(unescapedRootLower.length + 1)
         : normalized
   return workspacePathProblem(inside) === undefined ? inside : undefined
@@ -378,7 +458,12 @@ const screenshotDetailOf = (output: string): string | undefined => {
 export const turnMediaOf = (
   steps: ReadonlyArray<
     | { readonly _tag: "text" | "thinking" }
-    | { readonly _tag: "tool"; readonly toolUseId: string; readonly toolName: string; readonly input: unknown }
+    | {
+        readonly _tag: "tool"
+        readonly toolUseId: string
+        readonly toolName: string
+        readonly input: unknown
+      }
   >,
   toolCalls: Readonly<Record<string, ToolCall>>,
   reply: ReadonlyArray<ReplyPart>,

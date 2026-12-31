@@ -171,7 +171,7 @@ function Draft({
   return (
     <>
       <GuestHeader name="Bug report" onClose={close}>
-        <span className="pl-1.5 font-medium">Report a bug</span>
+        <span className="shrink-0 pl-1.5 font-medium">Report a bug</span>
         <span className="min-w-0 truncate text-xs text-muted-foreground">
           Secrets are hidden. Nothing is sent from here.
         </span>

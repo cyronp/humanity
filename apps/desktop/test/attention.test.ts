@@ -21,6 +21,9 @@ const failing = (id: string): ThreadTelemetry => ({
   pending: 0,
   activity: null,
   backgroundAgents: 0,
+  progress: null,
+  stuck: null,
+  stopped: null,
   diff: null,
   toReview: null,
   pullRequest: { number: 7, state: "open", ci: "failing", own: true, mergesWhenReady: false },
@@ -40,6 +43,19 @@ describe("attentionOf", () => {
     )
     expect(attention).toEqual({ waiting: 2, errors: 1, checks: 0 })
     expect(attentionTotal(attention)).toBe(3)
+  })
+
+  it("leaves out a thread that goes on by itself when the plan's limit resets", () => {
+    const stopped = (id: string, goesOnAt: string | null): ThreadTelemetry => ({
+      ...failing(id),
+      pullRequest: null,
+      stopped: { _tag: "limit", resetsAt: null, goesOnAt },
+    })
+    const attention = attentionOf(
+      [thread("a", "error"), thread("b", "error")],
+      [stopped("a", "2026-12-01T18:00:00.000Z"), stopped("b", null)],
+    )
+    expect(attention).toEqual({ waiting: 0, errors: 1, checks: 0 })
   })
 
   it("counts finished threads whose pull request has failing checks", () => {

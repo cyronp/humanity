@@ -285,8 +285,9 @@ export function ToolPanel({
     cn(
       "relative flex min-h-0 min-w-0 flex-1 flex-col",
       index === 0 && sized && "@[35.25rem]/tools:flex-[0_0_var(--split)]",
+      index === 0 && panes.length > 1 && "@[35.25rem]/tools:[--pane-end:0px]",
       index === 1 &&
-        "border-t border-(--frame) @[35.25rem]/tools:border-t-0 @[35.25rem]/tools:border-l",
+        "border-t border-(--frame) [--pane-start:0px] @[35.25rem]/tools:border-t-0 @[35.25rem]/tools:border-l @max-[35.25rem]/tools:[--pane-drag:initial] @max-[35.25rem]/tools:[--pane-end:0px] @max-[35.25rem]/tools:[--pane-height:initial]",
     )
   const guest = (pane: GuestTool, shown: boolean) => {
     const props = {
@@ -596,7 +597,7 @@ function GitBody({
   const diff = useAtomValue(sessionDiffAtom(session.id))
   const commits = useAtomValue(sessionCommitsAtom(session.id))
   const tabsId = useId()
-  const [attachTabs, wide] = useIsWide(REVIEW_SPLIT_MIN_WIDTH)
+  const [attachWell, wide] = useIsWide(REVIEW_SPLIT_MIN_WIDTH)
 
   const files = AsyncResult.isSuccess(diff) ? diff.value.files : []
   const pullRequest = feed?.pullRequest ?? null
@@ -638,7 +639,8 @@ function GitBody({
   const changed = view === "changes" && scope !== undefined ? shown : files.length
 
   const counts: Partial<Record<GitView, ReactNode>> = {
-    changes: changed > 0 ? <TabCount>{changed}</TabCount> : null,
+    changes:
+      changed > 0 ? <TabCount className="@max-[18rem]/git:hidden">{changed}</TabCount> : null,
     commits: AsyncResult.isSuccess(commits) ? (
       <TabCount
         className={ROOMY_ONLY}
@@ -661,38 +663,54 @@ function GitBody({
       ? null
       : footerNote({ action, publication, changed: files.length, feed })
 
-  const footer = publication !== undefined && (action !== null || (note?.text ?? "") !== "") && (
+  const footer = (
     <div className="shrink-0">
-      {action?.kind === "commit" ? (
+      {publication !== undefined && action?.kind === "commit" ? (
         <CommitBar
           session={session}
           publication={publication}
           files={files}
+          checks={
+            <ChecksBar
+              sessionId={session.id}
+              onInsert={onInsert}
+              className="border-b border-border/60"
+            />
+          }
           onCommitted={() => onStoredChange(pullRequest === null ? "commits" : "pull-request")}
           onPushFailed={setError}
         />
       ) : (
-        <PaneFooter>
-          <span
-            className={cn(
-              "min-w-0 flex-1 truncate text-xs",
-              note?.tone === "destructive" ? "text-destructive" : "text-muted-foreground",
-            )}
-            title={note?.text}
-          >
-            {note?.text}
-          </span>
-          {action !== null && (
-            <PrimaryAction
-              action={action}
-              session={session}
-              publication={publication}
-              feed={feed}
-              onError={setError}
-              onOpenPullRequest={onOpenPullRequest}
-            />
+        <>
+          <ChecksBar
+            sessionId={session.id}
+            onInsert={onInsert}
+            className="border-t border-(--frame)"
+          />
+          {publication !== undefined && (action !== null || (note?.text ?? "") !== "") && (
+            <PaneFooter>
+              <span
+                className={cn(
+                  "min-w-0 flex-1 truncate text-xs",
+                  note?.tone === "destructive" ? "text-destructive" : "text-muted-foreground",
+                )}
+                title={note?.text}
+              >
+                {note?.text}
+              </span>
+              {action !== null && (
+                <PrimaryAction
+                  action={action}
+                  session={session}
+                  publication={publication}
+                  feed={feed}
+                  onError={setError}
+                  onOpenPullRequest={onOpenPullRequest}
+                />
+              )}
+            </PaneFooter>
           )}
-        </PaneFooter>
+        </>
       )}
     </div>
   )
@@ -716,13 +734,14 @@ function GitBody({
         open={openFiles}
         onOpenChange={onFileOpenChange}
         split={split}
+        footer={split ? footer : undefined}
       />
     </Suspense>
   )
 
   return (
     <>
-      <PaneHeader ref={attachTabs} className="@container/git pl-1">
+      <PaneHeader className="@container/git pl-1">
         <div className="hidden max-w-72 min-w-0 shrink-0 items-center px-3 @4xl/git:flex">
           {heading}
         </div>
@@ -746,7 +765,7 @@ function GitBody({
                   aria-controls={`${tabsId}-panel`}
                   onClick={() => setView(each)}
                   className={cn(
-                    "flex h-7 shrink-0 items-center gap-1.5 rounded-[10px] px-2.5 whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                    "flex h-7 shrink-0 items-center gap-1.5 rounded-[10px] px-2.5 @max-[18rem]/git:px-2 whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
                     selected
                       ? "bg-selected font-medium text-foreground"
                       : "text-muted-foreground hover:bg-foreground/8 hover:text-foreground",
@@ -770,8 +789,7 @@ function GitBody({
         </div>
         <div className="flex shrink-0 items-center gap-0.5">{actions}</div>
       </PaneHeader>
-      <PaneWell>
-        <ChecksBar sessionId={session.id} onInsert={onInsert} />
+      <PaneWell ref={attachWell}>
         {error !== undefined && (
           <div className="relative shrink-0 border-b p-3">
             <ErrorNote title={error.title} message={error.message} />
@@ -813,7 +831,7 @@ function GitBody({
           </ScrollArea>
         )}
       </PaneWell>
-      {footer}
+      {!split && footer}
     </>
   )
 }

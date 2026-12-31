@@ -94,7 +94,7 @@ import {
   takePreviewRequest,
   updateTab,
 } from "./browser.ts"
-import { PaneFooter, PaneWell } from "@/features/session/panel/Pane"
+import { PANE_HEADER, PaneFooter, PaneWell } from "@/features/session/panel/Pane"
 import { desktopPreview } from "./desktop.ts"
 import { AnnotateDialog } from "./AnnotateDialog.tsx"
 import {
@@ -1074,10 +1074,7 @@ function Toolbar({
     onSubmit(draft)
   }
   return (
-    <form
-      onSubmit={submit}
-      className="flex h-10 shrink-0 items-center gap-1 pr-1.5 pl-1 **:data-[slot=button]:rounded-[10px]"
-    >
+    <form onSubmit={submit} className={cn(PANE_HEADER, "pl-1")}>
       {leading}
       <Input
         value={draft}

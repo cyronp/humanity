@@ -1,4 +1,4 @@
-import { type ChecksResult, type ForgeIssueDetail, plural } from "@humanity/contracts"
+import { type ChecksResult, type ForgeIssueDetail, pastedText, plural } from "@humanity/contracts"
 
 export type BlockKind =
   "checks" | "comments" | "issue" | "terminal" | "page" | "element" | "log" | "paste" | "citation"
@@ -27,7 +27,9 @@ export const isLongPaste = (text: string): boolean =>
 
 const messagePart = (block: DraftBlock): string => {
   const text = block.text.trim()
-  if (block.kind !== "citation" || !text) return text
+  if (!text) return text
+  if (block.kind === "paste") return pastedText(text)
+  if (block.kind !== "citation") return text
   const quoted = text
     .split("\n")
     .map((line) => (line ? `> ${line}` : ">"))

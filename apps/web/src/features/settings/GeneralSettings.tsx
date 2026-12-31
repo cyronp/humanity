@@ -64,7 +64,7 @@ const THREAD_ROW_OPTIONS: ReadonlyArray<PictureOption<ThreadRows>> = [
   {
     value: "full",
     label: "Default",
-    detail: "Branch, project and activity",
+    detail: "Activity, branch and provider",
     picture: <ThreadRowsPicture rows="full" />,
   },
   {

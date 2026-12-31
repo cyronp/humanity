@@ -12,17 +12,15 @@ import { useProviderModels } from "@/features/providers/useProviderModels"
 import { useHasComposerDraft } from "@/features/session/drafts"
 import { STATUS_TONE, TONE_TEXT } from "@/features/session/statusTone"
 import { THREAD_STATE } from "@/features/session/ThreadStatus"
-import {
-  approvalSession,
-  usePendingApprovals,
-  useThreadTelemetry,
-} from "@/features/telemetry/atoms"
 import { PullRequestIcon, pullRequestLabel } from "@/features/telemetry/ThreadBadges"
 import { formatElapsed, useNow } from "@/lib/elapsed"
 import { isShelved } from "./ArchiveThreadButton.tsx"
 import { childAttentionLabel } from "./childAttention.ts"
+import { NowIcon } from "./NowIcon.tsx"
 import { MONO, NOW } from "./nowLook.ts"
 import { type CardChanges, type CardList, type CardRequest, cardFacts } from "./cardFacts.ts"
+import { shownKind, type ThreadNow } from "./threadNow.ts"
+import { useThreadNow } from "./useThreadNow.ts"
 
 export function ThreadCard({
   session,
@@ -37,23 +35,22 @@ export function ThreadCard({
   readonly attention: SessionStatus | undefined
   readonly placed: boolean
 }) {
-  const telemetry = useThreadTelemetry(session.id)
-  const approvals = usePendingApprovals().filter(
-    (approval) => approvalSession(approval) === session.id,
-  )
+  const { telemetry, requests, line } = useThreadNow(session)
   const hasDraft = useHasComposerDraft(session.id)
-  const facts = cardFacts(session, telemetry, approvals)
+  const facts = cardFacts(session, telemetry, requests, line)
   const pullRequest = telemetry?.pullRequest
   return (
     <>
       <p className="text-2sm font-medium wrap-anywhere">{runsTitle(runs)}</p>
-      <StateLine session={session} kind={facts.kind} label={facts.label} />
-      {facts.detail !== undefined && (
-        <p className="text-muted-foreground wrap-anywhere">{facts.detail}</p>
-      )}
+      <StateLine session={session} line={line} label={facts.label} />
+      {facts.details.map((detail) => (
+        <p key={detail} className="text-muted-foreground wrap-anywhere">
+          {detail}
+        </p>
+      ))}
       <Requests requests={facts.requests} mixed={facts.mixed} />
       {facts.changes !== undefined && <Changes changes={facts.changes} />}
-      {(placed || facts.kind === undefined) && <Place session={session} project={project} />}
+      {(placed || line === undefined) && <Place session={session} project={project} />}
       {pullRequest != null && (
         <Fact icon={<PullRequestIcon telemetry={telemetry} />}>
           <span aria-hidden>{pullRequestLabel(pullRequest)}</span>
@@ -72,11 +69,11 @@ export function ThreadCard({
 
 function StateLine({
   session,
-  kind,
+  line,
   label,
 }: {
   readonly session: Session
-  readonly kind: keyof typeof NOW | undefined
+  readonly line: ThreadNow | undefined
   readonly label: string | undefined
 }) {
   const live = session.status === "running" || session.status === "waiting_for_human"
@@ -85,17 +82,21 @@ function StateLine({
     isShelved(session) && session.status !== "ended"
       ? { label: "Archived", icon: Archive, tone: undefined }
       : { ...THREAD_STATE[session.status], tone: STATUS_TONE[session.status] }
-  const state = kind === undefined ? settled : { ...NOW[kind], label }
+  const tone = line === undefined ? settled.tone : NOW[line.kind].tone
   return (
     <div className="flex items-center justify-between gap-3">
       <span
         className={cn(
           "flex min-w-0 items-center gap-1.5 font-medium",
-          state.tone === undefined ? "text-muted-foreground" : TONE_TEXT[state.tone],
+          tone === undefined ? "text-muted-foreground" : TONE_TEXT[tone],
         )}
       >
-        <state.icon className="size-3.5 shrink-0" aria-hidden />
-        {state.label}
+        {line === undefined ? (
+          <settled.icon className="size-3.5 shrink-0" aria-hidden />
+        ) : (
+          <NowIcon line={line} />
+        )}
+        {line === undefined ? settled.label : label}
       </span>
       <time dateTime={session.updatedAt} className="shrink-0 text-muted-foreground tabular-nums">
         {formatElapsed(now - Date.parse(session.updatedAt))}
@@ -115,7 +116,8 @@ function Requests({
   return (
     <ul className="flex flex-col gap-1">
       {shown.map(({ kind, text }) => {
-        const { icon: Icon } = NOW[kind]
+        const shownAs = shownKind(kind)
+        const { icon: Icon } = NOW[shownAs]
         return (
           <li key={`${kind}:${text}`} className="flex gap-1.5">
             {mixed && (
@@ -124,7 +126,7 @@ function Requests({
             <span
               className={cn(
                 "min-w-0 wrap-anywhere",
-                MONO.has(kind) && "font-mono",
+                MONO.has(shownAs) && "font-mono",
                 kind === "command" && "line-clamp-3",
               )}
             >

@@ -3,17 +3,15 @@ import { useAtomValue } from "@effect/atom-react"
 import { Atom } from "effect/reactivity"
 import { AsyncView } from "@/components/AsyncView"
 import { HumanityClient } from "@/lib/rpc"
-import { cn } from "cn"
 import { FilePlus, FileText, Pencil } from "lucide-react"
 import { useMemo } from "react"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { OpenInBrowserButton } from "@/features/browser/OpenInBrowserButton"
 import { LocalChatImage } from "@/features/chat/ChatImage"
 import { parseLocalImage } from "@/features/chat/chatLinks"
-import { useChatThread } from "@/features/chat/RichLinks"
+import { useChatThread } from "@/features/chat/chatThread"
 import { ChangeCount } from "@/features/diff/FileDiffView"
-import { HunkView } from "@/features/diff/HunkView"
+import { HunkLines } from "@/features/diff/HunkView"
 import { requestGitView } from "@/features/session/panel/gitViewRequest"
 import { languageForPath } from "@/lib/highlighter"
 import { CodeBlock } from "../CodeBlock.tsx"
@@ -96,12 +94,6 @@ const useHunks = ({ toolName, input, approval }: ToolCallProps) =>
       : { hunks: change.hunks, exact: true }
   }, [toolName, input, approval])
 
-const VERDICT_STYLE = {
-  approved: "border-success/60",
-  rejected: "border-destructive/60",
-  pending: "",
-} as const
-
 const creates = ({ toolName, approval }: ToolCallProps) =>
   toolName === "Write" && changeOf(approval)?.kind !== "modify"
 
@@ -157,6 +149,8 @@ function EditDetail(props: ToolCallProps) {
   const { hunks, exact } = useHunks(props)
   const thread = useChatThread()
   const path = filePath(props)
+  const mixed =
+    new Set((hunks ?? []).map((hunk) => ("status" in hunk ? hunk.status : "pending"))).size > 1
   if (hunks === undefined) {
     return (
       <div className="flex flex-col items-start gap-2">
@@ -174,11 +168,6 @@ function EditDetail(props: ToolCallProps) {
   return (
     <div className="flex flex-col gap-2">
       <OpenFile {...props} />
-      {!exact && (
-        <p className="text-muted-foreground">
-          The replaced snippet only; line numbers are relative to it.
-        </p>
-      )}
       {changeOf(props.approval)?.comment !== undefined && (
         <p>
           <span className="text-muted-foreground">You told the agent: </span>
@@ -189,27 +178,17 @@ function EditDetail(props: ToolCallProps) {
         const status = "status" in hunk ? hunk.status : "pending"
         const comment = "comment" in hunk ? hunk.comment : undefined
         return (
-          <HunkView
-            key={hunk.index}
-            hunk={hunk}
-            filePath={path}
-            className={cn(exact && VERDICT_STYLE[status])}
-            actions={
-              exact && status !== "pending" ? (
-                <Badge variant={status === "approved" ? "secondary" : "destructive"}>
-                  {status}
-                </Badge>
-              ) : undefined
-            }
-            footer={
-              comment === undefined ? undefined : (
-                <p className="border-t px-3 py-1.5 text-xs">
-                  <span className="text-muted-foreground">Comment: </span>
-                  {comment}
-                </p>
-              )
-            }
-          />
+          <div key={hunk.index} className="flex min-w-0 flex-col gap-1">
+            {mixed && status === "approved" && <p className="text-success">Approved</p>}
+            {mixed && status === "rejected" && <p className="text-destructive">Rejected</p>}
+            <HunkLines hunk={hunk} filePath={path} numbered={exact} />
+            {comment !== undefined && (
+              <p>
+                <span className="text-muted-foreground">You commented: </span>
+                {comment}
+              </p>
+            )}
+          </div>
         )
       })}
       {props.call?.output?.isError === true && (

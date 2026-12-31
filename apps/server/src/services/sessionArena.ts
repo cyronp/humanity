@@ -17,6 +17,7 @@ import {
   type GroupComparison,
   isNoProject,
   type ProjectNotFound,
+  promptTitle,
   PROVIDER_NAMES,
   type ReasoningEffort,
   type Session,
@@ -143,7 +144,7 @@ export const makeSessionArena = (deps: {
       (yield* git.currentBranch(project.localPath).pipe(Effect.orElseSucceed(() => undefined))) ??
       null
     const suites = checkSuitesOf(effectiveSettingsOf(project))
-    const title = options.title?.trim() || prompt.split("\n")[0]?.slice(0, 60) || "Compare"
+    const title = options.title?.trim() || promptTitle(prompt, 60) || "Compare"
     const groupId = randomUUID()
     yield* arena.initGroup({
       groupId,

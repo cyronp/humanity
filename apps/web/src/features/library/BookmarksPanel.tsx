@@ -47,10 +47,10 @@ export default function BookmarksPanel({
   return (
     <>
       <GuestHeader name="Bookmarks" onClose={onClose}>
-        <span className="pl-1.5 font-medium">Bookmarks</span>
+        <span className="shrink-0 pl-1.5 font-medium">Bookmarks</span>
         <Choice
           label="Project"
-          className="max-w-44"
+          className="max-w-44 min-w-24 shrink-[4]"
           value={scope}
           onChange={setScope}
           options={[

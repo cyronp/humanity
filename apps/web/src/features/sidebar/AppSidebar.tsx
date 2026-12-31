@@ -38,7 +38,6 @@ import { appPanel } from "@/features/layout/appPanelState"
 import { UpdatesButton } from "@/features/notifications/UpdatesButton"
 import { openUsage } from "@/features/usage/usage"
 import { useTool } from "@/features/workflow/useWorkflow"
-import { ArchiveThreadButton } from "./ArchiveThreadButton.tsx"
 import { BulkBar } from "./BulkBar.tsx"
 import { InboxButton } from "@/features/review/ApprovalInbox"
 import { groupNamingAtom, sidebarGroupsAtom, threadFilterAtom } from "./atoms.ts"
@@ -50,6 +49,7 @@ import { ThreadFilterMenu } from "./ThreadFilterMenu.tsx"
 import { ThreadHistory } from "./ThreadHistory.tsx"
 import { useMessageMatches } from "./messageMatches.ts"
 import { ThreadLink } from "./ThreadLink.tsx"
+import { ArchivableThread, ThreadList, useMinimalRows } from "./ThreadList.tsx"
 import { RenamableThread } from "./ThreadRename.tsx"
 import { useThreadMenu } from "./ThreadMenu.tsx"
 import { shortcutLabel } from "@/lib/shortcuts"
@@ -395,8 +395,9 @@ function Section({
   readonly section: ThreadSection
   readonly renderThread: (node: ThreadNode) => ReactNode
 }) {
+  const minimal = useMinimalRows()
   return (
-    <section aria-label={section.label} className="flex flex-col pb-3">
+    <section aria-label={section.label} className={cn("flex flex-col", minimal ? "pb-3" : "pb-5")}>
       {section.label !== undefined && (
         <h2
           className={cn(
@@ -410,7 +411,7 @@ function Section({
           )}
         </h2>
       )}
-      <SidebarMenu className="gap-0.5">{threadTree(section.threads).map(renderThread)}</SidebarMenu>
+      <ThreadList>{threadTree(section.threads).map(renderThread)}</ThreadList>
     </section>
   )
 }
@@ -427,19 +428,22 @@ export function ThreadItem({
   readonly children: ReactNode
 }) {
   const drag = useThreadDrag(session)
+  const minimal = useMinimalRows()
   return (
     <SidebarMenuItem
       {...drag}
       style={depth === 0 ? undefined : { marginLeft: `${depth * 0.75}rem` }}
-      className={cn("data-dragging:opacity-40", depth > 0 && "border-l border-sidebar-border pl-1")}
+      className={cn(
+        "data-dragging:opacity-40",
+        depth > 0 && "border-l border-sidebar-border pl-1",
+        depth > 0 &&
+          !minimal &&
+          "before:absolute before:bottom-full before:-left-px before:h-3 before:w-px before:bg-sidebar-border",
+      )}
       onContextMenu={onContextMenu}
     >
       <RenamableThread session={session}>
-        {children}
-        <ArchiveThreadButton
-          session={session}
-          className="absolute top-1 right-1.5 bg-sidebar-accent opacity-0 transition-opacity group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 pointer-coarse:opacity-100"
-        />
+        <ArchivableThread session={session}>{children}</ArchivableThread>
       </RenamableThread>
     </SidebarMenuItem>
   )

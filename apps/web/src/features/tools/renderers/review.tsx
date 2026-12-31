@@ -12,7 +12,7 @@ import {
   RESOLVE_TOOL,
   resolvedCount,
 } from "../reviewComments.ts"
-import { DetailSection, Line, OutputText } from "./common.tsx"
+import { Line, OutputText } from "./common.tsx"
 
 const VERB = {
   doing: "Commenting on",
@@ -69,9 +69,7 @@ function Detail({ toolName, input, call, state }: ToolCallProps) {
         )
       })}
       {output != null && (comments.length === 0 || refused) && (
-        <DetailSection label="Result">
-          <OutputText text={output.content} error={output.isError} />
-        </DetailSection>
+        <OutputText text={output.content} error={output.isError} />
       )}
     </div>
   )

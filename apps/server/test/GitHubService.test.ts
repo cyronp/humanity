@@ -82,6 +82,29 @@ describe("nextPageUrl", () => {
 })
 
 describe("GitHubService", () => {
+  it.effect("says when an issue number is a pull request", () =>
+    Effect.gen(function* () {
+      const issue = {
+        number: 4,
+        title: "Broken page",
+        html_url: "https://github.com/acme/one/issues/4",
+        state: "open",
+        user: { login: "octocat", avatar_url: "https://a.dev/o.png" },
+        updated_at: "2026-11-01T00:00:00Z",
+      }
+      const { client } = yield* fakeGitHub({
+        "/repos/acme/one/issues/4": { body: issue },
+        "/repos/acme/one/issues/5": { body: { ...issue, number: 5, pull_request: {} } },
+      })
+      yield* Effect.gen(function* () {
+        const service = yield* GitHubService
+        const plain = yield* service.item("acme/one", 4)
+        assert.deepStrictEqual([plain.isPull, plain.issue.title], [false, "Broken page"])
+        assert.isTrue((yield* service.item("acme/one", 5)).isPull)
+      }).pipe(Effect.provide(github(client, "tok")))
+    }),
+  )
+
   it.effect("follows Link headers through every page of repositories", () =>
     Effect.gen(function* () {
       const { client, requests } = yield* fakeGitHub({

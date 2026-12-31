@@ -6,11 +6,20 @@ import {
   ciStateOf,
   editedPathsOf,
   isNoProject,
+  limitResetsAt,
+  progressOf,
   type PullRequestFeed,
+  quotaExhausted,
+  RESTART_NOTICE,
   type Session,
+  stuckOf,
+  stuckRunIn,
+  type StuckStreaks,
   THREAD_FILES_LIMIT,
+  type ThreadStop,
   type ThreadTelemetry as Telemetry,
   type ThreadWork,
+  trackStuck,
   SessionId,
 } from "@humanity/contracts"
 import {
@@ -27,6 +36,7 @@ import {
 import { isAbsolute, join, relative } from "node:path"
 import { CheckpointStore } from "../checkpoints/CheckpointStore.ts"
 import { CheckpointRepo } from "../db/CheckpointRepo.ts"
+import { QueueRepo } from "../db/QueueRepo.ts"
 import { SessionRepo } from "../db/SessionRepo.ts"
 import { ApprovalService } from "./ApprovalService.ts"
 import { GitService } from "./GitService.ts"
@@ -118,6 +128,7 @@ export class ThreadTelemetry extends Context.Service<
       const approvals = yield* ApprovalService
       const git = yield* GitService
       const repo = yield* SessionRepo
+      const queue = yield* QueueRepo
       const pullRequests = yield* PullRequestService
       const follower = yield* PullRequestFollower
       const checkpoints = yield* CheckpointStore
@@ -128,6 +139,9 @@ export class ThreadTelemetry extends Context.Service<
       const activity = new Map<string, { readonly toolUseId: string; readonly text: string }>()
       const editing = new Map<string, Map<string, ReadonlyArray<string>>>()
       const backgroundAgents = new Map<string, number>()
+      const progress = new Map<string, Telemetry["progress"]>()
+      const streaks = new Map<string, StuckStreaks>()
+      const stops = new Map<string, ThreadStop>()
       const works = new Map<string, Work>()
       const pulses = new Map<string, string>()
       const counted = new Map<string, { readonly key: string; readonly commits: number }>()
@@ -137,6 +151,38 @@ export class ThreadTelemetry extends Context.Service<
       const changed = yield* PubSub.sliding<void>(1)
       yield* Effect.addFinalizer(() => PubSub.shutdown(changed))
       const notify = PubSub.publish(changed, undefined).pipe(Effect.asVoid)
+
+      const stopOf = (session: Session): Effect.Effect<ThreadStop | null> =>
+        Effect.gen(function* () {
+          if (session.status === "interrupted") {
+            const last = (yield* repo.lastMessage(session.id))?.content
+            return last?._tag === "notice" && last.text === RESTART_NOTICE
+              ? ({ _tag: "restart" } as const)
+              : ({ _tag: "human" } as const)
+          }
+          if (session.status !== "error") return null
+          const last = yield* repo.lastMessage(session.id, ["result", "user", "provider_switch"])
+          if (last?.content._tag !== "result" || !last.content.isError) return null
+          const { plan } = yield* repo.getUsage(session.id)
+          const at = new Date(last.createdAt)
+          if (!quotaExhausted(last.content.text ?? "", plan, at)) return null
+          const [goesOnAt = null] = (yield* queue.list(session.id))
+            .flatMap((record) => record.sendAt ?? [])
+            .toSorted()
+          return { _tag: "limit", resetsAt: limitResetsAt(plan, at), goesOnAt } as const
+        }).pipe(Effect.catchCause(() => Effect.succeed(null)))
+
+      const noteStop = (session: Session) =>
+        Effect.map(stopOf(session), (stop) => {
+          if (stop === null) stops.delete(session.id)
+          else stops.set(session.id, stop)
+        })
+
+      const noteStopOf = (sessionId: string) =>
+        Effect.flatMap(
+          repo.get(sessionId),
+          Option.match({ onNone: () => Effect.void, onSome: noteStop }),
+        )
 
       const changedIn = (folder: string) =>
         git.diffStat(folder).pipe(Effect.orElseSucceed((): ReadonlyArray<ChangedFile> => []))
@@ -312,8 +358,12 @@ export class ThreadTelemetry extends Context.Service<
             works.delete(id)
             pulses.delete(id)
             counted.delete(id)
+            progress.delete(id)
+            streaks.delete(id)
+            stops.delete(id)
             continue
           }
+          yield* noteStop(session)
           const group = byFolder.get(session.worktreePath)
           if (group === undefined) byFolder.set(session.worktreePath, [session])
           else group.push(session)
@@ -422,6 +472,15 @@ export class ThreadTelemetry extends Context.Service<
             activity:
               session.status === "running" ? (activity.get(session.id)?.text ?? null) : null,
             backgroundAgents: backgroundAgents.get(session.id) ?? 0,
+            progress: session.status === "running" ? (progress.get(session.id) ?? null) : null,
+            stuck:
+              session.status === "running"
+                ? stuckOf(stuckRunIn(streaks.get(session.id) ?? new Map()))
+                : null,
+            stopped:
+              session.status === "error" || session.status === "interrupted"
+                ? (stops.get(session.id) ?? null)
+                : null,
             diff: works.get(session.id)?.diff ?? null,
             toReview: toReviewOf(session, unheard),
             pullRequest: pullRequestOf(feed, owners.has(session.id)),
@@ -457,6 +516,11 @@ export class ThreadTelemetry extends Context.Service<
                   case "ToolCallFinished":
                     if (mayChangeFiles(event.toolCall.toolName)) dirty.add(sessionId)
                     editing.get(sessionId)?.delete(event.toolCall.toolUseId)
+                    {
+                      const own = streaks.get(sessionId) ?? new Map()
+                      trackStuck(own, event.toolCall)
+                      streaks.set(sessionId, own)
+                    }
                     if (activity.get(sessionId)?.toolUseId === event.toolCall.toolUseId) {
                       activity.delete(sessionId)
                     }
@@ -467,8 +531,20 @@ export class ThreadTelemetry extends Context.Service<
                     dirty.add(sessionId)
                     if (event._tag === "SessionStatusChanged" && event.status !== "running") {
                       activity.delete(sessionId)
-                      if (event.status !== "waiting_for_human") editing.delete(sessionId)
+                      if (event.status !== "waiting_for_human") {
+                        editing.delete(sessionId)
+                        progress.delete(sessionId)
+                        yield* noteStopOf(sessionId)
+                      }
                     }
+                    return yield* notify
+                  case "TodosChanged":
+                    progress.set(sessionId, progressOf(event.todos))
+                    return yield* notify
+                  case "QueueChanged":
+                  case "UsageUpdated":
+                    if (stops.get(sessionId)?._tag !== "limit") return
+                    yield* noteStopOf(sessionId)
                     return yield* notify
                   case "TasksChanged": {
                     const agents = event.tasks.filter(

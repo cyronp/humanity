@@ -37,7 +37,7 @@ import {
 import { onOpenFileRequest } from "@/features/files/openRequest"
 import type { TerminalFileOpener } from "@/features/terminal/TerminalView"
 import { ServerResults } from "@/features/browser/ServerResults"
-import { useAppHeaderInsetEnd } from "@/features/layout/AppHeader"
+import { useAppHeaderEnds, useAppHeaderInsets } from "@/features/layout/AppHeader"
 import { WidePanel } from "@/features/layout/panelWidth"
 import { RailButton } from "@/components/RailButton"
 import { onGuestArrival } from "@/features/session/panel/guests"
@@ -105,6 +105,7 @@ const SHELF_KEYWORDS: Readonly<Record<RailTool, ReadonlyArray<string>>> = {
 const DOCK_WIDTH = "clamp(480px, 40%, 640px)"
 const DOCK_WIDE_WIDTH = "max(684px, 55%)"
 const DOCK_MIN_WIDTH = 320
+const TITLEBAR_TOOLS_WIDTH = 280
 const BESIDE_MIN_WIDTH = 768
 const CHAT_MIN_WIDTH = 440
 const SHELF_SLIDE_MS = 120
@@ -132,10 +133,11 @@ const keyOf = (tool: ShelfTool): string | undefined => {
 
 const shelves = shelfMemory(() => window.matchMedia("(min-width: 1024px)").matches)
 
-const roomAbove = (row: HTMLElement | null | undefined) => {
-  if (row == null) return 0
-  const kept = parseFloat(getComputedStyle(row).minHeight) || 0
-  return (row.parentElement?.offsetHeight ?? 0) - Math.max(0, kept - ABOVE_MIN_HEIGHT)
+const roomAbove = (chat: HTMLElement | null) => {
+  const above = chat?.firstElementChild
+  if (chat === null || above == null) return 0
+  const kept = parseFloat(getComputedStyle(above).minHeight) || 0
+  return chat.offsetHeight - Math.max(0, kept - ABOVE_MIN_HEIGHT)
 }
 
 const useShelf = (owner: string, tools: ReadonlyArray<ShelfTool>) => {
@@ -185,6 +187,8 @@ export function WorkspaceFrame({
   const shared = useSharesWindow()
   const smallWindow = useIsBelowWidth(BESIDE_MIN_WIDTH)
   const [rowWidth, setRowWidth] = useState<number>()
+  const [railWidth, setRailWidth] = useState(0)
+  const [columnWidth, setColumnWidth] = useState<number>()
   const [measuredShared, setMeasuredShared] = useState(false)
   const measured = !shared || rowWidth !== undefined
   // A phone has no room beside the chat.
@@ -487,17 +491,24 @@ export function WorkspaceFrame({
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [active, terminalsVisible, setTerminalsOpen])
 
+  const dock = useRef<HTMLElement>(null)
+  const dockColumn = useRef<HTMLDivElement>(null)
   const measure = useCallback(
     (node: HTMLElement) => {
-      setChatWidth(node.offsetWidth)
+      setChatWidth(maximized ? 0 : node.offsetWidth)
       const width = node.parentElement?.clientWidth ?? 0
       if (width === 0) return
       const beside = Math.max(0, width - node.getBoundingClientRect().width)
       node.style.setProperty("--beside-chat", `${beside}px`)
       setRowWidth(width)
       setMeasuredShared(shared)
+      const column = dockColumn.current
+      if (dockOpen && dock.current !== null && column !== null) {
+        setRailWidth(dock.current.offsetWidth - column.offsetLeft - column.offsetWidth)
+        setColumnWidth(column.offsetWidth)
+      }
     },
-    [shared],
+    [shared, dockOpen, maximized],
   )
   const attachChat = useCallback(
     (node: HTMLDivElement | null) => {
@@ -517,8 +528,6 @@ export function WorkspaceFrame({
   const chatShown = chatWidth === null || chatWidth > 0
   const [dockWidth, setDockWidth] = useStoredWidth("humanity.panelWidth")
   const dockRow = useRef<HTMLDivElement>(null)
-  const dock = useRef<HTMLElement>(null)
-  const dockColumn = useRef<HTMLDivElement>(null)
   const animatedRailShown = useRef(railShown)
   useLayoutEffect(() => {
     if (animatedRailShown.current === railShown) return
@@ -551,7 +560,16 @@ export function WorkspaceFrame({
       else setShelfClosing(false)
     }
   }, [railShown, chat])
-  useAppHeaderInsetEnd(chatWidth === null ? 0 : (rowWidth ?? chatWidth) - chatWidth)
+  const besideChat = chatWidth === null ? 0 : (rowWidth ?? chatWidth) - chatWidth
+  const covers = !maximized && rowWidth !== undefined && rowWidth < BESIDE_MIN_WIDTH
+  const headerEnds = useAppHeaderEnds()
+  const paneEnd = Math.max(0, headerEnds.end - railWidth)
+  const fitsTitlebar =
+    maximized || columnWidth === undefined || columnWidth - paneEnd >= TITLEBAR_TOOLS_WIDTH
+  const fullHeight = dockOpen && !covers && fitsTitlebar
+  const dockMinWidth = Math.max(DOCK_MIN_WIDTH, railWidth + paneEnd + TITLEBAR_TOOLS_WIDTH)
+  useAppHeaderInsets(besideChat, fullHeight ? besideChat : 0)
+  const terminalSize = terminalHeight ?? DOCK_DEFAULT_HEIGHT
 
   const terminalHandle = (className: string, room: () => number) => (
     <ResizeHandle
@@ -601,8 +619,7 @@ export function WorkspaceFrame({
         <div
           ref={dockRow}
           className={cn(
-            "relative flex flex-1",
-            shelfMounted ? "min-h-72" : "min-h-0",
+            "relative flex min-h-0 flex-1",
             dockOpen && !maximized && "@max-[768px]/frame:pr-16",
           )}
         >
@@ -614,7 +631,31 @@ export function WorkspaceFrame({
               maximized && "hidden",
             )}
           >
-            {children}
+            <div
+              className={cn(
+                "flex min-w-0 flex-1 flex-col",
+                shelfMounted && !fullHeight ? "min-h-72" : "min-h-0",
+              )}
+            >
+              {children}
+            </div>
+            {terminalShown && place === "bottom" && (
+              <div
+                ref={terminalArea}
+                className={cn(
+                  "panel relative border-t",
+                  !fullHeight && "w-[calc(100%+var(--beside-chat,0px))]",
+                )}
+                style={{
+                  height: terminalSize,
+                  minHeight: DOCK_MIN_HEIGHT,
+                  maxHeight: `calc(100% - ${ABOVE_MIN_HEIGHT}px)`,
+                }}
+              >
+                {terminalHandle("inset-x-0 -top-1", () => roomAbove(chat))}
+                {terminalDock}
+              </div>
+            )}
           </div>
           {(hasPanel || dockMounted) && (
             <aside
@@ -630,8 +671,8 @@ export function WorkspaceFrame({
                         : maximized
                           ? "min-w-0 flex-1"
                           : cn(
-                              "w-(--dock-width) max-w-[calc(100%-28rem)] min-w-80 shrink-0",
-                              "@max-[768px]/frame:absolute @max-[768px]/frame:top-12 @max-[768px]/frame:right-0 @max-[768px]/frame:bottom-0 @max-[768px]/frame:z-30 @max-[768px]/frame:w-[min(calc(100%-1rem),28rem)] @max-[768px]/frame:max-w-none @max-[768px]/frame:min-w-0 @max-[768px]/frame:bg-background @max-[768px]/frame:shadow-lg",
+                              "w-(--dock-width) max-w-[calc(100%-28rem)] min-w-[max(20rem,min(var(--dock-min-width),100%-28rem))] shrink-0",
+                              "@max-[768px]/frame:absolute @max-[768px]/frame:top-12 @max-[768px]/frame:right-0 @max-[768px]/frame:bottom-(--over-terminal) @max-[768px]/frame:z-30 @max-[768px]/frame:w-[min(calc(100%-1rem),28rem)] @max-[768px]/frame:max-w-none @max-[768px]/frame:min-w-0 @max-[768px]/frame:bg-background @max-[768px]/frame:shadow-lg",
                             ),
                     )
               }
@@ -644,6 +685,11 @@ export function WorkspaceFrame({
                           : widePanel
                             ? DOCK_WIDE_WIDTH
                             : DOCK_WIDTH,
+                      "--dock-min-width": `${dockMinWidth}px`,
+                      "--over-terminal":
+                        terminalShown && place === "bottom"
+                          ? `max(${DOCK_MIN_HEIGHT}px, min(${terminalSize}px, 100% - ${ABOVE_MIN_HEIGHT}px))`
+                          : "0px",
                     } as CSSProperties)
                   : undefined
               }
@@ -654,9 +700,9 @@ export function WorkspaceFrame({
                     edge="start"
                     label="Resize the tools"
                     value={dockWidth ?? undefined}
-                    min={DOCK_MIN_WIDTH}
+                    min={dockMinWidth}
                     max={() => (rowWidth ?? 0) - CHAT_MIN_WIDTH}
-                    measure={() => dock.current?.offsetWidth ?? DOCK_MIN_WIDTH}
+                    measure={() => dock.current?.offsetWidth ?? dockMinWidth}
                     onResize={setDockWidth}
                     onReset={() => setDockWidth(null)}
                     className="top-12"
@@ -668,10 +714,21 @@ export function WorkspaceFrame({
                 className={
                   dockOpen
                     ? cn(
-                        "panel mt-12 flex min-h-0 min-w-0 flex-1 flex-col border-t border-r",
-                        !maximized && "border-l @max-[768px]/frame:mt-0",
+                        "panel flex min-h-0 min-w-0 flex-1 flex-col",
+                        !maximized && "border-l",
+                        fullHeight
+                          ? "relative [--pane-drag:drag] [--pane-height:3rem] after:pointer-events-none after:absolute after:top-12 after:right-0 after:bottom-0 after:w-px after:bg-(--frame)"
+                          : cn("border-t border-r", !covers && "mt-12"),
                       )
                     : "contents"
+                }
+                style={
+                  fullHeight
+                    ? ({
+                        "--pane-start": maximized ? `${headerEnds.start}px` : "0px",
+                        "--pane-end": `${paneEnd}px`,
+                      } as CSSProperties)
+                    : undefined
                 }
               >
                 {hasPanel && (
@@ -700,12 +757,14 @@ export function WorkspaceFrame({
                     ref={terminalArea}
                     className={cn(
                       "relative",
-                      panelOpen ? "shrink-0 border-t border-(--frame)" : "min-h-0 flex-1",
+                      panelOpen
+                        ? "shrink-0 border-t border-(--frame) [--pane-drag:initial] [--pane-end:0px] [--pane-height:initial] [--pane-start:0px]"
+                        : "min-h-0 flex-1",
                     )}
                     style={
                       panelOpen
                         ? {
-                            height: terminalHeight ?? DOCK_DEFAULT_HEIGHT,
+                            height: terminalSize,
                             minHeight: DOCK_MIN_HEIGHT,
                             maxHeight: `calc(100% - ${ABOVE_MIN_HEIGHT}px)`,
                           }
@@ -758,20 +817,6 @@ export function WorkspaceFrame({
             </aside>
           )}
         </div>
-        {terminalShown && place === "bottom" && (
-          <div
-            ref={terminalArea}
-            className={cn("panel relative border-t", maximized && "hidden")}
-            style={{
-              height: terminalHeight ?? DOCK_DEFAULT_HEIGHT,
-              minHeight: DOCK_MIN_HEIGHT,
-              maxHeight: `calc(100% - ${ABOVE_MIN_HEIGHT}px)`,
-            }}
-          >
-            {terminalHandle("inset-x-0 -top-1", () => roomAbove(chat?.parentElement))}
-            {terminalDock}
-          </div>
-        )}
       </div>
     </PaneOwner>
   )
@@ -894,7 +939,11 @@ function LayoutButtons({
       label="Tools"
       aria-pressed={railShown}
       onClick={onToggleRail}
-      className={cn("relative", !shared && "mr-3.25", !railShown && "text-muted-foreground")}
+      className={cn(
+        "relative",
+        !shared && "mr-[max(0px,calc(0.8125rem-var(--titlebar-controls)))]",
+        !railShown && "text-muted-foreground",
+      )}
       tooltip={`${railShown ? "Hide" : "Show"} the tools`}
       side="bottom"
     >

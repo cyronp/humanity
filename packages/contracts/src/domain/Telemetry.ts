@@ -3,18 +3,36 @@ import { forgeCall } from "./ForgeCall.ts"
 import { setupCall } from "./SetupCall.ts"
 import { type CheckStatus, PullRequestState } from "./PullRequest.ts"
 import { SessionId } from "./Session.ts"
-import { isTodoTool } from "./Todo.ts"
+import type { StuckRun } from "./Stuck.ts"
+import { isTodoTool, todoNow, type TodoList, todoProgress } from "./Todo.ts"
 
 export const THREAD_FILES_LIMIT = 200
 
 export const CiState = Schema.Literals(["passing", "failing", "pending"])
 export type CiState = typeof CiState.Type
 
+export const ThreadStop = Schema.Union([
+  Schema.TaggedStruct("human", {}),
+  Schema.TaggedStruct("restart", {}),
+  Schema.TaggedStruct("limit", {
+    resetsAt: Schema.NullOr(Schema.String),
+    goesOnAt: Schema.NullOr(Schema.String),
+  }),
+])
+export type ThreadStop = typeof ThreadStop.Type
+
 export const ThreadTelemetry = Schema.Struct({
   sessionId: SessionId,
   pending: Schema.Int,
   activity: Schema.NullOr(Schema.String),
   backgroundAgents: Schema.Int,
+  progress: Schema.NullOr(
+    Schema.Struct({ done: Schema.Int, total: Schema.Int, step: Schema.String }),
+  ),
+  stuck: Schema.NullOr(
+    Schema.Struct({ key: Schema.String, command: Schema.String, count: Schema.Int }),
+  ),
+  stopped: Schema.NullOr(ThreadStop),
   diff: Schema.NullOr(
     Schema.Struct({
       files: Schema.Int,
@@ -59,6 +77,18 @@ const firstLine = (text: string, limit = 48) => {
   const line = text.split("\n")[0]?.trim() ?? ""
   return line.length > limit ? `${line.slice(0, limit - 1)}…` : line
 }
+
+export const progressOf = (todos: TodoList | null): ThreadTelemetry["progress"] => {
+  if (todos === null) return null
+  const progress = todoProgress(todos.items)
+  const step = todoNow(progress)
+  return step === undefined
+    ? null
+    : { done: progress.done, total: progress.total, step: firstLine(step, 120) }
+}
+
+export const stuckOf = (run: StuckRun | undefined): ThreadTelemetry["stuck"] =>
+  run === undefined ? null : { key: run.key, command: firstLine(run.command, 60), count: run.count }
 
 const patchedFiles = (input: unknown): ReadonlyArray<string> => {
   if (typeof input !== "object" || input === null) return []

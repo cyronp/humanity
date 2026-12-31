@@ -14,6 +14,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { modKey } from "@/lib/shortcuts"
 import { type SendKey, uiPreferences, useUiPreferences } from "@/lib/uiPreferences"
 import { readStored, writeStored } from "@/lib/storage"
+import { Shelf } from "./ComposerShelf.tsx"
 
 export function ChatBox({
   className,
@@ -29,25 +30,20 @@ export function ChatBox({
 }) {
   return (
     <div className="@container/composer flex flex-col">
+      <Shelf>{shelf}</Shelf>
       <div className="relative">
         {behind}
         <InputGroup
           aria-busy={sending || undefined}
           className={cn(
-            "z-10 h-auto flex-col rounded-2xl border-border/90 bg-card shadow-[0_2px_12px_rgb(0_0_0/0.16),inset_0_1px_0_oklch(1_0_0/5%)] transition-colors",
-            "has-disabled:opacity-100 has-[[data-slot=input-group-control]:disabled]:*:opacity-50",
-            "has-[[data-slot=input-group-control]:focus-visible]:border-ring/50 has-[[data-slot=input-group-control]:focus-visible]:ring-0",
+            "z-10 h-auto flex-col rounded-2xl border-border/65 bg-popover dark:bg-popover supports-backdrop-filter:bg-popover/80 supports-backdrop-filter:backdrop-blur-xl dark:supports-backdrop-filter:bg-popover/80",
+            "has-disabled:bg-popover/80 has-disabled:opacity-100 dark:has-disabled:bg-popover/80 has-[[data-slot=input-group-control]:disabled]:*:opacity-50",
+            "has-[[data-slot=input-group-control]:focus-visible]:border-border/65 has-[[data-slot=input-group-control]:focus-visible]:ring-0",
             "*:transition-opacity aria-busy:*:opacity-60 aria-busy:*:delay-200",
             className,
           )}
           {...props}
         >
-          <div
-            data-slot="composer-rows"
-            className="flex w-full flex-col divide-y divide-border/60 px-0.5 empty:hidden"
-          >
-            {shelf}
-          </div>
           {children}
         </InputGroup>
       </div>
@@ -56,11 +52,7 @@ export function ChatBox({
 }
 
 export function ChatBoxWell({ children }: { readonly children: ReactNode }) {
-  return (
-    <div className="flex w-full min-w-0 flex-col overflow-hidden rounded-xl border-border/70 bg-background/55 [[data-slot=composer-rows]:not(:empty)~&]:border-t">
-      {children}
-    </div>
-  )
+  return <div className="flex w-full min-w-0 flex-col overflow-hidden rounded-xl">{children}</div>
 }
 
 export function ChatBoxFooter({ className, ...props }: ComponentProps<typeof InputGroupAddon>) {

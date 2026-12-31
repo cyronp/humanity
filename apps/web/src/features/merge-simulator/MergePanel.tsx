@@ -80,7 +80,7 @@ export default function MergePanel({
         {projects.length > 1 && project !== undefined && (
           <Choice
             label="Project"
-            className="max-w-44"
+            className="max-w-44 min-w-24 shrink-[4]"
             value={project.id as string}
             options={projects.map((each) => ({ value: each.id as string, label: each.name }))}
             onChange={(id) => setChosen(projects.find((each) => each.id === id)?.id)}

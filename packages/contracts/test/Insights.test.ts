@@ -6,6 +6,7 @@ import {
   editedPathsOf,
   forecastUsage,
   limitHandoffMessage,
+  limitResetsAt,
   type LimitSample,
   matchesBookmark,
   ProjectId,
@@ -228,6 +229,16 @@ describe("quotaExhausted", () => {
     expect(quotaExhausted("429 too many requests", null, now)).toBe(false)
     expect(quotaExhausted("fetch failed: ECONNRESET", full, now)).toBe(false)
     expect(quotaExhausted(null, full, now)).toBe(false)
+  })
+
+  it("resets when the last full window does, a model's only when no other is full", () => {
+    const models = [{ name: "Fable", utilization: 100, resetsAt: at(300) }]
+    expect(limitResetsAt({ ...full, models }, now)).toBe(at(60))
+    const both = { ...full, sevenDay: { utilization: 100, resetsAt: at(200) } }
+    expect(limitResetsAt(both, now)).toBe(at(200))
+    expect(limitResetsAt({ ...full, fiveHour: null, models }, now)).toBe(at(300))
+    expect(limitResetsAt(full, new Date(at(61)))).toBeNull()
+    expect(limitResetsAt(null, now)).toBeNull()
   })
 
   it("lists the work left in the message", () => {

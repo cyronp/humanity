@@ -82,7 +82,7 @@ export function PlanPanel({
           <TrayWell className="flex flex-col">
             {!readsAbove && (
               <ScrollArea
-                viewportClassName="max-h-[min(32rem,45svh)] scroll-fade-y px-3.5 py-3.5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                viewportClassName="max-h-[min(32rem,45svh)] scroll-fade-y px-4.5 py-3.5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                 viewportProps={{ tabIndex: 0, "aria-label": "The plan" }}
               >
                 <p className="pb-2 text-lg leading-6 font-medium text-balance">{plan.title}</p>
@@ -99,7 +99,7 @@ export function PlanPanel({
                 data-decide="comment"
                 readOnly={pending}
                 rows={1}
-                className="max-h-40 min-h-12 px-3.5 pt-3 pb-3 md:text-sm"
+                className="max-h-40 min-h-12 px-4.5 pt-3 pb-3 md:text-sm"
               />
             </div>
           </TrayWell>

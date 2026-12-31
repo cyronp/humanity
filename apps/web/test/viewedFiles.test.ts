@@ -8,7 +8,6 @@ import {
   parseViewed,
   viewStateOf,
 } from "../src/features/diff/viewedFiles.ts"
-import { filledPixels } from "../src/features/session/panel/ReviewProgress.tsx"
 import { wordMarks } from "../src/features/diff/wordMarks.ts"
 import { toDiffLines } from "@humanity/diff"
 import { markPieces } from "../src/components/CodeLine.tsx"
@@ -52,11 +51,6 @@ describe("viewed files", () => {
     expect(nextUnviewed(["unviewed", "viewed", "unviewed"], 2)).toBe(0)
     expect(nextUnviewed(["viewed", "unviewed", "viewed"], 1)).toBeUndefined()
     expect(nextUnviewed(["unviewed"], 0)).toBeUndefined()
-  })
-
-  it("fills one pixel per file, and the last one only at the end", () => {
-    expect([0, 3, 7].map((viewed) => filledPixels(viewed, 7, 7))).toEqual([0, 3, 7])
-    expect([1, 20, 39, 40].map((viewed) => filledPixels(viewed, 40, 12))).toEqual([1, 6, 11, 12])
   })
 
   it("reads only what it wrote", () => {

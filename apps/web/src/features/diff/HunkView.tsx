@@ -2,7 +2,6 @@ import type { AgentComment, DiffHunk } from "@humanity/contracts"
 import {
   currentLineNumbers,
   type DiffLine,
-  hunkHeader,
   hunkReference,
   lineReference,
   splitRows,
@@ -59,62 +58,6 @@ const ROW_STYLES: Record<DiffLine["kind"], string> = {
 
 const SIGN: Record<DiffLine["kind"], string> = { add: "+", remove: "-", context: " ", meta: "" }
 
-export function HunkView({
-  hunk,
-  filePath,
-  actions,
-  footer,
-  onReference,
-  editorRoot,
-  onOpenFile,
-  className,
-  comments,
-}: {
-  readonly hunk: DiffHunk
-  readonly filePath: string
-  readonly actions?: ReactNode
-  readonly footer?: ReactNode
-  readonly onReference?: ((reference: string) => void) | undefined
-  readonly editorRoot?: string | undefined
-  readonly onOpenFile?: ((line: number) => void) | undefined
-  readonly className?: string
-  readonly comments?: LineComments | undefined
-}) {
-  return (
-    <div className={cn("well overflow-hidden smooth-12", className)}>
-      <div className="flex items-center justify-between gap-2 border-b bg-muted/50 px-3 py-1.5">
-        <code className="font-mono text-xs text-muted-foreground">
-          <span className="font-medium text-foreground">Hunk {hunk.index}</span> {hunkHeader(hunk)}
-        </code>
-        {(actions !== undefined ||
-          onReference !== undefined ||
-          editorRoot !== undefined ||
-          onOpenFile !== undefined) && (
-          <div className="flex items-center gap-1">
-            <HunkButtons
-              hunk={hunk}
-              filePath={filePath}
-              onReference={onReference}
-              editorRoot={editorRoot}
-              onOpenFile={onOpenFile}
-            />
-            {actions}
-          </div>
-        )}
-      </div>
-      <HunkLines
-        hunk={hunk}
-        filePath={filePath}
-        onReference={onReference}
-        editorRoot={editorRoot}
-        onOpenFile={onOpenFile}
-        comments={comments}
-      />
-      {footer}
-    </div>
-  )
-}
-
 export interface LineComments {
   readonly list: ReadonlyArray<ReviewComment>
   readonly add?: ((anchor: CommentAnchor, body: string) => void) | undefined
@@ -127,6 +70,8 @@ export interface LineComments {
 
 interface HunkLinkProps {
   readonly layout?: DiffLayout | undefined
+  readonly numbered?: boolean | undefined
+  readonly wrap?: boolean | undefined
   readonly hunk: DiffHunk
   readonly filePath: string
   readonly onReference?: ((reference: string) => void) | undefined
@@ -327,6 +272,8 @@ export function HunkLines({
   onOpenFile,
   comments,
   layout = "unified",
+  numbered = true,
+  wrap = false,
 }: HunkLinkProps) {
   const [writing, setWriting] = useState<CommentAnchor>()
   const rows = useMemo(() => toDiffLines(hunk), [hunk])
@@ -365,7 +312,7 @@ export function HunkLines({
   const opens = editorRoot !== undefined || onOpenFile !== undefined
   const writes = comments?.add !== undefined
   const acts = writes || opens || onReference !== undefined
-  const span = acts ? 4 : 3
+  const span = (numbered ? 3 : 2) + (acts ? 1 : 0)
 
   const renderRow = (position: number, measure?: (node: Element | null) => void) => {
     const row = rows[position]!
@@ -381,22 +328,29 @@ export function HunkLines({
           data-index={measure === undefined ? undefined : position}
           className={cn("group/row", ROW_STYLES[row.kind])}
         >
-          <td
-            style={{ width: gutter, minWidth: gutter }}
-            className="p-0 text-right text-muted-foreground select-none"
-          >
-            {row.newNumber ?? row.oldNumber ?? ""}
-          </td>
+          {numbered && (
+            <td
+              style={{ width: gutter, minWidth: gutter }}
+              className="p-0 text-right align-top text-muted-foreground select-none"
+            >
+              {row.newNumber ?? row.oldNumber ?? ""}
+            </td>
+          )}
           <td
             className={cn(
-              "w-6 min-w-6 p-0 text-center select-none",
+              "w-6 min-w-6 p-0 text-center align-top select-none",
               row.kind === "add" && "text-git-added",
               row.kind === "remove" && "text-git-deleted",
             )}
           >
             {SIGN[row.kind]}
           </td>
-          <td className="w-full pr-4 whitespace-pre">
+          <td
+            className={cn(
+              "w-full pr-4",
+              wrap ? "wrap-anywhere whitespace-pre-wrap" : "whitespace-pre",
+            )}
+          >
             {row.kind === "meta" ? (
               row.text
             ) : (
@@ -409,7 +363,7 @@ export function HunkLines({
             )}
           </td>
           {acts && (
-            <td className="sticky right-0 p-0 select-none">
+            <td className="sticky right-0 p-0 align-top select-none">
               <div className={LINE_ACTIONS}>
                 {writes && anchor !== undefined && (
                   <LineHint label="Comment">
@@ -457,29 +411,34 @@ export function HunkLines({
     )
   }
 
-  return (
+  const table = (
+    <table ref={attachTable} className="w-full border-collapse font-mono text-xs leading-5">
+      <tbody>
+        {active && items !== undefined ? (
+          <>
+            {topPad > 0 && (
+              <tr aria-hidden="true">
+                <td colSpan={span} style={{ height: topPad, padding: 0 }} />
+              </tr>
+            )}
+            {items.map((item) => renderRow(item.index, measureElement))}
+            {bottomPad > 0 && (
+              <tr aria-hidden="true">
+                <td colSpan={span} style={{ height: bottomPad, padding: 0 }} />
+              </tr>
+            )}
+          </>
+        ) : (
+          rows.map((_, position) => renderRow(position))
+        )}
+      </tbody>
+    </table>
+  )
+  return wrap ? (
+    <div className="@container/hunk">{table}</div>
+  ) : (
     <ScrollArea orientation="horizontal" className="@container/hunk">
-      <table ref={attachTable} className="w-full border-collapse font-mono text-xs leading-5">
-        <tbody>
-          {active && items !== undefined ? (
-            <>
-              {topPad > 0 && (
-                <tr aria-hidden="true">
-                  <td colSpan={span} style={{ height: topPad, padding: 0 }} />
-                </tr>
-              )}
-              {items.map((item) => renderRow(item.index, measureElement))}
-              {bottomPad > 0 && (
-                <tr aria-hidden="true">
-                  <td colSpan={span} style={{ height: bottomPad, padding: 0 }} />
-                </tr>
-              )}
-            </>
-          ) : (
-            rows.map((_, position) => renderRow(position))
-          )}
-        </tbody>
-      </table>
+      {table}
     </ScrollArea>
   )
 }

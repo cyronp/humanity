@@ -8,7 +8,7 @@ import {
 } from "@humanity/contracts"
 import { approvalTitle, requestLine, type RequestKind } from "@/features/review/inboxTriage"
 import { shortPath } from "@/features/tools/inputs"
-import { type NowKind, threadNow } from "./threadNow.ts"
+import { LIMIT_REACHED, type NowKind, type ThreadNow, threadNow } from "./threadNow.ts"
 
 const SHOWN = 5
 
@@ -30,9 +30,9 @@ export interface CardChanges {
 }
 
 export interface ThreadCardFacts {
-  readonly kind: NowKind | undefined
+  readonly line: ThreadNow | undefined
   readonly label: string | undefined
-  readonly detail: string | undefined
+  readonly details: ReadonlyArray<string>
   readonly requests: CardList<CardRequest>
   readonly mixed: boolean
   readonly changes: CardChanges | undefined
@@ -72,16 +72,23 @@ const REQUESTS: Readonly<Record<RequestKind, (count: number) => string>> = {
   plan: () => "Plan to read",
 }
 
-const isRequest = (kind: NowKind): kind is RequestKind => kind in REQUESTS
-
-const LABELS: Readonly<Record<Exclude<NowKind, RequestKind>, string>> = {
-  input: "Needs input",
+const LABELS: Readonly<Record<NowKind, string>> = {
+  change: "Needs input",
+  command: "Needs input",
+  question: "Needs input",
+  plan: "Needs input",
   working: "Working",
+  agents: "Waiting for agents",
+  stuck: "Stuck",
   error: "Stopped with an error",
   checks: "Checks failed",
   review: "Ready to review",
   merging: "Waiting to merge",
   later: "Not started",
+  limit: LIMIT_REACHED,
+  stopped: "Stopped",
+  cli: "In the terminal",
+  merged: "Merged",
 }
 
 const ownChanges = (telemetry: ThreadTelemetry | undefined): CardChanges | undefined => {
@@ -97,15 +104,50 @@ const ownChanges = (telemetry: ThreadTelemetry | undefined): CardChanges | undef
   }
 }
 
+const detailsOf = (
+  line: ThreadNow,
+  telemetry: ThreadTelemetry | undefined,
+): ReadonlyArray<string> => {
+  switch (line.kind) {
+    case "working":
+      return [
+        ...(line.progress === undefined ? [] : [line.detail]),
+        ...(telemetry?.activity == null ? [] : [telemetry.activity]),
+      ]
+    case "agents": {
+      const agents = telemetry?.backgroundAgents ?? 0
+      return agents === 0 ? [] : [`${plural(agents, "sub-agent")} in the background`]
+    }
+    case "review": {
+      const { files = 0, commits = 0 } = telemetry?.toReview ?? {}
+      return files === 0 && commits > 0 ? [`${plural(commits, "commit")} not merged`] : []
+    }
+    case "limit":
+      return line.detail === LIMIT_REACHED ? [] : [line.detail]
+    case "stuck":
+      return [line.detail]
+    case "stopped":
+    case "cli":
+      return line.detail === "" ? [] : [line.detail]
+    default:
+      return []
+  }
+}
+
 export const cardFacts = (
   session: Session,
   telemetry: ThreadTelemetry | undefined,
   approvals: ReadonlyArray<Approval>,
+  line = threadNow(session, telemetry, approvals),
 ): ThreadCardFacts => {
-  const kind = threadNow(session, telemetry, approvals)?.kind
-  const facts = { kind, detail: undefined, requests: listed([]), mixed: false, changes: undefined }
-  if (kind === "input") return { ...facts, label: LABELS.input }
-  if (kind !== undefined && isRequest(kind)) {
+  const facts = { line, details: [], requests: listed([]), mixed: false, changes: undefined }
+  if (line === undefined) {
+    return { ...facts, label: undefined, changes: ownChanges(telemetry) }
+  }
+  if (session.status === "waiting_for_human") {
+    const [first] = approvals
+    if (first === undefined) return { ...facts, label: LABELS[line.kind] }
+    const { kind } = requestLine(first)
     const mixed = approvals.some((approval) => requestLine(approval).kind !== kind)
     return {
       ...facts,
@@ -114,16 +156,12 @@ export const cardFacts = (
       mixed,
     }
   }
-  const changes = ownChanges(telemetry)
-  const agents = telemetry?.backgroundAgents ?? 0
-  const commits = telemetry?.toReview?.commits ?? 0
-  const detail =
-    kind === "working"
-      ? session.status === "running"
-        ? (telemetry?.activity ?? undefined)
-        : `${plural(agents, "sub-agent")} in the background`
-      : kind === "review" && changes === undefined && commits > 0
-        ? `${plural(commits, "commit")} not merged`
-        : undefined
-  return { ...facts, label: kind === undefined ? undefined : LABELS[kind], detail, changes }
+  const { progress } = line
+  return {
+    ...facts,
+    label:
+      progress === undefined ? LABELS[line.kind] : `${progress.done} of ${progress.total} done`,
+    details: detailsOf(line, telemetry),
+    changes: ownChanges(telemetry),
+  }
 }

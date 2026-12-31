@@ -21,8 +21,24 @@ const checksAtom = Atom.family((_sessionId: string) =>
   Atom.make<ChecksState | undefined>(undefined).pipe(Atom.keepAlive),
 )
 
-export const setChecksState = (sessionId: string, state: ChecksState | undefined) =>
+export interface LatestRun {
+  readonly at: number
+  readonly state: Exclude<ChecksState, { readonly _tag: "running" }>
+}
+
+const latestRunAtom = Atom.family((_sessionId: string) =>
+  Atom.make<LatestRun | undefined>(undefined).pipe(Atom.keepAlive),
+)
+
+export const useLatestRun = (sessionId: string): LatestRun | undefined =>
+  useAtomValue(latestRunAtom(sessionId))
+
+export const setChecksState = (sessionId: string, state: ChecksState | undefined) => {
   registry.set(checksAtom(sessionId), state)
+  if (state !== undefined && state._tag !== "running") {
+    registry.set(latestRunAtom(sessionId), { at: Date.now(), state })
+  }
+}
 
 export const useChecksState = (sessionId: string): ChecksState | undefined =>
   useAtomValue(checksAtom(sessionId))

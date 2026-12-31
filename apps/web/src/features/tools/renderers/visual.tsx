@@ -17,7 +17,7 @@ import {
 import { VisualCard } from "@/features/visuals/VisualCard"
 import { stringField } from "../inputs.ts"
 import { said, type ToolCallProps, type ToolRenderer } from "../registry.ts"
-import { DetailSection, JsonBlock, Line, OutputText } from "./common.tsx"
+import { JsonBlock, Line, OutputText } from "./common.tsx"
 
 const toolOf = (toolName: string): VisualToolName | undefined => {
   const parsed = parseMcpToolName(toolName)
@@ -56,9 +56,7 @@ function Detail({ toolName, input, call }: ToolCallProps) {
     <div className="flex flex-col gap-2">
       <JsonBlock value={input} />
       {call?.output != null && (
-        <DetailSection label="Result">
-          <OutputText text={call.output.content} error={call.output.isError} />
-        </DetailSection>
+        <OutputText text={call.output.content} error={call.output.isError} />
       )}
     </div>
   )

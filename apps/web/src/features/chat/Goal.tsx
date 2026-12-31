@@ -6,9 +6,7 @@ import {
   type SessionId,
   type ThreadGoal,
 } from "@humanity/contracts"
-import { Pause, Play, Target, X } from "lucide-react"
-import { IconButton } from "@/components/IconButton"
-import { Button } from "@/components/ui/button"
+import { Target } from "lucide-react"
 import {
   Select,
   SelectContent,
@@ -17,7 +15,11 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Toggle } from "@/components/ui/toggle"
+import { goalAtom } from "@/features/session/atoms"
+import { reportFailure } from "@/features/session/threadFailure"
+import { useAction } from "@/lib/useAction"
 import { ShelfRow } from "./ComposerShelf.tsx"
+import { NowAction, NowLine } from "./NowLine.tsx"
 
 export type GoalOptions = Omit<typeof GoalSpec.Type, "objective">
 
@@ -36,6 +38,7 @@ export function GoalSetupRow({
     <ShelfRow
       role="group"
       label="Goal options"
+      urgency="doing"
       icon={<Target />}
       title="Goal"
       detail="goes on by itself until it is done."
@@ -88,67 +91,52 @@ export const goalLine = ({ status, turns, spec }: ThreadGoal): string => {
   }
 }
 
-export function GoalRow({
+export function GoalLine({
   sessionId,
   goal,
   busy,
-  action,
 }: {
   readonly sessionId: SessionId
   readonly goal: ThreadGoal
   readonly busy: boolean
-  readonly action: {
-    readonly run: (request: {
-      readonly payload: { readonly sessionId: SessionId; readonly command: GoalCommand }
-    }) => Promise<unknown>
-    readonly pending: boolean
-  }
 }) {
   const { status, spec, turns } = goal
-  const run = (command: GoalCommand) => void action.run({ payload: { sessionId, command } })
+  const action = useAction(goalAtom)
+  const run = async (command: GoalCommand) =>
+    reportFailure(
+      sessionId,
+      "The goal was not changed.",
+      await action.run({ payload: { sessionId, command } }),
+    )
   const goesOn = goalGoesOn(status)
   return (
-    <ShelfRow
+    <NowLine
       icon={<Target />}
       tone={status === "limit" ? "warning" : "muted"}
       title={goalLine(goal)}
       detail={spec.objective}
     >
       {goesOn ? (
-        <Button
-          type="button"
-          variant="muted"
-          size="xs"
-          disabled={action.pending}
-          onClick={() => run({ _tag: "pause" })}
-        >
-          <Pause />
+        <NowAction disabled={action.pending} onClick={() => void run({ _tag: "pause" })}>
           {status === "running" ? "Pause after this turn" : "Pause"}
-        </Button>
-      ) : status === "completed" ? null : (
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
-          disabled={action.pending || busy}
-          onClick={() => run(turns < spec.maxTurns ? { _tag: "resume" } : { _tag: "start", spec })}
-        >
-          <Play />
-          {turns < spec.maxTurns ? "Resume" : `${spec.maxTurns} more turns`}
-        </Button>
+        </NowAction>
+      ) : (
+        <>
+          {status !== "completed" && (
+            <NowAction
+              disabled={action.pending || busy}
+              onClick={() =>
+                void run(turns < spec.maxTurns ? { _tag: "resume" } : { _tag: "start", spec })
+              }
+            >
+              {turns < spec.maxTurns ? "Resume" : `${spec.maxTurns} more turns`}
+            </NowAction>
+          )}
+          <NowAction disabled={action.pending} onClick={() => void run({ _tag: "clear" })}>
+            {status === "completed" ? "Dismiss" : "Drop"}
+          </NowAction>
+        </>
       )}
-      {!goesOn && (
-        <IconButton
-          type="button"
-          variant="muted"
-          size="icon-xs"
-          label={status === "completed" ? "Dismiss" : "Drop the goal"}
-          disabled={action.pending}
-          onClick={() => run({ _tag: "clear" })}
-        >
-          <X />
-        </IconButton>
-      )}
-    </ShelfRow>
+    </NowLine>
   )
 }

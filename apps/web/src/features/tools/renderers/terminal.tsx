@@ -126,14 +126,12 @@ function Detail(props: ToolCallProps) {
   return (
     <div className="flex flex-col gap-2">
       {sent !== "" && (
-        <DetailSection label="Typed">
-          <pre className="rounded-md bg-muted p-2 font-mono whitespace-pre-wrap break-all">
-            {sent}
-            {stringField(input, "text") !== undefined &&
-              (input as Record<string, unknown>)["enter"] !== false &&
-              " ⏎"}
-          </pre>
-        </DetailSection>
+        <pre className="font-mono leading-5 whitespace-pre-wrap break-all">
+          {sent}
+          {stringField(input, "text") !== undefined &&
+            (input as Record<string, unknown>)["enter"] !== false &&
+            " ⏎"}
+        </pre>
       )}
       {command !== undefined && <CommandPanel command={command} />}
       {tool === "terminal_wait" && stringField(input, "pattern") !== undefined && (
@@ -142,24 +140,20 @@ function Detail(props: ToolCallProps) {
         </DetailSection>
       )}
       {output != null && (
-        <DetailSection label={output.isError ? "Error" : "Result"}>
-          <TerminalOutput
-            text={output.content}
-            {...(output.isError ? { className: "border-destructive/40" } : {})}
-          />
-        </DetailSection>
+        <TerminalOutput
+          text={output.content}
+          {...(output.isError && { className: "text-destructive" })}
+        />
       )}
       {tool === "terminal_list" && servedUrls(output?.content).length > 0 && (
-        <DetailSection label="Serving">
-          <div className="flex flex-wrap gap-1.5">
-            {servedUrls(output?.content).map((url) => (
-              <Button key={url} size="xs" variant="outline" onClick={() => openUrl(owner, url)}>
-                <Globe />
-                {url}
-              </Button>
-            ))}
-          </div>
-        </DetailSection>
+        <div className="flex flex-wrap gap-1.5">
+          {servedUrls(output?.content).map((url) => (
+            <Button key={url} size="xs" variant="outline" onClick={() => openUrl(owner, url)}>
+              <Globe />
+              {url}
+            </Button>
+          ))}
+        </div>
       )}
       {owner !== undefined && terminal !== undefined && tool !== "terminal_close" && (
         <div>

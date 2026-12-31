@@ -53,7 +53,7 @@ export function ForgeRequest({
   const labels = list(input["labels"]).filter((label) => typeof label === "string")
   const comments = list(input["comments"])
   return (
-    <div className="flex min-w-0 flex-col gap-2 px-3.5 py-3 text-sm">
+    <div className="flex min-w-0 flex-col gap-2 px-4.5 py-3 text-sm">
       {title !== undefined && <p className="font-medium break-words">{title}</p>}
       {labels.length > 0 && <p className="text-xs text-muted-foreground">{labels.join(", ")}</p>}
       {body !== "" && <Markdown text={body} />}

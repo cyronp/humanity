@@ -59,49 +59,62 @@ const headlineOf = (signature: string) => {
   return first.length > 160 ? `${first.slice(0, 159)}…` : first
 }
 
+interface StuckStreak {
+  readonly signature: string
+  readonly attempts: ReadonlyArray<string>
+}
+
+export type StuckStreaks = Map<string, StuckStreak>
+
+export const trackStuck = (streaks: StuckStreaks, call: ToolCall): void => {
+  if (call.status !== "failed" && call.status !== "succeeded") return
+  const command =
+    call.toolName === CHECK_TOOL
+      ? "Run checks"
+      : SHELL_TOOLS.has(call.toolName)
+        ? normalizedCommand(field(call.input, "command") ?? "")
+        : ""
+  if (command === "" || WAITING.test(command)) return
+  const output = call.output?.content ?? ""
+  const failed =
+    call.status === "failed" ||
+    call.output?.isError === true ||
+    (call.toolName === CHECK_TOOL && /\b(?:failed|timed out)\b/i.test(output))
+  if (!failed) {
+    // A command that passes is progress, whatever failed before it.
+    streaks.delete(command)
+    if (call.toolName === CHECK_TOOL) streaks.clear()
+    return
+  }
+  const signature = failureSignature(output)
+  const streak = streaks.get(command)
+  const before = streak?.signature === signature ? streak.attempts : []
+  streaks.delete(command)
+  streaks.set(command, { signature, attempts: [...before, call.toolUseId] })
+}
+
+export const stuckRunIn = (
+  streaks: StuckStreaks,
+  threshold = STUCK_REPETITIONS,
+): StuckRun | undefined => {
+  const newest = [...streaks].findLast(([, { attempts }]) => attempts.length >= threshold)
+  if (newest === undefined) return undefined
+  const [command, { signature, attempts }] = newest
+  return {
+    key: `${command}\n${attempts[0] ?? ""}`,
+    command,
+    count: attempts.length,
+    failure: headlineOf(signature),
+    attempts,
+  }
+}
+
 /** The newest streak of one command failing the same way, when it is long enough to say so. */
 export const stuckRunOf = (
   calls: ReadonlyArray<ToolCall>,
   threshold = STUCK_REPETITIONS,
 ): StuckRun | undefined => {
-  const streaks = new Map<string, { signature: string; attempts: Array<string>; last: number }>()
-  calls.forEach((call, index) => {
-    if (call.status !== "failed" && call.status !== "succeeded") return
-    const command =
-      call.toolName === CHECK_TOOL
-        ? "Run checks"
-        : SHELL_TOOLS.has(call.toolName)
-          ? normalizedCommand(field(call.input, "command") ?? "")
-          : ""
-    if (command === "" || WAITING.test(command)) return
-    const output = call.output?.content ?? ""
-    const failed =
-      call.status === "failed" ||
-      call.output?.isError === true ||
-      (call.toolName === CHECK_TOOL && /\b(?:failed|timed out)\b/i.test(output))
-    if (!failed) {
-      // A command that passes is progress, whatever failed before it.
-      streaks.delete(command)
-      if (call.toolName === CHECK_TOOL) streaks.clear()
-      return
-    }
-    const signature = failureSignature(output)
-    const streak = streaks.get(command)
-    if (streak !== undefined && streak.signature === signature) {
-      streak.attempts.push(call.toolUseId)
-      streak.last = index
-    } else streaks.set(command, { signature, attempts: [call.toolUseId], last: index })
-  })
-  const [longest] = [...streaks]
-    .filter(([, streak]) => streak.attempts.length >= threshold)
-    .toSorted(([, a], [, b]) => b.last - a.last)
-  if (longest === undefined) return undefined
-  const [command, streak] = longest
-  return {
-    key: `${command}\n${streak.attempts[0] ?? ""}`,
-    command,
-    count: streak.attempts.length,
-    failure: headlineOf(streak.signature),
-    attempts: streak.attempts,
-  }
+  const streaks: StuckStreaks = new Map()
+  for (const call of calls) trackStuck(streaks, call)
+  return stuckRunIn(streaks, threshold)
 }

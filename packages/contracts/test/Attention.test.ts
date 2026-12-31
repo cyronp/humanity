@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest"
 import { attentionLevel, checksFailed, type ThreadTelemetry } from "../src/index.ts"
 
-type Facts = Pick<ThreadTelemetry, "backgroundAgents" | "toReview" | "pullRequest">
+type Facts = Pick<ThreadTelemetry, "backgroundAgents" | "toReview" | "pullRequest" | "stopped">
 
 const facts = (extra: Partial<Facts> = {}): Facts => ({
   backgroundAgents: 0,
   toReview: null,
   pullRequest: null,
+  stopped: null,
   ...extra,
 })
 
@@ -32,6 +33,16 @@ describe("a pull request that merges when ready", () => {
     )
     const failing = facts({ pullRequest: { ...held, ci: "failing" } })
     expect(attentionLevel({ status: "idle" }, failing)).toBe("needs-you")
+  })
+})
+
+describe("a thread stopped at the plan's limit", () => {
+  const limit = (goesOnAt: string | null) =>
+    facts({ stopped: { _tag: "limit", resetsAt: "2026-12-01T18:00:00.000Z", goesOnAt } })
+
+  it("needs the human only when nothing is set to go on by itself", () => {
+    expect(attentionLevel({ status: "error" }, limit(null))).toBe("needs-you")
+    expect(attentionLevel({ status: "error" }, limit("2026-12-01T18:01:00.000Z"))).toBe("recent")
   })
 })
 

@@ -25,7 +25,7 @@ import {
 import { TerminalOutput } from "../CodeBlock.tsx"
 import { numberField, stringField } from "../inputs.ts"
 import { said, type ToolCallProps, type ToolRenderer } from "../registry.ts"
-import { DetailSection, Line } from "./common.tsx"
+import { Line } from "./common.tsx"
 
 type VerifyTool = CheckToolName | ForgeToolName
 
@@ -69,7 +69,7 @@ function ForgeSummary({ toolName, input, call, state }: ToolCallProps) {
 export interface SuiteLine {
   readonly suite: string
   readonly outcome: "passed" | "failed" | "other"
-  readonly detail: string
+  readonly time: string | undefined
 }
 
 export const suiteLinesOf = (output: string): ReadonlyArray<SuiteLine> =>
@@ -81,14 +81,14 @@ export const suiteLinesOf = (output: string): ReadonlyArray<SuiteLine> =>
       {
         suite,
         outcome: verb === "passed" ? "passed" : verb === "failed" ? "failed" : "other",
-        detail: rest.trim(),
+        time: /\bin (\S+)$/.exec(rest)?.[1],
       } as const,
     ]
   })
 
 function SuiteBadges({ lines }: { readonly lines: ReadonlyArray<SuiteLine> }) {
   return (
-    <span className="flex min-w-0 items-center gap-1 self-center">
+    <span className="flex min-w-0 items-center gap-2 self-center">
       {lines.map((line) => {
         const Icon =
           line.outcome === "passed"
@@ -97,17 +97,21 @@ function SuiteBadges({ lines }: { readonly lines: ReadonlyArray<SuiteLine> }) {
               ? CircleAlert
               : CircleHelp
         return (
-          <span
-            key={line.suite}
-            className={cn(
-              "inline-flex shrink-0 items-center gap-1 rounded px-1 font-mono text-xs",
-              line.outcome === "passed" && "bg-success/10 text-success",
-              line.outcome === "failed" && "bg-destructive/10 text-destructive",
-              line.outcome === "other" && "bg-warning/15 text-warning",
+          <span key={line.suite} className="inline-flex shrink-0 items-center gap-1.5 text-xs">
+            <span
+              className={cn(
+                "inline-flex items-center gap-1 rounded px-1 font-mono",
+                line.outcome === "passed" && "bg-success/10 text-success",
+                line.outcome === "failed" && "bg-destructive/10 text-destructive",
+                line.outcome === "other" && "bg-warning/15 text-warning",
+              )}
+            >
+              <Icon className="size-2.5" />
+              {line.suite}
+            </span>
+            {line.time !== undefined && (
+              <span className="text-muted-foreground tabular-nums">{line.time}</span>
             )}
-          >
-            <Icon className="size-2.5" />
-            {line.suite}
           </span>
         )
       })}
@@ -211,17 +215,22 @@ function Icon({ toolName }: ToolCallProps) {
   }
 }
 
-function Detail({ call }: ToolCallProps) {
+function Detail({ toolName, call }: ToolCallProps) {
   const output = call?.output
   if (output == null) return null
   return (
-    <DetailSection label={output.isError ? "Result (something failed)" : "Result"}>
-      <TerminalOutput
-        text={output.content}
-        {...(output.isError ? { className: "border-destructive/40" } : {})}
-      />
-    </DetailSection>
+    <TerminalOutput
+      text={output.content}
+      {...(output.isError &&
+        toolOf(toolName) !== "run_checks" && { className: "text-destructive" })}
+    />
   )
+}
+
+const saysMore = ({ toolName, call }: ToolCallProps) => {
+  if (toolOf(toolName) !== "run_checks" || call?.output == null || call.output.isError) return true
+  const lines = suiteLinesOf(call.output.content)
+  return lines.length === 0 || lines.some((line) => line.outcome !== "passed")
 }
 
 export const verifyRenderer: ToolRenderer = {
@@ -230,4 +239,5 @@ export const verifyRenderer: ToolRenderer = {
   Icon,
   Summary,
   Detail,
+  hasDetail: saysMore,
 }

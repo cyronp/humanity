@@ -121,13 +121,13 @@ export const threadResultRenderer: ToolRenderer = {
   },
   Detail: ({ call }) =>
     call?.output == null ? null : (
-      <DetailSection label={call.output.isError ? "Error" : "Result"}>
+      <>
         {call.output.isError ? (
           <OutputText text={call.output.content} error />
         ) : (
           <Markdown text={call.output.content} />
         )}
-      </DetailSection>
+      </>
     ),
 }
 
@@ -234,17 +234,13 @@ export const threadControlRenderer: ToolRenderer = {
         )}
         {output != null &&
           (output.isError ? (
-            <DetailSection label="Error">
-              <OutputText text={output.content} error />
-            </DetailSection>
+            <OutputText text={output.content} error />
           ) : tool === "thread_list" ? (
             <ChildList text={output.content} />
           ) : tool === "thread_diff" ? (
             <ChildDiff text={output.content} />
           ) : (
-            <DetailSection label="Result">
-              <OutputText text={output.content} />
-            </DetailSection>
+            <OutputText text={output.content} />
           ))}
       </div>
     )
@@ -320,42 +316,34 @@ export const appToolRenderer: ToolRenderer = {
   },
   Detail: ({ call }) =>
     call?.output == null ? null : (
-      <DetailSection label={call.output.isError ? "Error" : "Result"}>
-        <OutputText text={call.output.content} error={call.output.isError} />
-      </DetailSection>
+      <OutputText text={call.output.content} error={call.output.isError} />
     ),
 }
 
 function ChildList({ text }: { readonly text: string }) {
   const rows = text.split("\n").map((line) => CHILD_LINE.exec(line))
   if (rows.some((row) => row === null)) {
-    return (
-      <DetailSection label="Result">
-        <OutputText text={text} />
-      </DetailSection>
-    )
+    return <OutputText text={text} />
   }
   return (
-    <DetailSection label="Threads">
-      <ul>
-        {rows.map((row) =>
-          row === null ? null : (
-            <li key={row[1]} className="flex min-w-0 items-center gap-2 py-1">
-              <ThreadTitle sessionId={SessionId.make(row[1] ?? "")} />
-              <span className="min-w-0 truncate text-xs text-muted-foreground">
-                {(row[3] ?? "")
-                  .split(" · ")
-                  .filter((part, index) => index !== 1)
-                  .join(" · ")}
-              </span>
-              <span className="ml-auto flex shrink-0">
-                <ChildStatus sessionId={SessionId.make(row[1] ?? "")} />
-              </span>
-            </li>
-          ),
-        )}
-      </ul>
-    </DetailSection>
+    <ul>
+      {rows.map((row) =>
+        row === null ? null : (
+          <li key={row[1]} className="flex min-w-0 items-center gap-2 py-1">
+            <ThreadTitle sessionId={SessionId.make(row[1] ?? "")} />
+            <span className="min-w-0 truncate text-xs text-muted-foreground">
+              {(row[3] ?? "")
+                .split(" · ")
+                .filter((part, index) => index !== 1)
+                .join(" · ")}
+            </span>
+            <span className="ml-auto flex shrink-0">
+              <ChildStatus sessionId={SessionId.make(row[1] ?? "")} />
+            </span>
+          </li>
+        ),
+      )}
+    </ul>
   )
 }
 

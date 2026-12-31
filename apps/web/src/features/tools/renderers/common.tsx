@@ -1,6 +1,7 @@
 import type { Session } from "@humanity/contracts"
 import { cn } from "cn"
-import { useChatThread, useResolvedFile } from "@/features/chat/RichLinks"
+import { useChatThread } from "@/features/chat/chatThread"
+import { useResolvedFile } from "@/features/chat/FileReference"
 import { folderOf, nameOf } from "@/features/diff/FileDiffView"
 import { requestOpenFile } from "@/features/files/openRequest"
 import { type ReactNode, useMemo } from "react"
@@ -30,7 +31,7 @@ export function InBackground() {
 
 const PATH = "flex min-w-0 font-mono text-xs"
 
-function PathParts({ path }: { readonly path: string }) {
+export function PathParts({ path }: { readonly path: string }) {
   const folder = folderOf(path)
   return (
     <>
@@ -119,10 +120,10 @@ export function OutputText({
 }) {
   return (
     <ScrollArea
-      className={cn("well smooth-12", error && "border-destructive/40 text-destructive")}
+      className={error ? "text-destructive" : "text-muted-foreground"}
       viewportClassName="max-h-80"
     >
-      <pre className="p-2 font-mono whitespace-pre-wrap break-all">
+      <pre className="py-1 font-mono leading-5 whitespace-pre-wrap break-all">
         {text === "" ? "(empty)" : text}
       </pre>
     </ScrollArea>

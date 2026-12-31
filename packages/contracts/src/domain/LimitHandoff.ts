@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { HandoffPreview } from "./Handoff.ts"
 import { AgentProvider } from "./Provider.ts"
-import type { PlanUsage } from "./Session.ts"
+import type { PlanUsage, PlanWindow } from "./Session.ts"
 
 /** A provider and account a thread can move to when its own ran out. */
 export const HandoffDestination = Schema.Struct({
@@ -42,9 +42,30 @@ export const quotaExhausted = (
     (window) =>
       window !== null &&
       window.utilization >= 100 &&
-      (window.resetsAt === null || Date.parse(window.resetsAt) > now.getTime()) &&
+      windowOpen(window, now) &&
       /limit|quota|credits|\b429\b/i.test(error),
   )
+}
+
+export const windowOpen = ({ resetsAt }: PlanWindow, now: Date): boolean => {
+  if (resetsAt === null) return true
+  const resets = Date.parse(resetsAt)
+  return Number.isNaN(resets) || resets > now.getTime()
+}
+
+export const limitResetsAt = (plan: PlanUsage | null, now: Date): string | null => {
+  if (plan === null) return null
+  const full = (windows: ReadonlyArray<PlanWindow | null>) =>
+    windows.filter(
+      (window) => window !== null && window.utilization >= 100 && windowOpen(window, now),
+    )
+  const blocking = full([plan.fiveHour, plan.sevenDay])
+  const waits = (blocking.length > 0 ? blocking : full(plan.models)).map((window) =>
+    Date.parse(window?.resetsAt ?? ""),
+  )
+  return waits.length === 0 || waits.some(Number.isNaN)
+    ? null
+    : new Date(Math.max(...waits)).toISOString()
 }
 
 export const limitHandoffMessage = (work: {

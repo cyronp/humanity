@@ -53,11 +53,11 @@ function ImportPanel({
   return (
     <>
       <GuestHeader name="Continue from the terminal" onClose={close}>
-        <span className="pl-1.5 font-medium">Continue from the terminal</span>
+        <span className="min-w-0 truncate pl-1.5 font-medium">Continue from the terminal</span>
         {projects.length > 1 && project !== undefined && (
           <Choice
             label="Project"
-            className="max-w-44"
+            className="max-w-44 min-w-24 shrink-[4]"
             value={project.id as string}
             options={projects.map((each) => ({ value: each.id as string, label: each.name }))}
             onChange={setChosen}

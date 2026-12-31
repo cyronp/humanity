@@ -1,10 +1,10 @@
 import { assert, describe, expect, it } from "@effect/vitest"
 import type { Session, ThreadTelemetry as Telemetry } from "@humanity/contracts"
-import { Effect, Layer, Option, Stream } from "effect"
+import { Effect, Layer, Option, Queue, Stream } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
-import type { FakeScript } from "../src/agent/AgentRunnerFake.ts"
+import { FakeAgentLog, type FakeScript, type FakeStep } from "../src/agent/AgentRunnerFake.ts"
 import { GitHubService } from "../src/services/GitHubService.ts"
 import { GitHubToken } from "../src/services/GitHubToken.ts"
 import { PullRequestService } from "../src/services/PullRequestService.ts"
@@ -234,6 +234,164 @@ describe("what a thread left to review", { timeout: 60_000 }, () => {
           services(home, writes, undefined, undefined, layer).pipe(Layer.provide(quick)),
         ),
       )
+    }),
+  )
+})
+
+const failsWith =
+  (text: string): FakeScript =>
+  () => [
+    {
+      raw: {
+        type: "result",
+        subtype: "success",
+        is_error: true,
+        result: text,
+        duration_ms: 1,
+        num_turns: 1,
+        total_cost_usd: 0,
+        usage: { input_tokens: 1, output_tokens: 1 },
+      },
+    },
+    { hang: true },
+  ]
+
+const failedTest = (id: number): ReadonlyArray<FakeStep> => {
+  const toolUseId = `failed_${id}`
+  return [
+    {
+      raw: {
+        type: "assistant",
+        message: {
+          content: [
+            { type: "tool_use", id: toolUseId, name: "Bash", input: { command: "npm test" } },
+          ],
+          model: "fake-model",
+        },
+        parent_tool_use_id: null,
+      },
+    },
+    {
+      raw: {
+        type: "user",
+        message: {
+          role: "user",
+          content: [
+            {
+              type: "tool_result",
+              tool_use_id: toolUseId,
+              content: `Error: no such table\nDone in ${id}ms`,
+              is_error: true,
+            },
+          ],
+        },
+        parent_tool_use_id: null,
+      },
+    },
+  ]
+}
+
+const plans: FakeStep = {
+  tool: "TodoWrite",
+  input: {
+    todos: [
+      { content: "Read the page", status: "completed", activeForm: "Reading the page" },
+      { content: "Wire the chart", status: "in_progress", activeForm: "Wiring the chart" },
+      { content: "Test it", status: "pending", activeForm: "Testing it" },
+    ],
+  },
+}
+
+describe("what a thread is doing or stopped on", { timeout: 60_000 }, () => {
+  it.live("counts the checklist while the agent works, then says who stopped it", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      const script: FakeScript = () => [plans, { hang: true }]
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const project = yield* addProject(repo)
+        const session = yield* sessions.create({ projectId: project.id, prompt: "Go" })
+        const working = yield* reported(session.id, "the checklist", (t) => t.progress !== null)
+        assert.deepStrictEqual(working.progress, { done: 1, total: 3, step: "Wiring the chart" })
+        assert.isNull(working.stopped)
+
+        yield* sessions.interrupt(session.id)
+        const stopped = yield* reported(session.id, "the stop", (t) => t.stopped !== null)
+        assert.deepStrictEqual(stopped.stopped, { _tag: "human" })
+        assert.isNull(stopped.progress)
+      }).pipe(Effect.provide(services(home, script).pipe(Layer.provide(quick))))
+    }),
+  )
+
+  it.live("notices a command that keeps failing the same way", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      const script: FakeScript = () => [
+        ...[1, 2, 3].flatMap(failedTest),
+        { wait: true },
+        { tool: "Bash", input: { command: "npm test" }, output: "All passed" },
+        { hang: true },
+      ]
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const log = yield* FakeAgentLog
+        const project = yield* addProject(repo)
+        const session = yield* sessions.create({ projectId: project.id, prompt: "Go" })
+        const stuck = yield* reported(session.id, "the streak", (t) => t.stuck !== null)
+        assert.deepStrictEqual(stuck.stuck, {
+          key: "npm test\nfailed_1",
+          command: "npm test",
+          count: 3,
+        })
+        yield* Queue.offer(log.wakeUps, undefined)
+        yield* reported(session.id, "the streak's end", (t) => t.stuck === null)
+        assert.strictEqual((yield* sessions.get(session.id)).status, "running")
+      }).pipe(Effect.provide(services(home, script).pipe(Layer.provide(quick))))
+    }),
+  )
+
+  it.live("tells the plan's limit from other errors, and when the thread goes on", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      const script: FakeScript = (prompt, turn) =>
+        failsWith(prompt === "Limit" ? "You've hit your usage limit" : "fetch failed")(prompt, turn)
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const project = yield* addProject(repo)
+        const other = yield* sessions.create({ projectId: project.id, prompt: "Network" })
+        const limited = yield* sessions.create({ projectId: project.id, prompt: "Limit" })
+        yield* waitForStatus(other.id, "error")
+        const reached = yield* reported(limited.id, "the limit", (t) => t.stopped !== null)
+        assert.deepStrictEqual(reached.stopped, { _tag: "limit", resetsAt: null, goesOnAt: null })
+        assert.isNull((yield* reported(other.id, "the other thread", () => true)).stopped)
+
+        const sendAt = new Date(Date.now() + 3_600_000).toISOString()
+        yield* sessions.sendMessage(limited.id, "Go on", [], [], { sendAt })
+        const goesOn = yield* reported(
+          limited.id,
+          "the scheduled message",
+          (t) => t.stopped?._tag === "limit" && t.stopped.goesOnAt !== null,
+        )
+        assert.deepStrictEqual(goesOn.stopped, { _tag: "limit", resetsAt: null, goesOnAt: sendAt })
+      }).pipe(Effect.provide(services(home, script).pipe(Layer.provide(quick))))
+    }),
+  )
+
+  it.live("tells a restart from the human's own stop", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      const layer = () => services(home, () => [{ hang: true }]).pipe(Layer.provide(quick))
+      const id = yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const project = yield* addProject(repo)
+        const session = yield* sessions.create({ projectId: project.id, prompt: "Go" })
+        yield* waitForStatus(session.id, "running")
+        return session.id
+      }).pipe(Effect.provide(layer()))
+      const cut = yield* reported(id, "the restart", (t) => t.stopped !== null).pipe(
+        Effect.provide(layer()),
+      )
+      assert.deepStrictEqual(cut.stopped, { _tag: "restart" })
     }),
   )
 })

@@ -13,8 +13,10 @@ import {
   pasteLabel,
   spliceText,
 } from "@/features/chat/blocks"
-import { queueLine } from "@/features/chat/QueuedMessages"
+import { spentLine } from "@/features/chat/BudgetRow"
+import { queuedNote } from "@/features/chat/QueuedMessages"
 import { inOrder, moveTo, sameOrder } from "@/features/chat/queueOrder"
+import { type ShelfPlace, type ShelfUrgency, topPlace } from "@/features/chat/shelfPlaces"
 import { formatWhen, sendTimeAfter, usageLimit } from "@/features/session/usage"
 import { createClaims } from "@/lib/claims"
 
@@ -85,47 +87,44 @@ describe("folded blocks", () => {
   })
 })
 
-describe("the queue's line", () => {
+describe("a queued message's note", () => {
   const now = new Date(2026, 11, 22, 14, 0)
-  const message = (text: string, sendAt?: string) => ({
-    id: text,
-    text,
-    attachments: [],
-    createdAt: now.toISOString(),
-    ...(sendAt === undefined ? {} : { sendAt }),
-  })
+  const message = { id: "a", text: "a", attachments: [], createdAt: now.toISOString() }
   const later = new Date(2026, 11, 22, 16, 41).toISOString()
 
-  it("says what goes next while the agent works", () => {
-    expect(queueLine("claude-code", true, [], now)).toBeUndefined()
-    expect(queueLine("claude-code", true, [message("a")], now)).toEqual({
-      title: "Next:",
-      detail: "a",
-    })
-    expect(queueLine("antigravity", true, [message("a")], now)).toEqual({
-      title: "Next:",
-      detail: "a",
-    })
-    expect(queueLine("claude-code", true, [message("a"), message("b")], now)).toEqual({
-      title: "2 queued.",
-      detail: "Next: a",
-    })
+  it("says what a message waits for, and nothing when it is only next", () => {
+    expect(queuedNote(message, now)).toBeUndefined()
+    expect(queuedNote({ ...message, sendAt: later }, now)).toBe(`Goes at ${formatWhen(later, now)}`)
+    expect(queuedNote({ ...message, after: ["b"] }, now)).toBe("Starts after another thread")
+  })
+})
+
+describe("the composer's tab", () => {
+  const place = (id: string, urgency: ShelfUrgency): ShelfPlace => ({ id, urgency, tone: "muted" })
+
+  it("shows the most urgent notice", () => {
+    expect(topPlace([])).toBeUndefined()
+    expect(
+      topPlace([place("model", "note"), place("cap", "blocked"), place("lost", "offline")])?.id,
+    ).toBe("lost")
+    expect(topPlace([place("cap", "blocked"), place("not sent", "failed")])?.id).toBe("not sent")
   })
 
-  it("says that nothing goes by itself after a stop", () => {
-    expect(queueLine("claude-code", false, [message("a")], now)?.title).toBe("1 waiting.")
-    expect(queueLine("claude-code", false, [message("a"), message("b")], now)?.title).toBe(
-      "2 waiting.",
+  it("keeps an open form in place when something fails", () => {
+    expect(topPlace([place("template", "form"), place("not sent", "failed")])?.id).toBe("template")
+  })
+
+  it("shows the newest failure, and otherwise the notice that came first", () => {
+    expect(topPlace([place("a", "failed"), place("b", "failed")])?.id).toBe("b")
+    expect(topPlace([place("a", "blocked"), place("b", "blocked")])?.id).toBe("a")
+  })
+
+  it("says how much of a cap is used", () => {
+    expect(spentLine({ scope: "day", unit: "usd", spent: 10.02, cap: 10 })).toBe(
+      "$10.02 of today's $10.00 is used.",
     )
-  })
-
-  it("says when a timed message goes, and never calls it the next one", () => {
-    expect(queueLine("claude-code", false, [message("a", later)], now)).toEqual({
-      title: `Goes at ${formatWhen(later, now)}.`,
-      detail: "a",
-    })
-    expect(queueLine("claude-code", true, [message("a", later), message("b")], now)?.detail).toBe(
-      "Next: b",
+    expect(spentLine({ scope: "thread", unit: "tokens", spent: 52_000, cap: 50_000 })).toBe(
+      "52k tokens of this thread's 50k tokens is used.",
     )
   })
 })

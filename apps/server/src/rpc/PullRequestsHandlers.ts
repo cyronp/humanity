@@ -10,6 +10,8 @@ export const PullRequestsHandlers = PullRequestsRpcs.toLayer(
       "PullRequests.writeDescription": ({ sessionId, base }) =>
         pullRequests.writeDescription(sessionId, base),
       "PullRequests.issue": ({ projectId, number }) => pullRequests.issue(projectId, number),
+      "PullRequests.home": ({ projectId }) => pullRequests.home(projectId),
+      "PullRequests.lookup": ({ link }) => pullRequests.lookup(link),
       "PullRequests.checkLog": ({ sessionId, name }) => pullRequests.checkLog(sessionId, name),
       "PullRequests.publication": ({ sessionId }) => pullRequests.publication(sessionId),
       "PullRequests.push": ({ sessionId, allowSecrets }) =>

@@ -304,6 +304,10 @@ export const PROVIDER_IDS = Object.keys(PROVIDERS) as ReadonlyArray<ProviderId>
 
 export const sessionProvider = (session: Session): ProviderId => session.provider
 
+export const providersOf = (sessions: ReadonlyArray<Session>): ReadonlyArray<ProviderId> => [
+  ...new Set(sessions.map(sessionProvider)),
+]
+
 export function ProviderIcon({
   provider,
   className,

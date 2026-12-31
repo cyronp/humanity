@@ -409,6 +409,11 @@ export const SessionsRpcs = RpcGroup.make(
     success: Schema.Array(AccountUsage),
     error: SessionNotFound,
   }),
+  Rpc.make("Sessions.latestReply", {
+    payload: { sessionId: SessionId },
+    success: Schema.NullOr(Schema.String),
+    error: SessionNotFound,
+  }),
   Rpc.make("Sessions.earlierMessages", {
     payload: { sessionId: SessionId, before: Schema.String },
     success: TranscriptPage,

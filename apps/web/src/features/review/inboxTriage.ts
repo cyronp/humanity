@@ -189,7 +189,7 @@ export const requestLine = (approval: Approval): RequestLine => {
   const mcp = parseMcpToolName(toolName)
   return {
     kind: "tool",
-    word: "Tool",
+    word: "Command",
     detail: mcp === undefined ? toolName : `${mcp.server} / ${mcp.tool}`,
   }
 }

@@ -1,18 +1,15 @@
 import { type ProjectId, type PromptTemplate, templateDraft } from "@humanity/contracts"
-import { ClipboardList, History, X } from "lucide-react"
 import {
   type ClipboardEvent,
   type KeyboardEvent,
   type ReactNode,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
 } from "react"
-import { Hint } from "@/components/Hint"
-import { IconButton } from "@/components/IconButton"
 import { ResizeHandle } from "@/components/ResizeHandle"
-import { Button } from "@/components/ui/button"
 import { appendBlock, type PromptInsertion } from "@/features/extensions/prompt"
 import {
   type ComposerDraft,
@@ -32,7 +29,6 @@ import {
 import { BlanksRow } from "@/features/library/TemplateRows"
 import { useTemplates } from "@/features/library/useTemplates"
 import { usePromptInsert } from "@/features/extensions/usePromptInsert"
-import { useToolOffer } from "@/features/workflow/useWorkflow"
 import { spokenText, withDictation } from "@/features/voice/transcript"
 import { useDictation } from "@/features/voice/useDictation"
 import { VoiceRows } from "@/features/voice/VoiceRows"
@@ -54,11 +50,12 @@ import {
   spliceText,
 } from "./blocks.ts"
 import { ChatBox, ChatBoxFooter, ChatBoxWell, noteMessageSent, sendKeyPressed } from "./ChatBox.tsx"
-import { ShelfError, ShelfRow } from "./ComposerShelf.tsx"
+import { ShelfError } from "./ComposerShelf.tsx"
 import { FileMentionMenu, fileMentionIds } from "./FileMentionMenu.tsx"
+import { useSkills } from "./References.tsx"
 import { MentionTextarea } from "./MentionTextarea.tsx"
 import { COMPOSER_MAX_HEIGHT, settledHeight } from "./composerHeight.ts"
-import { type HistoryCursor, slashQuery, stepHistory, takesSuggestion } from "./composerKeys.ts"
+import { type Recalled, slashQuery, stepHistory, takesSuggestion } from "./composerKeys.ts"
 import { SlashMenu, slashMenuIds } from "./SlashMenu.tsx"
 import { type FileSearch, type SymbolSearch, useFileMention } from "./useFileMention.ts"
 import { useSlashMenu } from "./useSlashMenu.ts"
@@ -142,10 +139,13 @@ export const usePromptDraft = ({
     initialChosen: restored.chosen,
   })
   const templates = useTemplates(projectId)
+  const skills = useSkills(projectId)
+  const invocations = useMemo(() => new Set(skills.map((skill) => skill.invocation)), [skills])
   const [taken, setTaken] = useState<UsedTemplate | undefined>(restored.template)
   const [writing, setWriting] = useState<OpenBlank>()
   const [held, setHeld] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [recalled, setRecalled] = useState<Recalled>()
   // A box that was emptied starts over, whatever filled it before.
   const template = text === "" ? undefined : taken
   const settled = settleBlank(text, template === undefined ? undefined : writing)
@@ -275,6 +275,7 @@ export const usePromptDraft = ({
     textarea,
     insert,
     templates,
+    invocations,
     template,
     blanks,
     /** Whether Tab has somewhere to go, or a written blank to repeat. */
@@ -287,6 +288,8 @@ export const usePromptDraft = ({
     /** Takes the draft for what it says, double braces and all. */
     forgetTemplate: () => setTaken(undefined),
     keepModel: () => setTaken((current) => current && { ...current, model: null }),
+    recalled: recalled?.cursor !== undefined && recalled.text === text ? recalled : undefined,
+    setRecalled,
     saving,
     setSaving,
     voice,
@@ -344,12 +347,7 @@ export function PromptBox({
   const idBase = useId()
   const mentionIds = fileMentionIds(idBase)
   const skillIds = slashMenuIds(idBase)
-  const [cursor, setCursor] = useState<HistoryCursor>()
-  const recalled = cursor === undefined ? undefined : history?.[cursor]
-  const library = useToolOffer("library")
-  const recalling = recalled !== undefined && text === recalled
-  const [pasted, setPasted] = useState<string>()
-  const folded = blocks.find((block) => block.id === pasted)
+  const { recalled } = draft
   const citations = blocks.filter((block) => block.kind === "citation")
   const lastCitation = citations.at(-1)
   const renderCitation = (block: DraftBlock) => (
@@ -378,12 +376,11 @@ export function PromptBox({
     if (history === undefined || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) {
       return false
     }
-    const showing = text === "" || (recalled !== undefined && text === recalled)
-    if (!showing) return false
-    const step = stepHistory(history, recalled === undefined ? undefined : cursor, direction)
+    if (text !== "" && recalled === undefined) return false
+    const step = stepHistory(history, recalled?.cursor, direction)
     if (step === undefined) return false
     event.preventDefault()
-    setCursor(step.cursor)
+    draft.setRecalled({ ...step, total: history.length })
     fill(step.text)
     return true
   }
@@ -447,7 +444,7 @@ export function PromptBox({
     const paste = event.clipboardData.getData("text/plain")
     if (!isLongPaste(paste)) return
     event.preventDefault()
-    setPasted(draft.fold(paste, pasteLabel(paste)))
+    draft.fold(paste, pasteLabel(paste))
   }
 
   return (
@@ -463,61 +460,8 @@ export function PromptBox({
             message={files.error}
             onDismiss={files.dismissError}
           />
-          {folded !== undefined && (
-            <ShelfRow
-              icon={<ClipboardList />}
-              title="Long paste folded."
-              detail="It goes with your message, word for word."
-            >
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                onClick={() => draft.unfold(folded)}
-              >
-                Paste as text
-              </Button>
-              <IconButton
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                label="Dismiss"
-                onClick={() => {
-                  setPasted(undefined)
-                  textarea.current?.focus()
-                }}
-              >
-                <X />
-              </IconButton>
-            </ShelfRow>
-          )}
           {draft.template !== undefined && draft.blanks.length > 0 && (
             <BlanksRow draft={draft} template={draft.template} />
-          )}
-          {recalling && history !== undefined && cursor !== undefined && (
-            <ShelfRow
-              icon={<History />}
-              title={`Prompt ${cursor + 1} of ${history.length}.`}
-              detail="Up for older, Down to come back."
-            >
-              {library.offered && (
-                <Hint label="Turns on templates and bookmarks">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="xs"
-                    disabled={library.pending}
-                    onClick={() =>
-                      void library.turnOn().then((on) => {
-                        if (on) draft.setSaving(true)
-                      })
-                    }
-                  >
-                    Save as a template
-                  </Button>
-                </Hint>
-              )}
-            </ShelfRow>
           )}
         </>
       }
@@ -573,6 +517,7 @@ export function PromptBox({
           value={shown}
           spoken={spoken}
           mentions={mentions.picked}
+          skills={draft.invocations}
           blanks={draft.template?.blanks ?? NO_BLANKS}
           {...mentions.textareaProps}
           aria-controls={

@@ -79,11 +79,12 @@ export function SecretPanel({
             value={value}
             onChange={(event) => setValue(event.target.value)}
             disabled={pending}
-            className="h-11 rounded-none border-0 bg-transparent px-3.5 font-mono focus-visible:ring-0 dark:bg-transparent"
+            placeholder="Paste it here"
+            className="h-11 rounded-none border-0 bg-transparent px-4.5 font-mono placeholder:font-sans focus-visible:ring-0 dark:bg-transparent"
           />
         </TrayWell>
         <TrayFooter>
-          <p className="min-w-0 flex-1 px-2.75 text-xs text-muted-foreground">
+          <p className="min-w-0 flex-1 px-2.5 text-xs text-muted-foreground">
             Kept in a file the agent can use, and deleted when it stops.
           </p>
           <Button

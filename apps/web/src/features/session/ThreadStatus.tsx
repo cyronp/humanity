@@ -36,18 +36,24 @@ export function ThreadStatus({
   iconOnly = false,
   archived = false,
   titled = true,
+  className,
 }: {
   readonly status: SessionStatus
   readonly iconOnly?: boolean
   readonly archived?: boolean
   readonly titled?: boolean
+  readonly className?: string
 }) {
   const asArchived = archived && SHOWN_AS_ARCHIVED.has(status)
   const state: (typeof THREAD_STATE)[SessionStatus] = asArchived ? ARCHIVED : THREAD_STATE[status]
   const tone = asArchived ? undefined : STATUS_TONE[status]
   return (
     <span
-      className={cn("flex shrink-0 items-center gap-1", tone !== undefined && TONE_TEXT[tone])}
+      className={cn(
+        "flex shrink-0 items-center gap-1",
+        tone !== undefined && TONE_TEXT[tone],
+        className,
+      )}
       title={titled ? state.label : undefined}
     >
       <state.icon className="size-3.5 shrink-0" aria-hidden />

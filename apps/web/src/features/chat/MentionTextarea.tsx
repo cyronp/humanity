@@ -5,6 +5,7 @@ import { splitBlanks } from "@/features/library/blanks"
 import { type SpokenWord, spokenText } from "@/features/voice/transcript"
 import { splitMentions } from "./fileMention.ts"
 import { FileTypeIcon } from "./FileTypeIcon.tsx"
+import { draftTokens } from "./richText.ts"
 
 const END_OF_TEXT = "\u200b"
 
@@ -17,16 +18,18 @@ function Written({
   text,
   mentions,
   blanks,
+  skills,
 }: {
   readonly text: string
   readonly mentions: ReadonlyArray<string>
   readonly blanks: ReadonlyArray<string>
+  readonly skills: ReadonlySet<string>
 }) {
   return splitMentions(text, new Set(mentions)).map((segment, index) =>
     segment.kind === "text" ? (
       splitBlanks(segment.text, blanks).map((part, at) =>
         part.kind === "plain" ? (
-          part.text
+          <DraftText key={at} text={part.text} skills={skills} />
         ) : (
           <span key={at} className="rounded-sm bg-primary/15 ring-1 ring-primary/30">
             {part.text}
@@ -49,12 +52,36 @@ function Written({
   )
 }
 
+function DraftText({
+  text,
+  skills,
+}: {
+  readonly text: string
+  readonly skills: ReadonlySet<string>
+}) {
+  return draftTokens(text, skills).map((token, index) =>
+    token.kind === "text" ? (
+      token.text
+    ) : (
+      <span
+        key={index}
+        className={token.kind === "link" ? "text-file-ref" : "rounded-sm bg-foreground/10"}
+      >
+        {token.text}
+      </span>
+    ),
+  )
+}
+
+const NO_SKILLS: ReadonlySet<string> = new Set()
+
 export function MentionTextarea({
   className,
   value,
   onScroll,
   mentions,
   blanks,
+  skills = NO_SKILLS,
   spoken,
   leading,
   style,
@@ -62,6 +89,7 @@ export function MentionTextarea({
 }: ComponentProps<typeof InputGroupTextarea> & {
   readonly mentions: ReadonlyArray<string>
   readonly blanks: ReadonlyArray<string>
+  readonly skills?: ReadonlySet<string>
   readonly spoken?: SpokenWords | undefined
   readonly leading?: ReactNode
 }) {
@@ -104,7 +132,12 @@ export function MentionTextarea({
           </div>
         )}
         <span aria-hidden>
-          <Written text={text.slice(0, spokenFrom)} mentions={mentions} blanks={blanks} />
+          <Written
+            text={text.slice(0, spokenFrom)}
+            mentions={mentions}
+            blanks={blanks}
+            skills={skills}
+          />
           {spoken?.words.map((word, index) => (
             <span
               key={index}
@@ -116,7 +149,12 @@ export function MentionTextarea({
               {word.text}
             </span>
           ))}
-          <Written text={text.slice(spokenTo)} mentions={mentions} blanks={blanks} />
+          <Written
+            text={text.slice(spokenTo)}
+            mentions={mentions}
+            blanks={blanks}
+            skills={skills}
+          />
           {END_OF_TEXT}
         </span>
       </div>

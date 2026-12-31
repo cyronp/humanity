@@ -1,9 +1,9 @@
 import type { FilePreviewKind, Session } from "@humanity/contracts"
-import { useMemo } from "react"
+import { type ComponentProps, useMemo } from "react"
 import { defaultRemarkPlugins, Streamdown } from "streamdown"
 import "streamdown/styles.css"
 import { remarkFileLinks } from "@/features/chat/chatLinks"
-import { shikiCodePlugin } from "@/features/chat/codePlugin"
+import { MarkdownPre } from "@/features/chat/MarkdownPre"
 import { lazyMermaidPlugin, mermaidTheme } from "@/features/chat/mermaidPlugin"
 import {
   ChatThreadProvider,
@@ -16,11 +16,20 @@ import { useColorTheme } from "@/lib/theme"
 
 const svgSource = (text: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(text)}`
 
-const plugins = { code: shikiCodePlugin, mermaid: lazyMermaidPlugin }
+const plugins = { mermaid: lazyMermaidPlugin }
 
 const remarkPlugins = [...Object.values(defaultRemarkPlugins), remarkFileLinks]
 
-const components = { a: MarkdownLink, img: MarkdownImage, inlineCode: MarkdownInlineCode }
+const FilePre = (props: ComponentProps<typeof MarkdownPre>) => (
+  <MarkdownPre {...props} runs={false} />
+)
+
+const components = {
+  a: MarkdownLink,
+  img: MarkdownImage,
+  inlineCode: MarkdownInlineCode,
+  pre: FilePre,
+}
 
 export default function FilePreview({
   kind,

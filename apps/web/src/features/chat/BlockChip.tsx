@@ -32,7 +32,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import type { BlockKind, DraftBlock } from "./blocks.ts"
+import type { BlockKind, BlockLabel } from "./blocks.ts"
 
 const ICON: Readonly<Record<BlockKind, LucideIcon>> = {
   checks: ListChecks,
@@ -53,14 +53,14 @@ export const CHIP_TEXT = "text-xs"
 
 export function BlockChip({
   block,
-  disabled,
+  disabled = false,
   onUnfold,
   onRemove,
 }: {
-  readonly block: DraftBlock
-  readonly disabled: boolean
-  readonly onUnfold: () => void
-  readonly onRemove: () => void
+  readonly block: BlockLabel & { readonly text: string }
+  readonly disabled?: boolean
+  readonly onUnfold?: () => void
+  readonly onRemove?: () => void
 }) {
   const [open, setOpen] = useState(false)
   const Icon = ICON[block.kind]
@@ -99,34 +99,50 @@ export function BlockChip({
               {block.text}
             </pre>
           </ScrollArea>
-          <Button
-            type="button"
-            size="sm"
-            variant="muted"
-            className="-ml-1 self-start rounded-full"
-            disabled={disabled}
-            onClick={() => {
-              setOpen(false)
-              onUnfold()
-            }}
-          >
-            <TextCursorInput />
-            Edit it in the box
-          </Button>
+          {onUnfold !== undefined && block.kind !== "paste" && (
+            <Button
+              type="button"
+              size="sm"
+              variant="muted"
+              className="-ml-1 self-start rounded-full"
+              disabled={disabled}
+              onClick={() => {
+                setOpen(false)
+                onUnfold()
+              }}
+            >
+              <TextCursorInput />
+              Edit it in the box
+            </Button>
+          )}
         </PopoverContent>
       </Popover>
-      <AttachmentActions>
-        <Hint label="Remove">
-          <AttachmentAction
-            variant="muted"
-            aria-label={`Remove ${block.title}`}
-            disabled={disabled}
-            onClick={onRemove}
-          >
-            <X className="size-4" />
-          </AttachmentAction>
-        </Hint>
-      </AttachmentActions>
+      {onRemove !== undefined && (
+        <AttachmentActions>
+          {block.kind === "paste" && onUnfold !== undefined && (
+            <Hint label="Paste as text">
+              <AttachmentAction
+                variant="muted"
+                aria-label="Paste as text"
+                disabled={disabled}
+                onClick={onUnfold}
+              >
+                <TextCursorInput className="size-3.5" />
+              </AttachmentAction>
+            </Hint>
+          )}
+          <Hint label="Remove">
+            <AttachmentAction
+              variant="muted"
+              aria-label={`Remove ${block.title}`}
+              disabled={disabled}
+              onClick={onRemove}
+            >
+              <X className="size-4" />
+            </AttachmentAction>
+          </Hint>
+        </AttachmentActions>
+      )}
     </Attachment>
   )
 }

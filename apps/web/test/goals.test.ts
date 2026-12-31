@@ -1,7 +1,7 @@
 import { ProjectId, RESTART_NOTICE, type Session, SessionId } from "@humanity/contracts"
 import { describe, expect, it } from "vitest"
-import { goalLine } from "@/features/chat/GoalRow"
-import { queueLine } from "@/features/chat/QueuedMessages"
+import { goalLine } from "@/features/chat/Goal"
+import { queuedNote } from "@/features/chat/QueuedMessages"
 import { turnParts } from "@/features/chat/turns"
 import { notificationFor } from "@/features/notifications/notify"
 import { stoppedByRestart, threadNames } from "@/features/session/state"
@@ -52,7 +52,7 @@ describe("a thread with a goal", () => {
 
   it("says in the sidebar that it waits for its agents", () => {
     expect(threadNow(session({ goal: "waiting" }), undefined, [])).toMatchObject({
-      kind: "working",
+      kind: "agents",
       word: "Goal",
     })
   })
@@ -91,9 +91,7 @@ describe("a thread that waits for others", () => {
     }
     const names = threadNames(held.after, [session()])
     expect(names).toBe("“Range helper” and a deleted thread")
-    expect(queueLine("codex", false, [held], new Date(), names)?.title).toBe(
-      `Starts after ${names}.`,
-    )
+    expect(queuedNote(held, new Date(), names)).toBe(`Starts after ${names}`)
   })
 })
 

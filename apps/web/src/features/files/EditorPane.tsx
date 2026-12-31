@@ -245,7 +245,13 @@ export function EditorPane({
   }
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col" onKeyDownCapture={onKeyDownCapture}>
+    <div
+      className={cn(
+        "flex min-h-0 min-w-0 flex-1 flex-col",
+        onBack === undefined && onShowList === undefined && "[--pane-start:0px]",
+      )}
+      onKeyDownCapture={onKeyDownCapture}
+    >
       <FileHeader
         path={active}
         previewMode={doc?.view.kind === "text" && previewKind !== undefined ? mode : undefined}
@@ -487,9 +493,7 @@ export function EditorPane({
                   Both versions are the same.
                 </p>
               ) : (
-                <div className="p-1">
-                  <FileDiffView file={comparing.diff} flat open />
-                </div>
+                <FileDiffView file={comparing.diff} flat open />
               )}
             </ScrollArea>
           )}

@@ -16,6 +16,9 @@ import { isMac } from "@/lib/shortcuts"
 import { useHighlightedLines } from "@/lib/highlighter"
 import { type AnsiSegment, parseAnsi } from "./ansi.ts"
 
+const FLAT =
+  "rounded-none border-0 bg-transparent dark:bg-transparent [&_pre[data-slot=code-block-content]]:px-0 [&_pre[data-slot=code-block-content]]:py-1.5"
+
 export function CodeBlock({
   code,
   language,
@@ -33,7 +36,7 @@ export function CodeBlock({
   const lines = useMemo(() => all.slice(0, maxLines), [all, maxLines])
   const tokens = useHighlightedLines(lines, language)
   return (
-    <CodeBlockFrame size="sm" className={cn("well smooth-12", className)}>
+    <CodeBlockFrame size="sm" className={cn(FLAT, className)}>
       <CodeBlockActions>
         <CodeBlockCopyButton value={code} />
       </CodeBlockActions>
@@ -49,7 +52,7 @@ export function CodeBlock({
         ))}
       </CodeBlockContent>
       {all.length > lines.length && (
-        <CodeBlockFooter className="border-t pt-1.5 text-xs">
+        <CodeBlockFooter className="px-0! pb-1.5! text-xs">
           {all.length - lines.length} more lines not shown
         </CodeBlockFooter>
       )}
@@ -69,7 +72,7 @@ export function TerminalOutput({
   const segments = useMemo(() => parseAnsi(text), [text])
   const pieces = useMemo(() => (links ? linkLocalUrls(segments) : undefined), [links, segments])
   return (
-    <CodeBlockFrame size="sm" className={cn("bg-muted/40", className)}>
+    <CodeBlockFrame size="sm" className={cn(FLAT, "text-muted-foreground", className)}>
       {segments.length > 0 && (
         <CodeBlockActions>
           <CodeBlockCopyButton value={segments.map((segment) => segment.text).join("")} />

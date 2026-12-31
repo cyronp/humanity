@@ -17,7 +17,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { SidebarMenu } from "@/components/ui/sidebar"
 import { forRuns } from "@/features/compare/useRuns"
 import { describeCause } from "@/lib/errors"
 import { keys } from "@/lib/rpc"
@@ -31,6 +30,7 @@ import {
 } from "./atoms.ts"
 import { descendantIds, type GroupNode, storeClosedGroups } from "./sidebarGroups.ts"
 import { useDropTarget } from "./threadDrag.ts"
+import { ThreadList, useMinimalRows } from "./ThreadList.tsx"
 import type { ThreadNode } from "./threadTree.ts"
 
 const NESTED = "ml-[15px] flex flex-col gap-0.5 border-l border-sidebar-border pl-1.5"
@@ -42,6 +42,7 @@ export function SidebarGroupTree({
   readonly nodes: ReadonlyArray<GroupNode>
   readonly renderThread: (node: ThreadNode) => ReactNode
 }) {
+  const minimal = useMinimalRows()
   const [naming, setNaming] = useAtom(groupNamingAtom)
   const [error, setError] = useState<string>()
   const add = useAtomSet(addSidebarGroupAtom, { mode: "promiseExit" })
@@ -77,7 +78,7 @@ export function SidebarGroupTree({
     ) : null
 
   return (
-    <div className="flex flex-col">
+    <div className={cn("flex flex-col", !minimal && "pb-5")}>
       <div className="flex items-center px-2 pt-2 pb-1">
         <p className="text-xs font-medium text-muted-foreground">Groups</p>
         <Hint label="New group">
@@ -259,9 +260,7 @@ function GroupBlock({
             />
           ))}
           {newInput(group.id)}
-          {node.threads.length > 0 && (
-            <SidebarMenu className="gap-0.5">{node.threads.map(renderThread)}</SidebarMenu>
-          )}
+          {node.threads.length > 0 && <ThreadList>{node.threads.map(renderThread)}</ThreadList>}
         </div>
       )}
     </div>

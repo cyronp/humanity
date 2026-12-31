@@ -43,6 +43,9 @@ const telemetry = (
     pending: 0,
     activity: null,
     backgroundAgents: 0,
+    progress: null,
+    stuck: null,
+    stopped: null,
     diff: null,
     toReview: files === 0 ? null : { files, additions: files, deletions: 0, commits: 0 },
     pullRequest:

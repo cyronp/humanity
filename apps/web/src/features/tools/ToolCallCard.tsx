@@ -29,7 +29,7 @@ export function ToolCallCard({
   const [{ expandToolCalls }] = useUiPreferences()
   const state = stepStateOf(call, approval, live)
   const props: ToolCallProps = { toolName, input, call, approval, worktreePath, state, nested }
-  const { Icon, Summary, Detail } = findRenderer(toolRenderers, toolName, input)
+  const { Icon, Summary, Detail, hasDetail } = findRenderer(toolRenderers, toolName, input)
   return (
     <StepRow
       icon={<Icon {...props} />}
@@ -39,13 +39,15 @@ export function ToolCallCard({
       failed={state === "failed"}
       startOpen={expandToolCalls || (nested !== undefined && state === "running")}
     >
-      <div className="text-xs">
-        {call?.status === "running" && live ? (
-          <LiveDetail {...props} call={call} />
-        ) : (
-          <Detail {...props} />
-        )}
-      </div>
+      {hasDetail?.(props) === false ? undefined : (
+        <div className="text-xs">
+          {call?.status === "running" && live ? (
+            <LiveDetail {...props} call={call} />
+          ) : (
+            <Detail {...props} />
+          )}
+        </div>
+      )}
     </StepRow>
   )
 }

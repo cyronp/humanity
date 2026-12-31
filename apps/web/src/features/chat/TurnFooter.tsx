@@ -28,7 +28,10 @@ export function TurnFooter({
 }) {
   if (changes === undefined && result === undefined && end === undefined) return null
   return (
-    <div className="-ml-1.5 flex min-h-6 min-w-0 flex-wrap items-center gap-1">
+    <div
+      data-turn-footer
+      className="-mt-2 -ml-1.5 flex min-h-6 min-w-0 flex-wrap items-center gap-1"
+    >
       {changes !== undefined && <TurnChangesButton changes={changes} />}
       <TurnPageButton resultId={resultId} />
       <TurnActions turn={end} resultId={resultId} />

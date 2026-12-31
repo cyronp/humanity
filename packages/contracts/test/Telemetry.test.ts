@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { activityOf, ciStateOf, overlappingFiles } from "../src/domain/Telemetry.ts"
+import { activityOf, ciStateOf, overlappingFiles, progressOf } from "../src/domain/Telemetry.ts"
 
 describe("thread telemetry", () => {
   it("names what a tool call is doing in a few words", () => {
@@ -16,6 +16,19 @@ describe("thread telemetry", () => {
     expect(activityOf("mcp__humanity__terminal_send", {})).toBe("Using the terminal")
     expect(activityOf("mcp__linear__create_issue", {})).toBe("Using linear · create_issue")
     expect(activityOf("Grep", { pattern: "x" })).toBe("Searching the code")
+  })
+
+  it("counts a checklist only while a step is left", () => {
+    const step = (id: string, status: "pending" | "in_progress" | "completed") =>
+      ({ id, text: `Step ${id}`, status }) as const
+    const list = (...items: ReadonlyArray<ReturnType<typeof step>>) => ({ items, updatedAt: "" })
+    expect(progressOf(null)).toBeNull()
+    expect(progressOf(list(step("1", "completed"), step("2", "in_progress")))).toEqual({
+      done: 1,
+      total: 2,
+      step: "Step 2",
+    })
+    expect(progressOf(list(step("1", "completed")))).toBeNull()
   })
 
   it("sums checks into one state", () => {

@@ -1,13 +1,17 @@
 import {
   CircleAlert,
+  CirclePause,
   CircleX,
   Clock,
   FileDiff,
+  Gauge,
   GitMerge,
   MessageCircleQuestionMark,
+  Network,
   PencilLine,
+  Repeat,
+  SquareTerminal,
   Terminal,
-  Wrench,
 } from "lucide-react"
 import type { ComponentType, SVGProps } from "react"
 import { PixelLoader } from "@/components/brand/PixelLoader"
@@ -22,17 +26,23 @@ export const NOW: Readonly<
   >
 > = {
   change: { icon: PencilLine, tone: "warning" },
+  command: { icon: Terminal, tone: "warning" },
   question: { icon: MessageCircleQuestionMark, tone: "warning" },
   plan: { icon: PLAN_ICON, tone: "warning" },
-  command: { icon: Terminal, tone: "warning" },
-  tool: { icon: Wrench, tone: "warning" },
-  input: { icon: MessageCircleQuestionMark, tone: "warning" },
-  working: { icon: PixelLoader, tone: "active" },
   error: { icon: CircleAlert, tone: "destructive" },
   checks: { icon: CircleX, tone: "destructive" },
+  working: { icon: PixelLoader, tone: "active" },
+  agents: { icon: Network, tone: "active" },
+  stuck: { icon: Repeat, tone: "warning" },
   review: { icon: FileDiff, tone: "success" },
   merging: { icon: GitMerge, tone: "active" },
-  later: { icon: Clock, tone: "active" },
+  later: { icon: Clock, tone: "quiet" },
+  limit: { icon: Gauge, tone: "paused" },
+  stopped: { icon: CirclePause, tone: "paused" },
+  cli: { icon: SquareTerminal, tone: "quiet" },
+  merged: { icon: GitMerge, tone: "merged" },
 }
 
-export const MONO: ReadonlySet<NowKind> = new Set(["change", "command", "tool"])
+export const MONO: ReadonlySet<NowKind> = new Set(["change", "command"])
+
+export const AT_REST: ReadonlySet<NowKind> = new Set(["limit", "stopped", "cli", "merged"])

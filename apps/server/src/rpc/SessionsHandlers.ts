@@ -81,6 +81,7 @@ export const SessionsHandlers = SessionsRpcs.toLayer(
       "Sessions.commitDiff": ({ sessionId, sha }) => sessions.commitDiff(sessionId, sha),
       "Sessions.commit": ({ sessionId, message, paths, allowSecrets }) =>
         sessions.commit(sessionId, message, paths, allowSecrets),
+      "Sessions.latestReply": ({ sessionId }) => sessions.latestReply(sessionId),
       "Sessions.earlierMessages": ({ sessionId, before }) =>
         sessions.earlierMessages(sessionId, before),
 
