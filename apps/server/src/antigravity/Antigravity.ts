@@ -461,6 +461,46 @@ export const antigravityPlanUsage = (stdout: string): PlanUsage | undefined => {
   } catch {
     return undefined
   }
+  if (isRecord(parsed) && "command" in parsed) {
+    const command = parsed["command"]
+    if (parsed["status"] !== "SUCCESS" || !isRecord(command) || command["name"] !== "usage")
+      return undefined
+    const data = command["data"]
+    if (!isRecord(data) || !Array.isArray(data["groups"])) return undefined
+    const models: Array<PlanUsage["models"][number]> = []
+    for (const group of data["groups"]) {
+      if (!isRecord(group) || !Array.isArray(group["buckets"]) || group["disabled"] === true)
+        continue
+      for (const bucket of group["buckets"]) {
+        if (!isRecord(bucket) || bucket["disabled"] === true) continue
+        const utilization = utilizationFromFraction(bucket["remaining_fraction"])
+        if (utilization === undefined) continue
+        const id = stringOf(bucket, ["id"]) ?? ""
+        const family =
+          stringOf(group, ["name"])
+            ?.trim()
+            .replace(/ models$/i, "") ||
+          (id.startsWith("gemini-")
+            ? "Gemini"
+            : id.startsWith("3p-")
+              ? "Claude and GPT"
+              : "Antigravity")
+        const period = stringOf(bucket, ["window"])
+        const interval =
+          period === "5h"
+            ? "5-hour"
+            : period === "weekly"
+              ? "7-day"
+              : period || stringOf(bucket, ["name"]) || id
+        models.push({
+          name: [family, interval, "limit"].filter(Boolean).join(" "),
+          utilization,
+          resetsAt: normalizeReset(bucket["reset_time"]),
+        })
+      }
+    }
+    return models.length === 0 ? undefined : { fiveHour: null, sevenDay: null, models }
+  }
   const buckets = collectBuckets(parsed)
   if (buckets.length === 0) return undefined
   let fiveHour: PlanWindow | null = null
