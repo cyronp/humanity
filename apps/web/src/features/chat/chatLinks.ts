@@ -2,11 +2,19 @@ import {
   type ChatMessage,
   type CommitSummary,
   type Forge,
+  HUMANITY_MCP_SERVER,
+  imageMimeTypeOf,
+  isScreenshotName,
   localUrlRanges,
   localUrls,
   type OfferedUrl,
+  parseMcpToolName,
   parseThreadHref,
+  type ReplyPart,
+  screenshotNameIn,
+  type ToolCall,
   trimTrailing,
+  workspacePathProblem,
 } from "@humanity/contracts"
 
 export type ForgeLinkKind = "pull" | "issue" | "commit" | "repo" | "other"
@@ -247,7 +255,10 @@ const fileUrlPath = (url: string): string | undefined => {
 }
 
 const markFileLinks = (node: MarkdownNode) => {
-  if ((node.type === "link" || node.type === "definition") && typeof node.url === "string") {
+  if (
+    (node.type === "link" || node.type === "image" || node.type === "definition") &&
+    typeof node.url === "string"
+  ) {
     const url = node.url.trim()
     const file = fileUrlPath(url) ?? (namesFile(url) ? url : undefined)
     if (file !== undefined) node.url = FILE_LINK + encodeURIComponent(file)
@@ -264,6 +275,177 @@ export const fileLinkTarget = (href: string): string | undefined => {
   } catch {
     return undefined
   }
+}
+
+export type LocalImageSource =
+  | { readonly _tag: "screenshot"; readonly name: string; readonly displayPath: string }
+  | { readonly _tag: "workspace"; readonly path: string; readonly displayPath: string }
+
+const TIMESTAMP_SCREENSHOT = /^\d{4}-\d{2}-\d{2}T[\d-]+Z-[0-9a-f]{8}\.png$/i
+
+const stripQueryAndHash = (value: string): string => value.split(/[?#]/, 1)[0] ?? value
+
+const normalizePath = (value: string): string =>
+  stripQueryAndHash(value).trim().replace(/\\/g, "/").replace(/^\.\//, "")
+
+const insideWorktree = (normalized: string, folder: string): string | undefined => {
+  const root = folderKey(folder)
+  const lower = normalized.toLowerCase()
+  const rootLower = root.toLowerCase()
+  // CommonMark unescapes `\.` inside destinations (e.g. `\.humanity` -> `.humanity`).
+  const unescapedRootLower = rootLower.replace(/\/\./g, ".")
+  const inside =
+    root !== "" && lower.startsWith(`${rootLower}/`)
+      ? normalized.slice(root.length + 1)
+      : root !== "" && unescapedRootLower !== rootLower && lower.startsWith(`${unescapedRootLower}/`)
+        ? normalized.slice(unescapedRootLower.length + 1)
+        : normalized
+  return workspacePathProblem(inside) === undefined ? inside : undefined
+}
+
+export const isDisplayableImagePath = (path: string): boolean => {
+  const normalized = normalizePath(path).toLowerCase()
+  return imageMimeTypeOf(normalized) !== undefined || normalized.endsWith(".svg")
+}
+
+export const resolveWorkspacePath = (
+  path: string,
+  folder: string,
+  index?: FileIndex,
+): string | undefined => {
+  const normalized = normalizePath(path)
+  if (normalized === "") return undefined
+  if (index !== undefined) {
+    const known = resolveFile(normalized, index, folder)
+    if (known !== undefined) return known
+  }
+  return insideWorktree(normalized, folder)
+}
+
+export const parseScreenshotPath = (raw: string, sessionId: string): string | undefined => {
+  const normalized = normalizePath(raw)
+  if (normalized === "") return undefined
+  const slash = normalized.lastIndexOf("/")
+  const name = slash === -1 ? normalized : normalized.slice(slash + 1)
+  if (!isScreenshotName(name)) return undefined
+  if (slash === -1) return TIMESTAMP_SCREENSHOT.test(name) ? name : undefined
+  const dir = normalized.slice(0, slash).toLowerCase()
+  const marker = `screenshots/${sessionId.toLowerCase()}`
+  return dir === marker || dir.endsWith(`/${marker}`) ? name : undefined
+}
+
+export const parseLocalImage = (
+  raw: string,
+  sessionId: string,
+  folder: string,
+  index?: FileIndex,
+): LocalImageSource | undefined => {
+  const normalized = normalizePath(raw)
+  if (normalized === "" || normalized.includes("://")) return undefined
+  const screenshot = parseScreenshotPath(normalized, sessionId)
+  if (screenshot !== undefined) {
+    return { _tag: "screenshot", name: screenshot, displayPath: normalized }
+  }
+  if (!isDisplayableImagePath(normalized)) return undefined
+  const workspacePath = resolveWorkspacePath(normalized, folder, index)
+  if (workspacePath === undefined) return undefined
+  return { _tag: "workspace", path: workspacePath, displayPath: workspacePath }
+}
+
+export interface TurnMediaItem {
+  readonly key: string
+  readonly source: LocalImageSource
+  readonly label: string
+  readonly detail?: string | undefined
+}
+
+const markdownImageTargets = (text: string): ReadonlyArray<string> => {
+  const targets: Array<string> = []
+  const pattern = /!\[[^\]]*\]\(\s*(?:<([^>\n]+)>|([^\s)]+))/g
+  for (const match of text.matchAll(pattern)) {
+    const raw = (match[1] ?? match[2] ?? "").trim()
+    if (raw !== "") targets.push(fileUrlPath(raw) ?? raw)
+  }
+  return targets
+}
+
+const screenshotDetailOf = (output: string): string | undefined => {
+  const firstLine = output.split("\n", 1)[0]?.trim() ?? ""
+  const dims = /\b(\d{2,5}[×x]\d{2,5})\b/.exec(firstLine)?.[1]
+  return dims
+}
+
+export const turnMediaOf = (
+  steps: ReadonlyArray<
+    | { readonly _tag: "text" | "thinking" }
+    | { readonly _tag: "tool"; readonly toolUseId: string; readonly toolName: string; readonly input: unknown }
+  >,
+  toolCalls: Readonly<Record<string, ToolCall>>,
+  reply: ReadonlyArray<ReplyPart>,
+  sessionId: string,
+  folder: string,
+  index?: FileIndex,
+): ReadonlyArray<TurnMediaItem> => {
+  const embedded = new Set<string>()
+  for (const part of reply) {
+    if (part._tag !== "text") continue
+    for (const raw of markdownImageTargets(part.text)) {
+      const parsed = parseLocalImage(raw, sessionId, folder, index)
+      if (parsed !== undefined) {
+        embedded.add(parsed._tag === "screenshot" ? `shot:${parsed.name}` : `file:${parsed.path}`)
+      }
+    }
+  }
+  const seen = new Set<string>()
+  const items: Array<TurnMediaItem> = []
+  for (const step of steps) {
+    if (step._tag !== "tool") continue
+    const call = toolCalls[step.toolUseId]
+    if (call?.output == null || call.output.isError) continue
+    const parsedMcp = parseMcpToolName(step.toolName)
+    if (parsedMcp?.server === HUMANITY_MCP_SERVER && parsedMcp.tool === "preview_screenshot") {
+      const name = screenshotNameIn(call.output.content)
+      if (name === undefined) continue
+      const key = `shot:${name}`
+      if (seen.has(key) || embedded.has(key)) continue
+      seen.add(key)
+      const selector =
+        typeof step.input === "object" &&
+        step.input !== null &&
+        typeof (step.input as Record<string, unknown>)["selector"] === "string"
+          ? ((step.input as Record<string, unknown>)["selector"] as string).trim()
+          : ""
+      items.push({
+        key,
+        source: { _tag: "screenshot", name, displayPath: name },
+        label: selector !== "" ? `Screenshot · ${selector}` : "Screenshot",
+        detail: screenshotDetailOf(call.output.content),
+      })
+      continue
+    }
+    if (step.toolName === "Read") {
+      const filePath =
+        typeof step.input === "object" &&
+        step.input !== null &&
+        typeof (step.input as Record<string, unknown>)["file_path"] === "string"
+          ? ((step.input as Record<string, unknown>)["file_path"] as string)
+          : undefined
+      if (filePath === undefined) continue
+      const parsed = parseLocalImage(filePath, sessionId, folder, index)
+      if (parsed === undefined) continue
+      const key = parsed._tag === "screenshot" ? `shot:${parsed.name}` : `file:${parsed.path}`
+      if (seen.has(key) || embedded.has(key)) continue
+      seen.add(key)
+      const basename = parsed.displayPath.slice(parsed.displayPath.lastIndexOf("/") + 1)
+      items.push({
+        key,
+        source: parsed,
+        label: basename || parsed.displayPath,
+        detail: parsed._tag === "workspace" ? parsed.path : undefined,
+      })
+    }
+  }
+  return items
 }
 
 export const remoteImageAddress = (src: string, page = location.origin): string | undefined => {
