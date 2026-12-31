@@ -1,6 +1,7 @@
 import { Check, Copy } from "lucide-react"
 import { useCopy } from "@/lib/clipboard"
 import { IconButton } from "@/components/IconButton"
+import { Swap } from "@/components/motion/Swap"
 
 export function CopyButton({
   text,
@@ -20,7 +21,7 @@ export function CopyButton({
       label={copied ? "Copied" : label}
       onClick={() => void copy(text)}
     >
-      {copied ? <Check /> : <Copy />}
+      <Swap id={copied ? "copied" : "copy"}>{copied ? <Check /> : <Copy />}</Swap>
     </IconButton>
   )
 }
