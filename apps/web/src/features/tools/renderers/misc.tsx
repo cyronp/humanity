@@ -7,11 +7,26 @@ import { DetailSection, InBackground, JsonBlock, Line, Mono, OutputText } from "
 
 function Output({ call }: ToolCallProps) {
   const output = call?.output
-  if (output == null) return null
+  return output == null ? null : <OutputText text={output.content} error={output.isError} />
+}
+
+function InputAndOutput(props: ToolCallProps) {
+  const { input, call } = props
   return (
-    <DetailSection label={output.isError ? "Error" : "Result"}>
-      <OutputText text={output.content} error={output.isError} />
-    </DetailSection>
+    <div className="flex flex-col gap-2">
+      <DetailSection label="Input">
+        <JsonBlock value={input} />
+      </DetailSection>
+      {call?.output != null && (
+        <DetailSection label={call.output.isError ? "Error" : "Result"}>
+          {call.structuredOutput !== undefined && parseMcpToolName(call.toolName) === undefined ? (
+            <JsonBlock value={call.structuredOutput} />
+          ) : (
+            <Output {...props} />
+          )}
+        </DetailSection>
+      )}
+    </div>
   )
 }
 
@@ -170,14 +185,7 @@ export const mcpRenderer: ToolRenderer = {
       </Line>
     )
   },
-  Detail: (props) => (
-    <div className="flex flex-col gap-2">
-      <DetailSection label="Input">
-        <JsonBlock value={props.input} />
-      </DetailSection>
-      <Output {...props} />
-    </div>
-  ),
+  Detail: InputAndOutput,
 }
 
 export const genericRenderer: ToolRenderer = {
@@ -189,18 +197,5 @@ export const genericRenderer: ToolRenderer = {
       <Mono>{describeInput(input)}</Mono>
     </Line>
   ),
-  Detail: (props) => (
-    <div className="flex flex-col gap-2">
-      <DetailSection label="Input">
-        <JsonBlock value={props.input} />
-      </DetailSection>
-      {props.call?.structuredOutput !== undefined ? (
-        <DetailSection label="Result">
-          <JsonBlock value={props.call.structuredOutput} />
-        </DetailSection>
-      ) : (
-        <Output {...props} />
-      )}
-    </div>
-  ),
+  Detail: InputAndOutput,
 }

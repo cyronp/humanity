@@ -1,4 +1,9 @@
-import { type RunningTask, TaskNotStopped, type TodoList } from "@humanity/contracts"
+import {
+  type RunningTask,
+  type SessionEvent,
+  TaskNotStopped,
+  type TodoList,
+} from "@humanity/contracts"
 import {
   assistantText,
   at,
@@ -162,9 +167,18 @@ const view = (options: {
   })
 }
 
+const withQueue = (event: SessionEvent, texts: ReadonlyArray<string>): SessionEvent =>
+  event._tag === "Snapshot"
+    ? {
+        ...event,
+        queued: texts.map((text) => ({ id: text, text, attachments: [], createdAt: at(-1) })),
+      }
+    : event
+
 const scenario = (
   options: Parameters<typeof view>[0],
   extra: Parameters<typeof baseHandlers>[0]["extra"] = {},
+  queued: ReadonlyArray<string> = [],
 ): Scenario => ({
   path: `/projects/${ACME}/sessions/${thread.id}`,
   handlers: baseHandlers({
@@ -173,7 +187,10 @@ const scenario = (
       options.running ? thread : { ...thread, status: "idle" as const },
       ...common.sessions,
     ],
-    views: { ...common.views, [thread.id]: [view(options)] },
+    views: {
+      ...common.views,
+      [thread.id]: [withQueue(view(options), queued)],
+    },
     extra: { ...common.extra, ...extra },
   }),
 })
@@ -181,6 +198,10 @@ const scenario = (
 export const working: Readonly<Record<string, Scenario>> = {
   "working-plan": scenario({ running: true, tasks: [] }),
   "working-several": scenario({ running: true, tasks: [SERVER, EXPLORER] }),
+  "working-queued": scenario({ running: true, tasks: [SERVER] }, {}, [
+    "Also cover the empty export in the tests",
+    "Then update the changelog",
+  ]),
   "working-background": scenario({ running: false, tasks: [SERVER] }),
   "working-background-two": scenario({ running: false, tasks: [SERVER, EXPLORER] }),
   "working-stop-refused": scenario(

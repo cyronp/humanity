@@ -10,7 +10,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react"
 import { said, type ToolRenderer } from "../registry.ts"
-import { DetailSection, Line, OutputText } from "./common.tsx"
+import { Line, OutputText } from "./common.tsx"
 
 const ICONS: Readonly<Record<SetupToolName, LucideIcon>> = {
   project_update: SlidersHorizontal,
@@ -40,8 +40,6 @@ export const setupRenderer: ToolRenderer = {
   },
   Detail: ({ call }) =>
     call?.output == null ? null : (
-      <DetailSection label={call.output.isError ? "Error" : "Result"}>
-        <OutputText text={call.output.content} error={call.output.isError} />
-      </DetailSection>
+      <OutputText text={call.output.content} error={call.output.isError} />
     ),
 }

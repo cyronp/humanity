@@ -57,7 +57,9 @@ export function StepRow({
           className="-ml-0.5 size-3.5 shrink-0 opacity-0 transition group-hover/step:opacity-70 group-focus-visible/step:opacity-70 group-aria-expanded/step:rotate-90 group-aria-expanded/step:opacity-70 pointer-coarse:opacity-70"
         />
       </CollapsibleTrigger>
-      <StepContent className="pt-1 pb-2 pl-6">{children}</StepContent>
+      <StepContent className="pt-1 pb-2 pl-[7.5px]">
+        <div className="min-w-0 border-l border-input pl-4">{children}</div>
+      </StepContent>
     </Collapsible>
   )
 }

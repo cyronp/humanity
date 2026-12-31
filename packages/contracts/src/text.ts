@@ -13,6 +13,14 @@ export const trimCharacters = (text: string, characters: string): string => {
 export const plural = (count: number, one: string, many = `${one}s`): string =>
   `${count} ${count === 1 ? one : many}`
 
+export const PASTED_TEXT = /^Pasted text \((\d+) lines?\):\n/
+
+export const pastedText = (text: string): string =>
+  `Pasted text (${plural(text.trimEnd().split(/\r\n|\r|\n/).length, "line")}):\n${text}`
+
+export const promptTitle = (prompt: string, limit: number): string =>
+  (prompt.trim().replace(PASTED_TEXT, "").trim().split("\n")[0] ?? "").slice(0, limit)
+
 export const codeFence = (text: string): string =>
   "`".repeat(Math.max(3, ...[...text.matchAll(/`{3,}/g)].map((match) => match[0].length + 1)))
 

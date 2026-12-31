@@ -299,6 +299,102 @@ describe("PullRequestService", () => {
   )
 })
 
+describe("PullRequestService.lookup", () => {
+  const at = { forge: "github", host: "github.com", repo: "acme/app" } as const
+
+  it.live("describes a repository, an issue and a pull request", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      git(repo, "remote", "add", "origin", "https://github.com/acme/app.git")
+      const issue = {
+        number: 7,
+        title: "Add login",
+        html_url: "https://github.com/acme/app/issues/7",
+        state: "open",
+        user: { login: "octocat", avatar_url: "https://a.dev/o.png" },
+        updated_at: "2026-11-01T00:00:00Z",
+      }
+      const requests: Array<string> = []
+      const client = HttpClient.make((request) =>
+        Effect.sync(() => {
+          requests.push(request.url)
+          const body = request.url.endsWith("/issues/7")
+            ? { ...issue, pull_request: {} }
+            : request.url.endsWith("/issues/3")
+              ? { ...issue, number: 3, title: "Broken page", state: "closed" }
+              : request.url.endsWith("/pulls/7")
+                ? pull
+                : request.url.includes("/check-runs")
+                  ? {
+                      check_runs: [
+                        {
+                          id: 1,
+                          name: "test",
+                          status: "completed",
+                          conclusion: "failure",
+                          html_url: "https://github.com/acme/app/runs/1",
+                          details_url: null,
+                          started_at: null,
+                          completed_at: null,
+                          output: { title: null, summary: null },
+                          app: null,
+                        },
+                      ],
+                    }
+                  : { statuses: [] }
+          return HttpClientResponse.fromWeb(
+            request,
+            new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } }),
+          )
+        }),
+      )
+      const layer = GitHubService.layer.pipe(
+        Layer.provide(GitHubToken.layerTest("tok")),
+        Layer.provide(Layer.succeed(HttpClient.HttpClient, client)),
+      )
+
+      yield* Effect.gen(function* () {
+        const pullRequests = yield* PullRequestService
+        const project = yield* addProject(repo)
+        assert.deepStrictEqual(yield* pullRequests.home(project.id), at)
+
+        const plain = yield* pullRequests.lookup({ _tag: "item", at, kind: "issue", number: 3 })
+        assert.deepInclude(plain, {
+          kind: "issue",
+          title: "Broken page",
+          state: "closed",
+          ci: null,
+        })
+
+        const upgraded = yield* pullRequests.lookup({ _tag: "item", at, kind: "issue", number: 7 })
+        assert.deepInclude(upgraded, { kind: "pull", number: 7, state: "open", ci: "failing" })
+      }).pipe(Effect.provide(services(home, () => [], undefined, undefined, layer)))
+    }),
+  )
+
+  it.live("sends nothing to a host the human did not connect", () =>
+    Effect.gen(function* () {
+      const { home } = yield* setup()
+      const { requests, layer } = fakeGitHub()
+      yield* Effect.gen(function* () {
+        const pullRequests = yield* PullRequestService
+        for (const forge of ["github", "gitlab"] as const) {
+          const refused = yield* Effect.flip(
+            pullRequests.lookup({
+              _tag: "item",
+              at: { forge, host: "attacker.example", repo: "a/b" },
+              kind: "issue",
+              number: 1,
+            }),
+          )
+          assert.strictEqual(refused._tag, "PullRequestUnavailable")
+        }
+        assert.lengthOf(requests, 0)
+      }).pipe(Effect.provide(services(home, () => [], undefined, undefined, layer)))
+    }),
+  )
+})
+
 describe("PullRequestService.commits", () => {
   it.live("marks what origin has as pushed, links it, and finds its author's picture", () =>
     Effect.gen(function* () {

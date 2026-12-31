@@ -61,7 +61,7 @@ function RowMark({
 }
 
 const ROW =
-  "flex w-full items-start gap-2.5 smooth-15 py-2 pr-3 pl-2 text-left text-sm data-[active=true]:bg-foreground/5 has-[input[type=checkbox]:focus-visible]:ring-2 has-[input[type=radio]:focus-visible]:ring-2 has-[input]:ring-ring has-[input]:ring-inset"
+  "flex w-full items-start gap-2.5 rounded-lg py-2 pr-3 pl-3 text-left text-sm data-[active=true]:bg-foreground/5 has-[input[type=checkbox]:focus-visible]:ring-2 has-[input[type=radio]:focus-visible]:ring-2 has-[input]:ring-ring has-[input]:ring-inset"
 
 const itemName = (index: number) => `question-${index}`
 
@@ -173,7 +173,7 @@ export function QuestionPanel({
                     )}
                   </TrayHeader>
                 </QuestionnairePrimitive.Title>
-                <TrayWell className="p-1">
+                <TrayWell className="p-1.5">
                   <QuestionnaireChoices className="flex flex-col gap-0">
                     {question.options.map((option, at) => {
                       const chosen = draft.selected.includes(option.label)
@@ -235,7 +235,7 @@ export function QuestionPanel({
                       size="sm"
                       onClick={() => void send({ decision: "deny" })}
                       disabled={pending}
-                      className={cn(TRAY_BUTTON, "px-2.75")}
+                      className={cn(TRAY_BUTTON, "px-2.5")}
                     >
                       Talk about it
                     </Button>

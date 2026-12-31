@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest"
 import type { TerminalInfo } from "@humanity/contracts"
 import { pickRunTarget, runnableCommand } from "../src/features/terminal/runInTerminal.ts"
-import { shellBlockOf } from "../src/features/chat/RunnableCode.tsx"
+import { languageName, oneCommand } from "../src/features/chat/codeLanguage.ts"
+import { codeBlockOf } from "../src/features/chat/MarkdownPre.tsx"
 
 const terminal = (id: string, busy: boolean | null) => ({ id, busy }) as unknown as TerminalInfo
 
@@ -19,7 +20,7 @@ describe("run in terminal", () => {
     expect(pickRunTarget([terminal("b", true)], "b")).toBeUndefined()
   })
 
-  it("offers shell blocks only", () => {
+  it("reads the language and the code of a block", () => {
     const block = (language: string) => ({
       type: "element",
       tagName: "pre",
@@ -32,9 +33,21 @@ describe("run in terminal", () => {
         },
       ],
     })
-    expect(shellBlockOf(block("bash"))).toEqual({ language: "bash", code: "npm test\n" })
-    expect(shellBlockOf(block("PowerShell"))?.language).toBe("PowerShell")
-    expect(shellBlockOf(block("ts"))).toBeUndefined()
-    expect(shellBlockOf(undefined)).toBeUndefined()
+    expect(codeBlockOf(block("bash"))).toEqual({ language: "bash", code: "npm test" })
+    expect(codeBlockOf(undefined)).toBeUndefined()
+  })
+
+  it("shows a single command as one row", () => {
+    expect(oneCommand("$ npm test\n")).toBe("npm test")
+    expect(oneCommand("npm ci\nnpm test")).toBeUndefined()
+    expect(oneCommand("# only a note")).toBeUndefined()
+    expect(oneCommand("")).toBeUndefined()
+  })
+
+  it("names the language and picks its icon", () => {
+    expect(languageName("ts")).toEqual({ label: "TypeScript", file: "file.ts" })
+    expect(languageName("Dockerfile")).toEqual({ label: "Dockerfile", file: "Dockerfile" })
+    expect(languageName("elixir")).toEqual({ label: "elixir", file: "file.elixir" })
+    expect(languageName("text")).toBeUndefined()
   })
 })

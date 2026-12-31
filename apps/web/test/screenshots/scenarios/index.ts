@@ -47,6 +47,8 @@ import {
 } from "./review.ts"
 import { evidenceScenarios } from "./evidence.ts"
 import { keepScenarios } from "./keep.ts"
+import { richTextScenarios } from "./richText.ts"
+import { chatTurnScenarios } from "./chatTurn.ts"
 import { insightScenarios } from "./insights.ts"
 import { forgeScenarios } from "./agentForge.ts"
 import { agentReview, agentReviewWide } from "./agentReview.ts"
@@ -84,6 +86,8 @@ import {
 export const scenarios: Readonly<Record<string, Scenario>> = {
   ...evidenceScenarios,
   ...keepScenarios,
+  ...richTextScenarios,
+  ...chatTurnScenarios,
   ...insightScenarios,
   ...forgeScenarios,
   ...composerScenarios,

@@ -81,6 +81,12 @@ export const takesSuggestion = (event: {
 
 export type HistoryCursor = number | undefined
 
+export interface Recalled {
+  readonly cursor: HistoryCursor
+  readonly text: string
+  readonly total: number
+}
+
 export const stepHistory = (
   history: ReadonlyArray<string>,
   cursor: HistoryCursor,

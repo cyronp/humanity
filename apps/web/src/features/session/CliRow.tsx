@@ -27,6 +27,7 @@ export function CliRow({ session }: { readonly session: Session }) {
     <>
       <ShelfRow
         role="group"
+        urgency="blocked"
         label={`In the ${name}`}
         icon={<ProviderIcon provider={session.provider} className="size-3.5" />}
         title={`In the ${name}`}

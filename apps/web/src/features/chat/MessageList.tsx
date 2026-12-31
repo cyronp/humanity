@@ -68,10 +68,12 @@ import { AgentTurn, type AgentTurnProps } from "./AgentTurn.tsx"
 import { LiveStep } from "./TurnTrace.tsx"
 import { CliHandoffLine } from "./CliHandoffLine.tsx"
 import { CiteSelection } from "./CiteSelection.tsx"
-import { useChatThread } from "./RichLinks.tsx"
+import { useChatThread } from "./chatThread.ts"
 import { CollapsibleText } from "./CollapsibleText.tsx"
 import { MessageAttachments } from "./attachments.tsx"
-import { FileReferenceText } from "./FileReferenceText.tsx"
+import { readSentMessage } from "./sentBlocks.ts"
+import { SentBlocks } from "./SentBlocks.tsx"
+import { SentText } from "./SentText.tsx"
 import { HandoffDialog } from "./HandoffDialog.tsx"
 import { Markdown } from "./Markdown.tsx"
 import { PlanInView } from "./PlanInView.tsx"
@@ -317,7 +319,13 @@ export function MessageList({
                 )}
                 {thread !== null && <ThreadKeep sessionId={thread.id} />}
                 {footer !== undefined && (
-                  <MessageScrollerItem messageId="footer">{footer}</MessageScrollerItem>
+                  <MessageScrollerItem
+                    messageId="footer"
+                    style={EAGER_STYLE}
+                    className="flex flex-col gap-4"
+                  >
+                    {footer}
+                  </MessageScrollerItem>
                 )}
               </MessageScrollerContent>
             </MessageScrollerViewport>
@@ -604,7 +612,7 @@ const TranscriptItemsList = memo(function TranscriptItemsList({
                   : undefined
               }
               className={cn(
-                "rounded-lg ring-offset-4 ring-offset-background transition-[box-shadow,opacity] duration-[700ms,150ms]",
+                "rounded-lg ring-offset-4 ring-offset-background transition-[box-shadow,opacity] duration-[700ms,150ms] has-[[data-turn-footer]]:-mb-3",
                 item.id === highlighted && "ring-2 ring-primary/40",
                 rewindFrom !== -1 && index >= rewindFrom && "opacity-40",
               )}
@@ -651,7 +659,7 @@ const KeptUnder = memo(function KeptUnder({
 }) {
   if (item._tag === "turn") {
     const result = item.messages.find((message) => message.content._tag === "result")
-    return result === undefined ? null : <KeptHere place={result.id} className="pt-0" />
+    return result === undefined ? null : <KeptHere place={result.id} className="pt-0 pb-3" />
   }
   const { content, id } = item.message
   if (content._tag !== "user") return null
@@ -778,12 +786,14 @@ function UserMessage({
   readonly focused: boolean
 }) {
   const { onRewind } = useTranscriptActions()
+  const sent = useMemo(() => readSentMessage(text), [text])
   return (
     <Message align="end" className="group/user">
       <MessageBody>
         {attachments.length > 0 && (
           <MessageAttachments sessionId={sessionId} attachments={attachments} />
         )}
+        {sent.blocks.length > 0 && <SentBlocks blocks={sent.blocks} />}
         <div className="flex items-start justify-end gap-1">
           <KeepButton
             messageId={message.id}
@@ -803,13 +813,15 @@ function UserMessage({
               <History />
             </IconButton>
           )}
-          <Bubble variant="tinted" align="end" className="max-w-[85%]">
-            <BubbleContent className="whitespace-pre-wrap">
-              <CollapsibleText reveal={focused}>
-                <FileReferenceText text={text} mentions={mentions} />
-              </CollapsibleText>
-            </BubbleContent>
-          </Bubble>
+          {sent.text !== "" && (
+            <Bubble variant="tinted" align="end" className="max-w-[85%]">
+              <BubbleContent className="whitespace-pre-wrap">
+                <CollapsibleText reveal={focused}>
+                  <SentText text={sent.text} mentions={mentions} />
+                </CollapsibleText>
+              </BubbleContent>
+            </Bubble>
+          )}
         </div>
         {fromCli && (
           <span title="From the CLI" className="self-end text-muted-foreground">

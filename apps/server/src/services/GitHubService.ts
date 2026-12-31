@@ -398,6 +398,10 @@ export class GitHubService extends Context.Service<
       fullName: string,
       number: number,
     ) => Effect.Effect<ForgeIssueDetail, GitHubError>
+    readonly item: (
+      fullName: string,
+      number: number,
+    ) => Effect.Effect<{ readonly issue: ForgeIssue; readonly isPull: boolean }, GitHubError>
     readonly jobLog: (fullName: string, jobId: string) => Effect.Effect<string, GitHubError>
     readonly rerunJob: (fullName: string, jobId: string) => Effect.Effect<void, GitHubError>
     readonly rerunFailedJobs: (fullName: string, runId: string) => Effect.Effect<void, GitHubError>
@@ -966,6 +970,15 @@ ${absolute(url)}`
           } satisfies ForgeIssueDetail
         })
 
+      const item = (fullName: string, number: number) =>
+        Effect.gen(function* () {
+          const token = yield* tokens.get
+          const found = yield* read(`/repos/${fullName}/issues/${number}`, token).pipe(
+            Effect.flatMap(decode(IssueJson)),
+          )
+          return { issue: toIssue(found), isPull: found.pull_request !== undefined }
+        })
+
       const createIssue = (fullName: string, wanted: NewIssue) =>
         Effect.gen(function* () {
           const token = yield* requireToken
@@ -1044,6 +1057,7 @@ ${absolute(url)}`
         commitAuthor,
         issues,
         issue,
+        item,
         createIssue,
         setIssueOpen,
         jobLog,

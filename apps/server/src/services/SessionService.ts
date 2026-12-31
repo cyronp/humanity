@@ -6,7 +6,7 @@ import { advanceGoal, goalPrompt, goalReminder } from "./goal.ts"
 import { makeDelegation } from "./delegation.ts"
 import { makeDelegationRepo, type Place } from "../db/DelegationRepo.ts"
 import { isHeld } from "../db/QueueRepo.ts"
-import { goalGoesOn, RESTART_NOTICE } from "@humanity/contracts"
+import { goalGoesOn, promptTitle, RESTART_NOTICE } from "@humanity/contracts"
 import type { DeliveryStatus, GoalCommand, ThreadGoal } from "@humanity/contracts"
 import type { ServedSkill } from "../extensions/skillCatalog.ts"
 import {
@@ -283,6 +283,7 @@ interface SetupState {
 }
 
 const SETUP_OUTPUT_LINES = 40
+const LATEST_REPLY_LIMIT = 600
 
 const setupNoteFor = (setup: SetupState): string | undefined => {
   switch (setup.status) {
@@ -690,6 +691,7 @@ export class SessionService extends Context.Service<
       readonly limit?: number | undefined
     }) => Effect.Effect<ReadonlyArray<MessageHit>>
     readonly subscribe: (sessionId: string) => Stream.Stream<SessionEvent, SessionNotFound>
+    readonly latestReply: (sessionId: string) => Effect.Effect<string | null, SessionNotFound>
     readonly earlierMessages: (
       sessionId: string,
       before: string,
@@ -2765,9 +2767,7 @@ export class SessionService extends Context.Service<
         const id = SessionId.make(randomUUID())
         const plain = isNoProject(project.id)
         const title =
-          options.title?.trim() ||
-          options.prompt?.trim().split("\n")[0]?.slice(0, 80) ||
-          "New session"
+          options.title?.trim() || promptTitle(options.prompt ?? "", 80) || "New session"
         const folder =
           options.sideParent && !plain
             ? options.sideParent.worktreePath
@@ -4478,6 +4478,14 @@ export class SessionService extends Context.Service<
           }),
         )
 
+      const latestReply = (sessionId: string) =>
+        Effect.gen(function* () {
+          yield* get(sessionId)
+          const message = yield* repo.lastAgentMessage(sessionId)
+          const text = message === undefined ? "" : lastReply([message])
+          return text === "" ? null : text.slice(0, LATEST_REPLY_LIMIT)
+        })
+
       const earlierMessages = (sessionId: string, before: string) =>
         Effect.andThen(get(sessionId), repo.transcriptPage(sessionId, before))
 
@@ -4665,6 +4673,7 @@ export class SessionService extends Context.Service<
         setNotes,
         timeSpent,
         subscribe,
+        latestReply,
         earlierMessages,
         watchAll,
       })

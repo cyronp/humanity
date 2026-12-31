@@ -14,7 +14,7 @@ import { findRenderer, isCurrent, type ToolCallProps } from "@/features/tools/re
 import { toolRenderers } from "@/features/tools/renderers/index"
 import { leftCount } from "@/features/tools/reviewComments"
 import { useNow } from "@/lib/elapsed"
-import { useChatThread } from "./RichLinks.tsx"
+import { useChatThread } from "./chatThread.ts"
 import { useTranscriptActions } from "./transcriptActions.ts"
 import { stateOf, type StepContext } from "./TurnTrace.tsx"
 import {

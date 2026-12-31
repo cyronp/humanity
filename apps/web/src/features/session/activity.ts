@@ -111,3 +111,6 @@ export const runningItems = (
     ? items.toSorted((a, b) => a.startedAt.localeCompare(b.startedAt))
     : []
 }
+
+export const besideTurn = (items: ReadonlyArray<RunningItem>): ReadonlyArray<RunningItem> =>
+  items.filter((item) => item.background && item.kind !== "agent")

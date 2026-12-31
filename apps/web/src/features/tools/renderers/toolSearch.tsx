@@ -5,7 +5,7 @@ import { GitHubIcon } from "@/features/github/GitHubIcon"
 import { GitLabIcon } from "@/features/gitlab/GitLabIcon"
 import { said, type ToolRenderer } from "../registry.ts"
 import { toolSearch } from "../toolSearch.ts"
-import { DetailSection, Line, OutputText } from "./common.tsx"
+import { Line, OutputText } from "./common.tsx"
 
 function AppLogo({ server }: { readonly server: string }) {
   if (server === HUMANITY_MCP_SERVER) return <BrandMark />
@@ -54,26 +54,20 @@ export const toolSearchRenderer: ToolRenderer = {
     const output = call?.output
     if (output == null) return null
     if (output.isError || tools.length === 0) {
-      return (
-        <DetailSection label={output.isError ? "Error" : "Result"}>
-          <OutputText text={output.content} error={output.isError} />
-        </DetailSection>
-      )
+      return <OutputText text={output.content} error={output.isError} />
     }
     return (
-      <DetailSection label="Tools found">
-        <ul className="flex flex-col gap-1">
-          {tools.map((tool) => (
-            <li
-              key={`${tool.server ?? ""} ${tool.label}`}
-              className="flex min-w-0 items-center gap-2 [&_svg]:size-3.5"
-            >
-              {tool.server === undefined ? <Search /> : <AppLogo server={tool.server} />}
-              <span className="truncate">{tool.label}</span>
-            </li>
-          ))}
-        </ul>
-      </DetailSection>
+      <ul className="flex flex-col gap-1">
+        {tools.map((tool) => (
+          <li
+            key={`${tool.server ?? ""} ${tool.label}`}
+            className="flex min-w-0 items-center gap-2 [&_svg]:size-3.5"
+          >
+            {tool.server === undefined ? <Search /> : <AppLogo server={tool.server} />}
+            <span className="truncate">{tool.label}</span>
+          </li>
+        ))}
+      </ul>
     )
   },
 }

@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react"
 import { plural, type Session } from "@humanity/contracts"
 import { AsyncResult } from "effect/reactivity"
 import { Button } from "@/components/ui/button"
+import { ReportSection } from "@/features/session/ReportSection"
 import { evidenceAtom, visualPanel } from "./atoms.ts"
 import { pairsOf } from "./pairs.ts"
 import { latestResults, ResultLine } from "./StepsView.tsx"
@@ -14,9 +15,19 @@ export function VisualProof({ session }: { readonly session: Session }) {
   const pairs = pairsOf(captures)
   const open = (view: "compare" | "steps") => visualPanel.show({ sessionId: session.id, view })
   return (
-    <div className="space-y-2 border-t pt-2">
-      <div className="flex items-center justify-between">
-        <span className="font-medium">Visual checks</span>
+    <ReportSection
+      title="Visual checks"
+      count={
+        pairs.length > 0
+          ? plural(
+              pairs.filter((pair) => pair.before && pair.after).length,
+              "before and after pair",
+            )
+          : flows.length === 0
+            ? "none yet"
+            : undefined
+      }
+      actions={
         <Button
           size="xs"
           variant="muted"
@@ -24,19 +35,12 @@ export function VisualProof({ session }: { readonly session: Session }) {
         >
           {pairs.length === 0 && flows.length === 0 ? "Add" : "Open"}
         </Button>
-      </div>
-      {pairs.length > 0 && (
-        <p className="text-muted-foreground">
-          {plural(
-            pairs.filter((pair) => pair.before && pair.after).length,
-            "before and after pair",
-          )}
-        </p>
-      )}
+      }
+    >
       {flows.map((flow) => {
         const latest = latestResults(results, flow.id)
         return (
-          <p key={flow.id} className="flex flex-wrap gap-x-3">
+          <p key={flow.id} className="flex flex-wrap gap-x-3 py-1 pr-2 pl-3.5">
             <span>{flow.name}</span>
             {latest.length === 0 ? (
               <span className="text-muted-foreground">Never run</span>
@@ -46,6 +50,6 @@ export function VisualProof({ session }: { readonly session: Session }) {
           </p>
         )
       })}
-    </div>
+    </ReportSection>
   )
 }

@@ -1,9 +1,9 @@
 import { assert, describe, it } from "@effect/vitest"
-import { type ChatMessage, SessionId, TRANSCRIPT_PAGE_SIZE } from "@humanity/contracts"
+import { type ChatMessage, pastedText, SessionId, TRANSCRIPT_PAGE_SIZE } from "@humanity/contracts"
 import { Effect } from "effect"
 import { SessionRepo } from "../src/db/SessionRepo.ts"
 import { SessionService } from "../src/services/SessionService.ts"
-import { addProject, contents, services, setup } from "./sessionHelpers.ts"
+import { addProject, contents, services, setup, waitForStatus } from "./sessionHelpers.ts"
 
 const toolMessage = (sessionId: SessionId, n: number): ChatMessage => ({
   id: `m${n}`,
@@ -84,6 +84,30 @@ describe("transcript pages", () => {
         const missing = yield* Effect.flip(sessions.earlierMessages(SessionId.make("nope"), "m1"))
         assert.strictEqual(missing._tag, "SessionNotFound")
       }).pipe(Effect.provide(services(home, () => [])))
+    }),
+  )
+
+  it.live("gives the last thing the agent said, and names a thread after what was pasted", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const project = yield* addProject(repo)
+        const quiet = yield* sessions.create({ projectId: project.id, title: "Quiet" })
+        assert.isNull(yield* sessions.latestReply(quiet.id))
+
+        const session = yield* sessions.create({
+          projectId: project.id,
+          prompt: pastedText("TypeError: x\n  at y"),
+        })
+        assert.strictEqual(session.title, "TypeError: x")
+        yield* waitForStatus(session.id, "idle")
+        assert.strictEqual(yield* sessions.latestReply(session.id), "All done")
+
+        const missing = yield* Effect.flip(sessions.latestReply("nope"))
+        assert.strictEqual(missing._tag, "SessionNotFound")
+      }).pipe(Effect.provide(services(home, () => [{ text: "All done" }])))
     }),
   )
 })

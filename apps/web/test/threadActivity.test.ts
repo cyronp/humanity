@@ -13,7 +13,12 @@ import {
 import { describe, expect, it } from "vitest"
 import { planLine, planOfSteps, withOnePlanStep } from "@/features/chat/plan"
 import type { Step } from "@/features/chat/turns"
-import { activityOfThread, runningItems, turnStartOf } from "@/features/session/activity"
+import {
+  activityOfThread,
+  besideTurn,
+  runningItems,
+  turnStartOf,
+} from "@/features/session/activity"
 
 const sessionId = SessionId.make("s1")
 const time = (seconds: number) => new Date(Date.UTC(2026, 11, 26, 10, 0, seconds)).toISOString()
@@ -133,6 +138,7 @@ describe("what is running", () => {
       ["server", "server"],
       ["agent", "agent"],
     ])
+    expect(besideTurn(runningItems(several, now)).map(({ title }) => title)).toEqual(["server"])
     const idle = activityOfThread(view({ status: "idle", tasks: [task("server")] }))
     expect(runningItems(idle, now)).toHaveLength(1)
   })

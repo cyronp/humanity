@@ -47,7 +47,7 @@ const asRecord = (input: unknown): Record<string, unknown> =>
   input !== null && typeof input === "object" ? (input as Record<string, unknown>) : {}
 
 const BARE =
-  "rounded-none border-0 bg-transparent **:data-[slot=code-block-content]:px-3.5! dark:bg-transparent"
+  "rounded-none border-0 bg-transparent text-foreground **:data-[slot=code-block-content]:px-4.5! **:data-[slot=code-block-content]:py-3! dark:bg-transparent"
 
 function CallPreview({ confirmation }: { readonly confirmation: PendingConfirmation }) {
   const input = asRecord(confirmation.input)
@@ -59,7 +59,7 @@ function CallPreview({ confirmation }: { readonly confirmation: PendingConfirmat
   const url = confirmation.toolName === PREVIEW_NAVIGATE_TOOL ? input["url"] : undefined
   const text = typeof url === "string" ? url : typeof command === "string" ? command : undefined
   if (confirmation.toolName === PREVIEW_ACT_TOOL && typeof input["description"] === "string") {
-    return <p className="px-3.5 py-3 font-mono text-xs break-words">{input["description"]}</p>
+    return <p className="px-4.5 py-3 font-mono text-xs break-words">{input["description"]}</p>
   }
   if (text === undefined) return <JsonBlock value={confirmation.input} className={BARE} />
   return (
@@ -106,7 +106,7 @@ const toolLabel = (name: string, input: unknown): string | undefined => {
 
 function SecretFindings({ findings }: { readonly findings: ReadonlyArray<SecretFinding> }) {
   return (
-    <ul aria-label="Possible secrets" className="flex flex-col px-3.5 pb-3 text-xs">
+    <ul aria-label="Possible secrets" className="flex flex-col px-4.5 pb-3 text-xs">
       {findings.map((finding, index) => (
         <li
           key={`${finding.file}:${finding.line ?? ""}:${index}`}

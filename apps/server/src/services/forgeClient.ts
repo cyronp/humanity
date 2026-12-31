@@ -175,6 +175,13 @@ export interface ForgeClient extends ForgeTerms {
   readonly commitPage: (hash: string) => string
   readonly issues: (state: ListedState) => Effect.Effect<ReadonlyArray<ForgeIssue>, ForgeError>
   readonly issue: (number: number) => Effect.Effect<ForgeIssueDetail, ForgeError>
+  readonly item: (
+    number: number,
+  ) => Effect.Effect<{ readonly issue: ForgeIssue; readonly isPull: boolean }, ForgeError>
+  readonly about: Effect.Effect<
+    { readonly description: string | null; readonly url: string; readonly updatedAt: string },
+    ForgeError
+  >
   readonly createIssue: (issue: NewIssue) => Effect.Effect<ForgeIssue, ForgeError>
   readonly commentOnIssue: (number: number, body: string) => Effect.Effect<void, ForgeError>
   readonly setIssueOpen: (number: number, open: boolean) => Effect.Effect<ForgeIssue, ForgeError>
@@ -309,6 +316,12 @@ export const makeForgeClients = Effect.gen(function* () {
     commitPage: (hash) => `https://github.com/${fullName}/commit/${hash}`,
     issues: (state) => github.issues(fullName, state),
     issue: (number) => github.issue(fullName, number),
+    item: (number) => github.item(fullName, number),
+    about: Effect.map(github.getRepo(fullName), ({ description, htmlUrl, updatedAt }) => ({
+      description,
+      url: htmlUrl,
+      updatedAt,
+    })),
     createIssue: (issue) => github.createIssue(fullName, issue),
     commentOnIssue: (number, body) => github.commentOnPullRequest(fullName, number, body),
     setIssueOpen: (number, open) => github.setIssueOpen(fullName, number, open),
@@ -404,6 +417,13 @@ export const makeForgeClients = Effect.gen(function* () {
     commitPage: (hash) => `https://${host}/${fullPath}/-/commit/${hash}`,
     issues: (state) => gitlab.issues(fullPath, state),
     issue: (number) => gitlab.issue(fullPath, number),
+    item: (number) =>
+      Effect.map(gitlab.issue(fullPath, number), ({ issue }) => ({ issue, isPull: false })),
+    about: Effect.map(gitlab.getRepo(fullPath), ({ description, webUrl, updatedAt }) => ({
+      description,
+      url: webUrl,
+      updatedAt,
+    })),
     createIssue: (issue) => gitlab.createIssue(fullPath, issue),
     commentOnIssue: (number, body) => gitlab.commentOnIssue(fullPath, number, body),
     setIssueOpen: (number, open) => gitlab.setIssueOpen(fullPath, number, open),

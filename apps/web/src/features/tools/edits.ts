@@ -19,10 +19,16 @@ export interface Edit {
   readonly approval: TranscriptApproval | undefined
 }
 
-export const snippetHunks = ({ toolName, input }: Edit) =>
-  toolName === "Edit"
-    ? computeHunks(stringField(input, "old_string") ?? "", stringField(input, "new_string") ?? "")
-    : undefined
+const wholeLines = (text: string) => (text === "" || text.endsWith("\n") ? text : `${text}\n`)
+
+export const snippetHunks = ({ toolName, input }: Edit) => {
+  if (toolName !== "Edit") return undefined
+  const before = stringField(input, "old_string") ?? ""
+  const after = stringField(input, "new_string") ?? ""
+  return before !== after && wholeLines(before) === wholeLines(after)
+    ? computeHunks(`${before}\n`, `${after}\n`)
+    : computeHunks(wholeLines(before), wholeLines(after))
+}
 
 export const editCounts = (edit: Edit) => {
   const change = changeOf(edit.approval)

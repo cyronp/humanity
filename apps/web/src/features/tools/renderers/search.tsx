@@ -14,8 +14,8 @@ function Results({ call, worktreePath }: ToolCallProps) {
   const results = resultLines(output.content)
   if (results.length === 0) return <p className="text-muted-foreground">No matches.</p>
   return (
-    <ScrollArea className="well font-mono smooth-12" viewportClassName="max-h-80">
-      <ul className="p-2">
+    <ScrollArea className="font-mono leading-5" viewportClassName="max-h-80">
+      <ul className="py-1">
         {results.slice(0, MAX_RESULTS).map((line, position) => (
           <li key={position} className="truncate" title={line}>
             {shortPath(line, worktreePath)}

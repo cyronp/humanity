@@ -8,6 +8,7 @@ import {
   FILE_LINK,
   fileLinkTarget,
   findCommit,
+  forgeLookupOf,
   indexFiles,
   looksLikeCommit,
   parseFileReference,
@@ -23,6 +24,8 @@ import {
 describe("a link to a forge", () => {
   it("reads GitHub's pull requests, issues, commits and repositories", () => {
     expect(parseForgeLink("https://github.com/acme/app/pull/42/files")).toEqual({
+      host: "github.com",
+      detail: null,
       forge: "github",
       kind: "pull",
       repo: "acme/app",
@@ -34,7 +37,6 @@ describe("a link to a forge", () => {
       "acme/app@a1b2c3d",
     )
     expect(parseForgeLink("https://github.com/acme/app.git")?.kind).toBe("repo")
-    expect(parseForgeLink("https://github.com/acme/app/blob/main/x.ts")?.kind).toBe("other")
     expect(parseForgeLink("https://github.com/acme/app/pull/new")?.kind).toBe("other")
   })
 
@@ -48,6 +50,41 @@ describe("a link to a forge", () => {
       repo: "group/sub/app",
     })
     expect(parseForgeLink("https://gitlab.com/group/app")?.kind).toBe("repo")
+  })
+
+  it("reads files, branches, comparisons, releases and runs", () => {
+    const read = (path: string) => {
+      const link = parseForgeLink(`https://github.com/acme/app/${path}`)
+      return [link?.kind, link?.label]
+    }
+    expect(read("blob/main/src/x.ts#L10-L20")).toEqual(["file", "x.ts:10-20"])
+    expect(read("blob/main/src/x.ts#L10")).toEqual(["file", "x.ts:10"])
+    expect(read("tree/feat/x")).toEqual(["branch", "acme/app@feat/x"])
+    expect(read("compare/main...feat/x")).toEqual(["compare", "main...feat/x"])
+    expect(read("releases/tag/v1.2.0")).toEqual(["release", "acme/app v1.2.0"])
+    expect(read("actions/runs/123/job/4")).toEqual(["run", "Run 123"])
+    const gitlab = parseForgeLink("https://git.acme.dev/team/app/-/pipelines/9")
+    expect([gitlab?.kind, gitlab?.label, gitlab?.host]).toEqual([
+      "run",
+      "Pipeline 9",
+      "git.acme.dev",
+    ])
+  })
+
+  it("asks only for repositories, issues and pull requests", () => {
+    const lookup = (href: string) => {
+      const link = parseForgeLink(href)
+      return link === undefined ? undefined : forgeLookupOf(link)
+    }
+    const at = { forge: "github", host: "github.com", repo: "acme/app" }
+    expect(lookup("https://www.github.com/acme/app")).toEqual({ _tag: "repo", at })
+    expect(lookup("https://github.com/acme/app/pull/4")).toEqual({
+      _tag: "item",
+      at,
+      kind: "pull",
+      number: 4,
+    })
+    expect(lookup("https://github.com/acme/app/tree/main")).toBeUndefined()
   })
 
   it("leaves other sites and the forge's own pages alone", () => {

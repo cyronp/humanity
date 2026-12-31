@@ -1,6 +1,6 @@
 import type { Session } from "@humanity/contracts"
 import { Link } from "@tanstack/react-router"
-import type { MouseEvent, ReactNode } from "react"
+import type { MouseEvent, ReactNode, Ref } from "react"
 import { useOpenBeside } from "./openBeside.ts"
 
 export function ThreadAnchor({
@@ -11,6 +11,7 @@ export function ThreadAnchor({
   readonly thread: Pick<Session, "id" | "projectId">
   readonly title?: string
   readonly className?: string
+  readonly ref?: Ref<HTMLAnchorElement>
   readonly onClick?: (event: MouseEvent) => void
   readonly children: ReactNode
 }) {

@@ -7,7 +7,7 @@ import type {
   ToolCall,
 } from "@humanity/contracts"
 import { Exit } from "effect"
-import { Plus, X } from "lucide-react"
+import { X } from "lucide-react"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -18,6 +18,7 @@ import { useAction } from "@/lib/useAction"
 import { changeRequirementAtom } from "./atoms.ts"
 import { useCheckSuites } from "./ChecksButton.tsx"
 import { evidenceLabel, proofRows, reviewLabel } from "./proof.ts"
+import { ReportSection } from "./ReportSection.tsx"
 
 export interface ProofSources {
   readonly messages: ReadonlyArray<ChatMessage>
@@ -71,29 +72,24 @@ export function ProofChecklist({
   }
   const editable = session.status !== "ended"
   return (
-    <div className="space-y-2 border-t pt-2">
-      <div className="flex items-center justify-between">
-        <span className="font-medium">Requirements</span>
-        {editable && (
+    <ReportSection
+      title="Requirements"
+      count={
+        proof.requirements.length === 0
+          ? "none yet"
+          : `${proof.requirements.filter((item) => item.review === "confirmed").length} of ${proof.requirements.length} confirmed`
+      }
+      actions={
+        editable && (
           <Button size="xs" variant="muted" onClick={() => setAdding(!adding)}>
-            {adding ? (
-              "Cancel"
-            ) : (
-              <>
-                <Plus /> Add requirement
-              </>
-            )}
+            {adding ? "Cancel" : "Add"}
           </Button>
-        )}
-      </div>
-      {!adding && !proof.requirements.length && (
-        <p className="text-muted-foreground">
-          Add a requirement to link a check or record your own review.
-        </p>
-      )}
+        )
+      }
+    >
       {adding && (
         <form
-          className="space-y-2"
+          className="space-y-2 px-3.5 pt-1 pb-2"
           onSubmit={(event) => {
             event.preventDefault()
             if (!pending && text.trim())
@@ -182,10 +178,7 @@ export function ProofChecklist({
         const linked = rows.find((row) => row.name === item.suite)
         const image = images.find((each) => each.id === item.imageId)
         return (
-          <div
-            key={item.id}
-            className="flex flex-wrap items-center gap-2 rounded-lg bg-muted/50 p-2"
-          >
+          <div key={item.id} className="flex flex-wrap items-center gap-2 py-1.5 pr-2 pl-3.5">
             <div className="min-w-32 flex-1 space-y-1">
               <div className="wrap-anywhere">{item.text}</div>
               <div className="text-muted-foreground" title={item.reviewedAt ?? undefined}>
@@ -233,10 +226,10 @@ export function ProofChecklist({
         )
       })}
       {error && (
-        <p role="alert" className="text-destructive">
+        <p role="alert" className="px-3.5 pb-1.5 text-destructive">
           {error}
         </p>
       )}
-    </div>
+    </ReportSection>
   )
 }

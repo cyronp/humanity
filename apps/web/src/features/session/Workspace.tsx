@@ -21,6 +21,7 @@ import { browserPreferencesAtom } from "@/features/browser/atoms"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { useBrowser } from "@/features/browser/useBrowser"
+import type { InsertBlock } from "@/features/chat/blocks"
 import { Composer, type ComposerHandle } from "@/features/chat/Composer"
 import { MessageList } from "@/features/chat/MessageList"
 import { ChatThreadProvider } from "@/features/chat/RichLinks"
@@ -29,13 +30,14 @@ import { PlanPanel } from "@/features/plans/PlanPanel"
 import { plansIn, shownPlan, waitingPlan } from "@/features/plans/plans"
 import { QuestionPanel } from "@/features/questions/QuestionPanel"
 import { DockedRequests } from "@/features/review/DockedRequests"
-import { useTool } from "@/features/workflow/useWorkflow"
 import { ToolPanel, ToolRail } from "./panel/SessionPanel.tsx"
 import { useGuestTools } from "./panel/guests.ts"
 import { toolsOf } from "./panel/shelf.ts"
 import { StoppedNote } from "./StoppedNote.tsx"
-import { ProofOfWorkCard } from "./ProofOfWorkCard.tsx"
 import { latestProofTurn } from "./proof.ts"
+import { TurnResult } from "./TurnResult.tsx"
+import { turnCheck } from "./turnResult.ts"
+import { useChecksState, useLatestRun } from "./checks.ts"
 import {
   approvalsByToolUse,
   pendingChanges,
@@ -44,9 +46,9 @@ import {
   stoppedByRestart,
 } from "./state.ts"
 import { activityOfThread } from "./activity.ts"
-import { ThreadActivityContext } from "./activityContext.ts"
 import { ContextInspector } from "./ContextInspector.tsx"
 import { ThreadHeader } from "./ThreadHeader.tsx"
+import { ThreadNow } from "./ThreadNow.tsx"
 import { ThreadRows } from "./ThreadRows.tsx"
 import { showTurnChanges } from "./panel/diffScope.ts"
 import { RewindCard } from "./RewindCard.tsx"
@@ -102,7 +104,6 @@ export function Workspace({
   readonly view: SessionView
   readonly search: WorkspaceSearch
 }) {
-  const proves = useTool("proof")
   const guests = useGuestTools()
   const { session, approvals } = view
   const active = useIsActivePane()
@@ -123,13 +124,7 @@ export function Workspace({
   )
   const docked = cards.length > 0 || changes.length > 0
   const rows = (
-    <ThreadRows
-      session={session}
-      project={project}
-      queued={view.queued}
-      usage={view.usage}
-      toolCalls={view.toolCalls}
-    />
+    <ThreadRows session={session} project={project} queued={view.queued} usage={view.usage} />
   )
 
   const { messages: held, todos, tasks, toolCalls } = view
@@ -180,6 +175,10 @@ export function Workspace({
     ? browserPreferences.value.offerLocalAddresses
     : true
 
+  const insertBlock = useCallback<InsertBlock>(
+    (text, label) => composer.current?.insert({ kind: "block", text, label }),
+    [],
+  )
   const [rewinding, setRewinding] = useState<ChatMessage>()
   const fork = useFork(session)
   const [forkError, setForkError] = useState<string>()
@@ -193,17 +192,42 @@ export function Workspace({
   const [find, setFind] = useState<TranscriptFind>()
   const focus = find?.hits[find.current]?.messageId ?? search.message
   const messages = useWithoutBudgetPause(session.id, transcript.messages, focus)
-  const lastResult = useMemo(
+  const checksState = useChecksState(session.id)
+  const latestRun = useLatestRun(session.id)
+  const outcome = useMemo(() => {
+    if (working || view.error !== null || isNoProject(session.projectId)) return undefined
+    const suites = checkSuitesOf(effectiveSettingsOf(project))
+    const calls = transcript.toolCalls
+    const turn = latestProofTurn(messages, calls, view.turnChanges, suites)
+    if (turn === undefined) return undefined
+    const changes = view.turnChanges[turn.id]
+    const check = turnCheck({
+      turn,
+      messages,
+      calls,
+      suites,
+      state: checksState,
+      latest: latestRun,
+    })
+    return changes === undefined && check === undefined ? undefined : { turn, changes, check }
+  }, [
+    working,
+    view.error,
+    view.turnChanges,
+    session.projectId,
+    project,
+    transcript.toolCalls,
+    messages,
+    checksState,
+    latestRun,
+  ])
+  const summedUp = outcome?.check?.messageId
+  const shownMessages = useMemo(
     () =>
-      working || isNoProject(session.projectId)
-        ? undefined
-        : latestProofTurn(
-            messages,
-            transcript.toolCalls,
-            view.turnChanges,
-            checkSuitesOf(effectiveSettingsOf(project)),
-          ),
-    [working, session.projectId, messages, transcript.toolCalls, view.turnChanges, project],
+      summedUp === undefined || summedUp === focus
+        ? messages
+        : messages.filter((message) => message.id !== summedUp),
+    [messages, summedUp, focus],
   )
   const planAbove = useMemo(
     () =>
@@ -346,6 +370,8 @@ export function Workspace({
   }, [canSetupWorktree, fork, interrupt, session, startFresh, working])
   usePaletteCommands("thread", paletteCommands)
   useThreadPalette(session, composer)
+  const asking =
+    (asked !== undefined && questions !== undefined) || proposed !== undefined || docked
   const [dock, setDock] = useState<HTMLDivElement | null>(null)
   const [dockHeight, setDockHeight] = useState(0)
   const attachDock = useCallback((node: HTMLDivElement | null) => {
@@ -485,7 +511,7 @@ export function Workspace({
               onShowTurnChanges={showTurn}
               bottomInset={dockHeight}
               topInset={searching ? SEARCH_TOP_INSET : undefined}
-              messages={messages}
+              messages={shownMessages}
               toolCalls={transcript.toolCalls}
               liveSessionId={session.id}
               working={session.status === "running"}
@@ -513,30 +539,53 @@ export function Workspace({
                 ) : undefined
               }
               footer={
-                view.error !== null ? (
-                  <StoppedNote
-                    error={view.error}
-                    plan={view.usage.plan}
-                    onSwitch={
-                      acceptsMessages(session)
-                        ? () => composer.current?.openModelPicker()
-                        : undefined
-                    }
-                  />
-                ) : (
-                  <>
-                    {proves && lastResult?.content._tag === "result" && (
-                      <ProofOfWorkCard
-                        key={lastResult.id}
-                        session={session}
-                        turn={lastResult.content}
-                        sources={{ messages, approvals: byToolUse, calls: transcript.toolCalls }}
-                        changes={view.turnChanges[lastResult.id]}
+                <>
+                  <div className="empty:hidden">
+                    {view.error !== null ? (
+                      <StoppedNote
+                        error={view.error}
+                        plan={view.usage.plan}
+                        onSwitch={
+                          acceptsMessages(session)
+                            ? () => composer.current?.openModelPicker()
+                            : undefined
+                        }
                       />
+                    ) : (
+                      <>
+                        {outcome !== undefined && (
+                          <TurnResult
+                            key={outcome.turn.id}
+                            session={session}
+                            changes={outcome.changes}
+                            check={outcome.check}
+                            sources={{
+                              messages,
+                              approvals: byToolUse,
+                              calls: transcript.toolCalls,
+                            }}
+                            onInsert={canReference ? insertBlock : undefined}
+                          />
+                        )}
+                        {groupId !== undefined && <RunFiles session={session} groupId={groupId} />}
+                      </>
                     )}
-                    {groupId !== undefined && <RunFiles session={session} groupId={groupId} />}
-                  </>
-                )
+                  </div>
+                  <ThreadNow
+                    session={session}
+                    goal={view.goal}
+                    stoppedByRestart={stoppedByRestart(view)}
+                    activity={doing}
+                    toolCalls={view.toolCalls}
+                    queued={view.queued}
+                    checksShown={outcome?.check !== undefined}
+                    onInsert={canReference ? insertBlock : undefined}
+                    onSwitchModel={
+                      canReference ? () => composer.current?.openModelPicker() : undefined
+                    }
+                    onDone={() => composer.current?.focus()}
+                  />
+                </>
               }
             />
           </ChatThreadProvider>
@@ -545,57 +594,56 @@ export function Workspace({
           ref={attachDock}
           className="pointer-events-none absolute inset-x-0 bottom-0 flex max-h-[calc(100%-3.5rem)] flex-col"
         >
-          <div className="max-h-[calc(100svh-3.5rem)] shrink-0 scrollbar-thin scrollbar-gutter-stable overflow-y-auto has-[[data-slot=file-mention-menu]]:overflow-visible has-[[data-slot=slash-menu]]:overflow-visible">
+          {!asking && (
+            <div
+              aria-hidden
+              className="absolute inset-x-0 bottom-0 h-26 bg-linear-to-t from-background from-[1.25rem] to-transparent"
+            />
+          )}
+          <div className="relative max-h-[calc(100svh-3.5rem)] shrink-0 scrollbar-thin scrollbar-gutter-stable overflow-y-auto has-[[data-slot=file-mention-menu]]:overflow-visible has-[[data-slot=slash-menu]]:overflow-visible">
             <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 p-4 *:pointer-events-auto">
-              <ThreadActivityContext value={doing}>
-                {(asked !== undefined && questions !== undefined) ||
-                proposed !== undefined ||
-                docked ? (
-                  <div className="@container/composer flex flex-col">
-                    {asked !== undefined && questions !== undefined ? (
-                      <QuestionPanel
-                        key={asked.id}
-                        confirmation={asked}
-                        questions={questions}
-                        shelf={rows}
-                      />
-                    ) : proposed !== undefined ? (
-                      <PlanPanel
-                        key={proposed.confirmation.id}
-                        confirmation={proposed.confirmation}
-                        plan={proposed.plan}
-                        session={session}
-                        readsAbove={planAbove}
-                        shelf={rows}
-                      />
-                    ) : (
-                      <DockedRequests
-                        confirmations={cards}
-                        changes={changes}
-                        project={project}
-                        worktreePath={session.worktreePath}
-                        file={search.file}
-                        shelf={rows}
-                      />
-                    )}
-                  </div>
-                ) : (
-                  <Composer
-                    ref={composer}
-                    session={session}
-                    project={project}
-                    usage={view.usage}
-                    queued={view.queued}
-                    capabilities={view.capabilities}
-                    goal={view.goal}
-                    stoppedByRestart={stoppedByRestart(view)}
-                    stopped={view.error}
-                    suggestion={view.suggestion}
-                    history={history}
-                    toolCalls={view.toolCalls}
-                  />
-                )}
-              </ThreadActivityContext>
+              {asking ? (
+                <div className="@container/composer flex flex-col">
+                  {asked !== undefined && questions !== undefined ? (
+                    <QuestionPanel
+                      key={asked.id}
+                      confirmation={asked}
+                      questions={questions}
+                      shelf={rows}
+                    />
+                  ) : proposed !== undefined ? (
+                    <PlanPanel
+                      key={proposed.confirmation.id}
+                      confirmation={proposed.confirmation}
+                      plan={proposed.plan}
+                      session={session}
+                      readsAbove={planAbove}
+                      shelf={rows}
+                    />
+                  ) : (
+                    <DockedRequests
+                      confirmations={cards}
+                      changes={changes}
+                      project={project}
+                      worktreePath={session.worktreePath}
+                      file={search.file}
+                      shelf={rows}
+                    />
+                  )}
+                </div>
+              ) : (
+                <Composer
+                  ref={composer}
+                  session={session}
+                  project={project}
+                  usage={view.usage}
+                  queued={view.queued}
+                  capabilities={view.capabilities}
+                  stopped={view.error}
+                  suggestion={view.suggestion}
+                  history={history}
+                />
+              )}
             </div>
           </div>
         </div>

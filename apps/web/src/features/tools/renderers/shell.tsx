@@ -1,4 +1,3 @@
-import { cn } from "cn"
 import { Terminal } from "lucide-react"
 import type { ReactNode } from "react"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -7,23 +6,17 @@ import { bashOutput, inBackground, stringField } from "../inputs.ts"
 import { said, type ToolRenderer } from "../registry.ts"
 import { InBackground, Line, Mono } from "./common.tsx"
 
-const UNFRAMED = "rounded-none border-0 bg-transparent dark:bg-transparent"
-
 export function CommandPanel({
   command,
-  failed = false,
   children,
 }: {
   readonly command: string
-  readonly failed?: boolean
   readonly children?: ReactNode
 }) {
   return (
-    <div
-      className={cn("well divide-y overflow-hidden smooth-12", failed && "border-destructive/40")}
-    >
+    <div className="min-w-0">
       <ScrollArea viewportClassName="max-h-48">
-        <pre className="px-2.5 py-2 font-mono leading-5 break-all whitespace-pre-wrap">
+        <pre className="py-1 font-mono leading-5 break-all whitespace-pre-wrap">
           <span className="text-muted-foreground select-none">$ </span>
           {command}
         </pre>
@@ -68,24 +61,20 @@ export const shellRenderer: ToolRenderer = {
     const structured = bashOutput(call)
     const output = call?.output
     return (
-      <CommandPanel command={stringField(input, "command") ?? ""} failed={output?.isError === true}>
+      <CommandPanel command={stringField(input, "command") ?? ""}>
         {structured !== undefined ? (
           <>
-            {structured.stdout !== "" && (
-              <TerminalOutput text={structured.stdout} className={UNFRAMED} links />
-            )}
-            {structured.stderr !== "" && (
-              <TerminalOutput text={structured.stderr} className={UNFRAMED} links />
-            )}
+            {structured.stdout !== "" && <TerminalOutput text={structured.stdout} links />}
+            {structured.stderr !== "" && <TerminalOutput text={structured.stderr} links />}
             {structured.stdout === "" && structured.stderr === "" && (
-              <p className="px-2.5 py-2 text-muted-foreground">No output.</p>
+              <p className="py-1 text-muted-foreground">No output.</p>
             )}
             {structured.interrupted && (
-              <p className="px-2.5 py-2 text-warning">The command was interrupted.</p>
+              <p className="py-1 text-warning">The command was interrupted.</p>
             )}
           </>
         ) : output != null ? (
-          <TerminalOutput text={output.content} className={UNFRAMED} links />
+          <TerminalOutput text={output.content} links />
         ) : null}
       </CommandPanel>
     )

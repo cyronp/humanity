@@ -21,7 +21,7 @@ import {
   GitPullRequest,
   Sparkles,
 } from "lucide-react"
-import { type ComponentProps, type ReactNode, useId, useState } from "react"
+import { type ComponentProps, type ReactNode, useId, useRef, useState } from "react"
 import { Hint, Hinted } from "@/components/Hint"
 import { ErrorNote } from "@/components/ErrorNote"
 import { Button } from "@/components/ui/button"
@@ -53,6 +53,7 @@ import {
 } from "./publication.ts"
 import { withSecretsCheck } from "@/features/secrets/secretsPrompt"
 import { EMPTY_COMMIT_DRAFT, useCommitDraft } from "../drafts.ts"
+import { useCommitRequest } from "./commitRequest.ts"
 
 export const WAIT_FOR_AGENT = "Available when the agent finishes."
 
@@ -239,6 +240,8 @@ export function CommitBar({
   const setMessage = (next: string) => setCommitDraft((current) => ({ ...current, message: next }))
   const [pending, setPending] = useState<CommitMethod | null>(null)
   const [error, setError] = useState<PanelError>()
+  const field = useRef<HTMLTextAreaElement>(null)
+  useCommitRequest(session.id, () => field.current?.focus())
   const busy = isBusy(session.status)
 
   const picked = files.filter((file) => !left.has(file.filePath))
@@ -325,6 +328,7 @@ export function CommitBar({
         </div>
       )}
       <Textarea
+        ref={field}
         data-commit-message
         value={message}
         onChange={(event) => setMessage(event.target.value)}

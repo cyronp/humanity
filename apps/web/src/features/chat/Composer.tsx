@@ -1,7 +1,6 @@
 import { useAtomSet } from "@effect/atom-react"
 import {
   type AgentCapabilities,
-  type ThreadGoal,
   type DeliveryStatus,
   acceptsMessages,
   type Autonomy,
@@ -12,14 +11,21 @@ import {
   PROVIDER_STEERS,
   type QueuedMessage,
   type ReasoningEffort,
-  RESUME_MESSAGE,
   type Session,
   type SessionUsage,
-  type ToolCall,
 } from "@humanity/contracts"
 import { Exit } from "effect"
-import { ArrowUp, Clock, CornerDownLeft, Info, Play, RotateCcw, Square, X } from "lucide-react"
-import { type FormEvent, memo, type Ref, useImperativeHandle, useRef, useState } from "react"
+import { ArrowUp, Clock, CornerDownLeft, RotateCcw, Square, TriangleAlert, X } from "lucide-react"
+import {
+  type FormEvent,
+  memo,
+  type Ref,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react"
+import { Hint } from "@/components/Hint"
 import { IconButton } from "@/components/IconButton"
 import { Button } from "@/components/ui/button"
 import type { PromptInsertion } from "@/features/extensions/prompt"
@@ -53,17 +59,19 @@ import { SaveTemplateRow, TemplateModelRow } from "@/features/library/TemplateRo
 import { useTemplateCommands } from "@/features/library/useTemplates"
 import { VoiceBars } from "@/features/voice/VoiceBars"
 import { VoiceButton } from "@/features/voice/VoiceButton"
-import { useTool } from "@/features/workflow/useWorkflow"
+import { useTool, useToolOffer } from "@/features/workflow/useWorkflow"
 import { AddMenu } from "./AddMenu.tsx"
+import { BRIEF_MS, BriefNote } from "./BriefNote.tsx"
 import { KeyHint, SendButton, SendMenu, type SendWay, StopButton } from "./ChatBox.tsx"
 import { useOpenBeside } from "@/features/panes/openBeside"
 import { readComposerDraft, swapDraft } from "@/features/session/drafts"
 import { ShelfError, ShelfRow } from "./ComposerShelf.tsx"
-import { GOAL_OPTIONS, GoalRow, GoalSetupRow } from "./GoalRow.tsx"
+import { GOAL_OPTIONS, GoalSetupRow } from "./Goal.tsx"
 import { sentMessage } from "./sentMessage.ts"
 import { PromptBox, usePromptDraft } from "./PromptBox.tsx"
 
 export interface ComposerHandle {
+  readonly focus: () => void
   readonly insert: (insertion: PromptInsertion) => void
   readonly dropAttachment: (id: string) => void
   readonly attach: (files: ReadonlyArray<File>) => void
@@ -76,13 +84,12 @@ export interface ComposerHandle {
 
 type Way = "usual" | "steer" | "stop" | "now"
 
-const deliveryLabel: Record<DeliveryStatus, string> = {
+const deliveryLabel: Record<Exclude<DeliveryStatus, "uncertain">, string> = {
   submitted: "Sent to the provider. Receipt unconfirmed.",
   accepted: "Accepted for this turn.",
   providerQueued: "Queued by the agent.",
   queued: "Could not join this turn. Queued for the next one.",
   budget: "Waiting for a higher budget.",
-  uncertain: "Delivery is uncertain. Check the conversation before resending.",
   scheduled: "Scheduled.",
   sent: "Sent.",
 }
@@ -95,25 +102,19 @@ export const Composer = memo(function Composer({
   usage,
   queued,
   capabilities,
-  goal,
   stopped,
-  stoppedByRestart = false,
   suggestion,
   history,
-  toolCalls,
   ref,
 }: {
   readonly session: Session
   readonly project: Project
   readonly usage: SessionUsage
   readonly capabilities?: AgentCapabilities | undefined
-  readonly goal?: ThreadGoal | null | undefined
   readonly queued: ReadonlyArray<QueuedMessage>
   readonly stopped: string | null
-  readonly stoppedByRestart?: boolean
   readonly suggestion: string | null
   readonly history?: ReadonlyArray<string> | undefined
-  readonly toolCalls: Readonly<Record<string, ToolCall>>
   readonly ref?: Ref<ComposerHandle>
 }) {
   const { id: sessionId, projectId, autonomy, provider, model, effort } = session
@@ -133,7 +134,13 @@ export const Composer = memo(function Composer({
   const goals = useAction(goalAtom)
   const openBeside = useOpenBeside()
   const [goalOptions, setGoalOptions] = useState(GOAL_OPTIONS)
-  const [notice, setNotice] = useState<string>()
+  const [notice, setNotice] = useState<{ readonly text: string }>()
+  const [uncertain, setUncertain] = useState(false)
+  useEffect(() => {
+    if (notice === undefined) return
+    const timer = setTimeout(() => setNotice(undefined), BRIEF_MS)
+    return () => clearTimeout(timer)
+  }, [notice])
   const retry = useRef<{ id: string; body: string } | undefined>(undefined)
   const autonomyChange = useAction(setAutonomyAtom)
   const updateModel = useAtomSet(setModelAtom, { mode: "promiseExit" })
@@ -166,6 +173,7 @@ export const Composer = memo(function Composer({
     if (mine && !window.matchMedia("(pointer: coarse)").matches) box?.focus()
   }
   useImperativeHandle(ref, () => ({
+    focus,
     insert,
     dropAttachment: files.remove,
     attach: (added) => void files.add(added),
@@ -180,6 +188,7 @@ export const Composer = memo(function Composer({
   }))
 
   const library = useTool("library")
+  const libraryOffer = useToolOffer("library")
   const dictation = useTool("dictation")
   useTemplateCommands(draft.templates, draft.applyTemplate)
 
@@ -218,15 +227,16 @@ export const Composer = memo(function Composer({
       !current.attachments.length &&
       !current.blocks.length
     ) {
-      setNotice("No stored draft in this thread.")
+      setNotice({ text: "No stored draft in this thread." })
       return
     }
     draft.restoreDraft(previous)
-    setNotice(
-      previous.text || previous.attachments.length || previous.blocks.length
-        ? "Draft restored."
-        : "Draft stored for this thread. Press " + modKey() + "+S to restore.",
-    )
+    setNotice({
+      text:
+        previous.text || previous.attachments.length || previous.blocks.length
+          ? "Draft restored."
+          : `Draft stored. ${modKey()}+S brings it back.`,
+    })
   }
 
   const submit = async (way: Way = "usual") => {
@@ -238,6 +248,7 @@ export const Composer = memo(function Composer({
     goals.setError(undefined)
     setLastWay(way)
     setNotice(undefined)
+    setUncertain(false)
     if (command) {
       const question = said.replace(/\/(goal|side|btw)\s*/, "").trim()
       if (files.items.length) {
@@ -291,8 +302,8 @@ export const Composer = memo(function Composer({
       retry.current = undefined
       const status = exit.value
       if (status !== "uncertain") draft.sent()
-      if (way === "steer" || status === "uncertain" || status === "budget")
-        setNotice(deliveryLabel[status])
+      if (status === "uncertain") setUncertain(true)
+      else if (way === "steer" && status !== "budget") setNotice({ text: deliveryLabel[status] })
       if (status === "sent" || status === "accepted") sentMessage.send(sessionId)
     }
     focus()
@@ -457,31 +468,20 @@ export const Composer = memo(function Composer({
             {isGoal && !/^\/goal\s+(pause|clear|resume)\s*$/.test(text) && (
               <GoalSetupRow options={goalOptions} onChange={setGoalOptions} />
             )}
-            {goal && !isGoal && (
-              <GoalRow sessionId={sessionId} goal={goal} busy={busy} action={goals} />
-            )}
-            {goal == null && stoppedByRestart && !busy && (
-              <ShelfRow icon={<RotateCcw />} title="The agent stopped midway.">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  disabled={pending || lost}
-                  onClick={() => void send({ payload: { sessionId, text: RESUME_MESSAGE } })}
-                >
-                  <Play />
-                  Resume
-                </Button>
-              </ShelfRow>
-            )}
-            {notice && (
-              <ShelfRow icon={<Info />} title={notice}>
+            {uncertain && (
+              <ShelfRow
+                urgency="blocked"
+                tone="warning"
+                icon={<TriangleAlert />}
+                title="Not sure it was sent."
+                detail="Check the conversation before sending it again."
+              >
                 <IconButton
                   type="button"
                   variant="muted"
                   size="icon-xs"
                   label="Dismiss"
-                  onClick={() => setNotice(undefined)}
+                  onClick={() => setUncertain(false)}
                 >
                   <X />
                 </IconButton>
@@ -494,12 +494,7 @@ export const Composer = memo(function Composer({
               usage={usage}
               limit={limit}
               exhausted={limit !== undefined && quotaExhausted(stopped, usage.plan, new Date())}
-              toolCalls={toolCalls}
-              actions={{
-                insert: (block, label) => insert({ kind: "block", text: block, label }),
-                focus,
-                openModelPicker: () => setPickerOpen(true),
-              }}
+              onSwitchModel={() => setPickerOpen(true)}
             />
             <TemplateModelRow
               draft={draft}
@@ -582,11 +577,41 @@ export const Composer = memo(function Composer({
                   onChange={changeAutonomy}
                   disabled={disabled || pending}
                 />
-                <KeyHint
-                  typing={!disabled && !empty}
-                  suggesting={suggested !== undefined && text === ""}
-                  className="mx-auto hidden min-w-0 shrink-999 overflow-hidden @2xl/composer:flex"
-                />
+                {notice !== undefined ? (
+                  <BriefNote key={notice.text} fades>
+                    {notice.text}
+                  </BriefNote>
+                ) : draft.recalled?.cursor !== undefined ? (
+                  <BriefNote
+                    action={
+                      libraryOffer.offered && (
+                        <Hint label="Turns on templates and bookmarks">
+                          <Button
+                            type="button"
+                            variant="muted"
+                            size="xs"
+                            disabled={libraryOffer.pending}
+                            onClick={() =>
+                              void libraryOffer.turnOn().then((on) => {
+                                if (on) draft.setSaving(true)
+                              })
+                            }
+                          >
+                            Save as a template
+                          </Button>
+                        </Hint>
+                      )
+                    }
+                  >
+                    {`Prompt ${draft.recalled.cursor + 1} of ${draft.recalled.total}`}
+                  </BriefNote>
+                ) : (
+                  <KeyHint
+                    typing={!disabled && !empty}
+                    suggesting={suggested !== undefined && text === ""}
+                    className="mx-auto hidden min-w-0 shrink-999 overflow-hidden @2xl/composer:flex"
+                  />
+                )}
               </>
             )}
             <div className="ml-auto flex min-w-0 items-center gap-1">

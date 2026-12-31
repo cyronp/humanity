@@ -42,7 +42,7 @@ import {
   type Selection,
 } from "./inboxTriage.ts"
 import { RequestView } from "./RequestView.tsx"
-import { Tray, TrayWell } from "./Tray.tsx"
+import { Tray, TRAY_SURFACE, TrayWell } from "./Tray.tsx"
 
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
@@ -158,7 +158,8 @@ export default function ApprovalInboxBody({
                     key={depth}
                     aria-hidden="true"
                     className={cn(
-                      "tray absolute h-15 border smooth-25",
+                      TRAY_SURFACE,
+                      "absolute h-15",
                       depth === 1
                         ? "inset-x-3.5 -bottom-2 opacity-70"
                         : "inset-x-7 -bottom-4 opacity-40",

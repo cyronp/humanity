@@ -86,7 +86,7 @@ export function DecisionActions({
         placeholder={lineComments === 0 ? "Or say what to do instead" : "Add a note"}
         aria-label="Note for the agent, sent if you deny"
         data-decide="comment"
-        className="w-auto min-w-40 flex-1 border-0 bg-transparent px-2.75 focus-visible:ring-0 dark:bg-transparent"
+        className="w-auto min-w-40 flex-1 border-0 bg-transparent px-2.5 focus-visible:ring-0 dark:bg-transparent"
       />
       <div className="ml-auto flex items-center gap-1">
         <Button

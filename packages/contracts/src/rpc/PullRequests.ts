@@ -11,6 +11,7 @@ import {
   SyncResult,
   SyncStatus,
 } from "../domain/PullRequest.ts"
+import { ForgeAddress, ForgeCard, ForgeLookup } from "../domain/ForgeCard.ts"
 import { BranchComparison } from "../domain/Git.ts"
 import { CheckLog, ForgeIssueDetail, IssueList } from "../domain/Issue.ts"
 import { ProjectId } from "../domain/Project.ts"
@@ -73,6 +74,16 @@ export const PullRequestsRpcs = RpcGroup.make(
       ...Forge,
       PullRequestUnavailable,
     ]),
+  }),
+  Rpc.make("PullRequests.home", {
+    payload: { projectId: ProjectId },
+    success: Schema.NullOr(ForgeAddress),
+    error: Schema.Union([ProjectNotFound, GitNotARepository, GitNotInstalled, GitCommandFailed]),
+  }),
+  Rpc.make("PullRequests.lookup", {
+    payload: { link: ForgeLookup },
+    success: ForgeCard,
+    error: Schema.Union([...Forge, PullRequestUnavailable]),
   }),
   Rpc.make("PullRequests.checkLog", {
     payload: { sessionId: SessionId, name: Schema.String },

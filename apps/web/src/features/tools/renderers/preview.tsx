@@ -26,7 +26,7 @@ import { usePaneOwner } from "@/features/layout/pane"
 import { TerminalOutput } from "../CodeBlock.tsx"
 import { numberField, stringField } from "../inputs.ts"
 import { said, type ToolCallProps, type ToolRenderer } from "../registry.ts"
-import { DetailSection, Line, Mono } from "./common.tsx"
+import { Line, Mono } from "./common.tsx"
 
 const toolOf = (toolName: string): PreviewToolName | undefined => {
   const parsed = parseMcpToolName(toolName)
@@ -75,13 +75,7 @@ function PageLink({ url }: { readonly url: string }) {
   )
 }
 
-function Thumbnail({
-  sessionId,
-  name,
-}: {
-  readonly sessionId: string
-  readonly name: string
-}) {
+function Thumbnail({ sessionId, name }: { readonly sessionId: string; readonly name: string }) {
   const result = useAtomValue(screenshotAtom(`${sessionId}/${name}`))
   if (!AsyncResult.isSuccess(result)) {
     return (
@@ -291,27 +285,22 @@ function Detail({ toolName, input, call }: ToolCallProps) {
   const output = call?.output
   const name = output == null ? undefined : screenshotNameIn(output.content)
   const selector = stringField(input, "selector")?.trim()
+  if (output == null || call === undefined) return null
+  if (toolOf(toolName) === "preview_screenshot" && name !== undefined && !output.isError) {
+    return (
+      <LocalChatImage
+        sessionId={call.sessionId}
+        source={{ _tag: "screenshot", name, displayPath: name }}
+        alt={selector ? `Screenshot · ${selector}` : "Screenshot"}
+        size="tool"
+      />
+    )
+  }
   return (
-    <div className="flex flex-col gap-2">
-      {toolOf(toolName) === "preview_screenshot" && name !== undefined && call !== undefined && (
-        <DetailSection label="Screenshot">
-          <LocalChatImage
-            sessionId={call.sessionId}
-            source={{ _tag: "screenshot", name, displayPath: name }}
-            alt={selector ? `Screenshot · ${selector}` : "Screenshot"}
-            size="tool"
-          />
-        </DetailSection>
-      )}
-      {output != null && (
-        <DetailSection label={output.isError ? "Error" : "Result"}>
-          <TerminalOutput
-            text={output.content}
-            {...(output.isError ? { className: "border-destructive/40" } : {})}
-          />
-        </DetailSection>
-      )}
-    </div>
+    <TerminalOutput
+      text={output.content}
+      {...(output.isError && { className: "text-destructive" })}
+    />
   )
 }
 

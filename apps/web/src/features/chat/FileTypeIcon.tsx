@@ -11,6 +11,7 @@ import {
 } from "lucide-react"
 import type { CSSProperties } from "react"
 import { type BrandIcon, type BrandIconName, brandIcons } from "./brandIcons.ts"
+import { toneClass } from "./brandTone.ts"
 
 type FileType =
   { readonly brand: BrandIconName } | { readonly icon: LucideIcon; readonly className: string }
@@ -129,13 +130,6 @@ export const fileTypeOf = (path: string, directory = false): FileType => {
   if (named !== undefined) return named
   const dot = name.lastIndexOf(".")
   return (dot > 0 ? byExtension[name.slice(dot + 1)] : undefined) ?? fallback
-}
-
-const toneClass: Readonly<Record<BrandIcon["tone"], string>> = {
-  brand: "text-(--brand-icon)",
-  mono: "",
-  lighten: "text-(--brand-icon) dark:text-[color-mix(in_oklab,var(--brand-icon),white_40%)]",
-  darken: "text-[color-mix(in_oklab,var(--brand-icon),black_30%)] dark:text-(--brand-icon)",
 }
 
 export function FileTypeIcon({

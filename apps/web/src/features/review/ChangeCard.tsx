@@ -118,7 +118,7 @@ export function ChangeCard({
             guard={guarded ? "always-asks" : undefined}
           />
           {comments.length > 0 && (
-            <p className="px-3.75 pt-1 pb-1.5 text-2sm text-muted-foreground">
+            <p className="px-4.5 pb-3 text-2sm text-muted-foreground">
               Deny sends your comments to the agent. Allow keeps them under Changes.
             </p>
           )}
@@ -132,7 +132,7 @@ export function ChangeCard({
           className={cn("py-1.5", position > 0 && "border-t border-border/60 border-dashed")}
         >
           {change.hunks.length > 1 && (
-            <p className="px-3.5 pt-0.5 pb-1.5 font-mono text-xs text-muted-foreground">
+            <p className="px-4.5 pt-0.5 pb-1.5 font-mono text-xs text-muted-foreground">
               {hunkHeader(hunk)}
             </p>
           )}

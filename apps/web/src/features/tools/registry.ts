@@ -36,6 +36,7 @@ export interface ToolRenderer {
   readonly Icon: FC<ToolCallProps>
   readonly Summary: FC<ToolCallProps>
   readonly Detail: FC<ToolCallProps>
+  readonly hasDetail?: (props: ToolCallProps) => boolean
 }
 
 export const findRenderer = (

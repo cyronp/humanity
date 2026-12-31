@@ -1,7 +1,7 @@
 import { isNoProject, type Session } from "@humanity/contracts"
 import { Brain } from "lucide-react"
 import { IconButton } from "@/components/IconButton"
-import { useChatThread } from "@/features/chat/RichLinks"
+import { useChatThread } from "@/features/chat/chatThread"
 import { titleFrom } from "@/features/memory/memories"
 import { ToolOffer } from "@/features/workflow/ToolOffer"
 import { useTool } from "@/features/workflow/useWorkflow"

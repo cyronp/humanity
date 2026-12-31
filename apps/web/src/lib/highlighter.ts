@@ -222,3 +222,17 @@ export const useHighlightedLines = (
 
   return syncCached ?? (result?.key === key ? result.tokens : undefined)
 }
+
+export const useWrittenLines = (
+  lines: ReadonlyArray<string>,
+  language: BundledLanguage | undefined,
+): ReadonlyArray<ReadonlyArray<CodeToken> | undefined> => {
+  const tokens = useHighlightedLines(lines, language)
+  const [last, setLast] = useState(tokens)
+  if (tokens !== undefined && tokens !== last) setLast(tokens)
+  const known = tokens ?? last
+  return lines.map((line, index) => {
+    const at = known?.[index]
+    return at !== undefined && at.map((token) => token.content).join("") === line ? at : undefined
+  })
+}

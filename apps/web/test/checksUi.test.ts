@@ -36,8 +36,8 @@ describe("checks in the page", () => {
         ].join("\n"),
       ),
     ).toEqual([
-      { suite: "typecheck", outcome: "passed", detail: "in 12.3s" },
-      { suite: "test", outcome: "failed", detail: "(exit 1) in 4.2s" },
+      { suite: "typecheck", outcome: "passed", time: "12.3s" },
+      { suite: "test", outcome: "failed", time: "4.2s" },
     ])
   })
 })

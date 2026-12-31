@@ -1,29 +1,27 @@
+import { useAtomValue } from "@effect/atom-react"
 import {
   type AgentProvider,
-  PROVIDER_NAMES,
+  plural,
   PROVIDER_STEERS,
   type QueuedMessage,
   type SessionId,
 } from "@humanity/contracts"
-import { useAtomValue } from "@effect/atom-react"
 import { cn } from "cn"
 import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import { ArrowUp, CornerDownLeft, GripVertical, Paperclip, Pencil, X } from "lucide-react"
 import {
-  ArrowUp,
-  ChevronDown,
-  Clock,
-  CornerDownLeft,
-  GripVertical,
-  Paperclip,
-  Pencil,
-  X,
-} from "lucide-react"
-import { type DragEvent, type KeyboardEvent, useRef, useState } from "react"
+  type DragEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import { Hint } from "@/components/Hint"
 import { IconButton } from "@/components/IconButton"
+import { Bubble, BubbleContent } from "@/components/ui/bubble"
 import { Button } from "@/components/ui/button"
-import { ScrollArea } from "@/components/ui/scroll-area"
 import {
   allSessionsAtom,
   editQueuedAtom,
@@ -32,10 +30,14 @@ import {
   unqueueAtom,
 } from "@/features/session/atoms"
 import { threadNames } from "@/features/session/state"
+import { reportFailure } from "@/features/session/threadFailure"
 import { formatWhen } from "@/features/session/usage"
 import { useAction } from "@/lib/useAction"
-import { ShelfError, ShelfRow } from "./ComposerShelf.tsx"
+import { CollapsibleText } from "./CollapsibleText.tsx"
 import { inOrder, moveTo, sameOrder } from "./queueOrder.ts"
+import { readSentMessage } from "./sentBlocks.ts"
+import { SentBlocks } from "./SentBlocks.tsx"
+import { SentText } from "./SentText.tsx"
 
 export const sendNowHint = (
   provider: AgentProvider,
@@ -49,229 +51,76 @@ export const sendNowHint = (
 const isLater = (message: QueuedMessage) =>
   message.sendAt !== undefined || message.after !== undefined
 
-export interface QueueLine {
-  readonly title: string
-  readonly detail: string
-}
-
-export const queueLine = (
-  provider: AgentProvider,
-  busy: boolean,
-  queued: ReadonlyArray<QueuedMessage>,
+export const queuedNote = (
+  message: QueuedMessage,
   now = new Date(),
   waitsFor = "another thread",
-): QueueLine | undefined => {
-  const [first] = queued
-  if (first === undefined) return undefined
-  const next = queued.find((message) => !isLater(message))
-  const shown = next ?? first
-  if (shown.after !== undefined && queued.length === 1)
-    return { title: `Starts after ${waitsFor}.`, detail: shown.text }
-  const at = shown.sendAt === undefined ? undefined : formatWhen(shown.sendAt, now)
-  if (queued.length === 1) {
-    if (at !== undefined) return { title: `Goes at ${at}.`, detail: shown.text }
-    if (!busy) return { title: "1 waiting.", detail: shown.text }
-    return {
-      title: "Next:",
-      detail: PROVIDER_STEERS[provider]
-        ? shown.text
-        : `${shown.text} (${PROVIDER_NAMES[provider]} takes it when the turn ends)`,
-    }
-  }
-  return {
-    title: `${queued.length} ${busy || at !== undefined ? "queued" : "waiting"}.`,
-    detail: at === undefined ? `Next: ${shown.text}` : `At ${at}: ${shown.text}`,
-  }
-}
-
-const idsForEdit = (queued: ReadonlyArray<QueuedMessage>, message: QueuedMessage) =>
-  queued.some((item) => item.id === message.id && item.text === message.text)
+): string | undefined =>
+  message.after !== undefined
+    ? `Starts after ${waitsFor}`
+    : message.sendAt !== undefined
+      ? `Goes at ${formatWhen(message.sendAt, now)}`
+      : undefined
 
 const QUEUE_DRAG_TYPE = "application/x-humanity-queued"
+
+const FAILED = "The queue was not changed."
+
+const NO_MENTIONS: ReadonlyArray<string> = []
+
+const REVEAL =
+  "opacity-0 transition-opacity group-focus-within/queued:opacity-100 group-hover/queued:opacity-100 pointer-coarse:opacity-100"
 
 export function QueuedMessages({
   sessionId,
   provider,
   busy,
   queued,
-  editable,
   onDone,
 }: {
   readonly sessionId: SessionId
   readonly provider: AgentProvider
   readonly busy: boolean
   readonly queued: ReadonlyArray<QueuedMessage>
-  readonly editable?: boolean
   readonly onDone?: (() => void) | undefined
 }) {
-  const [editing, setEditing] = useState<{ message: QueuedMessage; text: string }>()
-  const editQueued = useAction(editQueuedAtom)
-  const saveEdit = async () => {
-    if (!editing) return
-    const result = await editQueued.run({
-      payload: {
-        sessionId,
-        queuedId: editing.message.id,
-        original: editing.message.text,
-        text: editing.text,
-      },
-    })
-    if (Exit.isSuccess(result)) {
-      setEditing(undefined)
-      onDone?.()
-    }
-  }
+  const [editing, setEditing] = useState<QueuedMessage>()
   const unqueue = useAction(unqueueAtom)
   const sendNow = useAction(sendQueuedNowAtom)
   const reorder = useAction(reorderQueueAtom)
   const [working, setWorking] = useState<string>()
-  const [open, setOpen] = useState(false)
   const [order, setOrder] = useState<ReadonlyArray<string>>()
   const [dragged, setDragged] = useState<string>()
   const list = useRef<HTMLDivElement>(null)
   const dropped = useRef(false)
-
-  const shown = inOrder(queued, order)
   const sessions = useAtomValue(allSessionsAtom)
-  const held = shown.find((message) => message.after !== undefined)
-  const line = queueLine(
-    provider,
-    busy,
-    shown,
-    undefined,
-    AsyncResult.isSuccess(sessions) && held?.after !== undefined
-      ? threadNames(held.after, sessions.value)
-      : undefined,
-  )
-  if (editing)
-    return (
-      <div className="p-2">
-        <textarea
-          aria-label="Edit queued message"
-          className="w-full resize-y rounded-md border p-2 text-sm"
-          value={editing.text}
-          disabled={editQueued.pending}
-          onChange={(e) => setEditing({ ...editing, text: e.target.value })}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              e.preventDefault()
-              e.stopPropagation()
-              setEditing(undefined)
-            } else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault()
-              if (editing.text.trim()) void saveEdit()
-            }
-          }}
-        />
-        <div className="flex items-center justify-end gap-2 text-xs">
-          <span className="mr-auto text-muted-foreground">
-            {editQueued.error ??
-              (idsForEdit(queued, editing.message)
-                ? "The original stays queued until saved."
-                : "The original is no longer queued.")}
-          </span>
-          <Button
-            type="button"
-            size="xs"
-            variant="ghost"
-            onClick={() => {
-              setEditing(undefined)
-              onDone?.()
-            }}
-          >
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            size="xs"
-            disabled={
-              editQueued.pending || !editing.text.trim() || !idsForEdit(queued, editing.message)
-            }
-            onClick={() => void saveEdit()}
-          >
-            Save
-          </Button>
-        </div>
-      </div>
-    )
-  if (line === undefined) return null
-  const ids = shown.map((message) => message.id)
-  const disabled = working !== undefined
-  const [only] = shown.length === 1 ? shown : []
-  const next = shown.find((message) => !isLater(message))
 
-  const take = async (message: QueuedMessage) => {
+  const waiting = inOrder(queued, order)
+  const ids = waiting.map((message) => message.id)
+  const shown = editing === undefined || ids.includes(editing.id) ? waiting : [...waiting, editing]
+  if (shown.length === 0) return null
+  const disabled = working !== undefined
+  const next = waiting.find((message) => !isLater(message))
+
+  const change = async (
+    message: QueuedMessage,
+    run: (value: {
+      readonly payload: { readonly sessionId: SessionId; readonly queuedId: string }
+    }) => Promise<Exit.Exit<unknown, unknown>>,
+  ) => {
     setWorking(message.id)
-    await unqueue.run({ payload: { sessionId, queuedId: message.id } })
+    const exit = await run({ payload: { sessionId, queuedId: message.id } })
     setWorking(undefined)
-    onDone?.()
-  }
-  const send = async (message: QueuedMessage) => {
-    setWorking(message.id)
-    await sendNow.run({ payload: { sessionId, queuedId: message.id } })
-    setWorking(undefined)
+    reportFailure(sessionId, FAILED, exit)
     onDone?.()
   }
   const save = async (wanted: ReadonlyArray<string>) => {
     const before = queued.map((message) => message.id)
     if (sameOrder(before, wanted)) return setOrder(undefined)
     setOrder(wanted)
-    await reorder.run({ payload: { sessionId, queuedIds: [...wanted] } })
+    const exit = await reorder.run({ payload: { sessionId, queuedIds: [...wanted] } })
+    reportFailure(sessionId, FAILED, exit)
     setOrder(undefined)
-  }
-
-  const actions = (message: QueuedMessage, withSend = true) => {
-    const hint = sendNowHint(provider, busy, message)
-    return (
-      <>
-        {message.attachments.length > 0 && (
-          <span
-            className="flex items-center gap-1 px-1 text-xs text-muted-foreground"
-            title={[...message.attachments, ...(hint === undefined ? [] : [hint])].join("\n")}
-          >
-            <Paperclip className="size-3" />
-            {message.attachments.length}
-          </span>
-        )}
-        {withSend && hint === undefined && (
-          <IconButton
-            type="button"
-            variant="muted"
-            size="icon-xs"
-            label="Send now"
-            disabled={disabled}
-            onClick={() => void send(message)}
-          >
-            {busy ? <CornerDownLeft /> : <ArrowUp />}
-          </IconButton>
-        )}
-        {editable && (
-          <IconButton
-            type="button"
-            variant="muted"
-            size="icon-xs"
-            label="Edit"
-            disabled={disabled}
-            onClick={() => {
-              editQueued.setError(undefined)
-              setEditing({ message, text: message.text })
-            }}
-          >
-            <Pencil />
-          </IconButton>
-        )}
-        <IconButton
-          type="button"
-          variant="muted"
-          size="icon-xs"
-          label="Remove"
-          disabled={disabled}
-          onClick={() => void take(message)}
-        >
-          <X />
-        </IconButton>
-      </>
-    )
   }
 
   const onHandleKey = (event: KeyboardEvent<HTMLButtonElement>, id: string, index: number) => {
@@ -287,134 +136,248 @@ export function QueuedMessages({
   const onDragStart = (event: DragEvent<HTMLButtonElement>, id: string) => {
     event.dataTransfer.setData(QUEUE_DRAG_TYPE, id)
     event.dataTransfer.effectAllowed = "move"
-    const row = event.currentTarget.parentElement
-    if (row !== null) event.dataTransfer.setDragImage(row, 12, row.offsetHeight / 2)
+    const row = event.currentTarget.closest("[role=listitem]")
+    const bubble = row?.querySelector<HTMLElement>("[data-slot=bubble]")
+    if (bubble != null) event.dataTransfer.setDragImage(bubble, 12, bubble.offsetHeight / 2)
     dropped.current = false
     setDragged(id)
   }
 
-  const error = unqueue.error ?? sendNow.error ?? reorder.error
+  return (
+    <div
+      ref={list}
+      role="list"
+      aria-label="Queued messages, in order"
+      className="flex min-w-0 flex-col gap-2"
+      onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes(QUEUE_DRAG_TYPE)) return
+        event.preventDefault()
+        event.dataTransfer.dropEffect = "move"
+      }}
+      onDrop={(event) => {
+        if (dragged === undefined) return
+        event.preventDefault()
+        dropped.current = true
+        setDragged(undefined)
+        void save(ids)
+      }}
+    >
+      {shown.map((message, index) => {
+        if (editing?.id === message.id)
+          return (
+            <EditQueued
+              key={message.id}
+              sessionId={sessionId}
+              message={editing}
+              gone={!queued.some((item) => item.id === editing.id && item.text === editing.text)}
+              onClose={() => {
+                setEditing(undefined)
+                onDone?.()
+              }}
+            />
+          )
+        const hint = sendNowHint(provider, busy, message)
+        const waitsForYou = !busy && message === next
+        return (
+          <div
+            key={message.id}
+            role="listitem"
+            className={cn(
+              "group/queued flex min-w-0 flex-col items-end gap-1 duration-150 animate-in fade-in-0 motion-reduce:animate-none",
+              dragged === message.id && "opacity-40",
+            )}
+            onDragEnter={() => {
+              if (dragged !== undefined && dragged !== message.id) {
+                setOrder(moveTo(ids, dragged, index))
+              }
+            }}
+          >
+            <QueuedBubble
+              message={message}
+              note={queuedNote(
+                message,
+                undefined,
+                AsyncResult.isSuccess(sessions) && message.after !== undefined
+                  ? threadNames(message.after, sessions.value)
+                  : undefined,
+              )}
+            >
+              <div className="flex shrink-0 items-center gap-0.5">
+                <span className={cn("flex items-center gap-0.5", REVEAL)}>
+                  {waiting.length > 1 && (
+                    <Hint label="Drag to reorder">
+                      <button
+                        type="button"
+                        draggable
+                        data-queue-handle={message.id}
+                        aria-label={`Move “${message.text.slice(0, 60)}”, ${index + 1} of ${waiting.length}`}
+                        className="flex size-6 shrink-0 cursor-grab items-center justify-center rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 active:cursor-grabbing"
+                        onKeyDown={(event) => onHandleKey(event, message.id, index)}
+                        onDragStart={(event) => onDragStart(event, message.id)}
+                        onDragEnd={() => {
+                          if (!dropped.current) setOrder(undefined)
+                          setDragged(undefined)
+                        }}
+                      >
+                        <GripVertical className="size-3.5" />
+                      </button>
+                    </Hint>
+                  )}
+                  <IconButton
+                    type="button"
+                    variant="muted"
+                    size="icon-xs"
+                    label="Remove"
+                    disabled={disabled}
+                    onClick={() => void change(message, unqueue.run)}
+                  >
+                    <X />
+                  </IconButton>
+                  <IconButton
+                    type="button"
+                    variant="muted"
+                    size="icon-xs"
+                    label="Edit"
+                    disabled={disabled}
+                    onClick={() => setEditing(message)}
+                  >
+                    <Pencil />
+                  </IconButton>
+                  {hint === undefined && !waitsForYou && (
+                    <IconButton
+                      type="button"
+                      variant="muted"
+                      size="icon-xs"
+                      label="Send now"
+                      disabled={disabled}
+                      onClick={() => void change(message, sendNow.run)}
+                    >
+                      {busy ? <CornerDownLeft /> : <ArrowUp />}
+                    </IconButton>
+                  )}
+                </span>
+                {waitsForYou && (
+                  <Button
+                    type="button"
+                    variant="muted"
+                    size="xs"
+                    disabled={disabled}
+                    onClick={() => void change(message, sendNow.run)}
+                  >
+                    <ArrowUp />
+                    Send
+                  </Button>
+                )}
+              </div>
+            </QueuedBubble>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function QueuedBubble({
+  message,
+  note,
+  children,
+}: {
+  readonly message: QueuedMessage
+  readonly note: string | undefined
+  readonly children: ReactNode
+}) {
+  const sent = useMemo(() => readSentMessage(message.text), [message.text])
+  const files = message.attachments.join(", ")
   return (
     <>
-      <div className="flex flex-col">
-        <ShelfRow
-          role="group"
-          label="Queued messages"
-          icon={<Clock />}
-          title={open && only === undefined ? `${shown.length} queued` : line.title}
-          detail={
-            open && only === undefined
-              ? busy
-                ? "for when the agent finishes"
-                : "until you send the next one"
-              : line.detail
-          }
-        >
-          {!busy && next !== undefined && (
-            <Hint label={only === undefined ? "Sends only the next one" : undefined}>
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                className="mr-0.5"
-                disabled={disabled}
-                onClick={() => void send(next)}
-              >
-                <ArrowUp />
-                Send
-              </Button>
-            </Hint>
-          )}
-          {only !== undefined ? (
-            actions(only, busy || next === undefined)
-          ) : (
-            <IconButton
-              type="button"
-              variant="muted"
-              size="icon-xs"
-              label={open ? "Close the list" : "Show every queued message"}
-              aria-expanded={open}
-              onClick={() => setOpen(!open)}
-            >
-              <ChevronDown className={cn("transition-transform", open && "rotate-180")} />
-            </IconButton>
-          )}
-        </ShelfRow>
-        {open && only === undefined && (
-          <ScrollArea viewportClassName="max-h-60">
-            <div
-              ref={list}
-              role="list"
-              aria-label="Queued messages, in order"
-              className="flex flex-col pb-1"
-              onDragOver={(event) => {
-                if (!event.dataTransfer.types.includes(QUEUE_DRAG_TYPE)) return
-                event.preventDefault()
-                event.dataTransfer.dropEffect = "move"
-              }}
-              onDrop={(event) => {
-                if (dragged === undefined) return
-                event.preventDefault()
-                dropped.current = true
-                setDragged(undefined)
-                void save(ids)
-              }}
-            >
-              {shown.map((message, index) => (
-                <div
-                  key={message.id}
-                  role="listitem"
-                  className={cn(
-                    "flex min-h-7 min-w-0 items-center gap-2 pr-1.5 pl-3.75 text-xs/4.5",
-                    dragged === message.id && "opacity-40",
-                  )}
-                  onDragEnter={() => {
-                    if (dragged !== undefined && dragged !== message.id) {
-                      setOrder(moveTo(ids, dragged, index))
-                    }
-                  }}
-                >
-                  <Hint label="Drag to reorder">
-                    <button
-                      type="button"
-                      draggable
-                      data-queue-handle={message.id}
-                      aria-label={`Move “${message.text.slice(0, 60)}”, ${index + 1} of ${shown.length}`}
-                      className="-mx-0.5 flex shrink-0 cursor-grab rounded-sm text-muted-foreground/60 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 active:cursor-grabbing"
-                      onKeyDown={(event) => onHandleKey(event, message.id, index)}
-                      onDragStart={(event) => onDragStart(event, message.id)}
-                      onDragEnd={() => {
-                        if (!dropped.current) setOrder(undefined)
-                        setDragged(undefined)
-                      }}
-                    >
-                      <GripVertical className="size-3.5" />
-                    </button>
-                  </Hint>
-                  <span className="min-w-0 flex-1 truncate text-foreground" title={message.text}>
-                    {message.sendAt !== undefined && (
-                      <span className="text-muted-foreground tabular-nums">
-                        {formatWhen(message.sendAt)}{" "}
-                      </span>
-                    )}
-                    {message.text}
-                  </span>
-                  <div className="flex shrink-0 items-center gap-0.5">{actions(message)}</div>
-                </div>
-              ))}
-            </div>
-          </ScrollArea>
-        )}
+      {sent.blocks.length > 0 && <SentBlocks blocks={sent.blocks} />}
+      <div className="flex w-full min-w-0 items-center justify-end gap-1.5">
+        {children}
+        <Bubble variant="queued" align="end" className="max-w-[85%]">
+          <BubbleContent className="whitespace-pre-wrap">
+            {sent.text !== "" && (
+              <CollapsibleText reveal={false}>
+                <SentText text={sent.text} mentions={NO_MENTIONS} />
+              </CollapsibleText>
+            )}
+            {files !== "" && (
+              <span className="flex min-w-0 items-center gap-1 text-xs" title={files}>
+                <Paperclip aria-label="With" className="size-3 shrink-0" />
+                <span className="truncate">{files}</span>
+              </span>
+            )}
+            {sent.text === "" && files === "" && plural(sent.blocks.length, "attachment")}
+          </BubbleContent>
+        </Bubble>
       </div>
-      <ShelfError
-        title="The queue was not changed."
-        message={error}
-        onDismiss={() => {
-          unqueue.setError(undefined)
-          sendNow.setError(undefined)
-          reorder.setError(undefined)
+      {note !== undefined && (
+        <span className="max-w-[85%] truncate pr-1 text-xs text-muted-foreground" title={note}>
+          {note}
+        </span>
+      )}
+    </>
+  )
+}
+
+function EditQueued({
+  sessionId,
+  message,
+  gone,
+  onClose,
+}: {
+  readonly sessionId: SessionId
+  readonly message: QueuedMessage
+  readonly gone: boolean
+  readonly onClose: () => void
+}) {
+  const [text, setText] = useState(message.text)
+  const edit = useAction(editQueuedAtom)
+  const blocked = edit.pending || gone || text.trim() === ""
+  const save = async () => {
+    if (blocked) return
+    const exit = await edit.run({
+      payload: { sessionId, queuedId: message.id, original: message.text, text },
+    })
+    if (Exit.isSuccess(exit)) onClose()
+  }
+  const problem = edit.error ?? (gone ? "The original is no longer queued." : undefined)
+  return (
+    <div
+      role="listitem"
+      className="flex w-full max-w-[85%] flex-col gap-1.5 self-end rounded-xl border border-dashed border-foreground/22 p-2 pl-3.5"
+    >
+      <textarea
+        autoFocus
+        aria-label="Edit queued message"
+        className="field-sizing-content max-h-60 min-h-6 w-full resize-none bg-transparent text-sm leading-relaxed outline-none"
+        value={text}
+        disabled={edit.pending}
+        onFocus={(event) => event.target.setSelectionRange(text.length, text.length)}
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.preventDefault()
+            event.stopPropagation()
+            onClose()
+          } else if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+            event.preventDefault()
+            void save()
+          }
         }}
       />
-    </>
+      <div className="flex items-center justify-end gap-1">
+        {problem !== undefined && (
+          <span role="alert" className="mr-auto min-w-0 text-xs text-destructive">
+            {problem}
+          </span>
+        )}
+        <Button type="button" size="xs" variant="muted" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button type="button" size="xs" disabled={blocked} onClick={() => void save()}>
+          Save
+        </Button>
+      </div>
+    </div>
   )
 }
