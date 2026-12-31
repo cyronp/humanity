@@ -148,7 +148,7 @@ const live = (
             events.push(event)
           }, index * everyMs)
         })
-        return value(undefined)
+        return value("sent")
       },
     },
   }

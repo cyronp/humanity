@@ -474,7 +474,7 @@ export const transcriptSearchAndMeters: Scenario = {
     extra: {
       ...common.extra,
       "Sessions.budget": () => value(null),
-      "Sessions.sendMessage": () => value(undefined),
+      "Sessions.sendMessage": () => value("sent"),
     },
   }),
 }
