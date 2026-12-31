@@ -8,6 +8,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react"
 import type { ReactNode } from "react"
+import { Hint } from "@/components/Hint"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -166,23 +167,24 @@ export function DiffOptions({
         </ToggleGroupItem>
       </ToggleGroup>
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            className="relative"
-            aria-label={ignoreWhitespace ? "View options, ignoring whitespace" : "View options"}
-            title="View options"
-          >
-            <SlidersHorizontal />
-            {ignoreWhitespace && (
-              <span
-                aria-hidden
-                className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-primary"
-              />
-            )}
-          </Button>
-        </DropdownMenuTrigger>
+        <Hint label="View options">
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className="relative"
+              aria-label={ignoreWhitespace ? "View options, ignoring whitespace" : "View options"}
+            >
+              <SlidersHorizontal />
+              {ignoreWhitespace && (
+                <span
+                  aria-hidden
+                  className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-primary"
+                />
+              )}
+            </Button>
+          </DropdownMenuTrigger>
+        </Hint>
         <DropdownMenuContent align="end" className="w-56">
           {onAskReview !== undefined && (
             <>

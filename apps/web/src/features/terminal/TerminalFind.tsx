@@ -2,6 +2,7 @@ import type { ISearchDecorationOptions, ISearchOptions, SearchAddon } from "@xte
 import { cn } from "cn"
 import { ArrowDown, ArrowUp, CaseSensitive, Regex, X } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
+import { Hint } from "@/components/Hint"
 import { Button } from "@/components/ui/button"
 
 const DECORATIONS: ISearchDecorationOptions = {
@@ -81,40 +82,50 @@ export function TerminalFind({
             ? "No results"
             : `${results.index + 1} of ${results.count}`}
       </span>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        aria-label="Match case"
-        aria-pressed={caseSensitive}
-        className={toggleClass(caseSensitive)}
-        onClick={() => setCaseSensitive(!caseSensitive)}
-      >
-        <CaseSensitive />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        aria-label="Use regular expression"
-        aria-pressed={regex}
-        className={toggleClass(regex)}
-        onClick={() => setRegex(!regex)}
-      >
-        <Regex />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        aria-label="Previous match"
-        onClick={() => find("previous")}
-      >
-        <ArrowUp />
-      </Button>
-      <Button variant="ghost" size="icon-xs" aria-label="Next match" onClick={() => find("next")}>
-        <ArrowDown />
-      </Button>
-      <Button variant="ghost" size="icon-xs" aria-label="Close find" onClick={onClose}>
-        <X />
-      </Button>
+      <Hint label="Match case">
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label="Match case"
+          aria-pressed={caseSensitive}
+          className={toggleClass(caseSensitive)}
+          onClick={() => setCaseSensitive(!caseSensitive)}
+        >
+          <CaseSensitive />
+        </Button>
+      </Hint>
+      <Hint label="Use a regular expression">
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label="Use regular expression"
+          aria-pressed={regex}
+          className={toggleClass(regex)}
+          onClick={() => setRegex(!regex)}
+        >
+          <Regex />
+        </Button>
+      </Hint>
+      <Hint label="Previous match">
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label="Previous match"
+          onClick={() => find("previous")}
+        >
+          <ArrowUp />
+        </Button>
+      </Hint>
+      <Hint label="Next match">
+        <Button variant="ghost" size="icon-xs" aria-label="Next match" onClick={() => find("next")}>
+          <ArrowDown />
+        </Button>
+      </Hint>
+      <Hint label="Close">
+        <Button variant="ghost" size="icon-xs" aria-label="Close find" onClick={onClose}>
+          <X />
+        </Button>
+      </Hint>
     </div>
   )
 }

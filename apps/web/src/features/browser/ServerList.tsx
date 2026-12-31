@@ -4,6 +4,7 @@ import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { ChevronRight, CircleStop, SquareTerminal } from "lucide-react"
 import { useMemo, useState } from "react"
+import { Hint } from "@/components/Hint"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -65,45 +66,48 @@ export function ServerList({
     const terminal = server.terminalId === null ? undefined : terminalNames.get(server.terminalId)
     return (
       <li key={`${server.pid}:${server.port}`} className="flex items-center gap-1">
-        <Button
-          variant="outline"
-          size="sm"
-          className="min-w-0 flex-1 justify-start gap-2 font-mono text-xs"
-          onClick={() => onOpen(server.url)}
-          title={server.url}
-        >
-          <span className="shrink-0">:{server.port}</span>
-          <span className="truncate font-sans text-muted-foreground">
-            {[server.processName, terminal].filter((part) => part != null).join(" · ")}
-          </span>
-        </Button>
+        <Hint label={server.url}>
+          <Button
+            variant="outline"
+            size="sm"
+            className="min-w-0 flex-1 justify-start gap-2 font-mono text-xs"
+            onClick={() => onOpen(server.url)}
+          >
+            <span className="shrink-0">:{server.port}</span>
+            <span className="truncate font-sans text-muted-foreground">
+              {[server.processName, terminal].filter((part) => part != null).join(" · ")}
+            </span>
+          </Button>
+        </Hint>
         {owner !== undefined && terminal !== undefined && server.terminalId !== null && (
+          <Hint label={`Show ${terminal}`}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Show ${terminal}, which runs the server on port ${server.port}`}
+              className="text-muted-foreground"
+              onClick={() => {
+                openTerminalDock(owner)
+                showTerminal(owner, server.terminalId ?? "")
+              }}
+            >
+              <SquareTerminal />
+            </Button>
+          </Hint>
+        )}
+        <Hint label="Stop server">
           <Button
             variant="ghost"
-            size="icon-sm"
-            aria-label={`Show ${terminal}, which runs the server on port ${server.port}`}
-            title={`Show ${terminal}`}
-            className="text-muted-foreground"
-            onClick={() => {
-              openTerminalDock(owner)
-              showTerminal(owner, server.terminalId ?? "")
-            }}
+            size="sm"
+            disabled={stopping === server.port}
+            aria-label={`Stop the server on port ${server.port}`}
+            className="text-muted-foreground hover:text-destructive"
+            onClick={() => (server.terminalId === null ? setAsking(server) : void stopNow(server))}
           >
-            <SquareTerminal />
+            <CircleStop />
+            Stop
           </Button>
-        )}
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={stopping === server.port}
-          aria-label={`Stop the server on port ${server.port}`}
-          title="Stop server"
-          className="text-muted-foreground hover:text-destructive"
-          onClick={() => (server.terminalId === null ? setAsking(server) : void stopNow(server))}
-        >
-          <CircleStop />
-          Stop
-        </Button>
+        </Hint>
       </li>
     )
   }

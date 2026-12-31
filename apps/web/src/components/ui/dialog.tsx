@@ -4,6 +4,7 @@ import * as React from "react"
 import { cn } from "cn"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
+import { Hint } from "@/components/Hint"
 import { Button } from "@/components/ui/button"
 import { XIcon } from "lucide-react"
 
@@ -62,16 +63,18 @@ function DialogContent({
       >
         {children}
         {showCloseButton && (
-          <DialogPrimitive.Close data-slot="dialog-close" asChild>
-            <Button
-              variant="ghost"
-              className="absolute top-1.5 right-1.5 rounded-full text-muted-foreground"
-              size="icon-sm"
-            >
-              <XIcon />
-              <span className="sr-only">Close</span>
-            </Button>
-          </DialogPrimitive.Close>
+          <Hint label="Close">
+            <DialogPrimitive.Close data-slot="dialog-close" asChild>
+              <Button
+                variant="ghost"
+                className="absolute top-1.5 right-1.5 rounded-full text-muted-foreground"
+                size="icon-sm"
+              >
+                <XIcon />
+                <span className="sr-only">Close</span>
+              </Button>
+            </DialogPrimitive.Close>
+          </Hint>
         )}
       </DialogPrimitive.Content>
     </DialogPortal>

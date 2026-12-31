@@ -5,6 +5,7 @@ import {
 } from "@humanity/contracts"
 import { cn } from "cn"
 import { AlertTriangle, FileDiff as FileDiffIcon, X } from "lucide-react"
+import { Hint } from "@/components/Hint"
 import { Button } from "@/components/ui/button"
 import { suiteStatusLabel, suiteTone, tonePillClass } from "./arena.ts"
 
@@ -54,15 +55,17 @@ export function ArenaEvidenceDrawer({
             </>
           )}
         </div>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label="Close evidence"
-          onClick={onClose}
-          className="shrink-0"
-        >
-          <X className="size-3.5" />
-        </Button>
+        <Hint label="Close">
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label="Close evidence"
+            onClick={onClose}
+            className="shrink-0"
+          >
+            <X className="size-3.5" />
+          </Button>
+        </Hint>
       </div>
 
       {evaluation.comparabilityNote !== null && (

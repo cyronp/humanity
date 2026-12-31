@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react"
 import { type DragEvent, type KeyboardEvent, useRef, useState } from "react"
+import { Hint } from "@/components/Hint"
 import { IconButton } from "@/components/IconButton"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -164,7 +165,6 @@ export function QueuedMessages({
             variant="muted"
             size="icon-xs"
             label="Edit"
-
             disabled={disabled}
             onClick={() => void take(message, true)}
           >
@@ -222,18 +222,19 @@ export function QueuedMessages({
           }
         >
           {!busy && next !== undefined && (
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              className="mr-0.5"
-              disabled={disabled}
-              title={only === undefined ? "Sends only the next one" : undefined}
-              onClick={() => void send(next)}
-            >
-              <ArrowUp />
-              Send
-            </Button>
+            <Hint label={only === undefined ? "Sends only the next one" : undefined}>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                className="mr-0.5"
+                disabled={disabled}
+                onClick={() => void send(next)}
+              >
+                <ArrowUp />
+                Send
+              </Button>
+            </Hint>
           )}
           {only !== undefined ? (
             actions(only, busy || next === undefined)
@@ -284,22 +285,23 @@ export function QueuedMessages({
                     }
                   }}
                 >
-                  <button
-                    type="button"
-                    draggable
-                    data-queue-handle={message.id}
-                    aria-label={`Move “${message.text.slice(0, 60)}”, ${index + 1} of ${shown.length}`}
-                    title="Drag to reorder"
-                    className="-mx-0.5 flex shrink-0 cursor-grab rounded-sm text-muted-foreground/60 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 active:cursor-grabbing"
-                    onKeyDown={(event) => onHandleKey(event, message.id, index)}
-                    onDragStart={(event) => onDragStart(event, message.id)}
-                    onDragEnd={() => {
-                      if (!dropped.current) setOrder(undefined)
-                      setDragged(undefined)
-                    }}
-                  >
-                    <GripVertical className="size-3.5" />
-                  </button>
+                  <Hint label="Drag to reorder">
+                    <button
+                      type="button"
+                      draggable
+                      data-queue-handle={message.id}
+                      aria-label={`Move “${message.text.slice(0, 60)}”, ${index + 1} of ${shown.length}`}
+                      className="-mx-0.5 flex shrink-0 cursor-grab rounded-sm text-muted-foreground/60 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 active:cursor-grabbing"
+                      onKeyDown={(event) => onHandleKey(event, message.id, index)}
+                      onDragStart={(event) => onDragStart(event, message.id)}
+                      onDragEnd={() => {
+                        if (!dropped.current) setOrder(undefined)
+                        setDragged(undefined)
+                      }}
+                    >
+                      <GripVertical className="size-3.5" />
+                    </button>
+                  </Hint>
                   <span className="min-w-0 flex-1 truncate text-foreground" title={message.text}>
                     {message.sendAt !== undefined && (
                       <span className="text-muted-foreground tabular-nums">

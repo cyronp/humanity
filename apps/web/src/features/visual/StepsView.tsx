@@ -11,6 +11,7 @@ import { cn } from "cn"
 import { Exit } from "effect"
 import { ArrowDown, ArrowUp, Circle, Pencil, Play, Plus, Square, Trash2, X } from "lucide-react"
 import { useId, useRef, useState } from "react"
+import { Hinted } from "@/components/Hint"
 import { Choice } from "@/components/Choice"
 import { ConfirmRemove } from "@/components/ConfirmRemove"
 import { IconButton } from "@/components/IconButton"
@@ -162,20 +163,23 @@ export function StepsView({
                       </p>
                     ))}
                 </div>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={!canRun || server === undefined}
-                  title={
+                <Hinted
+                  hint={
                     canRun && server !== undefined
-                      ? undefined
+                      ? null
                       : "Open the app in the desktop app's Browser first"
                   }
-                  onClick={() => setPlaying(flow)}
                 >
-                  <Play />
-                  Play
-                </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={!canRun || server === undefined}
+                    onClick={() => setPlaying(flow)}
+                  >
+                    <Play />
+                    Play
+                  </Button>
+                </Hinted>
                 <IconButton
                   variant="ghost"
                   size="icon-sm"

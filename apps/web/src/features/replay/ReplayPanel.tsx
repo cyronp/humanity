@@ -20,6 +20,7 @@ import { Exit } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { GitFork, RotateCcw, SearchCheck, Square } from "lucide-react"
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
+import { Hint } from "@/components/Hint"
 import { AsyncView } from "@/components/AsyncView"
 import { Choice } from "@/components/Choice"
 import { InlineError } from "@/components/InlineError"
@@ -382,32 +383,33 @@ function ForkButton({
   if (!revision.available || (revision.forkMessageId === null && !revision.latest)) return null
   return (
     <>
-      <Button
-        size="xs"
-        variant="outline"
-        disabled={fork.pending}
-        title="Open a new thread with these files"
-        onClick={() =>
-          void fork
-            .run({
-              payload: {
-                sessionId: session.id,
-                ...(revision.forkMessageId === null ? {} : { messageId: revision.forkMessageId }),
-              },
-              reactivityKeys: [keys.sessions(session.projectId)],
-            })
-            .then((exit) => {
-              if (Exit.isFailure(exit)) return
-              void navigate({
-                to: "/projects/$projectId/sessions/$sessionId",
-                params: { projectId: exit.value.projectId, sessionId: exit.value.id },
+      <Hint label="Open a new thread with these files">
+        <Button
+          size="xs"
+          variant="outline"
+          disabled={fork.pending}
+          onClick={() =>
+            void fork
+              .run({
+                payload: {
+                  sessionId: session.id,
+                  ...(revision.forkMessageId === null ? {} : { messageId: revision.forkMessageId }),
+                },
+                reactivityKeys: [keys.sessions(session.projectId)],
               })
-            })
-        }
-      >
-        {fork.pending ? <Spinner /> : <GitFork />}
-        {label}
-      </Button>
+              .then((exit) => {
+                if (Exit.isFailure(exit)) return
+                void navigate({
+                  to: "/projects/$projectId/sessions/$sessionId",
+                  params: { projectId: exit.value.projectId, sessionId: exit.value.id },
+                })
+              })
+          }
+        >
+          {fork.pending ? <Spinner /> : <GitFork />}
+          {label}
+        </Button>
+      </Hint>
       {fork.error !== undefined && <InlineError>{fork.error}</InlineError>}
     </>
   )
@@ -540,22 +542,23 @@ function RewindLink({
 }) {
   const navigate = useNavigate()
   return (
-    <Button
-      size="xs"
-      variant="muted"
-      title="Opens the message in the thread, where you can rewind to before it"
-      onClick={() => {
-        leave()
-        void navigate({
-          to: "/projects/$projectId/sessions/$sessionId",
-          params: { projectId: session.projectId, sessionId: session.id },
-          search: { message },
-        })
-      }}
-    >
-      <RotateCcw />
-      Rewind from the thread
-    </Button>
+    <Hint label="Opens the message in the thread, where you can rewind to before it">
+      <Button
+        size="xs"
+        variant="muted"
+        onClick={() => {
+          leave()
+          void navigate({
+            to: "/projects/$projectId/sessions/$sessionId",
+            params: { projectId: session.projectId, sessionId: session.id },
+            search: { message },
+          })
+        }}
+      >
+        <RotateCcw />
+        Rewind from the thread
+      </Button>
+    </Hint>
   )
 }
 

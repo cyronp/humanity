@@ -6,6 +6,7 @@ import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { ArrowUpRight, ChevronLeft, ChevronRight, GitBranch, GitFork, X } from "lucide-react"
 import { type KeyboardEvent, useEffect, useRef, useState } from "react"
+import { Hint } from "@/components/Hint"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -223,11 +224,13 @@ export default function ApprovalInboxBody({
 
 function CloseButton() {
   return (
-    <DialogClose asChild>
-      <Button variant="muted" size="icon-sm" aria-label="Close" title="Close">
-        <X />
-      </Button>
-    </DialogClose>
+    <Hint label="Close">
+      <DialogClose asChild>
+        <Button variant="muted" size="icon-sm" aria-label="Close">
+          <X />
+        </Button>
+      </DialogClose>
+    </Hint>
   )
 }
 
@@ -267,14 +270,11 @@ function RequestHeader({
         </DialogDescription>
       </div>
       {plan.allow.length > 1 && (
-        <Button
-          variant="muted"
-          size="sm"
-          title={`Allow the ${plan.allow.length} ordinary requests of this thread`}
-          onClick={() => setConfirming(true)}
-        >
-          {plan.allow.length === 2 ? "Allow both" : `Allow all ${plan.allow.length}`}
-        </Button>
+        <Hint label={`Allow the ${plan.allow.length} ordinary requests of this thread`}>
+          <Button variant="muted" size="sm" onClick={() => setConfirming(true)}>
+            {plan.allow.length === 2 ? "Allow both" : `Allow all ${plan.allow.length}`}
+          </Button>
+        </Hint>
       )}
       <IconButton
         variant="muted"

@@ -1,5 +1,6 @@
 import { plural } from "@humanity/contracts"
 import { MessageSquareCheck, MessageSquareText } from "lucide-react"
+import { Hint } from "@/components/Hint"
 import { Markdown } from "@/features/chat/Markdown"
 import { nameOf } from "@/features/diff/FileDiffView"
 import { showComment } from "@/features/session/panel/showComment"
@@ -53,15 +54,16 @@ function Detail({ toolName, input, call, state }: ToolCallProps) {
         const place = `${comment.path}:${comment.line}`
         return (
           <div key={index} className="flex min-w-0 flex-col items-start gap-1">
-            <button
-              type="button"
-              className="max-w-full truncate rounded-sm font-mono text-xs text-muted-foreground outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none"
-              disabled={state !== "succeeded"}
-              title="Show it on the changes"
-              onClick={() => showComment(call?.sessionId, comment)}
-            >
-              {place}
-            </button>
+            <Hint label="Show it on the changes">
+              <button
+                type="button"
+                className="max-w-full truncate rounded-sm font-mono text-xs text-muted-foreground outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none"
+                disabled={state !== "succeeded"}
+                onClick={() => showComment(call?.sessionId, comment)}
+              >
+                {place}
+              </button>
+            </Hint>
             <Markdown text={comment.body} size="note" />
           </div>
         )

@@ -4,6 +4,7 @@ import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Archive, Check, FolderInput, FolderX, Power, X } from "lucide-react"
 import { useEffect, useState } from "react"
+import { Hinted } from "@/components/Hint"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -178,16 +179,17 @@ export function BulkBar() {
           <Power />
           End
         </Button>
-        <Button
-          size="xs"
-          variant="muted"
-          disabled={pending || cleanable.length === 0}
-          title={cleanable.length === 0 ? "Only for ended threads with a worktree" : undefined}
-          onClick={() => setConfirming("cleanup")}
-        >
-          <FolderX />
-          Clean up worktrees
-        </Button>
+        <Hinted hint={cleanable.length === 0 ? "Only for ended threads with a worktree" : null}>
+          <Button
+            size="xs"
+            variant="muted"
+            disabled={pending || cleanable.length === 0}
+            onClick={() => setConfirming("cleanup")}
+          >
+            <FolderX />
+            Clean up worktrees
+          </Button>
+        </Hinted>
       </div>
       {error !== undefined && confirming === undefined && (
         <p role="alert" className="text-xs whitespace-pre-line text-destructive">

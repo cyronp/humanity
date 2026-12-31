@@ -20,6 +20,7 @@ import {
   Trash2,
 } from "lucide-react"
 import { Fragment, type ReactNode, useCallback, useLayoutEffect, useMemo, useState } from "react"
+import { Hint, LineHint } from "@/components/Hint"
 import { Textarea } from "@/components/ui/textarea"
 import { type CodeToken, languageForPath, useHighlightedLines } from "@/lib/highlighter"
 import { Button } from "@/components/ui/button"
@@ -157,39 +158,42 @@ export function HunkButtons({
   return (
     <>
       {onOpenFile !== undefined && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          onClick={() => onOpenFile(line)}
-          aria-label={`Open ${filePath} in Files`}
-          title={`Open ${filePath}:${line} in Files`}
-        >
-          <FileCode />
-        </Button>
+        <Hint label={`Open ${filePath}:${line} in Files`}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            onClick={() => onOpenFile(line)}
+            aria-label={`Open ${filePath} in Files`}
+          >
+            <FileCode />
+          </Button>
+        </Hint>
       )}
       {editorRoot !== undefined && editor.template !== undefined && (
-        <Button variant="ghost" size="icon-xs" asChild>
-          <a
-            href={editorUrl(editor.template, editorRoot, filePath, line)}
-            aria-label={`Open ${filePath} in ${editor.name}`}
-            title={`Open ${filePath} in ${editor.name}`}
-          >
-            <EditorIcon vscode={editor.vscode} />
-          </a>
-        </Button>
+        <Hint label={`Open ${filePath} in ${editor.name}`}>
+          <Button variant="ghost" size="icon-xs" asChild>
+            <a
+              href={editorUrl(editor.template, editorRoot, filePath, line)}
+              aria-label={`Open ${filePath} in ${editor.name}`}
+            >
+              <EditorIcon vscode={editor.vscode} />
+            </a>
+          </Button>
+        </Hint>
       )}
       {onReference !== undefined && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          onClick={() => onReference(hunkReference(filePath, hunk))}
-          title="Add to message"
-        >
-          <AtSign />
-          Reference
-        </Button>
+        <Hint label="Add to message">
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            onClick={() => onReference(hunkReference(filePath, hunk))}
+          >
+            <AtSign />
+            Reference
+          </Button>
+        </Hint>
       )}
     </>
   )
@@ -408,16 +412,17 @@ export function HunkLines({
             <td className="sticky right-0 p-0 select-none">
               <div className={LINE_ACTIONS}>
                 {writes && anchor !== undefined && (
-                  <button
-                    type="button"
-                    onClick={() => setWriting(anchor)}
-                    data-comment-line={row.kind}
-                    className={LINE_ACTION}
-                    aria-label={`Comment on line ${anchor.line} for the agent`}
-                    title="Comment"
-                  >
-                    <MessageSquarePlus className="size-3" />
-                  </button>
+                  <LineHint label="Comment">
+                    <button
+                      type="button"
+                      onClick={() => setWriting(anchor)}
+                      data-comment-line={row.kind}
+                      className={LINE_ACTION}
+                      aria-label={`Comment on line ${anchor.line} for the agent`}
+                    >
+                      <MessageSquarePlus className="size-3" />
+                    </button>
+                  </LineHint>
                 )}
                 {opens && (
                   <OpenLine
@@ -556,16 +561,17 @@ function SplitLines({
           )}
           {comments?.add !== undefined && anchor !== undefined && (
             <div className={cn(LINE_ACTIONS, "whitespace-normal select-none")}>
-              <button
-                type="button"
-                onClick={() => setWriting(anchor)}
-                data-comment-line={row.kind}
-                className={LINE_ACTION}
-                aria-label={`Comment on line ${anchor.line} for the agent`}
-                title="Comment"
-              >
-                <MessageSquarePlus className="size-3" />
-              </button>
+              <LineHint label="Comment">
+                <button
+                  type="button"
+                  onClick={() => setWriting(anchor)}
+                  data-comment-line={row.kind}
+                  className={LINE_ACTION}
+                  aria-label={`Comment on line ${anchor.line} for the agent`}
+                >
+                  <MessageSquarePlus className="size-3" />
+                </button>
+              </LineHint>
             </div>
           )}
         </td>
@@ -762,16 +768,17 @@ function AgentCommentCard({
             <div className="-ml-2 flex items-center gap-0.5">
               {answer !== undefined && (
                 <>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    className="text-foreground"
-                    onClick={() => answer(comment, FIX_THIS)}
-                    title="Sent with your next message"
-                  >
-                    Fix this
-                  </Button>
+                  <Hint label="Sent with your next message">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      className="text-foreground"
+                      onClick={() => answer(comment, FIX_THIS)}
+                    >
+                      Fix this
+                    </Button>
+                  </Hint>
                   <Button
                     type="button"
                     variant="ghost"
@@ -830,26 +837,28 @@ function CommentCard({
         </span>
       )}
       <p className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere">{comment.body}</p>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        onClick={() => setEditing(true)}
-        aria-label="Edit the comment"
-        title="Edit"
-      >
-        <Pencil />
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        onClick={() => comments.remove(comment.id)}
-        aria-label="Delete the comment"
-        title="Delete"
-      >
-        <Trash2 />
-      </Button>
+      <Hint label="Edit">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          onClick={() => setEditing(true)}
+          aria-label="Edit the comment"
+        >
+          <Pencil />
+        </Button>
+      </Hint>
+      <Hint label="Delete">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          onClick={() => comments.remove(comment.id)}
+          aria-label="Delete the comment"
+        >
+          <Trash2 />
+        </Button>
+      </Hint>
     </div>
   )
 }
@@ -909,15 +918,16 @@ function ReferenceLine({
 }) {
   if (reference === undefined) return null
   return (
-    <button
-      type="button"
-      onClick={() => onReference(reference)}
-      className={LINE_ACTION}
-      aria-label={`Reference ${reference} in your next message`}
-      title="Add to message"
-    >
-      <AtSign className="size-3" />
-    </button>
+    <LineHint label="Add to message">
+      <button
+        type="button"
+        onClick={() => onReference(reference)}
+        className={LINE_ACTION}
+        aria-label={`Reference ${reference} in your next message`}
+      >
+        <AtSign className="size-3" />
+      </button>
+    </LineHint>
   )
 }
 
@@ -950,26 +960,28 @@ function OpenLine({
   if (line === undefined) return null
   if (onOpenFile !== undefined) {
     return (
-      <button
-        type="button"
-        onClick={() => onOpenFile(line)}
-        className={LINE_ACTION}
-        aria-label={`Open ${filePath}:${line} in Files`}
-        title={`Open ${filePath}:${line} in Files`}
-      >
-        <FileCode className="size-3" />
-      </button>
+      <LineHint label={`Open ${filePath}:${line} in Files`}>
+        <button
+          type="button"
+          onClick={() => onOpenFile(line)}
+          className={LINE_ACTION}
+          aria-label={`Open ${filePath}:${line} in Files`}
+        >
+          <FileCode className="size-3" />
+        </button>
+      </LineHint>
     )
   }
   if (root === undefined || editor.template === undefined) return null
   return (
-    <a
-      href={editorUrl(editor.template, root, filePath, line)}
-      className={LINE_ACTION}
-      aria-label={`Open ${filePath}:${line} in ${editor.name}`}
-      title={`Open ${filePath}:${line} in ${editor.name}`}
-    >
-      <EditorIcon vscode={editor.vscode} className="size-3" />
-    </a>
+    <LineHint label={`Open ${filePath}:${line} in ${editor.name}`}>
+      <a
+        href={editorUrl(editor.template, root, filePath, line)}
+        className={LINE_ACTION}
+        aria-label={`Open ${filePath}:${line} in ${editor.name}`}
+      >
+        <EditorIcon vscode={editor.vscode} className="size-3" />
+      </a>
+    </LineHint>
   )
 }

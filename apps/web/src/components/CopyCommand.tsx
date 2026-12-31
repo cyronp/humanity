@@ -1,5 +1,6 @@
 import { cn } from "cn"
 import { Check, Copy } from "lucide-react"
+import { Hint } from "@/components/Hint"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { useCopy } from "@/lib/clipboard"
@@ -26,15 +27,17 @@ export function CopyCommand({
       <ScrollArea orientation="horizontal" className="min-w-0 flex-1">
         <code className="block py-1 whitespace-pre">{command}</code>
       </ScrollArea>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        onClick={() => void copy(command)}
-        aria-label={copied ? "Copied" : `Copy "${command}"`}
-      >
-        {copied ? <Check /> : <Copy />}
-      </Button>
+      <Hint label={copied ? "Copied" : "Copy"}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          onClick={() => void copy(command)}
+          aria-label={copied ? "Copied" : `Copy "${command}"`}
+        >
+          {copied ? <Check /> : <Copy />}
+        </Button>
+      </Hint>
     </div>
   )
 }

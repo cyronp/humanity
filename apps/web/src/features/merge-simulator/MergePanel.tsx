@@ -14,6 +14,7 @@ import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { ArrowDown, ArrowLeft, ArrowUp } from "lucide-react"
 import { type ReactNode, useCallback, useEffect, useState } from "react"
+import { Hinted } from "@/components/Hint"
 import { Choice } from "@/components/Choice"
 import { IconButton } from "@/components/IconButton"
 import { InlineError } from "@/components/InlineError"
@@ -279,15 +280,18 @@ function Merge({
                 </Button>
               </span>
             )}
-            <Button
-              size="sm"
-              disabled={picked.length < 2 || target === "" || starting || candidates === undefined}
-              title={picked.length < 2 ? "Pick at least two branches" : undefined}
-              onClick={() => void start(target, picked, runChecks)}
-            >
-              {starting && <Spinner />}
-              Try merging
-            </Button>
+            <Hinted hint={picked.length < 2 ? "Pick at least two branches" : null}>
+              <Button
+                size="sm"
+                disabled={
+                  picked.length < 2 || target === "" || starting || candidates === undefined
+                }
+                onClick={() => void start(target, picked, runChecks)}
+              >
+                {starting && <Spinner />}
+                Try merging
+              </Button>
+            </Hinted>
           </PaneFooter>
         </>
       )}

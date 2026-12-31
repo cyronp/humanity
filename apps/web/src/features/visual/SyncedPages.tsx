@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from "react"
+import { Hint } from "@/components/Hint"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { probeAtom } from "@/features/browser/atoms"
@@ -196,19 +197,20 @@ export function SyncedPages({
         <Button type="submit" size="sm" variant="outline">
           Open in all
         </Button>
-        <Button
-          type="button"
-          size="icon-sm"
-          variant="ghost"
-          aria-label="Reload all"
-          title="Reload all"
-          onClick={() => {
-            for (const controller of controllers.current.values()) controller.reload(false)
-            check()
-          }}
-        >
-          <RotateCw />
-        </Button>
+        <Hint label="Reload all">
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            aria-label="Reload all"
+            onClick={() => {
+              for (const controller of controllers.current.values()) controller.reload(false)
+              check()
+            }}
+          >
+            <RotateCw />
+          </Button>
+        </Hint>
       </form>
       <div
         className="well grid min-h-0 flex-1 gap-3 overflow-x-auto p-3 smooth-16"

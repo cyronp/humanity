@@ -27,6 +27,7 @@ import {
   X,
 } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
+import { Hint } from "@/components/Hint"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -326,17 +327,18 @@ export function TerminalDock({
           </IconButton>
         </div>
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="More for the terminals"
-              title="More for the terminals"
-              className="text-muted-foreground"
-            >
-              <Ellipsis />
-            </Button>
-          </DropdownMenuTrigger>
+          <Hint label="More for the terminals">
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="More for the terminals"
+                className="text-muted-foreground"
+              >
+                <Ellipsis />
+              </Button>
+            </DropdownMenuTrigger>
+          </Hint>
           <DropdownMenuContent align="end" className="w-60" onCloseAutoFocus={onCloseAutoFocus}>
             <DropdownMenuItem onSelect={() => after(() => onHistoryOpenChange(true))}>
               <History />
@@ -562,22 +564,25 @@ function DockFooter({
           </Button>
         </>
       ) : page !== undefined ? (
-        <Button
-          size="sm"
-          title={page}
-          onClick={() => {
-            if (!requestPreview(owner, page, { explicit: true }))
-              window.open(page, "_blank", "noopener,noreferrer")
-          }}
-        >
-          Open the page
-        </Button>
+        <Hint label={page}>
+          <Button
+            size="sm"
+            onClick={() => {
+              if (!requestPreview(owner, page, { explicit: true }))
+                window.open(page, "_blank", "noopener,noreferrer")
+            }}
+          >
+            Open the page
+          </Button>
+        </Hint>
       ) : (
         failed &&
         canSend && (
-          <Button size="sm" title="Adds the log to your message" onClick={onSendFailed}>
-            Ask the agent to fix it
-          </Button>
+          <Hint label="Adds the log to your message">
+            <Button size="sm" onClick={onSendFailed}>
+              Ask the agent to fix it
+            </Button>
+          </Hint>
         )
       )}
     </PaneFooter>
@@ -657,42 +662,45 @@ function TerminalTab({
           onBlur={(event) => onRename(event.currentTarget.value)}
         />
       ) : (
-        <button
-          type="button"
-          role="tab"
-          aria-selected={selected}
-          title={details.join(" · ")}
-          onClick={onSelect}
-          onDoubleClick={onRenameStart}
-          className="flex min-w-0 items-center gap-1.5 outline-none focus-visible:underline"
-        >
-          <StateDot terminal={terminal} />
-          <span className="truncate">{label}</span>
-          {terminal.opener === "agent" && (
-            <Bot className="size-3 shrink-0" aria-label="Opened by the agent" />
-          )}
-          {terminal.location === "checkout" && (
-            <span className="shrink-0 rounded-sm bg-warning/15 px-1 text-xs text-warning">
-              checkout
-            </span>
-          )}
-          {terminal.state === "exited" && (
-            <span className="shrink-0 text-xs text-muted-foreground">exited</span>
-          )}
-        </button>
+        <Hint label={details.join(" · ")}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={selected}
+            onClick={onSelect}
+            onDoubleClick={onRenameStart}
+            className="flex min-w-0 items-center gap-1.5 outline-none focus-visible:underline"
+          >
+            <StateDot terminal={terminal} />
+            <span className="truncate">{label}</span>
+            {terminal.opener === "agent" && (
+              <Bot className="size-3 shrink-0" aria-label="Opened by the agent" />
+            )}
+            {terminal.location === "checkout" && (
+              <span className="shrink-0 rounded-sm bg-warning/15 px-1 text-xs text-warning">
+                checkout
+              </span>
+            )}
+            {terminal.state === "exited" && (
+              <span className="shrink-0 text-xs text-muted-foreground">exited</span>
+            )}
+          </button>
+        </Hint>
       )}
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        aria-label={`Close ${label}`}
-        onClick={onClose}
-        className={cn(
-          "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
-          selected && "opacity-100",
-        )}
-      >
-        <X className="size-3" />
-      </Button>
+      <Hint label="Close">
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={`Close ${label}`}
+          onClick={onClose}
+          className={cn(
+            "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+            selected && "opacity-100",
+          )}
+        >
+          <X className="size-3" />
+        </Button>
+      </Hint>
     </div>
   )
 }

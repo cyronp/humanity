@@ -1,5 +1,6 @@
 import { type AgentComment, plural } from "@humanity/contracts"
 import { X } from "lucide-react"
+import { Hint } from "@/components/Hint"
 import { Button } from "@/components/ui/button"
 import { authorsOf } from "@/features/diff/agentComments"
 import { ProviderIcon } from "@/features/providers/ProviderIcon"
@@ -29,26 +30,23 @@ export function AgentCommentsNote({
           {comments.length === 1 ? "Show" : "Next"}
         </Button>
         {onFixAll !== undefined && (
+          <Hint label="Adds them to your message">
+            <Button variant="ghost" size="xs" className="text-foreground" onClick={onFixAll}>
+              {comments.length === 1 ? "Fix it" : "Fix all"}
+            </Button>
+          </Hint>
+        )}
+        <Hint label="Dismiss the comments">
           <Button
             variant="ghost"
-            size="xs"
-            className="text-foreground"
-            onClick={onFixAll}
-            title="Adds them to your message"
+            size="icon-xs"
+            className="text-muted-foreground"
+            onClick={onDismissAll}
+            aria-label="Dismiss the comments"
           >
-            {comments.length === 1 ? "Fix it" : "Fix all"}
+            <X />
           </Button>
-        )}
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className="text-muted-foreground"
-          onClick={onDismissAll}
-          aria-label="Dismiss the comments"
-          title="Dismiss the comments"
-        >
-          <X />
-        </Button>
+        </Hint>
       </div>
     </div>
   )

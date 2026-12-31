@@ -2,7 +2,8 @@
 
 import * as React from "react"
 import { cn } from "cn"
-import { Tooltip as TooltipPrimitive } from "radix-ui"
+import { Slot, Tooltip as TooltipPrimitive } from "radix-ui"
+import { slideFromLastTooltip } from "@/lib/tooltipSlide"
 
 function TooltipProvider({
   delayDuration = 0,
@@ -12,6 +13,7 @@ function TooltipProvider({
     <TooltipPrimitive.Provider
       data-slot="tooltip-provider"
       delayDuration={delayDuration}
+      disableHoverableContent
       {...props}
     />
   )
@@ -21,8 +23,32 @@ function Tooltip({ ...props }: React.ComponentProps<typeof TooltipPrimitive.Root
   return <TooltipPrimitive.Root data-slot="tooltip" {...props} />
 }
 
-function TooltipTrigger({ ...props }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
-  return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />
+function TooltipControl({
+  "data-state": _state,
+  onFocus,
+  ...props
+}: React.ComponentProps<typeof Slot.Root> & { readonly "data-state"?: string }) {
+  return (
+    <Slot.Root
+      onFocus={(event) => {
+        if (event.currentTarget.matches(":focus-visible")) onFocus?.(event)
+      }}
+      {...props}
+    />
+  )
+}
+
+function TooltipTrigger({
+  children,
+  ...props
+}: Omit<React.ComponentProps<typeof TooltipPrimitive.Trigger>, "asChild"> & {
+  readonly asChild: true
+}) {
+  return (
+    <TooltipPrimitive.Trigger {...props}>
+      <TooltipControl>{children}</TooltipControl>
+    </TooltipPrimitive.Trigger>
+  )
 }
 
 function TooltipContent({
@@ -34,6 +60,7 @@ function TooltipContent({
   return (
     <TooltipPrimitive.Portal>
       <TooltipPrimitive.Content
+        ref={slideFromLastTooltip}
         data-slot="tooltip-content"
         sideOffset={sideOffset}
         className={cn(

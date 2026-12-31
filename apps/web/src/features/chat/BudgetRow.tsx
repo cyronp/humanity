@@ -12,6 +12,7 @@ import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Gauge } from "lucide-react"
 import { useEffect } from "react"
+import { Hint } from "@/components/Hint"
 import { Button } from "@/components/ui/button"
 import { setProjectSettingsAtom } from "@/features/projects/atoms"
 import { budgetAtom, sendQueuedNowAtom } from "@/features/session/atoms"
@@ -85,16 +86,17 @@ export function BudgetRow({
         >
           Edit caps
         </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
-          disabled={save.pending || sendNow.pending}
-          title={first === undefined ? "Raise this project's cap" : "Raise the cap and send"}
-          onClick={() => void raise()}
-        >
-          Raise to {formatBudget(status.unit, next)}
-        </Button>
+        <Hint label={first === undefined ? "Raise this project's cap" : "Raise the cap and send"}>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            disabled={save.pending || sendNow.pending}
+            onClick={() => void raise()}
+          >
+            Raise to {formatBudget(status.unit, next)}
+          </Button>
+        </Hint>
       </ShelfRow>
       <ShelfError
         title={save.error === undefined ? "The message was not sent." : "The cap was not raised."}

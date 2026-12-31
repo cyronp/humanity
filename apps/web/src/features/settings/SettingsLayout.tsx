@@ -1,6 +1,7 @@
 import { cn } from "cn"
 import { Plus, XIcon } from "lucide-react"
 import { type ComponentType, createContext, type ReactNode, useContext } from "react"
+import { Hint } from "@/components/Hint"
 import { Button } from "@/components/ui/button"
 import { DialogClose } from "@/components/ui/dialog"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
@@ -34,12 +35,14 @@ export function SettingsHeader({
         {title}
       </h2>
       <div className="flex min-w-0 flex-1 items-center">{children}</div>
-      <DialogClose asChild>
-        <Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground">
-          <XIcon />
-          <span className="sr-only">Close</span>
-        </Button>
-      </DialogClose>
+      <Hint label="Close">
+        <DialogClose asChild>
+          <Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground">
+            <XIcon />
+            <span className="sr-only">Close</span>
+          </Button>
+        </DialogClose>
+      </Hint>
     </div>
   )
 }

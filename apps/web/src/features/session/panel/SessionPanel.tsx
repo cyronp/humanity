@@ -1,3 +1,4 @@
+import { Hint } from "@/components/Hint"
 import { useThreadTelemetry } from "@/features/telemetry/atoms"
 import { RailButton, RailCount } from "@/components/RailButton"
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
@@ -739,34 +740,34 @@ function GitBody({
             const label =
               forged && publication?.forge === "gitlab" ? "Merge request" : GIT_VIEW_LABELS[each]
             return (
-              <button
-                key={each}
-                type="button"
-                role="tab"
-                title={forged ? label : undefined}
-                id={`${tabsId}-${each}`}
-                aria-selected={selected}
-                aria-controls={`${tabsId}-panel`}
-                onClick={() => setView(each)}
-                className={cn(
-                  "flex h-7 shrink-0 items-center gap-1.5 rounded-[10px] px-2.5 whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-                  selected
-                    ? "bg-selected font-medium text-foreground"
-                    : "text-muted-foreground hover:bg-foreground/8 hover:text-foreground",
-                )}
-              >
-                {forged ? (
-                  <>
-                    <span className="sr-only @[25rem]/git:not-sr-only">{label}</span>
-                    <span aria-hidden="true" className="@[25rem]/git:hidden">
-                      {label === "Merge request" ? "MR" : "PR"}
-                    </span>
-                  </>
-                ) : (
-                  label
-                )}
-                {counts[each]}
-              </button>
+              <Hint key={each} label={forged ? label : undefined}>
+                <button
+                  type="button"
+                  role="tab"
+                  id={`${tabsId}-${each}`}
+                  aria-selected={selected}
+                  aria-controls={`${tabsId}-panel`}
+                  onClick={() => setView(each)}
+                  className={cn(
+                    "flex h-7 shrink-0 items-center gap-1.5 rounded-[10px] px-2.5 whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                    selected
+                      ? "bg-selected font-medium text-foreground"
+                      : "text-muted-foreground hover:bg-foreground/8 hover:text-foreground",
+                  )}
+                >
+                  {forged ? (
+                    <>
+                      <span className="sr-only @[25rem]/git:not-sr-only">{label}</span>
+                      <span aria-hidden="true" className="@[25rem]/git:hidden">
+                        {label === "Merge request" ? "MR" : "PR"}
+                      </span>
+                    </>
+                  ) : (
+                    label
+                  )}
+                  {counts[each]}
+                </button>
+              </Hint>
             )
           })}
         </div>
@@ -777,16 +778,17 @@ function GitBody({
         {error !== undefined && (
           <div className="relative shrink-0 border-b p-3">
             <ErrorNote title={error.title} message={error.message} />
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className="absolute top-4 right-4"
-              onClick={() => setError(undefined)}
-              aria-label="Dismiss"
-              title="Dismiss"
-            >
-              <X />
-            </Button>
+            <Hint label="Dismiss">
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                className="absolute top-4 right-4"
+                onClick={() => setError(undefined)}
+                aria-label="Dismiss"
+              >
+                <X />
+              </Button>
+            </Hint>
           </div>
         )}
         {split ? (
@@ -874,16 +876,17 @@ function PullRequestChip({ pullRequest }: { readonly pullRequest: PullRequest })
   const { Icon, tone, label } = PULL_REQUEST_STATE[pullRequest.state]
   const terms = forgeTerms(pullRequest.forge)
   return (
-    <a
-      href={pullRequest.url}
-      target="_blank"
-      rel="noreferrer"
-      className="flex shrink-0 items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium hover:bg-accent"
-      title={`${label}: ${pullRequest.title}`}
-    >
-      <Icon className={cn("size-3.5", tone)} />
-      {terms.symbol}
-      {pullRequest.number}
-    </a>
+    <Hint label={`${label}: ${pullRequest.title}`}>
+      <a
+        href={pullRequest.url}
+        target="_blank"
+        rel="noreferrer"
+        className="flex shrink-0 items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium hover:bg-accent"
+      >
+        <Icon className={cn("size-3.5", tone)} />
+        {terms.symbol}
+        {pullRequest.number}
+      </a>
+    </Hint>
   )
 }

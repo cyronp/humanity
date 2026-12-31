@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
 import { useMemo } from "react"
+import { Hint } from "@/components/Hint"
 import { Button } from "@/components/ui/button"
 import { foldRuns } from "@/features/compare/runs"
 import { allSessionsAtom } from "@/features/session/atoms"
@@ -46,19 +47,15 @@ function PulseLink({
   const [first] = threads
   if (first === undefined) return null
   return (
-    <Button
-      asChild
-      variant="muted"
-      size="sm"
-      className={cn("tabular-nums", className)}
-      title={`Open “${first.title}”`}
-    >
-      <Link
-        to="/projects/$projectId/sessions/$sessionId"
-        params={{ projectId: first.projectId, sessionId: first.id }}
-      >
-        {threads.length} {label}
-      </Link>
-    </Button>
+    <Hint label={`Open “${first.title}”`}>
+      <Button asChild variant="muted" size="sm" className={cn("tabular-nums", className)}>
+        <Link
+          to="/projects/$projectId/sessions/$sessionId"
+          params={{ projectId: first.projectId, sessionId: first.id }}
+        >
+          {threads.length} {label}
+        </Link>
+      </Button>
+    </Hint>
   )
 }

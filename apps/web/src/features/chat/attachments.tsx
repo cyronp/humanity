@@ -22,6 +22,7 @@ import {
   useRef,
   useState,
 } from "react"
+import { Hint } from "@/components/Hint"
 import { InlineError } from "@/components/InlineError"
 import {
   AttachmentAction,
@@ -232,13 +233,15 @@ export function AttachmentTray({
               </AttachmentDescription>
             </AttachmentCardContent>
             <AttachmentActions>
-              <AttachmentAction
-                variant="muted"
-                aria-label={`Remove ${item.name}`}
-                onClick={() => draft.remove(item.id)}
-              >
-                <X className="size-4" />
-              </AttachmentAction>
+              <Hint label="Remove">
+                <AttachmentAction
+                  variant="muted"
+                  aria-label={`Remove ${item.name}`}
+                  onClick={() => draft.remove(item.id)}
+                >
+                  <X className="size-4" />
+                </AttachmentAction>
+              </Hint>
             </AttachmentActions>
           </AttachmentCard>
         ))}
@@ -310,11 +313,12 @@ export function MessageAttachments({
                 "has-data-[slot=attachment-content]:pr-3 has-[>a,>button]:hover:bg-muted",
               )}
             >
-              <AttachmentTrigger
-                onClick={() => void open(attachment)}
-                aria-label={`Open ${attachment.name}`}
-                title={`Open ${attachment.name}`}
-              />
+              <Hint label={`Open ${attachment.name}`}>
+                <AttachmentTrigger
+                  onClick={() => void open(attachment)}
+                  aria-label={`Open ${attachment.name}`}
+                />
+              </Hint>
               <AttachmentMedia className={CHIP_MEDIA}>
                 <FileText className="size-4 text-muted-foreground" />
               </AttachmentMedia>
@@ -346,18 +350,19 @@ function ImageThumbnail({
   if (AsyncResult.isSuccess(result)) {
     const { mediaType, data } = result.value
     return (
-      <button
-        type="button"
-        onClick={onOpen}
-        title={`Open ${attachment.name}`}
-        className="overflow-hidden rounded-lg border transition-opacity hover:opacity-90"
-      >
-        <img
-          src={`data:${mediaType};base64,${data}`}
-          alt={attachment.name}
-          className="max-h-48 max-w-64 object-contain"
-        />
-      </button>
+      <Hint label={`Open ${attachment.name}`}>
+        <button
+          type="button"
+          onClick={onOpen}
+          className="overflow-hidden rounded-lg border transition-opacity hover:opacity-90"
+        >
+          <img
+            src={`data:${mediaType};base64,${data}`}
+            alt={attachment.name}
+            className="max-h-48 max-w-64 object-contain"
+          />
+        </button>
+      </Hint>
     )
   }
   if (AsyncResult.isFailure(result)) {

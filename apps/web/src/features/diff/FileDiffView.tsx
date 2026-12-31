@@ -16,6 +16,7 @@ import {
   Undo2,
 } from "lucide-react"
 import type { DiffHunk } from "@humanity/contracts"
+import { Hint } from "@/components/Hint"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -352,12 +353,13 @@ export function PickToggle({
   readonly onChange: (picked: boolean) => void
 }) {
   return (
-    <Checkbox
-      checked={picked}
-      onCheckedChange={(next) => onChange(next === true)}
-      aria-label={`Commit ${filePath}`}
-      title={picked ? "In the next commit" : "Left out of the next commit"}
-    />
+    <Hint label={picked ? "In the next commit" : "Left out of the next commit"}>
+      <Checkbox
+        checked={picked}
+        onCheckedChange={(next) => onChange(next === true)}
+        aria-label={`Commit ${filePath}`}
+      />
+    </Hint>
   )
 }
 
@@ -371,21 +373,22 @@ export function ViewedToggle({
   readonly onChange: (viewed: boolean) => void
 }) {
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-xs"
-      aria-pressed={viewed}
-      aria-label={`Mark ${filePath} as viewed`}
-      title={viewed ? "Viewed" : "Mark as viewed"}
-      onClick={() => onChange(!viewed)}
-      className={cn(
-        "-mr-1 shrink-0 rounded-full [&_svg]:size-4",
-        viewed ? "text-success" : "text-muted-foreground hover:text-foreground",
-      )}
-    >
-      {viewed ? <CircleCheck /> : <Circle />}
-    </Button>
+    <Hint label={viewed ? "Viewed" : "Mark as viewed"}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        aria-pressed={viewed}
+        aria-label={`Mark ${filePath} as viewed`}
+        onClick={() => onChange(!viewed)}
+        className={cn(
+          "-mr-1 shrink-0 rounded-full [&_svg]:size-4",
+          viewed ? "text-success" : "text-muted-foreground hover:text-foreground",
+        )}
+      >
+        {viewed ? <CircleCheck /> : <Circle />}
+      </Button>
+    </Hint>
   )
 }
 
@@ -427,17 +430,19 @@ export function FileActions({
   }
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          aria-label={`Actions for ${file.filePath}`}
-          className={cn("shrink-0 text-muted-foreground", REVEAL, className)}
-        >
-          <Ellipsis />
-        </Button>
-      </DropdownMenuTrigger>
+      <Hint label="More">
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label={`Actions for ${file.filePath}`}
+            className={cn("shrink-0 text-muted-foreground", REVEAL, className)}
+          >
+            <Ellipsis />
+          </Button>
+        </DropdownMenuTrigger>
+      </Hint>
       <DropdownMenuContent align="end" className="w-60">
         {reference !== undefined && onReference !== undefined && (
           <DropdownMenuItem onSelect={() => onReference(reference)}>

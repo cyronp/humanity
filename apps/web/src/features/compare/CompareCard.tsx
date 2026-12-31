@@ -27,6 +27,7 @@ import {
   Sparkles,
 } from "lucide-react"
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react"
+import { Hint, Hinted } from "@/components/Hint"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
@@ -313,18 +314,21 @@ export function CompareCard({
                 <Columns3 className="size-3" />
                 Previews
               </Button>
-              <Button
-                variant="muted"
-                size="xs"
-                className="h-7 rounded-full"
-                aria-expanded={panel === "review"}
-                disabled={working}
-                title={working ? "When every run is done" : "Ask another agent to compare the runs"}
-                onClick={() => setPanel(panel === "review" ? "none" : "review")}
-              >
-                <MessageCircleQuestion className="size-3" />
-                Opinion
-              </Button>
+              <Hinted hint={working ? "When every run is done" : null}>
+                <Hint label="Ask another agent to compare the runs">
+                  <Button
+                    variant="muted"
+                    size="xs"
+                    className="h-7 rounded-full"
+                    aria-expanded={panel === "review"}
+                    disabled={working}
+                    onClick={() => setPanel(panel === "review" ? "none" : "review")}
+                  >
+                    <MessageCircleQuestion className="size-3" />
+                    Opinion
+                  </Button>
+                </Hint>
+              </Hinted>
             </>
           )}
           {suites.length > 0 ? (
@@ -607,19 +611,20 @@ function ArenaRow({
           </span>
         </button>
         {evaluation != null && evaluation.tamperedPaths.length > 0 && (
-          <button
-            type="button"
-            onClick={() => onInspect(evaluation.suites[0]?.suite)}
-            className="mt-0.5 ml-7 inline-flex items-center gap-1 rounded-full bg-warning/15 px-1.5 py-0.5 text-[10px] font-medium text-warning hover:bg-warning/25"
-            title="Modified baseline tests or harness; evaluated against preserved baseline tests"
-          >
-            <ShieldAlert className="size-3" />
-            <span>
-              {evaluation.tamperedPaths.some((p) => p.kind === "test")
-                ? "Test edited"
-                : "Harness edited"}
-            </span>
-          </button>
+          <Hint label="Modified baseline tests or harness; evaluated against preserved baseline tests">
+            <button
+              type="button"
+              onClick={() => onInspect(evaluation.suites[0]?.suite)}
+              className="mt-0.5 ml-7 inline-flex items-center gap-1 rounded-full bg-warning/15 px-1.5 py-0.5 text-[10px] font-medium text-warning hover:bg-warning/25"
+            >
+              <ShieldAlert className="size-3" />
+              <span>
+                {evaluation.tamperedPaths.some((p) => p.kind === "test")
+                  ? "Test edited"
+                  : "Harness edited"}
+              </span>
+            </button>
+          </Hint>
         )}
       </td>
 
@@ -690,15 +695,16 @@ function ArenaRow({
         {run.status === "running" || changes === undefined ? (
           <span className="text-muted-foreground">—</span>
         ) : (
-          <button
-            type="button"
-            onClick={onOpenDiff}
-            className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-            title="Inspect changed files"
-          >
-            <span>{plural(changes.files, "file")}</span>
-            {changes.files > 0 && <ChangeCount added={changes.added} removed={changes.removed} />}
-          </button>
+          <Hint label="Inspect changed files">
+            <button
+              type="button"
+              onClick={onOpenDiff}
+              className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+            >
+              <span>{plural(changes.files, "file")}</span>
+              {changes.files > 0 && <ChangeCount added={changes.added} removed={changes.removed} />}
+            </button>
+          </Hint>
         )}
       </td>
 

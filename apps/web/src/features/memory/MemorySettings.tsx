@@ -12,6 +12,7 @@ import { useNavigate } from "@tanstack/react-router"
 import { AsyncResult } from "effect/reactivity"
 import { Ellipsis, FileDown, Pin, Plus } from "lucide-react"
 import { type ReactNode, useDeferredValue, useState } from "react"
+import { Hint } from "@/components/Hint"
 import { AsyncView } from "@/components/AsyncView"
 import { Choice } from "@/components/Choice"
 import { IconButton } from "@/components/IconButton"
@@ -262,16 +263,18 @@ function MemoryRow({
           </>
         )}
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={`More for “${memory.statement}”`}
-              className="text-muted-foreground"
-            >
-              <Ellipsis />
-            </Button>
-          </DropdownMenuTrigger>
+          <Hint label="More">
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={`More for “${memory.statement}”`}
+                className="text-muted-foreground"
+              >
+                <Ellipsis />
+              </Button>
+            </DropdownMenuTrigger>
+          </Hint>
           <DropdownMenuContent align="end" className="w-48">
             <DropdownMenuItem onSelect={() => setEditing(true)}>Edit</DropdownMenuItem>
             {memory.state === "approved" && (

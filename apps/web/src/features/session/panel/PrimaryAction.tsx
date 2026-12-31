@@ -22,13 +22,13 @@ import {
   Sparkles,
 } from "lucide-react"
 import { type ComponentProps, type ReactNode, useId, useState } from "react"
+import { Hint, Hinted } from "@/components/Hint"
 import { ErrorNote } from "@/components/ErrorNote"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useProject } from "@/features/projects/atoms"
 import { describeCause } from "@/lib/errors"
 import { keys } from "@/lib/rpc"
@@ -129,26 +129,6 @@ export function WriteButton({
     >
       {writing ? <Spinner className="size-3.5" /> : <Sparkles />}
     </IconButton>
-  )
-}
-
-export function Hinted({
-  hint,
-  children,
-}: {
-  readonly hint: string | null
-  readonly children: ReactNode
-}) {
-  if (hint === null) return children
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span tabIndex={0} className="inline-flex rounded-lg">
-          {children}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent className="max-w-xs">{hint}</TooltipContent>
-    </Tooltip>
   )
 }
 
@@ -375,27 +355,29 @@ export function CommitBar({
         <Hinted hint={busy ? WAIT_FOR_AGENT : null}>
           <div className="flex items-center gap-1">
             {canPush && (
+              <Hint label={`Commit, then push ${branch} to origin`}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={!ready || pending !== null}
+                  onClick={() => void run("commit-push")}
+                  className="text-muted-foreground"
+                >
+                  {pending === "commit-push" && <Spinner className="size-3.5" />}
+                  Commit and push
+                </Button>
+              </Hint>
+            )}
+            <Hint label={`Commit to ${branch} (${isMac() ? "⌘" : "Ctrl"}+Enter)`}>
               <Button
-                variant="ghost"
                 size="sm"
                 disabled={!ready || pending !== null}
-                onClick={() => void run("commit-push")}
-                title={`Commit, then push ${branch} to origin`}
-                className="text-muted-foreground"
+                onClick={() => void run("commit")}
               >
-                {pending === "commit-push" && <Spinner className="size-3.5" />}
-                Commit and push
+                {pending === "commit" && <Spinner className="size-3.5" />}
+                {everything ? "Commit" : `Commit ${plural(picked.length, "file")}`}
               </Button>
-            )}
-            <Button
-              size="sm"
-              disabled={!ready || pending !== null}
-              onClick={() => void run("commit")}
-              title={`Commit to ${branch} (${isMac() ? "⌘" : "Ctrl"}+Enter)`}
-            >
-              {pending === "commit" && <Spinner className="size-3.5" />}
-              {everything ? "Commit" : `Commit ${plural(picked.length, "file")}`}
-            </Button>
+            </Hint>
           </div>
         </Hinted>
       </div>

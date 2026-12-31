@@ -1,6 +1,7 @@
 import { cn } from "cn"
 import { ToggleGroup as ToggleGroupPrimitive } from "radix-ui"
 import { type CSSProperties, useState } from "react"
+import { Hint } from "@/components/Hint"
 import { COLOR_THEMES, type ColorThemeId, type ColorThemeMode, colorTheme } from "@/lib/colorThemes"
 import type { ThemeChoice } from "@/lib/theme"
 
@@ -109,27 +110,27 @@ export function ColorThemePicker({
         className="contents"
       >
         {shown.map((theme) => (
-          <ToggleGroupPrimitive.Item
-            key={theme.id}
-            value={theme.id}
-            title={theme.description}
-            className={cn(
-              PILL,
-              "pl-2 data-[state=on]:bg-(--field) data-[state=on]:font-medium data-[state=on]:text-foreground",
-            )}
-          >
-            <span
-              aria-hidden="true"
-              className="size-4 rounded-full bg-(--light) ring-1 ring-foreground/10 dark:bg-(--dark)"
-              style={
-                {
-                  "--light": theme.light.tokens.send,
-                  "--dark": theme.dark.tokens.send,
-                } as CSSProperties
-              }
-            />
-            {theme.label}
-          </ToggleGroupPrimitive.Item>
+          <Hint key={theme.id} label={theme.description}>
+            <ToggleGroupPrimitive.Item
+              value={theme.id}
+              className={cn(
+                PILL,
+                "pl-2 data-[state=on]:bg-(--field) data-[state=on]:font-medium data-[state=on]:text-foreground",
+              )}
+            >
+              <span
+                aria-hidden="true"
+                className="size-4 rounded-full bg-(--light) ring-1 ring-foreground/10 dark:bg-(--dark)"
+                style={
+                  {
+                    "--light": theme.light.tokens.send,
+                    "--dark": theme.dark.tokens.send,
+                  } as CSSProperties
+                }
+              />
+              {theme.label}
+            </ToggleGroupPrimitive.Item>
+          </Hint>
         ))}
       </ToggleGroupPrimitive.Root>
       {(all || hidden > 0) && (

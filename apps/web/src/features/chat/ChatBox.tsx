@@ -1,6 +1,7 @@
 import { cn } from "cn"
 import { ArrowUp, ChevronDown, Clock, type LucideIcon, Square } from "lucide-react"
 import { type ComponentProps, type KeyboardEvent, type ReactNode, useState } from "react"
+import { Hint } from "@/components/Hint"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -90,17 +91,18 @@ export function SendButton({
   readonly className?: string
 }) {
   return (
-    <InputGroupButton
-      type="submit"
-      size="icon-sm"
-      variant={ready || sending ? "send" : "secondary"}
-      className={cn("rounded-full", !ready && !sending && "bg-foreground/10", className)}
-      disabled={disabled}
-      aria-label={label}
-      title={label}
-    >
-      {sending ? <Spinner /> : timed ? <Clock /> : <ArrowUp />}
-    </InputGroupButton>
+    <Hint label={label}>
+      <InputGroupButton
+        type="submit"
+        size="icon-sm"
+        variant={ready || sending ? "send" : "secondary"}
+        className={cn("rounded-full", !ready && !sending && "bg-foreground/10", className)}
+        disabled={disabled}
+        aria-label={label}
+      >
+        {sending ? <Spinner /> : timed ? <Clock /> : <ArrowUp />}
+      </InputGroupButton>
+    </Hint>
   )
 }
 
@@ -129,18 +131,19 @@ export function SendMenu({
     <div className="flex shrink-0 items-center">
       {children}
       <DropdownMenu>
-        <DropdownMenuTrigger asChild disabled={disabled}>
-          <InputGroupButton
-            type="button"
-            size="icon-sm"
-            variant="send"
-            className="-ml-px w-6 rounded-l-none rounded-r-full"
-            aria-label="Ways to send"
-            title="Ways to send"
-          >
-            <ChevronDown className="size-3.5" />
-          </InputGroupButton>
-        </DropdownMenuTrigger>
+        <Hint label="Ways to send">
+          <DropdownMenuTrigger asChild disabled={disabled}>
+            <InputGroupButton
+              type="button"
+              size="icon-sm"
+              variant="send"
+              className="-ml-px w-6 rounded-l-none rounded-r-full"
+              aria-label="Ways to send"
+            >
+              <ChevronDown className="size-3.5" />
+            </InputGroupButton>
+          </DropdownMenuTrigger>
+        </Hint>
         <DropdownMenuContent
           side="top"
           align="end"
@@ -185,18 +188,19 @@ export function StopButton({
   readonly stopping: boolean
 }) {
   return (
-    <InputGroupButton
-      type="button"
-      size="icon-sm"
-      variant="stop"
-      className="rounded-full"
-      disabled={stopping}
-      onClick={onStop}
-      aria-label={stopping ? "Stopping the agent" : "Stop the agent"}
-      title="Stop the agent (Esc)"
-    >
-      {stopping ? <Spinner /> : <Square className="size-3 fill-current" />}
-    </InputGroupButton>
+    <Hint label="Stop the agent (Esc)">
+      <InputGroupButton
+        type="button"
+        size="icon-sm"
+        variant="stop"
+        className="rounded-full"
+        disabled={stopping}
+        onClick={onStop}
+        aria-label={stopping ? "Stopping the agent" : "Stop the agent"}
+      >
+        {stopping ? <Spinner /> : <Square className="size-3 fill-current" />}
+      </InputGroupButton>
+    </Hint>
   )
 }
 

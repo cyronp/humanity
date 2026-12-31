@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react"
 import { useState } from "react"
+import { Hint } from "@/components/Hint"
 import {
   Attachment,
   AttachmentAction,
@@ -64,24 +65,25 @@ export function BlockChip({
   return (
     <Attachment size="xs" className={CHIP}>
       <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            aria-label={`${block.title}: read it`}
-            title="Preview"
-            className="flex min-w-0 flex-1 items-center gap-2 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-          >
-            <AttachmentMedia className={CHIP_MEDIA}>
-              <Icon className="size-4 text-muted-foreground" />
-            </AttachmentMedia>
-            <AttachmentContent className={CHIP_TEXT}>
-              <AttachmentTitle>{block.title}</AttachmentTitle>
-              {block.detail !== undefined && (
-                <AttachmentDescription className="mt-0">{block.detail}</AttachmentDescription>
-              )}
-            </AttachmentContent>
-          </button>
-        </PopoverTrigger>
+        <Hint label="Preview">
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              aria-label={`${block.title}: read it`}
+              className="flex min-w-0 flex-1 items-center gap-2 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            >
+              <AttachmentMedia className={CHIP_MEDIA}>
+                <Icon className="size-4 text-muted-foreground" />
+              </AttachmentMedia>
+              <AttachmentContent className={CHIP_TEXT}>
+                <AttachmentTitle>{block.title}</AttachmentTitle>
+                {block.detail !== undefined && (
+                  <AttachmentDescription className="mt-0">{block.detail}</AttachmentDescription>
+                )}
+              </AttachmentContent>
+            </button>
+          </PopoverTrigger>
+        </Hint>
         <PopoverContent
           side="top"
           align="start"
@@ -112,14 +114,16 @@ export function BlockChip({
         </PopoverContent>
       </Popover>
       <AttachmentActions>
-        <AttachmentAction
-          variant="muted"
-          aria-label={`Remove ${block.title}`}
-          disabled={disabled}
-          onClick={onRemove}
-        >
-          <X className="size-4" />
-        </AttachmentAction>
+        <Hint label="Remove">
+          <AttachmentAction
+            variant="muted"
+            aria-label={`Remove ${block.title}`}
+            disabled={disabled}
+            onClick={onRemove}
+          >
+            <X className="size-4" />
+          </AttachmentAction>
+        </Hint>
       </AttachmentActions>
     </Attachment>
   )

@@ -1,6 +1,7 @@
 import { cn } from "cn"
 import { ArrowUpRight, Pencil, RectangleHorizontal, Trash2, Type, Undo2 } from "lucide-react"
 import { type PointerEvent, useEffect, useRef, useState } from "react"
+import { Hint } from "@/components/Hint"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -220,18 +221,26 @@ export function AnnotateDialog({
             value={tool}
             onValueChange={(value) => value !== "" && setTool(value as Tool)}
           >
-            <ToggleGroupItem value="arrow" aria-label="Arrow" title="Arrow">
-              <ArrowUpRight />
-            </ToggleGroupItem>
-            <ToggleGroupItem value="box" aria-label="Box" title="Box">
-              <RectangleHorizontal />
-            </ToggleGroupItem>
-            <ToggleGroupItem value="pen" aria-label="Pen" title="Pen">
-              <Pencil />
-            </ToggleGroupItem>
-            <ToggleGroupItem value="text" aria-label="Text" title="Text">
-              <Type />
-            </ToggleGroupItem>
+            <Hint label="Arrow">
+              <ToggleGroupItem value="arrow" aria-label="Arrow">
+                <ArrowUpRight />
+              </ToggleGroupItem>
+            </Hint>
+            <Hint label="Box">
+              <ToggleGroupItem value="box" aria-label="Box">
+                <RectangleHorizontal />
+              </ToggleGroupItem>
+            </Hint>
+            <Hint label="Pen">
+              <ToggleGroupItem value="pen" aria-label="Pen">
+                <Pencil />
+              </ToggleGroupItem>
+            </Hint>
+            <Hint label="Text">
+              <ToggleGroupItem value="text" aria-label="Text">
+                <Type />
+              </ToggleGroupItem>
+            </Hint>
           </ToggleGroup>
           <div className="flex items-center gap-2" role="radiogroup" aria-label="Colour">
             {COLORS.map((each) => (

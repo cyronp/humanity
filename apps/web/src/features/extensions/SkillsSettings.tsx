@@ -4,6 +4,7 @@ import { cn } from "cn"
 import { Exit } from "effect"
 import { Pencil, Plus, Sparkles } from "lucide-react"
 import { type FormEvent, type ReactNode, useId, useState } from "react"
+import { Hint } from "@/components/Hint"
 import { ErrorNote } from "@/components/ErrorNote"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -198,14 +199,16 @@ function SkillRow({
         </ItemContent>
         {onEdit !== undefined && (
           <ItemActions className="gap-1">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={`Edit ${skill.name}`}
-              onClick={onEdit}
-            >
-              <Pencil />
-            </Button>
+            <Hint label="Edit">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`Edit ${skill.name}`}
+                onClick={onEdit}
+              >
+                <Pencil />
+              </Button>
+            </Hint>
             <ConfirmRemove
               label={`Remove ${skill.name}`}
               title={`Remove “${skill.name}”?`}

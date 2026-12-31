@@ -10,6 +10,7 @@ import {
 import { Exit } from "effect"
 import { ChevronDown, MessageSquareText, RefreshCw } from "lucide-react"
 import { useMemo, useState } from "react"
+import { Hint, Hinted } from "@/components/Hint"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
@@ -179,18 +180,25 @@ export function PullRequestFiles({
                 Discard
               </Button>
             )}
-            <Button
-              size="xs"
-              variant={verdict === "request_changes" ? "destructive" : "default"}
-              disabled={
-                posting || loaded === undefined || moved || stale.size > 0 || blocker !== undefined
-              }
-              title={blocker ?? `Post on ${terms.site} as you`}
-              onClick={() => void submit()}
-            >
-              {posting && <Spinner />}
-              {verdict === "comment" ? "Post as a review" : VERDICT_LABELS[verdict]}
-            </Button>
+            <Hinted hint={blocker ?? null}>
+              <Hint label={`Post on ${terms.site} as you`}>
+                <Button
+                  size="xs"
+                  variant={verdict === "request_changes" ? "destructive" : "default"}
+                  disabled={
+                    posting ||
+                    loaded === undefined ||
+                    moved ||
+                    stale.size > 0 ||
+                    blocker !== undefined
+                  }
+                  onClick={() => void submit()}
+                >
+                  {posting && <Spinner />}
+                  {verdict === "comment" ? "Post as a review" : VERDICT_LABELS[verdict]}
+                </Button>
+              </Hint>
+            </Hinted>
           </div>
         </div>
       )}

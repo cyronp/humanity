@@ -16,6 +16,7 @@ import {
 import { BrandMark } from "@/components/brand/BrandMark"
 import { IconButton } from "@/components/IconButton"
 import { Button } from "@/components/ui/button"
+import { TooltipProvider } from "@/components/ui/tooltip"
 import {
   Sidebar,
   SidebarContent,
@@ -66,6 +67,8 @@ import {
   type ThreadSection,
   WORKING_KEY,
 } from "./threadFilter.ts"
+
+const CARD_DELAY = 500
 
 const COUNTED: ReadonlySet<string> = new Set([NEEDS_YOU_KEY, REVIEW_KEY, WORKING_KEY])
 
@@ -158,30 +161,32 @@ export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode
           <SquarePen />
         </IconButton>
       </div>
-      <SidebarContent viewportClassName="scroll-fade-y">
-        <SidebarGroup className="px-2 pt-2 pb-1">
-          <SidebarGroupContent>
-            <Conversations
-              onNavigate={close}
-              projects={threadProjects}
-              query={query}
-              messages={messages}
-              filter={filter}
-              onReset={() => {
-                setQuery("")
-                setFilter(DEFAULT_THREAD_FILTER)
-              }}
-            />
-          </SidebarGroupContent>
-        </SidebarGroup>
-        <ThreadHistory
-          projects={threadProjects}
-          query={query}
-          messages={messages}
-          filter={filter}
-          onNavigate={close}
-        />
-      </SidebarContent>
+      <TooltipProvider delayDuration={CARD_DELAY}>
+        <SidebarContent viewportClassName="scroll-fade-y">
+          <SidebarGroup className="px-2 pt-2 pb-1">
+            <SidebarGroupContent>
+              <Conversations
+                onNavigate={close}
+                projects={threadProjects}
+                query={query}
+                messages={messages}
+                filter={filter}
+                onReset={() => {
+                  setQuery("")
+                  setFilter(DEFAULT_THREAD_FILTER)
+                }}
+              />
+            </SidebarGroupContent>
+          </SidebarGroup>
+          <ThreadHistory
+            projects={threadProjects}
+            query={query}
+            messages={messages}
+            filter={filter}
+            onNavigate={close}
+          />
+        </SidebarContent>
+      </TooltipProvider>
       <BulkBar />
       <div className="flex shrink-0 items-center justify-between p-2">
         <AccountSwitcher onNavigate={close} />

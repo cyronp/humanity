@@ -392,6 +392,9 @@
 [data-slot$="-overlay"] {
   app-region: no-drag;
 }
+[data-radix-popper-content-wrapper]:has(> [data-slot="tooltip-content"]) {
+  pointer-events: none;
+}
 .shiki-token {
   color: var(--shiki-light);
 }

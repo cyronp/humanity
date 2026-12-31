@@ -14,6 +14,7 @@ import {
   SquareTerminal,
   X,
 } from "lucide-react"
+import { Hint } from "@/components/Hint"
 import { IconButton } from "@/components/IconButton"
 import { Button } from "@/components/ui/button"
 import { bugReportPanel } from "@/features/bug-report/request"
@@ -65,14 +66,15 @@ export function ResultChip({ result }: { readonly result: ChecksResult }) {
       {chip}
     </span>
   ) : (
-    <button
-      type="button"
-      className={cn(className, "hover:bg-foreground/12")}
-      title={`${result.command}: show its terminal`}
-      onClick={() => showTerminal(owner, terminalId)}
-    >
-      {chip}
-    </button>
+    <Hint label={`${result.command}: show its terminal`}>
+      <button
+        type="button"
+        className={cn(className, "hover:bg-foreground/12")}
+        onClick={() => showTerminal(owner, terminalId)}
+      >
+        {chip}
+      </button>
+    </Hint>
   )
 }
 

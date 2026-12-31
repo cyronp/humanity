@@ -1,4 +1,5 @@
 import { cn } from "cn"
+import { Hint } from "@/components/Hint"
 import type { ReactNode } from "react"
 
 export interface Pill<T extends string> {
@@ -34,34 +35,36 @@ export function Pills<T extends string>({
       }}
     >
       {options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          title={option.title}
-          aria-pressed={option.value === value}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => onChange(option.value)}
-          className={cn(
-            "flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-2sm text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
-            option.value === value && "bg-foreground/10 text-foreground",
-          )}
-        >
-          {option.icon !== undefined && (
-            <span aria-hidden className="flex shrink-0">
-              {option.icon}
-            </span>
-          )}
-          <span
-            className={cn(option.icon !== undefined && option.value !== value && "max-sm:sr-only")}
+        <Hint key={option.value} label={option.title}>
+          <button
+            type="button"
+            aria-pressed={option.value === value}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => onChange(option.value)}
+            className={cn(
+              "flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-2sm text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
+              option.value === value && "bg-foreground/10 text-foreground",
+            )}
           >
-            {option.label}
-          </span>
-          {option.hint !== undefined && (
-            <span aria-hidden className="font-mono text-xs text-muted-foreground">
-              {option.hint}
+            {option.icon !== undefined && (
+              <span aria-hidden className="flex shrink-0">
+                {option.icon}
+              </span>
+            )}
+            <span
+              className={cn(
+                option.icon !== undefined && option.value !== value && "max-sm:sr-only",
+              )}
+            >
+              {option.label}
             </span>
-          )}
-        </button>
+            {option.hint !== undefined && (
+              <span aria-hidden className="font-mono text-xs text-muted-foreground">
+                {option.hint}
+              </span>
+            )}
+          </button>
+        </Hint>
       ))}
     </div>
   )

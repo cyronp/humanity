@@ -1,6 +1,7 @@
 import { isPreviewFile, type SessionId } from "@humanity/contracts"
 import { Exit } from "effect"
 import { Globe } from "lucide-react"
+import { Hint } from "@/components/Hint"
 import { Button } from "@/components/ui/button"
 import { fileUrlAtom } from "./atoms.ts"
 import { requestPreview } from "./browser.ts"
@@ -40,18 +41,19 @@ export function OpenInBrowserButton({
   }
 
   return (
-    <Button
-      variant="ghost"
-      size="icon-xs"
-      onClick={(event) => {
-        event.stopPropagation()
-        void open()
-      }}
-      aria-label="Open in the Browser"
-      title={error ?? "Open in the Browser"}
-      className={error === undefined ? "text-muted-foreground" : "text-destructive"}
-    >
-      <Globe />
-    </Button>
+    <Hint label={error ?? "Open in the Browser"}>
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        onClick={(event) => {
+          event.stopPropagation()
+          void open()
+        }}
+        aria-label="Open in the Browser"
+        className={error === undefined ? "text-muted-foreground" : "text-destructive"}
+      >
+        <Globe />
+      </Button>
+    </Hint>
   )
 }
