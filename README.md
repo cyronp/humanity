@@ -30,6 +30,7 @@
 - **Worktrees in one click.** A thread starts in your checkout and moves into its own branch and worktree whenever you want.
 - **Source control.** Changes, commits, sync, pull requests and their checks on GitHub or GitLab, and review comments that go back to the agent.
 - **Terminals shared with the agent.** Tabs in a dock under the chat. You type in them freely, and the agent can use them too, under the thread's permissions.
+- **Agents that can use the app.** Ask one to open a pull request, set up a project, change your settings or theme, schedule a thread, or show you a mockup in the chat. When it needs a token, you type it in a private field.
 - **Files and a browser.** An editor for the thread's folder, and a browser for your local dev server, with element picking and screenshots into the chat.
 - **Checkpoints, rewind and fork.** Go back to before any message, or fork a thread into a new worktree to try another approach.
 - **Switch models mid-thread.** Move a thread to another provider and keep the conversation, for example when you run out of quota.
@@ -71,10 +72,12 @@ Pick a thread's mode next to the message box. You can change it while the agent 
 
 | Mode             | What waits for you                                                   |
 | ---------------- | -------------------------------------------------------------------- |
-| **Auto mode**    | Nothing, except questions from the agent. The default                |
+| **Auto mode**    | Only what always asks, and questions from the agent. The default     |
 | **Accept edits** | Commands, web and MCP tools. File changes in the thread's folder run |
 | **Ask me**       | Every file change, command, web and MCP tool                         |
 | **Plan first**   | The plan, before any file changes. Commands, web and MCP tools too   |
+
+Some calls ask in every mode: a change to protected or sensitive files or outside the thread's folder, a commit or push that would carry a secret, and anything that runs later without asking, such as an MCP server or a scheduled thread.
 
 Reads never ask. Every other call reaches Humanity's own check, so a CLI's settings file can't pre-approve a tool behind your back. A request is answered with **Allow**, **Always allow in this thread** or **Deny**, with an optional comment for the agent. A plan is answered with **Start**, in the mode you pick for the work, or with what to change.
 
