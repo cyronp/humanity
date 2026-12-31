@@ -176,7 +176,106 @@ const searching: Scenario = {
   }),
 }
 
+const MOCKUP = `<style>
+  body{margin:0;padding:24px;font:14px system-ui;background:#0b0b0c;color:#e8e8ea}
+  main{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  section{border:1px solid #2a2a2e;border-radius:12px;padding:16px}
+  h2{margin:0 0 12px;font-size:13px;color:#9a9aa2;font-weight:500}
+  button{font:inherit;color:inherit;background:#1b1b1f;border:0;border-radius:8px;padding:6px 12px;margin:0 4px 4px 0}
+  button:first-of-type{background:#e8e8ea;color:#0b0b0c}
+  li{padding:6px 0;border-top:1px solid #2a2a2e;list-style:none}ul{margin:0;padding:0}
+</style><main><section><h2>A · Buttons</h2><button>7 days</button><button>30 days</button><button>90 days</button><button>Custom</button></section>
+<section><h2>B · List</h2><ul><li>7 days</li><li>30 days</li><li>90 days</li><li>Custom range</li></ul></section></main>`
+
+const requests = toolTurn(
+  "s-forge",
+  [
+    {
+      id: "r1",
+      name: "mcp__humanity__theme_set",
+      input: { scheme: "dark", theme: "tokyo-night" },
+      output: "Changed to Tokyo Night. The human sees it now.",
+    },
+    {
+      id: "r2",
+      name: "mcp__humanity__settings_update",
+      input: { part: "editor", settings: { fontSize: 15, wordWrap: true } },
+      output: "Changed.",
+    },
+    {
+      id: "r3",
+      name: "mcp__humanity__schedule_task",
+      input: {
+        action: "create",
+        title: "Morning triage",
+        prompt: "Triage new issues",
+        at: "2027-01-04T09:00",
+        repeat: "weekday",
+      },
+      output: "Scheduled.",
+    },
+    {
+      id: "r4",
+      name: "mcp__humanity__request_secret",
+      input: { label: "npm token", reason: "Publish the package." },
+      output: "The human gave the npm token.",
+    },
+    {
+      id: "r5",
+      name: "mcp__humanity__preview_record",
+      input: { action: "stop" },
+      output: "Recorded the page.",
+    },
+    {
+      id: "r6",
+      name: "mcp__humanity__show_page",
+      input: { title: "Two ways to pick the range", html: MOCKUP, height: 230 },
+      output: "The human sees a page here.",
+    },
+  ],
+  -4,
+)
+
+const showing: Scenario = {
+  path: "/projects/p-acme/sessions/s-forge",
+  storage: { "humanity.preferences": JSON.stringify({ expandToolCalls: true }) },
+  handlers: baseHandlers({
+    projects: [acme, billing],
+    sessions: [{ ...thread, status: "idle" }, ...backgroundThreads],
+    views: {
+      "s-forge": [
+        snapshot({
+          session: { ...thread, status: "idle" },
+          messages: [
+            userText("s-forge", "Show me two ways to pick the date range.", -6),
+            ...requests.messages,
+            assistantText("s-forge", "A is one click. B leaves room for more ranges.", -2),
+          ],
+          toolCalls: requests.toolCalls,
+          contextUsed: 48_000,
+        }),
+      ],
+    },
+  }),
+}
+
 export const forgeScenarios = {
+  agentShowsPage: showing,
+  agentAsksSecret: asking("SecretRequest", {
+    label: "npm token",
+    reason: "To publish @acme/reports 2.4.0.",
+    url: "https://www.npmjs.com/settings/acme/tokens",
+  }),
+  agentSchedulesThread: asking("ScheduleTask", {
+    action: "create",
+    title: "Morning triage",
+    prompt: "Read the issues opened since yesterday and label each one.",
+    at: "2027-01-04T09:00",
+    repeat: "weekday",
+  }),
+  agentMovesToWorktree: asking("WorktreeHandoff", {
+    next: "Fix the range so it starts 6 days ago, then run the tests.",
+  }),
   agentSearchesTools: searching,
   agentOpensPullRequest: asking("PullRequestCreate", {
     title: "Fix the 7 day range",

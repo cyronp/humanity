@@ -64,6 +64,7 @@ import arenaReviews from "./migrations/0057_arena_reviews.ts"
 import workflowTools from "./migrations/0058_workflow_tools.ts"
 import performanceIndexes from "./migrations/0059_performance_indexes.ts"
 import changeCounts from "./migrations/0060_change_counts.ts"
+import scheduledTasks from "./migrations/0061_scheduled_tasks.ts"
 
 const migrations = {
   "0001_initial": initial,
@@ -126,6 +127,7 @@ const migrations = {
   "0058_workflow_tools": workflowTools,
   "0059_performance_indexes": performanceIndexes,
   "0060_change_counts": changeCounts,
+  "0061_scheduled_tasks": scheduledTasks,
 }
 
 const LATEST_MIGRATION = Math.max(

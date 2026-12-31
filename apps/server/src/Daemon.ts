@@ -16,6 +16,7 @@ import { CheckpointStore } from "./checkpoints/CheckpointStore.ts"
 import { CheckpointRepo } from "./db/CheckpointRepo.ts"
 import { AgentCommentRepo } from "./db/AgentCommentRepo.ts"
 import { QueueRepo } from "./db/QueueRepo.ts"
+import { ScheduleRepo } from "./db/ScheduleRepo.ts"
 import { UsageRepo } from "./db/UsageRepo.ts"
 import { DecisionRepo } from "./db/DecisionRepo.ts"
 import { SessionRepo } from "./db/SessionRepo.ts"
@@ -26,6 +27,7 @@ import { ForgeTools } from "./forge/agentTools.ts"
 import { PreviewBridge } from "./preview/PreviewBridge.ts"
 import { PreviewService } from "./preview/PreviewService.ts"
 import { AgentClisHandlers } from "./rpc/AgentClisHandlers.ts"
+import { AppHandlers } from "./rpc/AppHandlers.ts"
 import { ApprovalsHandlers } from "./rpc/ApprovalsHandlers.ts"
 import { ExtensionsHandlers } from "./rpc/ExtensionsHandlers.ts"
 import { FilesHandlers } from "./rpc/FilesHandlers.ts"
@@ -83,6 +85,7 @@ import { PullRequestFollower } from "./services/PullRequestFollower.ts"
 import { PullRequestService } from "./services/PullRequestService.ts"
 import { MergedThreads } from "./services/MergedThreads.ts"
 import { ReadyMerges } from "./services/ReadyMerges.ts"
+import { Scheduler } from "./services/Scheduler.ts"
 import { SessionEvents } from "./services/SessionEvents.ts"
 import { SessionService } from "./services/SessionService.ts"
 import { SystemService } from "./services/SystemService.ts"
@@ -104,6 +107,7 @@ export const Services = Layer.mergeAll(
     ImportService.layer,
     LimitHandoffService.layer,
     ArenaReviewService.layer,
+    Scheduler.layer,
     MergedThreads.layer.pipe(
       Layer.provideMerge(ThreadTelemetry.layer),
       Layer.provideMerge(PullRequestFollower.layer),
@@ -131,7 +135,7 @@ export const Services = Layer.mergeAll(
     Layer.provideMerge(GitService.layer),
     Layer.provideMerge(SessionRepo.layer),
     Layer.provideMerge(CheckpointRepo.layer),
-    Layer.provideMerge(Layer.mergeAll(QueueRepo.layer, AgentCommentRepo.layer)),
+    Layer.provideMerge(Layer.mergeAll(QueueRepo.layer, ScheduleRepo.layer, AgentCommentRepo.layer)),
     Layer.provideMerge(CliUsage.layer.pipe(Layer.provideMerge(UsageRepo.layer))),
     Layer.provideMerge(DecisionRepo.layer),
     Layer.provideMerge(SessionEvents.layer),
@@ -155,6 +159,7 @@ export const RpcHandlers = Layer.mergeAll(
   PullRequestsHandlers,
   UpdatesHandlers,
   AgentClisHandlers,
+  AppHandlers,
   TerminalsHandlers,
   PreviewHandlers,
   SystemHandlers,

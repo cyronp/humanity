@@ -168,6 +168,10 @@ export const describeCall = (name: string, input: unknown): string => {
       return `Waited for ${stringField(fields, "text", "selector") ?? "the Browser's page"} in the Browser`
     case "mcp__humanity__preview_resize":
       return "Resized the Browser's page"
+    case "mcp__humanity__preview_record":
+      return fields["action"] === "stop"
+        ? "Stopped recording the Browser's page"
+        : "Started recording the Browser's page"
     case "mcp__humanity__preview_list_servers":
       return "Listed the local servers"
     case TERMINAL_RESTART_TOOL:

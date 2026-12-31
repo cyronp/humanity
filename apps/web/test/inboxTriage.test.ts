@@ -107,6 +107,27 @@ describe("approval inbox triage", () => {
     expect(bulkPlan(thread).flagged.map((flag) => flag.reason)).toEqual(["plan"])
   })
 
+  it("never bulk-allows a secret, or what runs later on its own", () => {
+    const thread = {
+      session: session("s1"),
+      project,
+      approvals: [
+        confirmation("k1", "s1", "SecretRequest", { label: "npm token", reason: "Publish." }),
+        confirmation("k2", "s1", "ScheduleTask", { action: "create", prompt: "Check" }),
+        confirmation("k3", "s1", "ThemeSet", { theme: "nord" }),
+      ],
+    }
+    const { allow, flagged } = bulkPlan(thread)
+    expect(allow).toEqual([thread.approvals[2]])
+    expect(flagged.map((each) => each.reason)).toEqual(["value", "later"])
+    expect(requestLine(thread.approvals[0]!)).toEqual({
+      kind: "tool",
+      word: "Asks for a secret",
+      detail: "npm token",
+    })
+    expect(requestLine(thread.approvals[2]!).detail).toBe("Nord")
+  })
+
   it("never bulk-allows a change outside the thread's folder", () => {
     const outside = confirmation("o1", "a", "Write", {
       file_path: "/home/me/notes.md",

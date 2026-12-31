@@ -4,6 +4,7 @@ import {
   DEFAULT_PROJECT_SETTINGS,
   type McpServer,
   type Project,
+  type ScheduledTask,
   SETUP_ASKS,
   setupCall,
 } from "@humanity/contracts"
@@ -11,7 +12,12 @@ import { Effect } from "effect"
 import type { ToolPermissionRequest } from "../src/agent/AgentRunner.ts"
 import { makeSetupTools } from "../src/agent/setupTools.ts"
 
-const setup = (allow = true) => {
+const setup = (
+  allow = true,
+  { windows = true, given = {} }: { windows?: boolean; given?: Record<string, unknown> } = {},
+) => {
+  const editor: Record<string, unknown> = { fontSize: 13, wordWrap: false }
+  const tasks: Array<ScheduledTask> = []
   const asked: Array<ToolPermissionRequest> = []
   const done: Array<ReadonlyArray<unknown>> = []
   let project = {
@@ -40,15 +46,46 @@ const setup = (allow = true) => {
     addServer: record("add"),
     turnServer: record("turn"),
     removeServer: record("remove"),
+    settings: {
+      read: () => Effect.sync(() => ({ ...editor })),
+      check: (_part, change) =>
+        "shell" in change ? Effect.fail("there is no setting shell to change here.") : Effect.void,
+      save: (_part, change) => Effect.sync(() => void Object.assign(editor, change)),
+    },
+    setTheme: (change) => Effect.as(record("theme")(change), { heard: windows }),
+    schedules: Effect.sync(() => tasks),
+    schedule: (draft) =>
+      Effect.sync(() => {
+        const task = {
+          ...draft,
+          id: `task-${tasks.length + 1}`,
+          nextRunAt: draft.at,
+          problem: null,
+        } as unknown as ScheduledTask
+        tasks.push(task)
+        return task
+      }),
+    unschedule: (id) =>
+      Effect.sync(
+        () =>
+          void tasks.splice(
+            tasks.findIndex((each) => each.id === id),
+            1,
+          ),
+      ),
+    canMove: Effect.void,
+    moveNext: record("move"),
+    keepSecret: (value) => Effect.as(record("secret")(value), "/secrets/one"),
+    now: () => new Date("2027-01-04T12:00:00"),
     decide: (request) =>
       Effect.sync(() => {
         asked.push(request)
         return allow
-          ? ({ behavior: "allow" } as const)
+          ? ({ behavior: "allow", updatedInput: { ...request.input, ...given } } as const)
           : ({ behavior: "deny", message: "The human said no." } as const)
       }),
   })
-  return { call, asked, done, project: () => project }
+  return { call, asked, done, editor, tasks, project: () => project }
 }
 
 describe("project and MCP server tools", () => {
@@ -141,6 +178,75 @@ describe("project and MCP server tools", () => {
         assert.isTrue((yield* call("mcp_server_update", args)).isError)
       }
       assert.strictEqual(asked.length, 0)
+    }),
+  )
+
+  it.effect("reads one part of the settings, and changes what was passed", () =>
+    Effect.gen(function* () {
+      const { call, asked, editor } = setup()
+      assert.include((yield* call("settings_update", { part: "editor" })).text, '"fontSize": 13')
+      assert.isTrue((yield* call("settings_update", { part: "accounts" })).isError)
+      assert.isTrue(
+        (yield* call("settings_update", { part: "terminal", settings: { shell: "x" } })).isError,
+      )
+      assert.lengthOf(asked, 0)
+      yield* call("settings_update", { part: "editor", settings: { fontSize: 15 } })
+      assert.strictEqual(asked[0]?.toolName, "SettingsUpdate")
+      assert.strictEqual(editor["fontSize"], 15)
+    }),
+  )
+
+  it.effect("sets the theme only in an open window", () =>
+    Effect.gen(function* () {
+      const { call, done } = setup()
+      const changed = yield* call("theme_set", { theme: "tokyo-night" })
+      assert.include(changed.text, "Tokyo Night")
+      assert.deepStrictEqual(done, [["theme", { scheme: null, theme: "tokyo-night" }]])
+      assert.isTrue((yield* call("theme_set", { theme: "nope" })).isError)
+      assert.isTrue((yield* call("theme_set", {})).isError)
+      const closed = setup(true, { windows: false })
+      assert.isTrue((yield* closed.call("theme_set", { scheme: "dark" })).isError)
+    }),
+  )
+
+  it.effect("schedules, lists and cancels threads", () =>
+    Effect.gen(function* () {
+      const { call, asked, tasks } = setup()
+      const wanted = {
+        action: "create",
+        prompt: "Update the deps",
+        at: "2027-01-05T09:00",
+        repeat: "weekday",
+      }
+      assert.isTrue((yield* call("schedule_task", { ...wanted, at: "2027-01-04T11:00" })).isError)
+      assert.isTrue((yield* call("schedule_task", { ...wanted, at: "tomorrow" })).isError)
+      assert.lengthOf(asked, 0)
+      const made = yield* call("schedule_task", wanted)
+      assert.include(made.text, "Every weekday at 9:00 AM")
+      assert.strictEqual(tasks[0]?.nextRunAt, new Date("2027-01-05T09:00").toISOString())
+      assert.include((yield* call("schedule_task", { action: "list" })).text, "task-1")
+      assert.isTrue((yield* call("schedule_task", { action: "cancel", id: "no" })).isError)
+      yield* call("schedule_task", { action: "cancel", id: "task-1" })
+      assert.lengthOf(tasks, 0)
+      assert.isTrue(alwaysAsks("ScheduleTask", wanted))
+      assert.isFalse(alwaysAsks("ScheduleTask", { action: "cancel", id: "task-1" }))
+    }),
+  )
+
+  it.effect("gives the agent the secret's file, never its value", () =>
+    Effect.gen(function* () {
+      const wanted = { label: "npm token", reason: "Publish the package." }
+      const { call, asked, done } = setup(true, { given: { secret: " npm_abc123 " } })
+      const told = yield* call("request_secret", wanted)
+      assert.isFalse(told.isError)
+      assert.include(told.text, "/secrets/one")
+      assert.notInclude(told.text, "npm_abc123")
+      assert.deepStrictEqual(done, [["secret", "npm_abc123"]])
+      assert.isTrue(alwaysAsks("SecretRequest", asked[0]?.input))
+      assert.isTrue((yield* setup().call("request_secret", wanted)).isError)
+      assert.isTrue(
+        (yield* call("request_secret", { ...wanted, url: "javascript:alert(1)" })).isError,
+      )
     }),
   )
 

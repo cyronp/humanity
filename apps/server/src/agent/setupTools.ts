@@ -1,7 +1,13 @@
 import {
   BranchPrefix,
   CheckSuite,
+  AgentProvider,
+  COLOR_THEME_IDS,
+  ColorScheme,
+  colorThemeName,
+  describeWhen,
   isNoProject,
+  MAX_SCHEDULED_TASKS,
   MAX_CHECK_SUITES,
   MAX_SETUP_SCRIPT_LENGTH,
   McpServerName,
@@ -11,13 +17,19 @@ import {
   MergeMethod,
   type Project,
   type ProjectSettings,
+  ReasoningEffort,
+  type ScheduledTask,
+  ScheduleRepeat,
   secretsInLine,
+  SETTINGS_PART_NAMES,
   SETUP_ASKS,
   type SetupToolName,
+  type ThemeChange,
 } from "@humanity/contracts"
 import { Effect, Option, Schema } from "effect"
 import { randomUUID } from "node:crypto"
 import type { ToolText } from "../terminal/agentTools.ts"
+import type { SettingsSource } from "./appSettings.ts"
 import type { PermissionDecision, ToolPermissionRequest } from "./AgentRunner.ts"
 
 export const SETUP_TOOL_DEFINITIONS = [
@@ -82,6 +94,91 @@ export const SETUP_TOOL_DEFINITIONS = [
     },
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
   },
+  {
+    name: "settings_update",
+    title: "Change Humanity's settings",
+    description:
+      "Changes Humanity's own settings when the human asks, one `part` of them at a time. Call it with only `part` first: it reads the settings there with their values, and `settings` then takes the ones to change. Permissions, accounts, keys and which programs run are the human's alone, in Settings. The theme is theme_set's.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        part: { type: "string", enum: [...SETTINGS_PART_NAMES] },
+        settings: { type: "object" },
+      },
+      required: ["part"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  },
+  {
+    name: "theme_set",
+    title: "Change the theme",
+    description:
+      "Changes how Humanity looks when the human asks: light, dark or as the system, and the color theme.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        scheme: { type: "string", enum: [...ColorScheme.literals] },
+        theme: { type: "string", enum: [...COLOR_THEME_IDS] },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  },
+  {
+    name: "schedule_task",
+    title: "Schedule a thread",
+    description:
+      "Opens a new thread in this project at a set time, once or on a repeat, when the human asks. The human always confirms it. `create` takes `prompt`, the thread's whole first message, as it sees nothing of this one, and `at`, the computer's local time (`2027-01-05T09:00`). It runs while Humanity is open; one missed runs once when Humanity opens again. `list` shows what this project has, `cancel` takes an `id`.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        action: { type: "string", enum: ["create", "list", "cancel"] },
+        prompt: { type: "string" },
+        title: { type: "string" },
+        at: { type: "string" },
+        repeat: { type: "string", enum: [...ScheduleRepeat.literals] },
+        provider: { type: "string", enum: [...AgentProvider.literals] },
+        model: { type: "string" },
+        effort: { type: "string", enum: [...ReasoningEffort.literals] },
+        worktree: { type: "boolean", description: "Give each thread a worktree of its own." },
+        id: { type: "string" },
+      },
+      required: ["action"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  },
+  {
+    name: "worktree_handoff",
+    title: "Move this thread to a worktree",
+    description:
+      "Moves this thread from the project's checkout to a git worktree and branch of its own, when the human asks. Uncommitted changes stay in the checkout: commit what should come along. The move happens when your turn ends, so end it right after; Humanity then sends you `next`, what is left to do.",
+    inputSchema: {
+      type: "object",
+      properties: { next: { type: "string" } },
+      required: ["next"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  },
+  {
+    name: "request_secret",
+    title: "Ask for a secret",
+    description:
+      'Asks the human for one key, token or password in a private field, when a task needs one. Never ask for it in the chat. You get the path of a file that holds it, not the value: read it only inside the command that uses it, such as `--token "$(cat <path>)"`, and never print it. The file is deleted when this thread\'s agent stops.',
+    inputSchema: {
+      type: "object",
+      properties: {
+        label: { type: "string", description: "What it is: `npm token`." },
+        reason: { type: "string", description: "What you will use it for, in a sentence." },
+        url: { type: "string", description: "The page where the human finds or makes it." },
+      },
+      required: ["label", "reason"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+  },
 ] as const satisfies ReadonlyArray<{
   readonly name: SetupToolName
   readonly [key: string]: unknown
@@ -117,6 +214,50 @@ const ServerArgs = Schema.Struct({
   url: Schema.optional(McpUrl),
 })
 
+const SettingsArgs = Schema.Struct({
+  part: Schema.Literals(SETTINGS_PART_NAMES),
+  settings: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
+})
+
+const ThemeArgs = Schema.Struct({
+  scheme: Schema.optional(ColorScheme),
+  theme: Schema.optional(Schema.Literals(COLOR_THEME_IDS)),
+})
+
+const Words = Schema.Trim.check(Schema.isNonEmpty())
+
+const ScheduleArgs = Schema.Struct({
+  action: Schema.Literals(["create", "list", "cancel"]),
+  prompt: Schema.optional(Words),
+  title: Schema.optional(Words.check(Schema.isMaxLength(200))),
+  at: Schema.optional(Schema.String),
+  repeat: Schema.optional(ScheduleRepeat),
+  provider: Schema.optional(AgentProvider),
+  model: Schema.optional(Schema.String),
+  effort: Schema.optional(ReasoningEffort),
+  worktree: Schema.optional(Schema.Boolean),
+  id: Schema.optional(Schema.String),
+})
+
+const MoveArgs = Schema.Struct({ next: Words })
+
+const SecretArgs = Schema.Struct({
+  label: Words.check(Schema.isMaxLength(80)),
+  reason: Words.check(Schema.isMaxLength(300)),
+  url: Schema.optional(McpUrl),
+})
+
+export interface ScheduleDraft {
+  readonly title: string
+  readonly prompt: string
+  readonly at: string
+  readonly repeat: ScheduleRepeat | null
+  readonly provider: AgentProvider | undefined
+  readonly model: string | undefined
+  readonly effort: ReasoningEffort | null
+  readonly worktree: boolean
+}
+
 export interface SetupSource {
   readonly project: Effect.Effect<Project, string>
   readonly rename: (name: string) => Effect.Effect<unknown, string>
@@ -125,6 +266,15 @@ export interface SetupSource {
   readonly addServer: (name: string, transport: McpTransportInput) => Effect.Effect<unknown, string>
   readonly turnServer: (name: string, on: boolean) => Effect.Effect<unknown, string>
   readonly removeServer: (name: string) => Effect.Effect<unknown, string>
+  readonly settings: SettingsSource
+  readonly setTheme: (change: ThemeChange) => Effect.Effect<{ readonly heard: boolean }>
+  readonly schedules: Effect.Effect<ReadonlyArray<ScheduledTask>>
+  readonly schedule: (draft: ScheduleDraft) => Effect.Effect<ScheduledTask, string>
+  readonly unschedule: (id: string) => Effect.Effect<unknown>
+  readonly canMove: Effect.Effect<void, string>
+  readonly moveNext: (next: string) => Effect.Effect<void>
+  readonly keepSecret: (value: string) => Effect.Effect<string, string>
+  readonly now?: () => Date
   readonly decide: (request: ToolPermissionRequest) => Effect.Effect<PermissionDecision>
 }
 
@@ -263,10 +413,158 @@ export const makeSetupTools = (source: SetupSource) => {
       }
     }).pipe(Effect.catch((reason) => Effect.succeed(fail(`Nothing changed: ${reason}`))))
 
+  const settings = (args: unknown, toolUseId: string | undefined) =>
+    Effect.gen(function* () {
+      const decoded = Schema.decodeUnknownOption(SettingsArgs)(args)
+      if (Option.isNone(decoded)) {
+        return fail(`Nothing changed: pass \`part\`, one of ${SETTINGS_PART_NAMES.join(", ")}.`)
+      }
+      const { part, settings: change = {} } = decoded.value
+      const read = Effect.map(source.settings.read(part), (values) =>
+        JSON.stringify(values, null, 2),
+      )
+      if (Object.keys(change).length === 0) return ok(yield* read)
+      yield* source.settings.check(part, change)
+      const decision = yield* allowed("settings_update", { part, settings: change }, toolUseId)
+      if (decision.behavior === "deny") return fail(decision.message)
+      yield* source.settings.save(part, change)
+      return ok(`Changed. They are now:\n${yield* read}`)
+    }).pipe(Effect.catch((reason) => Effect.succeed(fail(`Nothing changed: ${reason}`))))
+
+  const theme = (args: unknown, toolUseId: string | undefined) =>
+    Effect.gen(function* () {
+      const decoded = Schema.decodeUnknownOption(ThemeArgs)(args)
+      const change = Option.getOrUndefined(decoded)
+      if (change === undefined || (change.scheme === undefined && change.theme === undefined)) {
+        return fail(
+          `Nothing changed: pass \`scheme\` (${ColorScheme.literals.join(", ")}) or \`theme\` (${COLOR_THEME_IDS.join(", ")}).`,
+        )
+      }
+      const decision = yield* allowed("theme_set", change, toolUseId)
+      if (decision.behavior === "deny") return fail(decision.message)
+      const { heard } = yield* source.setTheme({
+        scheme: change.scheme ?? null,
+        theme: change.theme ?? null,
+      })
+      if (!heard) return fail("Nothing changed: no Humanity window is open.")
+      return ok(
+        `Changed${change.theme === undefined ? "" : ` to ${colorThemeName(change.theme)}`}. The human sees it now.`,
+      )
+    })
+
+  const describeTask = (task: ScheduledTask): string =>
+    [
+      `- ${task.id} "${task.title}"`,
+      task.nextRunAt === null ? "will not run again" : describeWhen(task.nextRunAt, task.repeat),
+      ...(task.problem === null ? [] : [`last time: ${task.problem}`]),
+    ].join(" · ")
+
+  const schedule = (args: unknown, toolUseId: string | undefined) =>
+    Effect.gen(function* () {
+      const decoded = Schema.decodeUnknownOption(ScheduleArgs)(args)
+      if (Option.isNone(decoded)) {
+        return fail("Nothing changed: the arguments do not match schedule_task's input schema.")
+      }
+      const wanted = decoded.value
+      const tasks = yield* source.schedules
+      if (wanted.action === "list") {
+        return ok(
+          tasks.length === 0 ? "Nothing is scheduled here." : tasks.map(describeTask).join("\n"),
+        )
+      }
+      if (wanted.action === "cancel") {
+        const task = tasks.find((each) => each.id === wanted.id)
+        if (task === undefined) {
+          return fail("Nothing changed: no scheduled thread here has that `id`. `list` shows them.")
+        }
+        const decision = yield* allowed(
+          "schedule_task",
+          { action: "cancel", id: task.id, title: task.title },
+          toolUseId,
+        )
+        if (decision.behavior === "deny") return fail(decision.message)
+        yield* source.unschedule(task.id)
+        return ok(`Canceled "${task.title}".`)
+      }
+      const now = (source.now ?? (() => new Date()))()
+      const at = new Date(wanted.at ?? "")
+      if (wanted.prompt === undefined || Number.isNaN(at.getTime())) {
+        return fail(
+          "Nothing was scheduled: pass `prompt`, and `at` as a local date and time such as `2027-01-05T09:00`.",
+        )
+      }
+      if (at <= now) {
+        return fail(
+          `Nothing was scheduled: that time has passed. It is ${now.toString()} on this computer.`,
+        )
+      }
+      if (tasks.length >= MAX_SCHEDULED_TASKS) {
+        return fail(`Nothing was scheduled: this project already has ${tasks.length}.`)
+      }
+      const title = wanted.title ?? wanted.prompt.split("\n")[0]?.slice(0, 80) ?? "Scheduled thread"
+      const decision = yield* allowed("schedule_task", { ...wanted, title }, toolUseId)
+      if (decision.behavior === "deny") return fail(decision.message)
+      const task = yield* source.schedule({
+        title,
+        prompt: wanted.prompt,
+        at: at.toISOString(),
+        repeat: wanted.repeat ?? null,
+        provider: wanted.provider,
+        model: wanted.model,
+        effort: wanted.effort ?? null,
+        worktree: wanted.worktree === true,
+      })
+      return ok(`Scheduled:\n${describeTask(task)}\nThe human sees it in Settings, under Chat.`)
+    }).pipe(Effect.catch((reason) => Effect.succeed(fail(`Nothing was scheduled: ${reason}`))))
+
+  const move = (args: unknown, toolUseId: string | undefined) =>
+    Effect.gen(function* () {
+      const decoded = Schema.decodeUnknownOption(MoveArgs)(args)
+      if (Option.isNone(decoded)) return fail("Pass `next`: what is left to do after the move.")
+      yield* source.canMove
+      const decision = yield* allowed("worktree_handoff", decoded.value, toolUseId)
+      if (decision.behavior === "deny") return fail(decision.message)
+      yield* source.moveNext(decoded.value.next)
+      return ok(
+        "The thread moves when your turn ends. End it now, without more tool calls; Humanity sends you `next` in the worktree.",
+      )
+    }).pipe(Effect.catch((reason) => Effect.succeed(fail(`The thread stays: ${reason}`))))
+
+  const secret = (args: unknown, toolUseId: string | undefined) =>
+    Effect.gen(function* () {
+      const decoded = Schema.decodeUnknownOption(SecretArgs)(args)
+      if (Option.isNone(decoded)) {
+        return fail(
+          "Nobody was asked: pass `label` and `reason`, both short, and `url` only as an http(s) address.",
+        )
+      }
+      const decision = yield* allowed("request_secret", decoded.value, toolUseId)
+      if (decision.behavior === "deny") return fail(decision.message)
+      const value = decision.updatedInput?.["secret"]
+      if (typeof value !== "string" || value.trim() === "") {
+        return fail("The human gave no value. Go on without it, or ask what to do.")
+      }
+      const path = yield* source.keepSecret(value.trim())
+      return ok(
+        `The human gave the ${decoded.value.label}. It is in ${path}, for this thread only. Read the file inside the command that uses it; never print it, copy it or commit it.`,
+      )
+    }).pipe(Effect.catch((reason) => Effect.succeed(fail(`The secret was not kept: ${reason}`))))
+
+  const calls: Readonly<
+    Record<SetupToolName, (args: unknown, toolUseId: string | undefined) => Effect.Effect<ToolText>>
+  > = {
+    project_update: project,
+    mcp_server_update: server,
+    settings_update: settings,
+    theme_set: theme,
+    schedule_task: schedule,
+    worktree_handoff: move,
+    request_secret: secret,
+  }
+
   return (
     tool: SetupToolName,
     args: unknown,
     toolUseId?: string | undefined,
-  ): Effect.Effect<ToolText> =>
-    tool === "project_update" ? project(args, toolUseId) : server(args, toolUseId)
+  ): Effect.Effect<ToolText> => calls[tool](args, toolUseId)
 }

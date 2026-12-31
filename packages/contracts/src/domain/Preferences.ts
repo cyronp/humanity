@@ -153,12 +153,12 @@ export const HUMANITY_TOOL_TOKENS: Readonly<Record<keyof ToolsPreferences, numbe
   terminals: 1_550,
   openThread: 2_050,
   skills: 250,
-  preview: 1_300,
+  preview: 1_400,
   checks: 350,
   forge: 2_100,
-  visuals: 1_100,
+  visuals: 1_400,
   review: 450,
-  setup: 550,
+  setup: 1_450,
 }
 
 export const HUMANITY_TOKENS_PER_SKILL = 60

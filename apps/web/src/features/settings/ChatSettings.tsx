@@ -25,6 +25,7 @@ import {
   SettingsRow,
   SettingsRows,
 } from "./SettingsLayout.tsx"
+import { ScheduledThreads } from "./ScheduledThreads.tsx"
 import { SwitchSetting } from "./SettingsFields.tsx"
 import { VoiceSettings } from "./VoiceSettings.tsx"
 import { useComposerPreferences } from "./composerPreferences.ts"
@@ -63,6 +64,9 @@ export function ChatSettings() {
         </SettingsGroup>
         <SettingsGroup title="Finished threads">
           <FinishedThreadSettings />
+        </SettingsGroup>
+        <SettingsGroup title="Schedule">
+          <ScheduledThreads />
         </SettingsGroup>
         <SettingsGroup title="Composer">
           <ComposerSettings />

@@ -2,12 +2,12 @@ import type { ToolsPreferences } from "@humanity/contracts"
 import { cn } from "cn"
 import {
   ArrowRight,
+  CalendarClock,
   CircleCheck,
   CircleX,
   Globe,
   MessageSquare,
   ShieldCheck,
-  Plug,
   SlidersHorizontal,
   Sparkles,
 } from "lucide-react"
@@ -95,7 +95,7 @@ const PICTURES: Readonly<Record<keyof ToolsPreferences, ReactNode>> = {
   setup: (
     <span className="flex flex-col gap-1">
       <Line icon={<SlidersHorizontal />}>Checks: npm run test</Line>
-      <Line icon={<Plug />}>Sentry added</Line>
+      <Line icon={<CalendarClock />}>Every weekday at 9:00</Line>
     </span>
   ),
   skills: (

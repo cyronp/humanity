@@ -176,6 +176,19 @@ export const PREVIEW_TOOL_DEFINITIONS = [
     },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   },
+  {
+    name: "preview_record",
+    title: "Record the page",
+    description:
+      "Records a video of the page the Browser shows, to show the human how something moves or works: `start`, use the page, then `stop`, which gives the file's path. It stops by itself after two minutes. Needs the desktop app.",
+    inputSchema: {
+      type: "object",
+      properties: { action: { type: "string", enum: ["start", "stop"] } },
+      required: ["action"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
 ]
 
 const NavigateArgs = Schema.Struct({ url: Schema.String })
@@ -202,6 +215,7 @@ const ResizeArgs = Schema.Struct({
   width: Schema.optional(Schema.Int),
   height: Schema.optional(Schema.Int),
 })
+const RecordArgs = Schema.Struct({ action: Schema.Literals(["start", "stop"]) })
 const InspectArgs = Schema.Struct({ selector: Schema.optional(Schema.String) })
 
 export interface PreviewToolsDeps {
@@ -421,6 +435,17 @@ export const makePreviewTools = (deps: PreviewToolsDeps) => {
       return "isError" in reply ? reply : ok(reply.text)
     })
 
+  const record = (args: unknown) =>
+    Effect.gen(function* () {
+      const decoded = decode(RecordArgs, args)
+      if (Option.isNone(decoded)) return invalid("preview_record")
+      const reply = yield* ask(
+        { _tag: "Record", on: decoded.value.action === "start" },
+        SCREENSHOT_TIMEOUT,
+      )
+      return "isError" in reply ? reply : ok(reply.text)
+    })
+
   return (
     tool: PreviewToolName,
     args: unknown,
@@ -443,6 +468,8 @@ export const makePreviewTools = (deps: PreviewToolsDeps) => {
         return waitFor(args)
       case "preview_resize":
         return resize(args)
+      case "preview_record":
+        return record(args)
     }
   }
 }

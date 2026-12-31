@@ -57,10 +57,23 @@ export const isAppToolName = (name: string): name is AppToolName =>
 export const SETUP_ASKS = {
   project_update: "ProjectUpdate",
   mcp_server_update: "McpServerUpdate",
+  settings_update: "SettingsUpdate",
+  theme_set: "ThemeSet",
+  schedule_task: "ScheduleTask",
+  worktree_handoff: "WorktreeHandoff",
+  request_secret: "SecretRequest",
 } as const
 export type SetupToolName = keyof typeof SETUP_ASKS
 
-export const SETUP_TOOL_NAMES = ["project_update", "mcp_server_update"] as const
+export const SETUP_TOOL_NAMES = [
+  "project_update",
+  "mcp_server_update",
+  "settings_update",
+  "theme_set",
+  "schedule_task",
+  "worktree_handoff",
+  "request_secret",
+] as const satisfies ReadonlyArray<SetupToolName>
 
 export const SETUP_TOOLS: ReadonlyArray<string> = SETUP_TOOL_NAMES.map(humanityTool)
 
@@ -92,6 +105,7 @@ export const PREVIEW_TOOL_NAMES = [
   "preview_act",
   "preview_wait_for",
   "preview_resize",
+  "preview_record",
 ] as const
 export type PreviewToolName = (typeof PREVIEW_TOOL_NAMES)[number]
 
@@ -162,6 +176,7 @@ export const VISUAL_TOOL_NAMES = [
   "show_numbers",
   "show_comparison",
   "show_timeline",
+  "show_page",
 ] as const
 export type VisualToolName = (typeof VISUAL_TOOL_NAMES)[number]
 

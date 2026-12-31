@@ -334,6 +334,13 @@ export function BrowserView({
           ].join(" "),
         )
       }
+      if (action._tag === "Record" && !action.on) {
+        const saved = await recorder.finishForAgent()
+        if (saved === undefined) return refuse("Nothing is being recorded.")
+        return saved._tag === "Saved"
+          ? done(`Recorded the page. The video is ${saved.path}`)
+          : refuse(saved._tag === "Failed" ? saved.reason : "The recording was not saved.")
+      }
       const page = currentPage()
       if (page === undefined)
         return refuse("The Browser shows no page. preview_navigate opens one.")
@@ -363,7 +370,9 @@ export function BrowserView({
                 ? "Using the page"
                 : action._tag === "WaitFor"
                   ? "Waiting for the page"
-                  : "Inspecting the page",
+                  : action._tag === "Record"
+                    ? "Recording the page"
+                    : "Inspecting the page",
         )
       }
       const control = page.control
@@ -453,6 +462,14 @@ export function BrowserView({
           return refuse(
             `${what} was ${action.gone ? "still" : "not"} there after ${action.timeoutMs / 1000} seconds.`,
           )
+        }
+        case "Record": {
+          const shown = activeTab(latest.current)
+          if (shown === undefined) return refuse("The Browser shows no page.")
+          const problem = await recorder.start(guest, shown.id, true)
+          return problem === undefined
+            ? done(`Recording ${page.url}, for up to two minutes. \`stop\` saves it.`)
+            : refuse(problem)
         }
         case "Inspect": {
           const inspection = (await control.execute(inspectScript(action.selector))) as Inspection

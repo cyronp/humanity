@@ -1,4 +1,4 @@
-import type { SessionEvent } from "@humanity/contracts"
+import type { AppEvent, SessionEvent } from "@humanity/contracts"
 import { Context, Effect, Layer, PubSub, type Scope } from "effect"
 
 const FORWARDED: ReadonlySet<SessionEvent["_tag"]> = new Set([
@@ -26,6 +26,8 @@ export class SessionEvents extends Context.Service<
     >
     readonly publishListChanged: Effect.Effect<void>
     readonly subscribeListChanged: Effect.Effect<PubSub.Subscription<void>, never, Scope.Scope>
+    readonly publishApp: (event: AppEvent) => Effect.Effect<{ readonly heard: boolean }>
+    readonly subscribeApp: Effect.Effect<PubSub.Subscription<AppEvent>, never, Scope.Scope>
     readonly forget: (sessionId: string) => Effect.Effect<void>
   }
 >()("humanity/SessionEvents") {
@@ -34,6 +36,8 @@ export class SessionEvents extends Context.Service<
     Effect.gen(function* () {
       const hubs = new Map<string, PubSub.PubSub<SessionEvent>>()
       const listChanged = yield* PubSub.sliding<void>(1)
+      const app = yield* PubSub.sliding<AppEvent>(256)
+      let windows = 0
       const all = yield* PubSub.sliding<{
         readonly sessionId: string
         readonly event: SessionEvent
@@ -51,7 +55,10 @@ export class SessionEvents extends Context.Service<
       yield* Effect.addFinalizer(() =>
         Effect.andThen(
           Effect.forEach(hubs.values(), (pubsub) => PubSub.shutdown(pubsub), { discard: true }),
-          Effect.andThen(PubSub.shutdown(listChanged), PubSub.shutdown(all)),
+          Effect.andThen(
+            PubSub.shutdown(listChanged),
+            Effect.andThen(PubSub.shutdown(all), PubSub.shutdown(app)),
+          ),
         ),
       )
 
@@ -67,6 +74,12 @@ export class SessionEvents extends Context.Service<
         subscribe: (sessionId) => Effect.flatMap(hub(sessionId), PubSub.subscribe),
         publishListChanged: PubSub.publish(listChanged, undefined).pipe(Effect.asVoid),
         subscribeListChanged: PubSub.subscribe(listChanged),
+        publishApp: (event) =>
+          Effect.map(PubSub.publish(app, event), () => ({ heard: windows > 0 })),
+        subscribeApp: Effect.acquireRelease(
+          Effect.sync(() => void windows++),
+          () => Effect.sync(() => void windows--),
+        ).pipe(Effect.andThen(PubSub.subscribe(app))),
         forget: (sessionId) =>
           Effect.suspend(() => {
             const existing = hubs.get(sessionId)

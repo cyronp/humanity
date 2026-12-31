@@ -51,7 +51,7 @@ const TOOLS: ReadonlyArray<{
   {
     tool: "visuals",
     label: "Visuals in the chat",
-    detail: "Draws charts, comparisons and timelines in its reply",
+    detail: "Draws charts, comparisons, timelines and pages in its reply",
   },
   {
     tool: "review",
@@ -65,8 +65,8 @@ const TOOLS: ReadonlyArray<{
   },
   {
     tool: "setup",
-    label: "Project settings and MCP servers",
-    detail: "Changes them when you ask; servers and scripts always ask you",
+    label: "Settings, schedules and secrets",
+    detail: "Changes settings, MCP servers and the theme, schedules threads and asks for keys",
   },
   {
     tool: "skills",

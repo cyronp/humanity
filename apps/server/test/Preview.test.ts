@@ -144,6 +144,25 @@ describe("PreviewService", () => {
 })
 
 describe("PreviewFiles", () => {
+  it.live("serves an agent's page alone, with scripts but no network", () =>
+    Effect.gen(function* () {
+      const { home } = yield* setup()
+      const machine: Machine = { netstat: "", processes: "", answering: new Set(), ran: [] }
+      yield* Effect.gen(function* () {
+        const files = yield* PreviewFiles
+        const url = yield* files.urlForPage("<h1>Mockup</h1>")
+        assert.strictEqual(yield* files.urlForPage("<h1>Mockup</h1>"), url)
+        const page = yield* Effect.promise(() => fetch(url))
+        assert.match(yield* Effect.promise(() => page.text()), /^<h1>Mockup<\/h1><style>/)
+        const policy = page.headers.get("content-security-policy") ?? ""
+        assert.include(policy, "sandbox allow-scripts;")
+        assert.include(policy, "default-src 'none'")
+        assert.notInclude(policy, "allow-same-origin")
+        assert.strictEqual((yield* Effect.promise(() => fetch(`${url}/x`))).status, 404)
+      }).pipe(Effect.provide(layerFor(home, machine)))
+    }),
+  )
+
   it.live("serves a thread's HTML file and what it loads, and nothing outside its folder", () =>
     Effect.gen(function* () {
       const { home, repo } = yield* setup()

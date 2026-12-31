@@ -19,6 +19,7 @@ import {
   Scaling,
   ScanSearch,
   Server,
+  Video,
 } from "lucide-react"
 import { requestPreview } from "@/features/browser/browser"
 import { usePaneOwner } from "@/features/layout/pane"
@@ -225,6 +226,27 @@ function Summary({ toolName, input, call, state }: ToolCallProps) {
         </Line>
       )
     }
+    case "preview_record": {
+      const stops = stringField(input, "action") === "stop"
+      return (
+        <Line
+          verb={said(
+            state,
+            stops
+              ? {
+                  doing: "Saving the recording",
+                  done: "Recorded the page",
+                  asked: "Stop recording",
+                }
+              : {
+                  doing: "Starting to record",
+                  done: "Started recording the page",
+                  asked: "Record the page",
+                },
+          )}
+        />
+      )
+    }
     case "preview_wait_for":
       return (
         <Line verb={said(state, { doing: "Waiting for", done: "Waited for", asked: "Wait for" })}>
@@ -273,6 +295,8 @@ function Icon({ toolName }: ToolCallProps) {
       return <Clock />
     case "preview_resize":
       return <Scaling />
+    case "preview_record":
+      return <Video />
     default:
       return <Globe />
   }

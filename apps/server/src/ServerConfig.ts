@@ -29,6 +29,7 @@ export interface ServerConfigShape {
   readonly envDir: string
   readonly backupsDir: string
   readonly screenshotsDir: string
+  readonly secretsDir: string
   readonly capturesDir: string
   readonly speechDir: string
   readonly webDist: string | undefined
@@ -67,6 +68,7 @@ const make = (options: {
     envDir: join(home, "env"),
     backupsDir: join(home, "backups"),
     screenshotsDir: join(home, "screenshots"),
+    secretsDir: join(home, "secrets"),
     capturesDir: join(home, "captures"),
     speechDir: join(home, "speech"),
     webDist: options.webDist,

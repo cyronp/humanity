@@ -66,6 +66,7 @@ export const PreviewAgentAction = Schema.Union([
     width: Schema.NullOr(Schema.Int),
     height: Schema.NullOr(Schema.Int),
   }),
+  Schema.TaggedStruct("Record", { on: Schema.Boolean }),
 ])
 export type PreviewAgentAction = typeof PreviewAgentAction.Type
 
