@@ -23,7 +23,7 @@ export type SessionStatus = typeof SessionStatus.Type
 export const SessionOrigin = Schema.Literals(["humanity", "claude-code"])
 export type SessionOrigin = typeof SessionOrigin.Type
 
-export const SessionRelation = Schema.Literals(["opened", "forked"])
+export const SessionRelation = Schema.Literals(["opened", "forked", "side"])
 export type SessionRelation = typeof SessionRelation.Type
 
 export const ReasoningEffort = Schema.Literals(["low", "medium", "high", "xhigh", "max"])
@@ -32,6 +32,20 @@ export type ReasoningEffort = typeof ReasoningEffort.Type
 export const isReasoningEffort = Schema.is(ReasoningEffort)
 
 export const ModelEfforts = Schema.optional(Schema.Array(ReasoningEffort))
+
+export const GoalStatus = Schema.Literals(["running", "waiting", "paused", "completed", "limit"])
+export type GoalStatus = typeof GoalStatus.Type
+
+export const goalGoesOn = (status: GoalStatus | null | undefined): boolean =>
+  status === "running" || status === "waiting"
+
+export const withoutGoalSignal = (text: string): string =>
+  text.replace(/(?:^|\n)[\s*_`>#-]*GOAL_[A-Z]*[\s*_`.!]*$/, "")
+
+export const RESTART_NOTICE =
+  "The Humanity daemon restarted while the agent was working. Send a message to resume."
+
+export const RESUME_MESSAGE = "Go on from where you stopped."
 
 export const Session = Schema.Struct({
   id: SessionId,
@@ -58,6 +72,10 @@ export const Session = Schema.Struct({
   sidebarGroupId: Schema.optional(Schema.NullOr(Schema.String)),
   unreadAt: Schema.optional(Schema.NullOr(Schema.String)),
   cliSince: Schema.optional(Schema.NullOr(Schema.String)),
+  goal: Schema.optional(Schema.NullOr(GoalStatus)),
+  startsAfter: Schema.optional(
+    Schema.Struct({ queuedId: Schema.String, threads: Schema.Array(Schema.String) }),
+  ),
   createdAt: Schema.String,
   updatedAt: Schema.String,
 })
@@ -83,6 +101,47 @@ export const ContextUsage = Schema.Struct({
   maxTokens: Schema.Number,
 })
 export type ContextUsage = typeof ContextUsage.Type
+
+export const GoalSpec = Schema.Struct({
+  objective: Schema.NonEmptyString.check(Schema.isMaxLength(6000)),
+  maxTurns: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 50 })),
+  delegate: Schema.Boolean,
+  checks: Schema.Boolean,
+})
+export const GoalCommand = Schema.Union([
+  Schema.TaggedStruct("start", { spec: GoalSpec }),
+  Schema.TaggedStruct("pause", {}),
+  Schema.TaggedStruct("resume", {}),
+  Schema.TaggedStruct("clear", {}),
+])
+export type GoalCommand = typeof GoalCommand.Type
+export const ThreadGoal = Schema.Struct({
+  spec: GoalSpec,
+  turns: Schema.Int,
+  status: GoalStatus,
+})
+export type ThreadGoal = typeof ThreadGoal.Type
+
+export const DeliveryStatus = Schema.Literals([
+  "sent",
+  "submitted",
+  "accepted",
+  "providerQueued",
+  "queued",
+  "scheduled",
+  "budget",
+  "uncertain",
+])
+export type DeliveryStatus = typeof DeliveryStatus.Type
+
+export const AgentCapabilities = Schema.Struct({
+  steering: Schema.Literals(["native", "inbox", "concurrent", "none"]),
+  stopTask: Schema.Boolean,
+  pdf: Schema.Boolean,
+  nativeFork: Schema.Boolean,
+  reportsCost: Schema.Boolean,
+})
+export type AgentCapabilities = typeof AgentCapabilities.Type
 
 export const PlanWindow = Schema.Struct({
   utilization: Schema.Number,
@@ -219,6 +278,7 @@ export const QueuedMessage = Schema.Struct({
   attachments: Schema.Array(Schema.String),
   createdAt: Schema.String,
   sendAt: Schema.optional(Schema.String),
+  after: Schema.optional(Schema.Array(Schema.String)),
 })
 export type QueuedMessage = typeof QueuedMessage.Type
 

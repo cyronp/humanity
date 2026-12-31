@@ -1,15 +1,20 @@
 import { SessionsRpcs } from "@humanity/contracts"
 import { Effect } from "effect"
 import { PullRequestService } from "../services/PullRequestService.ts"
+import { SessionEvents } from "../services/SessionEvents.ts"
 import { SessionService } from "../services/SessionService.ts"
 import { ThreadTelemetry } from "../services/ThreadTelemetry.ts"
 
 export const SessionsHandlers = SessionsRpcs.toLayer(
   Effect.gen(function* () {
     const sessions = yield* SessionService
+    const events = yield* SessionEvents
     const pullRequests = yield* PullRequestService
     const telemetry = yield* ThreadTelemetry
     return SessionsRpcs.of({
+      "Sessions.goal": ({ sessionId, command }) => sessions.goal(sessionId, command),
+      "Sessions.sideChat": ({ sessionId, question }) => sessions.sideChat(sessionId, question),
+      "Sessions.accountLimits": ({ refresh }) => sessions.accountLimits(refresh),
       "Sessions.watchAll": () => sessions.watchAll,
       "Sessions.watchTelemetry": () => telemetry.watch,
       "Sessions.get": ({ sessionId }) => sessions.get(sessionId),
@@ -37,6 +42,7 @@ export const SessionsHandlers = SessionsRpcs.toLayer(
       "Sessions.setNotes": ({ sessionId, text }) => sessions.setNotes(sessionId, text),
       "Sessions.timeSpent": ({ sessionId }) => sessions.timeSpent(sessionId),
       "Sessions.sendMessage": ({
+        commandId,
         sessionId,
         text,
         attachments,
@@ -45,7 +51,8 @@ export const SessionsHandlers = SessionsRpcs.toLayer(
         stopFirst,
         sendAt,
       }) =>
-        sessions.sendMessage(sessionId, text, attachments ?? [], mentions ?? [], {
+        sessions.submitMessage(sessionId, text, attachments ?? [], mentions ?? [], {
+          commandId,
           steer: steer === true,
           stopFirst: stopFirst === true,
           ...(sendAt === undefined ? {} : { sendAt }),
@@ -78,6 +85,8 @@ export const SessionsHandlers = SessionsRpcs.toLayer(
         sessions.earlierMessages(sessionId, before),
 
       "Sessions.unqueue": ({ sessionId, queuedId }) => sessions.unqueue(sessionId, queuedId),
+      "Sessions.editQueued": ({ sessionId, queuedId, original, text }) =>
+        sessions.editQueued(sessionId, queuedId, original, text),
       "Sessions.reorderQueue": ({ sessionId, queuedIds }) =>
         sessions.reorderQueue(sessionId, queuedIds),
       "Sessions.startFresh": ({ sessionId }) => sessions.startFresh(sessionId),
@@ -109,6 +118,7 @@ export const SessionsHandlers = SessionsRpcs.toLayer(
       "Sessions.applyArenaRun": (payload) => sessions.applyArenaRun(payload),
       "Sessions.combineArenaRuns": (payload) => sessions.combineArenaRuns(payload),
       "Sessions.usageReport": (payload) => sessions.usageReport(payload),
+      "Sessions.toolOutput": ({ sessionId, toolUseId }) => events.toolOutput(sessionId, toolUseId),
       "Sessions.subscribe": ({ sessionId }) => sessions.subscribe(sessionId),
     })
   }),

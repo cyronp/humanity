@@ -488,6 +488,7 @@ export const AgentRunnerLive = Layer.effect(
                 parent_tool_use_id: null,
               })
             }),
+          steering: "inbox" as const,
           steer: (message: AgentUserMessage) =>
             waitInitialMcp.pipe(
               Effect.andThen(withMentions(options.cwd, message)),
@@ -498,7 +499,7 @@ export const AgentRunnerLive = Layer.effect(
                   parent_tool_use_id: null,
                   priority: "next",
                 })
-                return true
+                return "submitted" as const
               }),
             ),
           interrupt: Effect.suspend(() => {

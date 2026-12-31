@@ -116,11 +116,15 @@ export const childPlace = (child: Session): string =>
       ? `, on branch ${child.branch}`
       : " in the project's checkout"
 
-export const describeChild = (child: Session, totals: DiffTotals | undefined): string =>
+export const describeChild = (
+  child: Session,
+  totals: DiffTotals | undefined,
+  waitsFor?: ReadonlyArray<string> | undefined,
+): string =>
   [
     `${child.id} "${child.title}"`,
     `${PROVIDER_NAMES[child.provider]}${child.model === null ? "" : ` ${child.model}`}`,
-    STATUS[child.status],
+    waitsFor === undefined ? STATUS[child.status] : `not started, waits for ${waitsFor.join(", ")}`,
     isNoProject(child.projectId)
       ? "a folder of its own"
       : child.inWorktree

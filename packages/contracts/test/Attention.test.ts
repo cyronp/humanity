@@ -36,6 +36,12 @@ describe("a pull request that merges when ready", () => {
 })
 
 describe("attentionLevel", () => {
+  it("counts a goal that goes on by itself as working, and one that stopped as not", () => {
+    expect(attentionLevel({ status: "idle", goal: "waiting" }, undefined)).toBe("working")
+    expect(attentionLevel({ status: "idle", goal: "running" }, undefined)).toBe("working")
+    expect(attentionLevel({ status: "idle", goal: "paused" }, undefined)).toBe("recent")
+  })
+
   it("asks for the human when a thread waits, failed, or its pull request's checks failed", () => {
     expect(attentionLevel({ status: "waiting_for_human" }, undefined)).toBe("needs-you")
     expect(attentionLevel({ status: "error" }, undefined)).toBe("needs-you")

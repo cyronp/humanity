@@ -5,7 +5,7 @@ import {
   toolMode,
 } from "@humanity/contracts"
 import { simulateEdit, simulateWrite } from "@humanity/diff"
-import { Context, Effect, Fiber, Layer, Option, Queue, Ref, Stream } from "effect"
+import { Context, Effect, Exit, Fiber, Layer, Option, Queue, Ref, Stream } from "effect"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, isAbsolute, join } from "node:path"
 import { answerMcp, HumanityMcp } from "../mcp/HumanityMcp.ts"
@@ -299,7 +299,7 @@ export const AgentRunnerFake = (script: FakeScript) =>
               }
               yield* emitInit
               yield* runSteps(afterwards)
-            }).pipe(Effect.onInterrupt(() => emitInterrupted))
+            })
 
           yield* Effect.gen(function* () {
             while (true) {
@@ -311,8 +311,13 @@ export const AgentRunnerFake = (script: FakeScript) =>
               } else {
                 const fiber = yield* Effect.forkChild(runTurn(prompt))
                 yield* Ref.set(current, Option.some(fiber))
-                yield* Fiber.await(fiber)
+                if (interruptRequested) {
+                  interruptRequested = false
+                  yield* Fiber.interrupt(fiber)
+                }
+                const exit = yield* Fiber.await(fiber)
                 yield* Ref.set(current, Option.none())
+                if (Exit.isFailure(exit)) yield* emitInterrupted
               }
               pending--
             }
@@ -321,18 +326,21 @@ export const AgentRunnerFake = (script: FakeScript) =>
           return {
             messages: Stream.fromQueue(outbox),
             send: (message: AgentUserMessage) =>
-              Ref.update(log.prompts, (all) => [...all, message.text]).pipe(
+              Effect.sync(() => pending++).pipe(
+                Effect.andThen(Ref.update(log.prompts, (all) => [...all, message.text])),
                 Effect.andThen(Ref.update(log.sent, (all) => [...all, message])),
-                Effect.tap(() => Effect.sync(() => pending++)),
                 Effect.andThen(Queue.offer(prompts, message.text)),
                 Effect.asVoid,
               ),
+            steering: "native" as const,
             steer: (message: AgentUserMessage) =>
               Ref.get(current).pipe(
                 Effect.flatMap((running) =>
                   Option.isNone(running)
-                    ? Effect.succeed(false)
-                    : Ref.update(log.steered, (all) => [...all, message]).pipe(Effect.as(true)),
+                    ? Effect.succeed("rejected" as const)
+                    : Ref.update(log.steered, (all) => [...all, message]).pipe(
+                        Effect.as("accepted" as const),
+                      ),
                 ),
               ),
             interrupt: Ref.get(current).pipe(

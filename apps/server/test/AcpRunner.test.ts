@@ -1173,10 +1173,10 @@ describe("an ACP run", () => {
         product: "Test agent",
         steerPrompt: true,
       }))(runOptions(allow))
-      assert.isFalse(yield* run.steer!({ text: "Too early", attachments: [] }))
+      assert.strictEqual(yield* run.steer!({ text: "Too early", attachments: [] }), "rejected")
       yield* run.send({ text: "Start", attachments: [] })
       yield* waitFor(agent)("session/prompt")
-      assert.isTrue(yield* run.steer!({ text: "Actually do B", attachments: [] }))
+      assert.strictEqual(yield* run.steer!({ text: "Actually do B", attachments: [] }), "submitted")
       const second = yield* waitFor(agent)("session/prompt", 2)
       assert.deepStrictEqual(second?.params, {
         sessionId: SESSION,

@@ -140,7 +140,17 @@ export const formatThreadResult = (options: {
   readonly messages: ReadonlyArray<ChatMessage>
   readonly calls?: ReadonlyArray<ToolCall> | undefined
   readonly waitedOut: boolean
+  readonly waitsFor?: ReadonlyArray<string> | undefined
+  readonly blocked?: boolean | undefined
 }): string => {
+  if (options.waitsFor !== undefined) {
+    const names = options.waitsFor.join(" and ")
+    return `Thread "${options.title}": ${
+      options.blocked === true
+        ? `it did not start, because it waits for ${names}, which did not finish. thread_send starts it anyway, with what you add; thread_cancel drops it. It also starts by itself if what it waits for finishes later.`
+        : `it has not started yet. It starts by itself once ${names === "" ? "the threads it waits for" : names} finished.`
+    }`
+  }
   const reply = lastReply(options.messages)
   const summary =
     reply === "" && options.status !== "running"

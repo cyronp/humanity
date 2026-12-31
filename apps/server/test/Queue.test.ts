@@ -52,6 +52,81 @@ const userTexts = (sessionId: string) =>
   )
 
 describe("queued messages", () => {
+  it.live(
+    "deduplicates submissions, edits queued text in place and protects against stale edits",
+    () =>
+      Effect.gen(function* () {
+        const { home, repo } = yield* setup()
+        yield* Effect.gen(function* () {
+          const sessions = yield* SessionService
+          const project = yield* addProject(repo)
+          const thread = yield* sessions.create({ projectId: project.id, prompt: "slow" })
+          yield* turnStarted(thread.id)
+          const submit = sessions.submitMessage(thread.id, "one", [], [], {
+            commandId: "00000000-0000-4000-8000-000000000000",
+          })
+          assert.strictEqual(yield* submit, "queued")
+          assert.strictEqual(yield* submit, "queued")
+          const { queued } = yield* contents(thread.id)
+          assert.lengthOf(queued, 1)
+          yield* sessions.editQueued(thread.id, queued[0]!.id, "one", "two")
+          assert.strictEqual(
+            (yield* Effect.flip(sessions.editQueued(thread.id, queued[0]!.id, "one", "three")))
+              ._tag,
+            "QueueUnavailable",
+          )
+          assert.strictEqual((yield* contents(thread.id)).queued[0]?.text, "two")
+          yield* sessions.interrupt(thread.id)
+        }).pipe(Effect.provide(services(home, script)))
+      }),
+  )
+  it.live("continues a bounded goal without checks or human input", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const project = yield* addProject(repo)
+        const thread = yield* sessions.create({ projectId: project.id })
+        yield* sessions.goal(thread.id, {
+          _tag: "start",
+          spec: { objective: "Finish writing", maxTurns: 3, checks: false, delegate: true },
+        })
+        yield* eventually(
+          "completed goal",
+          Effect.map(contents(thread.id), (s) =>
+            s.goal?.status === "completed" ? true : undefined,
+          ),
+        )
+        assert.deepStrictEqual(yield* userTexts(thread.id), [
+          "/goal Finish writing",
+          "Continue goal \u00b7 2/3",
+        ])
+        yield* sessions.goal(thread.id, { _tag: "clear" })
+        assert.isUndefined((yield* contents(thread.id)).goal)
+      }).pipe(
+        Effect.provide(
+          services(home, (_, turn) => [{ text: turn === 1 ? "GOAL_CONTINUE" : "GOAL_COMPLETE" }]),
+        ),
+      )
+    }),
+  )
+  it.live("separates the side conversation and leaves the parent history alone", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const project = yield* addProject(repo)
+        const parent = yield* sessions.create({ projectId: project.id, prompt: "start" })
+        yield* waitForStatus(parent.id, "idle")
+        const child = yield* sessions.sideChat(parent.id, "why?")
+        yield* waitForStatus(child.id, "idle")
+        assert.strictEqual(child.relation, "side")
+        assert.strictEqual(child.parentId, parent.id)
+        assert.deepStrictEqual(yield* userTexts(parent.id), ["start"])
+        assert.deepStrictEqual(yield* userTexts(child.id), ["why?"])
+      }).pipe(Effect.provide(services(home, script)))
+    }),
+  )
   it.live("waits while the agent works and goes on its own when the turn ends", () =>
     Effect.gen(function* () {
       const { home, repo } = yield* setup()

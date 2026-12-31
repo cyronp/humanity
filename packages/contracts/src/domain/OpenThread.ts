@@ -25,6 +25,7 @@ export const OpenedThread = Schema.Struct({
   worktree: Schema.optional(Schema.NullOr(Schema.String)),
   role: Schema.optional(Schema.NullOr(ThreadRole)),
   notifyOnComplete: Schema.optional(Schema.Boolean),
+  after: Schema.optional(Schema.Array(Schema.String)),
 })
 export type OpenedThread = typeof OpenedThread.Type
 
@@ -87,8 +88,13 @@ export const formatOpenedThread = (thread: OpenedThread): string => {
     ...(thread.effort === null ? [] : [`${thread.effort} effort`]),
   ].join(", ")
   const reactive = thread.notifyOnComplete === true
+  const after = thread.after ?? []
+  const starts =
+    after.length === 0
+      ? "It is working now."
+      : `It starts by itself once ${after.map((title) => `"${title}"`).join(" and ")} finished, with what ${after.length === 1 ? "that thread" : "those threads"} replied.`
   return [
-    `Opened the thread "${thread.title}"${thread.role ? ` (${thread.role})` : ""} on ${PROVIDER_NAMES[thread.provider]}, ${runsOn}${thread.worktree === undefined || thread.worktree === null ? "" : `, in a worktree of its own on branch ${thread.worktree}`}. It is working now.`,
+    `Opened the thread "${thread.title}"${thread.role ? ` (${thread.role})` : ""} on ${PROVIDER_NAMES[thread.provider]}, ${runsOn}${thread.worktree === undefined || thread.worktree === null ? "" : `, in a worktree of its own on branch ${thread.worktree}`}. ${starts}`,
     `When you tell the human about it, link to it inline in your sentence, with exactly this markdown: ${threadMarkdownLink(thread)}`,
     "Humanity shows that link as the project's icon and the thread's title, so add no id, path or separate link.",
     reactive

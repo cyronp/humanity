@@ -21,6 +21,8 @@ import { BudgetStatus } from "../domain/Guardrails.ts"
 import { ProjectId } from "../domain/Project.ts"
 import { AgentProvider } from "../domain/Provider.ts"
 import {
+  GoalCommand,
+  DeliveryStatus,
   AccountUsage,
   ReasoningEffort,
   Session,
@@ -69,6 +71,30 @@ import {
 } from "../Errors.ts"
 
 export const SessionsRpcs = RpcGroup.make(
+  Rpc.make("Sessions.goal", {
+    payload: { sessionId: SessionId, command: GoalCommand },
+    error: Schema.Union([SessionNotFound, SessionEnded, QueueUnavailable]),
+  }),
+  Rpc.make("Sessions.sideChat", {
+    payload: { sessionId: SessionId, question: Schema.NonEmptyString },
+    success: Session,
+    error: Schema.Union([
+      SessionNotFound,
+      SessionEnded,
+      ProjectNotFound,
+      GitNotARepository,
+      GitNotInstalled,
+      GitCommandFailed,
+      GitBranchExists,
+      GitInvalidBranchName,
+      GitRefNotFound,
+      AttachmentRejected,
+    ]),
+  }),
+  Rpc.make("Sessions.accountLimits", {
+    payload: { refresh: Schema.Boolean },
+    success: Schema.Array(AccountUsage),
+  }),
   Rpc.make("Sessions.watchAll", {
     success: Schema.Array(Session),
     stream: true,
@@ -215,7 +241,9 @@ export const SessionsRpcs = RpcGroup.make(
     error: Schema.Union([SessionNotFound, SessionEnded]),
   }),
   Rpc.make("Sessions.sendMessage", {
+    success: DeliveryStatus,
     payload: {
+      commandId: Schema.optional(Schema.String.check(Schema.isPattern(/^[0-9a-f-]{36}$/i))),
       sessionId: SessionId,
       text: Schema.NonEmptyString,
       attachments: Schema.optional(Schema.Array(AttachmentUpload)),
@@ -232,6 +260,15 @@ export const SessionsRpcs = RpcGroup.make(
       text: Schema.String,
       attachments: Schema.Array(AttachmentUpload),
     }),
+    error: Schema.Union([SessionNotFound, QueueUnavailable]),
+  }),
+  Rpc.make("Sessions.editQueued", {
+    payload: {
+      sessionId: SessionId,
+      queuedId: Schema.String,
+      original: Schema.String,
+      text: Schema.NonEmptyString,
+    },
     error: Schema.Union([SessionNotFound, QueueUnavailable]),
   }),
   Rpc.make("Sessions.reorderQueue", {
@@ -558,6 +595,13 @@ export const SessionsRpcs = RpcGroup.make(
     },
     success: Schema.Array(ChecksResult),
     error: Schema.Union([SessionNotFound, SessionEnded, ChecksUnavailable]),
+  }),
+  Rpc.make("Sessions.toolOutput", {
+    payload: { sessionId: SessionId, toolUseId: Schema.optional(Schema.String) },
+    success: Schema.Array(
+      Schema.TaggedStruct("ToolOutputDelta", { toolUseId: Schema.String, text: Schema.String }),
+    ),
+    stream: true,
   }),
   Rpc.make("Sessions.subscribe", {
     payload: { sessionId: SessionId },
