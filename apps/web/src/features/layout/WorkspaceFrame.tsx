@@ -85,7 +85,7 @@ const TerminalDock = lazy(() =>
   loadTerminalDock().then((module) => ({ default: module.TerminalDock })),
 )
 import { setFocusMode, useFocusMode } from "@/features/focus/focusState"
-import { prefersReducedMotion } from "@/lib/motion"
+import { BASE_MS, EASE_OUT, prefersReducedMotion, SLOW_MS } from "@/lib/motion"
 import { preloadWhenIdle } from "@/lib/preload"
 import { useStoredWidth } from "@/lib/resize"
 import { useThreadMemory } from "@/lib/threadMemory"
@@ -108,7 +108,7 @@ const DOCK_MIN_WIDTH = 320
 const TITLEBAR_TOOLS_WIDTH = 280
 const BESIDE_MIN_WIDTH = 768
 const CHAT_MIN_WIDTH = 440
-const SHELF_SLIDE_MS = 120
+const SHELF_SLIDE_MS = SLOW_MS
 
 export interface PanelProps {
   readonly tool: ShelfTool
@@ -121,6 +121,9 @@ export interface PanelProps {
 
 const RETAINED_PANEL =
   "pointer-events-none fixed top-0 left-[-200vw] flex h-dvh w-[min(55vw,60rem)] flex-col"
+
+const FROM_RIGHT = "animate-in fade-in-0 slide-in-from-right-3 duration-150 ease-out"
+const FROM_BELOW = "animate-in fade-in-0 slide-in-from-bottom-3 duration-150 ease-out"
 
 const NO_GUESTS: ReadonlyArray<GuestTool> = []
 
@@ -550,7 +553,7 @@ export function WorkspaceFrame({
       [{ marginRight: `${origin}px` }, { marginRight: `${target}px` }],
       {
         duration: instant ? 0 : (SHELF_SLIDE_MS * Math.abs(target - origin)) / width,
-        easing: "linear",
+        easing: EASE_OUT,
         fill: "forwards",
       },
     )
@@ -560,6 +563,13 @@ export function WorkspaceFrame({
       else setShelfClosing(false)
     }
   }, [railShown, chat])
+  const wasMaximized = useRef(maximized)
+  useLayoutEffect(() => {
+    if (wasMaximized.current === maximized) return
+    wasMaximized.current = maximized
+    if (!dockOpen || prefersReducedMotion()) return
+    dockColumn.current?.animate({ opacity: [0.3, 1] }, { duration: BASE_MS, easing: EASE_OUT })
+  }, [maximized, dockOpen])
   const besideChat = chatWidth === null ? 0 : (rowWidth ?? chatWidth) - chatWidth
   const covers = !maximized && rowWidth !== undefined && rowWidth < BESIDE_MIN_WIDTH
   const headerEnds = useAppHeaderEnds()
@@ -644,6 +654,7 @@ export function WorkspaceFrame({
                 ref={terminalArea}
                 className={cn(
                   "panel relative border-t",
+                  FROM_BELOW,
                   !fullHeight && "w-[calc(100%+var(--beside-chat,0px))]",
                 )}
                 style={{
@@ -736,7 +747,9 @@ export function WorkspaceFrame({
                     inert={!panelOpen || !railShown}
                     aria-hidden={panelOpen ? undefined : true}
                     className={
-                      panelOpen ? "relative flex min-h-0 min-w-0 flex-1 flex-col" : RETAINED_PANEL
+                      panelOpen
+                        ? cn("relative flex min-h-0 min-w-0 flex-1 flex-col", FROM_RIGHT)
+                        : RETAINED_PANEL
                     }
                   >
                     <WidePanel.Provider value={panelOpen ? setWidePanel : ignoreWidePanel}>
@@ -757,6 +770,7 @@ export function WorkspaceFrame({
                     ref={terminalArea}
                     className={cn(
                       "relative",
+                      panelOpen ? FROM_BELOW : FROM_RIGHT,
                       panelOpen
                         ? "shrink-0 border-t border-(--frame) [--pane-drag:initial] [--pane-end:0px] [--pane-height:initial] [--pane-start:0px]"
                         : "min-h-0 flex-1",

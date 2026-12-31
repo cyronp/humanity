@@ -99,7 +99,7 @@ export function WithAppPanel({
         <aside
           aria-label={NAMES[request.kind]}
           className={cn(
-            "panel flex min-h-0 flex-col",
+            "panel flex min-h-0 animate-in flex-col duration-150 ease-out fade-in-0 slide-in-from-right-3",
             covers
               ? "absolute inset-x-0 top-12 bottom-0 z-30 border-t"
               : "relative shrink-0 border-l [--pane-drag:drag] [--pane-end:var(--titlebar-controls)] [--pane-height:3rem]",
