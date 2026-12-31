@@ -9,6 +9,8 @@ import { useMemo } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { OpenInBrowserButton } from "@/features/browser/OpenInBrowserButton"
+import { LocalChatImage } from "@/features/chat/ChatImage"
+import { parseLocalImage } from "@/features/chat/chatLinks"
 import { useChatThread } from "@/features/chat/RichLinks"
 import { ChangeCount } from "@/features/diff/FileDiffView"
 import { HunkView } from "@/features/diff/HunkView"
@@ -55,6 +57,21 @@ export const readRenderer: ToolRenderer = {
     const output = props.call?.output
     if (output == null) return <p className="text-muted-foreground">Reading…</p>
     if (output.isError) return <OutputText text={output.content} error />
+    const rawPath = stringField(props.input, "file_path")
+    const image =
+      rawPath !== undefined && props.call !== undefined
+        ? parseLocalImage(rawPath, props.call.sessionId, props.worktreePath ?? "")
+        : undefined
+    if (image !== undefined && props.call !== undefined) {
+      return (
+        <LocalChatImage
+          sessionId={props.call.sessionId}
+          source={image}
+          alt={filePath(props)}
+          size="tool"
+        />
+      )
+    }
     const { firstLine, lines } = parseReadOutput(output.content)
     return (
       <div className="flex flex-col items-start gap-2">

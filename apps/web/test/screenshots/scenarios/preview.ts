@@ -303,6 +303,149 @@ export const previewToolCards: Scenario = {
   }),
 }
 
+const SHOT_BEFORE_NAME = "2026-12-14T10-02-40-000Z-3a91c402.png"
+
+const drawBeforeShot = (): string => {
+  const canvas = document.createElement("canvas")
+  canvas.width = 1280
+  canvas.height = 800
+  const context = canvas.getContext("2d")
+  if (context === null) return ""
+  context.fillStyle = "#f6f7f9"
+  context.fillRect(0, 0, 1280, 800)
+  context.fillStyle = "#ffffff"
+  context.fillRect(0, 0, 1280, 56)
+  context.fillStyle = "#14161a"
+  context.font = "600 18px system-ui"
+  context.fillText("Acme", 28, 35)
+  context.fillStyle = "#fff5f5"
+  context.strokeStyle = "#f3b4b4"
+  context.beginPath()
+  context.roundRect(28, 92, 1224, 132, 10)
+  context.fill()
+  context.stroke()
+  context.fillStyle = "#9b1c1c"
+  context.font = "600 22px system-ui"
+  context.fillText("Couldn't load the 7 day report", 52, 146)
+  context.font = "16px system-ui"
+  context.fillText("The server answered 500 for range=7d. Try again, or pick another range.", 52, 182)
+  return canvas.toDataURL("image/png").split(",")[1] ?? ""
+}
+
+const drawEmptyState = (): string => {
+  const canvas = document.createElement("canvas")
+  canvas.width = 720
+  canvas.height = 960
+  const context = canvas.getContext("2d")
+  if (context === null) return ""
+  context.fillStyle = "#ffffff"
+  context.fillRect(0, 0, 720, 960)
+  context.fillStyle = "#eef1f4"
+  context.beginPath()
+  context.arc(360, 360, 120, 0, Math.PI * 2)
+  context.fill()
+  context.fillStyle = "#14161a"
+  context.font = "600 30px system-ui"
+  context.textAlign = "center"
+  context.fillText("No refunds this week", 360, 560)
+  context.fillStyle = "#5b6472"
+  context.font = "18px system-ui"
+  context.fillText("Refunds show here once a customer asks for one.", 360, 600)
+  return canvas.toDataURL("image/png").split(",")[1] ?? ""
+}
+
+const IMAGE_FILES = [
+  "src/pages/Reports.tsx",
+  "src/pages/ReportTable.tsx",
+  "src/api/reports.ts",
+  "docs/refunds-empty.png",
+]
+
+const imageCardsWork = toolTurn(
+  "s-verify",
+  [
+    {
+      id: "v0",
+      name: "mcp__humanity__preview_screenshot",
+      input: { selector: ".err" },
+      output: `Captured .err on http://localhost:5173/reports?range=7d, 1280×800.\nScreenshot saved as ${SHOT_BEFORE_NAME} (C:\\Users\\dev\\.humanity\\screenshots\\s-verify\\${SHOT_BEFORE_NAME}).`,
+    },
+    {
+      id: "v1",
+      name: "Read",
+      input: { file_path: "docs/refunds-empty.png" },
+      output: "Read image docs/refunds-empty.png",
+    },
+    {
+      id: "v2",
+      name: "mcp__humanity__preview_navigate",
+      input: { url: "localhost:5173/reports?range=7d" },
+      output: "Opened http://localhost:5173/reports?range=7d (Reports · Acme) in the thread's Browser.",
+    },
+    {
+      id: "v3",
+      name: "mcp__humanity__preview_screenshot",
+      input: {},
+      output: `Captured the visible part of http://localhost:5173/reports?range=7d, 1280×800.\nScreenshot saved as ${SHOT_NAME} (C:\\Users\\dev\\.humanity\\screenshots\\s-verify\\${SHOT_NAME}).`,
+    },
+  ],
+  -4,
+)
+
+export const agentImages: Scenario = {
+  path: "/projects/p-acme/sessions/s-verify",
+  handlers: baseHandlers({
+    projects,
+    sessions: [cardsThread, ...backgroundThreads],
+    publication: { branch: "humanity/51b0-reports-range", upstream: null },
+    files: IMAGE_FILES,
+    views: {
+      "s-verify": [
+        snapshot({
+          session: cardsThread,
+          messages: [
+            userText(
+              "s-verify",
+              "Open /reports on the 7 day range and show me how it looks now.",
+              -5,
+            ),
+            ...imageCardsWork.messages,
+            assistantText(
+              "s-verify",
+              [
+                "The 7 day report renders again (compare with the [before capture](C:\\Users\\dev\\.humanity\\screenshots\\s-verify\\" +
+                  SHOT_BEFORE_NAME +
+                  ")):",
+                "",
+                `![Reports, 7 days](C:\\Users\\dev\\.humanity\\screenshots\\s-verify\\${SHOT_NAME})`,
+                "",
+                "The fix is in [reports.ts:42](src/api/reports.ts:42), and `src/pages/Reports.tsx` now matches [docs/refunds-empty.png](docs/refunds-empty.png). `ReportTable` still renders rows without a `key` ([ReportTable.tsx:21](src/pages/ReportTable.tsx:21)). Want me to fix it?",
+              ].join("\n"),
+              -3,
+            ),
+            turnResult("s-verify", -3, 72_000),
+          ],
+          toolCalls: imageCardsWork.toolCalls,
+          contextUsed: 52_000,
+        }),
+      ],
+    },
+    extra: {
+      "Preview.screenshot": (payload: { readonly name: string }) =>
+        value(payload.name === SHOT_BEFORE_NAME ? drawBeforeShot() : drawShot()),
+      "Files.read": (payload: { readonly path: string }) =>
+        value({
+          _tag: "Image",
+          path: payload.path,
+          mimeType: "image/png",
+          base64: drawEmptyState(),
+          size: 48_000,
+          version: `v-${payload.path}`,
+        }),
+    },
+  }),
+}
+
 export const settingsToolsPreview: Scenario = {
   path: "/projects/p-acme/sessions/s-verify",
   handlers: previewToolCards.handlers,

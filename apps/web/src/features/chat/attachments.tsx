@@ -41,6 +41,7 @@ import type { StoredAttachment } from "@/features/session/drafts"
 import { describeCause } from "@/lib/errors"
 import { AttachmentStrip } from "./AttachmentStrip.tsx"
 import { CHIP, CHIP_MEDIA, CHIP_TEXT } from "./BlockChip.tsx"
+import { collectGalleryImages, registerGalleryImage, useOpenImageLightbox } from "./ImageLightbox.tsx"
 
 interface DraftAttachment {
   readonly id: string
@@ -347,19 +348,54 @@ function ImageThumbnail({
   readonly onOpen: () => void
 }) {
   const result = useAtomValue(attachmentAtom(`${sessionId}/${attachment.id}`))
-  if (AsyncResult.isSuccess(result)) {
-    const { mediaType, data } = result.value
+  const openLightbox = useOpenImageLightbox()
+  const imgRef = useRef<HTMLImageElement | null>(null)
+  const src = AsyncResult.isSuccess(result)
+    ? `data:${result.value.mediaType};base64,${result.value.data}`
+    : undefined
+
+  useEffect(() => {
+    const el = imgRef.current
+    if (el === null) return
+    if (src === undefined) {
+      registerGalleryImage(el, null)
+      return
+    }
+    registerGalleryImage(el, {
+      src,
+      alt: attachment.name,
+      downloadName: attachment.name,
+      sessionId,
+    })
+    return () => registerGalleryImage(el, null)
+  }, [attachment.name, sessionId, src])
+
+  if (src !== undefined) {
     return (
       <Hint label={`Open ${attachment.name}`}>
         <button
           type="button"
-          onClick={onOpen}
-          className="overflow-hidden rounded-lg border transition-opacity hover:opacity-90"
+          onClick={() => {
+            if (openLightbox !== null) {
+              openLightbox(
+                collectGalleryImages(imgRef.current, {
+                  src,
+                  alt: attachment.name,
+                  downloadName: attachment.name,
+                  sessionId,
+                }),
+              )
+            } else {
+              onOpen()
+            }
+          }}
+          className="relative cursor-zoom-in overflow-hidden rounded-lg border border-border/50 transition-opacity hover:opacity-95 after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:ring-1 after:ring-inset after:ring-black/10 dark:after:ring-white/12"
         >
           <img
-            src={`data:${mediaType};base64,${data}`}
+            ref={imgRef}
+            src={src}
             alt={attachment.name}
-            className="max-h-48 max-w-64 object-contain"
+            className="block max-h-48 max-w-64 object-contain"
           />
         </button>
       </Hint>

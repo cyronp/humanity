@@ -17,7 +17,12 @@ import {
 import { compareRuns, compareRunsKept, compareRunsLong, compareRunsWorking } from "./compare.ts"
 import type { Scenario } from "../fixtures.ts"
 import { draftPersistence, protectedPath, terminalPermission } from "./approvalsAndDrafts.ts"
-import { browserErrorsDrawer, previewToolCards, settingsToolsPreview } from "./preview.ts"
+import {
+  agentImages,
+  browserErrorsDrawer,
+  previewToolCards,
+  settingsToolsPreview,
+} from "./preview.ts"
 import { agentSecretGate, checksBarAndTurn, projectChecksSettings } from "./checksAndSecrets.ts"
 import { multiThreadTools, terminalListUrls } from "./multiAgent.ts"
 import {
@@ -109,6 +114,7 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   "draft-persistence": draftPersistence,
   "browser-errors-drawer": browserErrorsDrawer,
   "preview-tool-cards": previewToolCards,
+  "agent-images": agentImages,
   "settings-tools-preview": settingsToolsPreview,
   "project-checks-settings": projectChecksSettings,
   "checks-bar-and-turn": checksBarAndTurn,

@@ -216,6 +216,7 @@ export function MessageList({
             >
               <MessageScrollerContent
                 ref={setContent}
+                data-chat-images=""
                 aria-label="Conversation"
                 aria-busy={draft !== "" || working}
                 className="mx-auto w-full max-w-3xl gap-4 px-4 pt-16"
