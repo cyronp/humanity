@@ -84,6 +84,12 @@ import {
   permissionRulesAndBudgets,
   repoConfigTrustPanel,
 } from "./guardrails.ts"
+import {
+  composerDollarSkills,
+  settingsMcp,
+  settingsVoice,
+  sidebarUpdateAndCommands,
+} from "./t3Insights.ts"
 
 export const scenarios: Readonly<Record<string, Scenario>> = {
   ...evidenceScenarios,
@@ -172,4 +178,8 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   "compare-runs-long": compareRunsLong,
   "compare-runs-working": compareRunsWorking,
   "compare-runs-kept": compareRunsKept,
+  "settings-voice": settingsVoice,
+  "settings-mcp": settingsMcp,
+  "sidebar-update-and-commands": sidebarUpdateAndCommands,
+  "composer-dollar-skills": composerDollarSkills,
 }

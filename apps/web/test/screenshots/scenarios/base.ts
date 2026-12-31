@@ -113,6 +113,15 @@ export const baseHandlers = (options: BaseOptions): MockHandlers => ({
   "Library.bookmarks": () => value([]),
   "Library.templates": () => value([]),
   "Speech.installed": () => value([]),
+  "Speech.voiceModels": () =>
+    value({ installed: [], nativeAvailable: true, accelerated: true }),
+  "Updates.watch": () =>
+    stream({
+      currentVersion: "0.1.0",
+      preferences: { autoCheck: true, track: "stable" },
+      state: { _tag: "Idle" },
+      tracks: { stable: null, nightly: null },
+    }),
   "Activity.forecasts": () => value([]),
   "ArenaReview.list": () => value([]),
   "Captures.evidence": () => value({ captures: [], flows: [], results: [] }),
