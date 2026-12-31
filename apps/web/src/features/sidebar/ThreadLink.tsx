@@ -8,32 +8,25 @@ import {
   isNoProject,
   NO_PROJECT,
 } from "@humanity/contracts"
-import { type ComponentType, memo, type ReactNode, type SVGProps } from "react"
+import { memo, type ReactNode } from "react"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import {
   Archive,
   ArchiveRestore,
-  CircleAlert,
   CircleX,
-  FileDiff,
   GitBranch,
   GitFork,
-  GitMerge,
-  MessageCircleQuestionMark,
   Network,
   PencilLine,
-  Terminal,
-  Wrench,
 } from "lucide-react"
 import { runsTitle } from "@/features/compare/runs"
 import { useRunsOf } from "@/features/compare/useRuns"
 import { SearchSnippet } from "@/components/SearchSnippet"
 import { NoProjectIcon, ProjectIcon } from "@/features/projects/ProjectIcon"
-import { PROVIDERS, sessionProvider } from "@/features/providers/ProviderIcon"
 import { useHasComposerDraft } from "@/features/session/drafts"
-import { PixelLoader } from "@/components/brand/PixelLoader"
-import { STATUS_TONE, type StatusTone, TONE_TEXT } from "@/features/session/statusTone"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { STATUS_TONE, TONE_TEXT } from "@/features/session/statusTone"
 import { formatElapsed, useNow } from "@/lib/elapsed"
 import { useUiPreferences } from "@/lib/uiPreferences"
 import { THREAD_STATE, ThreadStatus } from "@/features/session/ThreadStatus"
@@ -47,10 +40,12 @@ import { useAtom } from "@effect/atom-react"
 import { Checkbox } from "@/components/ui/checkbox"
 import { isShelved } from "./ArchiveThreadButton.tsx"
 import { selectedThreadsAtom, toggleSelected } from "./atoms.ts"
-import { PLAN_ICON } from "@/features/policy/AutonomyPicker"
 import { useOpenBeside } from "@/features/panes/openBeside"
 import { useShownThreads } from "@/features/panes/shownThreads"
-import { type NowKind, threadNow, type ThreadNow } from "./threadNow.ts"
+import { childAttentionLabel } from "./childAttention.ts"
+import { MONO, NOW } from "./nowLook.ts"
+import { ThreadCard } from "./ThreadCard.tsx"
+import { threadNow, type ThreadNow } from "./threadNow.ts"
 
 export const ThreadLink = memo(function ThreadLink({
   session,
@@ -80,7 +75,7 @@ export const ThreadLink = memo(function ThreadLink({
   const active = focused !== undefined
   const open = focused ?? runs.find((run) => shownThreads.includes(run.id))
   const openBeside = useOpenBeside()
-  return (
+  const link = (
     <Link
       to="/projects/$projectId/sessions/$sessionId"
       params={{ projectId: project.id, sessionId: (open ?? session).id }}
@@ -107,7 +102,6 @@ export const ThreadLink = memo(function ThreadLink({
       data-beside={open !== undefined && !active}
       data-selected={isSelected}
       aria-current={active ? "page" : undefined}
-      title={threadHint(session, runs, project, shownThreads.length > 0 && open === undefined)}
       className={cn(
         "flex w-full scroll-my-6 gap-2 rounded-md text-left ring-sidebar-ring outline-hidden transition-colors data-[selected=true]:bg-sidebar-primary/10 group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 data-[beside=true]:bg-sidebar-selected/60 data-[active=true]:bg-sidebar-selected data-[active=true]:text-sidebar-accent-foreground",
         "px-2 py-1.5",
@@ -142,6 +136,33 @@ export const ThreadLink = memo(function ThreadLink({
       )}
     </Link>
   )
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        asChild
+        onFocus={(event) => {
+          if (!event.currentTarget.matches(":focus-visible")) event.preventDefault()
+        }}
+      >
+        {link}
+      </TooltipTrigger>
+      <TooltipContent
+        side="right"
+        align="start"
+        sideOffset={8}
+        collisionPadding={8}
+        className="flex w-80 flex-col items-stretch gap-2 p-3"
+      >
+        <ThreadCard
+          session={session}
+          runs={runs}
+          project={project}
+          attention={attention}
+          placed={minimal}
+        />
+      </TooltipContent>
+    </Tooltip>
+  )
 })
 
 function TitleLine({
@@ -168,7 +189,7 @@ function TitleLine({
       </span>
       <DraftMark sessionId={session.id} />
       {runs.some((run) => run.unreadAt != null) && (
-        <span className="size-1.5 shrink-0 rounded-full bg-foreground" title="Unread">
+        <span className="size-1.5 shrink-0 rounded-full bg-foreground">
           <span className="sr-only">Unread</span>
         </span>
       )}
@@ -193,7 +214,7 @@ function TitleLine({
 function DraftMark({ sessionId }: { readonly sessionId: string }) {
   if (!useHasComposerDraft(sessionId)) return null
   return (
-    <span className="shrink-0 text-muted-foreground" title="Unsent draft">
+    <span className="shrink-0 text-muted-foreground">
       <PencilLine className="size-3.5" aria-hidden />
       <span className="sr-only">Unsent draft</span>
     </span>
@@ -218,7 +239,7 @@ function MinimalRow({
     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
       <TitleLine session={session} runs={runs}>
         {checksFailed(session, telemetry) ? (
-          <span className="shrink-0 text-destructive" title="Checks failed">
+          <span className="shrink-0 text-destructive">
             <CircleX className="size-3.5" aria-hidden />
             <span className="sr-only">Checks failed</span>
           </span>
@@ -227,6 +248,7 @@ function MinimalRow({
             status={attentionLevel(session, telemetry) === "working" ? "running" : session.status}
             archived={archived}
             iconOnly
+            titled={false}
           />
         )}
         {attention !== undefined && <ChildAttention status={attention} />}
@@ -240,27 +262,6 @@ function MinimalRow({
     </div>
   )
 }
-
-const NOW: Readonly<
-  Record<
-    NowKind,
-    { readonly icon: ComponentType<SVGProps<SVGSVGElement>>; readonly tone: StatusTone }
-  >
-> = {
-  change: { icon: PencilLine, tone: "warning" },
-  question: { icon: MessageCircleQuestionMark, tone: "warning" },
-  plan: { icon: PLAN_ICON, tone: "warning" },
-  command: { icon: Terminal, tone: "warning" },
-  tool: { icon: Wrench, tone: "warning" },
-  input: { icon: MessageCircleQuestionMark, tone: "warning" },
-  working: { icon: PixelLoader, tone: "active" },
-  error: { icon: CircleAlert, tone: "destructive" },
-  checks: { icon: CircleX, tone: "destructive" },
-  review: { icon: FileDiff, tone: "success" },
-  merging: { icon: GitMerge, tone: "active" },
-}
-
-const MONO: ReadonlySet<NowKind> = new Set(["change", "command", "tool"])
 
 function FullRow({
   session,
@@ -289,7 +290,7 @@ function FullRow({
     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
       <TitleLine session={session} runs={runs} quiet={quiet}>
         {(archived || session.status === "interrupted") && (
-          <ThreadStatus status={session.status} archived={archived} iconOnly />
+          <ThreadStatus status={session.status} archived={archived} iconOnly titled={false} />
         )}
         {attention !== undefined && <ChildAttention status={attention} />}
       </TitleLine>
@@ -346,40 +347,13 @@ function NowLine({ line }: { readonly line: ThreadNow }) {
       <span className={cn("min-w-0 truncate tabular-nums", MONO.has(line.kind) && "font-mono")}>
         {line.detail}
       </span>
-      {line.more > 0 && (
-        <span className="shrink-0 tabular-nums" title={`${line.more + 1} requests`}>
-          +{line.more}
-        </span>
-      )}
+      {line.more > 0 && <span className="shrink-0 tabular-nums">+{line.more}</span>}
     </span>
   )
 }
 
-const threadHint = (
-  session: Session,
-  runs: ReadonlyArray<Session>,
-  project: Project,
-  opensBeside: boolean,
-): string =>
-  [
-    runsTitle(runs),
-    isNoProject(project.id)
-      ? project.name
-      : `${project.name} · ${session.branch}${session.inWorktree ? " (worktree)" : ""}`,
-    PROVIDERS[sessionProvider(session)].name,
-    ...(runs.length < 2 ? [] : [`${runs.length} runs to compare`]),
-    ...(session.origin === "claude-code" ? ["Started in Claude Code"] : []),
-    ...(opensBeside ? ["Alt+click to open beside"] : []),
-  ].join("\n")
-
-const CHILD_ATTENTION: Partial<Record<SessionStatus, string>> = {
-  waiting_for_human: "A thread started from it needs input",
-  error: "A thread started from it stopped with an error",
-  running: "A thread started from it is working",
-}
-
 function ChildAttention({ status }: { readonly status: SessionStatus }) {
-  const label = CHILD_ATTENTION[status] ?? THREAD_STATE[status].label
+  const label = childAttentionLabel(status)
   const tone = STATUS_TONE[status]
   const Icon = THREAD_STATE[status].icon
   return (
@@ -388,7 +362,6 @@ function ChildAttention({ status }: { readonly status: SessionStatus }) {
         "flex shrink-0 items-center gap-0.5 rounded-sm border px-1",
         tone !== undefined && TONE_TEXT[tone],
       )}
-      title={label}
     >
       <Network className="size-3 shrink-0" aria-hidden />
       <Icon className="size-3 shrink-0" aria-hidden />

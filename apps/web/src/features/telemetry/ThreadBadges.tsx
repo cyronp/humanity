@@ -10,7 +10,12 @@ const CI_LABEL: Readonly<Record<CiState, string>> = {
 
 type PullRequestTelemetry = NonNullable<ThreadTelemetry["pullRequest"]>
 
-const pullRequestLabel = ({ number, state, ci, mergesWhenReady }: PullRequestTelemetry): string =>
+export const pullRequestLabel = ({
+  number,
+  state,
+  ci,
+  mergesWhenReady,
+}: PullRequestTelemetry): string =>
   state === "merged" || state === "closed"
     ? `#${number} ${state}`
     : [
@@ -44,7 +49,6 @@ export function PullRequestIcon({
             ? "text-muted-foreground"
             : ICON_TONE[ci],
       )}
-      title={label}
     >
       <GitPullRequest className="size-3.5" aria-hidden />
       <span className="sr-only">{label}</span>
