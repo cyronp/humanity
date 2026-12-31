@@ -349,7 +349,7 @@ function Carries({
             <ChangeCount {...total} />
           </span>
         </h3>
-        <div className="-mx-2.5">
+        <div className="-mx-4 border-t border-border/60">
           {comparison.files.map((file) => {
             const key = fileKey(file)
             return (

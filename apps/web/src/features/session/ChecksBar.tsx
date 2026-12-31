@@ -5,32 +5,23 @@ import {
   type SessionId,
 } from "@humanity/contracts"
 import { cn } from "cn"
-import {
-  Bug,
-  CircleAlert,
-  CircleCheck,
-  CircleHelp,
-  LoaderCircle,
-  SquareTerminal,
-  X,
-} from "lucide-react"
+import { ChevronRight, CircleAlert, CircleCheck, CircleHelp, X } from "lucide-react"
+import { useState } from "react"
 import { Hint } from "@/components/Hint"
 import { IconButton } from "@/components/IconButton"
 import { Button } from "@/components/ui/button"
+import { Collapsible, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { bugReportPanel } from "@/features/bug-report/request"
 import { checksReport } from "@/features/bug-report/excerpts"
 import { checksLabel, type InsertBlock } from "@/features/chat/blocks"
+import { NowAction } from "@/features/chat/NowLine"
+import { StepContent } from "@/features/tools/StepRow"
 import { showTerminal } from "@/features/terminal/showTerminal"
 import { usePaneOwner } from "@/features/layout/pane"
 import { useClaim } from "@/lib/claims"
-import {
-  checksBarClaims,
-  checksSummary,
-  failedResults,
-  resultsTone,
-  setChecksState,
-  useChecksState,
-} from "./checks.ts"
+import { CheckIcon, CheckResults } from "./CheckReport.tsx"
+import { checksBarClaims, checksSummary, setChecksState, useChecksState } from "./checks.ts"
+import { ofResults } from "./turnResult.ts"
 
 export function ResultChip({ result }: { readonly result: ChecksResult }) {
   const owner = usePaneOwner()
@@ -81,91 +72,113 @@ export function ResultChip({ result }: { readonly result: ChecksResult }) {
 export function ChecksBar({
   sessionId,
   onInsert,
+  className,
 }: {
   readonly sessionId: SessionId
   readonly onInsert?: InsertBlock | undefined
+  readonly className?: string
 }) {
   useClaim(checksBarClaims(sessionId))
   const state = useChecksState(sessionId)
+  const [open, setOpen] = useState(false)
   if (state === undefined) return null
   const results = state._tag === "done" ? state.results : undefined
-  const tone = results === undefined ? undefined : resultsTone(results)
-  const failed = state._tag === "error" || tone === "failed"
-  const firstTerminal =
-    results === undefined ? null : ((failedResults(results)[0] ?? results[0])?.terminalId ?? null)
-  const fixable = tone === "failed" && onInsert !== undefined
-  const Icon =
-    state._tag === "running" ? LoaderCircle : tone === "passed" ? CircleCheck : CircleAlert
-  return (
-    <div
-      role="status"
-      className="flex flex-col gap-2 border-b border-border/60 py-2.5 pr-2 pl-3.5 text-2sm **:data-[slot=button]:rounded-full"
-    >
-      <div className="flex min-h-6 items-start gap-2">
-        <Icon
-          className={cn(
-            "mt-1 size-4 shrink-0",
-            state._tag === "running" && "animate-spin text-muted-foreground",
-            tone === "passed" && "text-success",
-            failed && "text-destructive",
-            tone === "unsure" && "text-warning",
+  const check = results === undefined ? undefined : ofResults(results)
+  const tone = state._tag === "running" ? "running" : (check?.tone ?? "failed")
+  const line = (
+    <>
+      <span className="flex size-4 shrink-0 items-center justify-center">
+        <CheckIcon tone={tone} />
+      </span>
+      {check === undefined ? (
+        <span className="min-w-0 wrap-anywhere">{checksSummary(state)}</span>
+      ) : (
+        <span className="min-w-0 truncate">
+          {check.name !== undefined && (
+            <>
+              <span className="font-mono text-xs">{check.name}</span>{" "}
+            </>
           )}
-        />
-        <span className="min-w-0 flex-1 py-0.5 font-medium">{checksSummary(state)}</span>
-        {state._tag !== "running" && (
+          {check.text}
+        </span>
+      )}
+    </>
+  )
+  const dismiss = () => setChecksState(sessionId, undefined)
+  return (
+    <Collapsible
+      open={open && results !== undefined}
+      onOpenChange={setOpen}
+      className={cn("shrink-0 text-2sm", className)}
+    >
+      <div role="status" className="flex min-h-9 items-center gap-2 pr-2 pl-3.5">
+        {results === undefined ? (
+          <div className="flex min-w-0 items-center gap-2 py-1.5">{line}</div>
+        ) : (
+          <CollapsibleTrigger className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+            {line}
+          </CollapsibleTrigger>
+        )}
+        {results !== undefined && tone === "failed" && onInsert !== undefined && (
+          <NowAction
+            title="Adds the output to your message"
+            onClick={() => {
+              onInsert(checksMessage(results), checksLabel(results))
+              dismiss()
+            }}
+          >
+            Fix it
+          </NowAction>
+        )}
+        {state._tag === "error" && (
           <IconButton
             variant="muted"
             size="icon-xs"
             label="Dismiss"
-            onClick={() => setChecksState(sessionId, undefined)}
+            className="ml-auto"
+            onClick={dismiss}
           >
             <X />
           </IconButton>
         )}
+        {results !== undefined && (
+          <Hint label={open ? "Show less" : "Show more"}>
+            <CollapsibleTrigger
+              aria-label={open ? "Show less" : "Show more"}
+              className="group/more ml-auto flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              <ChevronRight
+                aria-hidden="true"
+                className="size-3.5 transition-transform group-aria-expanded/more:rotate-90"
+              />
+            </CollapsibleTrigger>
+          </Hint>
+        )}
       </div>
-      {results !== undefined && results.length > 1 && (
-        <div className="flex flex-wrap gap-1.5 pl-6">
-          {results.map((result) => (
-            <ResultChip key={result.suite} result={result} />
-          ))}
-        </div>
+      {results !== undefined && (
+        <StepContent>
+          <div className="text-xs">
+            {results.length === 1 && tone === "unsure" && (
+              <p className="px-3.5 pb-1 text-muted-foreground">{checksSummary(state)}</p>
+            )}
+            <CheckResults sessionId={sessionId} results={results} />
+            <div className="flex items-center gap-1 px-2 pb-2">
+              {tone === "failed" && (
+                <Button
+                  variant="muted"
+                  size="xs"
+                  onClick={() => bugReportPanel.show({ sessionId, from: checksReport(results) })}
+                >
+                  Report a bug
+                </Button>
+              )}
+              <Button variant="muted" size="xs" onClick={dismiss}>
+                Dismiss
+              </Button>
+            </div>
+          </div>
+        </StepContent>
       )}
-      {(firstTerminal !== null || tone === "failed") && (
-        <div className="flex flex-wrap items-center gap-1 pl-6">
-          {results !== undefined && fixable && (
-            <Button
-              size="xs"
-              onClick={() => {
-                onInsert?.(checksMessage(results), checksLabel(results))
-                setChecksState(sessionId, undefined)
-              }}
-            >
-              Add to my message
-            </Button>
-          )}
-          {results !== undefined && tone === "failed" && (
-            <Button
-              variant="muted"
-              size="xs"
-              onClick={() => bugReportPanel.show({ sessionId, from: checksReport(results) })}
-            >
-              <Bug />
-              Report a bug
-            </Button>
-          )}
-          {firstTerminal !== null && (
-            <Button
-              variant="muted"
-              size="xs"
-              className={cn(!fixable && "-ml-2")}
-              onClick={() => showTerminal(sessionId, firstTerminal)}
-            >
-              <SquareTerminal />
-              Terminal
-            </Button>
-          )}
-        </div>
-      )}
-    </div>
+    </Collapsible>
   )
 }

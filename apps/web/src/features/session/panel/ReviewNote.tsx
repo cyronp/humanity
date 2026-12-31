@@ -1,54 +1,31 @@
 import { plural } from "@humanity/contracts"
-import { cn } from "cn"
-import { CircleCheck, MessageSquareText } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { MessageSquareText } from "lucide-react"
+import { NowAction } from "@/features/chat/NowLine"
 
 export function ReviewNote({
   comments,
   stale,
-  finished,
   onAdd,
   onDiscard,
 }: {
   readonly comments: number
   readonly stale: number
-  readonly finished: boolean
   readonly onAdd?: (() => void) | undefined
   readonly onDiscard: () => void
 }) {
-  if (comments === 0 && !finished) return null
+  if (comments === 0) return null
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b py-1.5 pr-1.5 pl-3.5 text-2sm">
-      {finished ? (
-        <CircleCheck className="size-4 shrink-0 text-success" />
-      ) : (
-        <MessageSquareText className="size-4 shrink-0 text-muted-foreground" />
-      )}
-      <span className="min-w-0 flex-1 basis-40 py-0.5">
-        {finished && <span className="font-medium">You&apos;ve viewed every file. </span>}
-        {comments > 0 && (
-          <span className={cn("whitespace-nowrap", finished && "text-muted-foreground")}>
-            {plural(comments, "comment")} for the agent
-          </span>
-        )}
-        {stale > 0 && (
-          <span className="text-muted-foreground">
-            {" "}
-            · {stale} on line{stale === 1 ? "" : "s"} no longer in the diff
-          </span>
-        )}
+    <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-2 border-b border-border/60 py-1.5 pr-2 pl-3.5 text-2sm text-muted-foreground">
+      <span className="flex size-4 shrink-0 items-center justify-center">
+        <MessageSquareText aria-hidden="true" className="size-3.5" />
       </span>
-      {comments > 0 && (
-        <div className="flex items-center gap-1">
-          {onAdd !== undefined && (
-            <Button variant="ghost" size="xs" className="text-foreground" onClick={onAdd}>
-              Add to my message
-            </Button>
-          )}
-          <Button variant="ghost" size="xs" className="text-muted-foreground" onClick={onDiscard}>
-            Discard
-          </Button>
-        </div>
+      <span className="text-foreground">{plural(comments, "comment")} for the agent</span>
+      {onAdd !== undefined && <NowAction onClick={onAdd}>Add to my message</NowAction>}
+      <NowAction onClick={onDiscard}>Discard</NowAction>
+      {stale > 0 && (
+        <span className="basis-full pl-6">
+          {stale} on {stale === 1 ? "a line" : "lines"} no longer in the diff
+        </span>
       )}
     </div>
   )

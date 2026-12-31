@@ -3,16 +3,11 @@ import { X } from "lucide-react"
 import type { ComponentProps, ReactNode } from "react"
 import { IconButton } from "@/components/IconButton"
 
+export const PANE_HEADER =
+  "pane-header mr-(--pane-end,0px) ml-(--pane-start,0px) flex h-(--pane-height,2.5rem) shrink-0 items-center gap-1 pr-1.5 pl-3.5 text-2sm **:data-[slot=button]:rounded-[10px]"
+
 export function PaneHeader({ className, ...props }: ComponentProps<"div">) {
-  return (
-    <div
-      className={cn(
-        "flex h-10 shrink-0 items-center gap-1 pr-1.5 pl-3.5 text-2sm **:data-[slot=button]:rounded-[10px]",
-        className,
-      )}
-      {...props}
-    />
-  )
+  return <div className={cn(PANE_HEADER, className)} {...props} />
 }
 
 /** The top of a tool that was opened, and can be closed for good. */

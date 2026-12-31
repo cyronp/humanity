@@ -1,7 +1,7 @@
 import { type AgentComment, plural } from "@humanity/contracts"
 import { X } from "lucide-react"
-import { Hint } from "@/components/Hint"
-import { Button } from "@/components/ui/button"
+import { IconButton } from "@/components/IconButton"
+import { NowAction } from "@/features/chat/NowLine"
 import { authorsOf } from "@/features/diff/agentComments"
 import { ProviderIcon } from "@/features/providers/ProviderIcon"
 
@@ -19,35 +19,28 @@ export function AgentCommentsNote({
   const [first] = comments
   if (first === undefined) return null
   return (
-    <div className="@container flex min-h-10 shrink-0 items-center gap-2 border-b py-1 pr-1.5 pl-3.5 text-2sm">
-      <ProviderIcon provider={first.provider} className="size-3.5 shrink-0" />
-      <span className="min-w-0 flex-1 truncate" title={`From ${authorsOf(comments)}`}>
-        {plural(comments.length, "comment")}
-        <span className="@max-[22rem]:hidden"> from {authorsOf(comments)}</span>
+    <div className="flex min-h-9 shrink-0 items-center gap-2 border-b border-border/60 pr-2 pl-3.5 text-2sm text-muted-foreground">
+      <span className="flex size-4 shrink-0 items-center justify-center">
+        <ProviderIcon provider={first.provider} className="size-3.5" />
       </span>
-      <div className="flex shrink-0 items-center gap-0.5">
-        <Button variant="ghost" size="xs" className="text-foreground" onClick={onShow}>
-          {comments.length === 1 ? "Show" : "Next"}
-        </Button>
-        {onFixAll !== undefined && (
-          <Hint label="Adds them to your message">
-            <Button variant="ghost" size="xs" className="text-foreground" onClick={onFixAll}>
-              {comments.length === 1 ? "Fix it" : "Fix all"}
-            </Button>
-          </Hint>
-        )}
-        <Hint label="Dismiss the comments">
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            className="text-muted-foreground"
-            onClick={onDismissAll}
-            aria-label="Dismiss the comments"
-          >
-            <X />
-          </Button>
-        </Hint>
-      </div>
+      <span className="truncate text-foreground" title={`From ${authorsOf(comments)}`}>
+        {plural(comments.length, "comment")}
+      </span>
+      <NowAction onClick={onShow}>{comments.length === 1 ? "Show" : "Next"}</NowAction>
+      {onFixAll !== undefined && (
+        <NowAction title="Adds them to your message" onClick={onFixAll}>
+          {comments.length === 1 ? "Fix it" : "Fix all"}
+        </NowAction>
+      )}
+      <IconButton
+        variant="muted"
+        size="icon-xs"
+        label="Dismiss the comments"
+        className="ml-auto"
+        onClick={onDismissAll}
+      >
+        <X />
+      </IconButton>
     </div>
   )
 }

@@ -353,7 +353,7 @@ export default function FilesPanel({
         ref={treeColumn}
         className={cn(
           "relative flex min-h-0 flex-col",
-          beside ? "shrink-0 border-r border-(--frame)" : "min-w-0 flex-1",
+          beside ? "shrink-0 border-r border-(--frame) [--pane-end:0px]" : "min-w-0 flex-1",
           !listVisible && "hidden",
         )}
         style={beside ? { width: treeWidth ?? TREE_DEFAULT_WIDTH } : undefined}

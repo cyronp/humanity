@@ -380,6 +380,11 @@
 .titlebar {
   app-region: drag;
 }
+@container style(--pane-drag: drag) {
+  .pane-header {
+    app-region: drag;
+  }
+}
 :root[data-resizing],
 :root[data-resizing] * {
   cursor: col-resize !important;
@@ -393,7 +398,8 @@
 :root[data-resizing] :is(iframe, .xterm) {
   pointer-events: none;
 }
-.titlebar :is(a, button, input, select, textarea, [role="button"], [role="tab"], [tabindex]),
+:is(.titlebar, .pane-header)
+  :is(a, button, input, select, textarea, [role="button"], [role="tab"], [tabindex]),
 [role="dialog"],
 [role="menu"],
 [role="listbox"],

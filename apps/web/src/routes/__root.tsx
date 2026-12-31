@@ -88,8 +88,8 @@ function RootLayout() {
         }
       />
       <SidebarInset className="relative min-h-0 overflow-hidden [--background:var(--chat)]">
-        <AppHeaderHost>
-          <WithAppPanel hidden={onboarding.open}>
+        <WithAppPanel hidden={onboarding.open}>
+          <AppHeaderHost>
             <ScrollArea
               className="min-h-0 flex-1"
               viewportClassName="[&>div]:flex! [&>div]:h-full [&>div]:flex-col"
@@ -102,8 +102,8 @@ function RootLayout() {
                 <Outlet />
               )}
             </ScrollArea>
-          </WithAppPanel>
-        </AppHeaderHost>
+          </AppHeaderHost>
+        </WithAppPanel>
       </SidebarInset>
       <SettingsDialog />
       <AppEvents />

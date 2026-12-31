@@ -24,7 +24,6 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { ChangeCount } from "@/features/diff/FileDiffView"
 import { FILE_STATUS } from "@/features/diff/FileStatus"
 import type { DiffLayout } from "@/features/diff/HunkView"
@@ -140,6 +139,7 @@ export function DiffOptions({
   onLayoutChange,
   onIgnoreWhitespaceChange,
   onAskReview,
+  pickAll,
   list,
 }: {
   readonly layout: DiffLayout
@@ -147,96 +147,100 @@ export function DiffOptions({
   readonly onLayoutChange: (layout: DiffLayout) => void
   readonly onIgnoreWhitespaceChange: (ignore: boolean) => void
   readonly onAskReview?: (() => void) | undefined
+  readonly pickAll?:
+    { readonly picked: boolean; readonly onChange: (picked: boolean) => void } | undefined
   readonly list?: DiffListActions | undefined
 }) {
   return (
-    <div className="flex shrink-0 items-center gap-1.5">
-      <ToggleGroup
-        type="single"
-        value={layout}
-        onValueChange={(value) => {
-          if (value === "unified" || value === "split") onLayoutChange(value)
-        }}
-        aria-label="Diff layout"
-      >
-        <ToggleGroupItem value="unified" size="sm" className="h-6 px-2 text-xs">
-          Unified
-        </ToggleGroupItem>
-        <ToggleGroupItem value="split" size="sm" className="h-6 px-2 text-xs">
-          Split
-        </ToggleGroupItem>
-      </ToggleGroup>
-      <DropdownMenu>
-        <Hint label="View options">
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className="relative"
-              aria-label={ignoreWhitespace ? "View options, ignoring whitespace" : "View options"}
-            >
-              <SlidersHorizontal />
-              {ignoreWhitespace && (
-                <span
-                  aria-hidden
-                  className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-primary"
-                />
-              )}
-            </Button>
-          </DropdownMenuTrigger>
-        </Hint>
-        <DropdownMenuContent align="end" className="w-56">
-          {onAskReview !== undefined && (
-            <>
-              <DropdownMenuItem onSelect={onAskReview}>
-                <MessageSquareText />
-                Ask for a review
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-            </>
-          )}
-          {list !== undefined && (
-            <>
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger>
-                  <ListTree />
-                  Go to a file
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="max-h-80 w-80">
-                  {list.files.map((file) => (
-                    <DropdownMenuItem
-                      key={`${file.kind}:${file.filePath}`}
-                      onSelect={() => list.onJump(file)}
-                    >
-                      <span className={`font-mono text-xs ${FILE_STATUS[file.kind].color}`}>
-                        {FILE_STATUS[file.kind].letter}
-                      </span>
-                      <span className="min-w-0 truncate font-mono text-xs" dir="rtl">
-                        <bdi>{file.filePath}</bdi>
-                      </span>
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
-              <DropdownMenuItem onSelect={list.onExpandAll}>
-                <ChevronsUpDown />
-                Expand all
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={list.onCollapseAll}>
-                <ChevronsDownUp />
-                Collapse all
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-            </>
-          )}
-          <DropdownMenuCheckboxItem
-            checked={ignoreWhitespace}
-            onCheckedChange={(checked) => onIgnoreWhitespaceChange(checked === true)}
+    <DropdownMenu>
+      <Hint label="View options">
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className="relative shrink-0 text-muted-foreground"
+            aria-label={ignoreWhitespace ? "View options, ignoring whitespace" : "View options"}
           >
-            Ignore whitespace
+            <SlidersHorizontal />
+            {ignoreWhitespace && (
+              <span
+                aria-hidden
+                className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-primary"
+              />
+            )}
+          </Button>
+        </DropdownMenuTrigger>
+      </Hint>
+      <DropdownMenuContent align="end" className="w-56">
+        {onAskReview !== undefined && (
+          <>
+            <DropdownMenuItem onSelect={onAskReview}>
+              <MessageSquareText />
+              Ask for a review
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
+        <DropdownMenuRadioGroup
+          aria-label="Diff layout"
+          value={layout}
+          onValueChange={(value) => {
+            if (value === "unified" || value === "split") onLayoutChange(value)
+          }}
+        >
+          <DropdownMenuRadioItem value="unified">Unified</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="split">Split</DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuCheckboxItem
+          checked={ignoreWhitespace}
+          onCheckedChange={(checked) => onIgnoreWhitespaceChange(checked === true)}
+        >
+          Ignore whitespace
+        </DropdownMenuCheckboxItem>
+        {pickAll !== undefined && (
+          <DropdownMenuCheckboxItem
+            checked={pickAll.picked}
+            onCheckedChange={(checked) => pickAll.onChange(checked === true)}
+          >
+            Commit every file
           </DropdownMenuCheckboxItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </div>
+        )}
+        {list !== undefined && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <ListTree />
+                Go to a file
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent className="max-h-80 w-80">
+                {list.files.map((file) => (
+                  <DropdownMenuItem
+                    key={`${file.kind}:${file.filePath}`}
+                    onSelect={() => list.onJump(file)}
+                  >
+                    <span className={`font-mono text-xs ${FILE_STATUS[file.kind].color}`}>
+                      {FILE_STATUS[file.kind].letter}
+                    </span>
+                    <span className="min-w-0 truncate font-mono text-xs" dir="rtl">
+                      <bdi>{file.filePath}</bdi>
+                    </span>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+            <DropdownMenuItem onSelect={list.onExpandAll}>
+              <ChevronsUpDown />
+              Expand all
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={list.onCollapseAll}>
+              <ChevronsDownUp />
+              Collapse all
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

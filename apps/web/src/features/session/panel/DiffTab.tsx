@@ -7,11 +7,12 @@ import {
   plural,
   type Session,
 } from "@humanity/contracts"
-import { hunkHeader } from "@humanity/diff"
+import { countChanges, hunkHeader } from "@humanity/diff"
 import { Exit } from "effect"
+import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
 import { CircleCheck } from "lucide-react"
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
+import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 import { Hint } from "@/components/Hint"
 import {
   AlertDialog,
@@ -56,6 +57,7 @@ import {
   ChangedAgain,
   diffLinks,
   FileActions,
+  ChangeCount,
   FileDiffBody,
   FileDiffView,
   FilePath,
@@ -80,7 +82,6 @@ import { reviewRequest } from "./reviewRequest.ts"
 import { checkoutMoved } from "./publication.ts"
 import { ReviewList } from "./ReviewList.tsx"
 import { ReviewNote } from "./ReviewNote.tsx"
-import { ReviewProgress } from "./ReviewProgress.tsx"
 
 export const fileKey = (file: FileDiff) => `${file.kind}:${file.filePath}`
 
@@ -116,6 +117,7 @@ export function DiffTab({
   onOpenChange,
   onInsert,
   split = false,
+  footer,
 }: {
   readonly session: Session
   readonly scope: DiffScope
@@ -127,6 +129,7 @@ export function DiffTab({
   readonly open: ReadonlySet<string>
   readonly onOpenChange: (key: string, open: boolean) => void
   readonly split?: boolean
+  readonly footer?: ReactNode
 }) {
   const [{ diffLayout, ignoreWhitespace }, setPreferences] = useUiPreferences()
   const [context, setContext] = useState<number | null>(null)
@@ -379,7 +382,9 @@ export function DiffTab({
     if (target !== undefined) goTo(target)
     else if (wanted !== "first") {
       const file = files.find((each) => each.filePath === wanted.path)
-      if (file !== undefined && !split) jump(file)
+      if (file === undefined) return
+      if (split) select(files.indexOf(file))
+      else jump(file)
     }
   })
   useEffect(() => {
@@ -453,6 +458,7 @@ export function DiffTab({
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex h-10 shrink-0 items-center px-3.5">{scopeSwitch}</div>
         <CheckoutMovedNote session={session} publication={publication.value} />
+        {split && <div className="mt-auto">{footer}</div>}
       </div>
     )
   }
@@ -515,7 +521,6 @@ export function DiffTab({
       <ReviewNote
         comments={comments.length}
         stale={stale.size}
-        finished={finished}
         onAdd={onInsert === undefined ? undefined : () => sendComments()}
         onDiscard={store.clear}
       />
@@ -533,6 +538,14 @@ export function DiffTab({
           ? undefined
           : () => onInsert(request)
       }
+      pickAll={
+        split && pickable && allPaths.length > 0
+          ? {
+              picked: pickedCount === allPaths.length,
+              onChange: (next) => pick(allPaths, next),
+            }
+          : undefined
+      }
       list={
         split
           ? undefined
@@ -545,9 +558,16 @@ export function DiffTab({
       }
     />
   )
-  const progress = (
-    <div className="flex min-w-0 items-center gap-2.5">
-      {pickable && allPaths.length > 0 && (
+  const total = files.reduce(
+    (sum, file) => {
+      const { added, removed } = countChanges(file.hunks)
+      return { added: sum.added + added, removed: sum.removed + removed }
+    },
+    { added: 0, removed: 0 },
+  )
+  const toolbar = (
+    <div className="@container/toolbar flex h-10 shrink-0 items-center gap-2.5 border-b border-border/60 pr-2 pl-3.5">
+      {!split && pickable && allPaths.length > 0 && (
         <Hint label={`${pickedCount} of ${plural(allPaths.length, "file")} in the next commit`}>
           <Checkbox
             checked={pickedCount === allPaths.length ? true : pickedCount > 0 && "indeterminate"}
@@ -556,7 +576,28 @@ export function DiffTab({
           />
         </Hint>
       )}
-      <ReviewProgress viewed={viewedCount} total={files.length} />
+      {scopeSwitch}
+      {files.length > 0 && (
+        <span className="flex @max-[17rem]/toolbar:hidden">
+          <ChangeCount {...total} />
+        </span>
+      )}
+      <div className="ml-auto flex min-w-0 items-center gap-2">
+        {files.length > 0 && (
+          <span
+            role="status"
+            className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground tabular-nums"
+          >
+            {finished && (
+              <CircleCheck aria-hidden="true" className="size-3.5 shrink-0 text-success" />
+            )}
+            <span className="truncate">
+              {viewedCount} of {files.length} viewed
+            </span>
+          </span>
+        )}
+        {originals.size > 0 && options}
+      </div>
     </div>
   )
   const nothing =
@@ -622,9 +663,8 @@ export function DiffTab({
   if (split) {
     return (
       <div ref={container} className="flex min-h-0 flex-1">
-        <div className="flex w-80 shrink-0 flex-col border-r">
-          <div className="flex h-10 shrink-0 items-center px-3.5">{scopeSwitch}</div>
-          <div className="flex h-6 shrink-0 items-center px-3.5">{progress}</div>
+        <div className="flex w-85 shrink-0 flex-col border-r border-(--frame)">
+          {toolbar}
           <ScrollArea className="min-h-0 flex-1">
             <ReviewList
               items={files.map((file, at) => ({
@@ -648,55 +688,40 @@ export function DiffTab({
               }
             />
           </ScrollArea>
-          <p className="flex shrink-0 flex-wrap gap-x-3 gap-y-1 px-3.5 py-2 text-xs text-muted-foreground">
-            <span>
-              <Kbd>J</Kbd> <Kbd>K</Kbd> move
-            </span>
-            <span>
-              <Kbd>V</Kbd> viewed
-            </span>
-            {writable && (
-              <span>
-                <Kbd>C</Kbd> comment
-              </span>
-            )}
-          </p>
+          {footer}
         </div>
         <div className="flex min-w-0 flex-1 flex-col [--comment-inset:--spacing(3.5)]">
-          <header className="flex h-10 shrink-0 items-center gap-2 border-b pr-1.5 pl-3.5">
+          <header className="flex h-10 shrink-0 items-center gap-2 border-b border-border/60 pr-2 pl-3.5">
             {current !== undefined && (
               <>
-                <FilePath file={current} />
+                <FilePath file={current} strong />
                 {overlapOf(current)}
               </>
             )}
             {states[currentAt] === "changed" && <ChangedAgain className="ml-1" />}
-            <div className="ml-auto flex shrink-0 items-center gap-1.5">
-              {options}
-              {current !== undefined && (
-                <>
-                  {current.kind !== "delete" && (
-                    <OpenInBrowserButton sessionId={session.id} path={current.filePath} />
-                  )}
-                  <FileActions
-                    file={current}
-                    links={diffLinks(current, {
-                      onReference,
-                      editorRoot: session.worktreePath,
-                      onOpenFile: openInFiles,
-                    })}
-                    onDiscard={reviewOf(current, currentAt).onDiscardFile}
-                    className="opacity-100"
-                  />
-                  <ViewedButton
-                    viewed={states[currentAt] === "viewed"}
-                    next={followingOf(currentAt)?.filePath}
-                    committable={committable}
-                    onClick={() => mark(currentAt, states[currentAt] !== "viewed", true)}
-                  />
-                </>
-              )}
-            </div>
+            {current !== undefined && (
+              <div className="ml-auto flex shrink-0 items-center gap-1">
+                {current.kind !== "delete" && (
+                  <OpenInBrowserButton sessionId={session.id} path={current.filePath} />
+                )}
+                <FileActions
+                  file={current}
+                  links={diffLinks(current, {
+                    onReference,
+                    editorRoot: session.worktreePath,
+                    onOpenFile: openInFiles,
+                  })}
+                  onDiscard={reviewOf(current, currentAt).onDiscardFile}
+                  className="opacity-100"
+                />
+                <ViewedButton
+                  viewed={states[currentAt] === "viewed"}
+                  next={followingOf(currentAt)?.filePath}
+                  committable={committable}
+                  onClick={() => mark(currentAt, states[currentAt] !== "viewed", true)}
+                />
+              </div>
+            )}
           </header>
           {note}
           {current === undefined ? (
@@ -724,12 +749,8 @@ export function DiffTab({
   }
 
   return (
-    <div ref={container} className="flex flex-col">
-      <div className="flex h-10 items-center justify-between gap-1.5 pr-2 pl-3.5">
-        {scopeSwitch}
-        {originals.size > 0 && options}
-      </div>
-      {files.length > 0 && <div className="flex h-6 items-center pr-2 pl-3.5">{progress}</div>}
+    <div ref={container} className="flex flex-col [--comment-inset:--spacing(3.5)]">
+      {toolbar}
       {note}
       <AsyncView
         result={diff}
@@ -739,10 +760,9 @@ export function DiffTab({
           value.files.length === 0 ? (
             nothing
           ) : (
-            <div className="p-1">
+            <>
               {value.files.map((file, at) => {
                 const key = fileKey(file)
-                const following = followingOf(at)
                 return (
                   <FileDiffView
                     key={key}
@@ -757,16 +777,16 @@ export function DiffTab({
                     onOpenChange={(next) => onOpenChange(key, next)}
                     review={{
                       ...reviewOf(file, at),
-                      footer: states[at] !== "viewed" && (
-                        <div className="flex justify-end px-1 pt-1 pb-3">
+                      viewedAction:
+                        states[at] === "viewed" ? undefined : (
                           <ViewedButton
+                            short
                             viewed={false}
-                            next={following?.filePath}
+                            next={followingOf(at)?.filePath}
                             committable={committable}
                             onClick={() => mark(at, true, true)}
                           />
-                        </div>
-                      ),
+                        ),
                     }}
                     headerActions={
                       file.kind === "delete" ? undefined : (
@@ -776,7 +796,7 @@ export function DiffTab({
                   />
                 )
               })}
-            </div>
+            </>
           )
         }
       </AsyncView>
@@ -789,30 +809,32 @@ function ViewedButton({
   viewed,
   next,
   committable,
+  short = false,
   onClick,
 }: {
   readonly viewed: boolean
   readonly next: string | undefined
   readonly committable: boolean
+  readonly short?: boolean
   readonly onClick: () => void
 }) {
   const active = useIsActivePane()
   return (
     <Hint label={viewed ? "Mark as not viewed" : next === undefined ? undefined : `Next: ${next}`}>
       <Button
-        variant="secondary"
-        size="sm"
-        className="shrink-0 gap-1.5 rounded-full px-3"
+        variant="ghost"
+        size="xs"
+        className="-mr-1.5 shrink-0 gap-1.5 text-2sm text-foreground"
         aria-pressed={viewed}
         onClick={onClick}
       >
-        {viewed && <CircleCheck />}
-        {viewed || (next === undefined && !committable)
+        {viewed && <CircleCheck className="text-success" />}
+        {viewed || short || (next === undefined && !committable)
           ? "Viewed"
           : next === undefined
             ? "Viewed, write the commit"
             : "Viewed, next file"}
-        <Kbd className={active ? undefined : "invisible"}>V</Kbd>
+        <Kbd className={cn("@max-[20rem]/header:hidden", !active && "invisible")}>V</Kbd>
       </Button>
     </Hint>
   )

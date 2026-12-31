@@ -211,7 +211,7 @@ export function PullRequestFiles({
         ) : loaded === undefined ? null : files.length === 0 ? (
           <p className="text-2sm text-muted-foreground">The {terms.noun} changes no files.</p>
         ) : (
-          <div className="-mx-2.5 flex flex-col">
+          <div className="-mx-3.5 flex flex-col border-t border-border/60">
             {files.map((file) => {
               const fileKey = `${file.kind}:${file.filePath}`
               return (
