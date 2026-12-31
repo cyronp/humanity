@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react"
 import { forgeTerms, parseThreadHref, type Session } from "@humanity/contracts"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
-import { GitCommitHorizontal, Globe } from "lucide-react"
+import { GitCommitHorizontal, Globe, Image, ImageOff } from "lucide-react"
 import {
   type ComponentProps,
   createContext,
@@ -30,7 +30,9 @@ import { requestGitView } from "@/features/session/panel/gitViewRequest"
 import { PULL_REQUEST_STATE } from "@/features/session/panel/PullRequestHeading"
 import { ThreadMention } from "@/features/session/ThreadMention"
 import { isMac } from "@/lib/shortcuts"
+import { ChatImageCard, LocalChatImage, screenshotAtom } from "./ChatImage.tsx"
 import { FileTypeIcon } from "./FileTypeIcon.tsx"
+import { ImageLightboxProvider, useOpenImageLightbox } from "./ImageLightbox.tsx"
 import {
   type FileIndex,
   fileLinkTarget,
@@ -41,8 +43,11 @@ import {
   parseFileReference,
   parseForgeLink,
   parseLinkedFile,
+  parseLocalImage,
+  parseScreenshotPath,
   remoteImageAddress,
   resolveFile,
+  resolveWorkspacePath,
   sameForgeItem,
   showsItsAddress,
   wholeLocalUrl,
@@ -57,7 +62,11 @@ export function ChatThreadProvider({
   readonly session: Session
   readonly children: ReactNode
 }) {
-  return <ChatThread.Provider value={session}>{children}</ChatThread.Provider>
+  return (
+    <ChatThread.Provider value={session}>
+      <ImageLightboxProvider>{children}</ImageLightboxProvider>
+    </ChatThread.Provider>
+  )
 }
 
 const DefaultLink = defaultComponents.a
@@ -119,12 +128,95 @@ function InlineAction({
   )
 }
 
+const FILE_CHIP =
+  "inline-flex items-center gap-1 rounded-md border border-border/75 bg-muted/45 px-1.5 py-px align-baseline font-medium text-file-ref outline-hidden transition-colors hover:border-border hover:bg-muted/85 focus-visible:ring-2 focus-visible:ring-ring"
+
 export function MarkdownImage(props: ImageProps) {
   const linked = useContext(InsideLink)
-  const address = typeof props.src === "string" ? remoteImageAddress(props.src) : undefined
-  if (address === undefined) return <DefaultImage {...props} />
-  const name = props.alt === undefined || props.alt === "" ? address : props.alt
-  return linked ? name : <DefaultLink href={address}>{name}</DefaultLink>
+  const session = useContext(ChatThread)
+  const src = typeof props.src === "string" ? props.src : undefined
+  if (src === undefined) return <DefaultImage {...props} />
+  const fileTarget = fileLinkTarget(src)
+  if (fileTarget !== undefined) {
+    if (session === null) {
+      const label = props.alt || fileTarget
+      return (
+        <span className="inline-flex items-center gap-1.5 rounded-md border border-border/60 bg-muted/40 px-2 py-1 text-xs text-muted-foreground">
+          <ImageOff className="size-3.5 shrink-0" aria-hidden />
+          {label}
+        </span>
+      )
+    }
+    return (
+      <SessionMarkdownImage
+        session={session}
+        target={fileTarget}
+        alt={props.alt ?? ""}
+        insideLink={linked}
+      />
+    )
+  }
+  const address = remoteImageAddress(src)
+  if (address !== undefined) {
+    const name = props.alt === undefined || props.alt === "" ? address : props.alt
+    return linked ? name : <DefaultLink href={address}>{name}</DefaultLink>
+  }
+  if (src.startsWith("data:image/")) {
+    const alt = props.alt ?? ""
+    return (
+      <ChatImageCard
+        src={src}
+        alt={alt || "Image"}
+        downloadName={alt ? `${alt.replace(/[^\w.-]+/g, "-")}.png` : "image.png"}
+        size="markdown"
+        insideLink={linked}
+      />
+    )
+  }
+  return <DefaultImage {...props} />
+}
+
+function SessionMarkdownImage({
+  session,
+  target,
+  alt,
+  insideLink,
+}: {
+  readonly session: Session
+  readonly target: string
+  readonly alt: string
+  readonly insideLink: boolean
+}) {
+  const listing = useAtomValue(fileListAtom(session.id))
+  const files = AsyncResult.isSuccess(listing) ? listing.value.files : undefined
+  const source = useMemo(
+    () =>
+      parseLocalImage(
+        target,
+        session.id,
+        session.worktreePath,
+        files === undefined ? undefined : indexOf(files),
+      ),
+    [files, session.id, session.worktreePath, target],
+  )
+  if (source === undefined) {
+    const label = alt.trim() || target
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-md border border-border/60 bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground">
+        <ImageOff className="size-3.5 shrink-0" aria-hidden />
+        <span className="truncate">Image unavailable · {label}</span>
+      </span>
+    )
+  }
+  return (
+    <LocalChatImage
+      sessionId={session.id}
+      source={source}
+      alt={alt}
+      size="markdown"
+      insideLink={insideLink}
+    />
+  )
 }
 
 export function MarkdownLink(props: LinkProps) {
@@ -192,17 +284,58 @@ const indexOf = (files: ReadonlyArray<string>): FileIndex => {
   return index
 }
 
+function ScreenshotLink({
+  sessionId,
+  name,
+  children,
+}: {
+  readonly sessionId: string
+  readonly name: string
+  readonly children: ReactNode
+}) {
+  const openLightbox = useOpenImageLightbox()
+  const result = useAtomValue(screenshotAtom(`${sessionId}/${name}`))
+  const label = textOf(children).trim() || name
+  if (!AsyncResult.isSuccess(result) || openLightbox === null) return <span>{children}</span>
+  const src = `data:image/png;base64,${result.value}`
+  return (
+    <InlineAction
+      title={`View screenshot ${name}`}
+      onPress={() =>
+        openLightbox({
+          images: [{ src, alt: label, downloadName: name, sessionId }],
+          index: 0,
+        })
+      }
+      className={cn(FILE_CHIP, "wrap-anywhere")}
+    >
+      <Image className="size-[0.95em] shrink-0" aria-hidden />
+      <span>{children}</span>
+    </InlineAction>
+  )
+}
+
 function FileLink({ target, children }: { readonly target: string; readonly children: ReactNode }) {
   const session = useContext(ChatThread)
-  const reference = parseLinkedFile(target)
   const fallback = <span>{children}</span>
-  if (session === null || reference === undefined) return fallback
+  if (session === null) return fallback
+  const screenshot = parseScreenshotPath(target, session.id)
+  if (screenshot !== undefined) {
+    return (
+      <ScreenshotLink sessionId={session.id} name={screenshot}>
+        {children}
+      </ScreenshotLink>
+    )
+  }
+  const reference = parseLinkedFile(target)
+  if (reference === undefined) return fallback
   return (
     <FileReference
       session={session}
       path={reference.path}
       line={reference.line}
       linkText={children}
+      allowUnlisted
     >
       {fallback}
     </FileReference>
@@ -214,38 +347,33 @@ function FileReference({
   path,
   line,
   linkText,
+  allowUnlisted = false,
   children,
 }: {
   readonly session: Session
   readonly path: string
   readonly line: number | null
   readonly linkText?: ReactNode
+  readonly allowUnlisted?: boolean
   readonly children: ReactNode
 }) {
   const listing = useAtomValue(fileListAtom(session.id))
   const files = AsyncResult.isSuccess(listing) ? listing.value.files : undefined
-  const resolved = useMemo(
-    () =>
-      files === undefined ? undefined : resolveFile(path, indexOf(files), session.worktreePath),
-    [files, path, session.worktreePath],
-  )
+  const resolved = useMemo(() => {
+    const index = files === undefined ? undefined : indexOf(files)
+    if (allowUnlisted) return resolveWorkspacePath(path, session.worktreePath, index)
+    return index === undefined ? undefined : resolveFile(path, index, session.worktreePath)
+  }, [allowUnlisted, files, path, session.worktreePath])
   if (resolved === undefined) return children
   const where = line === null ? resolved : `${resolved}:${line}`
   return (
     <InlineAction
       title={`Open ${where} in Files`}
       onPress={() => requestOpenFile(session.id, resolved, line)}
-      className={cn(
-        "relative ps-[1.3em] wrap-anywhere",
-        linkText === undefined && "font-mono text-[0.9em]",
-      )}
+      className={cn(FILE_CHIP, "wrap-anywhere", linkText === undefined && "font-mono text-[0.86em]")}
     >
-      <FileTypeIcon
-        path={resolved}
-        tight
-        className="absolute start-[0.05em] top-[0.2em] size-[0.95em]"
-      />
-      {linkText ?? textOf(children)}
+      <FileTypeIcon path={resolved} tight className="size-[0.95em] shrink-0" />
+      <span>{linkText ?? textOf(children)}</span>
     </InlineAction>
   )
 }

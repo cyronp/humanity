@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react"
 import {
   type TranscriptApproval,
   type ChatMessage,
@@ -5,9 +6,11 @@ import {
   type ToolCall,
   type TurnChanges,
 } from "@humanity/contracts"
+import { AsyncResult } from "effect/reactivity"
 import { TriangleAlert } from "lucide-react"
 import { memo, useMemo, useState } from "react"
 import { Collapsible } from "@/components/ui/collapsible"
+import { fileListAtom } from "@/features/files/atoms"
 import { isCurrent } from "@/features/tools/registry"
 import { SuggestedKeep } from "@/features/keep/KeptHere"
 import { PlanCard } from "@/features/plans/PlanCard"
@@ -16,7 +19,10 @@ import { VisualCard } from "@/features/visuals/VisualCard"
 import { StepContent } from "@/features/tools/StepRow"
 import { useFocusMode } from "@/features/focus/focusState"
 import { useUiPreferences } from "@/lib/uiPreferences"
+import { LocalChatImage } from "./ChatImage.tsx"
+import { indexFiles, turnMediaOf } from "./chatLinks.ts"
 import { Markdown } from "./Markdown.tsx"
+import { useChatThread } from "./RichLinks.tsx"
 import type { TurnEnd } from "./transcriptActions.ts"
 import { TurnFooter } from "./TurnFooter.tsx"
 import { TurnLine } from "./TurnLine.tsx"
@@ -162,6 +168,7 @@ export const AgentTurn = memo(function AgentTurn({
     live && !writing && !open && parts.reply.length === 0 ? lastSaid(parts.steps) : undefined
   const error = parts.result?.isError === true ? parts.result : undefined
   const resultId = messages.find((message) => message.content._tag === "result")?.id
+  const session = useChatThread()
 
   return (
     <div className="group/turn flex min-w-0 flex-col gap-3">
@@ -192,6 +199,15 @@ export const AgentTurn = memo(function AgentTurn({
             )}
           </StepContent>
         </Collapsible>
+      )}
+      {session !== null && (
+        <TurnMediaStrip
+          sessionId={session.id}
+          worktreePath={worktreePath}
+          steps={parts.steps}
+          toolCalls={toolCalls}
+          reply={parts.reply}
+        />
       )}
       {said !== undefined && <Markdown text={said} size="reading" />}
       {parts.reply.map((part, index) =>
@@ -235,3 +251,47 @@ export const AgentTurn = memo(function AgentTurn({
     </div>
   )
 }, sameTurn)
+
+function TurnMediaStrip({
+  sessionId,
+  worktreePath,
+  steps,
+  toolCalls,
+  reply,
+}: {
+  readonly sessionId: string
+  readonly worktreePath: string
+  readonly steps: ReadonlyArray<Step>
+  readonly toolCalls: Readonly<Record<string, ToolCall>>
+  readonly reply: ReturnType<typeof turnParts>["reply"]
+}) {
+  const listing = useAtomValue(fileListAtom(sessionId as ChatMessage["sessionId"]))
+  const files = AsyncResult.isSuccess(listing) ? listing.value.files : undefined
+  const items = useMemo(
+    () =>
+      turnMediaOf(
+        steps,
+        toolCalls,
+        reply,
+        sessionId,
+        worktreePath,
+        files === undefined ? undefined : indexFiles(files),
+      ),
+    [files, reply, sessionId, steps, toolCalls, worktreePath],
+  )
+  if (items.length === 0) return null
+  return (
+    <div className="flex flex-wrap items-start gap-2.5">
+      {items.map((item) => (
+        <LocalChatImage
+          key={item.key}
+          sessionId={sessionId}
+          source={item.source}
+          alt={item.label}
+          subtitle={item.detail}
+          size="strip"
+        />
+      ))}
+    </div>
+  )
+}

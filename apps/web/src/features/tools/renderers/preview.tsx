@@ -6,10 +6,9 @@ import {
   PREVIEW_DEVICES,
   type PreviewToolName,
   screenshotNameIn,
-  SessionId,
 } from "@humanity/contracts"
 import { cn } from "cn"
-import { Atom, AsyncResult } from "effect/reactivity"
+import { AsyncResult } from "effect/reactivity"
 import {
   Camera,
   CircleAlert,
@@ -22,8 +21,8 @@ import {
   Video,
 } from "lucide-react"
 import { requestPreview } from "@/features/browser/browser"
+import { LocalChatImage, screenshotAtom } from "@/features/chat/ChatImage"
 import { usePaneOwner } from "@/features/layout/pane"
-import { HumanityClient } from "@/lib/rpc"
 import { TerminalOutput } from "../CodeBlock.tsx"
 import { numberField, stringField } from "../inputs.ts"
 import { said, type ToolCallProps, type ToolRenderer } from "../registry.ts"
@@ -35,14 +34,6 @@ const toolOf = (toolName: string): PreviewToolName | undefined => {
     ? parsed.tool
     : undefined
 }
-
-const screenshotAtom = Atom.family((key: string) => {
-  const [sessionId = "", name = ""] = key.split("/")
-  return HumanityClient.query("Preview.screenshot", {
-    sessionId: SessionId.make(sessionId),
-    name,
-  })
-})
 
 export interface PageIssueLine {
   readonly id: string
@@ -87,19 +78,16 @@ function PageLink({ url }: { readonly url: string }) {
 function Thumbnail({
   sessionId,
   name,
-  large,
 }: {
   readonly sessionId: string
   readonly name: string
-  readonly large?: boolean
 }) {
   const result = useAtomValue(screenshotAtom(`${sessionId}/${name}`))
   if (!AsyncResult.isSuccess(result)) {
     return (
       <span
         className={cn(
-          "block shrink-0 rounded border bg-muted",
-          large === true ? "h-40 w-64" : "h-5 w-8 self-center",
+          "block h-5 w-8 shrink-0 self-center rounded border bg-muted",
           AsyncResult.isFailure(result) ? "" : "animate-pulse",
         )}
       />
@@ -109,10 +97,7 @@ function Thumbnail({
     <img
       src={`data:image/png;base64,${result.value}`}
       alt="The page the agent captured"
-      className={cn(
-        "shrink-0 rounded border object-cover object-top",
-        large === true ? "max-h-80 w-full max-w-xl object-contain" : "h-5 w-8 self-center",
-      )}
+      className="h-5 w-8 shrink-0 self-center rounded border object-cover object-top"
     />
   )
 }
@@ -302,14 +287,20 @@ function Icon({ toolName }: ToolCallProps) {
   }
 }
 
-function Detail({ toolName, call }: ToolCallProps) {
+function Detail({ toolName, input, call }: ToolCallProps) {
   const output = call?.output
   const name = output == null ? undefined : screenshotNameIn(output.content)
+  const selector = stringField(input, "selector")?.trim()
   return (
     <div className="flex flex-col gap-2">
       {toolOf(toolName) === "preview_screenshot" && name !== undefined && call !== undefined && (
         <DetailSection label="Screenshot">
-          <Thumbnail sessionId={call.sessionId} name={name} large />
+          <LocalChatImage
+            sessionId={call.sessionId}
+            source={{ _tag: "screenshot", name, displayPath: name }}
+            alt={selector ? `Screenshot · ${selector}` : "Screenshot"}
+            size="tool"
+          />
         </DetailSection>
       )}
       {output != null && (
