@@ -238,6 +238,16 @@ export const usePromptDraft = ({
     ...(files.uploads.length === 0 ? {} : { attachments: files.uploads }),
     ...(mentions.picked.length === 0 ? {} : { mentions: mentions.picked }),
   }
+  const restoreDraft = (value: ComposerDraft) => {
+    setText(value.text)
+    setBlocks(value.blocks)
+    setTaken(value.template)
+    setWriting(undefined)
+    setSaving(false)
+    mentions.sent()
+    mentions.choose(value.chosen)
+    files.restore(value.attachments)
+  }
   const sent = () => {
     noteMessageSent()
     setText("")
@@ -283,6 +293,7 @@ export const usePromptDraft = ({
     spoken: voice.active ? { start: spoken.start, words: voice.words } : undefined,
     dictate,
     heard,
+    restoreDraft,
     mentions,
     slash,
     extras,

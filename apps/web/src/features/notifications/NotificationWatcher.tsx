@@ -15,6 +15,7 @@ import {
   notificationFor,
   notificationPermission,
   playChime,
+  statusForNews,
   type ThreadNotification,
 } from "./notify.ts"
 import { foldBurst, inQuietHours, type PendingNotification } from "./triage.ts"
@@ -72,7 +73,9 @@ export function NotificationWatcher() {
   useEffect(() => {
     if (!AsyncResult.isSuccess(sessions)) return
     const previous = statuses.current
-    statuses.current = new Map(sessions.value.map((session) => [session.id, session.status]))
+    statuses.current = new Map(
+      sessions.value.map((session) => [session.id, statusForNews(session)]),
+    )
     if (previous === undefined) return
     for (const session of sessions.value) {
       announce(session, notificationFor(previous.get(session.id), session, preferences))

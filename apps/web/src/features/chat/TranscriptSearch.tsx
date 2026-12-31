@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react"
+import { AsyncResult } from "effect/reactivity"
 import { liveToolsAtom } from "@/features/session/atoms"
 import type { SessionId, ChatMessage, ToolCall } from "@humanity/contracts"
 import { ChevronDown, ChevronUp, Search, X } from "lucide-react"
@@ -33,10 +34,16 @@ export function TranscriptSearch({
   const [query, setQuery] = useState("")
   const [index, setIndex] = useState(0)
   const live = useAtomValue(liveToolsAtom(sessionId))
-  const entries = useMemo(
-    () => transcriptEntries(messages, live ? { ...toolCalls, ...live } : toolCalls),
-    [messages, toolCalls, live],
-  )
+  const entries = useMemo(() => {
+    if (!AsyncResult.isSuccess(live)) return transcriptEntries(messages, toolCalls)
+    const calls = { ...toolCalls }
+    for (const [toolUseId, content] of live.value) {
+      const call = calls[toolUseId]
+      if (call?.status === "running")
+        calls[toolUseId] = { ...call, output: { toolUseId, content, isError: false } }
+    }
+    return transcriptEntries(messages, calls)
+  }, [messages, toolCalls, live])
   const pattern = useMemo(() => findPattern(query), [query])
   const hits = useMemo(() => transcriptResults(entries, pattern), [entries, pattern])
   const current = Math.min(index, hits.length - 1)

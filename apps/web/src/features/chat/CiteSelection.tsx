@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button"
 import { citation } from "./blocks.ts"
 import { sendToComposer, useHasComposer } from "./composerBus.ts"
 
-const WIDTH = 72
+const WIDTH = 170
 const HEIGHT = 30
 const GAP = 8
 
@@ -61,7 +61,7 @@ export function CiteSelection({
   readonly bottomInset: number
 }) {
   const enabled = useHasComposer(sessionId)
-  const button = useRef<HTMLButtonElement>(null)
+  const button = useRef<HTMLDivElement>(null)
   const [action, setAction] = useState<SelectionAction>()
   useEffect(() => {
     if (!enabled) return
@@ -111,22 +111,37 @@ export function CiteSelection({
 
   if (!enabled || action === undefined) return null
   return (
-    <Button
+    <div
       ref={button}
-      type="button"
-      size="sm"
-      variant="ghost"
-      className="absolute z-20 gap-1.5 rounded-full border-border bg-popover text-popover-foreground shadow-md hover:bg-accent"
+      className="absolute z-20 flex items-center justify-center gap-1.5 rounded-full border-border bg-popover text-popover-foreground shadow-md hover:bg-accent"
       style={{ left: action.left, top: action.top, width: WIDTH, height: HEIGHT }}
       onMouseDown={(event) => event.preventDefault()}
-      onClick={() => {
-        const { text, label } = citation(action.text)
-        if (sendToComposer(sessionId, text, label)) document.getSelection()?.removeAllRanges()
-        setAction(undefined)
-      }}
     >
-      <Quote />
-      Cite
-    </Button>
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        onClick={() => {
+          const { text, label } = citation(action.text)
+          if (sendToComposer(sessionId, text, label)) document.getSelection()?.removeAllRanges()
+          setAction(undefined)
+        }}
+      >
+        <Quote />
+        Cite
+      </Button>
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        onClick={() => {
+          if (sendToComposer(sessionId, "/side " + action.text + "\n"))
+            document.getSelection()?.removeAllRanges()
+          setAction(undefined)
+        }}
+      >
+        Side chat
+      </Button>
+    </div>
   )
 }

@@ -1,4 +1,11 @@
-import type { AssistantBlock, ChatMessage, ToolCall } from "@humanity/contracts"
+import {
+  type AssistantBlock,
+  type ChatMessage,
+  RESTART_NOTICE,
+  type Session,
+  type ThreadGoal,
+  type ToolCall,
+} from "@humanity/contracts"
 import {
   assistantText,
   at,
@@ -283,6 +290,106 @@ const toolCalls: ReadonlyArray<ToolCall> = [
   fixed,
   now,
 ].flatMap((each) => each.toolCalls)
+
+const teamGoal: ThreadGoal = {
+  spec: {
+    objective: "Clamp every report range to 90 days, in the page, the CSV export and the API.",
+    maxTurns: 10,
+    delegate: true,
+    checks: false,
+  },
+  turns: 3,
+  status: "waiting",
+}
+const teamLead = { ...thread, status: "idle" as const, goal: teamGoal.status }
+const teamMember = (id: string, title: string, rest: Partial<Session>): Session => ({
+  ...session({ id, projectId: ACME, title }),
+  parentId: thread.id,
+  relation: "opened",
+  ...rest,
+})
+
+export const delegatedTrace: Scenario = {
+  path: "/projects/p-acme/sessions/s-trace",
+  handlers: baseHandlers({
+    projects,
+    sessions: [
+      teamLead,
+      teamMember("s-team-docs", "Changelog and docs", {
+        status: "idle",
+        createdAt: at(-1),
+        startsAfter: {
+          queuedId: "q-docs",
+          threads: ["s-range", "s-export"],
+        },
+      }),
+      teamMember("s-api", "API route limits", {
+        status: "interrupted",
+        provider: "kiro",
+        createdAt: at(-2),
+      }),
+      {
+        ...thread,
+        id: session({ id: "s-range", projectId: ACME, title: "Range helper" }).id,
+        title: "Range helper",
+        parentId: thread.id,
+        relation: "opened",
+        status: "idle",
+      },
+      {
+        ...thread,
+        id: session({ id: "s-export", projectId: ACME, title: "CSV export" }).id,
+        title: "CSV export",
+        parentId: thread.id,
+        relation: "opened",
+        provider: "codex",
+      },
+      ...backgroundThreads,
+    ],
+    views: {
+      "s-trace": [
+        snapshot({
+          session: teamLead,
+          goal: teamGoal,
+          messages: [
+            userText(thread.id, teamGoal.spec.objective, -14.4),
+            ...looked.messages,
+            notes(
+              "The page, the export and the API each go to an agent of their own. The docs follow once the code is settled.\n\nGOAL_CONTINUE",
+              -0.6,
+            ),
+            turnResult(thread.id, -0.5, 312_000),
+          ],
+          toolCalls: looked.toolCalls,
+          contextUsed: 48_000,
+        }),
+      ],
+    },
+  }),
+}
+
+const cutOff = { ...thread, status: "interrupted" as const }
+
+export const restartedTrace: Scenario = {
+  path: "/projects/p-acme/sessions/s-trace",
+  handlers: baseHandlers({
+    projects,
+    sessions: [cutOff, ...backgroundThreads],
+    views: {
+      "s-trace": [
+        snapshot({
+          session: cutOff,
+          messages: [
+            ...messages,
+            message(thread.id, { _tag: "notice", level: "warning", text: RESTART_NOTICE }, -0.4),
+          ],
+          toolCalls,
+          contextUsed: 48_000,
+        }),
+      ],
+    },
+  }),
+}
 
 export const agentTrace: Scenario = {
   path: "/projects/p-acme/sessions/s-trace",

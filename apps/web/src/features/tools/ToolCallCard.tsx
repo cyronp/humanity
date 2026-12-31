@@ -1,6 +1,7 @@
 import type { TranscriptApproval, ToolCall } from "@humanity/contracts"
 import { useAtomValue } from "@effect/atom-react"
 import { liveToolsAtom } from "@/features/session/atoms"
+import { AsyncResult } from "effect/reactivity"
 import { cn } from "cn"
 import type { ReactNode } from "react"
 import { useUiPreferences } from "@/lib/uiPreferences"
@@ -51,9 +52,14 @@ export function ToolCallCard({
 
 function LiveDetail(props: ToolCallProps & { readonly call: ToolCall }) {
   const { call } = props
-  const current = useAtomValue(liveToolsAtom(call.sessionId), (calls) => calls?.[call.toolUseId])
+  const output = useAtomValue(liveToolsAtom(call.sessionId, call.toolUseId))
+  const content = AsyncResult.isSuccess(output) ? output.value.get(call.toolUseId) : undefined
+  const current =
+    content === undefined
+      ? call
+      : { ...call, output: { toolUseId: call.toolUseId, content, isError: false } }
   const { Detail } = findRenderer(toolRenderers, props.toolName, props.input)
-  return <Detail {...props} call={current ?? call} />
+  return <Detail {...props} call={current} />
 }
 
 const OUTCOME_LABEL: Record<string, string> = {

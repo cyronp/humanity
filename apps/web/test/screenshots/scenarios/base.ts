@@ -124,6 +124,7 @@ export const baseHandlers = (options: BaseOptions): MockHandlers => ({
   "Sessions.sidebarGroups": () => value([]),
   "Approvals.watchPending": () => stream(options.pending ?? []),
   "Sessions.watchTelemetry": () => stream(options.telemetry ?? []),
+  "Sessions.toolOutput": () => stream([]),
   "Sessions.subscribe": (payload: { readonly sessionId: string }) =>
     stream(...(options.views[payload.sessionId] ?? [])),
   "Files.changes": ({ sessionId }: { readonly sessionId: string }) =>

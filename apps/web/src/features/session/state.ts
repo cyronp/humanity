@@ -1,9 +1,12 @@
 import {
   type AgentComment,
+  type AgentCapabilities,
+  type ThreadGoal,
   type TranscriptApproval,
   approvalKey,
   type ChatMessage,
   isPendingApproval,
+  RESTART_NOTICE,
   type PendingConfirmation,
   type ProposedChange,
   type QueuedMessage,
@@ -25,6 +28,8 @@ export interface SkillLoad {
 }
 
 export interface SessionView {
+  readonly goal?: ThreadGoal | null | undefined
+  readonly capabilities?: AgentCapabilities | undefined
   readonly session: Session
   readonly messages: ReadonlyArray<ChatMessage>
   readonly hasEarlier: boolean
@@ -78,13 +83,15 @@ export const reduceSessionEvent = (
   if (event._tag === "Snapshot") {
     return {
       session: event.session,
+      ...(event.goal ? { goal: event.goal } : {}),
+      ...(event.capabilities ? { capabilities: event.capabilities } : {}),
       messages: event.messages,
       hasEarlier: event.hasEarlier,
       toolCalls: byToolUseId(event.toolCalls),
       skills: skillsFrom(event.toolCalls),
       approvals: event.approvals,
-      draft: "",
-      thinkingDraft: "",
+      draft: event.draft ?? "",
+      thinkingDraft: event.thinkingDraft ?? "",
       error: null,
       usage: event.usage,
       turnChanges: byMessageId(event.turnChanges),
@@ -103,11 +110,14 @@ export const reduceSessionEvent = (
       const settled = event.status !== "running" && event.status !== "waiting_for_human"
       return {
         ...next,
+        capabilities: event.capabilities ?? (settled ? undefined : next.capabilities),
         error: event.status === "error" ? event.error : null,
         draft: settled ? "" : next.draft,
         thinkingDraft: settled ? "" : next.thinkingDraft,
       }
     }
+    case "GoalChanged":
+      return { ...view, goal: event.goal }
     case "SessionUpdated":
       return { ...view, session: event.session }
     case "UsageUpdated":
@@ -383,6 +393,22 @@ export const joinEarlier = (
 
 export const stripSessionDrafts = (view: SessionView): SessionView =>
   view.draft === "" && view.thinkingDraft === "" ? view : { ...view, draft: "", thinkingDraft: "" }
+
+export const threadNames = (ids: ReadonlyArray<string>, sessions: ReadonlyArray<Session>): string =>
+  ids
+    .map((id) => {
+      const title = sessions.find((session) => session.id === id)?.title
+      return title === undefined ? "a deleted thread" : `“${title}”`
+    })
+    .join(" and ")
+
+export const stoppedByRestart = ({
+  session,
+  messages,
+}: Pick<SessionView, "session" | "messages">): boolean => {
+  const last = messages.at(-1)?.content
+  return session.status === "interrupted" && last?._tag === "notice" && last.text === RESTART_NOTICE
+}
 
 export const isBusy = (status: SessionStatus): boolean =>
   status === "running" || status === "waiting_for_human"

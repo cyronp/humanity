@@ -41,6 +41,7 @@ import {
   pendingChanges,
   pendingConfirmations,
   type SessionView,
+  stoppedByRestart,
 } from "./state.ts"
 import { activityOfThread } from "./activity.ts"
 import { ThreadActivityContext } from "./activityContext.ts"
@@ -585,6 +586,9 @@ export function Workspace({
                     project={project}
                     usage={view.usage}
                     queued={view.queued}
+                    capabilities={view.capabilities}
+                    goal={view.goal}
+                    stoppedByRestart={stoppedByRestart(view)}
                     stopped={view.error}
                     suggestion={view.suggestion}
                     history={history}
