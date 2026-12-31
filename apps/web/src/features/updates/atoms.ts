@@ -13,3 +13,4 @@ export const updateStatusAtom = HumanityClient.runtime
 export const setUpdatePreferencesAtom = HumanityClient.mutation("Updates.setPreferences")
 export const checkForUpdateAtom = HumanityClient.mutation("Updates.check")
 export const installUpdateAtom = HumanityClient.mutation("Updates.install")
+export const installTrackUpdateAtom = HumanityClient.mutation("Updates.installTrack")

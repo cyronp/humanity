@@ -39,6 +39,7 @@ import { UpdatesButton } from "@/features/notifications/UpdatesButton"
 import { openUsage } from "@/features/usage/usage"
 import { useTool } from "@/features/workflow/useWorkflow"
 import { BulkBar } from "./BulkBar.tsx"
+import { SidebarUpdateButton } from "./SidebarUpdateButton.tsx"
 import { InboxButton } from "@/features/review/ApprovalInbox"
 import { groupNamingAtom, sidebarGroupsAtom, threadFilterAtom } from "./atoms.ts"
 import { SidebarGroupTree } from "./SidebarGroups.tsx"
@@ -190,6 +191,7 @@ export function AppSidebar({ resizeHandle }: { readonly resizeHandle?: ReactNode
         </SidebarContent>
       </TooltipProvider>
       <BulkBar />
+      <SidebarUpdateButton />
       <div className="flex shrink-0 items-center justify-between p-2">
         <AccountSwitcher onNavigate={close} />
         <div className="flex items-center gap-0.5">

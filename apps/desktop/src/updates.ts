@@ -58,15 +58,16 @@ export const serveUpdates = <E, R>(options: {
     const checkedAt = DateTime.now.pipe(Effect.map(DateTime.formatIso))
     const track = Ref.get(preferences).pipe(Effect.map((current) => current?.track ?? "stable"))
 
-    const findVersion = Effect.gen(function* () {
-      yield* report({ _tag: "Checking" })
-      const version = yield* updater.check(yield* track)
-      if (version === null) yield* report({ _tag: "UpToDate", checkedAt: yield* checkedAt })
-      return version
-    })
+    const findVersion = (overrideTrack?: UpdateTrack) =>
+      Effect.gen(function* () {
+        yield* report({ _tag: "Checking" })
+        const version = yield* updater.check(overrideTrack ?? (yield* track))
+        if (version === null) yield* report({ _tag: "UpToDate", checkedAt: yield* checkedAt })
+        return version
+      })
 
     const check = Effect.gen(function* () {
-      const version = yield* findVersion
+      const version = yield* findVersion()
       if (version !== null) {
         yield* report({ _tag: "Available", version, checkedAt: yield* checkedAt })
       }
@@ -75,21 +76,22 @@ export const serveUpdates = <E, R>(options: {
       Semaphore.withPermits(lock, 1),
     )
 
-    const install = Effect.gen(function* () {
-      const version = yield* findVersion
-      if (version === null) return
-      yield* report({ _tag: "Downloading", version, percent: 0 })
-      yield* updater.download.pipe(
-        Stream.map(Math.floor),
-        Stream.changes,
-        Stream.runForEach((percent) => report({ _tag: "Downloading", version, percent })),
+    const install = (overrideTrack?: UpdateTrack) =>
+      Effect.gen(function* () {
+        const version = yield* findVersion(overrideTrack)
+        if (version === null) return
+        yield* report({ _tag: "Downloading", version, percent: 0 })
+        yield* updater.download.pipe(
+          Stream.map(Math.floor),
+          Stream.changes,
+          Stream.runForEach((percent) => report({ _tag: "Downloading", version, percent })),
+        )
+        yield* report({ _tag: "Installing", version })
+        yield* Effect.uninterruptible(updater.install)
+      }).pipe(
+        Effect.catch((error) => report({ _tag: "Failed", message: errorMessage(error) })),
+        Semaphore.withPermits(lock, 1),
       )
-      yield* report({ _tag: "Installing", version })
-      yield* Effect.uninterruptible(updater.install)
-    }).pipe(
-      Effect.catch((error) => report({ _tag: "Failed", message: errorMessage(error) })),
-      Semaphore.withPermits(lock, 1),
-    )
 
     const configure = (next: UpdatePreferences) =>
       Effect.gen(function* () {
@@ -110,7 +112,7 @@ export const serveUpdates = <E, R>(options: {
           case "Check":
             return Effect.asVoid(Effect.forkScoped(check))
           case "Install":
-            return Effect.asVoid(Effect.forkScoped(install))
+            return Effect.asVoid(Effect.forkScoped(install(command.track)))
         }
       }),
     )
