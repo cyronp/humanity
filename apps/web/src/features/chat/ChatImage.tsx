@@ -6,6 +6,7 @@ import type { LocalImageSource } from "./chatLinks.ts"
 import { CopyImageButton, downloadImage, useGalleryImage } from "./ImageLightbox.tsx"
 import { type GalleryImage, localImage } from "./imageGallery.ts"
 import { useImageSrc } from "./imageSource.ts"
+import { fadeIn } from "@/lib/motion"
 
 export type ChatImageSize = "markdown" | "strip" | "tool"
 
@@ -74,6 +75,7 @@ export function ChatImageCard({
   const loaded = useImageSrc(image)
   const { ref, open } = useGalleryImage(insideLink ? undefined : image)
   const [failed, setFailed] = useState(false)
+  const [holding, setHolding] = useState(loaded.status === "loading")
 
   if (failed || loaded.status === "error") return <ImageUnavailable label={alt} />
   if (loaded.status === "loading")
@@ -102,6 +104,7 @@ export function ChatImageCard({
       className={cn(
         "group/chat-image relative my-1 inline-block min-w-20 overflow-hidden rounded-lg border border-border/50 align-top after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:ring-1 after:ring-inset after:ring-black/10 dark:after:ring-white/12",
         SIZE_CLASSES[size].frame,
+        holding && SIZE_CLASSES[size].loading,
       )}
     >
       <img
@@ -110,6 +113,11 @@ export function ChatImageCard({
         alt={alt}
         loading="lazy"
         decoding="async"
+        onLoad={(event) => {
+          if (!holding) return
+          setHolding(false)
+          fadeIn(event)
+        }}
         onError={() => setFailed(true)}
         onClick={expand}
         onKeyDown={(event) => {

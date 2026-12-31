@@ -37,6 +37,7 @@ import {
 } from "./imageGallery.ts"
 import { useImageSrc } from "./imageSource.ts"
 import { fitScale, IMAGE_MARGIN, type Size, toggledZoom, wheelZoom } from "./imageZoom.ts"
+import { EASE_OUT, prefersReducedMotion, SLOW_MS } from "@/lib/motion"
 
 const placedImages = new Map<Element, GalleryImage>()
 
@@ -135,12 +136,27 @@ export const useGalleryImage = (image: GalleryImage | undefined) => {
 }
 
 export function ImageLightboxProvider({ children }: { readonly children: ReactNode }) {
-  const [gallery, setGallery] = useState<Gallery | null>(null)
-  const close = useCallback(() => setGallery(null), [])
+  const [shown, setShown] = useState<{ gallery: Gallery; open: boolean; turn: number }>()
+  const show = useCallback(
+    (gallery: Gallery) =>
+      setShown((last) => ({ gallery, open: true, turn: (last?.turn ?? 0) + 1 })),
+    [],
+  )
+  const close = useCallback(
+    () => setShown((last) => (last === undefined ? last : { ...last, open: false })),
+    [],
+  )
   return (
-    <LightboxContext.Provider value={setGallery}>
+    <LightboxContext.Provider value={show}>
       {children}
-      {gallery !== null && <ImageLightboxDialog gallery={gallery} onClose={close} />}
+      {shown !== undefined && (
+        <ImageLightboxDialog
+          key={shown.turn}
+          gallery={shown.gallery}
+          open={shown.open}
+          onClose={close}
+        />
+      )}
     </LightboxContext.Provider>
   )
 }
@@ -175,9 +191,11 @@ function Preload({ image }: { readonly image: GalleryImage }) {
 
 function ImageLightboxDialog({
   gallery: { images, index: start },
+  open: shown,
   onClose,
 }: {
   readonly gallery: Gallery
+  readonly open: boolean
   readonly onClose: () => void
 }) {
   const [index, setIndex] = useState(start)
@@ -188,7 +206,7 @@ function ImageLightboxDialog({
 
   return (
     <Dialog
-      open
+      open={shown}
       onOpenChange={(open) => {
         if (!open) onClose()
       }}
@@ -262,6 +280,7 @@ function LightboxImage({
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
   const picture = useRef<HTMLImageElement>(null)
   const held = useRef<{ x: number; y: number; atX: number; atY: number } | null>(null)
+  const zoomedFrom = useRef<DOMRect | null>(null)
   const dragged = useRef(false)
   const grabbed = useRef({ x: 0, y: 0 })
   const src = loaded.status === "ready" && loaded.src !== broken ? loaded.src : undefined
@@ -280,9 +299,23 @@ function LightboxImage({
     const box = picture.current?.getBoundingClientRect()
     held.current = null
     if (point === null || box === undefined || viewport === null) return
+    const from = zoomedFrom.current
+    zoomedFrom.current = null
     viewport.scrollBy(
       box.left + point.atX * box.width - point.x,
       box.top + point.atY * box.height - point.y,
+    )
+    const now = picture.current?.getBoundingClientRect()
+    if (from === null || now === undefined || now.width === 0 || prefersReducedMotion()) return
+    picture.current?.animate(
+      {
+        transformOrigin: ["0 0", "0 0"],
+        transform: [
+          `translate(${from.left - now.left}px, ${from.top - now.top}px) scale(${from.width / now.width})`,
+          "none",
+        ],
+      },
+      { duration: SLOW_MS, easing: EASE_OUT },
     )
   }, [scale, viewport])
 
@@ -309,6 +342,7 @@ function LightboxImage({
 
   const toggle = (x: number, y: number) => {
     hold(x, y)
+    zoomedFrom.current = picture.current?.getBoundingClientRect() ?? null
     setZoom((current) => toggledZoom(current, fit))
   }
 

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from "react"
+import { glideBehavior } from "@/lib/motion"
 
 const TOLERANCE = 8
 
@@ -37,6 +38,7 @@ export const useKeepEndVisible = (
       before,
       after: inset,
     })
-    if (hidden > 0) viewport.scrollBy({ top: hidden, behavior: "instant" })
+    if (hidden > 0)
+      viewport.scrollBy({ top: hidden, behavior: glideBehavior(hidden, viewport.clientHeight) })
   }, [viewport, content, inset])
 }

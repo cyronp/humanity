@@ -6,8 +6,9 @@ import {
   RESUME_MESSAGE,
   type Session,
 } from "@humanity/contracts"
+import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
-import { ChevronDown, ChevronRight, Clock } from "lucide-react"
+import { ChevronRight, Clock } from "lucide-react"
 import { type ComponentProps, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { statusForNews } from "@/features/notifications/notify"
@@ -26,6 +27,7 @@ import { ThreadStatus } from "@/features/session/ThreadStatus"
 import { useAction } from "@/lib/useAction"
 import { sendToComposer, useHasComposer } from "./composerBus.ts"
 import { citation } from "./blocks.ts"
+import { Expand } from "@/components/motion/Expand"
 
 export function AgentTeam({
   session,
@@ -91,7 +93,6 @@ export function AgentTeam({
     ...(pending > 0 ? [pending + " need" + (pending === 1 ? "s" : "") + " input"] : []),
     ...(later > 0 ? [later + " not started"] : []),
   ].join(" · ")
-  const Chevron = expanded ? ChevronDown : ChevronRight
   const error = interrupt.error ?? stop.error ?? resume.error ?? startNow.error ?? goals.error
   const stopTeam = async () => {
     if (goalGoesOn(view?.goal?.status))
@@ -133,7 +134,9 @@ export function AgentTeam({
           className="flex cursor-pointer items-center gap-1 rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
         >
           {summary}
-          <Chevron className="size-3.5" />
+          <ChevronRight
+            className={cn("size-3.5 transition-transform duration-200", expanded && "rotate-90")}
+          />
         </button>
         {expanded && active.length > 0 && (
           <RowAction disabled={interrupt.pending} onClick={() => void stopTeam()}>
@@ -141,7 +144,7 @@ export function AgentTeam({
           </RowAction>
         )}
       </div>
-      {expanded && (
+      <Expand open={expanded}>
         <div className="mt-1 ml-1.5 space-y-1 border-l pl-3">
           {children.map((child) => (
             <div className="flex min-h-6 min-w-0 items-center gap-2" key={child.id}>
@@ -183,7 +186,7 @@ export function AgentTeam({
             </div>
           ))}
         </div>
-      )}
+      </Expand>
       {error && (
         <p role="alert" className="mt-1 text-destructive">
           {error}

@@ -1,6 +1,7 @@
 import type { Todo, TodoStatus } from "@humanity/contracts"
 import { cn } from "cn"
 import { Circle, CircleCheck, CircleDot, type LucideIcon } from "lucide-react"
+import { Swap } from "@/components/motion/Swap"
 
 const MARK: Readonly<
   Record<TodoStatus, { readonly icon: LucideIcon; readonly tone: string; readonly label: string }>
@@ -24,12 +25,14 @@ export function Checklist({
         return (
           <li key={item.id} className="flex min-w-0 items-start gap-2 py-1">
             <span className="flex h-lh shrink-0 items-center">
-              <Icon aria-hidden="true" className={cn("size-3.5", tone)} />
+              <Swap id={item.status}>
+                <Icon aria-hidden="true" className={cn("size-3.5", tone)} />
+              </Swap>
               <span className="sr-only">{label}:</span>
             </span>
             <span
               className={cn(
-                "min-w-0 wrap-anywhere",
+                "min-w-0 wrap-anywhere transition-colors duration-200",
                 item.status === "in_progress" ? "text-foreground" : "text-muted-foreground",
               )}
             >

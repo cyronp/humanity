@@ -5,6 +5,7 @@ import {
   type TodoList,
   type ToolCall,
 } from "@humanity/contracts"
+import { cn } from "cn"
 import { Brain, Info, ListTodo, Pencil, Plug, Search, Terminal, Wrench } from "lucide-react"
 import { type ReactNode, useMemo } from "react"
 import { ChangeCount } from "@/features/diff/FileDiffView"
@@ -27,6 +28,8 @@ import {
   thoughtPreview,
   type ToolStep,
 } from "./turns.ts"
+
+const ARRIVES = "*:animate-in *:duration-150 *:ease-out *:fade-in-0 *:slide-in-from-bottom-1"
 
 export interface StepContext {
   readonly findTool?: string | undefined
@@ -97,7 +100,11 @@ function Steps({
     switch (step._tag) {
       case "text":
         return (
-          <div key={index} data-find-step className="py-1.5">
+          <div
+            key={index}
+            data-find-step
+            className={cn("py-1.5", context.live && "animate-in duration-150 ease-out fade-in-0")}
+          >
             <Markdown text={step.text} size="reading" />
           </div>
         )
@@ -109,7 +116,11 @@ function Steps({
         }
         const nested = context.subagents.get(step.toolUseId)
         return (
-          <div key={step.toolUseId} data-find-tool={step.toolUseId} className="contents">
+          <div
+            key={step.toolUseId}
+            data-find-tool={step.toolUseId}
+            className={cn("contents", context.live && ARRIVES)}
+          >
             <ToolCallCard
               toolName={step.toolName}
               input={step.input}

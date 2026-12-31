@@ -113,7 +113,7 @@ export function CiteSelection({
   return (
     <div
       ref={button}
-      className="absolute z-20 flex items-center justify-center gap-1.5 rounded-full border-border bg-popover text-popover-foreground shadow-md hover:bg-accent"
+      className="absolute z-20 flex animate-in fade-in-0 zoom-in-95 duration-100 ease-out items-center justify-center gap-1.5 rounded-full border-border bg-popover text-popover-foreground shadow-md hover:bg-accent"
       style={{ left: action.left, top: action.top, width: WIDTH, height: HEIGHT }}
       onMouseDown={(event) => event.preventDefault()}
     >

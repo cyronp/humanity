@@ -1,8 +1,10 @@
-import { ChevronDown, ChevronUp } from "lucide-react"
+import { ChevronDown } from "lucide-react"
 import { cn } from "cn"
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react"
+import { EASE_OUT, glideIntoView, prefersReducedMotion, SLOW_MS } from "@/lib/motion"
 
 const CLIP_REM = 16
+const MOVES_UP_TO = 4
 const COLLAPSE_PAST = 1.25
 
 const rootFontSize = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
@@ -15,6 +17,7 @@ export function CollapsibleText({
   readonly reveal: boolean
 }) {
   const textRef = useRef<HTMLDivElement>(null)
+  const boxRef = useRef<HTMLDivElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
   const [long, setLong] = useState(false)
   const [expanded, setExpanded] = useState(reveal)
@@ -35,15 +38,33 @@ export function CollapsibleText({
   }, [])
 
   const clipped = long && !expanded
+  const toggled = useRef(false)
   const toggle = () => {
+    toggled.current = true
     setExpanded(!expanded)
-    if (expanded) frameRef.current?.scrollIntoView({ block: "nearest" })
   }
+  useLayoutEffect(() => {
+    if (!toggled.current) return
+    toggled.current = false
+    const box = boxRef.current
+    const text = textRef.current
+    if (box === null || text === null) return
+    const whole = text.offsetHeight
+    if (!prefersReducedMotion() && whole < window.innerHeight * MOVES_UP_TO) {
+      const heights = [`${CLIP_REM * rootFontSize()}px`, `${whole}px`]
+      box.animate(
+        { maxHeight: expanded ? heights : heights.toReversed() },
+        { duration: SLOW_MS, easing: EASE_OUT },
+      )
+    }
+    if (!expanded && frameRef.current !== null) glideIntoView(frameRef.current, "nearest")
+  }, [expanded])
 
   return (
     <div ref={frameRef}>
       <div
-        className={cn(clipped && "overflow-hidden mask-b-from-60%")}
+        ref={boxRef}
+        className={cn(long && "overflow-clip", clipped && "mask-b-from-60%")}
         style={clipped ? { maxHeight: `${CLIP_REM}rem` } : undefined}
       >
         <div ref={textRef}>{children}</div>
@@ -55,7 +76,9 @@ export function CollapsibleText({
           onClick={toggle}
           className="mt-1 flex items-center gap-1 rounded-sm text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
         >
-          {expanded ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+          <ChevronDown
+            className={cn("size-3.5 transition-transform duration-200", expanded && "rotate-180")}
+          />
           {expanded ? "Show less" : "Show more"}
         </button>
       )}

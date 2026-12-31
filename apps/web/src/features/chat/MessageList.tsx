@@ -101,9 +101,11 @@ import { useKeepEndVisible } from "./useKeepEndVisible.ts"
 import { usePinToEndWhileSettling } from "./usePinToEndWhileSettling.ts"
 import type { TranscriptFind } from "./transcriptIndex.ts"
 import { TranscriptHighlights } from "./TranscriptHighlights.tsx"
+import { glideBehavior, glideToItem } from "@/lib/motion"
 
 type Content<Tag extends MessageContent["_tag"]> = Extract<MessageContent, { _tag: Tag }>
 
+const JUST_SENT_MS = 2000
 const FOCUS_HIGHLIGHT_MS = 2500
 const FOCUS_SCROLL_MARGIN = 16
 const END_GAP = 16
@@ -260,11 +262,12 @@ export function MessageList({
                     focus={focus}
                     itemId={focusedItem ?? focus}
                     present={focusedItem !== undefined}
+                    viewport={viewport}
                     onMissing={onFocusMissing}
                     onFocused={setHighlighted}
                   />
                 )}
-                {thread !== null && <GoToSent sessionId={thread.id} />}
+                {thread !== null && <GoToSent sessionId={thread.id} viewport={viewport} />}
                 {settles && asked !== undefined && waitingItem !== undefined && (
                   <PlanInView
                     confirmationId={asked.confirmation.id}
@@ -671,11 +674,24 @@ const KeptUnder = memo(function KeptUnder({
   )
 })
 
-function GoToSent({ sessionId }: { readonly sessionId: string }) {
+function GoToSent({
+  sessionId,
+  viewport,
+}: {
+  readonly sessionId: string
+  readonly viewport: HTMLElement | null
+}) {
   const { scrollToEnd } = useMessageScroller()
   useEffect(
-    () => sentMessage.listen(sessionId, () => scrollToEnd({ behavior: "auto" })),
-    [sessionId, scrollToEnd],
+    () =>
+      sentMessage.listen(sessionId, () => {
+        const left =
+          viewport === null
+            ? Infinity
+            : viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight
+        scrollToEnd({ behavior: glideBehavior(left, viewport?.clientHeight ?? 0) })
+      }),
+    [sessionId, scrollToEnd, viewport],
   )
   return null
 }
@@ -787,8 +803,15 @@ function UserMessage({
 }) {
   const { onRewind } = useTranscriptActions()
   const sent = useMemo(() => readSentMessage(text), [text])
+  const [justSent] = useState(() => Date.now() - Date.parse(message.createdAt) < JUST_SENT_MS)
   return (
-    <Message align="end" className="group/user">
+    <Message
+      align="end"
+      className={cn(
+        "group/user",
+        justSent && "animate-in duration-150 ease-out fade-in-0 slide-in-from-bottom-1",
+      )}
+    >
       <MessageBody>
         {attachments.length > 0 && (
           <MessageAttachments sessionId={sessionId} attachments={attachments} />
@@ -1019,12 +1042,14 @@ function FocusMessage({
   focus,
   itemId,
   present,
+  viewport,
   onMissing,
   onFocused,
 }: {
   readonly focus: string
   readonly itemId: string
   readonly present: boolean
+  readonly viewport: HTMLElement | null
   readonly onMissing: (() => void) | undefined
   readonly onFocused: (itemId: string) => void
 }) {
@@ -1037,12 +1062,12 @@ function FocusMessage({
       return
     }
     const frame = requestAnimationFrame(() => {
-      if (!scrollToMessage(itemId, { behavior: "smooth", scrollMargin: FOCUS_SCROLL_MARGIN }))
-        return
+      const behavior = glideToItem(viewport, itemId)
+      if (!scrollToMessage(itemId, { behavior, scrollMargin: FOCUS_SCROLL_MARGIN })) return
       setDone(focus)
       onFocused(itemId)
     })
     return () => cancelAnimationFrame(frame)
-  }, [done, focus, itemId, onFocused, onMissing, present, scrollToMessage])
+  }, [done, focus, itemId, onFocused, onMissing, present, scrollToMessage, viewport])
   return null
 }

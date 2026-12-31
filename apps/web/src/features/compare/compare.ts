@@ -9,6 +9,7 @@ import type { ModelChoice } from "@/features/providers/models"
 import { useAtom, useAtomValue } from "@effect/atom-react"
 import { Atom } from "effect/reactivity"
 import { registry } from "@/lib/registry"
+import { glideIntoView } from "@/lib/motion"
 
 export const compareRuns = (
   main: ModelChoice,
@@ -72,9 +73,8 @@ export const showCompare = (groupId: string, sessionId: string): void => {
     ...registry.get(compareViewAtom(groupId)),
     unfolded: true,
   })
-  document
-    .getElementById(compareCardId(sessionId))
-    ?.scrollIntoView({ block: "center", behavior: "smooth" })
+  const card = document.getElementById(compareCardId(sessionId))
+  if (card !== null) glideIntoView(card, "center")
 }
 
 /** Where the card was on the screen when another run was picked, so that it stays there. */
