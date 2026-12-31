@@ -3,6 +3,7 @@
 import * as React from "react"
 import { cn } from "cn"
 import { Tooltip as TooltipPrimitive } from "radix-ui"
+import { slideFromLastTooltip } from "@/lib/tooltipSlide"
 
 function TooltipProvider({
   delayDuration = 0,
@@ -34,6 +35,7 @@ function TooltipContent({
   return (
     <TooltipPrimitive.Portal>
       <TooltipPrimitive.Content
+        ref={slideFromLastTooltip}
         data-slot="tooltip-content"
         sideOffset={sideOffset}
         className={cn(
