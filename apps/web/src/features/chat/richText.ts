@@ -46,7 +46,7 @@ const ITEM = /(?<![\w&/#!.-])((?:[\w.-]+\/)+[\w.-]+)?([#!])([1-9]\d{0,6})(?![\w-
 const HEX = /(?<![\w&/#])#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})(?![\w-])/gi
 const COLOR_CALL = /\b(?:rgba?|hsla?|hwb|oklch|oklab|lch|lab)\([^()\n]{3,60}\)/gi
 const NAME = /(?<![\w/@.#:\\-])\w[\w.-]*(?:\/[\w.@-]+)+(?![\w/\\])/g
-const SKILL = /(?<=^|\s)\/[a-z][\w-]*(?::[\w-]+)*(?![\w/.:-])/gi
+const SKILL = /(?<=^|\s)(?:\$[a-z][\w.-]*(?::[\w.-]+)*|\/[a-z][\w-]*(?::[\w-]+)*)(?![\w/.:-])/gi
 const NAMED_ITEM =
   /(?:\b(?:issues?|prs?|mrs?|pulls?|requests?|fix(?:e[sd])?|close[sd]?|resolve[sd]?|gh|and)|,)\s*$/i
 

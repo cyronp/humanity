@@ -60,7 +60,9 @@ export const applyInsertion = (
   selection: { readonly start: number; readonly end: number },
 ): PromptEdit =>
   insertion.kind === "skill"
-    ? insertSkill(text, insertion.invocation)
+    ? insertion.invocation.startsWith("$")
+      ? insertAtSelection(text, insertion.invocation, selection.start, selection.end)
+      : insertSkill(text, insertion.invocation)
     : insertion.kind === "block"
       ? appendBlock(text, insertion.text)
       : insertAtSelection(

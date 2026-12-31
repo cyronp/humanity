@@ -335,7 +335,7 @@ function Entries({
               key={`${skill.source}:${skill.location}:${skill.name}`}
               value={`skill ${skill.source} ${skill.location} ${skill.invocation}`}
               keywords={[skill.name, skill.invocation, skill.description]}
-              onSelect={() => onPick({ kind: "skill", invocation: skill.invocation })}
+              onSelect={() => onPick({ kind: "skill", invocation: `$${skill.name}` })}
               title={skill.description}
               className="items-start"
             >
