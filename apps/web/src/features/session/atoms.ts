@@ -53,12 +53,38 @@ export const sessionDraftAtom = Atom.family((sessionId: SessionId) => {
   }).pipe(Atom.setIdleTTL(THREAD_IDLE_TTL))
 })
 
-export const liveToolsAtom = Atom.family((sessionId: SessionId) =>
-  Atom.map(sessionFrameAtom(sessionId), (result) =>
-    AsyncResult.isSuccess(result) ? result.value?.live.toolCalls : undefined,
-  ),
-)
-
+const outputByKey = Atom.family((key: string) => {
+  const [id, toolUseId] = JSON.parse(key) as [string, string | null]
+  return HumanityClient.runtime.atom(
+    Stream.unwrap(
+      HumanityClient.use((client) =>
+        Effect.succeed(
+          client("Sessions.toolOutput", {
+            sessionId: SessionId.make(id),
+            ...(toolUseId === null ? {} : { toolUseId }),
+          }),
+        ),
+      ),
+    ).pipe(
+      Stream.scan(
+        (): ReadonlyMap<string, string> => new Map(),
+        (previous, frame) => {
+          const next = new Map(previous)
+          for (const delta of frame) {
+            next.set(
+              delta.toolUseId,
+              ((next.get(delta.toolUseId) ?? "") + delta.text).slice(-200000),
+            )
+          }
+          return next
+        },
+      ),
+      Stream.retry(Schedule.spaced("1 second")),
+    ),
+  )
+})
+export const liveToolsAtom = (sessionId: SessionId, toolUseId?: string) =>
+  outputByKey(JSON.stringify([sessionId, toolUseId]))
 export const sessionStableViewAtom = Atom.family((sessionId: SessionId) => {
   let previous: AsyncResult.AsyncResult<SessionView | undefined, unknown> | undefined
   return Atom.map(sessionFrameAtom(sessionId), (result) => {
@@ -74,6 +100,7 @@ export const earlierMessagesAtom = HumanityClient.mutation("Sessions.earlierMess
 
 export const createSessionAtom = HumanityClient.mutation("Sessions.create")
 export const sendMessageAtom = HumanityClient.mutation("Sessions.sendMessage")
+export const editQueuedAtom = HumanityClient.mutation("Sessions.editQueued")
 export const unqueueAtom = HumanityClient.mutation("Sessions.unqueue")
 export const sendQueuedNowAtom = HumanityClient.mutation("Sessions.sendQueuedNow")
 export const reorderQueueAtom = HumanityClient.mutation("Sessions.reorderQueue")
@@ -106,6 +133,9 @@ export const trimHandoffAtom = HumanityClient.mutation("Sessions.trimHandoff")
 export const runChecksAtom = HumanityClient.mutation("Sessions.runChecks")
 export const proofOfWorkAtom = HumanityClient.mutation("Sessions.proofOfWork")
 export const changeRequirementAtom = HumanityClient.mutation("Sessions.changeRequirement")
+export const goalAtom = HumanityClient.mutation("Sessions.goal")
+export const sideChatAtom = HumanityClient.mutation("Sessions.sideChat")
+export const accountLimitsAtom = HumanityClient.mutation("Sessions.accountLimits")
 export const usageReportAtom = HumanityClient.mutation("Sessions.usageReport")
 export const createGroupAtom = HumanityClient.mutation("Sessions.createGroup")
 export const compareGroupAtom = HumanityClient.mutation("Sessions.compareGroup")

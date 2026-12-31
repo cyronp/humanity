@@ -623,6 +623,23 @@ export const insightScenarios: Readonly<Record<string, Scenario>> = {
     {
       extra: {
         "Sessions.usageReport": () => value(REPORT),
+        "Sessions.accountLimits": () =>
+          value([
+            {
+              provider: "antigravity",
+              accountId: "default",
+              name: "Default",
+              unavailable: null,
+              plan: {
+                fiveHour: null,
+                sevenDay: null,
+                models: [
+                  { name: "Gemini 5-hour limit", utilization: 58, resetsAt: at(174) },
+                  { name: "Claude and GPT 5-hour limit", utilization: 24, resetsAt: at(189) },
+                ],
+              },
+            },
+          ]),
         "Activity.forecasts": () => value(FORECASTS),
       },
     },
