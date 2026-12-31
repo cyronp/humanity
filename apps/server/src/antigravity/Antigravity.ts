@@ -223,6 +223,11 @@ export const antigravityTakesSystemPrompt = (agent: InitializeResponse): boolean
   return isRecord(prompt) && prompt["append"] === true
 }
 
+const NARRATION = ["toolSummary", "toolAction"]
+
+const withoutNarration = (input: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(input).filter(([key]) => !NARRATION.includes(key)))
+
 const MCP_TITLE = /^Run(?:ning)? mcp_(.+?)\??$/
 const MCP_NAME = /^mcp_(.+)$/
 const LAZY_MCP_TITLE = /\bcall_mcp_tool\b/
@@ -239,7 +244,7 @@ export const antigravityMcpTool = (
       const args = raw["Arguments"] ?? raw["arguments"]
       return {
         toolName: `mcp__${server}__${tool}`,
-        input: isRecord(args) ? args : {},
+        input: isRecord(args) ? withoutNarration(args) : {},
       }
     }
   }
@@ -252,7 +257,7 @@ export const antigravityMcpTool = (
     if (server === undefined) continue
     return {
       toolName: `mcp__${server}__${rest.slice(server.length + 1)}`,
-      input: raw,
+      input: withoutNarration(raw),
     }
   }
   return undefined

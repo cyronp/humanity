@@ -65,6 +65,11 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
     label: "Archive when the pull request merges",
     keywords: ["merged", "auto archive", "finished", "merge request"],
   },
+  {
+    section: "chat",
+    label: "Scheduled threads",
+    keywords: ["schedule", "cron", "repeat", "daily", "later"],
+  },
   { section: "chat", label: "Send with", keywords: ["enter", "send key", "ctrl"] },
   {
     section: "chat",
@@ -141,7 +146,7 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
   {
     section: "tools",
     label: "Pull request and CI tools",
-    keywords: ["pr_status", "pr_comments", "ci_logs", "github", "gitlab"],
+    keywords: ["pr", "merge", "review", "issue", "ci", "github", "gitlab"],
   },
   {
     section: "tools",
@@ -153,7 +158,25 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
     label: "Comments on the changes",
     keywords: ["review", "code review", "comment_on_changes", "diff"],
   },
-  { section: "tools", label: "Open new threads", keywords: ["open_thread"] },
+  {
+    section: "tools",
+    label: "Threads",
+    keywords: ["open_thread", "open new threads", "search", "archive"],
+  },
+  {
+    section: "tools",
+    label: "Settings, schedules and secrets",
+    keywords: [
+      "project_update",
+      "mcp_server_update",
+      "settings_update",
+      "theme_set",
+      "schedule_task",
+      "request_secret",
+      "checks",
+      "setup script",
+    ],
+  },
   { section: "tools", label: "Skills from your other agents", keywords: ["load_skill"] },
   {
     section: "repositories",

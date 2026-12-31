@@ -180,6 +180,28 @@ export const VISUAL_TOOL_DEFINITIONS = [
     },
     ...SHARED,
   },
+  {
+    name: "show_page",
+    title: "Show a page",
+    description:
+      "Shows an HTML page you wrote in your reply: a mockup, a layout to pick from, a small demo. Styles and scripts go inline; it runs on its own, with no network, storage or access to Humanity. Fit it to the chat's width, about 700 pixels. For data, use the other show_ tools; for the project's own pages, the Browser.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: titleArgument,
+        html: { type: "string", maxLength: VISUAL_LIMITS.html },
+        height: {
+          type: "integer",
+          minimum: VISUAL_LIMITS.height.min,
+          maximum: VISUAL_LIMITS.height.max,
+          description: `In pixels; ${VISUAL_LIMITS.height.usual} if left out.`,
+        },
+      },
+      required: ["title", "html"],
+      additionalProperties: false,
+    },
+    annotations: SHARED.annotations,
+  },
 ]
 
 export const showVisual = (tool: VisualToolName, args: unknown): Effect.Effect<ToolText> =>

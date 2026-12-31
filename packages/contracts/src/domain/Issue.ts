@@ -2,11 +2,15 @@ import { Schema } from "effect"
 import { codeFence } from "../text.ts"
 import { Forge } from "./PullRequest.ts"
 
+export const IssueState = Schema.Literals(["open", "closed"])
+export type IssueState = typeof IssueState.Type
+
 export const ForgeIssue = Schema.Struct({
   forge: Forge,
   number: Schema.Int,
   title: Schema.String,
   url: Schema.String,
+  state: IssueState,
   author: Schema.String,
   labels: Schema.Array(Schema.String),
   commentCount: Schema.Int,

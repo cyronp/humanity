@@ -1,19 +1,25 @@
 import {
+  alwaysAsks,
+  FORGE_ASKS,
+  forgeCall,
   isTerminalCommandTool,
   type PendingConfirmation,
   parseMcpToolName,
   type ProjectId,
+  PREVIEW_ACT_TOOL,
   PREVIEW_NAVIGATE_TOOL,
   RUN_CHECKS_TOOL,
   type SecretFinding,
   type GitVerb,
   gitVerbsIn,
   SHELL_TOOL,
+  setupCall,
   suggestedRule,
   TERMINAL_CLOSE_TOOL,
   TERMINAL_OPEN_TOOL,
   TERMINAL_RESTART_TOOL,
   isNoProject,
+  outsidePathOf,
 } from "@humanity/contracts"
 import { Exit } from "effect"
 import { ShieldAlert } from "lucide-react"
@@ -31,6 +37,8 @@ import { keys } from "@/lib/rpc"
 import { JsonBlock } from "@/features/tools/renderers/common"
 import { DecisionActions, type Guard, type Verdict } from "./DecisionActions.tsx"
 import { DecisionCard } from "./DecisionCard.tsx"
+import { ForgeRequest, forgeBranches } from "./ForgeRequest.tsx"
+import { SetupRequest } from "./SetupRequest.tsx"
 import { AsksAlwaysFlag, SecretsFlag } from "./RequestFlag.tsx"
 import { useDecisionShortcuts } from "./decisionShortcuts.ts"
 import { useAction } from "@/lib/useAction"
@@ -43,9 +51,16 @@ const BARE =
 
 function CallPreview({ confirmation }: { readonly confirmation: PendingConfirmation }) {
   const input = asRecord(confirmation.input)
+  const forge = forgeCall(confirmation.toolName, confirmation.input)
+  if (forge !== undefined) return <ForgeRequest call={forge} input={input} />
+  const setup = setupCall(confirmation.toolName, confirmation.input)
+  if (setup !== undefined) return <SetupRequest call={setup} />
   const command = input["command"]
   const url = confirmation.toolName === PREVIEW_NAVIGATE_TOOL ? input["url"] : undefined
   const text = typeof url === "string" ? url : typeof command === "string" ? command : undefined
+  if (confirmation.toolName === PREVIEW_ACT_TOOL && typeof input["description"] === "string") {
+    return <p className="px-3.5 py-3 font-mono text-xs break-words">{input["description"]}</p>
+  }
   if (text === undefined) return <JsonBlock value={confirmation.input} className={BARE} />
   return (
     <CodeBlock size="sm" className={BARE}>
@@ -72,7 +87,14 @@ const terminalAction = (name: string) =>
         : "send"
 
 const toolLabel = (name: string, input: unknown): string | undefined => {
-  if (name === SHELL_TOOL || name === RUN_CHECKS_TOOL || name === PREVIEW_NAVIGATE_TOOL)
+  if (forgeCall(name, input) !== undefined) return forgeBranches(asRecord(input))
+  if (setupCall(name, input) !== undefined) return undefined
+  if (
+    name === SHELL_TOOL ||
+    name === RUN_CHECKS_TOOL ||
+    name === PREVIEW_NAVIGATE_TOOL ||
+    name === PREVIEW_ACT_TOOL
+  )
     return undefined
   if (isTerminalCommandTool(name)) {
     const terminal = asRecord(input)["terminal"]
@@ -120,12 +142,18 @@ const promptFor = (confirmation: PendingConfirmation, secrets: boolean): string 
   const command = commandOf(confirmation.input)
   const verb = secrets ? gitVerb(command) : undefined
   if (verb !== undefined) return `Allow this ${verb}?`
+  const forge = forgeCall(confirmation.toolName, confirmation.input)
+  if (forge !== undefined) return `${forge.asks}?`
+  const setup = setupCall(confirmation.toolName, confirmation.input)
+  if (setup !== undefined) return `${setup.asks}?`
   if (confirmation.toolName === PREVIEW_NAVIGATE_TOOL) return "Allow opening this page?"
+  if (confirmation.toolName === PREVIEW_ACT_TOOL) return "Allow this on the page?"
   if (confirmation.toolName === RUN_CHECKS_TOOL) return "Allow running the checks?"
   return command === undefined ? "Allow this call?" : "Allow this command?"
 }
 
 const anywayLabel = (confirmation: PendingConfirmation): string => {
+  if (confirmation.toolName === FORGE_ASKS.pr_create) return "Push anyway"
   const verb = gitVerb(commandOf(confirmation.input))
   return verb === "push" ? "Push anyway" : verb === "commit" ? "Commit anyway" : "Allow anyway"
 }
@@ -147,8 +175,10 @@ export const ConfirmationCard = memo(function ConfirmationCard({
 }) {
   const { run: decide, error, pending } = useAction(decideConfirmationAtom)
   const addRule = useAction(addPermissionRuleAtom)
+  const outsidePath = outsidePathOf(confirmation.toolName, confirmation.input)
   const rule =
     projectId === undefined ||
+    outsidePath !== undefined ||
     isNoProject(projectId) ||
     sensitivePath !== undefined ||
     (confirmation.secrets?.length ?? 0) > 0
@@ -170,14 +200,18 @@ export const ConfirmationCard = memo(function ConfirmationCard({
   }
 
   const input = asRecord(confirmation.input)
-  const description = typeof input["description"] === "string" ? input["description"].trim() : ""
+  const description =
+    typeof input["description"] === "string" && confirmation.toolName !== PREVIEW_ACT_TOOL
+      ? input["description"].trim()
+      : ""
   const named = isTerminalCommandTool(confirmation.toolName) && description !== ""
   const tool = named ? undefined : toolLabel(confirmation.toolName, confirmation.input)
   const secrets = confirmation.secrets ?? []
   const carriesSecrets = secrets.length > 0
+  const runsLater = alwaysAsks(confirmation.toolName, confirmation.input)
   const guard: Guard | undefined = carriesSecrets
     ? "secret"
-    : sensitivePath !== undefined
+    : sensitivePath !== undefined || outsidePath !== undefined || runsLater
       ? "always-asks"
       : undefined
 
@@ -200,10 +234,16 @@ export const ConfirmationCard = memo(function ConfirmationCard({
       flag={
         carriesSecrets ? (
           <SecretsFlag count={secrets.length} />
+        ) : outsidePath !== undefined ? (
+          <AsksAlwaysFlag icon={ShieldAlert} why="Files outside the folder always ask.">
+            Outside this thread's folder: <span className="font-mono">{outsidePath}</span>
+          </AsksAlwaysFlag>
         ) : sensitivePath !== undefined ? (
           <AsksAlwaysFlag icon={ShieldAlert} why="This path always asks.">
             Names <span className="font-mono">{sensitivePath}</span>
           </AsksAlwaysFlag>
+        ) : runsLater ? (
+          <AsksAlwaysFlag icon={ShieldAlert} why="It runs later without asking you." />
         ) : undefined
       }
       pager={pager}

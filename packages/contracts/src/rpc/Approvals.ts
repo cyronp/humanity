@@ -10,6 +10,7 @@ import {
 } from "../domain/Approval.ts"
 import { DecisionQuery, DecisionRecord } from "../domain/Decision.ts"
 import { Autonomy } from "../domain/Policy.ts"
+import { MAX_SECRET_LENGTH } from "../domain/SetupCall.ts"
 import { QuestionAnswers } from "../domain/Question.ts"
 import { SessionId } from "../domain/Session.ts"
 import { ApprovalAlreadyDecided, ApprovalNotFound, SessionNotFound } from "../Errors.ts"
@@ -43,6 +44,7 @@ export const ApprovalsRpcs = RpcGroup.make(
       allowForSession: Schema.optional(Schema.Boolean),
       answers: Schema.optional(QuestionAnswers),
       startIn: Schema.optional(Autonomy),
+      secret: Schema.optional(Schema.String.check(Schema.isMaxLength(MAX_SECRET_LENGTH))),
     },
     success: PendingConfirmation,
     error: Schema.Union([ApprovalNotFound, ApprovalAlreadyDecided]),

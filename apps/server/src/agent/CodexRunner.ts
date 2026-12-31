@@ -11,6 +11,7 @@ import {
 } from "@humanity/contracts"
 import { type Cause, Deferred, Effect, Exit, Option, Queue, Scope, Stream } from "effect"
 import { randomUUID } from "node:crypto"
+import { isDeepStrictEqual } from "node:util"
 import {
   type AppServer,
   CodexFailed,
@@ -180,6 +181,15 @@ const mcpServerConfig = (
   return servers
 }
 
+const mcpToolApproval = (
+  meta: unknown,
+): { readonly tool: string; readonly input: Record<string, unknown> } | undefined => {
+  if (!isRecord(meta) || meta["codex_approval_kind"] !== "mcp_tool_call") return undefined
+  const tool = meta["tool_name"]
+  if (typeof tool !== "string" || tool === "") return undefined
+  return { tool, input: isRecord(meta["tool_params"]) ? meta["tool_params"] : {} }
+}
+
 interface CodexTurn {
   id: string | undefined
   readonly done: Deferred.Deferred<void>
@@ -199,6 +209,7 @@ export const startCodexRun =
       const emit = (event: unknown) => Queue.offer(outbox, event).pipe(Effect.asVoid)
 
       const patches = new Map<string, Pick<ThreadItem, "changes">>()
+      const mcpCalls = new Map<string, ThreadItem>()
       const spawnedTurns = new Map<string, string>()
       const notes: Array<string> = []
       let model = options.model
@@ -221,9 +232,10 @@ export const startCodexRun =
         switch (method) {
           case "item/started": {
             const started = decodeItem(params)
-            if (Option.isSome(started) && started.value.item.type === "fileChange") {
-              patches.set(started.value.item.id, started.value.item)
-            }
+            if (Option.isNone(started)) return
+            const { item } = started.value
+            if (item.type === "fileChange") patches.set(item.id, item)
+            if (item.type === "mcpToolCall") mcpCalls.set(item.id, item)
             return
           }
           case "item/fileChange/patchUpdated": {
@@ -233,7 +245,9 @@ export const startCodexRun =
           }
           case "item/completed": {
             const completed = decodeItem(params)
-            if (Option.isSome(completed)) patches.delete(completed.value.item.id)
+            if (Option.isNone(completed)) return
+            patches.delete(completed.value.item.id)
+            mcpCalls.delete(completed.value.item.id)
             return
           }
           case "turn/started":
@@ -245,6 +259,15 @@ export const startCodexRun =
             else spawnedTurns.delete(from)
           }
         }
+      }
+
+      const runningMcpCall = (server: string, tool: string, input: Record<string, unknown>) => {
+        const running = [...mcpCalls.values()].filter(
+          (item) => item.server === server && item.tool === tool,
+        )
+        return (
+          running.find((item) => isDeepStrictEqual(item.arguments ?? {}, input)) ?? running.at(-1)
+        )?.id
       }
 
       const steer = (asked: unknown, message: string) =>
@@ -369,7 +392,26 @@ export const startCodexRun =
                 result: { action: "decline", content: null, _meta: null },
               })
             }
-            const { serverName, mode, message, url, requestedSchema } = asked.value
+            const { serverName, mode, message, url, requestedSchema, _meta } = asked.value
+            const call = mcpToolApproval(_meta)
+            if (call !== undefined) {
+              return Effect.map(
+                options.canUseTool({
+                  toolName: `mcp__${serverName}__${call.tool}`,
+                  input: call.input,
+                  toolUseId:
+                    runningMcpCall(serverName, call.tool, call.input) ??
+                    `mcp-request-${++requests}`,
+                }),
+                (decision): ServerReply =>
+                  decision.behavior === "allow"
+                    ? { result: { action: "accept", content: {}, _meta: null } }
+                    : {
+                        result: { action: "decline", content: null, _meta: null },
+                        afterwards: steer(request.params, decision.message),
+                      },
+              )
+            }
             const normalizedMode = mode === "openai/form" || mode === "openaiForm" ? "form" : mode
             return Effect.map(
               answerMcpRequest(options, {

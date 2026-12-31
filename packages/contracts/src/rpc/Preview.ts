@@ -3,6 +3,7 @@ import { Rpc, RpcGroup } from "effect/rpc"
 import { LocalServer, PreviewProbe } from "../domain/Preview.ts"
 import { PreviewAgentOutcome, PreviewAgentRequest } from "../domain/PreviewAgent.ts"
 import { SessionId } from "../domain/Session.ts"
+import { VISUAL_LIMITS } from "../domain/Visual.ts"
 import {
   LocalServerNotFound,
   LocalServerStopFailed,
@@ -28,6 +29,10 @@ export const PreviewRpcs = RpcGroup.make(
     payload: { sessionId: SessionId, path: Schema.String },
     success: Schema.String,
     error: Schema.Union([SessionNotFound, PreviewFileRefused]),
+  }),
+  Rpc.make("Preview.pageUrl", {
+    payload: { html: Schema.String.check(Schema.isMaxLength(VISUAL_LIMITS.html)) },
+    success: Schema.String,
   }),
   Rpc.make("Preview.agentRequests", {
     payload: { sessionId: SessionId },

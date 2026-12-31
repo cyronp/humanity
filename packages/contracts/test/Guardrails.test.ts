@@ -57,6 +57,18 @@ describe("permission rules", () => {
     expect(ruleFor([rule("allow", "*")], "TerminalSend", bash("npm test"))).toBeUndefined()
   })
 
+  it("holds a forge tool to the rules of the commands it stands for, but never lets them allow it", () => {
+    const create = { title: "Add login", head: "feat/login" }
+    expect(ruleFor(rules, "PullRequestCreate", create)?.action).toBe("ask")
+    expect(ruleFor([rule("deny", "gh pr merge*")], "PullRequestMerge", { number: 7 })?.action).toBe(
+      "deny",
+    )
+    expect(ruleFor([rule("deny", "gh pr merge*")], "PullRequestComment", { number: 7 })).toBe(
+      undefined,
+    )
+    expect(ruleFor([rule("allow", "gh *")], "PullRequestMerge", { number: 7 })).toBeUndefined()
+  })
+
   it("covers every tool that runs a shell command", () => {
     for (const tool of ["PowerShell", "Monitor"]) {
       expect(ruleFor(rules, tool, bash("rm -rf dist"))?.action, tool).toBe("deny")

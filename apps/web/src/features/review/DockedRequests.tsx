@@ -4,6 +4,7 @@ import {
   type Project,
   type ProposedChange,
   sensitivePathNamed,
+  setupCall,
 } from "@humanity/contracts"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import { type ReactNode, useState } from "react"
@@ -11,6 +12,7 @@ import { Hint } from "@/components/Hint"
 import { Button } from "@/components/ui/button"
 import { ChangeCard } from "./ChangeCard.tsx"
 import { ConfirmationCard } from "./ConfirmationCard.tsx"
+import { SecretPanel } from "./SecretPanel.tsx"
 import { useDecisionShortcuts } from "./decisionShortcuts.ts"
 
 type Request =
@@ -109,6 +111,18 @@ export function DockedRequests({
     )
   }
   const { confirmation } = current
+  const setup = setupCall(confirmation.toolName, confirmation.input)
+  if (setup?.tool === "request_secret") {
+    return (
+      <SecretPanel
+        key={confirmation.id}
+        confirmation={confirmation}
+        call={setup}
+        pager={pager}
+        shelf={shelf}
+      />
+    )
+  }
   return (
     <ConfirmationCard
       key={confirmation.id}

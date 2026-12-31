@@ -1,7 +1,10 @@
 import { useAtomSet } from "@effect/atom-react"
 import {
+  describePreviewAct,
+  FILL_VIEWPORT,
   filterPageIssues,
   freeViewport,
+  isLoopbackHost,
   type LocalServer,
   type OfferedUrl,
   plural,
@@ -9,6 +12,7 @@ import {
   type PreviewAgentOutcome,
   type PreviewProbe,
   previewTarget,
+  type PreviewViewport,
   viewportSize,
 } from "@humanity/contracts"
 import { cn } from "cn"
@@ -65,11 +69,14 @@ import { useTool } from "@/features/workflow/useWorkflow"
 import { probeAtom } from "./atoms.ts"
 import { registerPreviewExecutor } from "./agentBridge.ts"
 import {
+  type ActResult,
+  actScript,
   formatInspection,
   type Inspection,
   inspectScript,
   issuesReport,
   pngSize,
+  presenceScript,
   rectScript,
   toBase64,
 } from "./agentActions.ts"
@@ -112,6 +119,8 @@ const openOutside = (url: string) => void window.open(url, "_blank", "noopener,n
 const DOWNLOAD_NOTICE_MS = 6_000
 
 const NAVIGATE_WAIT_MS = 15_000
+
+const ACT_SETTLE_MS = 500
 
 /** So a picture never catches a blinking caret. */
 const HOLD_STILL_SCRIPT = `document.activeElement instanceof HTMLElement && document.activeElement.blur(); true`
@@ -326,16 +335,45 @@ export function BrowserView({
           ].join(" "),
         )
       }
+      if (action._tag === "Record" && !action.on) {
+        const saved = await recorder.finishForAgent()
+        if (saved === undefined) return refuse("Nothing is being recorded.")
+        return saved._tag === "Saved"
+          ? done(`Recorded the page. The video is ${saved.path}`)
+          : refuse(saved._tag === "Failed" ? saved.reason : "The recording was not saved.")
+      }
       const page = currentPage()
       if (page === undefined)
         return refuse("The Browser shows no page. preview_navigate opens one.")
+      if (action._tag === "Resize") {
+        const viewport: PreviewViewport =
+          action.device !== null
+            ? { _tag: "device", id: action.device, landscape: action.landscape }
+            : action.width !== null && action.height !== null
+              ? freeViewport(action.width, action.height)
+              : FILL_VIEWPORT
+        const shown = activeTab(latest.current)
+        if (shown !== undefined) change((memory) => updateTab(memory, shown.id, { viewport }))
+        const size = viewportSize(viewport)
+        return done(
+          size === undefined
+            ? "The page fills the Browser."
+            : `The page is ${size.width}×${size.height}.`,
+        )
+      }
       if (!native || bridge === undefined) {
         return desktopOnly(
           action._tag === "Issues"
             ? "Reading the page's errors"
             : action._tag === "Screenshot"
               ? "A screenshot"
-              : "Inspecting the page",
+              : action._tag === "Act"
+                ? "Using the page"
+                : action._tag === "WaitFor"
+                  ? "Waiting for the page"
+                  : action._tag === "Record"
+                    ? "Recording the page"
+                    : "Inspecting the page",
         )
       }
       const control = page.control
@@ -380,6 +418,59 @@ export function BrowserView({
             `Captured ${what} of ${page.url}${size === undefined ? "" : `, ${size.width}×${size.height}`}.`,
             toBase64(png),
           )
+        }
+        case "Act": {
+          const { act } = action
+          if (!isLoopbackHost(new URL(page.url).hostname)) {
+            return refuse("Only local pages can be used this way.")
+          }
+          const result = (await control.execute(actScript(act))) as ActResult
+          if (result.kind === "missing") {
+            return refuse(`Nothing on ${page.url} matches "${act.selector ?? ""}".`)
+          }
+          if (result.kind === "refused") return refuse(`Nothing was done. ${result.reason}`)
+          await wait(ACT_SETTLE_MS)
+          const after = currentPage()
+          const fresh = (after?.live.issues.length ?? 0) - page.live.issues.length
+          return done(
+            [
+              `${describePreviewAct(act)}: done.`,
+              ...(after !== undefined && after.url !== page.url
+                ? [`The page is now ${after.url}.`]
+                : []),
+              ...(fresh > 0
+                ? [`It logged ${plural(fresh, "error")}: preview_console_errors lists them.`]
+                : []),
+            ].join(" "),
+          )
+        }
+        case "WaitFor": {
+          const what = [
+            ...(action.selector === null ? [] : [`"${action.selector}"`]),
+            ...(action.text === null ? [] : [`the text "${action.text}"`]),
+          ].join(" with ")
+          const started = Date.now()
+          while (Date.now() - started < action.timeoutMs) {
+            const present = await control
+              .execute(presenceScript(action.selector, action.text))
+              .catch(() => action.gone)
+            if (typeof present === "string") return refuse(present)
+            if ((present === true) !== action.gone) {
+              return done(`${what} is ${action.gone ? "gone" : "there"}.`)
+            }
+            await wait(200)
+          }
+          return refuse(
+            `${what} was ${action.gone ? "still" : "not"} there after ${action.timeoutMs / 1000} seconds.`,
+          )
+        }
+        case "Record": {
+          const shown = activeTab(latest.current)
+          if (shown === undefined) return refuse("The Browser shows no page.")
+          const problem = await recorder.start(guest, shown.id, true)
+          return problem === undefined
+            ? done(`Recording ${page.url}, for up to two minutes. \`stop\` saves it.`)
+            : refuse(problem)
         }
         case "Inspect": {
           const inspection = (await control.execute(inspectScript(action.selector))) as Inspection

@@ -281,6 +281,7 @@ describe("GitHubService", () => {
         number,
         title: `Issue ${number}`,
         html_url: `https://github.com/acme/widgets/issues/${number}`,
+        state: "open",
         user: { login: "ana", avatar_url: "https://a" },
         body: "It breaks.",
         labels: [{ name: "bug" }],

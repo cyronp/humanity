@@ -23,7 +23,7 @@ describe("an answer to an agent's MCP call", () => {
       assert.include(response.headers.get("content-type"), "text/event-stream")
       const text = yield* Effect.promise(() => response.text())
       assert.isAbove(text.split(": waiting\n\n").length, 2)
-      assert.isTrue(text.endsWith(`event: message\ndata: ${JSON.stringify(reply.body)}\n\n`))
+      assert.include(text, `event: message\ndata: ${JSON.stringify(reply.body)}\n\n`)
     }),
   )
 

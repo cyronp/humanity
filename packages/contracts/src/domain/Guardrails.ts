@@ -1,5 +1,12 @@
 import { Schema } from "effect"
-import { HUMANITY_MCP_SERVER, isShellTool, parseMcpToolName, POWERSHELL_TOOL } from "./Policy.ts"
+import {
+  FORGE_ASKS,
+  HUMANITY_MCP_SERVER,
+  isForgeAskName,
+  isShellTool,
+  parseMcpToolName,
+  POWERSHELL_TOOL,
+} from "./Policy.ts"
 import type { MessageContent } from "./Session.ts"
 
 export const RuleAction = Schema.Literals(["allow", "ask", "deny"])
@@ -87,6 +94,52 @@ const firstMatch = (
 
 const STRENGTH: Readonly<Record<RuleAction, number>> = { allow: 0, ask: 1, deny: 2 }
 
+const fieldOf = (input: unknown, key: string): string => {
+  const value =
+    typeof input === "object" && input !== null
+      ? (input as Readonly<Record<string, unknown>>)[key]
+      : undefined
+  return typeof value === "string" || typeof value === "number" ? String(value) : ""
+}
+
+export const sameAsCommands = (toolName: string, input: unknown): ReadonlyArray<string> => {
+  if (!isForgeAskName(toolName)) return []
+  const number = fieldOf(input, "number")
+  const both = (rest: string) => [`gh pr ${rest}`, `glab mr ${rest}`]
+  const issue = (rest: string) => [`gh issue ${rest}`, `glab issue ${rest}`]
+  switch (toolName) {
+    case FORGE_ASKS.pr_create:
+      return [
+        "git push",
+        `git push origin ${fieldOf(input, "head")}`,
+        `git push -u origin ${fieldOf(input, "head")}`,
+        ...both("create"),
+      ]
+    case FORGE_ASKS.pr_update:
+      return [
+        ...both(`edit ${number}`),
+        ...both(`update ${number}`),
+        ...both(`ready ${number}`),
+        ...both(`close ${number}`),
+        ...both(`reopen ${number}`),
+      ]
+    case FORGE_ASKS.pr_comment:
+      return [...both(`comment ${number}`), ...both(`note ${number}`)]
+    case FORGE_ASKS.pr_review:
+      return [...both(`review ${number}`), ...both(`approve ${number}`)]
+    case FORGE_ASKS.pr_merge:
+      return both(`merge ${number}`)
+    case FORGE_ASKS.ci_rerun:
+      return ["gh run rerun", "glab ci retry"]
+    case FORGE_ASKS.issue_create:
+      return issue("create")
+    case FORGE_ASKS.issue_comment:
+      return [...issue(`comment ${number}`), ...issue(`note ${number}`)]
+    case FORGE_ASKS.issue_set_state:
+      return [...issue(`close ${number}`), ...issue(`reopen ${number}`)]
+  }
+}
+
 export const ruleFor = (
   rules: ReadonlyArray<PermissionRule>,
   toolName: string,
@@ -108,6 +161,17 @@ export const ruleFor = (
     )
     return strongest === undefined ? undefined : { action: strongest.action, rule: strongest }
   }
+  const same = sameAsCommands(toolName, input)
+    .map((command) =>
+      firstMatch(
+        rules.filter((rule) => rule.action !== "allow"),
+        "command",
+        command,
+      ),
+    )
+    .filter((rule) => rule !== undefined)
+  const strictest = same.find((rule) => rule.action === "deny") ?? same[0]
+  if (strictest !== undefined) return { action: strictest.action, rule: strictest }
   const mcp = parseMcpToolName(toolName)
   if (mcp === undefined || mcp.server === HUMANITY_MCP_SERVER) return undefined
   const rule = firstMatch(rules, "mcp", toolName)

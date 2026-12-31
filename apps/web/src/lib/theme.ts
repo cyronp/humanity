@@ -1,3 +1,4 @@
+import type { ThemeChange } from "@humanity/contracts"
 import { useCallback, useSyncExternalStore } from "react"
 import {
   COLOR_THEME_TOKENS,
@@ -63,10 +64,22 @@ const currentChoice = (): ThemeChoice => storedTheme() ?? "system"
 export const useThemeChoice = (): readonly [ThemeChoice, (next: ThemeChoice) => void] => {
   const choice = useSyncExternalStore(subscribe, currentChoice)
   const choose = useCallback((next: ThemeChoice) => {
-    writeStored(STORAGE_KEY, next === "system" ? null : next)
+    chooseScheme(next)
     notify()
   }, [])
   return [choice, choose]
+}
+
+const chooseScheme = (next: ThemeChoice) =>
+  writeStored(STORAGE_KEY, next === "system" ? null : next)
+
+const chooseColors = (next: ColorThemeId) =>
+  writeStored(COLOR_THEME_KEY, next === DEFAULT_COLOR_THEME ? null : next)
+
+export const changeTheme = ({ scheme, theme }: ThemeChange): void => {
+  if (scheme !== null) chooseScheme(scheme)
+  if (theme !== null) chooseColors(parseColorTheme(theme))
+  notify()
 }
 
 export const useResolvedTheme = (): Theme => useSyncExternalStore(subscribe, currentTheme)
@@ -74,7 +87,7 @@ export const useResolvedTheme = (): Theme => useSyncExternalStore(subscribe, cur
 export const useColorTheme = (): readonly [ColorThemeId, (next: ColorThemeId) => void] => {
   const id = useSyncExternalStore(subscribe, currentColorTheme)
   const choose = useCallback((next: ColorThemeId) => {
-    writeStored(COLOR_THEME_KEY, next === DEFAULT_COLOR_THEME ? null : next)
+    chooseColors(next)
     notify()
   }, [])
   return [id, choose]

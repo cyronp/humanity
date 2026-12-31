@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs"
+import { COLOR_THEME_NAMES } from "@humanity/contracts"
 import { describe, expect, it } from "vitest"
 import {
   COLOR_THEME_TOKENS,
@@ -22,6 +23,12 @@ describe("COLOR_THEMES", () => {
   it("gives each theme its own id and label", () => {
     expect(new Set(COLOR_THEMES.map((theme) => theme.id)).size).toBe(COLOR_THEMES.length)
     expect(new Set(COLOR_THEMES.map((theme) => theme.label)).size).toBe(COLOR_THEMES.length)
+  })
+
+  it("offers agents the same themes by the same names", () => {
+    expect(Object.fromEntries(COLOR_THEMES.map((theme) => [theme.id, theme.label]))).toEqual(
+      COLOR_THEME_NAMES,
+    )
   })
 
   it("defines every token in both modes, with a hex theme color", () => {

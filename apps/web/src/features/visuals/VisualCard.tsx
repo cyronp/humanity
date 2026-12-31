@@ -7,6 +7,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { axisUnit, drawsRows } from "./chart.ts"
 import { ChartTable, ChartView } from "./ChartView.tsx"
 import { ComparisonView } from "./ComparisonView.tsx"
+import { PageView } from "./PageView.tsx"
 import { NumbersView } from "./NumbersView.tsx"
 import { TimelineView } from "./TimelineView.tsx"
 
@@ -66,5 +67,7 @@ function VisualBody({ visual }: { readonly visual: Visual }) {
       return <ComparisonView visual={visual.data} />
     case "show_timeline":
       return <TimelineView visual={visual.data} />
+    case "show_page":
+      return <PageView page={visual.data} />
   }
 }

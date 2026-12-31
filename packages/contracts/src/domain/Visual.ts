@@ -9,6 +9,8 @@ import {
 } from "./Policy.ts"
 import type { AssistantBlock } from "./Session.ts"
 
+export const PAGE_SCROLLBAR = "<style>:where(html){scrollbar-width:none}</style>"
+
 export const VISUAL_LIMITS = {
   title: 120,
   label: 80,
@@ -22,6 +24,8 @@ export const VISUAL_LIMITS = {
   options: 4,
   rows: 12,
   steps: 20,
+  html: 200_000,
+  height: { min: 80, max: 900, usual: 360 },
 } as const
 
 const text = (max: number) =>
@@ -142,17 +146,31 @@ export const TimelineVisual = Schema.Struct({
 })
 export type TimelineVisual = typeof TimelineVisual.Type
 
+export const PageVisual = Schema.Struct({
+  title: text(VISUAL_LIMITS.title),
+  html: text(VISUAL_LIMITS.html),
+  height: maybe(
+    Schema.Int.check(
+      Schema.isBetween({ minimum: VISUAL_LIMITS.height.min, maximum: VISUAL_LIMITS.height.max }),
+    ),
+  ),
+  source: maybe(text(VISUAL_LIMITS.detail)),
+})
+export type PageVisual = typeof PageVisual.Type
+
 export type Visual =
   | { readonly tool: "show_chart"; readonly data: ChartVisual }
   | { readonly tool: "show_numbers"; readonly data: NumbersVisual }
   | { readonly tool: "show_comparison"; readonly data: ComparisonVisual }
   | { readonly tool: "show_timeline"; readonly data: TimelineVisual }
+  | { readonly tool: "show_page"; readonly data: PageVisual }
 
 export const VISUAL_NAMES: Readonly<Record<VisualToolName, string>> = {
   show_chart: "a chart",
   show_numbers: "key numbers",
   show_comparison: "a comparison",
   show_timeline: "a timeline",
+  show_page: "a page",
 }
 
 const EVERY_PROBLEM = { errors: "all" } as const
@@ -161,6 +179,7 @@ const chartResult = Schema.decodeUnknownResult(ChartVisual, EVERY_PROBLEM)
 const numbersResult = Schema.decodeUnknownResult(NumbersVisual, EVERY_PROBLEM)
 const comparisonResult = Schema.decodeUnknownResult(ComparisonVisual, EVERY_PROBLEM)
 const timelineResult = Schema.decodeUnknownResult(TimelineVisual, EVERY_PROBLEM)
+const pageResult = Schema.decodeUnknownResult(PageVisual, EVERY_PROBLEM)
 
 export const readVisual = (tool: VisualToolName, input: unknown): Result.Result<Visual, string> => {
   const read = () => {
@@ -173,6 +192,8 @@ export const readVisual = (tool: VisualToolName, input: unknown): Result.Result<
         return Result.map(comparisonResult(input), (data): Visual => ({ tool, data }))
       case "show_timeline":
         return Result.map(timelineResult(input), (data): Visual => ({ tool, data }))
+      case "show_page":
+        return Result.map(pageResult(input), (data): Visual => ({ tool, data }))
     }
   }
   return Result.mapError(read(), (error) => error.message)
@@ -298,6 +319,8 @@ const visualBody = (visual: Visual): string => {
           ].join(""),
         )
         .join("\n")
+    case "show_page":
+      return `\`\`\`html\n${visual.data.html}\n\`\`\``
   }
 }
 

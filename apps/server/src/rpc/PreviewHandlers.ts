@@ -21,6 +21,7 @@ export const PreviewHandlers = PreviewRpcs.toLayer(
       "Preview.stopServer": ({ pid, port }) => preview.stopServer(pid, port),
       "Preview.probe": ({ url, embedder }) => preview.probe(url, embedder),
       "Preview.fileUrl": ({ sessionId, path }) => files.urlFor(sessionId, path),
+      "Preview.pageUrl": ({ html }) => files.urlForPage(html),
       "Preview.agentRequests": ({ sessionId }) => bridge.requests(sessionId),
       "Preview.agentReply": ({ requestId, outcome }) => bridge.reply(requestId, outcome),
       "Preview.screenshot": ({ sessionId, name }) =>

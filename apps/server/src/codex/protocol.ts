@@ -183,4 +183,5 @@ export const ElicitationRequest = Schema.Struct({
   message: Schema.optional(Schema.String),
   url: nullable(Schema.String),
   requestedSchema: Schema.optional(Schema.Unknown),
+  _meta: Schema.optional(Schema.Unknown),
 })

@@ -236,6 +236,7 @@ describe("GitLab issues and job logs", () => {
         iid: 3,
         title: "Crash",
         web_url: "https://gitlab.com/acme/widgets/-/issues/3",
+        state: "opened",
         description: "Boom.",
         author: { username: "ana" },
         labels: ["bug"],

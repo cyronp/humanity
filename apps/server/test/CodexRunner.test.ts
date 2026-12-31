@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { AUTO_TOOLS } from "@humanity/contracts"
 import { type Cause, Effect, Fiber, Queue, Stream } from "effect"
 import { TestClock } from "effect/testing"
 import type {
@@ -155,41 +156,12 @@ describe("a Codex run", () => {
             http_headers: { Authorization: "Bearer thread-token" },
             tool_timeout_sec: 86_400,
             default_tools_approval_mode: "prompt",
-            tools: {
-              open_thread: { approval_mode: "approve" },
-              load_skill: { approval_mode: "approve" },
-              thread_history: { approval_mode: "approve" },
-              thread_result: { approval_mode: "approve" },
-              thread_list: { approval_mode: "approve" },
-              thread_send: { approval_mode: "approve" },
-              thread_diff: { approval_mode: "approve" },
-              thread_cancel: { approval_mode: "approve" },
-              terminal_list: { approval_mode: "approve" },
-              terminal_read: { approval_mode: "approve" },
-              terminal_send: { approval_mode: "approve" },
-              terminal_wait: { approval_mode: "approve" },
-              terminal_open: { approval_mode: "approve" },
-              terminal_close: { approval_mode: "approve" },
-              terminal_restart: { approval_mode: "approve" },
-              preview_list_servers: { approval_mode: "approve" },
-              preview_navigate: { approval_mode: "approve" },
-              preview_console_errors: { approval_mode: "approve" },
-              preview_screenshot: { approval_mode: "approve" },
-              preview_inspect: { approval_mode: "approve" },
-              run_checks: { approval_mode: "approve" },
-              scan_secrets: { approval_mode: "approve" },
-              pr_status: { approval_mode: "approve" },
-              pr_comments: { approval_mode: "approve" },
-              ci_logs: { approval_mode: "approve" },
-              show_chart: { approval_mode: "approve" },
-              show_numbers: { approval_mode: "approve" },
-              show_comparison: { approval_mode: "approve" },
-              show_timeline: { approval_mode: "approve" },
-              suggest_to_keep: { approval_mode: "approve" },
-              comment_on_changes: { approval_mode: "approve" },
-              resolve_comments: { approval_mode: "approve" },
-              propose_plan: { approval_mode: "approve" },
-            },
+            tools: Object.fromEntries(
+              AUTO_TOOLS.filter((tool) => tool.startsWith("mcp__humanity__")).map((tool) => [
+                tool.slice("mcp__humanity__".length),
+                { approval_mode: "approve" },
+              ]),
+            ),
           },
         },
       })
@@ -570,6 +542,67 @@ describe("a Codex run", () => {
       yield* run.send({ text: "Second", attachments: [] })
       const second = yield* waitFor(codex)("turn/start", 2)
       assert.strictEqual(second?.params["model"], "gpt-test")
+    }).pipe(Effect.scoped),
+  )
+
+  it.live("asks about an MCP call by its own name, tied to the call Codex shows", () =>
+    Effect.gen(function* () {
+      const codex = yield* fakeCodex
+      const asked: Array<ToolPermissionRequest> = []
+      const run = yield* startCodexRun(codex.connect)(
+        runOptions((request) => {
+          asked.push(request)
+          return request.input["prompt"] === "hi"
+            ? { behavior: "allow" }
+            : { behavior: "deny", message: "Not that one." }
+        }),
+      )
+      yield* run.send({ text: "Go", attachments: [] })
+      yield* waitFor(codex)("turn/start")
+      const started = (id: string, prompt: string) =>
+        codex.notify("item/started", {
+          item: {
+            type: "mcpToolCall",
+            id,
+            server: "docs",
+            tool: "send",
+            arguments: { thread_id: "abc", prompt },
+          },
+        })
+      const ask = (prompt: string) =>
+        codex.ask("mcpServer/elicitation/request", {
+          turnId: "turn-1",
+          serverName: "docs",
+          mode: "form",
+          message: 'Allow the docs MCP server to run tool "send"?',
+          requestedSchema: { type: "object", properties: {} },
+          _meta: {
+            codex_approval_kind: "mcp_tool_call",
+            tool_name: "send",
+            tool_params: { prompt, thread_id: "abc" },
+          },
+        })
+      yield* started("exec-1", "hi")
+      yield* started("exec-2", "bye")
+
+      const allowed = yield* ask("hi")
+      const denied = yield* ask("bye")
+
+      assert.deepStrictEqual(asked, [
+        {
+          toolName: "mcp__docs__send",
+          input: { prompt: "hi", thread_id: "abc" },
+          toolUseId: "exec-1",
+        },
+        {
+          toolName: "mcp__docs__send",
+          input: { prompt: "bye", thread_id: "abc" },
+          toolUseId: "exec-2",
+        },
+      ])
+      assert.deepStrictEqual(allowed.result, { action: "accept", content: {}, _meta: null })
+      assert.deepStrictEqual(denied.result, { action: "decline", content: null, _meta: null })
+      assert.isDefined(denied.afterwards)
     }).pipe(Effect.scoped),
   )
 

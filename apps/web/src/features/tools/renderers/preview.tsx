@@ -3,19 +3,30 @@ import {
   HUMANITY_MCP_SERVER,
   isPreviewToolName,
   parseMcpToolName,
+  PREVIEW_DEVICES,
   type PreviewToolName,
   screenshotNameIn,
   SessionId,
 } from "@humanity/contracts"
 import { cn } from "cn"
 import { Atom, AsyncResult } from "effect/reactivity"
-import { Camera, CircleAlert, Globe, ScanSearch, Server } from "lucide-react"
+import {
+  Camera,
+  CircleAlert,
+  Clock,
+  Globe,
+  MousePointerClick,
+  Scaling,
+  ScanSearch,
+  Server,
+  Video,
+} from "lucide-react"
 import { requestPreview } from "@/features/browser/browser"
 import { usePaneOwner } from "@/features/layout/pane"
 import { HumanityClient } from "@/lib/rpc"
 import { TerminalOutput } from "../CodeBlock.tsx"
-import { stringField } from "../inputs.ts"
-import type { ToolCallProps, ToolRenderer } from "../registry.ts"
+import { numberField, stringField } from "../inputs.ts"
+import { said, type ToolCallProps, type ToolRenderer } from "../registry.ts"
 import { DetailSection, Line, Mono } from "./common.tsx"
 
 const toolOf = (toolName: string): PreviewToolName | undefined => {
@@ -133,7 +144,22 @@ function IssueBadges({ lines }: { readonly lines: ReadonlyArray<PageIssueLine> }
   )
 }
 
-function Summary({ toolName, input, call }: ToolCallProps) {
+const words = (asked: string, doing: string, done: string) => ({ asked, doing, done })
+
+const ACTED = words("Use the page", "Using the page", "Used the page")
+
+const ACTS: Readonly<
+  Record<string, readonly [ReturnType<typeof words>, "text" | "key" | undefined]>
+> = {
+  click: [words("Click", "Clicking", "Clicked"), undefined],
+  hover: [words("Hover over", "Hovering over", "Hovered over"), undefined],
+  scroll: [words("Scroll to", "Scrolling to", "Scrolled to"), undefined],
+  type: [words("Type", "Typing", "Typed"), "text"],
+  select: [words("Choose", "Choosing", "Chose"), "text"],
+  press: [words("Press", "Pressing", "Pressed"), "key"],
+}
+
+function Summary({ toolName, input, call, state }: ToolCallProps) {
   const output = call?.output?.content ?? ""
   switch (toolOf(toolName)) {
     case "preview_list_servers": {
@@ -187,6 +213,67 @@ function Summary({ toolName, input, call }: ToolCallProps) {
         </Line>
       )
     }
+    case "preview_act": {
+      const selector = stringField(input, "selector")
+      const text = stringField(input, "text")
+      const [verb, about] = ACTS[stringField(input, "action") ?? ""] ?? [ACTED, undefined]
+      const what = about === "key" ? stringField(input, "key") : about === "text" ? text : undefined
+      return (
+        <Line verb={said(state, verb)}>
+          {what !== undefined && <span className="truncate">{what}</span>}
+          {selector !== undefined && what !== undefined && <span className="shrink-0">in</span>}
+          {selector !== undefined && <Mono>{selector}</Mono>}
+        </Line>
+      )
+    }
+    case "preview_record": {
+      const stops = stringField(input, "action") === "stop"
+      return (
+        <Line
+          verb={said(
+            state,
+            stops
+              ? {
+                  doing: "Saving the recording",
+                  done: "Recorded the page",
+                  asked: "Stop recording",
+                }
+              : {
+                  doing: "Starting to record",
+                  done: "Started recording the page",
+                  asked: "Record the page",
+                },
+          )}
+        />
+      )
+    }
+    case "preview_wait_for":
+      return (
+        <Line verb={said(state, { doing: "Waiting for", done: "Waited for", asked: "Wait for" })}>
+          <Mono>{stringField(input, "text") ?? stringField(input, "selector") ?? "the page"}</Mono>
+        </Line>
+      )
+    case "preview_resize": {
+      const width = numberField(input, "width")
+      const device = PREVIEW_DEVICES.find((each) => each.id === stringField(input, "device"))
+      return (
+        <Line
+          verb={said(state, {
+            doing: "Resizing the page",
+            done: "Resized the page",
+            asked: "Resize the page",
+          })}
+        >
+          <span className="truncate text-muted-foreground">
+            {device !== undefined
+              ? device.label
+              : width === undefined
+                ? "to fit"
+                : `${width}×${numberField(input, "height") ?? ""}`}
+          </span>
+        </Line>
+      )
+    }
     default:
       return <Line verb={toolName} />
   }
@@ -202,6 +289,14 @@ function Icon({ toolName }: ToolCallProps) {
       return <Camera />
     case "preview_inspect":
       return <ScanSearch />
+    case "preview_act":
+      return <MousePointerClick />
+    case "preview_wait_for":
+      return <Clock />
+    case "preview_resize":
+      return <Scaling />
+    case "preview_record":
+      return <Video />
     default:
       return <Globe />
   }

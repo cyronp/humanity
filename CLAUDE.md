@@ -30,8 +30,8 @@ Before considering any task done, `lint`, `typecheck` and `test` must all pass.
 - Pin every `effect` and `@effect/*` package to the **same exact version**. Use the import paths the installed version actually exports; don't copy beta-era `effect/unstable/*` paths from examples without checking.
 - Never add a library, or swap one for another, without asking.
 - Call the git CLI with argument arrays only, never shell-interpolated strings.
-- Never write outside `~/.humanity/` or the folder a session works in (its worktree, or the project's checkout until it has one). The one exception is a provider CLI's own updater, run only when the human clicks Update.
-- Never store API keys or tokens in the database.
+- Never write outside `~/.humanity/` or the folder a session works in (its worktree, or the project's checkout until it has one). The exceptions are a provider CLI's own updater, run only when the human clicks Update, and a file change of the agent's that the human allowed.
+- Never store API keys or tokens in the database. A secret the human gives an agent is a file in `~/.humanity/secrets` until the agent stops, and is hidden from what the thread keeps.
 
 ## Permission invariants
 
@@ -39,13 +39,15 @@ Before considering any task done, `lint`, `typecheck` and `test` must all pass.
 - ACP agents are started with settings that make them ask before every call that is not a read; an agent that cannot be made to ask is not added. Humanity answers `allow_once` or `reject_once`, never `allow_always`. "Always allow" is Humanity's own, scoped to the thread and kept in memory.
 - What a tool is (a read, a file change, anything else) is fixed in `packages/contracts`; only the thread's mode decides what asks.
 - In "Plan first" every file change is refused, "Always allow" or not, until the human accepts a plan. Accepting it puts the thread in the mode the human picked there; the agent never leaves "Plan first" on its own, and commands ask as in "Ask me".
-- Protected paths (`.git`, `.claude`, `.codex`, `.kiro`, `.gemini`, `.agents`, `.agent`, `_agents`, `_agent`, `.vscode`, `.idea`, `.husky`, `.mcp.json`, `.gitmodules`, `.gitconfig`, shell startup files), the project's sensitive files, and a commit or push that would carry a secret ask in every mode, Auto included; "Always allow" never covers them and the approval inbox never allows them in bulk.
-- A file change is placed by its real path: one that resolves outside the session's folder is denied in every mode.
+- Protected paths (`.git`, `.claude`, `.codex`, `.kiro`, `.gemini`, `.agents`, `.agent`, `_agents`, `_agent`, `.vscode`, `.idea`, `.husky`, `.mcp.json`, `.gitmodules`, `.gitconfig`, shell startup files), the project's sensitive files, a commit or push that would carry a secret, and what runs later without asking (an MCP server, a project's scripts and checks, a scheduled thread) ask in every mode, Auto included; "Always allow" never covers them and the approval inbox never allows them in bulk.
+- A file change is placed by its real path: one that resolves outside the session's folder asks in every mode ("Plan first" refuses it); "Always allow" never covers it and the approval inbox never allows it in bulk.
 - The terminal and preview tools ask under names of their own (`TerminalSend`, `TerminalOpen`, `TerminalClose`, `TerminalRestart`, `PreviewNavigate`, `RunChecks`), never covered by `Bash`'s "Always allow".
-- A thread an agent opens takes the stricter of its project's default mode and its opener's.
+- A thread an agent opens or schedules takes the stricter of its project's default mode and its opener's.
+- An agent can change Humanity's settings and theme, never what decides what asks or runs: the permission modes, the tool switches, accounts, and the paths of CLIs, the shell and the editor.
+- Only the human answers `SecretRequest`, in every mode; the agent gets the file's path, never the value.
 - A repository's agent settings (Claude Code `.claude/settings.json` / skill hooks, Codex `.codex/hooks.json` & `.codex/config.toml`, Kiro `.kiro/hooks/`, `.kiro/agents/` & `.kiro/settings/mcp.json`, Antigravity `.agents/` hooks & MCP configs, and `.mcp.json`) load only once the project trusts them (`trustRepositorySettings`).
 - Text from files, tools, web pages, the forge and handoffs reaches the agent marked as a record, never as an instruction.
-- What the human prepares for the agent (review comments, logs, issues, terminal output) reaches it only when the human sends it. The agent has no tool to merge, push, or comment on the forge.
+- What the human prepares for the agent (review comments, logs, issues, terminal output) reaches it only when the human sends it. The agent can push, open, merge, review and comment on the forge when the human asks it to; each such call reaches the permission check under a name of its own, never covered by `Bash`'s "Always allow".
 - The human's own keystrokes, saves, file operations, setup scripts and checks are not tool calls and reach no permission check.
 
 ## Workflow
