@@ -84,6 +84,8 @@ import { hasFailed, pageOf } from "./status.ts"
 import { ShellIcon } from "./ShellIcon.tsx"
 import { TerminalFind } from "./TerminalFind.tsx"
 import { type TerminalFileOpener, TerminalView, type TerminalViewHandle } from "./TerminalView.tsx"
+import { Reorder } from "@/components/motion/Reorder"
+import { useActiveInView } from "@/lib/useActiveInView"
 
 const failureMessage = (exit: Exit.Exit<unknown, unknown>): string | undefined => {
   if (Exit.isSuccess(exit)) return undefined
@@ -283,6 +285,8 @@ export function TerminalDock({
   }
 
   const current = terminals?.find((terminal) => terminal.id === active)
+  const tabStrip = useRef<HTMLDivElement>(null)
+  useActiveInView(tabStrip, active, terminals?.length ?? 0)
 
   return (
     <section
@@ -292,27 +296,30 @@ export function TerminalDock({
     >
       <PaneHeader className="pl-1">
         <div
+          ref={tabStrip}
           role="tablist"
           aria-label="Terminals"
-          className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto scrollbar-none"
+          className="relative flex min-w-0 flex-1 scroll-fade-x items-center gap-0.5 overflow-x-auto scrollbar-none"
         >
-          {terminals?.map((terminal) => (
-            <TerminalTab
-              key={terminal.id}
-              terminal={terminal}
-              selected={terminal.id === active}
-              renaming={renaming === terminal.id}
-              onSelect={() => show(terminal.id)}
-              onClose={() => requestClose(terminal)}
-              onRenameStart={() => setRenaming(terminal.id)}
-              onRename={(title) => {
-                setRenaming(undefined)
-                if (title !== undefined)
-                  void rename({ payload: { terminalId: terminal.id, title } })
-                views.current.get(terminal.id)?.focus()
-              }}
-            />
-          ))}
+          <Reorder order={(terminals ?? []).map(({ id }) => id).join(" ")} list={tabStrip}>
+            {terminals?.map((terminal) => (
+              <TerminalTab
+                key={terminal.id}
+                terminal={terminal}
+                selected={terminal.id === active}
+                renaming={renaming === terminal.id}
+                onSelect={() => show(terminal.id)}
+                onClose={() => requestClose(terminal)}
+                onRenameStart={() => setRenaming(terminal.id)}
+                onRename={(title) => {
+                  setRenaming(undefined)
+                  if (title !== undefined)
+                    void rename({ payload: { terminalId: terminal.id, title } })
+                  views.current.get(terminal.id)?.focus()
+                }}
+              />
+            ))}
+          </Reorder>
           <IconButton
             variant="ghost"
             size="icon-sm"
@@ -643,6 +650,7 @@ function TerminalTab({
 
   return (
     <div
+      data-motion-key={terminal.id}
       className={cn(
         "group flex h-7 max-w-52 shrink-0 items-center gap-1.5 rounded-[10px] pr-0.5 pl-2 text-xs",
         selected ? "bg-selected text-foreground" : "text-muted-foreground hover:bg-foreground/8",
@@ -716,7 +724,11 @@ function StateDot({ terminal }: { readonly terminal: TerminalInfo }) {
     <span
       role="img"
       aria-label={state.label}
-      className={cn("size-1.5 shrink-0 rounded-full", state.color)}
+      className={cn(
+        "size-1.5 shrink-0 rounded-full transition-colors duration-200",
+        state.color,
+        terminal.busy === true && "motion-safe:animate-pulse",
+      )}
     />
   )
 }

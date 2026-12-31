@@ -25,6 +25,7 @@ import {
 import type { InsertBlock } from "@/features/chat/blocks"
 import { ForgeLink } from "./ForgeLink.tsx"
 import { checksPhrase } from "./publication.ts"
+import { Swap } from "@/components/motion/Swap"
 
 export const CHECK_ICON: Record<
   CheckStatus,
@@ -95,7 +96,9 @@ function CheckRow({
     .join(" · ")
   return (
     <li className="group/step flex min-h-8 flex-wrap items-center gap-x-2.5">
-      <Icon className={cn("size-3.5 shrink-0", className)} aria-label={label} />
+      <Swap id={check.status}>
+        <Icon className={cn("size-3.5 shrink-0", className)} aria-label={label} />
+      </Swap>
       <span className="min-w-0 flex-1 truncate text-2sm" title={`${check.name}: ${detail}`}>
         {check.name} <span className="pl-1 text-xs text-muted-foreground">{detail}</span>
       </span>

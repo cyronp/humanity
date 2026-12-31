@@ -82,6 +82,7 @@ import { reviewRequest } from "./reviewRequest.ts"
 import { checkoutMoved } from "./publication.ts"
 import { ReviewList } from "./ReviewList.tsx"
 import { ReviewNote } from "./ReviewNote.tsx"
+import { finishMotion, glideIntoView } from "@/lib/motion"
 
 export const fileKey = (file: FileDiff) => `${file.kind}:${file.filePath}`
 
@@ -259,7 +260,9 @@ export function DiffTab({
         `[aria-label="${CSS.escape(sectionLabel(file))}"]`,
       )
       section?.querySelector<HTMLElement>("[data-diff-anchor]")?.focus({ preventScroll: true })
-      section?.scrollIntoView({ block: "start", behavior: "smooth" })
+      if (section == null) return
+      finishMotion(section)
+      glideIntoView(section, "start")
     })
   }
 
@@ -324,7 +327,7 @@ export function DiffTab({
           : anchors.length - 1
         : Math.min(anchors.length - 1, Math.max(0, at + step))
     anchors[next]?.focus()
-    anchors[next]?.scrollIntoView({ block: "nearest", behavior: "smooth" })
+    if (anchors[next] !== undefined) glideIntoView(anchors[next], "nearest")
   }
 
   const focusedSection = () =>
@@ -358,8 +361,10 @@ export function DiffTab({
         const card = container.current?.querySelector<HTMLElement>(
           `[data-agent-comment="${CSS.escape(target.id)}"]`,
         )
-        card?.focus({ preventScroll: true })
-        card?.scrollIntoView({ block: "center", behavior: "smooth" })
+        if (card == null) return
+        finishMotion(card.closest("section") ?? card)
+        card.focus({ preventScroll: true })
+        glideIntoView(card, "center")
       }),
     )
   }

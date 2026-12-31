@@ -56,7 +56,7 @@ export function TerminalFind({
   return (
     <div
       role="search"
-      className="absolute top-1 right-3 z-20 flex items-center gap-0.5 rounded-full border bg-popover p-1 shadow-lg [&>button]:rounded-full"
+      className="absolute top-1 right-3 z-20 flex animate-in fade-in-0 slide-in-from-top-2 duration-150 ease-out items-center gap-0.5 rounded-full border bg-popover p-1 shadow-lg [&>button]:rounded-full"
     >
       <input
         ref={input}
