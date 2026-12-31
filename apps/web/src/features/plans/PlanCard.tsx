@@ -20,6 +20,7 @@ export const PlanCard = memo(function PlanCard({
   call,
   live,
   latest,
+  reveal,
 }: {
   readonly toolUseId: string
   readonly plan: ProposedPlan
@@ -27,11 +28,13 @@ export const PlanCard = memo(function PlanCard({
   readonly call: ToolCall | undefined
   readonly live: boolean
   readonly latest: boolean
+  readonly reveal?: boolean
 }) {
   const [chosen, setChosen] = useState<boolean>()
   const state = planState(request, call, live)
   const open =
-    chosen ?? (state === "waiting" || (latest && (state === "kept" || state === "undecided")))
+    reveal ||
+    (chosen ?? (state === "waiting" || (latest && (state === "kept" || state === "undecided"))))
   const answer = PLAN_STATE_TEXT[state]
   return (
     <Collapsible open={open} onOpenChange={setChosen} asChild>

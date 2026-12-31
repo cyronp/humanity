@@ -29,6 +29,7 @@ import {
 } from "./turns.ts"
 
 export interface StepContext {
+  readonly findTool?: string | undefined
   readonly toolCalls: Readonly<Record<string, ToolCall>>
   readonly approvals: ReadonlyMap<string, TranscriptApproval>
   readonly worktreePath: string
@@ -96,7 +97,7 @@ function Steps({
     switch (step._tag) {
       case "text":
         return (
-          <div key={index} className="py-1.5">
+          <div key={index} data-find-step className="py-1.5">
             <Markdown text={step.text} size="reading" />
           </div>
         )
@@ -108,18 +109,19 @@ function Steps({
         }
         const nested = context.subagents.get(step.toolUseId)
         return (
-          <ToolCallCard
-            key={step.toolUseId}
-            toolName={step.toolName}
-            input={step.input}
-            call={context.toolCalls[step.toolUseId]}
-            approval={context.approvals.get(step.toolUseId)}
-            worktreePath={context.worktreePath}
-            live={context.live}
-            {...(nested === undefined || nested.length === 0
-              ? {}
-              : { nested: <TurnSteps steps={nested} context={context} /> })}
-          />
+          <div key={step.toolUseId} data-find-tool={step.toolUseId} className="contents">
+            <ToolCallCard
+              toolName={step.toolName}
+              input={step.input}
+              call={context.toolCalls[step.toolUseId]}
+              approval={context.approvals.get(step.toolUseId)}
+              worktreePath={context.worktreePath}
+              live={context.live}
+              {...(nested === undefined || nested.length === 0
+                ? {}
+                : { nested: <TurnSteps steps={nested} context={context} /> })}
+            />
+          </div>
         )
       }
     }
@@ -162,7 +164,7 @@ function StepGroup({ phase, context }: { readonly phase: Phase; readonly context
     <StepRow
       icon={GROUP_ICON[phase.kind]}
       failed={failed > 0}
-      startOpen={expandToolCalls}
+      startOpen={expandToolCalls || tools.some((tool) => tool.toolUseId === context.findTool)}
       label={
         <Line verb={verb}>
           <span className="truncate">{object}</span>

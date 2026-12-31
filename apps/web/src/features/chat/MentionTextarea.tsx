@@ -1,5 +1,5 @@
 import { cn } from "cn"
-import { type ComponentProps, useRef } from "react"
+import { type ComponentProps, type ReactNode, useLayoutEffect, useRef, useState } from "react"
 import { InputGroupTextarea } from "@/components/ui/input-group"
 import { splitBlanks } from "@/features/library/blanks"
 import { type SpokenWord, spokenText } from "@/features/voice/transcript"
@@ -56,13 +56,31 @@ export function MentionTextarea({
   mentions,
   blanks,
   spoken,
+  leading,
+  style,
   ...props
 }: ComponentProps<typeof InputGroupTextarea> & {
   readonly mentions: ReadonlyArray<string>
   readonly blanks: ReadonlyArray<string>
   readonly spoken?: SpokenWords | undefined
+  readonly leading?: ReactNode
 }) {
   const mirror = useRef<HTMLDivElement>(null)
+  const prefix = useRef<HTMLDivElement>(null)
+  const [indent, setIndent] = useState(0)
+  const hasPrefix = leading != null
+  // Indent just the first line by the visible quote width. The overlay and the
+  // native caret must wrap at the same positions, even when the pane resizes.
+  useLayoutEffect(() => {
+    const element = prefix.current
+    if (!element) return
+    const measure = () => setIndent(element.getBoundingClientRect().width)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [hasPrefix])
+  const textIndent = hasPrefix ? indent : undefined
   const text = typeof value === "string" ? value : ""
   const spokenFrom = spoken?.start ?? text.length
   const spokenTo = spokenFrom + spokenText(spoken?.words ?? []).length
@@ -71,28 +89,39 @@ export function MentionTextarea({
     <div className="relative flex w-full flex-1">
       <div
         ref={mirror}
-        aria-hidden
+        style={{ textIndent }}
         className={cn(
           "pointer-events-none absolute inset-0 overflow-hidden px-4 pt-3.5 pb-2 text-base wrap-break-word whitespace-pre-wrap text-foreground [scrollbar-gutter:stable] md:text-sm",
           props.disabled === true && "opacity-50",
         )}
       >
-        <Written text={text.slice(0, spokenFrom)} mentions={mentions} blanks={blanks} />
-        {spoken?.words.map((word, index) => (
-          <span
-            key={index}
-            className={cn(
-              "transition-colors duration-300 motion-reduce:transition-none",
-              !word.settled && "text-foreground/40",
-            )}
+        {hasPrefix && (
+          <div
+            ref={prefix}
+            className="pointer-events-auto absolute top-3.5 left-4 z-10 flex max-w-[60%] items-center pr-2 indent-0"
           >
-            {word.text}
-          </span>
-        ))}
-        <Written text={text.slice(spokenTo)} mentions={mentions} blanks={blanks} />
-        {END_OF_TEXT}
+            {leading}
+          </div>
+        )}
+        <span aria-hidden>
+          <Written text={text.slice(0, spokenFrom)} mentions={mentions} blanks={blanks} />
+          {spoken?.words.map((word, index) => (
+            <span
+              key={index}
+              className={cn(
+                "transition-colors duration-300 motion-reduce:transition-none",
+                !word.settled && "text-foreground/40",
+              )}
+            >
+              {word.text}
+            </span>
+          ))}
+          <Written text={text.slice(spokenTo)} mentions={mentions} blanks={blanks} />
+          {END_OF_TEXT}
+        </span>
       </div>
       <InputGroupTextarea
+        style={{ ...style, textIndent }}
         value={value}
         spellCheck={false}
         onScroll={(event) => {

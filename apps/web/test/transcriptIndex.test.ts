@@ -1,16 +1,18 @@
 import { PLAN_TOOL } from "@humanity/contracts"
 import { describe, expect, it } from "vitest"
 import {
-  filterCounts,
-  searchTranscript,
+  transcriptResults,
+  findPattern,
   stepHit,
   transcriptEntries,
-  transcriptOutline,
 } from "../src/features/chat/transcriptIndex.ts"
 import { reviewBlocker, verdictsFor } from "../src/features/session/panel/pullRequestReview.ts"
 import { assistantText, message, toolTurn, userText } from "./screenshots/fixtures.ts"
 
 const S = "thread-1"
+
+const search = (entries: ReturnType<typeof transcriptEntries>, query: string) =>
+  transcriptResults(entries, findPattern(query))
 
 const build = () => {
   const edit = toolTurn(
@@ -33,16 +35,54 @@ const build = () => {
 }
 
 describe("transcript index", () => {
-  it("finds text, and narrows by kind", () => {
+  it("finds text across prompts, tools and replies", () => {
     const entries = build()
-    expect(searchTranscript(entries, "AUTH", "all").map((hit) => hit.kind)).toEqual([
-      "prompt",
-      "edit",
-      "reply",
-    ])
-    expect(searchTranscript(entries, "", "prompts")).toHaveLength(2)
-    expect(searchTranscript(entries, "", "all")).toHaveLength(0)
-    expect(filterCounts(entries, "")).toEqual({ all: 0, prompts: 2, edits: 1, errors: 2 })
+    expect(search(entries, "AUTH").map((hit) => hit.kind)).toEqual(["prompt", "tool", "reply"])
+    expect(search(entries, "")).toHaveLength(0)
+    expect(search(entries, "failed")).toHaveLength(1)
+    expect(search(entries, "rate limited")).toHaveLength(1)
+  })
+
+  it("counts every literal match, including partial identifiers and repeats in one message", () => {
+    const entries = transcriptEntries(
+      [
+        userText(S, "auth Auth requireAuth auth2 _auth auth_token éauth", 1),
+        assistantText(S, "AUTH (auth) auth.ts", 2),
+      ],
+      {},
+    )
+    const results = search(entries, "auth")
+    expect(results).toHaveLength(10)
+    expect(results[2]).toMatchObject({ start: 17, end: 21 })
+    expect("requireAuth".match(findPattern("auth")!)).toEqual(["Auth"])
+    expect(search(entries, "auth ")).toHaveLength(5)
+    expect(search(entries, "auth.ts")).toHaveLength(1)
+    expect(search(entries, "auth.*")).toHaveLength(0)
+  })
+
+  it("finds phrases across Markdown and ignores hidden link destinations", () => {
+    const entries = transcriptEntries(
+      [assistantText(S, "Check **the** `app.ts` [file](https://example.test).", 1)],
+      {},
+    )
+    expect(search(entries, "the app.ts file")).toHaveLength(1)
+    expect(search(entries, "example")).toHaveLength(0)
+  })
+
+  it("counts a failed edit once and distinguishes the trace from the answer", () => {
+    const edit = toolTurn(
+      S,
+      [{ id: "failed", name: "Edit", input: { file_path: "src/file.ts" }, status: "failed" }],
+      2,
+    )
+    const entries = transcriptEntries(
+      [assistantText(S, "Before", 1), ...edit.messages, assistantText(S, "After", 3)],
+      { failed: edit.toolCalls[0]! },
+    )
+    const hits = search(entries, "file.ts")
+    expect(hits).toHaveLength(1)
+    expect(search(entries, "Before")[0]?.inTrace).toBe(true)
+    expect(search(entries, "After")[0]?.inTrace).toBe(false)
   })
 
   it("finds the words of a plan as part of the reply", () => {
@@ -61,26 +101,13 @@ describe("transcript index", () => {
       messages,
       Object.fromEntries(toolCalls.map((call) => [call.toolUseId, call])),
     )
-    expect(searchTranscript(entries, "90 days", "all").map((hit) => hit.kind)).toEqual(["reply"])
-    expect(searchTranscript(entries, "pick the dates", "all")).toHaveLength(1)
-  })
-
-  it("outlines each turn with its edits and errors", () => {
-    expect(
-      transcriptOutline(build()).map(({ turn, title, edits, errors }) => [
-        turn,
-        title,
-        edits,
-        errors,
-      ]),
-    ).toEqual([
-      [1, "Refactor the auth middleware", 1, 1],
-      [2, "Now fix the failing tests", 0, 1],
-    ])
+    expect(search(entries, "90 days").map((hit) => hit.kind)).toEqual(["reply"])
+    expect(search(entries, "pick the dates")).toHaveLength(1)
   })
 
   it("wraps around the hits", () => {
     expect(stepHit(3, -1, 1)).toBe(0)
+    expect(stepHit(3, -1, -1)).toBe(2)
     expect(stepHit(3, 2, 1)).toBe(0)
     expect(stepHit(3, 0, -1)).toBe(2)
     expect(stepHit(0, 0, 1)).toBe(-1)

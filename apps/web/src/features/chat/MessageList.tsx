@@ -64,6 +64,7 @@ import { StepRow } from "@/features/tools/StepRow"
 import { AgentTurn, type AgentTurnProps } from "./AgentTurn.tsx"
 import { LiveStep } from "./TurnTrace.tsx"
 import { CliHandoffLine } from "./CliHandoffLine.tsx"
+import { CiteSelection } from "./CiteSelection.tsx"
 import { useChatThread } from "./RichLinks.tsx"
 import { CollapsibleText } from "./CollapsibleText.tsx"
 import { MessageAttachments } from "./attachments.tsx"
@@ -93,6 +94,8 @@ import { sentMessage } from "./sentMessage.ts"
 import { itemOfMessage, transcriptItems } from "./turns.ts"
 import { useKeepEndVisible } from "./useKeepEndVisible.ts"
 import { usePinToEndWhileSettling } from "./usePinToEndWhileSettling.ts"
+import type { TranscriptFind } from "./transcriptIndex.ts"
+import { TranscriptHighlights } from "./TranscriptHighlights.tsx"
 
 type Content<Tag extends MessageContent["_tag"]> = Extract<MessageContent, { _tag: Tag }>
 
@@ -126,6 +129,7 @@ export function MessageList({
   turnChanges,
   onShowTurnChanges,
   focus,
+  find,
   onFocusMissing,
   underPrompt,
   rewind,
@@ -149,6 +153,7 @@ export function MessageList({
   readonly turnChanges?: Readonly<Record<string, TurnChanges>> | undefined
   readonly onShowTurnChanges?: ((changes: TurnChanges) => void) | undefined
   readonly focus?: string | undefined
+  readonly find?: TranscriptFind | undefined
   readonly onFocusMissing?: (() => void) | undefined
   /** Shown under the first prompt, or above everything while that prompt is not loaded. */
   readonly underPrompt?: ReactNode
@@ -232,7 +237,16 @@ export function MessageList({
                 {earlier !== undefined && (
                   <MessageScrollerItem messageId="earlier">{earlier}</MessageScrollerItem>
                 )}
-                {focus !== undefined && (
+                {find && viewport && (
+                  <TranscriptHighlights
+                    viewport={viewport}
+                    owners={owners}
+                    find={find}
+                    top={topInset ?? 0}
+                    bottom={bottomInset + END_GAP}
+                  />
+                )}
+                {focus !== undefined && find === undefined && (
                   <FocusMessage
                     focus={focus}
                     itemId={focusedItem ?? focus}
@@ -262,6 +276,8 @@ export function MessageList({
                   thinkingDraft={thinkingDraft}
                   highlighted={highlighted}
                   focusedItem={focusedItem}
+                  findTool={find?.hits[find.current]?.toolUseId}
+                  revealTrace={find === undefined || find.hits[find.current]?.inTrace === true}
                   waitingItem={waitingItem}
                   firstPrompt={firstPrompt}
                   rewindFrom={rewindFrom}
@@ -297,6 +313,14 @@ export function MessageList({
                 )}
               </MessageScrollerContent>
             </MessageScrollerViewport>
+            {thread !== null && viewport !== null && (
+              <CiteSelection
+                sessionId={thread.id}
+                viewport={viewport}
+                topInset={topInset ?? 48}
+                bottomInset={bottomInset}
+              />
+            )}
             <MessageScrollerButton style={{ bottom: bottomInset + END_GAP }} />
             <PromptIndex
               viewport={viewport}
@@ -455,6 +479,8 @@ const TranscriptItemsList = memo(function TranscriptItemsList({
   thinkingDraft,
   highlighted,
   focusedItem,
+  findTool,
+  revealTrace,
   waitingItem,
   firstPrompt,
   rewindFrom,
@@ -478,6 +504,8 @@ const TranscriptItemsList = memo(function TranscriptItemsList({
   readonly thinkingDraft: string
   readonly highlighted: string | undefined
   readonly focusedItem: string | undefined
+  readonly findTool: string | undefined
+  readonly revealTrace: boolean
   readonly waitingItem: string | undefined
   readonly firstPrompt: string | undefined
   readonly rewindFrom: number
@@ -517,7 +545,8 @@ const TranscriptItemsList = memo(function TranscriptItemsList({
                   messages={item.messages}
                   startedAt={item.startedAt}
                   live
-                  focused={item.id === focusedItem}
+                  focused={revealTrace && item.id === focusedItem}
+                  findTool={item.id === focusedItem ? findTool : undefined}
                   end={turnEndOf(item.messages, turns)}
                   changes={changesOf(item.messages, turnChanges)}
                   toolCalls={toolCalls}
@@ -532,7 +561,8 @@ const TranscriptItemsList = memo(function TranscriptItemsList({
                   live={isLive}
                   writing={isLive && draft !== ""}
                   thinkingDraft={isLive ? thinkingDraft : undefined}
-                  focused={item.id === focusedItem}
+                  focused={revealTrace && item.id === focusedItem}
+                  findTool={item.id === focusedItem ? findTool : undefined}
                   end={turnEndOf(item.messages, turns)}
                   changes={changesOf(item.messages, turnChanges)}
                   toolCalls={toolCalls}
@@ -556,7 +586,11 @@ const TranscriptItemsList = memo(function TranscriptItemsList({
           <Fragment key={item.id}>
             <MessageScrollerItem
               messageId={item.id}
-              style={index >= items.length - EAGER_ITEMS ? EAGER_STYLE : undefined}
+              style={
+                item.id === focusedItem || index >= items.length - EAGER_ITEMS
+                  ? EAGER_STYLE
+                  : undefined
+              }
               className={cn(
                 "rounded-lg ring-offset-4 ring-offset-background transition-[box-shadow,opacity] duration-[700ms,150ms]",
                 item.id === highlighted && "ring-2 ring-primary/40",

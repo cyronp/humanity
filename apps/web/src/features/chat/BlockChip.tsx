@@ -5,6 +5,7 @@ import {
   type LucideIcon,
   MessageSquare,
   MousePointerClick,
+  Quote,
   ScrollText,
   SquareTerminal,
   TextCursorInput,
@@ -42,6 +43,7 @@ const ICON: Readonly<Record<BlockKind, LucideIcon>> = {
   element: MousePointerClick,
   log: ScrollText,
   paste: ClipboardList,
+  citation: Quote,
 }
 
 export const CHIP =

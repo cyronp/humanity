@@ -43,8 +43,10 @@ import {
   useAttachmentDraft,
 } from "./attachments.tsx"
 import { BlockChip } from "./BlockChip.tsx"
+import { DraftCitation } from "./DraftCitation.tsx"
 import {
   type BlockLabel,
+  citation,
   composeMessage,
   type DraftBlock,
   isLongPaste,
@@ -108,6 +110,12 @@ export const usePromptDraft = ({
   }
   const removeBlock = (id: string) =>
     setBlocks((current) => current.filter((block) => block.id !== id))
+  const editCitation = (id: string, selection: string) => {
+    const { text, label } = citation(selection)
+    setBlocks((current) =>
+      current.map((block) => (block.id === id ? { id, text, ...label } : block)),
+    )
+  }
   const unfold = (block: DraftBlock) => {
     removeBlock(block.id)
     const element = textarea.current
@@ -252,6 +260,7 @@ export const usePromptDraft = ({
     fold,
     unfold,
     removeBlock,
+    editCitation,
     files,
     textarea,
     insert,
@@ -330,6 +339,18 @@ export function PromptBox({
   const recalling = recalled !== undefined && text === recalled
   const [pasted, setPasted] = useState<string>()
   const folded = blocks.find((block) => block.id === pasted)
+  const citations = blocks.filter((block) => block.kind === "citation")
+  const lastCitation = citations.at(-1)
+  const renderCitation = (block: DraftBlock) => (
+    <DraftCitation
+      key={block.id}
+      block={block}
+      disabled={disabled || sending}
+      onSave={(next) => draft.editCitation(block.id, next)}
+      onRemove={() => draft.removeBlock(block.id)}
+      onDone={() => textarea.current?.focus()}
+    />
+  )
 
   const spokenLast =
     spoken !== undefined && spoken.start + spokenText(spoken.words).length === shown.length
@@ -515,20 +536,28 @@ export function PromptBox({
       <ChatBoxWell>
         <AttachmentTray
           draft={files}
-          blocks={blocks.map((block) => (
-            <BlockChip
-              key={block.id}
-              block={block}
-              disabled={disabled || sending}
-              onUnfold={() => draft.unfold(block)}
-              onRemove={() => {
-                draft.removeBlock(block.id)
-                textarea.current?.focus()
-              }}
-            />
-          ))}
+          blocks={blocks
+            .filter((block) => block.kind !== "citation")
+            .map((block) => (
+              <BlockChip
+                key={block.id}
+                block={block}
+                disabled={disabled || sending}
+                onUnfold={() => draft.unfold(block)}
+                onRemove={() => {
+                  draft.removeBlock(block.id)
+                  textarea.current?.focus()
+                }}
+              />
+            ))}
         />
+        {citations.length > 1 && (
+          <div className="flex flex-wrap gap-x-3 gap-y-1 px-4 pt-3.5">
+            {citations.slice(0, -1).map(renderCitation)}
+          </div>
+        )}
         <MentionTextarea
+          leading={lastCitation && renderCitation(lastCitation)}
           ref={textarea}
           value={shown}
           spoken={spoken}
@@ -558,7 +587,9 @@ export function PromptBox({
               ? "Drop up to 10 images, PDFs or text files"
               : voice.active
                 ? "Listening…"
-                : (suggestion ?? placeholder)
+                : citations.length > 0
+                  ? ""
+                  : (suggestion ?? placeholder)
           }
           aria-description={
             suggestion !== undefined && text === ""

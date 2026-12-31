@@ -469,5 +469,12 @@ export const rebaseConflictHelper: Scenario = {
 
 export const transcriptSearchAndMeters: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
-  handlers: baseHandlers(common),
+  handlers: baseHandlers({
+    ...common,
+    extra: {
+      ...common.extra,
+      "Sessions.budget": () => value(null),
+      "Sessions.sendMessage": () => value(undefined),
+    },
+  }),
 }
