@@ -51,6 +51,8 @@ import {
 } from "./settings.ts"
 import { SettingsHeader, SettingsScroll } from "./SettingsLayout.tsx"
 import { ResultsContext, SettingsPages } from "./SettingsResults.tsx"
+import { slideSelection } from "@/lib/slideSelection"
+import { glideIntoView } from "@/lib/motion"
 
 const UsageSettings = lazy(() =>
   import("./UsageSettings.tsx").then((module) => ({ default: module.UsageSettings })),
@@ -235,7 +237,12 @@ export function SettingsDialog() {
               {searching ? (
                 <SearchResults query={sought} hidden={hidden} onOpen={show} />
               ) : (
-                <View />
+                <div
+                  key={section}
+                  className="contents *:animate-in *:duration-100 *:ease-out *:fade-in-0"
+                >
+                  <View />
+                </div>
               )}
             </Suspense>
           </div>
@@ -307,7 +314,7 @@ function SectionList({
       className="min-w-0 md:min-h-0 md:flex-1"
       viewportClassName="pb-1 md:pb-2"
     >
-      <ul className="flex gap-1 md:flex-col md:gap-0">
+      <ul ref={slideSelection} className="isolate flex gap-1 md:flex-col md:gap-0">
         {SECTION_GROUPS.map(({ label, sections }, index) => (
           <Fragment key={sections[0]}>
             {label !== undefined && (
@@ -333,7 +340,8 @@ function SectionList({
                     aria-current={active ? "page" : undefined}
                     className={cn(
                       "flex h-7.5 w-full items-center gap-2.5 px-3 text-2sm whitespace-nowrap text-muted-foreground transition-colors outline-none smooth-11 hover:bg-foreground/5 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
-                      active && "bg-foreground/10 text-foreground hover:bg-foreground/10",
+                      active &&
+                        "slide-pill text-foreground [--slide-pill:color-mix(in_oklab,var(--foreground)_10%,transparent)] hover:bg-transparent",
                     )}
                   >
                     <Icon className="size-4 shrink-0" aria-hidden="true" />
@@ -374,7 +382,7 @@ function useSettingFocus(
         if (attempts < FOCUS_ATTEMPTS) frame = requestAnimationFrame(find)
         return
       }
-      row.scrollIntoView({ block: "center" })
+      glideIntoView(row, "center")
       row.setAttribute("data-highlight", "")
       timer = window.setTimeout(() => row.removeAttribute("data-highlight"), HIGHLIGHT_MS)
     }

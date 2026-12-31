@@ -28,26 +28,46 @@ const TITLES: Readonly<Record<OnboardingStep, string>> = {
   projects: "What do you want to work on?",
 }
 
+const STEPS: ReadonlyArray<OnboardingStep> = ["agents", "workflow", "projects"]
+
 export function Onboarding({ step }: { readonly step: OnboardingStep }) {
   const [picks, setPicks] = useState<ReadonlyArray<Pick>>([])
+  const [last, setLast] = useState({ step, came: "" })
+  if (last.step !== step) {
+    const forward = STEPS.indexOf(step) > STEPS.indexOf(last.step)
+    setLast({ step, came: forward ? "slide-in-from-right-6" : "slide-in-from-left-6" })
+  }
+  const moved =
+    last.came === "" ? undefined : cn("animate-in duration-200 ease-out fade-in-0", last.came)
   useCloseOnNavigation()
   return (
     <>
       <AppHeader>{null}</AppHeader>
       <div
         className={cn(
-          "m-auto flex w-full flex-col items-center px-4 pt-14 pb-[max(1.5rem,8svh)]",
+          "m-auto flex w-full flex-col items-center px-4 transition-[max-width] duration-200 ease-out pt-14 pb-[max(1.5rem,8svh)]",
           step === "workflow" ? "max-w-2xl" : "max-w-lg",
         )}
       >
         <LivingMark size={48} />
-        <h1 className="mt-5 mb-6 text-center text-2xl font-semibold tracking-tight text-balance">
+        <h1
+          key={step}
+          className={cn(
+            "mt-5 mb-6 text-center text-2xl font-semibold tracking-tight text-balance",
+            moved,
+          )}
+        >
           {TITLES[step]}
         </h1>
-        <section aria-label="First-time setup" className="tray w-full border p-1 smooth-20">
-          {step === "agents" && <Agents />}
-          {step === "workflow" && <WorkflowStep />}
-          {step === "projects" && <Projects picks={picks} onPicks={setPicks} />}
+        <section
+          aria-label="First-time setup"
+          className="tray w-full overflow-clip border p-1 smooth-20"
+        >
+          <div key={step} className={cn(moved)}>
+            {step === "agents" && <Agents />}
+            {step === "workflow" && <WorkflowStep />}
+            {step === "projects" && <Projects picks={picks} onPicks={setPicks} />}
+          </div>
         </section>
       </div>
     </>

@@ -1,3 +1,4 @@
+import { cn } from "cn"
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import { isNoProject, type Project, type Session } from "@humanity/contracts"
 import { useNavigate } from "@tanstack/react-router"
@@ -91,6 +92,7 @@ const START_ACTIONS = 3
 const STARTERS = ["thread.new", "approvals.inbox", "theme.scheme"]
 
 import type { MessageSearch } from "./CommandPalette.tsx"
+import { FAST_MS, fadeOutCopy, prefersReducedMotion } from "@/lib/motion"
 
 interface Thread {
   readonly session: Session
@@ -117,6 +119,7 @@ export function CommandPaletteDialog({
   const [pages, setPages] = useState<ReadonlyArray<PalettePage>>([])
   const [returns, setReturns] = useState<ReadonlyArray<string>>([])
   const [usage, setUsage] = useState(readUsage)
+  const [went, setWent] = useState<string>()
   const [highlighted, setHighlighted] = useState("")
   const [pending, setPending] = useState<string>()
   const [error, setError] = useState<string>()
@@ -314,6 +317,7 @@ export function CommandPaletteDialog({
   }
 
   const pushPage = (next: PalettePage) => {
+    setWent("slide-in-from-right-3")
     setPages((current) => [...current, next])
     setReturns((current) => [...current, search])
     setSearch("")
@@ -321,6 +325,7 @@ export function CommandPaletteDialog({
   }
 
   const popPage = () => {
+    setWent("slide-in-from-left-3")
     setPages((current) => current.slice(0, -1))
     setReturns((current) => current.slice(0, -1))
     setSearch(returns.at(-1) ?? "")
@@ -702,6 +707,7 @@ export function CommandPaletteDialog({
       }}
     >
       <DialogContent
+        ref={leavesFading}
         showCloseButton={false}
         className="top-[12svh] block translate-y-0 overflow-visible border-0 bg-transparent p-0 sm:max-w-160"
         onEscapeKeyDown={(event) => {
@@ -759,7 +765,15 @@ export function CommandPaletteDialog({
           </ScrollArea>
           <div ref={listArea} className="[&_[cmdk-group-heading]]:hidden">
             <CommandList well={false} className="max-h-[min(25rem,52svh)] px-1.25">
-              {page === undefined ? rootContent() : pageContent(page)}
+              <div
+                key={pages.length}
+                className={cn(
+                  went !== undefined && "animate-in duration-100 ease-out fade-in-0",
+                  went,
+                )}
+              >
+                {page === undefined ? rootContent() : pageContent(page)}
+              </div>
             </CommandList>
           </div>
           <Outcome pending={pending} error={error} />
@@ -767,6 +781,14 @@ export function CommandPaletteDialog({
       </DialogContent>
     </Dialog>
   )
+}
+
+const leavesFading = (node: HTMLDivElement | null) => {
+  if (node === null) return
+  return () => {
+    if (!node.isConnected || prefersReducedMotion()) return
+    fadeOutCopy(node, document.body, {}, FAST_MS)
+  }
 }
 
 type Result =

@@ -51,6 +51,7 @@ import {
 import { agentCliAtom, cliProblem } from "./cli.ts"
 import { type PickerAccount, useProviderAccounts, useProviderModels } from "./useProviderModels.ts"
 import { PROVIDERS, type ProviderId, ProviderIcon } from "./ProviderIcon.tsx"
+import { Expand } from "@/components/motion/Expand"
 
 const SHORTCUT_PREFIX = isMac() ? "⌥" : "Alt+"
 
@@ -461,66 +462,73 @@ function PickerBody({
               <MenuDivider />
             </>
           )}
-          <CommandList
-            key={searching ? "search" : tab}
-            well={false}
-            rootClassName="overflow-hidden"
-            className={cn("px-0", tabbed ? "h-(--list) max-h-none" : "max-h-60")}
-          >
-            <CommandEmpty>No model matches.</CommandEmpty>
-            {searching ? (
-              [...new Set(found.map((model) => model.provider))].map((id) => (
-                <CommandGroup
-                  key={id}
-                  heading={providers.length > 1 ? providerLabel(id) : undefined}
-                >
-                  {found.filter((model) => model.provider === id).map(row)}
-                </CommandGroup>
-              ))
-            ) : tab === STARRED ? (
-              starred.map(row)
-            ) : (
-              <CommandGroup heading={tabbed ? undefined : providerLabel(tab)}>
-                {!locked && signedInAccounts(tab).length > 1 && (
-                  <AccountChooser
-                    accounts={signedInAccounts(tab)}
-                    value={accountFor(tab)}
-                    current={tab === provider ? accountId : undefined}
-                    onChange={(id) => setChosenAccounts((chosen) => ({ ...chosen, [tab]: id }))}
-                  />
-                )}
-                {movesThread && (tab !== provider || accountFor(tab) !== accountId) && (
-                  <PickerNote>
-                    Moves this thread to {tab === provider ? "this account" : PROVIDERS[tab].name}.
-                    It gets this conversation as context.
-                  </PickerNote>
-                )}
-                <CliPickerNote provider={tab} />
-                {answered[tab] && !connected[tab] && (
-                  <PickerNote>
-                    {PROVIDERS[tab].name} is not signed in. Settings, under Providers, shows how.
-                  </PickerNote>
-                )}
-                {listed(tab).map(row)}
-                {legacy.length > 0 && (
-                  <CommandItem
-                    value={`legacy:${tab}`}
-                    check={false}
-                    aria-expanded={legacyOpen}
-                    onSelect={() => setLegacyOpen((shown) => !shown)}
-                    className="text-muted-foreground"
-                  >
-                    <ChevronRight
-                      className={cn("transition-transform", legacyOpen && "rotate-90")}
-                    />
-                    <span className="flex-1">Legacy models</span>
-                    <span className="text-xs">{legacy.length}</span>
-                  </CommandItem>
-                )}
-                {legacyOpen && legacy.map(row)}
-              </CommandGroup>
+          <div
+            className={cn(
+              "min-h-0",
+              tabbed && "h-(--list) transition-[height] duration-200 ease-out",
             )}
-          </CommandList>
+          >
+            <CommandList
+              key={searching ? "search" : tab}
+              well={false}
+              rootClassName="h-full overflow-hidden animate-in duration-150 ease-out fade-in-0"
+              className={cn("px-0", tabbed ? "h-full max-h-none" : "max-h-60")}
+            >
+              <CommandEmpty>No model matches.</CommandEmpty>
+              {searching ? (
+                [...new Set(found.map((model) => model.provider))].map((id) => (
+                  <CommandGroup
+                    key={id}
+                    heading={providers.length > 1 ? providerLabel(id) : undefined}
+                  >
+                    {found.filter((model) => model.provider === id).map(row)}
+                  </CommandGroup>
+                ))
+              ) : tab === STARRED ? (
+                starred.map(row)
+              ) : (
+                <CommandGroup heading={tabbed ? undefined : providerLabel(tab)}>
+                  {!locked && signedInAccounts(tab).length > 1 && (
+                    <AccountChooser
+                      accounts={signedInAccounts(tab)}
+                      value={accountFor(tab)}
+                      current={tab === provider ? accountId : undefined}
+                      onChange={(id) => setChosenAccounts((chosen) => ({ ...chosen, [tab]: id }))}
+                    />
+                  )}
+                  {movesThread && (tab !== provider || accountFor(tab) !== accountId) && (
+                    <PickerNote>
+                      Moves this thread to {tab === provider ? "this account" : PROVIDERS[tab].name}
+                      . It gets this conversation as context.
+                    </PickerNote>
+                  )}
+                  <CliPickerNote provider={tab} />
+                  {answered[tab] && !connected[tab] && (
+                    <PickerNote>
+                      {PROVIDERS[tab].name} is not signed in. Settings, under Providers, shows how.
+                    </PickerNote>
+                  )}
+                  {listed(tab).map(row)}
+                  {legacy.length > 0 && (
+                    <CommandItem
+                      value={`legacy:${tab}`}
+                      check={false}
+                      aria-expanded={legacyOpen}
+                      onSelect={() => setLegacyOpen((shown) => !shown)}
+                      className="text-muted-foreground"
+                    >
+                      <ChevronRight
+                        className={cn("transition-transform", legacyOpen && "rotate-90")}
+                      />
+                      <span className="flex-1">Legacy models</span>
+                      <span className="text-xs">{legacy.length}</span>
+                    </CommandItem>
+                  )}
+                  <Expand open={legacyOpen}>{legacy.map(row)}</Expand>
+                </CommandGroup>
+              )}
+            </CommandList>
+          </div>
         </Command>
         <Reasoning model={current} effort={effort} onPick={onEffortChange} />
         {offersCompare && compare === undefined && (
