@@ -1,8 +1,7 @@
 import { cn } from "cn"
-import { Download, FileCode2, ImageOff, Maximize2 } from "lucide-react"
+import { Download, ImageOff } from "lucide-react"
 import { type KeyboardEvent, type MouseEvent, useMemo, useState } from "react"
 import { IconButton } from "@/components/IconButton"
-import { requestOpenFile } from "@/features/files/openRequest"
 import type { LocalImageSource } from "./chatLinks.ts"
 import { CopyImageButton, downloadImage, useGalleryImage } from "./ImageLightbox.tsx"
 import { type GalleryImage, localImage } from "./imageGallery.ts"
@@ -71,7 +70,7 @@ export function ChatImageCard({
   readonly size?: ChatImageSize
   readonly insideLink?: boolean
 }) {
-  const { alt, downloadName, sessionId } = image
+  const { alt, downloadName } = image
   const loaded = useImageSrc(image)
   const { ref, open } = useGalleryImage(insideLink ? undefined : image)
   const [failed, setFailed] = useState(false)
@@ -91,7 +90,6 @@ export function ChatImageCard({
     )
 
   const { src } = loaded
-  const workspacePath = image.source._tag === "workspace" ? image.source.path : undefined
   const expand = (event: MouseEvent | KeyboardEvent) => {
     if (open === undefined) return
     event.preventDefault()
@@ -102,7 +100,7 @@ export function ChatImageCard({
   return (
     <span
       className={cn(
-        "group/chat-image relative my-1 inline-block overflow-hidden rounded-lg border border-border/50 align-top after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:ring-1 after:ring-inset after:ring-black/10 dark:after:ring-white/12",
+        "group/chat-image relative my-1 inline-block min-w-20 overflow-hidden rounded-lg border border-border/50 align-top after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:ring-1 after:ring-inset after:ring-black/10 dark:after:ring-white/12",
         SIZE_CLASSES[size].frame,
       )}
     >
@@ -121,7 +119,7 @@ export function ChatImageCard({
         tabIndex={open === undefined ? undefined : 0}
         aria-label={open === undefined ? undefined : `Expand ${alt}`}
         className={cn(
-          "block h-auto w-auto object-contain",
+          "mx-auto block h-auto w-auto object-contain",
           SIZE_CLASSES[size].img,
           open !== undefined && "cursor-zoom-in",
         )}
@@ -129,17 +127,6 @@ export function ChatImageCard({
       {!insideLink && (
         <span className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-end p-2 opacity-0 transition-opacity group-focus-within/chat-image:opacity-100 group-hover/chat-image:opacity-100">
           <span className="pointer-events-auto flex items-center gap-0.5 rounded-lg border border-white/12 bg-zinc-950/75 p-0.5 text-zinc-100 shadow-md backdrop-blur-md">
-            {workspacePath !== undefined && (
-              <IconButton
-                variant="ghost"
-                size="icon-xs"
-                className="text-zinc-200 hover:bg-white/15 hover:text-white"
-                label="Open in Files"
-                onClick={() => requestOpenFile(sessionId, workspacePath)}
-              >
-                <FileCode2 className="size-3.5" />
-              </IconButton>
-            )}
             <CopyImageButton
               src={src}
               size="icon-xs"
@@ -154,17 +141,6 @@ export function ChatImageCard({
             >
               <Download className="size-3.5" />
             </IconButton>
-            {open !== undefined && (
-              <IconButton
-                variant="ghost"
-                size="icon-xs"
-                className="text-zinc-200 hover:bg-white/15 hover:text-white"
-                label="Expand image"
-                onClick={expand}
-              >
-                <Maximize2 className="size-3.5" />
-              </IconButton>
-            )}
           </span>
         </span>
       )}
