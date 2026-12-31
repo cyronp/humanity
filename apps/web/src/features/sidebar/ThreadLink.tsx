@@ -138,14 +138,7 @@ export const ThreadLink = memo(function ThreadLink({
   )
   return (
     <Tooltip>
-      <TooltipTrigger
-        asChild
-        onFocus={(event) => {
-          if (!event.currentTarget.matches(":focus-visible")) event.preventDefault()
-        }}
-      >
-        {link}
-      </TooltipTrigger>
+      <TooltipTrigger asChild>{link}</TooltipTrigger>
       <TooltipContent
         side="right"
         align="start"
