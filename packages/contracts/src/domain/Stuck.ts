@@ -22,14 +22,19 @@ const field = (input: unknown, key: string): string | undefined => {
   return typeof value === "string" ? value : undefined
 }
 
-export const normalizedCommand = (command: string): string =>
-  command
-    .trim()
-    .replace(/^cd\s+(?:"[^"]*"|'[^']*'|\S+)\s*(?:&&|;)\s*/, "")
-    .replace(/\s*2>&1\s*/g, " ")
-    .replace(/\s*\|\s*(?:tail|head|Select-Object)\b[^|]*$/i, "")
-    .replace(/\s+/g, " ")
-    .trim()
+export const normalizedCommand = (command: string): string => {
+  let text = command.trim().replace(/\s+/g, " ")
+  text = text.replace(/^cd (?:"[^"]*"|'[^']*'|\S+) ?(?:&&|;) ?/, "")
+  text = text.replace(/(?:^| )2>&1(?= |$)/g, " ").replace(/ +/g, " ").trim()
+  const pipe = text.lastIndexOf("|")
+  if (pipe !== -1) {
+    const tail = text.slice(pipe + 1).trimStart()
+    if (/^(?:tail|head|Select-Object)\b/i.test(tail)) {
+      text = text.slice(0, pipe).trimEnd()
+    }
+  }
+  return text
+}
 
 /** An output without what changes on every run: times, addresses, ids, colors. */
 export const failureSignature = (output: string): string => {

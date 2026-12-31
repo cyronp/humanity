@@ -155,7 +155,7 @@ const wordsOf = (text: string): ReadonlyArray<string> =>
     .toLowerCase()
     .replace(/[’`]/g, "'")
     .split(/[^\p{L}\p{N}@/._'+#-]+/u)
-    .map((word) => word.replace(/^[.'_/-]+|[.'_/-]+$/g, ""))
+    .map((word) => word.replace(/^[.'_/-]+/, "").replace(/[.'_/-]+$/, ""))
     .filter((word) => word !== "")
 
 const contentWords = (text: string) =>
@@ -424,7 +424,8 @@ export const memoriesFromMarkdown = (markdown: string): ReadonlyArray<ParsedMemo
       continue
     }
     if (fenced) continue
-    const heading = /^#{1,6}\s+(.+?)\s*$/.exec(line)?.[1]?.toLowerCase()
+    const headingMatch = /^#{1,6}[ \t]+(\S.*)$/.exec(line)
+    const heading = headingMatch?.[1]?.trim().toLowerCase()
     if (heading !== undefined) {
       category =
         MEMORY_CATEGORIES.find((each) => {
@@ -433,13 +434,15 @@ export const memoriesFromMarkdown = (markdown: string): ReadonlyArray<ParsedMemo
         }) ?? "convention"
       continue
     }
-    const why = /^\s+[-*]\s+Why:\s*(.+)$/i.exec(line)?.[1]
+    const whyPrefix = /^[ \t]+[-*][ \t]+Why:/i.exec(line)
+    const why = whyPrefix === null ? undefined : line.slice(whyPrefix[0].length).trim()
     const last = found.at(-1)
-    if (why !== undefined && last !== undefined) {
-      last.rationale = why.trim().slice(0, MAX_RATIONALE_LENGTH)
+    if (why !== undefined && why !== "" && last !== undefined) {
+      last.rationale = why.slice(0, MAX_RATIONALE_LENGTH)
       continue
     }
-    const item = /^\s*(?:[-*]|\d+\.)\s+(.+)$/.exec(line)?.[1]?.trim()
+    const itemPrefix = /^[ \t]*(?:[-*]|\d+\.)[ \t]+/.exec(line)
+    const item = itemPrefix === null ? undefined : line.slice(itemPrefix[0].length).trim()
     if (item === undefined || item === "" || item.length > MAX_MEMORY_LENGTH) continue
     if (secretsInLine(item).length > 0) continue
     found.push({ category, statement: item, rationale: "" })
