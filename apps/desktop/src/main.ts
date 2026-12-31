@@ -7,9 +7,11 @@ import {
   BrowserWindow,
   type BrowserWindowConstructorOptions,
   dialog,
+  Menu,
   nativeImage,
   nativeTheme,
   shell,
+  Tray,
   type WebContents,
 } from "electron"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
@@ -62,10 +64,63 @@ const frame = (): BrowserWindowConstructorOptions =>
   ownsTitleBar ? { titleBarStyle: "hidden", titleBarOverlay: titleBarOverlay(dark) } : {}
 
 let window: BrowserWindow | undefined
+let tray: Tray | undefined
+let quitting = false
 let daemonReady = false
 let attention = NO_ATTENTION
 
+const revealWindow = () => {
+  if (window === undefined) {
+    createWindow()
+    return
+  }
+  if (!window.isVisible()) window.show()
+  if (window.isMinimized()) window.restore()
+  window.focus()
+}
+
+const updateTrayMenu = () => {
+  if (tray === undefined) return
+  const total = attentionTotal(attention)
+  const label = total === 0 ? "No pending requests" : attentionLabel(attention)
+  tray.setToolTip(total === 0 ? APP_NAME : `${APP_NAME} — ${label}`)
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: `Show ${APP_NAME}`, click: revealWindow },
+      { label, enabled: false },
+      { type: "separator" },
+      {
+        label: `Quit ${APP_NAME}`,
+        click: () => {
+          quitting = true
+          app.quit()
+        },
+      },
+    ]),
+  )
+}
+
+const ensureTray = () => {
+  if (tray !== undefined) return
+  const iconPath = app.isPackaged
+    ? join(process.resourcesPath, "icon.png")
+    : join(app.getAppPath(), "build", "icon.png")
+  let icon = nativeImage.createFromPath(iconPath)
+  if (icon.isEmpty()) {
+    icon = nativeImage.createFromBitmap(badgeBitmap(NO_ATTENTION), {
+      width: BADGE_SIZE,
+      height: BADGE_SIZE,
+      scaleFactor: 2,
+    })
+  }
+  tray = new Tray(icon.resize({ width: 16, height: 16 }))
+  tray.on("click", revealWindow)
+  tray.on("double-click", revealWindow)
+  updateTrayMenu()
+}
+
 const showAttention = () => {
+  updateTrayMenu()
   const total = attentionTotal(attention)
   if (process.platform !== "win32") {
     app.setBadgeCount(total)
@@ -134,6 +189,11 @@ const createWindow = () => {
     writeFileSync(themePath, dark ? "dark" : "light")
   })
   window.on("focus", () => created.flashFrame(false))
+  window.on("close", (event) => {
+    if (quitting || process.platform === "darwin" || tray === undefined) return
+    event.preventDefault()
+    created.hide()
+  })
   window.on("closed", () => {
     window = undefined
   })
@@ -233,6 +293,7 @@ const start = () => {
   }
 
   app.on("before-quit", (event) => {
+    quitting = true
     if (finished) return
     event.preventDefault()
     void stopDaemon().then(() => app.quit())
@@ -253,15 +314,13 @@ const start = () => {
     preview?.hardenHost(contents)
   })
   app.on("second-instance", () => {
-    if (window === undefined) return
-    if (window.isMinimized()) window.restore()
-    window.focus()
+    revealWindow()
   })
   app.on("window-all-closed", () => {
-    if (process.platform !== "darwin") app.quit()
+    if (process.platform !== "darwin" && tray === undefined) app.quit()
   })
   app.on("activate", () => {
-    if (window === undefined) createWindow()
+    revealWindow()
   })
 
   void app.whenReady().then(() => {
@@ -270,6 +329,7 @@ const start = () => {
       home: config.home,
       isAppContents: (contents) => contents === window?.webContents,
     })
+    ensureTray()
     createWindow()
   })
 }

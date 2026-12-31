@@ -14,6 +14,18 @@ export const humanityTool = (name: string) => `mcp__${HUMANITY_MCP_SERVER}__${na
 
 export const OPEN_THREAD_TOOL = humanityTool(OPEN_THREAD_TOOL_NAME)
 
+export const ORCHESTRATOR_CAPABILITIES_TOOL_NAME = "orchestrator_capabilities"
+
+export const ORCHESTRATOR_CAPABILITIES_TOOL = humanityTool(ORCHESTRATOR_CAPABILITIES_TOOL_NAME)
+
+export const TOOL_SEARCH_NAME = "tool_search"
+
+export const TOOL_SEARCH_TOOL = humanityTool(TOOL_SEARCH_NAME)
+
+export const TOOL_CALL_NAME = "tool_call"
+
+export const TOOL_CALL_TOOL = humanityTool(TOOL_CALL_NAME)
+
 export const SKILL_TOOL_NAME = "load_skill"
 
 export const SKILL_TOOL = humanityTool(SKILL_TOOL_NAME)
@@ -209,6 +221,9 @@ export const AUTO_TOOLS: ReadonlyArray<string> = [
   ...TODO_TOOLS,
   "Skill",
   OPEN_THREAD_TOOL,
+  ORCHESTRATOR_CAPABILITIES_TOOL,
+  TOOL_SEARCH_TOOL,
+  TOOL_CALL_TOOL,
   SKILL_TOOL,
   THREAD_HISTORY_TOOL,
   THREAD_RESULT_TOOL,

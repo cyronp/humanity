@@ -179,19 +179,19 @@ describe("the tools of a thread without a project", () => {
   const tools = toolsOf(NO_PROJECT_ID)
 
   it("leaves out source control", () => {
-    expect(tools).toEqual(["files", "browser", "notes"])
+    expect(tools).toEqual(["files", "browser"])
     expect(toolsOf("p1")).toContain("git")
   })
 
   it("puts another tool where source control was", () => {
     expect(fitShelf(DEFAULT_SHELF, tools)).toEqual({ open: false, tool: "files" })
-    expect(fitShelf({ open: true, tool: "git", split: "notes" }, tools)).toEqual({
+    expect(fitShelf({ open: true, tool: "git", split: "browser" }, tools)).toEqual({
       open: true,
-      tool: "notes",
+      tool: "browser",
     })
-    expect(fitShelf({ open: true, tool: "notes", split: "git" }, tools)).toEqual({
+    expect(fitShelf({ open: true, tool: "browser", split: "git" }, tools)).toEqual({
       open: true,
-      tool: "notes",
+      tool: "browser",
     })
   })
 

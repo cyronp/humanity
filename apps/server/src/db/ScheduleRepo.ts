@@ -24,6 +24,7 @@ const ScheduleRow = Schema.Struct({
   next_run_at: Schema.NullOr(Schema.String),
   last_run_at: Schema.NullOr(Schema.String),
   last_session_id: Schema.NullOr(SessionId),
+  bind_to_session_id: Schema.NullOr(SessionId),
   problem: Schema.NullOr(Schema.String),
   created_at: Schema.String,
 })
@@ -42,6 +43,7 @@ const toTask = (row: typeof ScheduleRow.Type): ScheduledTask => ({
   nextRunAt: row.next_run_at,
   lastRunAt: row.last_run_at,
   lastSessionId: row.last_session_id,
+  ...(row.bind_to_session_id === null ? {} : { bindToSessionId: row.bind_to_session_id }),
   problem: row.problem,
   createdAt: row.created_at,
 })
@@ -94,6 +96,7 @@ export class ScheduleRepo extends Context.Service<
               next_run_at: task.nextRunAt,
               last_run_at: task.lastRunAt,
               last_session_id: task.lastSessionId,
+              bind_to_session_id: task.bindToSessionId ?? null,
               problem: task.problem,
               created_at: task.createdAt,
             })}

@@ -54,8 +54,11 @@ export const toBase64 = (bytes: Uint8Array): string => {
   return btoa(binary)
 }
 
+const resolveTarget = String.raw`const resolveSelector = (s) => typeof s === "string" && /^@e\d+$/.test(s.trim()) ? '[data-humanity-ref="' + s.trim().slice(1) + '"]' : s`
+
 export const rectScript = (selector: string) => String.raw`(() => {
-  const el = document.querySelector(${JSON.stringify(selector)})
+  ${resolveTarget}
+  const el = document.querySelector(resolveSelector(${JSON.stringify(selector)}))
   if (!el) return null
   el.scrollIntoView({ block: "center", inline: "center" })
   const box = el.getBoundingClientRect()
@@ -68,10 +71,11 @@ export type ActResult =
   | { readonly kind: "refused"; readonly reason: string }
 
 export const actScript = (act: PreviewAct) => String.raw`(() => {
+  ${resolveTarget}
   const act = ${JSON.stringify(act)}
   const refuse = (reason) => ({ kind: "refused", reason })
   let el
-  try { el = act.selector ? document.querySelector(act.selector) : document.activeElement || document.body } catch (e) { return refuse(String(e && e.message || e)) }
+  try { el = act.selector ? document.querySelector(resolveSelector(act.selector)) : document.activeElement || document.body } catch (e) { return refuse(String(e && e.message || e)) }
   if (!el) return { kind: "missing" }
   if (act.selector) el.scrollIntoView({ block: "center", inline: "center" })
   const box = el.getBoundingClientRect()
@@ -132,12 +136,13 @@ export const actScript = (act: PreviewAct) => String.raw`(() => {
 })()`
 
 export const presenceScript = (selector: string | null, text: string | null) => String.raw`(() => {
+  ${resolveTarget}
   const selector = ${JSON.stringify(selector)}
   const text = ${JSON.stringify(text)}
   const visible = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" }
   const flat = (value) => (value || "").replace(/\s+/g, " ")
   if (selector === null) return flat(document.body && document.body.innerText).includes(flat(text).trim())
-  try { return [...document.querySelectorAll(selector)].some((el) => visible(el) && (text === null || flat(el.innerText || el.value).includes(flat(text).trim()))) }
+  try { return [...document.querySelectorAll(resolveSelector(selector))].some((el) => visible(el) && (text === null || flat(el.innerText || el.value).includes(flat(text).trim()))) }
   catch (e) { return String(e && e.message || e) }
 })()`
 
@@ -161,6 +166,7 @@ export interface InspectedElement {
 }
 
 export interface InspectedControl {
+  readonly ref?: string
   readonly role: string
   readonly label: string
   readonly selector: string
@@ -218,9 +224,10 @@ export const inspectScript = (selector: string | null) => String.raw`(() => {
     }
   }
   const selector = ${JSON.stringify(selector)}
+  ${resolveTarget}
   if (selector !== null) {
     let found
-    try { found = [...document.querySelectorAll(selector)] } catch (e) { return { kind: "invalid", selector, reason: String(e && e.message || e) } }
+    try { found = [...document.querySelectorAll(resolveSelector(selector))] } catch (e) { return { kind: "invalid", selector, reason: String(e && e.message || e) } }
     const styleNames = ["display", "position", "color", "background-color", "font-size", "font-weight", "opacity", "z-index", "overflow"]
     return {
       kind: "selector", url: location.href, selector, total: found.length,
@@ -241,11 +248,16 @@ export const inspectScript = (selector: string | null) => String.raw`(() => {
   }
   const controls = [...document.querySelectorAll("a[href], button, input, select, textarea, [role=button], [role=link], [role=tab], [role=checkbox], [role=menuitem]")]
     .filter(visible).slice(0, 60)
-    .map((el) => ({
-      role: el.getAttribute("role") || (el.tagName === "INPUT" ? "input:" + (el.getAttribute("type") || "text") : el.tagName.toLowerCase()),
-      label: clip(el.getAttribute("aria-label") || el.innerText || el.getAttribute("placeholder") || el.getAttribute("title") || el.getAttribute("name") || el.value || "", 80),
-      selector: pathOf(el),
-    }))
+    .map((el, index) => {
+      const refId = "e" + (index + 1)
+      el.setAttribute("data-humanity-ref", refId)
+      return {
+        ref: "@" + refId,
+        role: el.getAttribute("role") || (el.tagName === "INPUT" ? "input:" + (el.getAttribute("type") || "text") : el.tagName.toLowerCase()),
+        label: clip(el.getAttribute("aria-label") || el.innerText || el.getAttribute("placeholder") || el.getAttribute("title") || el.getAttribute("name") || el.value || "", 80),
+        selector: pathOf(el),
+      }
+    })
   return {
     kind: "page", url: location.href, title: document.title,
     size: { width: innerWidth, height: innerHeight },
@@ -304,9 +316,10 @@ export const formatInspection = (inspection: Inspection): string => {
           ...(inspection.controls.length === 0
             ? ["No visible links, buttons or fields."]
             : [
-                "Visible controls (role, label, selector):",
+                "Visible controls (ref, role, label, selector):",
                 ...inspection.controls.map(
-                  (control) => `  ${control.role} "${control.label}" ${control.selector}`,
+                  (control) =>
+                    `  ${control.ref === undefined ? "" : `[${control.ref}] `}${control.role} "${control.label}" ${control.selector}`,
                 ),
               ]),
           "Text:",

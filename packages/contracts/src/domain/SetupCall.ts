@@ -238,12 +238,18 @@ const scheduleCall = (fields: Fields): Told => {
 
 const worktreeCall = (fields: Fields): Told => {
   const next = text(fields["next"])
+  const branch = text(fields["branch"])
+  const baseRef = text(fields["base_ref"])
   return {
     asks: "Move this thread to a worktree",
     doing: "Moving to a worktree",
     done: "Asked to move to a worktree",
-    about: undefined,
-    rows: next === undefined ? [] : [{ label: "Then", value: next }],
+    about: branch,
+    rows: [
+      ...(branch === undefined ? [] : [{ label: "Branch", value: branch }]),
+      ...(baseRef === undefined ? [] : [{ label: "Base", value: baseRef }]),
+      ...(next === undefined ? [] : [{ label: "Then", value: next }]),
+    ],
   }
 }
 

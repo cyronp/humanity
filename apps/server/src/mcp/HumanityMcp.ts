@@ -17,6 +17,7 @@ import {
   isTerminalToolName,
   isVisualToolName,
   OPEN_THREAD_TOOL_NAME,
+  ORCHESTRATOR_CAPABILITIES_TOOL_NAME,
   type OpenedThread,
   PLAN_TOOL_NAME,
   PROVIDER_NAMES,
@@ -28,6 +29,10 @@ import {
   type TerminalToolName,
   THREAD_HISTORY_TOOL_NAME,
   THREAD_RESULT_TOOL_NAME,
+  ThreadInteractionMode,
+  ThreadRole,
+  TOOL_CALL_NAME,
+  TOOL_SEARCH_NAME,
   type VisualToolName,
 } from "@humanity/contracts"
 import { Context, Data, Effect, Layer, Option, Schema, type Scope } from "effect"
@@ -74,6 +79,12 @@ export const OpenThreadRequest = Schema.Struct({
   model: Schema.optional(Schema.NullOr(Schema.String)),
   effort: Schema.optional(Schema.NullOr(ReasoningEffort)),
   worktree: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  role: Schema.optional(Schema.NullOr(ThreadRole)),
+  base_ref: Schema.optional(Schema.NullOr(Schema.String)),
+  start_from_origin: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  interaction_mode: Schema.optional(Schema.NullOr(ThreadInteractionMode)),
+  client_request_id: Schema.optional(Schema.NullOr(Schema.String)),
+  notify_on_complete: Schema.optional(Schema.NullOr(Schema.Boolean)),
 })
 export type OpenThreadRequest = typeof OpenThreadRequest.Type
 const decodeOpenThread = Schema.decodeUnknownOption(OpenThreadRequest)
@@ -83,6 +94,8 @@ export class OpenThreadFailed extends Data.TaggedError("OpenThreadFailed")<{
 }> {}
 
 export interface HumanityTools {
+  readonly deferSecondaryTools?: boolean
+  readonly capabilities?: () => Effect.Effect<ToolText>
   readonly openThread?: (
     request: OpenThreadRequest,
   ) => Effect.Effect<OpenedThread, OpenThreadFailed>
@@ -172,11 +185,82 @@ export const OPEN_THREAD_TOOL_DEFINITION = {
         description:
           "Start the thread in a git worktree and branch of its own instead of the project's checkout.",
       },
+      role: {
+        type: "string",
+        enum: [...ThreadRole.literals],
+        description: "Optional role for the child agent: implementation, research, review, test or general.",
+      },
+      base_ref: {
+        type: "string",
+        description: "Git ref to branch the worktree from (only with worktree: true).",
+      },
+      start_from_origin: {
+        type: "boolean",
+        description: "Fetch origin first when starting a worktree.",
+      },
+      interaction_mode: {
+        type: "string",
+        enum: [...ThreadInteractionMode.literals],
+        description: "`plan` starts the child in Plan first mode.",
+      },
+      client_request_id: {
+        type: "string",
+        description: "Idempotency key so retries do not open duplicate threads.",
+      },
+      notify_on_complete: {
+        type: "boolean",
+        description: "Wake this thread automatically when the child stops (default true).",
+      },
     },
     required: ["prompt"],
     additionalProperties: false,
   },
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  _meta: { "anthropic/alwaysLoad": true },
+}
+
+export const ORCHESTRATOR_CAPABILITIES_TOOL_DEFINITION = {
+  name: ORCHESTRATOR_CAPABILITIES_TOOL_NAME,
+  title: "List available providers and models",
+  description:
+    "Lists signed-in providers, available models, reasoning efforts, and this thread's permission mode before delegating with open_thread.",
+  inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  annotations: { readOnlyHint: true, openWorldHint: false },
+  _meta: { "anthropic/alwaysLoad": true },
+}
+
+export const TOOL_SEARCH_TOOL_DEFINITION = {
+  name: TOOL_SEARCH_NAME,
+  title: "Search deferred Humanity tools",
+  description:
+    "Finds Humanity tools not listed up front (forge PR/issues, preview browser, setup/schedules/secrets, visuals, review comments, thread search/memory). Pass a query such as `pr`, `preview`, `schedule`, `secret`, `chart`, or `search`, then call them via tool_call.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      query: { type: "string", description: "Keywords or exact tool name to find." },
+    },
+    required: ["query"],
+    additionalProperties: false,
+  },
+  annotations: { readOnlyHint: true, openWorldHint: false },
+  _meta: { "anthropic/alwaysLoad": true },
+}
+
+export const TOOL_CALL_TOOL_DEFINITION = {
+  name: TOOL_CALL_NAME,
+  title: "Call a Humanity tool by name",
+  description:
+    "Invokes a Humanity tool found with tool_search by its exact name and arguments object.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      name: { type: "string", description: "Exact Humanity tool name." },
+      arguments: { type: "object", description: "Arguments matching that tool's inputSchema." },
+    },
+    required: ["name"],
+    additionalProperties: false,
+  },
+  annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
   _meta: { "anthropic/alwaysLoad": true },
 }
 
@@ -187,27 +271,46 @@ const withAntigravityAlwaysLoad = (tool: unknown): unknown => {
   return { ...tool, _meta: { ...meta, "antigravity/alwaysLoad": true } }
 }
 
+interface ToolDef {
+  readonly name: string
+  readonly title?: string
+  readonly description?: string
+  readonly inputSchema?: unknown
+}
+
+const secondaryTools = (tools: HumanityTools): ReadonlyArray<ToolDef> => [
+  ...(tools.app?.offered ?? []).map((name) => APP_TOOL_DEFINITIONS[name]),
+  ...(tools.setup === undefined ? [] : SETUP_TOOL_DEFINITIONS),
+  ...(tools.preview === undefined ? [] : PREVIEW_TOOL_DEFINITIONS),
+  ...(tools.forge === undefined ? [] : FORGE_TOOL_DEFINITIONS),
+  ...(tools.visuals === undefined ? [] : VISUAL_TOOL_DEFINITIONS),
+  ...(tools.review === undefined ? [] : REVIEW_TOOL_DEFINITIONS),
+  ...(tools.suggest === undefined ? [] : [SUGGEST_TOOL_DEFINITION]),
+]
+
 const listTools = (
   tools: HumanityTools,
   catalog: ReadonlyArray<ServedSkill> = tools.skills?.catalog ?? [],
-): ReadonlyArray<unknown> =>
-  [
+): ReadonlyArray<unknown> => {
+  const core: Array<unknown> = [
     ...(tools.openThread === undefined ? [] : [OPEN_THREAD_TOOL_DEFINITION]),
+    ...(tools.capabilities === undefined ? [] : [ORCHESTRATOR_CAPABILITIES_TOOL_DEFINITION]),
     ...(tools.threadResult === undefined ? [] : [THREAD_RESULT_TOOL_DEFINITION]),
     ...(tools.threads === undefined ? [] : THREAD_CONTROL_TOOL_DEFINITIONS),
-    ...(tools.app?.offered ?? []).map((name) => APP_TOOL_DEFINITIONS[name]),
-    ...(tools.setup === undefined ? [] : SETUP_TOOL_DEFINITIONS),
     ...(tools.terminal === undefined ? [] : TERMINAL_TOOL_DEFINITIONS),
-    ...(tools.preview === undefined ? [] : PREVIEW_TOOL_DEFINITIONS),
     ...(tools.checks === undefined ? [] : CHECK_TOOL_DEFINITIONS),
-    ...(tools.forge === undefined ? [] : FORGE_TOOL_DEFINITIONS),
-    ...(tools.visuals === undefined ? [] : VISUAL_TOOL_DEFINITIONS),
-    ...(tools.review === undefined ? [] : REVIEW_TOOL_DEFINITIONS),
     ...(tools.plan === undefined ? [] : [PLAN_TOOL_DEFINITION]),
-    ...(tools.suggest === undefined ? [] : [SUGGEST_TOOL_DEFINITION]),
     ...(tools.skills === undefined || catalog.length === 0 ? [] : [skillToolDefinition(catalog)]),
     ...(tools.history === undefined ? [] : [THREAD_HISTORY_TOOL_DEFINITION]),
-  ].map(withAntigravityAlwaysLoad)
+  ]
+  const extra = secondaryTools(tools)
+  if (tools.deferSecondaryTools === true && extra.length > 0) {
+    return [...core, TOOL_SEARCH_TOOL_DEFINITION, TOOL_CALL_TOOL_DEFINITION].map(
+      withAntigravityAlwaysLoad,
+    )
+  }
+  return [...core, ...extra].map(withAntigravityAlwaysLoad)
+}
 
 export interface McpReply {
   readonly status: number
@@ -256,6 +359,38 @@ export const callerToolUseId = (params: Record<string, unknown>): string | undef
 
 type ToolReply = ReturnType<typeof previewContent>
 
+const searchDeferredTools = (tools: HumanityTools, args: unknown): ToolReply => {
+  const query = isRecord(args) && typeof args["query"] === "string" ? args["query"].trim() : ""
+  const words = query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((word) => word !== "")
+  const available = secondaryTools(tools)
+  const matched =
+    words.length === 0
+      ? available
+      : available.filter((tool) => {
+          const hay = `${tool.name} ${tool.title ?? ""} ${tool.description ?? ""}`.toLowerCase()
+          return words.some((word) => hay.includes(word))
+        })
+  if (matched.length === 0) {
+    return toolText(
+      `No tools matched "${query}". Available deferred tools: ${available.map((tool) => tool.name).join(", ")}.`,
+    )
+  }
+  return toolText(
+    JSON.stringify({
+      tools: matched.slice(0, 12).map((tool) => ({
+        name: tool.name,
+        title: tool.title,
+        description: tool.description,
+        inputSchema: tool.inputSchema,
+      })),
+      ...(matched.length > 12 ? { omitted: matched.length - 12 } : {}),
+    }),
+  )
+}
+
 const callTool = (
   tools: HumanityTools,
   params: Record<string, unknown>,
@@ -263,6 +398,32 @@ const callTool = (
   const name = params["name"]
   const { terminal, openThread, skills, history, threadResult, preview, checks, forge, threads } =
     tools
+  if (name === ORCHESTRATOR_CAPABILITIES_TOOL_NAME) {
+    if (tools.capabilities === undefined) return Option.none()
+    return Option.some(Effect.map(tools.capabilities(), (said) => toolText(said.text, said.isError)))
+  }
+  if (name === TOOL_SEARCH_NAME) {
+    if (tools.deferSecondaryTools !== true) return Option.none()
+    return Option.some(Effect.succeed(searchDeferredTools(tools, params["arguments"] ?? {})))
+  }
+  if (name === TOOL_CALL_NAME) {
+    if (tools.deferSecondaryTools !== true) return Option.none()
+    const inner = params["arguments"]
+    if (!isRecord(inner) || typeof inner["name"] !== "string" || inner["name"].trim() === "") {
+      return Option.some(
+        Effect.succeed(toolText("Pass `name` (exact tool name) and optional `arguments`.", true)),
+      )
+    }
+    const targetName = inner["name"].trim()
+    if (targetName === TOOL_CALL_NAME || targetName === TOOL_SEARCH_NAME) {
+      return Option.some(Effect.succeed(toolText(`Cannot invoke ${targetName} via tool_call.`, true)))
+    }
+    return callTool(tools, {
+      name: targetName,
+      arguments: inner["arguments"] ?? {},
+      ...(params["_meta"] === undefined ? {} : { _meta: params["_meta"] }),
+    })
+  }
   if (typeof name === "string" && isVisualToolName(name)) {
     if (tools.visuals === undefined) return Option.none()
     return Option.some(

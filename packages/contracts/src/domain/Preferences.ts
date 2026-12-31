@@ -46,7 +46,9 @@ export const ThreadPreferences = Schema.Struct({
 })
 export type ThreadPreferences = typeof ThreadPreferences.Type
 
-export const DEFAULT_THREAD_PREFERENCES: ThreadPreferences = { archiveMergedSince: null }
+export const DEFAULT_THREAD_PREFERENCES: ThreadPreferences = {
+  archiveMergedSince: "1970-01-01T00:00:00.000Z",
+}
 
 export const ComposerPreferences = Schema.Struct({
   suggestPrompts: Schema.Boolean,

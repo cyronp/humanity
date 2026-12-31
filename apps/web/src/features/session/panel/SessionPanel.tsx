@@ -300,7 +300,9 @@ export function ToolPanel({
     }
     return (
       <Suspense fallback={null}>
-        {pane === "replay" ? (
+        {pane === "notes" ? (
+          <NotesPanel session={session} />
+        ) : pane === "replay" ? (
           <ReplayPanel {...props} activity={activity} />
         ) : pane === "visual" ? (
           <VisualPanel {...props} />
@@ -315,11 +317,6 @@ export function ToolPanel({
       {pane === "files" && (
         <Suspense fallback={null}>
           <FilesPanel session={session} activity={activity} onReference={onReference} />
-        </Suspense>
-      )}
-      {pane === "notes" && (
-        <Suspense fallback={null}>
-          <NotesPanel session={session} />
         </Suspense>
       )}
       {pane === "git" && (
