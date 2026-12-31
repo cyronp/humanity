@@ -167,9 +167,11 @@ export default function ApprovalInboxBody({
                   />
                 ),
             )}
-            <div className="relative">
+            <div
+              key={selected.key}
+              className="relative origin-bottom animate-in duration-200 ease-out fade-in-0 slide-in-from-bottom-2 zoom-in-97"
+            >
               <RequestView
-                key={selected.key}
                 approval={selected.approval}
                 session={selected.thread.session}
                 project={selected.thread.project}

@@ -15,6 +15,7 @@ import { modKey } from "@/lib/shortcuts"
 import { type SendKey, uiPreferences, useUiPreferences } from "@/lib/uiPreferences"
 import { readStored, writeStored } from "@/lib/storage"
 import { Shelf } from "./ComposerShelf.tsx"
+import { Swap } from "@/components/motion/Swap"
 
 export function ChatBox({
   className,
@@ -90,7 +91,9 @@ export function SendButton({
         disabled={disabled}
         aria-label={label}
       >
-        {sending ? <Spinner /> : timed ? <Clock /> : <ArrowUp />}
+        <Swap id={sending ? "sending" : timed ? "timed" : "send"}>
+          {sending ? <Spinner /> : timed ? <Clock /> : <ArrowUp />}
+        </Swap>
       </InputGroupButton>
     </Hint>
   )
@@ -183,12 +186,14 @@ export function StopButton({
         type="button"
         size="icon-sm"
         variant="stop"
-        className="rounded-full"
+        className="animate-in rounded-full duration-150 ease-out fade-in-0 zoom-in-75"
         disabled={stopping}
         onClick={onStop}
         aria-label={stopping ? "Stopping the agent" : "Stop the agent"}
       >
-        {stopping ? <Spinner /> : <Square className="size-3 fill-current" />}
+        <Swap id={stopping ? "stopping" : "stop"}>
+          {stopping ? <Spinner /> : <Square className="size-3 fill-current" />}
+        </Swap>
       </InputGroupButton>
     </Hint>
   )

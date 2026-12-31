@@ -47,7 +47,7 @@ export function FileMentionMenu({
     <div
       data-slot="file-mention-menu"
       onMouseDown={(event) => event.preventDefault()}
-      className="absolute inset-x-0 bottom-[calc(100%-1.75rem)] overflow-hidden rounded-t-[25px] border border-b-0 border-border/60 bg-card pb-7 text-sm text-card-foreground shadow-md"
+      className="absolute animate-in fade-in-0 slide-in-from-bottom-2 duration-100 ease-out inset-x-0 bottom-[calc(100%-1.75rem)] overflow-hidden rounded-t-[25px] border border-b-0 border-border/60 bg-card pb-7 text-sm text-card-foreground shadow-md"
     >
       <ScrollArea viewportClassName="max-h-72 scroll-fade-y scroll-py-4">
         <div id={ids.list} role="listbox" aria-label="Files, folders and symbols" className="p-1.5">
