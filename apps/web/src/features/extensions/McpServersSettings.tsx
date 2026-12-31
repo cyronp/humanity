@@ -1,7 +1,7 @@
 import { useAtomSet } from "@effect/atom-react"
-import type { McpServer } from "@humanity/contracts"
+import type { DiscoveredMcpServer, McpServer } from "@humanity/contracts"
 import { Exit } from "effect"
-import { ClipboardPaste, Pencil, Plus, Server, X } from "lucide-react"
+import { Check, ClipboardPaste, KeyRound, Pencil, Plus, X } from "lucide-react"
 import { type FormEvent, useId, useState } from "react"
 import { Hint } from "@/components/Hint"
 import { ErrorNote } from "@/components/ErrorNote"
@@ -32,12 +32,14 @@ import {
 import {
   blankEntry,
   buildMcpInput,
+  draftFromDiscovered,
   draftFromServer,
   EMPTY_DRAFT,
   type EntryDraft,
   type McpDraft,
   type TransportKind,
 } from "./mcpForm.ts"
+import { McpBrandIcon } from "./McpBrandIcon.tsx"
 import { describeTransport, mcpMention, TRANSPORT_LABELS } from "./prompt.ts"
 import { SETTINGS_HEADING } from "@/features/settings/SettingsResults"
 import { FORM, LIST, LIST_ROW, TAG } from "./styles.ts"
@@ -47,25 +49,60 @@ import { failureMessage } from "@/lib/errors"
 const reactivityKeys = [keys.extensions]
 
 type Editing =
-  | { readonly kind: "new" }
+  | { readonly kind: "new"; readonly initial?: McpDraft | undefined; readonly note?: string | undefined }
   | { readonly kind: "edit"; readonly server: McpServer }
   | { readonly kind: "import" }
 
 export function McpServersSettings({
   servers,
+  discovered = [],
   repositoryName,
 }: {
   readonly servers: ReadonlyArray<McpServer>
+  readonly discovered?: ReadonlyArray<DiscoveredMcpServer>
   readonly repositoryName: string | undefined
 }) {
   const [editing, setEditing] = useState<Editing>()
+  const [quickAddError, setQuickAddError] = useState<string>()
+  const { run: quickSave, pending: quickSaving } = useAction(saveMcpServerAtom)
   const own = servers.filter((server) => server.source === "humanity")
   const repository = servers.filter((server) => server.source === "project")
+  const ownNames = new Set(own.map((server) => server.name.toLowerCase()))
+
+  const addDiscovered = async (server: DiscoveredMcpServer) => {
+    setQuickAddError(undefined)
+    const draft = draftFromDiscovered(server)
+    if (server.valuesToEnter.length > 0 || ownNames.has(draft.name.toLowerCase())) {
+      setEditing({
+        kind: "new",
+        initial: draft,
+        note:
+          server.valuesToEnter.length > 0
+            ? `Enter values for ${server.valuesToEnter.join(", ")} (secrets from other agents' configs are never copied automatically).`
+            : `A server named "${draft.name}" already exists in Humanity. Pick another name.`,
+      })
+      return
+    }
+    const built = buildMcpInput(draft)
+    if ("error" in built) {
+      setEditing({ kind: "new", initial: draft })
+      return
+    }
+    const exit = await quickSave({
+      payload: { previousName: null, ...built.ok },
+      reactivityKeys,
+    })
+    if (Exit.isFailure(exit)) {
+      setQuickAddError(failureMessage(exit) ?? "Could not add the MCP server.")
+    }
+  }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-2">
-        <p className="min-w-0 flex-1 text-2sm text-muted-foreground">Available in every project.</p>
+        <p className="min-w-0 flex-1 text-2sm text-muted-foreground">
+          Configured in Humanity and shared with every project and agent.
+        </p>
         <Button variant="outline" size="sm" onClick={() => setEditing({ kind: "import" })}>
           <ClipboardPaste />
           Paste JSON
@@ -78,11 +115,19 @@ export function McpServersSettings({
 
       {editing?.kind === "import" && <ImportServers onDone={() => setEditing(undefined)} />}
       {editing?.kind === "new" && (
-        <ServerEditor key="new" server={undefined} onDone={() => setEditing(undefined)} />
+        <ServerEditor
+          key={`new-${editing.initial?.name ?? ""}`}
+          server={undefined}
+          initialDraft={editing.initial}
+          hintNote={editing.note}
+          onDone={() => setEditing(undefined)}
+        />
       )}
 
       {own.length === 0 && editing === undefined ? (
-        <p className="py-1 text-2sm text-muted-foreground">No MCP servers yet.</p>
+        <p className="py-1 text-2sm text-muted-foreground">
+          No MCP servers in Humanity yet. Add one above or import one from your other agents below.
+        </p>
       ) : (
         <ul className={LIST}>
           {own.map((server) =>
@@ -102,7 +147,7 @@ export function McpServersSettings({
       )}
 
       {repository.length > 0 && (
-        <div className="flex flex-col gap-1 pt-5">
+        <div className="flex flex-col gap-1.5 pt-4">
           <h3 className={SETTINGS_HEADING}>
             From {repositoryName ?? "the repository"}'s{" "}
             <code className="font-mono text-xs">.mcp.json</code>
@@ -114,7 +159,103 @@ export function McpServersSettings({
           </ul>
         </div>
       )}
+
+      {discovered.length > 0 && (
+        <div className="flex flex-col gap-2 pt-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className={SETTINGS_HEADING}>From your other agents' config files</h3>
+            <span className="text-xs text-muted-foreground">
+              Read-only · Humanity never edits other agents' files
+            </span>
+          </div>
+          {quickAddError !== undefined && (
+            <ErrorNote title="Could not add the server" message={quickAddError} />
+          )}
+          <ul className={LIST}>
+            {discovered.map((server, index) => (
+              <DiscoveredServerRow
+                key={`${server.name}-${index}`}
+                server={server}
+                alreadyAdded={ownNames.has(server.name.toLowerCase())}
+                adding={quickSaving}
+                onAdd={() => void addDiscovered(server)}
+              />
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
+  )
+}
+
+function DiscoveredServerRow({
+  server,
+  alreadyAdded,
+  adding,
+  onAdd,
+}: {
+  readonly server: DiscoveredMcpServer
+  readonly alreadyAdded: boolean
+  readonly adding: boolean
+  readonly onAdd: () => void
+}) {
+  const needsSecrets = server.valuesToEnter.length > 0
+  return (
+    <Item asChild className={LIST_ROW}>
+      <li>
+        <ItemMedia
+          variant="icon"
+          className="rounded-lg border border-border/60 bg-background/70"
+        >
+          <McpBrandIcon name={server.name} transport={server.transport} />
+        </ItemMedia>
+        <ItemContent className="min-w-0 gap-1">
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="font-medium">{server.name}</span>
+            <Badge variant="secondary" className={TAG}>
+              {TRANSPORT_LABELS[server.transport._tag]}
+            </Badge>
+            {needsSecrets && (
+              <Badge
+                variant="outline"
+                className="gap-1 px-1.5 text-[11px] font-normal text-muted-foreground"
+              >
+                <KeyRound className="size-2.5" aria-hidden="true" />
+                Needs {server.valuesToEnter.length === 1 ? "secret" : "secrets"}
+              </Badge>
+            )}
+          </span>
+          <span className="truncate font-mono text-xs text-muted-foreground">
+            {describeTransport(server.transport)}
+          </span>
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            {server.sources.map((source) => (
+              <span
+                key={`${source.agent}:${source.file}:${source.project ?? ""}`}
+                className="inline-flex items-center gap-1 rounded-md bg-muted/60 px-1.5 py-0.5 text-[11px]"
+              >
+                <span className="font-medium text-foreground/85">{source.agent}</span>
+                <code className="font-mono text-muted-foreground">{source.file}</code>
+                {source.disabled && <span className="text-warning">(off)</span>}
+              </span>
+            ))}
+          </span>
+        </ItemContent>
+        <ItemActions className="gap-1.5">
+          {alreadyAdded ? (
+            <Badge variant="outline" className="gap-1 text-xs font-normal text-muted-foreground">
+              <Check className="size-3 text-emerald-500" />
+              In Humanity
+            </Badge>
+          ) : (
+            <Button variant="outline" size="xs" disabled={adding} onClick={onAdd}>
+              <Plus className="size-3" />
+              Add to Humanity
+            </Button>
+          )}
+        </ItemActions>
+      </li>
+    </Item>
   )
 }
 
@@ -138,8 +279,11 @@ function ServerRow({
   return (
     <Item asChild className={LIST_ROW}>
       <li>
-        <ItemMedia variant="icon">
-          <Server className="text-muted-foreground" aria-hidden="true" />
+        <ItemMedia
+          variant="icon"
+          className="rounded-lg border border-border/60 bg-background/70"
+        >
+          <McpBrandIcon name={server.name} transport={server.transport} />
         </ItemMedia>
         <ItemContent className="min-w-0 gap-0.5">
           <span className="flex flex-wrap items-center gap-2">
@@ -204,14 +348,18 @@ function ServerRow({
 
 function ServerEditor({
   server,
+  initialDraft,
+  hintNote,
   onDone,
 }: {
   readonly server: McpServer | undefined
+  readonly initialDraft?: McpDraft | undefined
+  readonly hintNote?: string | undefined
   readonly onDone: () => void
 }) {
   const { run: save, error, setError, pending: saving } = useAction(saveMcpServerAtom)
   const [draft, setDraft] = useState<McpDraft>(() =>
-    server === undefined ? EMPTY_DRAFT : draftFromServer(server),
+    server !== undefined ? draftFromServer(server) : (initialDraft ?? EMPTY_DRAFT),
   )
   const ids = useId()
   const update = (patch: Partial<McpDraft>) => setDraft((current) => ({ ...current, ...patch }))
@@ -236,6 +384,11 @@ function ServerEditor({
       className={FORM}
       aria-label={server === undefined ? "New MCP server" : `Edit ${server.name}`}
     >
+      {hintNote !== undefined && (
+        <p className="rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
+          {hintNote}
+        </p>
+      )}
       <div className="grid gap-4 sm:grid-cols-2">
         <LabeledField label="Name" htmlFor={`${ids}-name`}>
           <Input

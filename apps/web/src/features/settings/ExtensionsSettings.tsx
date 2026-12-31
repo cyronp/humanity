@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react"
-import type { McpServer, ProjectId, Skill } from "@humanity/contracts"
+import type { DiscoveredMcpServer, McpServer, ProjectId, Skill } from "@humanity/contracts"
 import { useParams } from "@tanstack/react-router"
 import { AsyncResult } from "effect/reactivity"
 import type { ReactNode } from "react"
@@ -18,13 +18,18 @@ export function McpSettings() {
       errorTitle="Could not load MCP servers"
       description={
         <>
-          Tools for the agent. A repository's own{" "}
-          <code className="font-mono text-xs">.mcp.json</code> is loaded too.
+          Tools for every agent. Repository <code className="font-mono text-xs">.mcp.json</code>{" "}
+          servers load automatically, and servers from your other agents' config files can be added
+          below.
         </>
       }
     >
       {(extensions, repositoryName) => (
-        <McpServersSettings servers={extensions.mcpServers} repositoryName={repositoryName} />
+        <McpServersSettings
+          servers={extensions.mcpServers}
+          discovered={extensions.discoveredMcpServers ?? []}
+          repositoryName={repositoryName}
+        />
       )}
     </ExtensionsFrame>
   )
@@ -64,6 +69,7 @@ function ExtensionsFrame({
   readonly children: (
     extensions: {
       readonly mcpServers: ReadonlyArray<McpServer>
+      readonly discoveredMcpServers?: ReadonlyArray<DiscoveredMcpServer> | undefined
       readonly skills: ReadonlyArray<Skill>
     },
     repositoryName: string | undefined,
