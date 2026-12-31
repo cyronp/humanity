@@ -708,7 +708,7 @@ describe("autonomy", () => {
     it.live(`${autonomy} asks before a file outside the folder is changed`, () =>
       Effect.gen(function* () {
         const { home, repo } = yield* setup()
-        const outside = join(realpathSync(home), "outside.txt")
+        const outside = join(realpathSync.native(home), "outside.txt")
         const script: FakeScript = () => [
           { tool: "Write", input: { file_path: outside, content: "nope\n" } },
           { text: "Done." },
@@ -808,7 +808,7 @@ describe("autonomy", () => {
       const elsewhere = join(home, "elsewhere")
       mkdirSync(elsewhere)
       symlinkSync(elsewhere, join(repo, "linked"), "junction")
-      const outside = join(realpathSync(elsewhere), "escaped.txt")
+      const outside = join(realpathSync.native(elsewhere), "escaped.txt")
       const script: FakeScript = () => [
         { tool: "Write", input: { file_path: "linked/escaped.txt", content: "nope\n" } },
       ]

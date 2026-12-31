@@ -72,7 +72,7 @@ describe("placeEdit", () => {
     const worktree = folder()
     const outside = folder()
     symlinkSync(outside, join(worktree, "out"), "junction")
-    const real = join(realpathSync(outside), "file.txt")
+    const real = join(realpathSync.native(outside), "file.txt")
     expect((await place("out/file.txt", worktree)).outsidePath).toBe(real)
     expect((await place(join(outside, "file.txt"), worktree)).outsidePath).toBe(real)
     const moved = await Effect.runPromise(
