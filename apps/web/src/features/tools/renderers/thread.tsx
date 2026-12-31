@@ -1,7 +1,9 @@
 import { useAtomValue } from "@effect/atom-react"
 import {
   type AgentProvider,
+  type AppToolName,
   HUMANITY_MCP_SERVER,
+  isAppToolName,
   isThreadControlToolName,
   OPEN_THREAD_TOOL,
   openedThreadIn,
@@ -13,11 +15,16 @@ import {
 } from "@humanity/contracts"
 import { AsyncResult } from "effect/reactivity"
 import {
+  BookOpenText,
   FileDiff,
+  FolderPen,
+  Gauge,
   GitBranch,
   Hourglass,
   ListTree,
   MessageSquarePlus,
+  NotebookText,
+  Search,
   Send,
   SquareX,
 } from "lucide-react"
@@ -240,6 +247,81 @@ export const threadControlRenderer: ToolRenderer = {
       </div>
     )
   },
+}
+
+const appToolOf = (toolName: string): AppToolName | undefined => {
+  const parsed = parseMcpToolName(toolName)
+  return parsed?.server === HUMANITY_MCP_SERVER && isAppToolName(parsed.tool)
+    ? parsed.tool
+    : undefined
+}
+
+const APP: Readonly<
+  Record<AppToolName, { readonly icon: ReactNode; readonly done: string; readonly doing: string }>
+> = {
+  thread_search: { icon: <Search />, done: "Searched threads", doing: "Searching threads" },
+  thread_read: { icon: <BookOpenText />, done: "Read thread", doing: "Reading thread" },
+  thread_organize: { icon: <FolderPen />, done: "Organized", doing: "Organizing" },
+  usage_status: {
+    icon: <Gauge />,
+    done: "Checked the plan's limits",
+    doing: "Checking the plan's limits",
+  },
+  memory_search: { icon: <NotebookText />, done: "Searched memory", doing: "Searching memory" },
+}
+
+const flag = (input: unknown, name: string): boolean | undefined => {
+  const value =
+    input !== null && typeof input === "object" ? (Reflect.get(input, name) as unknown) : undefined
+  return typeof value === "boolean" ? value : undefined
+}
+
+const organized = (input: unknown): { readonly done: string; readonly doing: string } => {
+  const title = stringField(input, "title")
+  const pinned = flag(input, "pinned")
+  const archived = flag(input, "archived")
+  const unread = flag(input, "unread")
+  const asked = [title, pinned, archived, unread].filter((each) => each !== undefined)
+  if (asked.length !== 1) return APP.thread_organize
+  if (title !== undefined) return { done: "Renamed", doing: "Renaming" }
+  if (pinned !== undefined) {
+    return pinned ? { done: "Pinned", doing: "Pinning" } : { done: "Unpinned", doing: "Unpinning" }
+  }
+  if (archived !== undefined) {
+    return archived
+      ? { done: "Archived", doing: "Archiving" }
+      : { done: "Unarchived", doing: "Unarchiving" }
+  }
+  return unread === true
+    ? { done: "Marked as unread", doing: "Marking as unread" }
+    : { done: "Marked as read", doing: "Marking as read" }
+}
+
+export const appToolRenderer: ToolRenderer = {
+  name: "App tool",
+  match: (toolName) => appToolOf(toolName) !== undefined,
+  Icon: ({ toolName }) => APP[appToolOf(toolName) ?? "thread_search"].icon,
+  Summary: ({ toolName, input, call }) => {
+    const tool = appToolOf(toolName) ?? "thread_search"
+    const shown = tool === "thread_organize" ? organized(input) : APP[tool]
+    const threadId = stringField(input, "thread_id")
+    const query = stringField(input, "query")
+    return (
+      <Line verb={call === undefined || call.status === "running" ? shown.doing : shown.done}>
+        {threadId !== undefined && <ThreadTitle sessionId={SessionId.make(threadId)} />}
+        {threadId === undefined && tool === "thread_organize" && (
+          <span className="truncate">this thread</span>
+        )}
+        {query !== undefined && <span className="truncate text-muted-foreground">“{query}”</span>}
+      </Line>
+    )
+  },
+  Detail: ({ call }) =>
+    call?.output == null ? null : (
+      <DetailSection label={call.output.isError ? "Error" : "Result"}>
+        <OutputText text={call.output.content} error={call.output.isError} />
+      </DetailSection>
+    ),
 }
 
 function ChildList({ text }: { readonly text: string }) {

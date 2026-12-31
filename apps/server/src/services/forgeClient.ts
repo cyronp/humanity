@@ -12,7 +12,13 @@ import {
 } from "@humanity/contracts"
 import { Effect, Option } from "effect"
 import { credentialEnv } from "./gitCredentials.ts"
-import { type GitHubError, GitHubService } from "./GitHubService.ts"
+import {
+  type GitHubError,
+  GitHubService,
+  type ListedState,
+  type NewIssue,
+  type PullRequestChange,
+} from "./GitHubService.ts"
 import { type GitLabError, GitLabService } from "./GitLabService.ts"
 import type { LoggedCommit } from "./gitParsers.ts"
 import type { PlacedComment } from "./reviewPlacement.ts"
@@ -125,7 +131,13 @@ export interface ForgeClient extends ForgeTerms {
     samples: ReadonlyArray<PictureSample>,
   ) => Effect.Effect<ReadonlyArray<readonly [email: string, url: string | null]>>
   readonly find: (branch: string) => Effect.Effect<Option.Option<PullRequest>, ForgeError>
+  readonly pull: (number: number) => Effect.Effect<PullRequest, ForgeError>
+  readonly pulls: (state: ListedState) => Effect.Effect<ReadonlyArray<PullRequest>, ForgeError>
   readonly create: (pull: NewForgePull) => Effect.Effect<PullRequest, ForgeError>
+  readonly update: (
+    pullRequest: PullRequest,
+    change: PullRequestChange,
+  ) => Effect.Effect<PullRequest, ForgeError>
   readonly comment: (pullRequest: PullRequest, body: string) => Effect.Effect<void, ForgeError>
   readonly readiness: (pullRequest: PullRequest) => Effect.Effect<MergeReadiness, ForgeError>
   readonly merge: (
@@ -161,9 +173,13 @@ export interface ForgeClient extends ForgeTerms {
     pullRequest: PullRequest,
   ) => Effect.Effect<ReadonlyArray<PullRequestComment>, ForgeError>
   readonly commitPage: (hash: string) => string
-  readonly issues: Effect.Effect<ReadonlyArray<ForgeIssue>, ForgeError>
+  readonly issues: (state: ListedState) => Effect.Effect<ReadonlyArray<ForgeIssue>, ForgeError>
   readonly issue: (number: number) => Effect.Effect<ForgeIssueDetail, ForgeError>
+  readonly createIssue: (issue: NewIssue) => Effect.Effect<ForgeIssue, ForgeError>
+  readonly commentOnIssue: (number: number, body: string) => Effect.Effect<void, ForgeError>
+  readonly setIssueOpen: (number: number, open: boolean) => Effect.Effect<ForgeIssue, ForgeError>
   readonly jobLog: (jobId: string) => Effect.Effect<string, ForgeError>
+  readonly rerun: (jobs: ReadonlyArray<ForgeJob>) => Effect.Effect<void, ForgeError>
 }
 
 export const replyQuoting = (comment: PullRequestComment, body: string): string => {
@@ -176,13 +192,26 @@ export const replyQuoting = (comment: PullRequestComment, body: string): string 
   return `@${comment.author} wrote:\n\n${quoted}\n\n${body.trim()}`
 }
 
-const GITHUB_JOB = /\/actions\/runs\/\d+\/job\/(\d+)(?:[/?#]|$)/
+const GITHUB_JOB = /\/actions\/runs\/(\d+)\/job\/(\d+)(?:[/?#]|$)/
 const GITLAB_JOB = /\/-\/jobs\/(\d+)(?:[/?#]|$)/
 
-export const jobIdOf = (forge: Forge, url: string | null): string | undefined => {
-  if (url === null) return undefined
-  return (forge === "github" ? GITHUB_JOB : GITLAB_JOB).exec(url)?.[1]
+export interface ForgeJob {
+  readonly id: string
+  readonly runId: string | null
 }
+
+export const jobOf = (forge: Forge, url: string | null): ForgeJob | undefined => {
+  if (url === null) return undefined
+  if (forge === "gitlab") {
+    const id = GITLAB_JOB.exec(url)?.[1]
+    return id === undefined ? undefined : { id, runId: null }
+  }
+  const [, runId, id] = GITHUB_JOB.exec(url) ?? []
+  return id === undefined ? undefined : { id, runId: runId ?? null }
+}
+
+export const jobIdOf = (forge: Forge, url: string | null): string | undefined =>
+  jobOf(forge, url)?.id
 
 const AVATAR_LOOKUPS = 10
 
@@ -249,7 +278,10 @@ export const makeForgeClients = Effect.gen(function* () {
         return looked.flat()
       }),
     find: (branch) => github.findPullRequest(fullName, branch),
+    pull: (number) => github.getPullRequest(fullName, number),
+    pulls: (state) => github.listPullRequests(fullName, state),
     create: (pull) => github.createPullRequest(fullName, pull),
+    update: (pullRequest, change) => github.updatePullRequest(fullName, pullRequest.number, change),
     comment: (pullRequest, body) => github.commentOnPullRequest(fullName, pullRequest.number, body),
     readiness: (pullRequest) =>
       Effect.map(github.mergeState(fullName, pullRequest.number), (state) =>
@@ -275,9 +307,20 @@ export const makeForgeClients = Effect.gen(function* () {
     checks: (pullRequest) => github.checks(fullName, pullRequest.headSha),
     comments: (pullRequest) => github.comments(fullName, pullRequest.number),
     commitPage: (hash) => `https://github.com/${fullName}/commit/${hash}`,
-    issues: github.issues(fullName),
+    issues: (state) => github.issues(fullName, state),
     issue: (number) => github.issue(fullName, number),
+    createIssue: (issue) => github.createIssue(fullName, issue),
+    commentOnIssue: (number, body) => github.commentOnPullRequest(fullName, number, body),
+    setIssueOpen: (number, open) => github.setIssueOpen(fullName, number, open),
     jobLog: (jobId) => github.jobLog(fullName, jobId),
+    rerun: (jobs) => {
+      const [only, ...others] = jobs
+      if (only !== undefined && others.length === 0) return github.rerunJob(fullName, only.id)
+      const runs = new Set(jobs.flatMap((job) => (job.runId === null ? [] : [job.runId])))
+      return Effect.forEach(runs, (runId) => github.rerunFailedJobs(fullName, runId), {
+        discard: true,
+      })
+    },
   })
 
   const gitLabPictures = (emails: ReadonlyArray<string>) =>
@@ -321,6 +364,9 @@ export const makeForgeClients = Effect.gen(function* () {
     fallbackPicture: () => null,
     picturesFor: (samples) => gitLabPictures(samples.map((sample) => sample.email.toLowerCase())),
     find: (branch) => gitlab.findMergeRequest(fullPath, branch),
+    pull: (number) => gitlab.getMergeRequest(fullPath, number),
+    pulls: (state) => gitlab.listMergeRequests(fullPath, state),
+    update: (pullRequest, change) => gitlab.changeMergeRequest(fullPath, pullRequest, change),
     create: (pull) =>
       gitlab.createMergeRequest(fullPath, {
         sourceBranch: pull.head,
@@ -356,9 +402,14 @@ export const makeForgeClients = Effect.gen(function* () {
     checks: (pullRequest) => gitlab.checks(fullPath, pullRequest.number),
     comments: (pullRequest) => gitlab.comments(fullPath, pullRequest),
     commitPage: (hash) => `https://${host}/${fullPath}/-/commit/${hash}`,
-    issues: gitlab.issues(fullPath),
+    issues: (state) => gitlab.issues(fullPath, state),
     issue: (number) => gitlab.issue(fullPath, number),
+    createIssue: (issue) => gitlab.createIssue(fullPath, issue),
+    commentOnIssue: (number, body) => gitlab.commentOnIssue(fullPath, number, body),
+    setIssueOpen: (number, open) => gitlab.setIssueOpen(fullPath, number, open),
     jobLog: (jobId) => gitlab.jobLog(fullPath, jobId),
+    rerun: (jobs) =>
+      Effect.forEach(jobs, (job) => gitlab.retryJob(fullPath, job.id), { discard: true }),
   })
 
   return (repo: ForgeRepo): ForgeClient =>

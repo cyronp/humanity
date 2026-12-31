@@ -1,5 +1,5 @@
 import { Effect } from "effect"
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs"
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
@@ -56,6 +56,7 @@ describe("placeEdit", () => {
     expect(await place("src/new/file.ts", worktree)).toEqual({
       denial: undefined,
       protectedPath: undefined,
+      outsidePath: undefined,
     })
   })
 
@@ -67,12 +68,32 @@ describe("placeEdit", () => {
     expect((await place("innocent/config", worktree)).protectedPath).toBe("innocent/config")
   })
 
-  it("denies a link that leads outside, or nowhere", async () => {
+  it("names a path outside the folder, also behind a link or a move", async () => {
     const worktree = folder()
     const outside = folder()
     symlinkSync(outside, join(worktree, "out"), "junction")
-    symlinkSync(join(outside, "missing"), join(worktree, "gone"), "junction")
-    expect((await place("out/file.txt", worktree)).denial).toMatch(/through a link/)
-    expect((await place("gone/file.txt", worktree)).denial).toMatch(/through a link/)
+    const real = join(realpathSync(outside), "file.txt")
+    expect((await place("out/file.txt", worktree)).outsidePath).toBe(real)
+    expect((await place(join(outside, "file.txt"), worktree)).outsidePath).toBe(real)
+    const moved = await Effect.runPromise(
+      placeEdit(
+        "ApplyPatch",
+        {
+          changes: [
+            { path: "a.ts", kind: "update", movePath: join(outside, "file.txt"), diff: "" },
+          ],
+        },
+        worktree,
+      ),
+    )
+    expect(moved.outsidePath).toBe(real)
+  })
+
+  it("denies a link that leads nowhere, and a patch without files", async () => {
+    const worktree = folder()
+    symlinkSync(join(folder(), "missing"), join(worktree, "gone"), "junction")
+    expect((await place("gone/file.txt", worktree)).denial).toMatch(/could not tell where/)
+    const empty = await Effect.runPromise(placeEdit("ApplyPatch", {}, worktree))
+    expect(empty.denial).toBe("The patch names no files.")
   })
 })

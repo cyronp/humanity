@@ -132,6 +132,7 @@ const IssueJson = Schema.Struct({
   number: Schema.Int,
   title: Schema.String,
   html_url: Schema.String,
+  state: Schema.String,
   user: AuthorJson,
   body: Schema.optional(Schema.NullOr(Schema.String)),
   labels: Schema.optional(Schema.Array(Schema.Struct({ name: Schema.optional(Schema.String) }))),
@@ -145,6 +146,7 @@ const toIssue = (issue: typeof IssueJson.Type): ForgeIssue => ({
   number: issue.number,
   title: issue.title,
   url: issue.html_url,
+  state: issue.state === "closed" ? "closed" : "open",
   author: authorOf(issue.user).author,
   labels: (issue.labels ?? []).flatMap((label) => (label.name === undefined ? [] : [label.name])),
   commentCount: issue.comments ?? 0,
@@ -240,6 +242,20 @@ export interface NewGitHubPull {
   readonly draft: boolean
 }
 
+export type ListedState = "open" | "closed" | "all"
+
+export interface PullRequestChange {
+  readonly title?: string
+  readonly body?: string
+  readonly base?: string
+}
+
+export interface NewIssue {
+  readonly title: string
+  readonly body: string
+  readonly labels: ReadonlyArray<string>
+}
+
 export const GITHUB_GRAPHQL = `${GITHUB_API}/graphql`
 
 const CONVERT_TO_DRAFT = `mutation($id: ID!) {
@@ -302,6 +318,15 @@ export class GitHubService extends Context.Service<
       fullName: string,
       number: number,
     ) => Effect.Effect<PullRequest, GitHubError>
+    readonly listPullRequests: (
+      fullName: string,
+      state: ListedState,
+    ) => Effect.Effect<ReadonlyArray<PullRequest>, GitHubError>
+    readonly updatePullRequest: (
+      fullName: string,
+      number: number,
+      change: PullRequestChange,
+    ) => Effect.Effect<PullRequest, GitHubError>
     readonly mergeState: (fullName: string, number: number) => Effect.Effect<string, GitHubError>
     readonly mergePullRequest: (
       fullName: string,
@@ -356,12 +381,26 @@ export class GitHubService extends Context.Service<
       fullName: string,
       sha: string,
     ) => Effect.Effect<CommitAuthor, GitHubError>
-    readonly issues: (fullName: string) => Effect.Effect<ReadonlyArray<ForgeIssue>, GitHubError>
+    readonly issues: (
+      fullName: string,
+      state?: ListedState,
+    ) => Effect.Effect<ReadonlyArray<ForgeIssue>, GitHubError>
+    readonly createIssue: (
+      fullName: string,
+      issue: NewIssue,
+    ) => Effect.Effect<ForgeIssue, GitHubError>
+    readonly setIssueOpen: (
+      fullName: string,
+      number: number,
+      open: boolean,
+    ) => Effect.Effect<ForgeIssue, GitHubError>
     readonly issue: (
       fullName: string,
       number: number,
     ) => Effect.Effect<ForgeIssueDetail, GitHubError>
     readonly jobLog: (fullName: string, jobId: string) => Effect.Effect<string, GitHubError>
+    readonly rerunJob: (fullName: string, jobId: string) => Effect.Effect<void, GitHubError>
+    readonly rerunFailedJobs: (fullName: string, runId: string) => Effect.Effect<void, GitHubError>
   }
 >()("humanity/GitHubService") {
   static readonly layer = Layer.effect(
@@ -642,6 +681,28 @@ ${absolute(url)}`
           return toPullRequest(found)
         })
 
+      const listPullRequests = (fullName: string, state: ListedState) =>
+        Effect.gen(function* () {
+          const token = yield* tokens.get
+          const pulls = yield* read(
+            `/repos/${fullName}/pulls?state=${state}&sort=updated&direction=desc&per_page=50`,
+            token,
+          ).pipe(Effect.flatMap(decode(Schema.Array(PullJson))))
+          return pulls.map(toPullRequest)
+        })
+
+      const updatePullRequest = (fullName: string, number: number, change: PullRequestChange) =>
+        Effect.gen(function* () {
+          const token = yield* requireToken
+          const updated = yield* write(
+            "PATCH",
+            `/repos/${fullName}/pulls/${number}`,
+            change,
+            token,
+          ).pipe(Effect.flatMap(decode(PullJson)))
+          return toPullRequest(updated)
+        })
+
       const mergeState = (fullName: string, number: number) =>
         Effect.gen(function* () {
           const token = yield* tokens.get
@@ -868,11 +929,11 @@ ${absolute(url)}`
           return result.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
         })
 
-      const issues = (fullName: string) =>
+      const issues = (fullName: string, state: ListedState = "open") =>
         Effect.gen(function* () {
           const token = yield* tokens.get
           const listed = yield* read(
-            `/repos/${fullName}/issues?state=open&sort=updated&per_page=100`,
+            `/repos/${fullName}/issues?state=${state}&sort=updated&per_page=100`,
             token,
           ).pipe(Effect.flatMap(decode(Schema.Array(IssueJson))))
           return listed.filter((issue) => issue.pull_request === undefined).map(toIssue)
@@ -905,6 +966,39 @@ ${absolute(url)}`
           } satisfies ForgeIssueDetail
         })
 
+      const createIssue = (fullName: string, wanted: NewIssue) =>
+        Effect.gen(function* () {
+          const token = yield* requireToken
+          const created = yield* post(`/repos/${fullName}/issues`, wanted, token).pipe(
+            Effect.flatMap(decode(IssueJson)),
+          )
+          return toIssue(created)
+        })
+
+      const setIssueOpen = (fullName: string, number: number, open: boolean) =>
+        Effect.gen(function* () {
+          const token = yield* requireToken
+          const updated = yield* write(
+            "PATCH",
+            `/repos/${fullName}/issues/${number}`,
+            { state: open ? "open" : "closed" },
+            token,
+          ).pipe(Effect.flatMap(decode(IssueJson)))
+          return toIssue(updated)
+        })
+
+      const rerun = (path: string) =>
+        Effect.gen(function* () {
+          const token = yield* requireToken
+          yield* post(path, {}, token)
+        })
+
+      const rerunJob = (fullName: string, jobId: string) =>
+        rerun(`/repos/${fullName}/actions/jobs/${encodeURIComponent(jobId)}/rerun`)
+
+      const rerunFailedJobs = (fullName: string, runId: string) =>
+        rerun(`/repos/${fullName}/actions/runs/${encodeURIComponent(runId)}/rerun-failed-jobs`)
+
       const jobLog = (fullName: string, jobId: string) =>
         Effect.gen(function* () {
           const token = yield* requireToken
@@ -935,6 +1029,8 @@ ${absolute(url)}`
         findPullRequest,
         createPullRequest,
         getPullRequest,
+        listPullRequests,
+        updatePullRequest,
         mergeState,
         mergePullRequest,
         commentOnPullRequest,
@@ -948,7 +1044,11 @@ ${absolute(url)}`
         commitAuthor,
         issues,
         issue,
+        createIssue,
+        setIssueOpen,
         jobLog,
+        rerunJob,
+        rerunFailedJobs,
       })
     }),
   )

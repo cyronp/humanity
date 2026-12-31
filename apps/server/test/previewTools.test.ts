@@ -161,6 +161,61 @@ describe("preview tools", () => {
     }).pipe(Effect.provide(layer), Effect.provide(NodeServices.layer)),
   )
 
+  it.live("asks before using the page, naming what it does, and stops when denied", () =>
+    Effect.gen(function* () {
+      const asked: Array<ToolPermissionRequest> = []
+      const seen: Array<PreviewAgentRequest> = []
+      const { bridge, tools } = yield* setupTools({
+        servers: [],
+        decide: (request) => asked.push(request),
+      })
+      const fiber = yield* Effect.forkChild(answerEach(bridge, seen))
+      yield* Effect.sleep("20 millis")
+      const done = yield* tools("preview_act", { action: "click", selector: "#save" }, "toolu_1")
+      assert.isFalse(done.isError)
+      assert.strictEqual(asked[0]?.toolName, "PreviewAct")
+      assert.strictEqual(asked[0]?.toolUseId, "toolu_1")
+      assert.deepStrictEqual(asked[0]?.input, {
+        action: "click",
+        selector: "#save",
+        description: "Click #save",
+      })
+      assert.isTrue((yield* tools("preview_act", { action: "type", selector: "#save" })).isError)
+      const denied = yield* setupTools({ servers: [], behavior: "deny" })
+      const refused = yield* denied.tools("preview_act", { action: "press", key: "Enter" })
+      assert.strictEqual(refused.text, "Nothing was done. Not that one.")
+      assert.lengthOf(seen, 1)
+      yield* Fiber.interrupt(fiber)
+    }).pipe(Effect.provide(layer), Effect.provide(NodeServices.layer)),
+  )
+
+  it.live("waits for and resizes the page without asking", () =>
+    Effect.gen(function* () {
+      const asked: Array<ToolPermissionRequest> = []
+      const seen: Array<PreviewAgentRequest> = []
+      const { bridge, tools } = yield* setupTools({
+        servers: [],
+        decide: (request) => asked.push(request),
+      })
+      const fiber = yield* Effect.forkChild(answerEach(bridge, seen))
+      yield* Effect.sleep("20 millis")
+      yield* tools("preview_wait_for", { text: "Saved" })
+      yield* tools("preview_resize", { device: "iphone-se" })
+      assert.deepStrictEqual(
+        seen.map((request) => request.action),
+        [
+          { _tag: "WaitFor", selector: null, text: "Saved", gone: false, timeoutMs: 10_000 },
+          { _tag: "Resize", device: "iphone-se", landscape: false, width: null, height: null },
+        ],
+      )
+      assert.lengthOf(asked, 0)
+      assert.isTrue((yield* tools("preview_wait_for", {})).isError)
+      assert.isTrue((yield* tools("preview_resize", { width: 400 })).isError)
+      assert.isTrue((yield* tools("preview_resize", { device: "nokia" })).isError)
+      yield* Fiber.interrupt(fiber)
+    }).pipe(Effect.provide(layer), Effect.provide(NodeServices.layer)),
+  )
+
   it.effect("answers an MCP call with the image before its text", () =>
     Effect.gen(function* () {
       const reply = yield* answerMcp(

@@ -4,6 +4,7 @@ import {
   type PageIssue,
   type PageIssueFilter,
   plural,
+  type PreviewAct,
 } from "@humanity/contracts"
 import { sourceFromStack } from "./capture.ts"
 
@@ -59,6 +60,85 @@ export const rectScript = (selector: string) => String.raw`(() => {
   el.scrollIntoView({ block: "center", inline: "center" })
   const box = el.getBoundingClientRect()
   return { x: box.left, y: box.top, width: box.width, height: box.height }
+})()`
+
+export type ActResult =
+  | { readonly kind: "done" }
+  | { readonly kind: "missing" }
+  | { readonly kind: "refused"; readonly reason: string }
+
+export const actScript = (act: PreviewAct) => String.raw`(() => {
+  const act = ${JSON.stringify(act)}
+  const refuse = (reason) => ({ kind: "refused", reason })
+  let el
+  try { el = act.selector ? document.querySelector(act.selector) : document.activeElement || document.body } catch (e) { return refuse(String(e && e.message || e)) }
+  if (!el) return { kind: "missing" }
+  if (act.selector) el.scrollIntoView({ block: "center", inline: "center" })
+  const box = el.getBoundingClientRect()
+  const at = { bubbles: true, cancelable: true, composed: true, view: window, clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, button: 0 }
+  const pointer = (type, more) => el.dispatchEvent(new PointerEvent(type, { ...at, pointerId: 1, pointerType: "mouse", isPrimary: true, ...more }))
+  const mouse = (type, more) => el.dispatchEvent(new MouseEvent(type, { ...at, ...more }))
+  const over = () => { pointer("pointerover"); pointer("pointerenter", { bubbles: false }); pointer("pointermove"); mouse("mouseover"); mouse("mouseenter", { bubbles: false }); mouse("mousemove") }
+  const changed = () => { el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })) }
+  const setValue = (value) => {
+    const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype
+    Object.getOwnPropertyDescriptor(proto, "value").set.call(el, value)
+  }
+  const disabled = el.disabled === true || el.getAttribute("aria-disabled") === "true"
+  if (disabled && act.action !== "hover" && act.action !== "scroll") return refuse("It is disabled.")
+  if (act.action === "scroll") return { kind: "done" }
+  if (act.action === "hover") { over(); return { kind: "done" } }
+  if (act.action === "click") {
+    if (box.width === 0 || box.height === 0) return refuse("It is not visible.")
+    over(); pointer("pointerdown", { buttons: 1 }); mouse("mousedown", { buttons: 1, detail: 1 })
+    if (typeof el.focus === "function") el.focus({ preventScroll: true })
+    pointer("pointerup"); mouse("mouseup", { detail: 1 })
+    if (typeof el.click === "function") el.click(); else mouse("click", { detail: 1 })
+    return { kind: "done" }
+  }
+  if (act.action === "type") {
+    if (el.isContentEditable) {
+      el.focus(); getSelection().selectAllChildren(el)
+      document.execCommand("insertText", false, act.text)
+      return { kind: "done" }
+    }
+    if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return refuse("It is not a text field.")
+    if (el instanceof HTMLInputElement && ["checkbox", "radio", "file", "button", "submit", "reset", "image"].includes(el.type)) return refuse("It is not a text field.")
+    if (el.readOnly) return refuse("It is read-only.")
+    el.focus(); setValue(act.text); changed()
+    return { kind: "done" }
+  }
+  if (act.action === "select") {
+    if (!(el instanceof HTMLSelectElement)) return refuse("It is not a select.")
+    const wanted = act.text.trim()
+    const option = [...el.options].find((o) => o.value === wanted || o.text.trim() === wanted)
+    if (!option) return refuse("Its options are: " + [...el.options].map((o) => o.text.trim()).slice(0, 40).join(", ") + ".")
+    el.focus(); setValue(option.value); changed()
+    return { kind: "done" }
+  }
+  if (act.selector && typeof el.focus === "function") el.focus()
+  const key = act.key === "Space" ? " " : act.key
+  const codes = { Enter: 13, Escape: 27, Tab: 9, " ": 32, ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, Backspace: 8, Delete: 46, Home: 36, End: 35 }
+  const keyCode = codes[key] || (key.length === 1 ? key.toUpperCase().charCodeAt(0) : 0)
+  const press = (type) => el.dispatchEvent(new KeyboardEvent(type, { key, code: act.key, keyCode, which: keyCode, bubbles: true, cancelable: true, composed: true }))
+  const went = press("keydown")
+  if (went && key === "Enter") {
+    if (el instanceof HTMLInputElement && el.form) el.form.requestSubmit()
+    else if (el instanceof HTMLButtonElement || el instanceof HTMLAnchorElement) el.click()
+  }
+  if (went && key === " " && el instanceof HTMLButtonElement) el.click()
+  press("keyup")
+  return { kind: "done" }
+})()`
+
+export const presenceScript = (selector: string | null, text: string | null) => String.raw`(() => {
+  const selector = ${JSON.stringify(selector)}
+  const text = ${JSON.stringify(text)}
+  const visible = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" }
+  const flat = (value) => (value || "").replace(/\s+/g, " ")
+  if (selector === null) return flat(document.body && document.body.innerText).includes(flat(text).trim())
+  try { return [...document.querySelectorAll(selector)].some((el) => visible(el) && (text === null || flat(el.innerText || el.value).includes(flat(text).trim()))) }
+  catch (e) { return String(e && e.message || e) }
 })()`
 
 export interface InspectedElement {

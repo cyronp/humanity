@@ -45,13 +45,13 @@ const TOOLS: ReadonlyArray<{
   },
   {
     tool: "forge",
-    label: "Pull request and CI tools",
-    detail: "Reads reviews and failed CI checks, never writes",
+    label: "Pull requests, issues and CI",
+    detail: "Opens, reviews and merges when you ask, and reads CI logs",
   },
   {
     tool: "visuals",
     label: "Visuals in the chat",
-    detail: "Draws charts, comparisons and timelines in its reply",
+    detail: "Draws charts, comparisons, timelines and pages in its reply",
   },
   {
     tool: "review",
@@ -60,8 +60,13 @@ const TOOLS: ReadonlyArray<{
   },
   {
     tool: "openThread",
-    label: "Open new threads",
-    detail: "Starts another thread in the project when you ask",
+    label: "Threads",
+    detail: "Opens, finds, reads and organizes threads when you ask",
+  },
+  {
+    tool: "setup",
+    label: "Settings, schedules and secrets",
+    detail: "Changes settings, MCP servers and the theme, schedules threads and asks for keys",
   },
   {
     tool: "skills",

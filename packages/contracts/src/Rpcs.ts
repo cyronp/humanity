@@ -11,6 +11,7 @@ import { MemoryRpcs } from "./rpc/Memory.ts"
 import { OutcomesRpcs } from "./rpc/Outcomes.ts"
 import { ReplayRpcs } from "./rpc/Replay.ts"
 import { AgentClisRpcs } from "./rpc/AgentClis.ts"
+import { AppRpcs } from "./rpc/App.ts"
 import { ApprovalsRpcs } from "./rpc/Approvals.ts"
 import { ExtensionsRpcs } from "./rpc/Extensions.ts"
 import { FilesRpcs } from "./rpc/Files.ts"
@@ -41,6 +42,7 @@ export const HumanityRpcs = ProjectsRpcs.merge(
   PullRequestsRpcs,
   UpdatesRpcs,
   AgentClisRpcs,
+  AppRpcs,
   TerminalsRpcs,
   PreviewRpcs,
   SystemRpcs,

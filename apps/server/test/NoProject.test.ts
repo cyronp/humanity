@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { basename, dirname, join } from "node:path"
 import { FakeAgentLog, type FakeScript, type FakeStep } from "../src/agent/AgentRunnerFake.ts"
 import { ServerConfig } from "../src/ServerConfig.ts"
+import { ApprovalService } from "../src/services/ApprovalService.ts"
 import { FilesService } from "../src/services/FilesService.ts"
 import { GitService } from "../src/services/GitService.ts"
 import { folderFromShell, repositoriesOf } from "../src/services/plainFolder.ts"
@@ -109,13 +110,21 @@ describe("a thread without a project", () => {
     ),
   )
 
-  it.live("writes only in its folder, and lists and searches it without git", () =>
+  it.live("asks before it writes outside its folder, and lists and searches it without git", () =>
     withDaemon(
       () => [write("notes/today.md"), write(join("..", "elsewhere.md"))],
       Effect.gen(function* () {
         const files = yield* FilesService
         const sessions = yield* SessionService
+        const approvals = yield* ApprovalService
         const session = yield* start()
+        const outside = yield* eventually(
+          "a request for the file outside the folder",
+          Effect.map(contents(session.id), (snapshot) =>
+            snapshot.approvals.find((approval) => approval._tag === "confirmation"),
+          ),
+        )
+        yield* approvals.decideConfirmation(outside.confirmation.id, { decision: "deny" })
         yield* waitForStatus(session.id, "idle")
         const { toolCalls } = yield* contents(session.id)
         assert.deepStrictEqual(

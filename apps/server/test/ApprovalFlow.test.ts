@@ -4,12 +4,20 @@ import {
   type Autonomy,
   ChangeId,
   ConfirmationId,
+  outsidePathOf,
   type PendingConfirmation,
   type ProposedChange,
   TALK_ABOUT_IT_MESSAGE,
 } from "@humanity/contracts"
 import { Effect, Option, Ref, Stream } from "effect"
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs"
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs"
 import { join } from "node:path"
 import { FakeAgentLog, type FakeScript } from "../src/agent/AgentRunnerFake.ts"
 import { DecisionRepo } from "../src/db/DecisionRepo.ts"
@@ -396,10 +404,7 @@ describe("file changes", () => {
   it.live("denies at once, without asking, edits that cannot be shown as a change", () =>
     Effect.gen(function* () {
       const { home, repo } = yield* setup({ "app.ts": "const a = 1\n" })
-      const outside = join(home, "outside.txt")
       const script: FakeScript = () => [
-        { tool: "Write", input: { file_path: outside, content: "escape" } },
-        { tool: "Write", input: { file_path: "../../escape.txt", content: "escape" } },
         { tool: "Edit", input: { file_path: "app.ts", old_string: "missing", new_string: "x" } },
         { tool: "Write", input: { file_path: "app.ts", content: "const a = 1\n" } },
         { text: "Done." },
@@ -415,12 +420,9 @@ describe("file changes", () => {
             ? entry.decision.message
             : "allowed",
         )
-        assert.lengthOf(messages, 4)
-        assert.match(messages[0] ?? "", /outside the folder this session works in/)
-        assert.match(messages[1] ?? "", /outside the folder this session works in/)
-        assert.match(messages[2] ?? "", /old_string was not found/)
-        assert.match(messages[3] ?? "", /unchanged/)
-        assert.isFalse(existsSync(outside))
+        assert.lengthOf(messages, 2)
+        assert.match(messages[0] ?? "", /old_string was not found/)
+        assert.match(messages[1] ?? "", /unchanged/)
         assert.deepStrictEqual((yield* contents(session.id)).approvals, [])
       }).pipe(Effect.provide(services(home, script)))
     }),
@@ -702,28 +704,68 @@ describe("autonomy", () => {
     }),
   )
 
-  it.live("accept_edits still denies a file outside the worktree", () =>
+  for (const autonomy of ["accept_edits", "auto"] as const) {
+    it.live(`${autonomy} asks before a file outside the folder is changed`, () =>
+      Effect.gen(function* () {
+        const { home, repo } = yield* setup()
+        const outside = join(realpathSync(home), "outside.txt")
+        const script: FakeScript = () => [
+          { tool: "Write", input: { file_path: outside, content: "nope\n" } },
+          { text: "Done." },
+        ]
+
+        yield* Effect.gen(function* () {
+          const approvals = yield* ApprovalService
+          const { session } = yield* createWith(repo, autonomy)
+          const confirmation = yield* pendingConfirmation(session.id)
+          assert.strictEqual(confirmation.toolName, "Write")
+          assert.strictEqual(outsidePathOf("Write", confirmation.input), outside)
+          assert.isFalse(existsSync(outside))
+          yield* approvals.decideConfirmation(confirmation.id, { decision: "allow" })
+          yield* waitForStatus(session.id, "idle")
+          assert.deepStrictEqual((yield* decisionFor("Write")).decision, { behavior: "allow" })
+        }).pipe(Effect.provide(services(home, script)))
+      }),
+    )
+  }
+
+  it.live("auto asks each time before something is set to run later", () =>
     Effect.gen(function* () {
       const { home, repo } = yield* setup()
-      const outside = join(home, "outside.txt")
+      const add = { action: "add", name: "docs", command: "npx" }
       const script: FakeScript = () => [
-        { tool: "Write", input: { file_path: outside, content: "nope\n" } },
-        { tool: "NotebookEdit", input: { notebook_path: join(home, "a.ipynb"), new_source: "1" } },
+        { tool: "ProjectUpdate", input: { merge_method: "squash" } },
+        { tool: "McpServerUpdate", input: add },
+        { tool: "McpServerUpdate", input: { ...add, name: "more" } },
+        { text: "Done." },
       ]
-
       yield* Effect.gen(function* () {
-        const log = yield* FakeAgentLog
-        const { session } = yield* createWith(repo, "accept_edits")
+        const approvals = yield* ApprovalService
+        const { session } = yield* createWith(repo, "auto")
+        const first = yield* pendingConfirmation(session.id)
+        assert.strictEqual(first.toolName, "McpServerUpdate")
+        yield* approvals.decideConfirmation(first.id, { decision: "allow", allowForSession: true })
+        const second = yield* pendingConfirmation(session.id)
+        assert.deepInclude(second.input, { name: "more" })
+        yield* approvals.decideConfirmation(second.id, { decision: "allow" })
         yield* waitForStatus(session.id, "idle")
-        const asked = yield* Ref.get(log.permissions)
-        for (const entry of asked) {
-          assert.strictEqual(
-            entry.decision === "interrupted" ? undefined : entry.decision.behavior,
-            "deny",
-          )
-        }
-        assert.lengthOf(asked, 2)
-        assert.isFalse(existsSync(outside))
+      }).pipe(Effect.provide(services(home, script)))
+    }),
+  )
+
+  it.live("plan first refuses a file outside the folder without asking", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      const script: FakeScript = () => [
+        { tool: "Write", input: { file_path: join(home, "outside.txt"), content: "nope\n" } },
+        { text: "Done." },
+      ]
+      yield* Effect.gen(function* () {
+        const { session } = yield* createWith(repo, "plan")
+        yield* waitForStatus(session.id, "idle")
+        const { decision } = yield* decisionFor("Write")
+        assert.isTrue(decision !== "interrupted" && decision.behavior === "deny")
+        assert.lengthOf((yield* contents(session.id)).approvals, 0)
       }).pipe(Effect.provide(services(home, script)))
     }),
   )
@@ -760,22 +802,27 @@ describe("autonomy", () => {
     }),
   )
 
-  it.live("denies, in every mode, an edit that leads outside the worktree through a link", () =>
+  it.live("asks, even in auto, about an edit that leads outside the worktree through a link", () =>
     Effect.gen(function* () {
       const { home, repo } = yield* setup()
-      const outside = join(home, "elsewhere")
-      mkdirSync(outside)
-      symlinkSync(outside, join(repo, "linked"), "junction")
+      const elsewhere = join(home, "elsewhere")
+      mkdirSync(elsewhere)
+      symlinkSync(elsewhere, join(repo, "linked"), "junction")
+      const outside = join(realpathSync(elsewhere), "escaped.txt")
       const script: FakeScript = () => [
         { tool: "Write", input: { file_path: "linked/escaped.txt", content: "nope\n" } },
       ]
 
       yield* Effect.gen(function* () {
+        const approvals = yield* ApprovalService
         const { session } = yield* createWith(repo, "auto")
+        const confirmation = yield* pendingConfirmation(session.id)
+        assert.strictEqual(outsidePathOf("Write", confirmation.input), outside)
+        yield* approvals.decideConfirmation(confirmation.id, { decision: "deny" })
         yield* waitForStatus(session.id, "idle")
         const { decision } = yield* decisionFor("Write")
         assert.strictEqual(decision === "interrupted" ? undefined : decision.behavior, "deny")
-        assert.isFalse(existsSync(join(outside, "escaped.txt")))
+        assert.isFalse(existsSync(outside))
       }).pipe(Effect.provide(services(home, script)))
     }),
   )

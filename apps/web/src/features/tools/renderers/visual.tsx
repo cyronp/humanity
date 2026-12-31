@@ -6,7 +6,14 @@ import {
   type VisualToolName,
   visualIn,
 } from "@humanity/contracts"
-import { ChartNoAxesColumn, Columns3, Hash, ListChecks, type LucideIcon } from "lucide-react"
+import {
+  AppWindow,
+  ChartNoAxesColumn,
+  Columns3,
+  Hash,
+  ListChecks,
+  type LucideIcon,
+} from "lucide-react"
 import { VisualCard } from "@/features/visuals/VisualCard"
 import { stringField } from "../inputs.ts"
 import { said, type ToolCallProps, type ToolRenderer } from "../registry.ts"
@@ -24,6 +31,7 @@ const ICONS: Readonly<Record<VisualToolName, LucideIcon>> = {
   show_numbers: Hash,
   show_comparison: Columns3,
   show_timeline: ListChecks,
+  show_page: AppWindow,
 }
 
 function Icon({ toolName }: ToolCallProps) {

@@ -1,4 +1,6 @@
 import { Schema } from "effect"
+import { forgeCall } from "./ForgeCall.ts"
+import { setupCall } from "./SetupCall.ts"
 import { type CheckStatus, PullRequestState } from "./PullRequest.ts"
 import { SessionId } from "./Session.ts"
 import { isTodoTool } from "./Todo.ts"
@@ -106,12 +108,26 @@ export const activityOf = (toolName: string, input: unknown): string => {
       return "Running checks"
     case "mcp__humanity__open_thread":
       return "Opening a thread"
+    case "mcp__humanity__thread_search":
+      return "Searching threads"
+    case "mcp__humanity__thread_read":
+      return "Reading a thread"
+    case "mcp__humanity__thread_organize":
+      return "Organizing a thread"
+    case "mcp__humanity__usage_status":
+      return "Checking the plan's limits"
+    case "mcp__humanity__memory_search":
+      return "Searching memory"
     case "mcp__humanity__thread_result":
       return "Waiting for a thread"
   }
   if (isTodoTool(toolName)) return "Planning"
   if (toolName.startsWith("mcp__humanity__terminal_")) return "Using the terminal"
   if (toolName.startsWith("mcp__humanity__preview_")) return "Checking the preview"
+  const forge = forgeCall(toolName, input)
+  if (forge !== undefined) return forge.doing
+  const setup = setupCall(toolName, input)
+  if (setup !== undefined) return setup.doing
   if (toolName.startsWith("mcp__")) {
     const [, server, tool] = toolName.split("__")
     return `Using ${server ?? "MCP"}${tool === undefined ? "" : ` · ${tool}`}`

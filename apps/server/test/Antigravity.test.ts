@@ -142,6 +142,29 @@ describe("antigravityMcpTool", () => {
       ),
       { toolName: "mcp__my_docs__search_all", input: { q: "acp" } },
     )
+    assert.deepStrictEqual(
+      antigravityMcpTool(
+        call({
+          name: "call_mcp_tool",
+          kind: "execute",
+          title: "MCP Tool terminal_list",
+          rawInput: { ServerName: "humanity", ToolName: "terminal_list", Arguments: {} },
+        }),
+        servers,
+      ),
+      { toolName: "mcp__humanity__terminal_list", input: {} },
+    )
+    assert.deepStrictEqual(
+      antigravityMcpTool(
+        call({
+          name: "mcp_humanity_thread_send",
+          title: "Run mcp_humanity_thread_send",
+          rawInput: { prompt: "hi", thread_id: "abc", toolSummary: "Send thread message" },
+        }),
+        servers,
+      ),
+      { toolName: "mcp__humanity__thread_send", input: { prompt: "hi", thread_id: "abc" } },
+    )
     assert.isUndefined(antigravityMcpTool(call({ title: "Run mcp_unknown_tool" }), servers))
     assert.isUndefined(antigravityMcpTool(call({ title: "npm test" }), servers))
   })

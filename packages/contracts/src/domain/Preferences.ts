@@ -64,6 +64,7 @@ export const ToolsPreferences = Schema.Struct({
   forge: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
   visuals: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
   review: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
+  setup: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
 })
 export type ToolsPreferences = typeof ToolsPreferences.Type
 
@@ -76,6 +77,7 @@ export const DEFAULT_TOOLS_PREFERENCES: ToolsPreferences = {
   forge: true,
   visuals: true,
   review: true,
+  setup: true,
 }
 
 export const WritingPreferences = Schema.Struct({
@@ -149,13 +151,14 @@ export const DEFAULT_CLI_PATH_PREFERENCES: CliPathPreferences = {
 
 export const HUMANITY_TOOL_TOKENS: Readonly<Record<keyof ToolsPreferences, number>> = {
   terminals: 1_550,
-  openThread: 1_400,
+  openThread: 2_050,
   skills: 250,
-  preview: 1_100,
-  checks: 450,
-  forge: 650,
-  visuals: 1_100,
+  preview: 1_400,
+  checks: 350,
+  forge: 2_100,
+  visuals: 1_400,
   review: 450,
+  setup: 1_450,
 }
 
 export const HUMANITY_TOKENS_PER_SKILL = 60

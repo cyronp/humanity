@@ -28,7 +28,12 @@ import {
   quotaFromHeaders,
   retryAfter,
 } from "./ForgeGate.ts"
-import { nextPageUrl } from "./GitHubService.ts"
+import {
+  type ListedState,
+  type NewIssue,
+  nextPageUrl,
+  type PullRequestChange,
+} from "./GitHubService.ts"
 import { GitLabToken } from "./GitLabToken.ts"
 
 export const gitlabApi = (host: string): string => `https://${host}/api/v4`
@@ -132,6 +137,7 @@ const IssueJson = Schema.Struct({
   iid: Schema.Int,
   title: Schema.String,
   web_url: Schema.String,
+  state: Schema.String,
   description: Schema.optional(Schema.NullOr(Schema.String)),
   author: Schema.optional(Schema.NullOr(Schema.Struct({ username: Schema.String }))),
   labels: Schema.optional(Schema.Array(Schema.String)),
@@ -144,6 +150,7 @@ const toIssue = (issue: typeof IssueJson.Type): ForgeIssue => ({
   number: issue.iid,
   title: issue.title,
   url: issue.web_url,
+  state: issue.state === "closed" ? "closed" : "open",
   author: issue.author?.username ?? "ghost",
   labels: issue.labels ?? [],
   commentCount: issue.user_notes_count ?? 0,
@@ -222,6 +229,12 @@ export interface NewGitLabMergeRequest {
   readonly draft: boolean
 }
 
+const GITLAB_STATE: Readonly<Record<ListedState, string>> = {
+  open: "opened",
+  closed: "closed",
+  all: "all",
+}
+
 const DRAFT_PREFIX = /^\s*(?:(?:\[draft\]|\(draft\)|draft:|draft\s+-|\[wip\]|wip:)\s*)+/i
 
 export const draftTitle = (title: string, draft: boolean): string => {
@@ -251,6 +264,19 @@ export class GitLabService extends Context.Service<
     readonly createMergeRequest: (
       fullPath: string,
       mergeRequest: NewGitLabMergeRequest,
+    ) => Effect.Effect<PullRequest, GitLabError>
+    readonly getMergeRequest: (
+      fullPath: string,
+      iid: number,
+    ) => Effect.Effect<PullRequest, GitLabError>
+    readonly listMergeRequests: (
+      fullPath: string,
+      state: ListedState,
+    ) => Effect.Effect<ReadonlyArray<PullRequest>, GitLabError>
+    readonly changeMergeRequest: (
+      fullPath: string,
+      mergeRequest: PullRequest,
+      change: PullRequestChange,
     ) => Effect.Effect<PullRequest, GitLabError>
     readonly mergeStatus: (fullPath: string, iid: number) => Effect.Effect<string, GitLabError>
     readonly mergeMergeRequest: (
@@ -292,9 +318,27 @@ export class GitLabService extends Context.Service<
       mergeRequest: PullRequest,
     ) => Effect.Effect<ReadonlyArray<PullRequestComment>, GitLabError>
     readonly avatar: (email: string) => Effect.Effect<string | null, GitLabError>
-    readonly issues: (fullPath: string) => Effect.Effect<ReadonlyArray<ForgeIssue>, GitLabError>
+    readonly issues: (
+      fullPath: string,
+      state?: ListedState,
+    ) => Effect.Effect<ReadonlyArray<ForgeIssue>, GitLabError>
+    readonly createIssue: (
+      fullPath: string,
+      issue: NewIssue,
+    ) => Effect.Effect<ForgeIssue, GitLabError>
+    readonly commentOnIssue: (
+      fullPath: string,
+      iid: number,
+      body: string,
+    ) => Effect.Effect<void, GitLabError>
+    readonly setIssueOpen: (
+      fullPath: string,
+      iid: number,
+      open: boolean,
+    ) => Effect.Effect<ForgeIssue, GitLabError>
     readonly issue: (fullPath: string, iid: number) => Effect.Effect<ForgeIssueDetail, GitLabError>
     readonly jobLog: (fullPath: string, jobId: string) => Effect.Effect<string, GitLabError>
+    readonly retryJob: (fullPath: string, jobId: string) => Effect.Effect<void, GitLabError>
   }
 >()("humanity/GitLabService") {
   static readonly layer = Layer.effect(
@@ -556,6 +600,25 @@ ${path}`
           return toMergeRequest(created)
         })
 
+      const getMergeRequest = (fullPath: string, iid: number) =>
+        Effect.gen(function* () {
+          const using = yield* credentials
+          const found = yield* get(`${project(fullPath)}/merge_requests/${iid}`, using).pipe(
+            Effect.flatMap(decode(MergeRequestJson)),
+          )
+          return toMergeRequest(found)
+        })
+
+      const listMergeRequests = (fullPath: string, state: ListedState) =>
+        Effect.gen(function* () {
+          const using = yield* credentials
+          const listed = yield* read(
+            `${project(fullPath)}/merge_requests?state=${GITLAB_STATE[state]}&order_by=updated_at&sort=desc&per_page=50`,
+            using,
+          ).pipe(Effect.flatMap(decode(Schema.Array(MergeRequestJson))))
+          return listed.map(toMergeRequest)
+        })
+
       const mergeStatus = (fullPath: string, iid: number) =>
         Effect.gen(function* () {
           const using = yield* credentials
@@ -661,6 +724,19 @@ ${path}`
           title: draftTitle(mergeRequest.title, draft),
         })
 
+      const changeMergeRequest = (
+        fullPath: string,
+        mergeRequest: PullRequest,
+        change: PullRequestChange,
+      ) =>
+        updateMergeRequest(fullPath, mergeRequest.number, {
+          ...(change.title === undefined
+            ? {}
+            : { title: draftTitle(change.title, mergeRequest.state === "draft") }),
+          ...(change.body === undefined ? {} : { description: change.body }),
+          ...(change.base === undefined ? {} : { target_branch: change.base }),
+        })
+
       const checks = (fullPath: string, iid: number) =>
         Effect.gen(function* () {
           const using = yield* credentials
@@ -724,11 +800,11 @@ ${path}`
             })
         })
 
-      const issues = (fullPath: string) =>
+      const issues = (fullPath: string, state: ListedState = "open") =>
         Effect.gen(function* () {
           const using = yield* credentials
           const listed = yield* read(
-            `${project(fullPath)}/issues?state=opened&order_by=updated_at&per_page=100`,
+            `${project(fullPath)}/issues?state=${GITLAB_STATE[state]}&order_by=updated_at&per_page=100`,
             using,
           ).pipe(Effect.flatMap(decode(Schema.Array(IssueJson))))
           return listed.map(toIssue)
@@ -764,6 +840,45 @@ ${path}`
           } satisfies ForgeIssueDetail
         })
 
+      const createIssue = (fullPath: string, wanted: NewIssue) =>
+        Effect.gen(function* () {
+          const using = yield* requireToken
+          const created = yield* post(
+            `${project(fullPath)}/issues`,
+            {
+              title: wanted.title,
+              description: wanted.body,
+              ...(wanted.labels.length === 0 ? {} : { labels: wanted.labels.join(",") }),
+            },
+            using,
+          ).pipe(Effect.flatMap(decode(IssueJson)))
+          return toIssue(created)
+        })
+
+      const commentOnIssue = (fullPath: string, iid: number, body: string) =>
+        Effect.gen(function* () {
+          const using = yield* requireToken
+          yield* post(`${project(fullPath)}/issues/${iid}/notes`, { body }, using)
+        })
+
+      const setIssueOpen = (fullPath: string, iid: number, open: boolean) =>
+        Effect.gen(function* () {
+          const using = yield* requireToken
+          const updated = yield* write(
+            "PUT",
+            `${project(fullPath)}/issues/${iid}`,
+            { state_event: open ? "reopen" : "close" },
+            using,
+          ).pipe(Effect.flatMap(decode(IssueJson)))
+          return toIssue(updated)
+        })
+
+      const retryJob = (fullPath: string, jobId: string) =>
+        Effect.gen(function* () {
+          const using = yield* requireToken
+          yield* post(`${project(fullPath)}/jobs/${encodeURIComponent(jobId)}/retry`, {}, using)
+        })
+
       const jobLog = (fullPath: string, jobId: string) =>
         Effect.gen(function* () {
           const using = yield* requireToken
@@ -792,6 +907,9 @@ ${path}`
         credentials,
         findMergeRequest,
         createMergeRequest,
+        getMergeRequest,
+        listMergeRequests,
+        changeMergeRequest,
         mergeStatus,
         mergeMergeRequest,
         commentOnMergeRequest,
@@ -803,7 +921,11 @@ ${path}`
         avatar,
         issues,
         issue,
+        createIssue,
+        commentOnIssue,
+        setIssueOpen,
         jobLog,
+        retryJob,
       })
     }),
   )

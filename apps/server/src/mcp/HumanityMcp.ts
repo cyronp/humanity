@@ -1,9 +1,13 @@
 import {
   AgentProvider,
+  type AppToolName,
   formatOpenedThread,
   HUMANITY_MCP_SERVER,
   type CheckToolName,
   type ForgeToolName,
+  isAppToolName,
+  isSetupToolName,
+  type SetupToolName,
   isCheckToolName,
   isThreadControlToolName,
   type ThreadControlToolName,
@@ -35,6 +39,8 @@ import type { ServedSkill } from "../extensions/skillCatalog.ts"
 import { PREVIEW_TOOL_DEFINITIONS, type PreviewReply } from "../preview/agentTools.ts"
 import { CHECK_TOOL_DEFINITIONS } from "../checks/agentTools.ts"
 import { THREAD_CONTROL_TOOL_DEFINITIONS } from "../agent/threadTools.ts"
+import { APP_TOOL_DEFINITIONS } from "../agent/appTools.ts"
+import { SETUP_TOOL_DEFINITIONS } from "../agent/setupTools.ts"
 import { PLAN_TOOL_DEFINITION } from "../agent/planTool.ts"
 import { SUGGEST_TOOL_DEFINITION } from "../agent/suggestTool.ts"
 import { REVIEW_TOOL_DEFINITIONS } from "../agent/reviewTools.ts"
@@ -93,6 +99,15 @@ export interface HumanityTools {
   readonly history?: (args: unknown) => Effect.Effect<ToolText>
   readonly threadResult?: (args: unknown) => Effect.Effect<ToolText>
   readonly threads?: (tool: ThreadControlToolName, args: unknown) => Effect.Effect<ToolText>
+  readonly setup?: (
+    tool: SetupToolName,
+    args: unknown,
+    toolUseId?: string | undefined,
+  ) => Effect.Effect<ToolText>
+  readonly app?: {
+    readonly offered: ReadonlyArray<AppToolName>
+    readonly call: (tool: AppToolName, args: unknown) => Effect.Effect<ToolText>
+  }
   readonly preview?: (
     tool: PreviewToolName,
     args: unknown,
@@ -103,7 +118,11 @@ export interface HumanityTools {
     args: unknown,
     toolUseId?: string | undefined,
   ) => Effect.Effect<ToolText>
-  readonly forge?: (tool: ForgeToolName, args: unknown) => Effect.Effect<ToolText>
+  readonly forge?: (
+    tool: ForgeToolName,
+    args: unknown,
+    toolUseId?: string | undefined,
+  ) => Effect.Effect<ToolText>
   readonly visuals?: (tool: VisualToolName, args: unknown) => Effect.Effect<ToolText>
   readonly review?: (tool: ReviewToolName, args: unknown) => Effect.Effect<ToolText>
   readonly plan?: (args: unknown, toolUseId?: string | undefined) => Effect.Effect<ToolText>
@@ -176,6 +195,8 @@ const listTools = (
     ...(tools.openThread === undefined ? [] : [OPEN_THREAD_TOOL_DEFINITION]),
     ...(tools.threadResult === undefined ? [] : [THREAD_RESULT_TOOL_DEFINITION]),
     ...(tools.threads === undefined ? [] : THREAD_CONTROL_TOOL_DEFINITIONS),
+    ...(tools.app?.offered ?? []).map((name) => APP_TOOL_DEFINITIONS[name]),
+    ...(tools.setup === undefined ? [] : SETUP_TOOL_DEFINITIONS),
     ...(tools.terminal === undefined ? [] : TERMINAL_TOOL_DEFINITIONS),
     ...(tools.preview === undefined ? [] : PREVIEW_TOOL_DEFINITIONS),
     ...(tools.checks === undefined ? [] : CHECK_TOOL_DEFINITIONS),
@@ -221,7 +242,7 @@ const INVALID_REQUEST = -32600
 const METHOD_NOT_FOUND = -32601
 const INVALID_PARAMS = -32602
 
-const TOOL_USE_ID_META = ["claudecode/toolUseId", "humanity/toolUseId"] as const
+const TOOL_USE_ID_META = ["claudecode/toolUseId", "humanity/toolUseId", "callId"] as const
 
 export const callerToolUseId = (params: Record<string, unknown>): string | undefined => {
   const meta = params["_meta"]
@@ -282,6 +303,22 @@ const callTool = (
       ),
     )
   }
+  if (typeof name === "string" && isSetupToolName(name)) {
+    if (tools.setup === undefined) return Option.none()
+    return Option.some(
+      Effect.map(tools.setup(name, params["arguments"] ?? {}, callerToolUseId(params)), (said) =>
+        toolText(said.text, said.isError),
+      ),
+    )
+  }
+  if (typeof name === "string" && isAppToolName(name)) {
+    if (tools.app?.offered.includes(name) !== true) return Option.none()
+    return Option.some(
+      Effect.map(tools.app.call(name, params["arguments"] ?? {}), (said) =>
+        toolText(said.text, said.isError),
+      ),
+    )
+  }
   if (typeof name === "string" && isCheckToolName(name)) {
     if (checks === undefined) return Option.none()
     return Option.some(
@@ -293,7 +330,7 @@ const callTool = (
   if (typeof name === "string" && isForgeToolName(name)) {
     if (forge === undefined) return Option.none()
     return Option.some(
-      Effect.map(forge(name, params["arguments"] ?? {}), (said) =>
+      Effect.map(forge(name, params["arguments"] ?? {}, callerToolUseId(params)), (said) =>
         toolText(said.text, said.isError),
       ),
     )

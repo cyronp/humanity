@@ -1,6 +1,7 @@
 import {
   type CheckToolName,
   type ForgeToolName,
+  forgeCall,
   HUMANITY_MCP_SERVER,
   isCheckToolName,
   isForgeToolName,
@@ -10,16 +11,20 @@ import { cn } from "cn"
 import {
   CircleAlert,
   CircleCheck,
+  CircleDot,
   CircleHelp,
+  Clock,
+  GitMerge,
   GitPullRequest,
   KeyRound,
   ListChecks,
   MessageSquareText,
+  RotateCw,
   ScrollText,
 } from "lucide-react"
 import { TerminalOutput } from "../CodeBlock.tsx"
-import { stringField } from "../inputs.ts"
-import type { ToolCallProps, ToolRenderer } from "../registry.ts"
+import { numberField, stringField } from "../inputs.ts"
+import { said, type ToolCallProps, type ToolRenderer } from "../registry.ts"
 import { DetailSection, Line } from "./common.tsx"
 
 type VerifyTool = CheckToolName | ForgeToolName
@@ -28,6 +33,37 @@ const toolOf = (toolName: string): VerifyTool | undefined => {
   const parsed = parseMcpToolName(toolName)
   if (parsed?.server !== HUMANITY_MCP_SERVER) return undefined
   return isCheckToolName(parsed.tool) || isForgeToolName(parsed.tool) ? parsed.tool : undefined
+}
+
+export const forgeSubjectOf = (output: string): string | undefined => {
+  const [, reference, title] = /([#!]\d+) "(.*?)" · /.exec(output.split("\n")[0] ?? "") ?? []
+  return reference === undefined ? undefined : `${reference} ${title ?? ""}`.trim()
+}
+
+const forgeCount = (output: string): string => {
+  const lines = output.split("\n").filter((line) => /^[#!]\d+ /.test(line)).length
+  const more = Number(/^and (\d+) more$/m.exec(output)?.[1] ?? 0)
+  return lines + more === 0 ? "none" : String(lines + more)
+}
+
+function ForgeSummary({ toolName, input, call, state }: ToolCallProps) {
+  const forge = forgeCall(toolName, input)
+  if (forge === undefined) return <Line verb={toolName} />
+  const output = call?.output?.isError === false ? call.output.content : undefined
+  const verb = said(state, { doing: forge.doing, done: forge.done, asked: forge.asks })
+  if (forge.tool === "pr_list" || forge.tool === "issue_list") {
+    return (
+      <Line verb={verb}>
+        {output !== undefined && (
+          <span className="text-muted-foreground">· {forgeCount(output)}</span>
+        )}
+      </Line>
+    )
+  }
+  const subject = output === undefined ? undefined : forgeSubjectOf(output)
+  const numbered = numberField(input, "number") !== undefined
+  const about = (numbered ? subject?.replace(/^[#!]\d+ /, "") : subject) ?? forge.about
+  return <Line verb={verb}>{about !== undefined && <span className="truncate">{about}</span>}</Line>
 }
 
 export interface SuiteLine {
@@ -81,7 +117,8 @@ function SuiteBadges({ lines }: { readonly lines: ReadonlyArray<SuiteLine> }) {
 
 const firstLine = (text: string) => text.split("\n")[0] ?? ""
 
-function Summary({ toolName, input, call }: ToolCallProps) {
+function Summary(props: ToolCallProps) {
+  const { toolName, input, call } = props
   const output = call?.output?.content ?? ""
   const done = call?.output != null
   switch (toolOf(toolName)) {
@@ -137,7 +174,7 @@ function Summary({ toolName, input, call }: ToolCallProps) {
         </Line>
       )
     default:
-      return <Line verb={toolName} />
+      return <ForgeSummary {...props} />
   }
 }
 
@@ -146,9 +183,27 @@ function Icon({ toolName }: ToolCallProps) {
     case "scan_secrets":
       return <KeyRound />
     case "pr_status":
+    case "pr_list":
+    case "pr_read":
+    case "pr_create":
+    case "pr_update":
       return <GitPullRequest />
     case "pr_comments":
+    case "pr_comment":
+    case "pr_review":
+    case "issue_comment":
       return <MessageSquareText />
+    case "pr_merge":
+      return <GitMerge />
+    case "pr_watch":
+      return <Clock />
+    case "ci_rerun":
+      return <RotateCw />
+    case "issue_list":
+    case "issue_read":
+    case "issue_create":
+    case "issue_set_state":
+      return <CircleDot />
     case "ci_logs":
       return <ScrollText />
     default:

@@ -1,6 +1,6 @@
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
-import { outsideWorktreeDenial, reviewTarget } from "../src/agent/review.ts"
+import { reviewTarget } from "../src/agent/review.ts"
 import { codexUserInput } from "../src/agent/CodexRunner.ts"
 import { cliVersionOf } from "../src/codex/AppServer.ts"
 import { codexPlanUsage } from "../src/codex/Codex.ts"
@@ -192,24 +192,11 @@ describe("a Codex patch", () => {
     changes: paths.map((path) => ({ path, kind: "update", diff: "@@ -1 +1 @@\n-a\n+b\n" })),
   })
 
-  it("is allowed or denied as a whole when every file is inside the session's folder", () => {
+  it("is allowed or denied as a whole", () => {
     expect(reviewTarget("ApplyPatch", patch(inside, "README.md"), worktree)).toEqual({
       _tag: "Confirm",
     })
-    expect(outsideWorktreeDenial("ApplyPatch", patch(inside), worktree)).toBeUndefined()
-  })
-
-  it("is denied when one of its files is outside the session's folder", () => {
-    const target = reviewTarget("ApplyPatch", patch(inside, outside), worktree)
-    expect(target._tag).toBe("Deny")
-    expect(outsideWorktreeDenial("ApplyPatch", patch(inside, outside), worktree)).toContain(
-      "outside the folder this session works in",
-    )
-  })
-
-  it("is denied when it moves a file out of the session's folder", () => {
-    const input = { changes: [{ path: inside, kind: "update", movePath: outside, diff: "" }] }
-    expect(outsideWorktreeDenial("ApplyPatch", input, worktree)).toContain(outside)
+    expect(reviewTarget("ApplyPatch", patch(inside, outside), worktree)._tag).toBe("Confirm")
   })
 
   it("is denied when it names no files", () => {

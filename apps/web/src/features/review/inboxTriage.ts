@@ -1,10 +1,14 @@
 import {
   type Approval,
+  forgeCall,
+  setupCall,
   isProtectedPath,
+  outsidePathOf,
   type PendingConfirmation,
   parseMcpToolName,
   parseQuestions,
   planIn,
+  PREVIEW_ACT_TOOL,
   type Project,
   QUESTION_TOOL,
   type Session,
@@ -44,12 +48,16 @@ export const inboxThreads = (
 
 const planOf = ({ toolName, input }: PendingConfirmation) => planIn(toolName, input)
 
-export type FlagReason = "question" | "plan" | "protected" | "sensitive" | "secrets"
+export type FlagReason =
+  "question" | "plan" | "protected" | "outside" | "later" | "value" | "sensitive" | "secrets"
 
 export const FLAG_TEXT: Readonly<Record<FlagReason, string>> = {
   question: "a question only you can answer",
   plan: "a plan to read before the work starts",
   protected: "a file that makes things run",
+  outside: "a file outside the thread's folder",
+  value: "a secret only you can enter",
+  later: "something that runs later without asking",
   sensitive: "a sensitive file",
   secrets: "a commit or push that carries a secret",
 }
@@ -75,6 +83,10 @@ export const flagOf = (
   if (confirmation.toolName === QUESTION_TOOL) return "question"
   if (planOf(confirmation) !== undefined) return "plan"
   if ((confirmation.secrets?.length ?? 0) > 0) return "secrets"
+  if (outsidePathOf(confirmation.toolName, confirmation.input) !== undefined) return "outside"
+  const setup = setupCall(confirmation.toolName, confirmation.input)
+  if (setup?.onlyHuman === true) return "value"
+  if (setup?.runsLater === true) return "later"
   return sensitivePathNamed(
     sensitivePatterns,
     confirmation.toolName,
@@ -117,16 +129,31 @@ export const positionOf = (keys: ReadonlyArray<string>, selection: Selection): n
   return found >= 0 ? found : Math.max(0, Math.min(selection.index, keys.length - 1))
 }
 
+const asPageAct = ({ toolName, input }: PendingConfirmation): string | undefined => {
+  if (toolName !== PREVIEW_ACT_TOOL || typeof input !== "object" || input === null) return undefined
+  const about = (input as Readonly<Record<string, unknown>>)["description"]
+  return typeof about === "string" ? about : undefined
+}
+
+const namedCall = (toolName: string, input: unknown) =>
+  forgeCall(toolName, input) ?? setupCall(toolName, input)
+
 export const approvalTitle = (approval: Approval): string => {
   if (approval._tag === "change") return approval.change.filePath
   const plan = planOf(approval.confirmation)
   if (plan !== undefined) return plan.title
   const input = approval.confirmation.input
+  const forge = namedCall(approval.confirmation.toolName, input)
+  if (forge !== undefined) {
+    return forge.about === undefined ? forge.asks : `${forge.asks}: ${forge.about}`
+  }
   const command =
     typeof input === "object" && input !== null
       ? (input as Record<string, unknown>)["command"]
       : undefined
-  return typeof command === "string" ? command : approval.confirmation.toolName
+  if (typeof command === "string") return command
+  const about = asPageAct(approval.confirmation)
+  return about ?? approval.confirmation.toolName
 }
 
 export type RequestKind = "change" | "question" | "plan" | "command" | "tool"
@@ -151,6 +178,10 @@ export const requestLine = (approval: Approval): RequestLine => {
       detail: parseQuestions(approval.confirmation.input)?.[0]?.question ?? "A question for you",
     }
   const title = approvalTitle(approval)
+  const forge = namedCall(toolName, approval.confirmation.input)
+  if (forge !== undefined) {
+    return { kind: "tool", word: forge.asks, detail: forge.about ?? "" }
+  }
   if (planOf(approval.confirmation) !== undefined)
     return { kind: "plan", word: "Plan", detail: title }
   if (title !== toolName)

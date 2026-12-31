@@ -18,6 +18,7 @@ import {
   type GitVerb,
   isNoProject,
   MAX_SECRET_FINDINGS,
+  FORGE_ASKS,
   isCommandTool,
   type SecretFinding,
   DEFAULT_DAEMON_PORT,
@@ -30,6 +31,10 @@ import {
   effectiveSettingsOf,
   ruleFor,
   type AgentProvider,
+  alwaysAsks,
+  type AppPart,
+  type ScheduledTask,
+  APP_TOOL_NAMES,
   AUTO_TOOLS,
   type Autonomy,
   autonomyAfterPlan,
@@ -74,6 +79,7 @@ import {
   type TimeSpent,
   type OpenedThread,
   type PendingConfirmation,
+  OUTSIDE_PATH,
   PLAN_TOOL,
   PlanUsageUnavailable,
   type Project,
@@ -175,6 +181,7 @@ import {
 import { CheckpointStore, diffTotals } from "../checkpoints/CheckpointStore.ts"
 import { CheckpointRepo } from "../db/CheckpointRepo.ts"
 import { AgentCommentRepo } from "../db/AgentCommentRepo.ts"
+import { ScheduleRepo } from "../db/ScheduleRepo.ts"
 import { QueueRepo, type QueuedRecord, queuedView } from "../db/QueueRepo.ts"
 import { UsageRepo } from "../db/UsageRepo.ts"
 import { DecisionRepo } from "../db/DecisionRepo.ts"
@@ -231,6 +238,10 @@ import { lastLines, shellReady } from "./sessionScripts.ts"
 import { makeProofOfWork } from "../checks/proofOfWork.ts"
 import { makeArena } from "../checks/arena.ts"
 import { makeCheckTools } from "../checks/agentTools.ts"
+import { makeAppTools } from "../agent/appTools.ts"
+import { makeSettingsSource } from "../agent/appSettings.ts"
+import { withoutSecrets } from "../agent/secretValues.ts"
+import { makeSetupTools } from "../agent/setupTools.ts"
 import {
   decodeThreadId,
   decodeThreadSend,
@@ -354,8 +365,10 @@ export class SessionService extends Context.Service<
       readonly model?: string | undefined
       readonly effort?: ReasoningEffort | undefined
       readonly autonomy?: Autonomy | undefined
+      readonly opener?: Pick<Session, "autonomy" | "afterPlan"> | undefined
       readonly lineage?: SessionLineage | undefined
       readonly worktreeBase?: string | undefined
+      readonly worktree?: boolean | undefined
       readonly groupId?: string | undefined
       readonly accountId?: string | undefined
       readonly excludedMemories?: ReadonlyArray<string> | undefined
@@ -692,6 +705,7 @@ export class SessionService extends Context.Service<
       const checkpoints = yield* CheckpointStore
       const checkpointRepo = yield* CheckpointRepo
       const queue = yield* QueueRepo
+      const schedules = yield* ScheduleRepo
       const agentComments = yield* AgentCommentRepo
       const usageRepo = yield* UsageRepo
       const cliUsage = yield* CliUsage
@@ -719,7 +733,13 @@ export class SessionService extends Context.Service<
       const turnStarts = new Map<string, { readonly commit: string; readonly folder: string }>()
       const turnMarks = new Map<string, Deferred.Deferred<void>>()
       const setups = new Map<string, SetupState>()
+      const nextMoves = new Map<string, string>()
+      const secretValues = new Map<string, Set<string>>()
       const startLock = yield* Semaphore.make(1)
+      yield* fs.remove(config.secretsDir, { recursive: true }).pipe(Effect.ignore)
+
+      const hideSecrets = <A>(sessionId: string, value: A): A =>
+        withoutSecrets(value, secretValues.get(sessionId))
 
       const now = Effect.map(DateTime.now, DateTime.formatIso)
 
@@ -820,7 +840,7 @@ export class SessionService extends Context.Service<
             sessionId: session.id,
             toolUseId: request.toolUseId,
             toolName: request.toolName,
-            input: request.input,
+            input: hideSecrets(session.id, request.input),
             status: "pending",
             ...(secrets.length === 0 ? {} : { secrets }),
             createdAt: yield* now,
@@ -876,7 +896,10 @@ export class SessionService extends Context.Service<
             createdAt: yield* now,
           }
           if (trace !== undefined) trace.asked = true
-          return yield* whileWaiting(session.id, approvals.requestChange(change))
+          return yield* whileWaiting(
+            session.id,
+            approvals.requestChange(hideSecrets(session.id, change)),
+          )
         })
 
       const currentAutonomy = (sessionId: string) =>
@@ -923,7 +946,10 @@ export class SessionService extends Context.Service<
             projectId: session.projectId,
             toolUseId: request.toolUseId,
             toolName: request.toolName,
-            summary: describeCall(request.toolName, request.input).slice(0, MAX_DECISION_SUMMARY),
+            summary: hideSecrets(session.id, describeCall(request.toolName, request.input)).slice(
+              0,
+              MAX_DECISION_SUMMARY,
+            ),
             decision: entry.decision.behavior,
             decidedBy: entry.decidedBy,
             autonomy: entry.autonomy,
@@ -938,6 +964,18 @@ export class SessionService extends Context.Service<
 
       const secretsLeaving = (session: Session, request: ToolPermissionRequest) =>
         Effect.gen(function* () {
+          if (request.toolName === FORGE_ASKS.pr_create) {
+            const current = Option.getOrElse(yield* repo.get(session.id), () => session)
+            const branch = threadBranch(current)
+            return branch === null
+              ? []
+              : yield* scanUnpushed(
+                  git,
+                  session.worktreePath,
+                  branch,
+                  yield* sensitivePatterns(session),
+                )
+          }
           if (!isCommandTool(request.toolName)) return []
           const input = request.input
           const command =
@@ -1039,7 +1077,9 @@ export class SessionService extends Context.Service<
               const guarded =
                 granted === "auto" && placement?.protectedPath !== undefined ? "review" : granted
               const mode =
-                secrets.length > 0
+                secrets.length > 0 ||
+                placement?.outsidePath !== undefined ||
+                alwaysAsks(request.toolName, request.input)
                   ? "confirm"
                   : guarded === "auto" && sensitivePath !== undefined
                     ? tool === "review"
@@ -1053,7 +1093,17 @@ export class SessionService extends Context.Service<
                 case "review":
                   return yield* review(session, request, trace)
                 case "confirm":
-                  return yield* confirm(session, request, trace, secrets)
+                  return yield* confirm(
+                    session,
+                    placement?.outsidePath === undefined
+                      ? request
+                      : {
+                          ...request,
+                          input: { ...request.input, [OUTSIDE_PATH]: placement.outsidePath },
+                        },
+                    trace,
+                    secrets,
+                  )
               }
             })
             if (decision.behavior === "deny") state.denied.add(request.toolUseId)
@@ -1309,8 +1359,9 @@ export class SessionService extends Context.Service<
         return yield* usage.otherAccounts(session.provider, refresh)
       })
 
-      const handleRaw = (session: Session, state: ActiveRun) => (raw: unknown) =>
+      const handleRaw = (session: Session, state: ActiveRun) => (said: unknown) =>
         Effect.gen(function* () {
+          const raw = hideSecrets(session.id, said)
           const normalized = PROVIDER_TRAITS[session.provider].normalize(raw)
           if ("unreadable" in normalized && normalized.unreadable !== undefined) {
             yield* state.logUnreadable(normalized.unreadable, raw)
@@ -1417,6 +1468,8 @@ export class SessionService extends Context.Service<
             state.inTurn = false
             yield* setTasks(session.id, state, onlyBackground(state.tasks))
             yield* followBranch(session.id)
+            const moveNext = nextMoves.get(session.id)
+            nextMoves.delete(session.id)
             if (state.interrupted) {
               yield* setStatus(session.id, "interrupted")
               yield* scheduleArenaEvaluation(session.id)
@@ -1431,7 +1484,8 @@ export class SessionService extends Context.Service<
               yield* setStatus(session.id, "idle")
               if (changedFiles) yield* autoVerify(session.id, added.id)
               yield* scheduleArenaEvaluation(session.id)
-              yield* deliverNextQueued(session.id)
+              if (moveNext === undefined) yield* deliverNextQueued(session.id)
+              else yield* Effect.forkIn(moveThenSend(session.id, moveNext), serviceScope)
             }
             state.interrupted = false
             if (state.settled !== undefined) yield* Deferred.succeed(state.settled, undefined)
@@ -1550,6 +1604,7 @@ export class SessionService extends Context.Service<
               ? yield* extensions.projectMcpServers(session.worktreePath)
               : {}
             const scope = yield* Scope.fork(serviceScope)
+            yield* Scope.addFinalizer(scope, forgetSecretFiles(session.id))
             const denied = new Set<string>()
             const offered = yield* preferences.tools
             const remembers = (yield* preferences.workflow).memory
@@ -1584,6 +1639,17 @@ export class SessionService extends Context.Service<
                       threads: threadControl(session),
                     }
                   : {}),
+                ...(offered.setup
+                  ? { setup: setupTools(session, decide(session, { denied })) }
+                  : {}),
+                app: {
+                  offered: APP_TOOL_NAMES.filter((name) =>
+                    name === "memory_search"
+                      ? remembers && !isNoProject(session.projectId)
+                      : offered.openThread,
+                  ),
+                  call: appTools(session),
+                },
                 ...(skillCatalog.length > 0
                   ? {
                       skills: {
@@ -1638,7 +1704,15 @@ export class SessionService extends Context.Service<
                       }),
                     }
                   : {}),
-                ...(offered.forge ? { forge: makeForgeTools(session.id, forgeTools.source) } : {}),
+                ...(offered.forge
+                  ? {
+                      forge: makeForgeTools({
+                        sessionId: session.id,
+                        source: forgeTools.source,
+                        decide: decide(session, { denied }),
+                      }),
+                    }
+                  : {}),
                 ...(offered.visuals ? { visuals: showVisual } : {}),
                 ...(remembers && !isNoProject(session.projectId)
                   ? {
@@ -2519,6 +2593,34 @@ export class SessionService extends Context.Service<
         return (yield* repo.get(id)).pipe(Option.getOrElse(() => current))
       })
 
+      const moveThenSend = (sessionId: string, next: string): Effect.Effect<void> =>
+        setupWorktree(sessionId).pipe(
+          Effect.andThen(sendMessage(sessionId, `Continue in the worktree: ${next}`)),
+          Effect.catch((error) =>
+            Effect.andThen(
+              addMessage(sessionId, {
+                _tag: "notice",
+                level: "warning",
+                text: `The thread did not move to a worktree: ${error.message || error._tag}`,
+              }),
+              deliverNextQueued(sessionId),
+            ),
+          ),
+        )
+
+      const keepSecret = (session: Session, value: string) =>
+        Effect.gen(function* () {
+          const dir = join(config.secretsDir, session.id)
+          const path = join(dir, randomUUID())
+          yield* fs.makeDirectory(dir, { recursive: true, mode: 0o700 })
+          yield* fs.writeFileString(path, value, { mode: 0o600 })
+          secretValues.set(session.id, new Set([...(secretValues.get(session.id) ?? []), value]))
+          return path
+        }).pipe(Effect.mapError((error) => error.message))
+
+      const forgetSecretFiles = (sessionId: string) =>
+        fs.remove(join(config.secretsDir, sessionId), { recursive: true }).pipe(Effect.ignore)
+
       const threadModel = (provider: AgentProvider, requested: string | undefined | null) =>
         Effect.gen(function* () {
           const product = PROVIDER_NAMES[provider]
@@ -2623,6 +2725,112 @@ export class SessionService extends Context.Service<
           )
           return yield* checkpoints.fileDiffs(child.id, child.worktreePath, first.value.commit, end)
         })
+
+      const said = (error: { readonly message: string; readonly _tag: string }) =>
+        error.message || error._tag
+
+      const settingsSource = makeSettingsSource(preferences)
+
+      const changed = (part: AppPart) => () => events.publishApp({ _tag: "Changed", part })
+
+      const projectChanged = () => Effect.andThen(events.publishListChanged, changed("projects")())
+
+      const setupTools = (session: Session, ask: ReturnType<typeof decide>) =>
+        makeSetupTools({
+          project: Effect.mapError(projects.get(session.projectId), said),
+          rename: (name) =>
+            projects
+              .rename(session.projectId, name)
+              .pipe(Effect.mapError(said), Effect.tap(projectChanged)),
+          save: (settings) =>
+            projects
+              .setSettings(session.projectId, settings)
+              .pipe(Effect.mapError(said), Effect.tap(projectChanged)),
+          servers: Effect.map(extensions.list(undefined), ({ mcpServers }) => mcpServers),
+          addServer: (name, transport) =>
+            extensions
+              .saveMcpServer(null, name, transport)
+              .pipe(Effect.mapError(said), Effect.tap(changed("extensions"))),
+          turnServer: (name, on) =>
+            extensions
+              .setMcpServerEnabled(name, on)
+              .pipe(Effect.mapError(said), Effect.tap(changed("extensions"))),
+          removeServer: (name) =>
+            extensions
+              .removeMcpServer(name)
+              .pipe(Effect.mapError(said), Effect.tap(changed("extensions"))),
+          settings: {
+            ...settingsSource,
+            save: (part, change) =>
+              Effect.tap(settingsSource.save(part, change), changed("preferences")),
+          },
+          setTheme: (change) => events.publishApp({ _tag: "ThemeSet", change }),
+          schedules: Effect.map(schedules.list, (tasks) =>
+            tasks.filter((task) => task.projectId === session.projectId),
+          ),
+          schedule: (draft) =>
+            Effect.gen(function* () {
+              const provider = draft.provider ?? session.provider
+              const model = yield* threadModel(provider, draft.model).pipe(
+                Effect.mapError((error) => error.reason),
+              )
+              const task: ScheduledTask = {
+                id: randomUUID(),
+                projectId: session.projectId,
+                title: draft.title,
+                prompt: draft.prompt,
+                provider,
+                model: model ?? null,
+                effort: draft.effort,
+                autonomy: yield* currentAutonomy(session.id),
+                worktree: draft.worktree && !isNoProject(session.projectId),
+                repeat: draft.repeat,
+                nextRunAt: draft.at,
+                lastRunAt: null,
+                lastSessionId: null,
+                problem: null,
+                createdAt: yield* now,
+              }
+              yield* schedules.add(task)
+              yield* changed("schedules")()
+              return task
+            }),
+          unschedule: (id) => Effect.tap(schedules.remove(id), changed("schedules")),
+          canMove: Effect.gen(function* () {
+            const current = yield* Effect.mapError(get(session.id), said)
+            if (isNoProject(current.projectId)) {
+              return yield* Effect.fail("it has no project, so no repository.")
+            }
+            if (current.inWorktree) {
+              return yield* Effect.fail(`it already works in a worktree, on ${current.branch}.`)
+            }
+          }),
+          moveNext: (next) => Effect.sync(() => void nextMoves.set(session.id, next)),
+          keepSecret: (value) => keepSecret(session, value),
+          decide: ask,
+        })
+
+      const appTools = (session: Session) => {
+        return makeAppTools({
+          session,
+          threads: repo.listAll,
+          projects: projects.list,
+          search: repo.search,
+          entries: (thread) =>
+            Effect.map(threadEntries(thread.id, session.provider), ({ entries }) => entries),
+          rename: (id, title) => Effect.mapError(rename(id, title), said),
+          pin: (id, pinned) => Effect.mapError(setPinned(id, pinned), said),
+          archive: (id, archived) => Effect.mapError(setArchived(id, archived), said),
+          markUnread: (id, unread) => Effect.mapError(setUnread(id, unread), said),
+          usage: repo.getUsage(session.id),
+          otherUsage: usage.otherAccounts(session.provider, false),
+          memories: memories.selection({
+            projectId: session.projectId,
+            provider: session.provider,
+            sessionId: session.id,
+          }),
+        })
+      }
 
       const threadControl =
         (parent: Session) =>
@@ -3271,6 +3479,7 @@ export class SessionService extends Context.Service<
           resumeFallback.delete(sessionId)
         }
         relocated.delete(sessionId)
+        nextMoves.delete(sessionId)
         yield* approvals.forgetAllowed(sessionId)
 
         const sameAgentAsBefore =

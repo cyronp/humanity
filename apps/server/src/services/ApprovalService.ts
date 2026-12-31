@@ -18,6 +18,7 @@ import {
   QuestionAnswers,
   SecretFinding,
   SessionId,
+  SETUP_ASKS,
   TALK_ABOUT_IT_MESSAGE,
 } from "@humanity/contracts"
 import {
@@ -156,6 +157,7 @@ export interface DecisionOptions {
 export interface ConfirmationOptions extends DecisionOptions {
   readonly answers?: QuestionAnswers | undefined
   readonly startIn?: Autonomy | undefined
+  readonly secret?: string | undefined
 }
 
 const approvalId = (approval: Approval): string =>
@@ -457,10 +459,17 @@ export class ApprovalService extends Context.Service<
             const comment = options.comment?.trim()
             const isQuestion = confirmation.toolName === QUESTION_TOOL
             const isPlan = confirmation.toolName === PLAN_TOOL
+            const isSecret = confirmation.toolName === SETUP_ASKS.request_secret
             const allowed = options.decision === "allow"
             const answers = isQuestion && allowed ? options.answers : undefined
 
-            if (allowed && options.allowForSession === true && !isQuestion && !isPlan) {
+            if (
+              allowed &&
+              options.allowForSession === true &&
+              !isQuestion &&
+              !isPlan &&
+              !isSecret
+            ) {
               allowInSession(confirmation.sessionId, confirmation.toolName)
             }
 
@@ -476,9 +485,11 @@ export class ApprovalService extends Context.Service<
             yield* publish({ _tag: "confirmation", confirmation: resolved }, "ApprovalResolved")
             const added = isPlan
               ? { startIn: options.startIn, note: comment }
-              : answers === undefined
-                ? undefined
-                : { answers }
+              : isSecret
+                ? { secret: options.secret }
+                : answers === undefined
+                  ? undefined
+                  : { answers }
             const decision: PermissionDecision = allowed
               ? {
                   behavior: "allow",

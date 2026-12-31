@@ -53,10 +53,19 @@ describe("the visual tools", () => {
       "mcp__humanity__show_numbers",
       "mcp__humanity__show_comparison",
       "mcp__humanity__show_timeline",
+      "mcp__humanity__show_page",
     ])
     for (const tool of VISUAL_TOOLS) expect(toolMode(tool)).toBe("auto")
     expect(toolMode("mcp__other__show_chart")).toBe("confirm")
     expect(visualIn("mcp__other__show_chart", chart)).toBeUndefined()
+  })
+
+  it("takes a page with a height the chat has room for", () => {
+    const page = { title: "Two layouts", html: "<main>A</main>" }
+    expect(problemOf("show_page", page)).toBeUndefined()
+    expect(problemOf("show_page", { ...page, height: 480 })).toBeUndefined()
+    expect(problemOf("show_page", { ...page, height: 5_000 })).toBeDefined()
+    expect(problemOf("show_page", { ...page, html: " " })).toContain("must not be blank")
   })
 
   it("say what to fix, every problem at once", () => {

@@ -1,6 +1,7 @@
 import { createRootRoute, Link, Outlet } from "@tanstack/react-router"
 import { type CSSProperties, lazy, Suspense } from "react"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
+import { AppEvents } from "@/features/app/AppEvents"
 import { AppHeaderHost } from "@/features/layout/AppHeader"
 import { WithAppPanel } from "@/features/layout/AppPanel"
 import { NextThreadShortcut } from "@/features/attention/NextThreadShortcut"
@@ -105,6 +106,7 @@ function RootLayout() {
         </AppHeaderHost>
       </SidebarInset>
       <SettingsDialog />
+      <AppEvents />
       <NotificationWatcher />
       <UnreadWatcher />
       <NextThreadShortcut />

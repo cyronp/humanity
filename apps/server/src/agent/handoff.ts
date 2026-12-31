@@ -5,6 +5,11 @@ import {
   PATCH_TOOL,
   PROVIDER_NAMES,
   QUESTION_TOOL,
+  describePreviewAct,
+  forgeCall,
+  setupCall,
+  PREVIEW_ACT_TOOL,
+  PreviewAct,
   POWERSHELL_TOOL,
   SHELL_TOOL,
   checksOverview,
@@ -24,6 +29,7 @@ import {
   visualIn,
   visualText,
 } from "@humanity/contracts"
+import { Option, Schema } from "effect"
 import { isRecord } from "../unknown.ts"
 
 export interface HistoryEntry {
@@ -118,6 +124,14 @@ export const describeCall = (name: string, input: unknown): string => {
   if (suggestion !== undefined) {
     return `Suggested keeping a ${suggestion.kind}: ${oneLine(suggestion.statement)}`
   }
+  const forge = forgeCall(name, input)
+  if (forge !== undefined) {
+    return forge.about === undefined ? forge.done : `${forge.done}: ${oneLine(forge.about)}`
+  }
+  const setup = setupCall(name, input)
+  if (setup !== undefined) {
+    return setup.about === undefined ? setup.done : `${setup.done}: ${oneLine(setup.about)}`
+  }
   switch (name) {
     case SHELL_TOOL:
     case POWERSHELL_TOOL: {
@@ -145,6 +159,19 @@ export const describeCall = (name: string, input: unknown): string => {
         ? "Inspected the Browser's page"
         : `Inspected \`${selector}\` in the Browser's page`
     }
+    case PREVIEW_ACT_TOOL:
+    case "mcp__humanity__preview_act": {
+      const act = Schema.decodeUnknownOption(PreviewAct)(fields)
+      return `Used the Browser's page${Option.isSome(act) ? `: ${oneLine(describePreviewAct(act.value))}` : ""}`
+    }
+    case "mcp__humanity__preview_wait_for":
+      return `Waited for ${stringField(fields, "text", "selector") ?? "the Browser's page"} in the Browser`
+    case "mcp__humanity__preview_resize":
+      return "Resized the Browser's page"
+    case "mcp__humanity__preview_record":
+      return fields["action"] === "stop"
+        ? "Stopped recording the Browser's page"
+        : "Started recording the Browser's page"
     case "mcp__humanity__preview_list_servers":
       return "Listed the local servers"
     case TERMINAL_RESTART_TOOL:
@@ -154,12 +181,6 @@ export const describeCall = (name: string, input: unknown): string => {
       return `Ran the project's checks${stringField(fields, "suite") === undefined ? "" : ` (${stringField(fields, "suite")})`}`
     case "mcp__humanity__scan_secrets":
       return "Scanned for secrets"
-    case "mcp__humanity__pr_status":
-      return "Read the pull request's status"
-    case "mcp__humanity__pr_comments":
-      return "Read the pull request's comments"
-    case "mcp__humanity__ci_logs":
-      return `Read the CI log${stringField(fields, "check_name") === undefined ? "" : ` of ${stringField(fields, "check_name")}`}`
     case "mcp__humanity__comment_on_changes":
       return `Left comments on the changes: ${head(oneLine(commentsText(fields)), VISUAL_EXCERPT)}`
     case "mcp__humanity__resolve_comments":
@@ -170,6 +191,18 @@ export const describeCall = (name: string, input: unknown): string => {
       return `Sent a message to thread ${stringField(fields, "thread_id") ?? ""}`.trimEnd()
     case "mcp__humanity__thread_diff":
       return `Read the changes of thread ${stringField(fields, "thread_id") ?? ""}`.trimEnd()
+    case "mcp__humanity__thread_search": {
+      const query = stringField(fields, "query")
+      return query === undefined ? "Listed threads" : `Searched threads for "${oneLine(query)}"`
+    }
+    case "mcp__humanity__thread_read":
+      return `Read thread ${stringField(fields, "thread_id") ?? ""}`.trimEnd()
+    case "mcp__humanity__thread_organize":
+      return `Organized thread ${stringField(fields, "thread_id") ?? ""}`.trimEnd()
+    case "mcp__humanity__usage_status":
+      return "Read the plan's limits"
+    case "mcp__humanity__memory_search":
+      return "Searched the kept rules and decisions"
     case "mcp__humanity__thread_cancel":
       return `Stopped thread ${stringField(fields, "thread_id") ?? ""}`.trimEnd()
     case "Edit":

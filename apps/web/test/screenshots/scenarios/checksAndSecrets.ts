@@ -322,7 +322,7 @@ const gateTurn = toolTurn(
       name: "mcp__humanity__pr_status",
       input: {},
       output:
-        "This thread's branch has no pull request yet. The human opens one from Source control.",
+        "This thread's branch has no pull request yet. pr_create opens one when the human asks for it.",
     },
   ],
   -4,

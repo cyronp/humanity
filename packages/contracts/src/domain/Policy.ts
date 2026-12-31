@@ -40,6 +40,46 @@ export const THREAD_CONTROL_TOOLS: ReadonlyArray<string> =
 export const isThreadControlToolName = (name: string): name is ThreadControlToolName =>
   THREAD_CONTROL_TOOL_NAMES.some((each) => each === name)
 
+export const APP_TOOL_NAMES = [
+  "thread_search",
+  "thread_read",
+  "thread_organize",
+  "usage_status",
+  "memory_search",
+] as const
+export type AppToolName = (typeof APP_TOOL_NAMES)[number]
+
+export const APP_TOOLS: ReadonlyArray<string> = APP_TOOL_NAMES.map(humanityTool)
+
+export const isAppToolName = (name: string): name is AppToolName =>
+  APP_TOOL_NAMES.some((each) => each === name)
+
+export const SETUP_ASKS = {
+  project_update: "ProjectUpdate",
+  mcp_server_update: "McpServerUpdate",
+  settings_update: "SettingsUpdate",
+  theme_set: "ThemeSet",
+  schedule_task: "ScheduleTask",
+  worktree_handoff: "WorktreeHandoff",
+  request_secret: "SecretRequest",
+} as const
+export type SetupToolName = keyof typeof SETUP_ASKS
+
+export const SETUP_TOOL_NAMES = [
+  "project_update",
+  "mcp_server_update",
+  "settings_update",
+  "theme_set",
+  "schedule_task",
+  "worktree_handoff",
+  "request_secret",
+] as const satisfies ReadonlyArray<SetupToolName>
+
+export const SETUP_TOOLS: ReadonlyArray<string> = SETUP_TOOL_NAMES.map(humanityTool)
+
+export const isSetupToolName = (name: string): name is SetupToolName =>
+  SETUP_TOOL_NAMES.some((each) => each === name)
+
 export const TERMINAL_TOOL_NAMES = [
   "terminal_list",
   "terminal_read",
@@ -62,6 +102,10 @@ export const PREVIEW_TOOL_NAMES = [
   "preview_console_errors",
   "preview_screenshot",
   "preview_inspect",
+  "preview_act",
+  "preview_wait_for",
+  "preview_resize",
+  "preview_record",
 ] as const
 export type PreviewToolName = (typeof PREVIEW_TOOL_NAMES)[number]
 
@@ -71,6 +115,8 @@ export const isPreviewToolName = (name: string): name is PreviewToolName =>
   PREVIEW_TOOL_NAMES.some((each) => each === name)
 
 export const PREVIEW_NAVIGATE_TOOL = "PreviewNavigate"
+
+export const PREVIEW_ACT_TOOL = "PreviewAct"
 
 export const CHECK_TOOL_NAMES = ["run_checks", "scan_secrets"] as const
 export type CheckToolName = (typeof CHECK_TOOL_NAMES)[number]
@@ -82,7 +128,42 @@ export const isCheckToolName = (name: string): name is CheckToolName =>
 
 export const RUN_CHECKS_TOOL = "RunChecks"
 
-export const FORGE_TOOL_NAMES = ["pr_status", "pr_comments", "ci_logs"] as const
+export const FORGE_ASKS = {
+  pr_create: "PullRequestCreate",
+  pr_update: "PullRequestUpdate",
+  pr_comment: "PullRequestComment",
+  pr_review: "PullRequestReview",
+  pr_merge: "PullRequestMerge",
+  ci_rerun: "ChecksRerun",
+  issue_create: "IssueCreate",
+  issue_comment: "IssueComment",
+  issue_set_state: "IssueSetState",
+} as const
+export type ForgeWriteToolName = keyof typeof FORGE_ASKS
+export type ForgeAskName = (typeof FORGE_ASKS)[ForgeWriteToolName]
+
+export const isForgeAskName = (name: string): name is ForgeAskName =>
+  Object.values(FORGE_ASKS).some((each) => each === name)
+
+export const FORGE_TOOL_NAMES = [
+  "pr_status",
+  "pr_comments",
+  "ci_logs",
+  "pr_list",
+  "pr_read",
+  "pr_watch",
+  "issue_list",
+  "issue_read",
+  "pr_create",
+  "pr_update",
+  "pr_comment",
+  "pr_review",
+  "pr_merge",
+  "ci_rerun",
+  "issue_create",
+  "issue_comment",
+  "issue_set_state",
+] as const
 export type ForgeToolName = (typeof FORGE_TOOL_NAMES)[number]
 
 export const FORGE_TOOLS: ReadonlyArray<string> = FORGE_TOOL_NAMES.map(humanityTool)
@@ -95,6 +176,7 @@ export const VISUAL_TOOL_NAMES = [
   "show_numbers",
   "show_comparison",
   "show_timeline",
+  "show_page",
 ] as const
 export type VisualToolName = (typeof VISUAL_TOOL_NAMES)[number]
 
@@ -131,6 +213,8 @@ export const AUTO_TOOLS: ReadonlyArray<string> = [
   THREAD_HISTORY_TOOL,
   THREAD_RESULT_TOOL,
   ...THREAD_CONTROL_TOOLS,
+  ...APP_TOOLS,
+  ...SETUP_TOOLS,
   ...TERMINAL_TOOLS,
   ...PREVIEW_TOOLS,
   ...CHECK_TOOLS,
@@ -184,6 +268,15 @@ export const mayChangeFiles = (toolName: string) =>
   !TODO_TOOLS.includes(toolName)
 
 const EDIT_TOOLS: ReadonlyArray<string> = ["Edit", "Write", "NotebookEdit", PATCH_TOOL]
+
+export const OUTSIDE_PATH = "outside"
+
+export const outsidePathOf = (toolName: string, input: unknown): string | undefined => {
+  if (!EDIT_TOOLS.includes(toolName) || typeof input !== "object" || input === null)
+    return undefined
+  const path = (input as Readonly<Record<string, unknown>>)[OUTSIDE_PATH]
+  return typeof path === "string" ? path : undefined
+}
 
 export const toolMode = (toolName: string): ToolMode =>
   toolName === QUESTION_TOOL

@@ -108,6 +108,15 @@ describe("normalizeSdkMessage", () => {
     })
   })
 
+  it("names the tools a tool search found", () => {
+    expect(
+      toolResultText([
+        { type: "tool_reference", tool_name: "mcp__humanity__pr_create" },
+        { type: "tool_reference", tool_name: "WebSearch" },
+      ]),
+    ).toBe("mcp__humanity__pr_create\nWebSearch")
+  })
+
   it("treats echoed prompts as nothing new", () => {
     expect(
       normalizeSdkMessage({

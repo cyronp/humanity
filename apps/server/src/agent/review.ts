@@ -36,10 +36,7 @@ export type ReviewTarget =
   | { readonly _tag: "Confirm" }
   | { readonly _tag: "Deny"; readonly message: string }
 
-const outsideMessage = (rawPath: string, workdir: string) =>
-  `DENIED: ${rawPath} is outside the folder this session works in (${workdir}). Only files inside it can be changed.`
-
-const patchDenial = (input: Record<string, unknown>, worktree: string): string | undefined => {
+const patchDenial = (input: Record<string, unknown>): string | undefined => {
   const changes = input["changes"]
   if (!Array.isArray(changes) || changes.length === 0) return "The patch names no files."
   for (const change of changes as ReadonlyArray<unknown>) {
@@ -47,11 +44,6 @@ const patchDenial = (input: Record<string, unknown>, worktree: string): string |
     const path = file["path"]
     if (!Predicate.isString(path) || path.trim() === "")
       return "The patch has a file without a path."
-    const movePath = file["movePath"]
-    for (const rawPath of Predicate.isString(movePath) ? [path, movePath] : [path]) {
-      const absolutePath = isAbsolute(rawPath) ? resolve(rawPath) : resolve(worktree, rawPath)
-      if (!isInsideDir(worktree, absolutePath)) return outsideMessage(rawPath, worktree)
-    }
   }
   return undefined
 }
@@ -62,7 +54,7 @@ export const reviewTarget = (
   worktree: string,
 ): ReviewTarget => {
   if (toolName === PATCH_TOOL) {
-    const denial = patchDenial(input, worktree)
+    const denial = patchDenial(input)
     return denial === undefined ? { _tag: "Confirm" } : { _tag: "Deny", message: denial }
   }
   if (SIMULATORS[toolName] === undefined) return { _tag: "Confirm" }
@@ -71,36 +63,12 @@ export const reviewTarget = (
     return { _tag: "Deny", message: `The ${toolName} call has no file_path.` }
   }
   const absolutePath = isAbsolute(rawPath) ? resolve(rawPath) : resolve(worktree, rawPath)
-  if (!isInsideDir(worktree, absolutePath)) {
-    return {
-      _tag: "Deny",
-      message: outsideMessage(rawPath, worktree),
-    }
-  }
+  if (!isInsideDir(worktree, absolutePath)) return { _tag: "Confirm" }
   return {
     _tag: "Target",
     absolutePath,
     filePath: relative(worktree, absolutePath).split(sep).join("/"),
   }
-}
-
-export const outsideWorktreeDenial = (
-  toolName: string,
-  input: Record<string, unknown>,
-  worktree: string,
-): string | undefined => {
-  const target = reviewTarget(toolName, input, worktree)
-  if (target._tag === "Deny") return target.message
-  if (target._tag === "Target") return undefined
-  for (const key of ["file_path", "notebook_path"]) {
-    const rawPath = input[key]
-    if (!Predicate.isString(rawPath) || rawPath.trim() === "") continue
-    const absolutePath = isAbsolute(rawPath) ? resolve(rawPath) : resolve(worktree, rawPath)
-    if (!isInsideDir(worktree, absolutePath)) {
-      return outsideMessage(rawPath, worktree)
-    }
-  }
-  return undefined
 }
 
 export type PlannedChange =
@@ -188,6 +156,7 @@ const realPathOf = async (path: string): Promise<string | undefined> => {
 export interface EditPlacement {
   readonly denial: string | undefined
   readonly protectedPath: string | undefined
+  readonly outsidePath: string | undefined
 }
 
 export const placeEdit = (
@@ -196,19 +165,24 @@ export const placeEdit = (
   worktree: string,
 ): Effect.Effect<EditPlacement> =>
   Effect.promise(async (): Promise<EditPlacement> => {
-    const lexical = outsideWorktreeDenial(toolName, input, worktree)
-    if (lexical !== undefined) return { denial: lexical, protectedPath: undefined }
+    const target = reviewTarget(toolName, input, worktree)
+    if (target._tag === "Deny") {
+      return { denial: target.message, protectedPath: undefined, outsidePath: undefined }
+    }
     const root = await realpath(worktree).catch(() => undefined)
     let protectedPath: string | undefined
+    let outsidePath: string | undefined
     for (const rawPath of editedPaths(toolName, input)) {
       const absolutePath = isAbsolute(rawPath) ? resolve(rawPath) : resolve(worktree, rawPath)
       const real = root === undefined ? undefined : await realPathOf(absolutePath)
-      if (root === undefined || real === undefined || !isInsideDir(root, real)) {
+      if (root === undefined || real === undefined) {
         return {
-          denial: `DENIED: ${rawPath} leads outside the folder this session works in (${worktree}), through a link. Only files inside it can be changed.`,
+          denial: `DENIED: Humanity could not tell where ${rawPath} leads, so nothing was changed.`,
           protectedPath: undefined,
+          outsidePath: undefined,
         }
       }
+      if (!isInsideDir(root, real)) outsidePath ??= real
       if (
         protectedPath === undefined &&
         (isProtectedPath(relative(worktree, absolutePath)) || isProtectedPath(relative(root, real)))
@@ -216,5 +190,5 @@ export const placeEdit = (
         protectedPath = rawPath
       }
     }
-    return { denial: undefined, protectedPath }
+    return { denial: undefined, protectedPath, outsidePath }
   })

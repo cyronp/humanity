@@ -524,6 +524,7 @@ describe("SessionService", () => {
           forge: false,
           visuals: false,
           review: false,
+          setup: false,
         })
         const terminalsOnly = yield* sessions.create({ projectId: project.id, prompt: "hi" })
         yield* waitForStatus(terminalsOnly.id, "idle")
@@ -548,6 +549,7 @@ describe("SessionService", () => {
           forge: false,
           visuals: false,
           review: false,
+          setup: false,
         })
         const neither = yield* sessions.create({ projectId: project.id, prompt: "hi" })
         yield* waitForStatus(neither.id, "idle")
@@ -600,6 +602,7 @@ describe("SessionService", () => {
           forge: false,
           visuals: false,
           review: false,
+          setup: false,
         })
         const toolsOfRun = (index: number) =>
           Effect.gen(function* () {
@@ -639,6 +642,7 @@ describe("SessionService", () => {
           forge: false,
           visuals: false,
           review: false,
+          setup: false,
         })
         const off = yield* sessions.create({ projectId: project.id, prompt: "hi" })
         yield* waitForStatus(off.id, "idle")
@@ -1344,6 +1348,17 @@ describe("SessionService", () => {
         assert.isTrue(stranger.isError)
         const empty = yield* call("thread_send", { thread_id: childId, prompt: "  " })
         assert.isTrue(empty.isError)
+
+        const found = yield* call("thread_search", { query: "added b.ts" })
+        assert.include(found.content[0]?.text, childId)
+        const read = yield* call("thread_read", { thread_id: childId })
+        assert.include(read.content[0]?.text, "Added b.ts.")
+        yield* call("thread_organize", { thread_id: childId, title: "Files", pinned: true })
+        const organized = yield* sessions.get(childId)
+        assert.strictEqual(organized.title, "Files")
+        assert.isNotNull(organized.pinnedAt)
+        const usage = yield* call("usage_status", {})
+        assert.include(usage.content[0]?.text, "This thread, Claude Code")
       }).pipe(Effect.provide(services(home, script)))
     }),
   )
