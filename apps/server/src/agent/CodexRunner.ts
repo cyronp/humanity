@@ -692,7 +692,7 @@ export const startCodexRun =
           const said = yield* withMentions(options.cwd, message)
           const active = turn?.id
           if (server === undefined || threadId === undefined || active === undefined) {
-            return false
+            return "rejected" as const
           }
           return yield* server
             .request("turn/steer", {
@@ -701,14 +701,15 @@ export const startCodexRun =
               input: codexUserInput(said),
             })
             .pipe(
-              Effect.as(true),
-              Effect.orElseSucceed(() => false),
+              Effect.as("accepted" as const),
+              Effect.orElseSucceed(() => "rejected" as const),
             )
         })
 
       return {
         messages: Stream.fromQueue(outbox),
         send: (message: AgentUserMessage) => Queue.offer(inbox, message).pipe(Effect.asVoid),
+        steering: "native" as const,
         steer: steerTurn,
         interrupt: interruptTurn,
         setModel: (next: string | undefined) =>

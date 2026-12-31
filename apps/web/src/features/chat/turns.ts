@@ -13,6 +13,7 @@ import {
   THREAD_HISTORY_TOOL,
   plural,
   type TurnChanges,
+  withoutGoalSignal,
 } from "@humanity/contracts"
 import { type Edit, editTotals } from "@/features/tools/edits"
 import { stringField } from "@/features/tools/inputs"
@@ -136,6 +137,13 @@ const stepOf = (block: AssistantBlock): Step | undefined => {
 const stepsOf = (blocks: ReadonlyArray<AssistantBlock>): ReadonlyArray<Step> =>
   blocks.map(stepOf).filter((step) => step !== undefined)
 
+const withoutSignals = (reply: ReadonlyArray<ReplyPart>): ReadonlyArray<ReplyPart> =>
+  reply.flatMap((part): ReadonlyArray<ReplyPart> => {
+    if (part._tag !== "text") return [part]
+    const text = withoutGoalSignal(part.text)
+    return text === part.text ? [part] : text.trim() === "" ? [] : [{ ...part, text }]
+  })
+
 export const turnParts = (messages: ReadonlyArray<ChatMessage>): TurnParts => {
   let init: Content<"system_init"> | undefined
   let result: Content<"result"> | undefined
@@ -156,7 +164,7 @@ export const turnParts = (messages: ReadonlyArray<ChatMessage>): TurnParts => {
     }
   }
   const { work, reply } = splitReply(all)
-  return { init, steps: stepsOf(work), reply, subagents, result }
+  return { init, steps: stepsOf(work), reply: withoutSignals(reply), subagents, result }
 }
 
 export type PhaseKind = "explore" | "edit" | "run" | "integration" | "other" | "notes"

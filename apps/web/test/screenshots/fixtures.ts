@@ -13,6 +13,7 @@ import {
   type Session,
   type SessionEvent,
   SessionId,
+  type ThreadGoal,
   type TodoList,
   type ToolCall,
   type TurnChanges,
@@ -244,6 +245,7 @@ export const snapshot = (options: {
   readonly tasks?: ReadonlyArray<RunningTask>
   readonly agentComments?: ReadonlyArray<AgentComment>
   readonly suggestion?: string
+  readonly goal?: ThreadGoal
 }): SessionEvent => ({
   _tag: "Snapshot",
   session: options.session,
@@ -264,6 +266,7 @@ export const snapshot = (options: {
   tasks: options.tasks ?? [],
   agentComments: options.agentComments ?? [],
   suggestion: options.suggestion ?? null,
+  goal: options.goal ?? null,
 })
 
 export interface Scenario {

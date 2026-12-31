@@ -291,7 +291,11 @@ export class SessionRepo extends Context.Service<
         readonly model?: string | null
         readonly effort?: ReasoningEffort | null
         readonly branch?: string
-        readonly worktree?: { readonly branch: string; readonly path: string }
+        readonly worktree?: {
+          readonly branch: string
+          readonly path: string
+          readonly shared?: boolean
+        }
         readonly detachImport?: true
         readonly pinnedAt?: string | null
         readonly archivedAt?: string | null
@@ -604,7 +608,11 @@ export class SessionRepo extends Context.Service<
           readonly model?: string | null
           readonly effort?: ReasoningEffort | null
           readonly branch?: string
-          readonly worktree?: { readonly branch: string; readonly path: string }
+          readonly worktree?: {
+            readonly branch: string
+            readonly path: string
+            readonly shared?: boolean
+          }
           readonly detachImport?: true
           readonly pinnedAt?: string | null
           readonly archivedAt?: string | null
@@ -847,7 +855,7 @@ export class SessionRepo extends Context.Service<
               : {
                   branch: changes.worktree.branch,
                   worktree_path: changes.worktree.path,
-                  in_worktree: 1,
+                  in_worktree: changes.worktree.shared === true ? 0 : 1,
                 }),
           })}
           WHERE id = ${sessionId}

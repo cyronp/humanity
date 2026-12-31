@@ -1,5 +1,8 @@
 import { useAtomSet } from "@effect/atom-react"
 import {
+  type AgentCapabilities,
+  type ThreadGoal,
+  type DeliveryStatus,
   acceptsMessages,
   type Autonomy,
   DEFAULT_ACCOUNT,
@@ -9,19 +12,23 @@ import {
   PROVIDER_STEERS,
   type QueuedMessage,
   type ReasoningEffort,
+  RESUME_MESSAGE,
   type Session,
   type SessionUsage,
   type ToolCall,
 } from "@humanity/contracts"
 import { Exit } from "effect"
-import { ArrowUp, Clock, CornerDownLeft, RotateCcw, Square } from "lucide-react"
+import { ArrowUp, Clock, CornerDownLeft, Info, Play, RotateCcw, Square, X } from "lucide-react"
 import { type FormEvent, memo, type Ref, useImperativeHandle, useRef, useState } from "react"
+import { IconButton } from "@/components/IconButton"
 import { Button } from "@/components/ui/button"
 import type { PromptInsertion } from "@/features/extensions/prompt"
 import { AutonomyPicker } from "@/features/policy/AutonomyPicker"
 import { ModelPicker } from "@/features/providers/ModelPicker"
 import type { ModelChoice } from "@/features/providers/models"
 import {
+  sideChatAtom,
+  goalAtom,
   interruptAtom,
   searchSessionFilesAtom,
   searchSymbolsAtom,
@@ -49,7 +56,10 @@ import { VoiceButton } from "@/features/voice/VoiceButton"
 import { useTool } from "@/features/workflow/useWorkflow"
 import { AddMenu } from "./AddMenu.tsx"
 import { KeyHint, SendButton, SendMenu, type SendWay, StopButton } from "./ChatBox.tsx"
-import { ShelfError } from "./ComposerShelf.tsx"
+import { useOpenBeside } from "@/features/panes/openBeside"
+import { readComposerDraft, swapDraft } from "@/features/session/drafts"
+import { ShelfError, ShelfRow } from "./ComposerShelf.tsx"
+import { GOAL_OPTIONS, GoalRow, GoalSetupRow } from "./GoalRow.tsx"
 import { sentMessage } from "./sentMessage.ts"
 import { PromptBox, usePromptDraft } from "./PromptBox.tsx"
 
@@ -66,6 +76,17 @@ export interface ComposerHandle {
 
 type Way = "usual" | "steer" | "stop" | "now"
 
+const deliveryLabel: Record<DeliveryStatus, string> = {
+  submitted: "Sent to the provider. Receipt unconfirmed.",
+  accepted: "Accepted for this turn.",
+  providerQueued: "Queued by the agent.",
+  queued: "Could not join this turn. Queued for the next one.",
+  budget: "Waiting for a higher budget.",
+  uncertain: "Delivery is uncertain. Check the conversation before resending.",
+  scheduled: "Scheduled.",
+  sent: "Sent.",
+}
+
 const ALT_ENTER = [isMac() ? "⌥" : "Alt", "Enter"]
 
 export const Composer = memo(function Composer({
@@ -73,7 +94,10 @@ export const Composer = memo(function Composer({
   project,
   usage,
   queued,
+  capabilities,
+  goal,
   stopped,
+  stoppedByRestart = false,
   suggestion,
   history,
   toolCalls,
@@ -82,8 +106,11 @@ export const Composer = memo(function Composer({
   readonly session: Session
   readonly project: Project
   readonly usage: SessionUsage
+  readonly capabilities?: AgentCapabilities | undefined
+  readonly goal?: ThreadGoal | null | undefined
   readonly queued: ReadonlyArray<QueuedMessage>
   readonly stopped: string | null
+  readonly stoppedByRestart?: boolean
   readonly suggestion: string | null
   readonly history?: ReadonlyArray<string> | undefined
   readonly toolCalls: Readonly<Record<string, ToolCall>>
@@ -102,6 +129,12 @@ export const Composer = memo(function Composer({
   const [{ sendKey }] = useUiPreferences()
 
   const { run: send, error, pending, setError } = useAction(sendMessageAtom)
+  const side = useAction(sideChatAtom)
+  const goals = useAction(goalAtom)
+  const openBeside = useOpenBeside()
+  const [goalOptions, setGoalOptions] = useState(GOAL_OPTIONS)
+  const [notice, setNotice] = useState<string>()
+  const retry = useRef<{ id: string; body: string } | undefined>(undefined)
   const autonomyChange = useAction(setAutonomyAtom)
   const updateModel = useAtomSet(setModelAtom, { mode: "promiseExit" })
   const moveThread = useAtomSet(switchProviderAtom, { mode: "promiseExit" })
@@ -161,27 +194,106 @@ export const Composer = memo(function Composer({
     !draft.blocks.some((block) => block.kind === "citation")
       ? (suggestion ?? undefined)
       : undefined
-  const blocked = disabled || pending || lost || files.reading || empty
+  const command = /^\/(goal|side|btw)(?:\s|$)/.exec(text.trimStart())?.[1]
+  const isGoal = command === "goal"
+  const bareCommand = !voice.active && /^\/(goal|side|btw)\s*$/.test(text.trimStart())
+  const blocked =
+    disabled ||
+    pending ||
+    side.pending ||
+    goals.pending ||
+    lost ||
+    files.reading ||
+    empty ||
+    bareCommand
+  const stash = () => {
+    if (files.reading || voice.active || pending) return
+    const current = readComposerDraft(sessionId)
+    const previous = swapDraft(sessionId, current)
+    if (
+      !previous.text &&
+      !previous.attachments.length &&
+      !previous.blocks.length &&
+      !current.text &&
+      !current.attachments.length &&
+      !current.blocks.length
+    ) {
+      setNotice("No stored draft in this thread.")
+      return
+    }
+    draft.restoreDraft(previous)
+    setNotice(
+      previous.text || previous.attachments.length || previous.blocks.length
+        ? "Draft restored."
+        : "Draft stored for this thread. Press " + modKey() + "+S to restore.",
+    )
+  }
 
   const submit = async (way: Way = "usual") => {
     if (blocked || (!voice.active && draft.holdForBlanks())) return
     const said = await draft.heard()
     if (said === "") return
+    setError(undefined)
+    side.setError(undefined)
+    goals.setError(undefined)
     setLastWay(way)
-    const exit = await send({
-      payload: {
-        sessionId,
-        text: said,
-        ...draft.extras,
-        ...(way === "steer" ? { steer: true } : {}),
-        ...(way === "stop" ? { stopFirst: true } : {}),
-        ...(way === "usual" && sendAt !== undefined ? { sendAt } : {}),
-      },
-    })
+    setNotice(undefined)
+    if (command) {
+      const question = said.replace(/\/(goal|side|btw)\s*/, "").trim()
+      if (files.items.length) {
+        setError("Send attachments in the thread first.")
+        return
+      }
+      if (isGoal) {
+        const action =
+          question === "pause" || question === "clear" || question === "resume"
+            ? question
+            : undefined
+        if (!question) {
+          setError("Describe your goal after /goal.")
+          return
+        }
+        const result = await goals.run({
+          payload: {
+            sessionId,
+            command: action
+              ? { _tag: action }
+              : { _tag: "start", spec: { objective: question, ...goalOptions } },
+          },
+        })
+        if (Exit.isSuccess(result)) draft.sent()
+      } else {
+        if (!question) {
+          setError("Write a question after /side.")
+          return
+        }
+        const result = await side.run({ payload: { sessionId, question } })
+        if (Exit.isSuccess(result)) {
+          draft.sent()
+          openBeside(result.value)
+        }
+      }
+      return
+    }
+    const payload = {
+      sessionId,
+      text: said,
+      ...draft.extras,
+      ...(way === "steer" ? { steer: true } : {}),
+      ...(way === "stop" ? { stopFirst: true } : {}),
+      ...(way === "usual" && sendAt !== undefined ? { sendAt } : {}),
+    }
+    const body = JSON.stringify(payload)
+    const commandId = retry.current?.body === body ? retry.current.id : crypto.randomUUID()
+    retry.current = { id: commandId, body }
+    const exit = await send({ payload: { ...payload, commandId } })
     if (Exit.isSuccess(exit)) {
-      draft.sent()
-      const waits = way === "usual" && (busy || sendAt !== undefined)
-      if (!waits) sentMessage.send(sessionId)
+      retry.current = undefined
+      const status = exit.value
+      if (status !== "uncertain") draft.sent()
+      if (way === "steer" || status === "uncertain" || status === "budget")
+        setNotice(deliveryLabel[status])
+      if (status === "sent" || status === "accepted") sentMessage.send(sessionId)
     }
     focus()
   }
@@ -218,71 +330,81 @@ export const Composer = memo(function Composer({
   }
 
   const usualKeys = sendKey === "enter" ? ["Enter"] : [modKey(), "Enter"]
-  const steers = PROVIDER_STEERS[provider] && files.items.length === 0
-  const ways: ReadonlyArray<SendWay> = busy
-    ? [
-        {
-          id: "queue",
-          icon: Clock,
-          label: "Queue",
-          detail: "Goes when this turn ends.",
-          keys: usualKeys,
-          onSelect: () => void submit(),
-        },
-        {
-          id: "steer",
-          icon: CornerDownLeft,
-          label: "Steer now",
-          detail: steers
-            ? "Joins the running turn."
-            : PROVIDER_STEERS[provider]
-              ? "Files are sent when the turn ends."
-              : `Not available in ${PROVIDER_NAMES[provider]}.`,
-          keys: ALT_ENTER,
-          disabled: !steers,
-          onSelect: () => void submit("steer"),
-        },
-        {
-          id: "stop",
-          icon: Square,
-          label: "Stop, then send",
-          detail: "Drops what is left of this turn.",
-          onSelect: () => void submit("stop"),
-        },
-      ]
-    : sendAt === undefined
-      ? []
-      : [
+  const steers =
+    (capabilities ? capabilities.steering !== "none" : PROVIDER_STEERS[provider]) &&
+    files.items.length === 0
+  const ways: ReadonlyArray<SendWay> = command
+    ? []
+    : busy
+      ? [
           {
-            id: "timed",
+            id: "queue",
             icon: Clock,
-            label: `Send at ${formatWhen(sendAt)}`,
-            detail: "Waits for the limit to reset.",
+            label: "Queue",
+            detail: "Goes when this turn ends.",
             keys: usualKeys,
             onSelect: () => void submit(),
           },
           {
-            id: "now",
-            icon: ArrowUp,
-            label: "Send now",
-            detail: "Tries again at once.",
+            id: "steer",
+            icon: CornerDownLeft,
+            label: "Steer now",
+            detail: steers
+              ? capabilities?.steering === "inbox"
+                ? "Passes the message to the provider."
+                : "Tries to join the running turn."
+              : files.items.length > 0
+                ? "Files are sent when the turn ends."
+                : `Not available in ${PROVIDER_NAMES[provider]}.`,
             keys: ALT_ENTER,
-            onSelect: () => void submit("now"),
+            disabled: !steers,
+            onSelect: () => void submit("steer"),
+          },
+          {
+            id: "stop",
+            icon: Square,
+            label: "Stop, then send",
+            detail: "Drops what is left of this turn.",
+            onSelect: () => void submit("stop"),
           },
         ]
+      : sendAt === undefined
+        ? []
+        : [
+            {
+              id: "timed",
+              icon: Clock,
+              label: `Send at ${formatWhen(sendAt)}`,
+              detail: "Waits for the limit to reset.",
+              keys: usualKeys,
+              onSelect: () => void submit(),
+            },
+            {
+              id: "now",
+              icon: ArrowUp,
+              label: "Send now",
+              detail: "Tries again at once.",
+              keys: ALT_ENTER,
+              onSelect: () => void submit("now"),
+            },
+          ]
 
   const sendButton = (
     <SendButton
       ready={!blocked}
       disabled={blocked}
-      sending={pending}
-      timed={sendAt !== undefined}
+      sending={pending || side.pending || goals.pending}
+      timed={!command && sendAt !== undefined}
       label={
-        busy
-          ? "Send when the agent finishes"
-          : sendAt === undefined
-            ? "Send"
-            : `Send at ${formatWhen(sendAt)}`
+        command
+          ? isGoal
+            ? "Send goal command"
+            : "Ask in side chat"
+          : busy
+            ? "Send when the agent finishes"
+            : sendAt === undefined
+              ? "Send"
+              : `Send at ${formatWhen(sendAt)}`
       }
       {...(ways.length > 0 && !empty ? { className: "rounded-r-none" } : {})}
     />
@@ -290,6 +412,13 @@ export const Composer = memo(function Composer({
 
   return (
     <form
+      onKeyDown={(event) => {
+        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+          event.preventDefault()
+          event.stopPropagation()
+          stash()
+        }
+      }}
       onSubmit={(event: FormEvent) => {
         event.preventDefault()
         void submit()
@@ -302,7 +431,7 @@ export const Composer = memo(function Composer({
         onSubmit={() => void submit()}
         history={history}
         onAltSend={
-          busy
+          busy && steers
             ? () => void submit("steer")
             : sendAt === undefined
               ? undefined
@@ -325,6 +454,39 @@ export const Composer = memo(function Composer({
         }
         shelf={
           <>
+            {isGoal && !/^\/goal\s+(pause|clear|resume)\s*$/.test(text) && (
+              <GoalSetupRow options={goalOptions} onChange={setGoalOptions} />
+            )}
+            {goal && !isGoal && (
+              <GoalRow sessionId={sessionId} goal={goal} busy={busy} action={goals} />
+            )}
+            {goal == null && stoppedByRestart && !busy && (
+              <ShelfRow icon={<RotateCcw />} title="The agent stopped midway.">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  disabled={pending || lost}
+                  onClick={() => void send({ payload: { sessionId, text: RESUME_MESSAGE } })}
+                >
+                  <Play />
+                  Resume
+                </Button>
+              </ShelfRow>
+            )}
+            {notice && (
+              <ShelfRow icon={<Info />} title={notice}>
+                <IconButton
+                  type="button"
+                  variant="muted"
+                  size="icon-xs"
+                  label="Dismiss"
+                  onClick={() => setNotice(undefined)}
+                >
+                  <X />
+                </IconButton>
+              </ShelfRow>
+            )}
             <ThreadRows
               session={session}
               project={project}
@@ -335,11 +497,6 @@ export const Composer = memo(function Composer({
               toolCalls={toolCalls}
               actions={{
                 insert: (block, label) => insert({ kind: "block", text: block, label }),
-                edit: (queuedText, attached) => {
-                  setText(text.trim() === "" ? queuedText : `${queuedText}\n\n${text}`)
-                  if (attached.length > 0) void files.add(attached)
-                  focus()
-                },
                 focus,
                 openModelPicker: () => setPickerOpen(true),
               }}
@@ -352,8 +509,10 @@ export const Composer = memo(function Composer({
             {library && draft.saving && <SaveTemplateRow draft={draft} projectId={projectId} />}
             <ShelfError
               title="Not sent."
-              message={error}
+              message={error ?? side.error ?? goals.error}
               onDismiss={() => {
+                side.setError(undefined)
+                goals.setError(undefined)
                 setError(undefined)
                 focus()
               }}
@@ -401,6 +560,14 @@ export const Composer = memo(function Composer({
             ) : (
               <>
                 <AddMenu
+                  onCommand={(prefix) => {
+                    if (prefix === "stash") {
+                      stash()
+                      return
+                    }
+                    setText(prefix + text)
+                    requestAnimationFrame(() => textarea.current?.focus())
+                  }}
                   projectId={projectId}
                   onFiles={(picked) => void files.add(picked)}
                   onInsert={insert}

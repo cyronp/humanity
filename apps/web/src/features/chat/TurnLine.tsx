@@ -84,6 +84,19 @@ export function TurnLine({
     if (changes === undefined || onShowTurnChanges === undefined) requestGitView(owner, "changes")
     else onShowTurnChanges(changes)
   }
+  const failed = steps.some(
+    (step) => isToolStep(step) && ["denied", "failed"].includes(stateOf(step, context)),
+  )
+  if (!open && !live && !pending && (!failed || outcome?.check?.passed === true))
+    return (
+      <CollapsibleTrigger
+        className={cn(PART, "cursor-pointer text-2sm text-muted-foreground hover:text-foreground")}
+        aria-label="Show the steps"
+      >
+        {ms === undefined ? "Show work" : "Worked for " + formatWorked(ms)}
+        <ChevronRight className="size-3.5" />
+      </CollapsibleTrigger>
+    )
   const edited = outcome !== undefined && (
     <>
       Edited

@@ -21,8 +21,12 @@ const parentGone = Effect.callback<void>((resume) => {
   process.stdin.resume()
 })
 
+const exitsWithParent = process.env["HUMANITY_EXIT_WITH_PARENT"] === "1"
+
+for (const name of Object.keys(process.env)) {
+  if (name.toUpperCase().startsWith("HUMANITY_")) delete process.env[name]
+}
+
 const launch = Daemon.pipe(Layer.provide(Config), Layer.launch)
 
-NodeRuntime.runMain(
-  process.env["HUMANITY_EXIT_WITH_PARENT"] === "1" ? Effect.raceFirst(launch, parentGone) : launch,
-)
+NodeRuntime.runMain(exitsWithParent ? Effect.raceFirst(launch, parentGone) : launch)

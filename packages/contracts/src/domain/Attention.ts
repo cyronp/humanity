@@ -1,9 +1,9 @@
-import type { Session } from "./Session.ts"
+import { goalGoesOn, type Session } from "./Session.ts"
 import type { ThreadTelemetry } from "./Telemetry.ts"
 
 export type AttentionLevel = "needs-you" | "review" | "working" | "recent"
 
-type Thread = Pick<Session, "status"> & { readonly archivedAt?: string | null | undefined }
+type Thread = Pick<Session, "status" | "goal"> & { readonly archivedAt?: string | null | undefined }
 type Facts = Pick<ThreadTelemetry, "backgroundAgents" | "toReview" | "pullRequest"> | undefined
 
 const isSettled = (thread: Thread) =>
@@ -27,7 +27,7 @@ export const checksFailed = (thread: Thread, facts: Facts): boolean =>
 
 export const attentionLevel = (thread: Thread, facts: Facts): AttentionLevel => {
   if (thread.status === "waiting_for_human" || thread.status === "error") return "needs-you"
-  if (thread.status === "running") return "working"
+  if (thread.status === "running" || goalGoesOn(thread.goal)) return "working"
   if (!isSettled(thread)) return "recent"
   if (worksInBackground(facts)) return "working"
   if (checksFailed(thread, facts)) return "needs-you"

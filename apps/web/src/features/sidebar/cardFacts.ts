@@ -81,6 +81,7 @@ const LABELS: Readonly<Record<Exclude<NowKind, RequestKind>, string>> = {
   checks: "Checks failed",
   review: "Ready to review",
   merging: "Waiting to merge",
+  later: "Not started",
 }
 
 const ownChanges = (telemetry: ThreadTelemetry | undefined): CardChanges | undefined => {

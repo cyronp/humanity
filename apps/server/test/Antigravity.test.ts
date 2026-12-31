@@ -349,6 +349,32 @@ describe("antigravityProfile", () => {
 })
 
 describe("antigravityPlanUsage", () => {
+  it("keeps independent agy model families and windows, including untouched limits", () => {
+    const groups = [
+      {
+        name: "Gemini models",
+        buckets: [{ window: "5h", remaining_fraction: 0, reset_time: "2027-01-01T01:00:00Z" }],
+      },
+      {
+        name: "Claude and GPT models",
+        buckets: [
+          { window: "weekly", remaining_fraction: 1, reset_time: "1970-01-01T00:00:00Z" },
+          { window: "5h" },
+        ],
+      },
+    ]
+    const parse = (status: string) =>
+      antigravityPlanUsage(JSON.stringify({ status, command: { name: "usage", data: { groups } } }))
+    assert.deepStrictEqual(parse("SUCCESS"), {
+      fiveHour: null,
+      sevenDay: null,
+      models: [
+        { name: "Gemini 5-hour limit", utilization: 100, resetsAt: "2027-01-01T01:00:00.000Z" },
+        { name: "Claude and GPT 7-day limit", utilization: 0, resetsAt: null },
+      ],
+    })
+    assert.isUndefined(parse("FAILED"))
+  })
   it("reads 5-hour and weekly quotas from agy usage JSON", () => {
     const plan = antigravityPlanUsage(
       JSON.stringify({

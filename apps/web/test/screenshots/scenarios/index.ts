@@ -52,7 +52,7 @@ import { forgeScenarios } from "./agentForge.ts"
 import { agentReview, agentReviewWide } from "./agentReview.ts"
 import { planScenarios } from "./planFirst.ts"
 import { changesCommitted, changesScopes, changesWide } from "./diffScopes.ts"
-import { agentTrace, agentTraceThinking } from "./trace.ts"
+import { agentTrace, delegatedTrace, agentTraceThinking, restartedTrace } from "./trace.ts"
 import { chatVisuals } from "./visuals.ts"
 import { liveTurn } from "./liveTurn.ts"
 import { working } from "./working.ts"
@@ -105,6 +105,8 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   "first-setup": firstSetup,
   "first-setup-projects": firstSetupProjects,
   "first-setup-no-history": firstSetupNoHistory,
+  "agent-team": delegatedTrace,
+  "agent-restarted": restartedTrace,
   "agent-trace": agentTrace,
   "agent-trace-thinking": agentTraceThinking,
   "chat-visuals": chatVisuals,

@@ -41,7 +41,11 @@ import type { StoredAttachment } from "@/features/session/drafts"
 import { describeCause } from "@/lib/errors"
 import { AttachmentStrip } from "./AttachmentStrip.tsx"
 import { CHIP, CHIP_MEDIA, CHIP_TEXT } from "./BlockChip.tsx"
-import { collectGalleryImages, registerGalleryImage, useOpenImageLightbox } from "./ImageLightbox.tsx"
+import {
+  collectGalleryImages,
+  registerGalleryImage,
+  useOpenImageLightbox,
+} from "./ImageLightbox.tsx"
 
 interface DraftAttachment {
   readonly id: string
@@ -194,6 +198,10 @@ export function useAttachmentDraft(initial: ReadonlyArray<StoredAttachment> = []
     dragging,
     add,
     remove,
+    restore: (saved: ReadonlyArray<StoredAttachment>) => {
+      clear()
+      setItems(restore(saved))
+    },
     clear,
     onPaste,
     dropProps,

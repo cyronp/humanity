@@ -1,6 +1,7 @@
 import {
   CircleAlert,
   CircleX,
+  Clock,
   FileDiff,
   GitMerge,
   MessageCircleQuestionMark,
@@ -31,6 +32,7 @@ export const NOW: Readonly<
   checks: { icon: CircleX, tone: "destructive" },
   review: { icon: FileDiff, tone: "success" },
   merging: { icon: GitMerge, tone: "active" },
+  later: { icon: Clock, tone: "active" },
 }
 
 export const MONO: ReadonlySet<NowKind> = new Set(["change", "command", "tool"])

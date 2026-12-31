@@ -76,7 +76,12 @@ export interface AgentUserMessage {
 export interface AgentRun {
   readonly messages: Stream.Stream<unknown, AgentRunError>
   readonly send: (message: AgentUserMessage) => Effect.Effect<void>
-  readonly steer?: ((message: AgentUserMessage) => Effect.Effect<boolean>) | undefined
+  readonly steering?: "native" | "inbox" | "concurrent"
+  readonly steer?:
+    | ((
+        message: AgentUserMessage,
+      ) => Effect.Effect<"accepted" | "submitted" | "providerQueued" | "rejected">)
+    | undefined
   readonly interrupt: Effect.Effect<void>
   readonly stopTask?: ((taskId: string) => Effect.Effect<void, AgentRunError>) | undefined
   readonly setModel: (model: string | undefined) => Effect.Effect<void, AgentRunError>

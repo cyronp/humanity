@@ -1151,7 +1151,7 @@ export const startAcpRun =
               connection === undefined ||
               sessionId === undefined
             ) {
-              return false
+              return "rejected" as const
             }
             const connected = connection
             const activeSession = sessionId
@@ -1163,15 +1163,20 @@ export const startAcpRun =
               links,
             })
             yield* connected.request("session/prompt", { sessionId: activeSession, prompt }).pipe(
-              Effect.catch((error) => Effect.logWarning("acp steer prompt failed", error.reason)),
+              Effect.catch(
+                () =>
+                  options.onNotice?.(
+                    "The agent could not confirm your follow-up. Check the reply before sending it again.",
+                  ) ?? Effect.void,
+              ),
               Effect.forkIn(own),
             )
-            return true
+            return "submitted" as const
           }
-          if (turn === undefined) return false
+          if (turn === undefined) return "rejected" as const
           return yield* steerWith(message.text).pipe(
-            Effect.as(true),
-            Effect.orElseSucceed(() => false),
+            Effect.as("providerQueued" as const),
+            Effect.orElseSucceed(() => "rejected" as const),
           )
         })
 
@@ -1180,7 +1185,10 @@ export const startAcpRun =
         send: (message: AgentUserMessage) => Queue.offer(inbox, message).pipe(Effect.asVoid),
         ...(profile.steer === undefined && profile.steerPrompt !== true
           ? {}
-          : { steer: steerTurn }),
+          : {
+              steering: profile.steerPrompt ? ("concurrent" as const) : ("native" as const),
+              steer: steerTurn,
+            }),
         interrupt: interruptTurn,
         setModel: (next: string | undefined) =>
           Effect.gen(function* () {

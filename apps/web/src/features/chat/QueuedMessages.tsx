@@ -1,13 +1,14 @@
 import {
   type AgentProvider,
-  type AttachmentUpload,
   PROVIDER_NAMES,
   PROVIDER_STEERS,
   type QueuedMessage,
   type SessionId,
 } from "@humanity/contracts"
+import { useAtomValue } from "@effect/atom-react"
 import { cn } from "cn"
 import { Exit } from "effect"
+import { AsyncResult } from "effect/reactivity"
 import {
   ArrowUp,
   ChevronDown,
@@ -23,16 +24,18 @@ import { Hint } from "@/components/Hint"
 import { IconButton } from "@/components/IconButton"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { reorderQueueAtom, sendQueuedNowAtom, unqueueAtom } from "@/features/session/atoms"
+import {
+  allSessionsAtom,
+  editQueuedAtom,
+  reorderQueueAtom,
+  sendQueuedNowAtom,
+  unqueueAtom,
+} from "@/features/session/atoms"
+import { threadNames } from "@/features/session/state"
 import { formatWhen } from "@/features/session/usage"
 import { useAction } from "@/lib/useAction"
 import { ShelfError, ShelfRow } from "./ComposerShelf.tsx"
 import { inOrder, moveTo, sameOrder } from "./queueOrder.ts"
-
-export const fileOfUpload = (upload: AttachmentUpload): File => {
-  const bytes = Uint8Array.from(atob(upload.data), (char) => char.charCodeAt(0))
-  return new File([bytes], upload.name)
-}
 
 export const sendNowHint = (
   provider: AgentProvider,
@@ -42,6 +45,9 @@ export const sendNowHint = (
   const joinsTurn = PROVIDER_STEERS[provider] && message.attachments.length === 0
   return busy && !joinsTurn ? "Sends when the turn ends" : undefined
 }
+
+const isLater = (message: QueuedMessage) =>
+  message.sendAt !== undefined || message.after !== undefined
 
 export interface QueueLine {
   readonly title: string
@@ -53,11 +59,14 @@ export const queueLine = (
   busy: boolean,
   queued: ReadonlyArray<QueuedMessage>,
   now = new Date(),
+  waitsFor = "another thread",
 ): QueueLine | undefined => {
   const [first] = queued
   if (first === undefined) return undefined
-  const next = queued.find((message) => message.sendAt === undefined)
+  const next = queued.find((message) => !isLater(message))
   const shown = next ?? first
+  if (shown.after !== undefined && queued.length === 1)
+    return { title: `Starts after ${waitsFor}.`, detail: shown.text }
   const at = shown.sendAt === undefined ? undefined : formatWhen(shown.sendAt, now)
   if (queued.length === 1) {
     if (at !== undefined) return { title: `Goes at ${at}.`, detail: shown.text }
@@ -75,6 +84,9 @@ export const queueLine = (
   }
 }
 
+const idsForEdit = (queued: ReadonlyArray<QueuedMessage>, message: QueuedMessage) =>
+  queued.some((item) => item.id === message.id && item.text === message.text)
+
 const QUEUE_DRAG_TYPE = "application/x-humanity-queued"
 
 export function QueuedMessages({
@@ -82,16 +94,33 @@ export function QueuedMessages({
   provider,
   busy,
   queued,
-  onEdit,
+  editable,
   onDone,
 }: {
   readonly sessionId: SessionId
   readonly provider: AgentProvider
   readonly busy: boolean
   readonly queued: ReadonlyArray<QueuedMessage>
-  readonly onEdit?: ((text: string, files: ReadonlyArray<File>) => void) | undefined
+  readonly editable?: boolean
   readonly onDone?: (() => void) | undefined
 }) {
+  const [editing, setEditing] = useState<{ message: QueuedMessage; text: string }>()
+  const editQueued = useAction(editQueuedAtom)
+  const saveEdit = async () => {
+    if (!editing) return
+    const result = await editQueued.run({
+      payload: {
+        sessionId,
+        queuedId: editing.message.id,
+        original: editing.message.text,
+        text: editing.text,
+      },
+    })
+    if (Exit.isSuccess(result)) {
+      setEditing(undefined)
+      onDone?.()
+    }
+  }
   const unqueue = useAction(unqueueAtom)
   const sendNow = useAction(sendQueuedNowAtom)
   const reorder = useAction(reorderQueueAtom)
@@ -103,22 +132,79 @@ export function QueuedMessages({
   const dropped = useRef(false)
 
   const shown = inOrder(queued, order)
-  const line = queueLine(provider, busy, shown)
+  const sessions = useAtomValue(allSessionsAtom)
+  const held = shown.find((message) => message.after !== undefined)
+  const line = queueLine(
+    provider,
+    busy,
+    shown,
+    undefined,
+    AsyncResult.isSuccess(sessions) && held?.after !== undefined
+      ? threadNames(held.after, sessions.value)
+      : undefined,
+  )
+  if (editing)
+    return (
+      <div className="p-2">
+        <textarea
+          aria-label="Edit queued message"
+          className="w-full resize-y rounded-md border p-2 text-sm"
+          value={editing.text}
+          disabled={editQueued.pending}
+          onChange={(e) => setEditing({ ...editing, text: e.target.value })}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.preventDefault()
+              e.stopPropagation()
+              setEditing(undefined)
+            } else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              if (editing.text.trim()) void saveEdit()
+            }
+          }}
+        />
+        <div className="flex items-center justify-end gap-2 text-xs">
+          <span className="mr-auto text-muted-foreground">
+            {editQueued.error ??
+              (idsForEdit(queued, editing.message)
+                ? "The original stays queued until saved."
+                : "The original is no longer queued.")}
+          </span>
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            onClick={() => {
+              setEditing(undefined)
+              onDone?.()
+            }}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            disabled={
+              editQueued.pending || !editing.text.trim() || !idsForEdit(queued, editing.message)
+            }
+            onClick={() => void saveEdit()}
+          >
+            Save
+          </Button>
+        </div>
+      </div>
+    )
   if (line === undefined) return null
   const ids = shown.map((message) => message.id)
   const disabled = working !== undefined
   const [only] = shown.length === 1 ? shown : []
-  const next = shown.find((message) => message.sendAt === undefined)
+  const next = shown.find((message) => !isLater(message))
 
-  const take = async (message: QueuedMessage, edit: boolean) => {
+  const take = async (message: QueuedMessage) => {
     setWorking(message.id)
-    const exit = await unqueue.run({ payload: { sessionId, queuedId: message.id } })
+    await unqueue.run({ payload: { sessionId, queuedId: message.id } })
     setWorking(undefined)
-    if (edit && Exit.isSuccess(exit)) {
-      onEdit?.(exit.value.text, exit.value.attachments.map(fileOfUpload))
-    } else {
-      onDone?.()
-    }
+    onDone?.()
   }
   const send = async (message: QueuedMessage) => {
     setWorking(message.id)
@@ -159,14 +245,17 @@ export function QueuedMessages({
             {busy ? <CornerDownLeft /> : <ArrowUp />}
           </IconButton>
         )}
-        {onEdit !== undefined && (
+        {editable && (
           <IconButton
             type="button"
             variant="muted"
             size="icon-xs"
             label="Edit"
             disabled={disabled}
-            onClick={() => void take(message, true)}
+            onClick={() => {
+              editQueued.setError(undefined)
+              setEditing({ message, text: message.text })
+            }}
           >
             <Pencil />
           </IconButton>
@@ -177,7 +266,7 @@ export function QueuedMessages({
           size="icon-xs"
           label="Remove"
           disabled={disabled}
-          onClick={() => void take(message, false)}
+          onClick={() => void take(message)}
         >
           <X />
         </IconButton>

@@ -1,3 +1,4 @@
+import { LiveOutput, streamOutput } from "./liveOutput.ts"
 import type { AppEvent, SessionEvent } from "@humanity/contracts"
 import { Context, Effect, Layer, PubSub, type Scope } from "effect"
 
@@ -15,6 +16,8 @@ const FORWARDED: ReadonlySet<SessionEvent["_tag"]> = new Set([
 export class SessionEvents extends Context.Service<
   SessionEvents,
   {
+    readonly toolOutput: (sessionId: string, only?: string) => ReturnType<typeof streamOutput>
+    readonly partial: (sessionId: string) => ReturnType<LiveOutput["snapshot"]> | undefined
     readonly publish: (sessionId: string, event: SessionEvent) => Effect.Effect<void>
     readonly subscribe: (
       sessionId: string,
@@ -34,6 +37,7 @@ export class SessionEvents extends Context.Service<
   static readonly layer = Layer.effect(
     SessionEvents,
     Effect.gen(function* () {
+      const outputs = new Map<string, LiveOutput>()
       const hubs = new Map<string, PubSub.PubSub<SessionEvent>>()
       const listChanged = yield* PubSub.sliding<void>(1)
       const app = yield* PubSub.sliding<AppEvent>(256)
@@ -63,13 +67,35 @@ export class SessionEvents extends Context.Service<
       )
 
       return SessionEvents.of({
+        partial: (id) => outputs.get(id)?.snapshot(),
+        toolOutput: (id, only) => streamOutput(() => outputs.get(id), only),
         publish: (sessionId, event) =>
-          Effect.flatMap(hub(sessionId), (pubsub) => PubSub.publish(pubsub, event)).pipe(
-            Effect.andThen(
-              FORWARDED.has(event._tag) ? PubSub.publish(all, { sessionId, event }) : Effect.void,
-            ),
-            Effect.asVoid,
-          ),
+          Effect.suspend(() => {
+            if (
+              event._tag === "SessionStatusChanged" &&
+              event.status !== "running" &&
+              event.status !== "waiting_for_human"
+            )
+              outputs.delete(sessionId)
+            if (
+              event._tag === "ToolOutputDelta" ||
+              event._tag === "TextDelta" ||
+              event._tag === "ThinkingDelta"
+            ) {
+              if (!outputs.has(sessionId)) outputs.set(sessionId, new LiveOutput())
+              if (event._tag === "ToolOutputDelta") {
+                outputs.get(sessionId)!.append(event)
+                return Effect.void
+              }
+            }
+            outputs.get(sessionId)?.observe(event)
+            return Effect.flatMap(hub(sessionId), (pubsub) => PubSub.publish(pubsub, event)).pipe(
+              Effect.andThen(
+                FORWARDED.has(event._tag) ? PubSub.publish(all, { sessionId, event }) : Effect.void,
+              ),
+              Effect.asVoid,
+            )
+          }),
         subscribeAll: PubSub.subscribe(all),
         subscribe: (sessionId) => Effect.flatMap(hub(sessionId), PubSub.subscribe),
         publishListChanged: PubSub.publish(listChanged, undefined).pipe(Effect.asVoid),
@@ -82,6 +108,7 @@ export class SessionEvents extends Context.Service<
         ).pipe(Effect.andThen(PubSub.subscribe(app))),
         forget: (sessionId) =>
           Effect.suspend(() => {
+            outputs.delete(sessionId)
             const existing = hubs.get(sessionId)
             if (existing === undefined) return Effect.void
             hubs.delete(sessionId)

@@ -4,6 +4,8 @@ import { Approval, TranscriptApproval } from "./Approval.ts"
 import { TurnChanges } from "./Checkpoint.ts"
 import { RunningTask } from "./RunningTask.ts"
 import {
+  ThreadGoal,
+  AgentCapabilities,
   ChatMessage,
   QueuedMessage,
   Session,
@@ -24,6 +26,10 @@ export type TranscriptPage = typeof TranscriptPage.Type
 
 export const SessionEvent = Schema.Union([
   Schema.TaggedStruct("Snapshot", {
+    draft: Schema.optional(Schema.String),
+    thinkingDraft: Schema.optional(Schema.String),
+    goal: Schema.optional(Schema.NullOr(ThreadGoal)),
+    capabilities: Schema.optional(AgentCapabilities),
     session: Session,
     messages: Schema.Array(ChatMessage),
     toolCalls: Schema.Array(ToolCall),
@@ -45,9 +51,11 @@ export const SessionEvent = Schema.Union([
   Schema.TaggedStruct("TurnChangesRecorded", { changes: TurnChanges }),
   Schema.TaggedStruct("UsageUpdated", { usage: SessionUsage }),
   Schema.TaggedStruct("SessionStatusChanged", {
+    capabilities: Schema.optional(AgentCapabilities),
     status: SessionStatus,
     error: Schema.NullOr(Schema.String),
   }),
+  Schema.TaggedStruct("GoalChanged", { goal: Schema.NullOr(ThreadGoal) }),
   Schema.TaggedStruct("SessionUpdated", { session: Session }),
   Schema.TaggedStruct("AgentMessage", { message: ChatMessage }),
   Schema.TaggedStruct("MessageRemoved", { messageId: Schema.String }),

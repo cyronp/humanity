@@ -1,3 +1,4 @@
+import { useReadingPosition } from "./useReadingPosition.ts"
 import { ChecksLine } from "./ChecksLine.tsx"
 import {
   type TranscriptApproval,
@@ -5,9 +6,11 @@ import {
   type ChatMessage,
   type MessageContent,
   PROVIDER_NAMES,
+  RESTART_NOTICE,
   type SessionId,
   type ToolCall,
   type TurnChanges,
+  withoutGoalSignal,
 } from "@humanity/contracts"
 import {
   ArrowRight,
@@ -109,7 +112,10 @@ const WINDOW_KEEP_TAIL = 40
 const WINDOW_ROOT_MARGIN = "1200px 0px"
 const DEFAULT_ITEM_HEIGHT = 160
 
-const trimDraft = (text: string) => (text.trim() === "" ? "" : text)
+const trimDraft = (text: string) => {
+  const shown = withoutGoalSignal(text)
+  return shown.trim() === "" ? "" : shown
+}
 
 export function MessageList({
   messages,
@@ -203,7 +209,8 @@ export function MessageList({
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
   const [content, setContent] = useState<HTMLDivElement | null>(null)
   const settles = focus === undefined && !startAtTop
-  usePinToEndWhileSettling(viewport, content, settles && waitingItem === undefined)
+  const restoring = useReadingPosition(thread?.id, viewport, settles && waitingItem === undefined)
+  usePinToEndWhileSettling(viewport, content, settles && waitingItem === undefined && !restoring)
   useKeepEndVisible(viewport, content, bottomInset + END_GAP)
   return (
     <TranscriptActionsContext value={provided}>
@@ -522,6 +529,7 @@ const TranscriptItemsList = memo(function TranscriptItemsList({
   readonly worktreePath: string
   readonly latestPlan: string | undefined
 }) {
+  const latest = items.findLast((item) => item._tag === "turn")
   const windowing = items.length > WINDOW_THRESHOLD
   const eagerCutoff = items.length - WINDOW_KEEP_TAIL
   return (
@@ -542,6 +550,7 @@ const TranscriptItemsList = memo(function TranscriptItemsList({
             {item._tag === "turn" ? (
               isLive && liveSessionId !== undefined ? (
                 <LiveAgentTurn
+                  latest={item === latest}
                   sessionId={liveSessionId}
                   messages={item.messages}
                   startedAt={item.startedAt}
@@ -557,6 +566,7 @@ const TranscriptItemsList = memo(function TranscriptItemsList({
                 />
               ) : (
                 <AgentTurn
+                  latest={item === latest}
                   messages={item.messages}
                   startedAt={item.startedAt}
                   live={isLive}
@@ -586,6 +596,7 @@ const TranscriptItemsList = memo(function TranscriptItemsList({
         return (
           <Fragment key={item.id}>
             <MessageScrollerItem
+              data-turn-anchor={item.id}
               messageId={item.id}
               style={
                 item.id === focusedItem || index >= items.length - EAGER_ITEMS
@@ -727,6 +738,8 @@ const TranscriptEntry = memo(function TranscriptEntry({
     case "notice":
       return content.forkedFrom !== undefined && content.level === "info" ? (
         <ForkLine from={content.forkedFrom} detail={content.text} />
+      ) : content.text === RESTART_NOTICE ? (
+        <RestartLine />
       ) : (
         <Notice content={content} />
       )
@@ -906,6 +919,16 @@ function Notice({ content }: { readonly content: Content<"notice"> }) {
       {content.level === "info" ? <Info /> : <TriangleAlert />}
       <AlertDescription>{content.text}</AlertDescription>
     </Alert>
+  )
+}
+
+function RestartLine() {
+  return (
+    <div role="separator" className="flex items-center gap-3 py-2 text-xs text-muted-foreground">
+      <span className="h-px min-w-4 flex-1 bg-border" />
+      Humanity restarted
+      <span className="h-px min-w-4 flex-1 bg-border" />
+    </div>
   )
 }
 

@@ -1,4 +1,10 @@
-import { AttachmentUpload, type QueuedMessage } from "@humanity/contracts"
+import {
+  goalGoesOn,
+  ThreadGoal,
+  DeliveryStatus,
+  AttachmentUpload,
+  type QueuedMessage,
+} from "@humanity/contracts"
 import { Context, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient, SqlSchema } from "effect/sql"
 
@@ -10,6 +16,7 @@ export interface QueuedRecord {
   readonly mentions: ReadonlyArray<string>
   readonly createdAt: string
   readonly sendAt?: string | null
+  readonly after?: ReadonlyArray<string>
   readonly position?: number
 }
 
@@ -21,6 +28,7 @@ const QueuedRow = Schema.Struct({
   mentions_json: Schema.String,
   created_at: Schema.String,
   send_at: Schema.NullOr(Schema.String),
+  after_json: Schema.NullOr(Schema.String),
   position: Schema.Number,
 })
 
@@ -37,8 +45,11 @@ const toRecord = (row: typeof QueuedRow.Type): QueuedRecord => ({
   mentions: Option.getOrElse(decodeMentions(row.mentions_json), () => []),
   createdAt: row.created_at,
   sendAt: row.send_at,
+  after: row.after_json === null ? [] : Option.getOrElse(decodeMentions(row.after_json), () => []),
   position: row.position,
 })
+
+export const isHeld = (record: QueuedRecord): boolean => (record.after ?? []).length > 0
 
 export const queuedView = (record: QueuedRecord): QueuedMessage => ({
   id: record.id,
@@ -46,16 +57,31 @@ export const queuedView = (record: QueuedRecord): QueuedMessage => ({
   attachments: record.uploads.map((upload) => upload.name),
   createdAt: record.createdAt,
   ...(record.sendAt == null ? {} : { sendAt: record.sendAt }),
+  ...(isHeld(record) ? { after: record.after } : {}),
 })
 
 export class QueueRepo extends Context.Service<
   QueueRepo,
   {
+    readonly goals: Effect.Effect<Map<string, ThreadGoal>>
+    readonly updateGoal: (id: string, goal: ThreadGoal | null) => Effect.Effect<void>
+    readonly submitOnce: <E>(
+      sessionId: string,
+      id: string,
+      send: Effect.Effect<DeliveryStatus, E>,
+    ) => Effect.Effect<DeliveryStatus, E>
     readonly add: (record: QueuedRecord) => Effect.Effect<void>
     readonly list: (sessionId: string) => Effect.Effect<ReadonlyArray<QueuedRecord>>
     readonly take: (sessionId: string, id: string) => Effect.Effect<Option.Option<QueuedRecord>>
+    readonly edit: (
+      sessionId: string,
+      id: string,
+      original: string,
+      text: string,
+    ) => Effect.Effect<boolean>
     readonly reorder: (sessionId: string, ids: ReadonlyArray<string>) => Effect.Effect<void>
     readonly scheduled: Effect.Effect<ReadonlyArray<QueuedRecord>>
+    readonly held: Effect.Effect<ReadonlyArray<QueuedRecord>>
     readonly release: (id: string) => Effect.Effect<void>
   }
 >()("humanity/QueueRepo") {
@@ -90,6 +116,13 @@ export class QueueRepo extends Context.Service<
           sql`SELECT * FROM queued_messages WHERE send_at IS NOT NULL ORDER BY send_at, position`,
       })
 
+      const findHeld = SqlSchema.findAll({
+        Request: Schema.Void,
+        Result: QueuedRow,
+        execute: () =>
+          sql`SELECT * FROM queued_messages WHERE after_json IS NOT NULL ORDER BY rowid`,
+      })
+
       const add = (record: QueuedRecord) =>
         Effect.gen(function* () {
           const position = record.position ?? (yield* lastPosition(record.sessionId)).last + 1
@@ -102,6 +135,7 @@ export class QueueRepo extends Context.Service<
               mentions_json: JSON.stringify(record.mentions),
               created_at: record.createdAt,
               send_at: record.sendAt ?? null,
+              after_json: isHeld(record) ? JSON.stringify(record.after) : null,
               position,
             })}
           `
@@ -139,13 +173,82 @@ export class QueueRepo extends Context.Service<
         Effect.orDie,
       )
 
+      const held = findHeld(undefined).pipe(
+        Effect.map((rows) => rows.map(toRecord)),
+        Effect.orDie,
+      )
+
       const release = (id: string) =>
-        sql`UPDATE queued_messages SET send_at = NULL WHERE id = ${id}`.pipe(
+        sql`UPDATE queued_messages SET send_at = NULL, after_json = NULL WHERE id = ${id}`.pipe(
           Effect.asVoid,
           Effect.orDie,
         )
 
-      return QueueRepo.of({ add, list, take, reorder, scheduled, release })
+      const submitOnce = <E>(
+        sessionId: string,
+        id: string,
+        send: Effect.Effect<DeliveryStatus, E>,
+      ) =>
+        Effect.gen(function* () {
+          const claim =
+            yield* sql`INSERT OR IGNORE INTO message_receipts (session_id, command_id, status)
+            VALUES (${sessionId}, ${id}, 'uncertain') RETURNING command_id`.pipe(Effect.orDie)
+          if (!claim.length) {
+            const rows =
+              yield* sql`SELECT status FROM message_receipts WHERE session_id = ${sessionId} AND command_id = ${id}`.pipe(
+                Effect.orDie,
+              )
+            return Schema.decodeUnknownSync(DeliveryStatus)(rows[0]?.status ?? "uncertain")
+          }
+          const status = yield* send.pipe(
+            Effect.tapError(() =>
+              sql`DELETE FROM message_receipts WHERE session_id = ${sessionId} AND command_id = ${id}`.pipe(
+                Effect.orDie,
+              ),
+            ),
+          )
+          yield* sql`UPDATE message_receipts SET status = ${status} WHERE session_id = ${sessionId} AND command_id = ${id}`.pipe(
+            Effect.orDie,
+          )
+          return status
+        })
+
+      const goals = Effect.gen(function* () {
+        const rows = yield* sql<{ session_id: string; goal: string }>`SELECT * FROM thread_goals`
+        const map = new Map<string, ThreadGoal>()
+        for (const row of rows) {
+          const found = Schema.decodeUnknownOption(Schema.fromJsonString(ThreadGoal))(row.goal)
+          if (Option.isSome(found))
+            map.set(
+              row.session_id,
+              goalGoesOn(found.value.status) ? { ...found.value, status: "paused" } : found.value,
+            )
+        }
+        return map
+      }).pipe(Effect.orDie)
+      const updateGoal = (id: string, goal: ThreadGoal | null) =>
+        (goal === null
+          ? sql`DELETE FROM thread_goals WHERE session_id = ${id}`
+          : sql`INSERT OR REPLACE INTO thread_goals (session_id, goal) VALUES (${id}, ${JSON.stringify(goal)})`
+        ).pipe(Effect.orDie, Effect.asVoid)
+      const edit = (sessionId: string, id: string, original: string, text: string) =>
+        sql`UPDATE queued_messages SET text=${text} WHERE session_id=${sessionId} AND id=${id} AND text=${original} RETURNING id`.pipe(
+          Effect.map((rows) => rows.length === 1),
+          Effect.orDie,
+        )
+      return QueueRepo.of({
+        edit,
+        goals,
+        updateGoal,
+        submitOnce,
+        add,
+        list,
+        take,
+        reorder,
+        scheduled,
+        held,
+        release,
+      })
     }),
   )
 }

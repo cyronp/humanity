@@ -9,7 +9,8 @@ import {
 } from "@humanity/contracts"
 import { requestLine, type RequestKind } from "@/features/review/inboxTriage"
 
-export type NowKind = RequestKind | "working" | "error" | "checks" | "review" | "input" | "merging"
+export type NowKind =
+  RequestKind | "working" | "error" | "checks" | "review" | "input" | "merging" | "later"
 
 export interface ThreadNow {
   readonly kind: NowKind
@@ -63,6 +64,8 @@ export const threadNow = (
     const [, word = "Working", detail = ""] = /^(\S+) (.+)$/.exec(telemetry?.activity ?? "") ?? []
     return now("working", word, detail)
   }
+  if (session.goal === "waiting") return now("working", "Goal", "waiting for its agents")
+  if (session.startsAfter !== undefined) return now("later", "Not started", "waits for a thread")
   const level = attentionLevel(session, telemetry)
   if (telemetry === undefined) return undefined
   if (level === "recent") {

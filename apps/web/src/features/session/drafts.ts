@@ -34,6 +34,14 @@ export interface PullRequestDraft {
   readonly isDraft: boolean | null
 }
 
+const stashes = new Map<string, ComposerDraft>()
+export const swapDraft = (sessionId: string, draft: ComposerDraft) => {
+  const previous = stashes.get(sessionId)
+  if (draft.text || draft.attachments.length || draft.blocks.length) stashes.set(sessionId, draft)
+  else stashes.delete(sessionId)
+  return previous ?? EMPTY_COMPOSER_DRAFT
+}
+
 export const EMPTY_COMPOSER_DRAFT: ComposerDraft = {
   text: "",
   chosen: [],
@@ -76,6 +84,7 @@ export const isEmptyComposerDraft = (draft: ComposerDraft): boolean =>
   draft.text === "" && draft.attachments.length === 0 && draft.blocks.length === 0
 
 export const clearSessionDrafts = (sessionId: string): void => {
+  stashes.delete(sessionId)
   registry.set(composerDraftAtom(sessionId), EMPTY_COMPOSER_DRAFT)
   registry.set(commitDraftAtom(sessionId), EMPTY_COMMIT_DRAFT)
   registry.set(pullRequestDraftAtom(sessionId), EMPTY_PULL_REQUEST_DRAFT)

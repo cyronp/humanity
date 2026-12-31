@@ -45,7 +45,6 @@ import { contextPercentUsed, formatWhen, type UsageLimit } from "./usage.ts"
 
 export interface ComposerActions {
   readonly insert: InsertBlock
-  readonly edit: (text: string, files: ReadonlyArray<File>) => void
   readonly focus: () => void
   readonly openModelPicker: () => void
 }
@@ -106,7 +105,7 @@ export function ThreadRows({
         provider={session.provider}
         busy={busy}
         queued={queued}
-        onEdit={actions?.edit}
+        editable={actions !== undefined}
         onDone={actions?.focus}
       />
     </>

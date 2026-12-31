@@ -6,6 +6,7 @@ import {
   plural,
   replyText,
   splitReply,
+  withoutGoalSignal,
 } from "@humanity/contracts"
 import { createContext, useContext } from "react"
 
@@ -39,7 +40,10 @@ export const turnEnds = (messages: ReadonlyArray<ChatMessage>): ReadonlyMap<stri
     } else if (content._tag === "assistant" && content.parentToolUseId === null) {
       blocks.push(...content.blocks)
     } else if (content._tag === "result") {
-      waiting.push({ id: message.id, reply: replyText(splitReply(blocks).reply) })
+      waiting.push({
+        id: message.id,
+        reply: withoutGoalSignal(replyText(splitReply(blocks).reply)),
+      })
       blocks = []
     }
   }

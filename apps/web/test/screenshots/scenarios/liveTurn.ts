@@ -1,4 +1,4 @@
-import type { ChatMessage, SessionEvent } from "@humanity/contracts"
+import type { ChatMessage, SessionEvent, ToolCall } from "@humanity/contracts"
 import {
   assistantText,
   at,
@@ -54,10 +54,19 @@ const read = toolTurn(
   0,
 )
 
-const reply = long("the last part")
+const REPLY = long("the last part")
+
+const LONG_REPLY = Array.from({ length: 40 }, (_, index) =>
+  [
+    `## Part ${index + 1}`,
+    PARAGRAPH,
+    `- \`range${index}.ts\` holds the clamp\n- the page reads it`,
+    "```ts\nexport const rangeOf = (days: number) => clamp(days, 1, 90)\n```",
+  ].join("\n\n"),
+).join("\n\n")
 
 /** What an agent sends in one turn, with the pauses and empty pieces real ones have. */
-const turn = (asked: string): ReadonlyArray<SessionEvent> => [
+const turn = (asked: string, reply: string): ReadonlyArray<SessionEvent> => [
   added(userText(thread.id, asked, 0)),
   { _tag: "SessionStatusChanged", status: "running", error: null },
   added(thought("\n")),
@@ -69,7 +78,7 @@ const turn = (asked: string): ReadonlyArray<SessionEvent> => [
   ...read.messages.map(added),
   ...read.toolCalls.map((toolCall): SessionEvent => ({ _tag: "ToolCallFinished", toolCall })),
   added(thought("**Checking the range**")),
-  ...reply.match(/.{1,80}/gs)!.map((text): SessionEvent => ({ _tag: "TextDelta", text })),
+  ...reply.match(/.{1,16}/gs)!.map((text): SessionEvent => ({ _tag: "TextDelta", text })),
   added(assistantText(thread.id, reply, 0)),
   added(turnResult(thread.id, 0)),
   { _tag: "SessionStatusChanged", status: "idle", error: null },
@@ -77,19 +86,67 @@ const turn = (asked: string): ReadonlyArray<SessionEvent> => [
 
 const EVENT_MS = 90
 
-const live = (before: ReadonlyArray<ChatMessage>): Scenario => {
-  const events = pushedStream(() => snapshot({ session: thread, messages: before }))
+const worked = (turns: number) =>
+  Array.from({ length: turns }, (_, index) => {
+    const minute = -3000 + index * 10
+    const steps = toolTurn(
+      thread.id,
+      Array.from({ length: 6 }, (_, step) => ({
+        id: `heavy-${index}-${step}`,
+        name: step % 3 === 0 ? "Read" : step % 3 === 1 ? "Bash" : "Edit",
+        input:
+          step % 3 === 0
+            ? { file_path: `src/reports/part${index}.ts` }
+            : step % 3 === 1
+              ? { command: `npm test -- part${index}` }
+              : { file_path: `src/part${index}.ts`, old_string: "a", new_string: "b" },
+        output: "a line of output\n".repeat(40),
+      })),
+      minute + 1,
+    )
+    return {
+      messages: [
+        userText(thread.id, `Question ${index + 1}: how does part ${index + 1} work?`, minute),
+        ...steps.messages,
+        assistantText(
+          thread.id,
+          `${long(`part ${index + 1}`)}\n\n\`\`\`ts\nexport const part${index} = (days: number) => clamp(days, 1, 90)\n\`\`\``,
+          minute + 3,
+        ),
+        turnResult(thread.id, minute + 4),
+      ],
+      toolCalls: steps.toolCalls,
+    }
+  })
+
+const longThread = (turns: number): Scenario => {
+  const past = worked(turns)
+  return live(
+    past.flatMap((each) => each.messages),
+    past.flatMap((each) => each.toolCalls),
+    8,
+    LONG_REPLY,
+  )
+}
+
+const live = (
+  before: ReadonlyArray<ChatMessage>,
+  toolCalls: ReadonlyArray<ToolCall> = [],
+  everyMs = EVENT_MS,
+  reply = REPLY,
+): Scenario => {
+  const events = pushedStream(() => snapshot({ session: thread, messages: before, toolCalls }))
   return {
     path: `/projects/${ACME}/sessions/${thread.id}`,
     handlers: {
       ...baseHandlers({ ...common, sessions: [thread, ...common.sessions] }),
       "Sessions.subscribe": events.handler,
       "Sessions.sendMessage": ({ text }: { readonly text: string }) => {
-        turn(text).forEach((event, index) => {
+        turn(text, reply).forEach((event, index) => {
           setTimeout(() => {
             document.documentElement.dataset["event"] = `${index} ${event._tag}`
             events.push(event)
-          }, index * EVENT_MS)
+          }, index * everyMs)
         })
         return value(undefined)
       },
@@ -100,6 +157,9 @@ const live = (before: ReadonlyArray<ChatMessage>): Scenario => {
 export const liveTurn: Readonly<Record<string, Scenario>> = {
   /** A long thread whose next message is answered piece by piece, to watch how the chat moves. */
   "live-turn": live(past),
+  "live-turn-page": longThread(15),
+  "live-turn-long": longThread(60),
+  "live-turn-heavy": longThread(250),
   /** The same, in a thread with one short exchange. */
   "live-turn-short": live([
     userText(thread.id, "Hello", -9),

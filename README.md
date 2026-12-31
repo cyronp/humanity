@@ -26,7 +26,11 @@
 - **Threads, side by side.** Run as many agents as you like, across projects and providers. The sidebar shows which are working, which need you and which stopped on an error, and <kbd>Alt</kbd>+click opens one beside the thread you're in.
 - **Threads without a project.** Pick _No project_ to research something or run checks on your computer. The thread gets a folder of its own instead of a repository and a branch.
 - **Autonomy per thread.** _Auto mode_ runs everything, _Accept edits_ asks before commands and tools, _Ask me_ shows every file change as a diff and every command before it runs, and _Plan first_ changes no file until you accept the agent's plan.
-- **Every call is visible.** A turn folds into phases (explored, edited, ran) that open into each tool call.
+- **Goals.** Type `/goal` and an objective in an idle thread. Pick a turn limit and whether to delegate or run checks. The agent goes on by itself within that limit, under the thread's permissions. It waits for the agents it handed work to and picks up their results, and one task can start after another. Pause it whenever you like; after a restart it stays paused until you resume it.
+- **Side questions.** Type `/side` and a question to open a read-only conversation beside the thread. Add the answer to your main draft when it's useful.
+- **Drafts and queued messages.** Press <kbd>Ctrl</kbd>+<kbd>S</kbd> in the composer to set a draft aside or bring it back. Edit a queued message in place while the agent works.
+- **Every call is visible.** Expand a turn to see the agent's steps and open each tool call.
+- **Plan limits.** In _Settings → Usage_, compare consumption with the time elapsed in each known quota window. Hover over a bar or focus it with the keyboard to see the difference in percentage points.
 - **Worktrees in one click.** A thread starts in your checkout and moves into its own branch and worktree whenever you want.
 - **Source control.** Changes, commits, sync, pull requests and their checks on GitHub or GitLab, and review comments that go back to the agent.
 - **Terminals shared with the agent.** Tabs in a dock under the chat. You type in them freely, and the agent can use them too, under the thread's permissions.

@@ -47,7 +47,10 @@ export const makeAccountsUsage = (sources: ReadonlyArray<UsageSource>) =>
         return usage
       })
 
-    return (exclude: AgentProvider, refresh: boolean): Effect.Effect<ReadonlyArray<AccountUsage>> =>
+    return (
+      exclude: AgentProvider | undefined,
+      refresh: boolean,
+    ): Effect.Effect<ReadonlyArray<AccountUsage>> =>
       lock.withPermits(1)(
         Effect.gen(function* () {
           const listed = yield* Effect.forEach(

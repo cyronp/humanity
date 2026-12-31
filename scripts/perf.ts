@@ -163,6 +163,7 @@ async function measureDaemon(indexJsName: string) {
         HUMANITY_HOME: home,
         HUMANITY_PORT: String(port),
         HUMANITY_WEB_DIST: join(ROOT, "apps/web/dist"),
+        HUMANITY_EXIT_WITH_PARENT: "0",
       },
       stdio: ["ignore", "pipe", "pipe"],
     })

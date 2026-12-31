@@ -50,6 +50,7 @@ const filter = (value: string, search: string, keywords?: ReadonlyArray<string>)
 export function AddMenu({
   projectId,
   onFiles,
+  onCommand,
   onInsert,
   templates,
   onTemplate,
@@ -57,6 +58,7 @@ export function AddMenu({
   disabled = false,
 }: {
   readonly projectId: ProjectId
+  readonly onCommand?: (prefix: string) => void
   readonly onFiles: (files: ReadonlyArray<File>) => void
   readonly onInsert: (insertion: PromptInsertion) => void
   /** Undefined while templates are turned off. */
@@ -165,6 +167,28 @@ export function AddMenu({
                 className="max-h-[min(20rem,calc(var(--radix-popover-content-available-height)-6rem))]"
               >
                 <CommandGroup>
+                  {onCommand &&
+                    [
+                      ["/side ", "Ask in side chat"],
+                      ["/goal ", "Start a goal"],
+                      ["stash", "Store or restore draft"],
+                    ].map(([prefix, label]) => (
+                      <CommandItem
+                        key={prefix}
+                        value={label!}
+                        keywords={[label!, prefix!]}
+                        onSelect={() => {
+                          picked.current = true
+                          setOpen(false)
+                          onCommand(prefix!)
+                        }}
+                      >
+                        <span>{label}</span>
+                        <span className="ml-auto text-xs text-muted-foreground">
+                          {prefix === "stash" ? "Ctrl+S" : prefix}
+                        </span>
+                      </CommandItem>
+                    ))}
                   <CommandItem
                     value="attach files"
                     keywords={["Attach files", "upload images pdf text documents"]}

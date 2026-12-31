@@ -1,12 +1,12 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
+  type AccountUsage,
   type AgentProvider,
   DEFAULT_ACCOUNT,
   plural,
   PROVIDER_NAMES,
   totalTokens,
   type UsageAmount,
-  type UsageForecast,
   type UsageReport,
 } from "@humanity/contracts"
 import { useNavigate } from "@tanstack/react-router"
@@ -28,13 +28,15 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { threadProjectsAtom } from "@/features/projects/atoms"
 import { ProviderIcon } from "@/features/providers/ProviderIcon"
 import { useProviderAccounts } from "@/features/providers/useProviderModels"
-import { allSessionsAtom, usageReportAtom } from "@/features/session/atoms"
-import { type UsageLevel, usageLevel } from "@/features/session/usage"
+import { useNow } from "@/lib/elapsed"
+import { usagePace } from "@/features/session/pace"
+import { accountLimitsAtom, allSessionsAtom, usageReportAtom } from "@/features/session/atoms"
+import { planRows, type PlanRow, otherAccountRows } from "@/features/session/usage"
 import { ToolOffer } from "@/features/workflow/ToolOffer"
 import { describeCause } from "@/lib/errors"
+import { Hint } from "@/components/Hint"
 import { IconButton } from "@/components/IconButton"
 import {
-  aheadOfPace,
   chartProviders,
   folderName,
   formatDay,
@@ -43,9 +45,7 @@ import {
   formatCount,
   formatShare,
   formatSpan,
-  type LimitAccount,
   limitAccounts,
-  type LimitWindow,
   providersIn,
   rangeOf,
   shareOf,
@@ -77,17 +77,7 @@ const providerConfig: ChartConfig = Object.fromEntries(
   ]),
 )
 
-const LIMIT_FILL: Record<UsageLevel, string> = {
-  ok: "bg-foreground/40",
-  notice: "bg-foreground/70",
-  warning: "bg-warning",
-  critical: "bg-destructive",
-}
-
-const AHEAD = "text-warning"
-
 const TOP_ROWS = 5
-const LIMITS_BESIDE = 4
 const ALL = "all"
 const CLI_POLL_MS = 3_000
 
@@ -116,6 +106,26 @@ export function UsageSettings() {
   const [rangeId, setRangeId] = useState<UsageRangeId>(storedRange)
   const [provider, setProvider] = useState<AgentProvider>()
   const [reloads, setReloads] = useState(0)
+  const loadLimits = useAtomSet(accountLimitsAtom, { mode: "promiseExit" })
+  const [liveLimits, setLiveLimits] = useState<ReadonlyArray<AccountUsage>>([])
+  const [limitsError, setLimitsError] = useState(false)
+  useEffect(() => {
+    let current = true
+    const refresh = async (force: boolean) => {
+      const result = await loadLimits({ payload: { refresh: force } })
+      if (!current) return
+      setLimitsError(Exit.isFailure(result))
+      if (Exit.isSuccess(result)) setLiveLimits(result.value)
+    }
+    void refresh(reloads > 0)
+    const timer = setInterval(() => {
+      if (!document.hidden) void refresh(false)
+    }, 120000)
+    return () => {
+      current = false
+      clearInterval(timer)
+    }
+  }, [loadLimits, reloads])
   const [polls, setPolls] = useState(0)
   const [loaded, setLoaded] = useState<Loaded>()
   const request = `${rangeId}:${provider ?? ""}:${reloads}`
@@ -165,7 +175,15 @@ export function UsageSettings() {
       ? provider === undefined
         ? []
         : [provider]
-      : withSelected(providersIn(loaded.report), provider)
+      : withSelected(
+          [
+            ...new Set([
+              ...providersIn(loaded.report),
+              ...liveLimits.filter((a) => a.plan).map((a) => a.provider),
+            ]),
+          ],
+          provider,
+        )
 
   return (
     <SettingsFrame
@@ -230,7 +248,12 @@ export function UsageSettings() {
           >
             <div className="flex flex-wrap gap-x-10 gap-y-6">
               <Summary report={loaded.report} />
-              <Limits report={loaded.report} now={loaded.at} provider={provider} />
+              <Limits report={loaded.report} live={liveLimits} provider={provider} />
+              {limitsError && (
+                <p className="text-xs text-muted-foreground">
+                  Could not refresh limits. Showing the last available readings.
+                </p>
+              )}
             </div>
             <ToolOffer
               tool="outcomes"
@@ -590,129 +613,198 @@ const STALE_AFTER_MS = 24 * 60 * 60 * 1000
 
 function Limits({
   report,
-  now,
+  live,
   provider,
 }: {
   readonly report: UsageReport
-  readonly now: number
+  readonly live: ReadonlyArray<AccountUsage>
   readonly provider: AgentProvider | undefined
 }) {
   const accounts = useProviderAccounts()
-  const read = useMemo(
-    () =>
-      limitAccounts(report.limits, now).filter(
-        (account) => provider === undefined || account.provider === provider,
-      ),
-    [report.limits, now, provider],
-  )
+  const [left, setLeft] = useState(false)
+  const now = useNow(30000)
+  const read = useMemo(() => limitAccounts(report.limits, now), [report.limits, now])
   const readAt = Math.max(0, ...read.map((account) => account.readAt))
   const forecasts = useForecasts(readAt)
-  if (read.length === 0) return null
-  const stale = now - readAt > STALE_AFTER_MS
-  const nameOf = (row: LimitAccount): string => {
-    const listed = accounts[row.provider]
-    const id = row.accountKey === "" ? DEFAULT_ACCOUNT : row.accountKey
-    const account = listed.find((each) => each.id === id)
-    if (account === undefined && row.accountKey !== "") return "A removed account"
-    return account === undefined || listed.length < 2 ? PROVIDER_NAMES[row.provider] : account.name
+  const rows = otherAccountRows(live)
+    .filter((a) => a.plan && (!provider || provider === a.provider))
+    .map((account) => ({
+      key: account.provider + ":" + account.accountId,
+      name: account.label,
+      provider: account.provider,
+      windows: planRows(account.plan, new Date(now)),
+      sampled: undefined as number | undefined,
+    }))
+  for (const account of read) {
+    if (provider && provider !== account.provider) continue
+    const id = account.accountKey || DEFAULT_ACCOUNT
+    const key = account.provider + ":" + id
+    if (rows.some((row) => row.key === key)) continue
+    const listed = accounts[account.provider]
+    const known = listed.find((a) => a.id === id)
+    const name = known && listed.length > 1 ? known.name : PROVIDER_NAMES[account.provider]
+    rows.push({
+      key,
+      name,
+      provider: account.provider,
+      sampled: account.readAt,
+      windows: account.windows.map((w) => ({
+        label: WINDOW_LABEL[w.window] + " limit",
+        utilization: w.used,
+        resetsAt: w.resetsAt ? new Date(w.resetsAt).toISOString() : null,
+        blocking: true,
+      })),
+    })
   }
-  const bars = read.flatMap((account) =>
-    account.windows.map((window) => ({ account, name: nameOf(account), window })),
+  const unavailable = live.filter(
+    (a) => a.provider === "antigravity" && !a.plan && (!provider || provider === a.provider),
   )
-  const many = bars.length > LIMITS_BESIDE
-
+  if (!rows.length && !unavailable.length) return null
+  const shownForecasts = forecasts.filter((f) =>
+    rows.some((r) => r.key === f.provider + ":" + (f.accountKey || DEFAULT_ACCOUNT)),
+  )
   return (
-    <section
-      aria-label="Plan limits"
-      className={cn("min-w-0", many ? "basis-full" : "flex-[1.4_1_18rem]")}
-    >
-      <h3 className="pb-2 text-xs text-muted-foreground">
-        Plan limits,{" "}
-        {stale
-          ? `last read ${formatAgo(readAt, now)}, too old to show`
-          : `read ${formatAgo(readAt, now)}`}
-      </h3>
-      {!stale && (
-        <div className={cn("grid gap-x-10 gap-y-2.5", many && "sm:grid-cols-2")}>
-          {bars.map(({ account, name, window }) => (
-            <LimitBar
-              key={`${account.key}:${window.window}`}
-              provider={account.provider}
-              name={name}
-              window={window}
-              forecast={forecasts.find(
-                (each) =>
-                  `${each.provider}:${each.accountKey}` === account.key &&
-                  each.window === window.window,
+    <section aria-label="Plan limits" className="@container min-w-0 basis-full">
+      <div className="mb-3 flex items-center justify-between">
+        <h3 className="text-2sm font-medium">Plan limits</h3>
+        <ToggleGroup
+          type="single"
+          aria-label="Limit display"
+          value={left ? "left" : "used"}
+          onValueChange={(value) => {
+            if (value) setLeft(value === "left")
+          }}
+        >
+          <ToggleGroupItem value="used">Used</ToggleGroupItem>
+          <ToggleGroupItem value="left">Left</ToggleGroupItem>
+        </ToggleGroup>
+      </div>
+      <div className="space-y-4">
+        {rows.map((account) => (
+          <div key={account.key}>
+            <h4 className="mb-1 flex items-center gap-2 text-2sm font-medium">
+              <ProviderIcon provider={account.provider} className="size-4" />
+              {account.name}
+              {account.sampled !== undefined && (
+                <span className="text-xs font-normal text-muted-foreground">
+                  Read {formatAgo(account.sampled, now)}
+                </span>
               )}
-              now={now}
-            />
+            </h4>
+            {account.sampled !== undefined && now - account.sampled > STALE_AFTER_MS ? (
+              <p className="text-xs text-muted-foreground">Refresh to see current limits.</p>
+            ) : (
+              account.windows.map((row, index) => (
+                <LimitBar
+                  key={row.label + index}
+                  row={row}
+                  now={now}
+                  left={left}
+                  provider={account.provider}
+                />
+              ))
+            )}
+          </div>
+        ))}
+        {unavailable.map((a) => (
+          <p key={a.accountId} className="text-xs text-muted-foreground">
+            Antigravity · {a.name} ·{" "}
+            {a.unavailable ?? "No limits reported. Check your CLI version and sign-in."}
+          </p>
+        ))}
+      </div>
+      {rows.length > 0 && (
+        <p className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
+          <span className="h-3 w-0.5 bg-foreground" />
+          Even pace
+        </p>
+      )}
+      {shownForecasts.length > 0 && (
+        <details className="mt-3 space-y-2 text-xs text-muted-foreground">
+          <summary className="cursor-pointer">Forecasts</summary>
+          {shownForecasts.map((f) => (
+            <div key={[f.provider, f.accountKey, f.window].join(":")}>
+              <span className="text-foreground">
+                {PROVIDER_NAMES[f.provider]} · {WINDOW_LABEL[f.window]}
+              </span>
+              <LimitForecast forecast={f} now={now} />
+            </div>
           ))}
-        </div>
+        </details>
       )}
     </section>
   )
 }
 
 function LimitBar({
-  provider,
-  name,
-  window,
-  forecast,
+  row,
   now,
+  left,
+  provider,
 }: {
-  readonly provider: AgentProvider
-  readonly name: string
-  readonly window: LimitWindow
-  readonly forecast: UsageForecast | undefined
+  readonly row: PlanRow
   readonly now: number
+  readonly left: boolean
+  readonly provider: AgentProvider
 }) {
-  const used = Math.round(window.used)
-  const ahead = aheadOfPace(window)
-  const resets = window.resetSince
-    ? "has reset"
-    : window.resetsAt === undefined
-      ? ""
-      : `resets in ${formatSpan(window.resetsAt - now)}`
-  const label = `${name}, ${WINDOW_LABEL[window.window]} limit: ${used}% used${
-    window.elapsed === undefined ? "" : `, ${Math.round(window.elapsed * 100)}% of the window gone`
-  }${ahead ? ", ahead of pace" : ""}${resets === "" ? "" : `, ${resets}`}`
+  const pace = usagePace(row, now)
+  const used = Math.round(Math.min(100, Math.max(0, row.utilization)))
+  const width = left ? 100 - used : used
+  const tick = pace && (left ? 100 - pace.expected : pace.expected)
+  const reset = Date.parse(row.resetsAt ?? "")
+  const label = row.label.replace(/ limit$/i, "")
+  const difference = pace ? (pace.difference > 0 ? "+" : "") + pace.difference + " pp" : ""
+  const detail =
+    label +
+    ", " +
+    used +
+    "% used" +
+    (pace ? ", even pace " + pace.expected + "% (" + difference + ")" : "") +
+    (Number.isFinite(reset) ? ", resets " + new Date(reset).toLocaleString() : "")
   return (
-    <div className="flex flex-col gap-1.5 text-xs">
-      <div className="flex items-center gap-1.5 whitespace-nowrap">
-        <ProviderIcon provider={provider} className="size-3.5 shrink-0" />
-        <span className="min-w-0 flex-1 truncate">
-          {name} <span className="text-muted-foreground">{WINDOW_LABEL[window.window]}</span>
-        </span>
-        <span className={cn("font-medium tabular-nums", ahead && AHEAD)}>{used}%</span>
-        {resets !== "" && <span className="text-muted-foreground">{resets}</span>}
-      </div>
-      <div
-        role="img"
-        aria-label={label}
-        title={
-          window.resetsAt === undefined
-            ? label
-            : `${label}\nResets ${new Date(window.resetsAt).toLocaleString(undefined, {
-                weekday: "short",
-                hour: "2-digit",
-                minute: "2-digit",
-              })}`
+    <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 py-0.5 text-xs tabular-nums @min-[500px]:grid-cols-[minmax(0,10rem)_4rem_minmax(3rem,1fr)_4rem]">
+      <span className="truncate text-muted-foreground" title={label}>
+        {label}
+      </span>
+      <span className="text-right font-medium whitespace-nowrap">
+        {width}% {left ? "left" : "used"}
+      </span>
+      <Hint
+        label={
+          <div className="space-y-1 text-xs tabular-nums">
+            <p>
+              {label} · {used}% used
+            </p>
+            {pace && (
+              <p>
+                Even pace {pace.expected}% ({difference})
+              </p>
+            )}
+            {reset > now && <p>Resets {new Date(reset).toLocaleString()}</p>}
+          </div>
         }
-        className="relative h-1.5 rounded-full bg-foreground/10"
       >
         <div
-          className={cn("h-full rounded-full", LIMIT_FILL[usageLevel(window.used)])}
-          style={{ width: `${window.used}%` }}
-        />
-        {window.elapsed !== undefined && (
+          role="img"
+          tabIndex={0}
+          aria-label={detail}
+          className="relative col-span-3 row-start-2 my-2 h-3 rounded-full bg-foreground/10 @min-[500px]:col-span-1 @min-[500px]:row-auto @min-[500px]:my-1.5"
+        >
           <div
-            className="absolute -top-[3px] -bottom-[3px] w-0.5 rounded-full bg-foreground/70"
-            style={{ left: `calc(${window.elapsed * 100}% - 1px)` }}
+            className="h-full rounded-full"
+            style={{ width: width + "%", backgroundColor: PROVIDER_COLOR[provider] }}
           />
-        )}
-      </div>
-      <LimitForecast forecast={forecast} now={now} />
+          {tick !== undefined && (
+            <span
+              className="absolute -inset-y-0.5 w-0.5 -translate-x-1/2 rounded-full bg-foreground ring-2 ring-background"
+              style={{ left: tick + "%" }}
+            />
+          )}
+        </div>
+      </Hint>
+      <span className="text-right whitespace-nowrap text-muted-foreground">
+        {reset > now ? formatSpan(reset - now) : ""}
+      </span>
     </div>
   )
 }

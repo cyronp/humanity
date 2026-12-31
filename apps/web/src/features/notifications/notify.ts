@@ -1,5 +1,6 @@
 import {
   checksFailed,
+  goalGoesOn,
   type Session,
   type SessionStatus,
   type ThreadTelemetry,
@@ -14,19 +15,29 @@ export interface ThreadNotification {
   readonly body: string
 }
 
+export const statusForNews = (session: Pick<Session, "status" | "goal">): SessionStatus =>
+  session.status === "idle" && goalGoesOn(session.goal) ? "running" : session.status
+
 const ACTIVE: ReadonlySet<SessionStatus> = new Set(["running", "waiting_for_human"])
 
 export const notificationFor = (
   previous: SessionStatus | undefined,
-  session: Pick<Session, "title" | "status">,
+  session: Pick<Session, "title" | "status" | "goal">,
   preferences: Pick<UiPreferences, "notifyWaiting" | "notifyFinished" | "notifyFailed">,
 ): ThreadNotification | undefined => {
-  if (previous === undefined || previous === session.status) return undefined
+  const status = statusForNews(session)
+  if (previous === undefined || previous === status) return undefined
   const name = `“${session.title}”`
   if (session.status === "waiting_for_human" && preferences.notifyWaiting) {
     return { kind: "waiting", title: "Waiting for you", body: `${name} needs your answer.` }
   }
-  if (session.status === "idle" && previous === "running" && preferences.notifyFinished) {
+  if (status === "idle" && previous === "running" && preferences.notifyFinished) {
+    if (session.goal === "paused") {
+      return { kind: "finished", title: "Goal paused", body: `${name} waits for you to go on.` }
+    }
+    if (session.goal === "limit") {
+      return { kind: "finished", title: "Goal stopped", body: `${name} used all its turns.` }
+    }
     return { kind: "finished", title: "Thread finished", body: `${name} is done.` }
   }
   if (session.status === "error" && ACTIVE.has(previous) && preferences.notifyFailed) {

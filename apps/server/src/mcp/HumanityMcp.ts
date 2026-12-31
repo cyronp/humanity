@@ -85,6 +85,7 @@ export const OpenThreadRequest = Schema.Struct({
   interaction_mode: Schema.optional(Schema.NullOr(ThreadInteractionMode)),
   client_request_id: Schema.optional(Schema.NullOr(Schema.String)),
   notify_on_complete: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  after: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
 })
 export type OpenThreadRequest = typeof OpenThreadRequest.Type
 const decodeOpenThread = Schema.decodeUnknownOption(OpenThreadRequest)
@@ -188,7 +189,8 @@ export const OPEN_THREAD_TOOL_DEFINITION = {
       role: {
         type: "string",
         enum: [...ThreadRole.literals],
-        description: "Optional role for the child agent: implementation, research, review, test or general.",
+        description:
+          "Optional role for the child agent: implementation, research, review, test or general.",
       },
       base_ref: {
         type: "string",
@@ -210,6 +212,12 @@ export const OPEN_THREAD_TOOL_DEFINITION = {
       notify_on_complete: {
         type: "boolean",
         description: "Wake this thread automatically when the child stops (default true).",
+      },
+      after: {
+        type: "array",
+        items: { type: "string" },
+        description:
+          "Ids of threads you opened that must finish first. The new thread then starts by itself and gets their replies as context. After one thread that has a worktree it continues in that worktree, unless `worktree` is true.",
       },
     },
     required: ["prompt"],
@@ -400,7 +408,9 @@ const callTool = (
     tools
   if (name === ORCHESTRATOR_CAPABILITIES_TOOL_NAME) {
     if (tools.capabilities === undefined) return Option.none()
-    return Option.some(Effect.map(tools.capabilities(), (said) => toolText(said.text, said.isError)))
+    return Option.some(
+      Effect.map(tools.capabilities(), (said) => toolText(said.text, said.isError)),
+    )
   }
   if (name === TOOL_SEARCH_NAME) {
     if (tools.deferSecondaryTools !== true) return Option.none()
@@ -416,7 +426,9 @@ const callTool = (
     }
     const targetName = inner["name"].trim()
     if (targetName === TOOL_CALL_NAME || targetName === TOOL_SEARCH_NAME) {
-      return Option.some(Effect.succeed(toolText(`Cannot invoke ${targetName} via tool_call.`, true)))
+      return Option.some(
+        Effect.succeed(toolText(`Cannot invoke ${targetName} via tool_call.`, true)),
+      )
     }
     return callTool(tools, {
       name: targetName,

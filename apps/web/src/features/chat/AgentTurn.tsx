@@ -24,12 +24,14 @@ import { indexFiles, turnMediaOf } from "./chatLinks.ts"
 import { Markdown } from "./Markdown.tsx"
 import { useChatThread } from "./RichLinks.tsx"
 import type { TurnEnd } from "./transcriptActions.ts"
+import { AgentTeam } from "./AgentTeam.tsx"
 import { TurnFooter } from "./TurnFooter.tsx"
 import { TurnLine } from "./TurnLine.tsx"
 import { LiveStep, StartedWith, stateOf, type StepContext, TurnSteps } from "./TurnTrace.tsx"
 import { isToolStep, lastSaid, type Step, turnParts, workedMs } from "./turns.ts"
 
 export interface AgentTurnProps {
+  readonly latest?: boolean
   readonly messages: ReadonlyArray<ChatMessage>
   readonly startedAt: string
   readonly live: boolean
@@ -73,6 +75,7 @@ const sameTurnToolState = (
 }
 
 const sameTurn = (a: AgentTurnProps, b: AgentTurnProps) =>
+  a.latest === b.latest &&
   a.startedAt === b.startedAt &&
   a.live === b.live &&
   a.writing === b.writing &&
@@ -99,6 +102,7 @@ const isPending = (
 
 export const AgentTurn = memo(function AgentTurn({
   messages,
+  latest,
   startedAt,
   live,
   writing,
@@ -162,7 +166,13 @@ export const AgentTurn = memo(function AgentTurn({
       liveThought === undefined && thought !== undefined ? parts.steps.slice(0, -1) : parts.steps,
     [liveThought, parts.steps, thought],
   )
-  const folded = live || parts.init !== undefined || parts.steps.length > 0
+  const attention =
+    pending ||
+    focused ||
+    parts.result?.isError ||
+    tools.some((step) => ["failed", "denied"].includes(stateOf(step, context)))
+  const folded =
+    (live || parts.init !== undefined || parts.steps.length > 0) && (!focusing || attention || live)
   // Folding it away while the agent works would leave a hole where it was being read.
   const said =
     live && !writing && !open && parts.reply.length === 0 ? lastSaid(parts.steps) : undefined
@@ -200,6 +210,7 @@ export const AgentTurn = memo(function AgentTurn({
           </StepContent>
         </Collapsible>
       )}
+      {session && latest && <AgentTeam session={session} reply={end?.reply ?? ""} />}
       {session !== null && (
         <TurnMediaStrip
           sessionId={session.id}
