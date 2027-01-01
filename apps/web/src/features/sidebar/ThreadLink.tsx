@@ -333,16 +333,13 @@ function RowStatus({
           )}
         >
           {line.progress !== undefined && <span className="sr-only">{spokenBefore(line)}</span>}
-          <span className={cn(SAID_BY_ICON.has(line.word) && "sr-only")}>{line.word}</span>
+          <span className={cn(line.word === "Working" && "sr-only")}>{line.word}</span>
           <NowIcon line={line} />
         </span>
       )}
     </Swap>
   )
 }
-
-/** The icon and the line below say these, and the section's heading often does too. */
-const SAID_BY_ICON: ReadonlySet<string> = new Set(["Working", "Review"])
 
 const statusId = (session: Session, line: ThreadNow | undefined, archived: boolean): string =>
   line === undefined || archived ? `${session.status}:${archived}` : line.kind

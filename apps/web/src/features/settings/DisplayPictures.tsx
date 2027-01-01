@@ -88,6 +88,7 @@ export function ThreadRowsPicture({ rows }: { readonly rows: ThreadRows }) {
                   working ? "text-foreground" : "text-success",
                 )}
               >
+                {!working && "Review"}
                 {working ? <PencilLine /> : <FileDiff />}
               </span>
             )}
