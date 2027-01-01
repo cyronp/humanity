@@ -608,8 +608,6 @@ export const insightScenarios: Readonly<Record<string, Scenario>> = {
     },
   ),
   "visual-browser": inBrowser,
-  /** The Browser with visual checks off, to be offered after a screenshot. */
-  "tool-offers-browser": { ...inBrowser, handlers: { ...inBrowser.handlers, ...switches() } },
   "proof-visual": {
     ...checksBarAndTurn,
     handlers: { ...checksBarAndTurn.handlers, "Captures.evidence": more["Captures.evidence"]! },

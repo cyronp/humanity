@@ -42,7 +42,7 @@
 - **Visual checks.** Compare a page before and after a change, at three screen sizes, and play recorded steps on it. In a web browser you add the pictures by hand.
 - **Keep rules.** Turn a message into a rule in the project's `AGENTS.md` or `CLAUDE.md`, without leaving the chat.
 - **Templates.** Type <kbd>/</kbd> to start from a message you saved, and <kbd>Tab</kbd> to fill in its blanks.
-- **Only the tools you want.** Settings, under Workflow, shows what each optional tool looks like and turns it on or off. Some start off, and are offered once where they would help.
+- **Only the tools you want.** Settings, under Workflow, shows what each optional tool looks like and turns it on or off. Most start off.
 - **Catch up quickly.** _Since you were away_ on Home, updates you can filter, quiet hours, and focus mode.
 - **Continue from the terminal.** Bring in a conversation you had with Claude Code or Codex outside Humanity.
 - **Command palette, search and usage.** <kbd>Ctrl</kbd>+<kbd>K</kbd> for everything, a search across every thread, and where your tokens and plan limits go.

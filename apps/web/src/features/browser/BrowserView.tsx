@@ -20,7 +20,7 @@ import { Hint } from "@/components/Hint"
 import type { InsertBlock } from "@/features/chat/blocks"
 import { copyToClipboard } from "@/lib/clipboard"
 import { Exit } from "effect"
-import { Columns2, Download, Globe, RotateCw, Square, TriangleAlert, Video, X } from "lucide-react"
+import { Download, Globe, RotateCw, Square, TriangleAlert, Video, X } from "lucide-react"
 import {
   type FormEvent,
   type KeyboardEvent,
@@ -64,7 +64,6 @@ import {
   settleScript,
 } from "@/features/visual/scripts"
 import { useStepRecorder } from "@/features/visual/useStepRecorder"
-import { ToolOffer } from "@/features/workflow/ToolOffer"
 import { useTool } from "@/features/workflow/useWorkflow"
 import { probeAtom } from "./atoms.ts"
 import { registerPreviewExecutor } from "./agentBridge.ts"
@@ -788,17 +787,6 @@ export function BrowserView({
         />
         {native && finding && tabUrl !== null && (
           <FindBar key={tab?.id} live={live} control={control} onClose={() => setFinding(false)} />
-        )}
-        {showsPage && added?.what === "Screenshot" && added.url === tabUrl && (
-          <ToolOffer
-            tool="visualChecks"
-            icon={<Columns2 />}
-            action="Try it"
-            onTurnedOn={() => openVisual()}
-            className="border-b py-0.5 pr-1.5 pl-3"
-          >
-            See this page before and after a change, side by side.
-          </ToolOffer>
         )}
         {error !== undefined && (
           <p role="alert" className="border-b px-3 py-2 text-xs text-destructive">

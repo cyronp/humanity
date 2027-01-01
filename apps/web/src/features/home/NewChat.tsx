@@ -447,7 +447,6 @@ function NewChatForm({
                     effort={effort}
                     onEffortChange={setEffort}
                     disabled={pending}
-                    offersCompare={!plain}
                     compare={
                       compares
                         ? { others: extra, max: COMPARE_RUNS.max, onOthersChange: setExtra }
