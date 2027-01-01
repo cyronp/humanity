@@ -1,4 +1,3 @@
-import { CapturesRpcs } from "./rpc/Captures.ts"
 import {
   ActivityRpcs,
   ArenaReviewRpcs,
@@ -45,7 +44,6 @@ export const HumanityRpcs = ProjectsRpcs.merge(
   PreviewRpcs,
   SystemRpcs,
   MemoryRpcs,
-  CapturesRpcs,
   LibraryRpcs,
   BriefingRpcs,
   ActivityRpcs,

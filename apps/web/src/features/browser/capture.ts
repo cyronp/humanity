@@ -28,7 +28,7 @@ export interface SourceLocation {
 }
 
 /** How a script in the page names an element, for people and as a selector. */
-export const NAMING_JS = String.raw`  const label = (el) => el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + [...el.classList].slice(0, 2).map((c) => "." + c).join("")
+const NAMING_JS = String.raw`  const label = (el) => el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + [...el.classList].slice(0, 2).map((c) => "." + c).join("")
   const selector = (el) => {
     const parts = []
     for (let node = el; node && node.nodeType === 1 && parts.length < 5; node = node.parentElement) {

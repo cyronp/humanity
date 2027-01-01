@@ -39,7 +39,6 @@ import { useTool } from "@/features/workflow/useWorkflow"
 import { pushAtom, syncAtom } from "./atoms.ts"
 import { bugReportPanel } from "@/features/bug-report/request"
 import { openKeep, threadPlace } from "@/features/keep/atoms"
-import { visualPanel } from "@/features/visual/atoms"
 import { contextInspector } from "./contextParts.ts"
 import { useCheckSuites, useRunChecks } from "./ChecksButton.tsx"
 import { withSecretsCheck } from "@/features/secrets/secretsPrompt"
@@ -75,7 +74,6 @@ export function useThreadPalette(
   const suites = useCheckSuites(session)
   const runChecks = useRunChecks(session)
   const openWorkFolder = useAtomSet(openWorkFolderAtom, { mode: "promiseExit" })
-  const visualChecks = useTool("visualChecks")
   const rules = useTool("memory")
 
   const commands = useMemo((): ReadonlyArray<PaletteCommand> => {
@@ -89,18 +87,8 @@ export function useThreadPalette(
       run: async () =>
         outcomeOf(await openWorkFolder({ payload: { sessionId: session.id, projectId: null } })),
     }
-    const off = new Set([
-      ...(visualChecks ? [] : ["thread.visual"]),
-      ...(rules && !plain ? [] : ["thread.remember"]),
-    ])
+    const off = new Set(rules && !plain ? [] : ["thread.remember"])
     const tools: ReadonlyArray<PaletteCommand> = [
-      {
-        id: "thread.visual",
-        title: "Open the visual checks",
-        group: "This thread",
-        keywords: ["screenshot", "before", "after", "responsive", "viewport"],
-        run: () => visualPanel.show({ sessionId: session.id }),
-      },
       {
         id: "thread.notes",
         title: "Open thread notes",
@@ -315,7 +303,6 @@ export function useThreadPalette(
     runChecks,
     session,
     sync,
-    visualChecks,
     writable,
   ])
   usePaletteCommands("thread-extras", commands)

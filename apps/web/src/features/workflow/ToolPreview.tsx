@@ -28,35 +28,10 @@ function Blank({ children }: { readonly children: string }) {
   )
 }
 
-function Page({ title, children }: { readonly title: string; readonly children: ReactNode }) {
-  return (
-    <span className="flex min-w-0 flex-1 flex-col gap-1">
-      <span>{title}</span>
-      <span className="flex h-12 flex-col gap-1 rounded-md border bg-background p-1.5">
-        {children}
-      </span>
-    </span>
-  )
-}
-
 const VOICE = [8, 14, 22, 12, 28, 18, 32, 20, 10, 24, 16, 26, 12, 18, 8]
 const HEARD = VOICE.map((height, index) => ({ height, at: index }))
 
 const PREVIEWS: Readonly<Record<WorkflowTool, ReactNode>> = {
-  visualChecks: (
-    <span className="flex gap-2">
-      <Page title="Before">
-        <Bar className="w-8" />
-        <Bar className="h-4 w-1/2 rounded-sm" />
-        <Bar className="w-3/4" />
-      </Page>
-      <Page title="After">
-        <Bar className="w-8" />
-        <Bar className="h-4 w-full rounded-sm bg-primary/40" />
-        <Bar className="w-3/4" />
-      </Page>
-    </span>
-  ),
   stuck: (
     <span className="flex flex-col gap-1.5">
       <Bar className="w-3/4" />

@@ -30,6 +30,7 @@ export interface ServerConfigShape {
   readonly backupsDir: string
   readonly screenshotsDir: string
   readonly secretsDir: string
+  /** Pictures of the visual checks Humanity had. They go with their thread. */
   readonly capturesDir: string
   readonly speechDir: string
   readonly webDist: string | undefined

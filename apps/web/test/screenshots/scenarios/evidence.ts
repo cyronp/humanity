@@ -1,6 +1,5 @@
 import {
   type BriefingEntry,
-  type Capture,
   type MergeCandidate,
   type MergeCheck,
   ProjectId,
@@ -51,105 +50,6 @@ const NEWS = [
   news("s-invoices", "completed", "Add CSV export to invoices page", "Finished", -6, BILLING),
   news("s-flaky", "checks", "Fix flaky date picker test", "test failed", -18),
 ]
-
-const picture = (button: string, wide: number, bars: ReadonlyArray<number>): string => {
-  const canvas = document.createElement("canvas")
-  canvas.width = 390
-  canvas.height = 600
-  const context = canvas.getContext("2d")!
-  const box = (color: string, x: number, y: number, width: number, height: number) => {
-    context.fillStyle = color
-    context.beginPath()
-    context.roundRect(x, y, width, height, 8)
-    context.fill()
-  }
-  const text = (words: string, x: number, y: number, size: number, color = "#0f172a") => {
-    context.fillStyle = color
-    context.font = `600 ${size}px system-ui, sans-serif`
-    context.fillText(words, x, y)
-  }
-  context.fillStyle = "#f1f5f9"
-  context.fillRect(0, 0, 390, 600)
-  context.fillStyle = "#ffffff"
-  context.fillRect(0, 0, 390, 56)
-  text("Acme", 20, 35, 17)
-  text("Reports", 20, 96, 22)
-  box("#2563eb", 20, 116, wide, 40)
-  text(button, 36, 141, 14, "#ffffff")
-  box("#ffffff", 20, 176, 168, 88)
-  text("Revenue", 36, 204, 13, "#64748b")
-  text("$48,210", 36, 238, 22)
-  box("#ffffff", 202, 176, 168, 88)
-  text("Orders", 218, 204, 13, "#64748b")
-  text("1,204", 218, 238, 22)
-  box("#ffffff", 20, 280, 350, 290)
-  text("Revenue by day", 36, 310, 13, "#64748b")
-  bars.forEach((height, index) => box("#93c5fd", 36 + index * 46, 550 - height, 32, height))
-  return canvas.toDataURL("image/png").split(",")[1] ?? ""
-}
-
-const capture = (id: string, role: Capture["role"]): Capture => ({
-  id,
-  sessionId: THREAD,
-  pairId: "pair",
-  role,
-  label: "Reports",
-  frame: {
-    url: "http://localhost:5173/reports",
-    width: 390,
-    height: 600,
-    scale: 1,
-    scrollX: 0,
-    scrollY: 0,
-  },
-  manual: false,
-  masks: [],
-  consoleErrors: 0,
-  networkErrors: 0,
-  createdAt: at(role === "before" ? -20 : -5),
-})
-
-const visual: MockHandlers = {
-  "Captures.evidence": () =>
-    value({
-      captures: [capture("before", "before"), capture("after", "after")],
-      flows: [
-        {
-          id: "flow",
-          sessionId: THREAD,
-          name: "Pick a range",
-          steps: [
-            { _tag: "Navigate", path: "/reports" },
-            { _tag: "Click", selector: "#range", label: "Range", sideEffect: false },
-            { _tag: "Text", selector: "#range", text: "30 days" },
-          ],
-          updatedAt: at(-5),
-        },
-      ],
-      results: [
-        {
-          id: "result",
-          flowId: "flow",
-          flowName: "Pick a range",
-          viewport: "phone",
-          outcome: "failed",
-          step: 2,
-          detail: 'Expected "30 days" and found "7 days".',
-          captureId: null,
-          consoleErrors: 1,
-          networkErrors: 0,
-          freshness: "current",
-          createdAt: at(-4),
-        },
-      ],
-    }),
-  "Captures.image": (payload: { readonly captureId: string }) =>
-    value(
-      payload.captureId === "before"
-        ? picture("7 days", 84, [60, 90, 75, 130, 110, 160, 140])
-        : picture("Last 30 days", 128, [60, 90, 75, 130, 170, 160, 200]),
-    ),
-}
 
 const candidate = {
   id: "c1",
@@ -208,7 +108,6 @@ const savedTemplates = (): MockHandlers => {
 }
 
 export const more: MockHandlers = {
-  ...visual,
   "Briefing.get": () => value({ acknowledgedAt: at(-120), entries: NEWS }),
   "Activity.map": () =>
     value({
@@ -392,12 +291,6 @@ export const evidenceScenarios: Readonly<Record<string, Scenario>> = {
       "Briefing.acknowledge": () => value({ acknowledgedAt: at(0), entries: [] }),
     },
   },
-  "visual-checks": inThread(
-    () =>
-      void import("@/features/visual/atoms").then((all) =>
-        all.visualPanel.show({ sessionId: THREAD }),
-      ),
-  ),
   "activity-map": inThread(
     () =>
       void import("@/features/layout/appPanelState").then((all) =>

@@ -27,7 +27,6 @@ import {
 import { type MockHandlers, value } from "../mockSocket.ts"
 import { reportsPage } from "../reportsPage.ts"
 import { type BaseOptions, baseHandlers } from "./base.ts"
-import { checksBarAndTurn } from "./checksAndSecrets.ts"
 import { more } from "./evidence.ts"
 import { common } from "./missionControl.ts"
 import { everyProvider } from "./models.ts"
@@ -617,8 +616,4 @@ export const insightScenarios: Readonly<Record<string, Scenario>> = {
     },
   ),
   "visual-browser": inBrowser,
-  "proof-visual": {
-    ...checksBarAndTurn,
-    handlers: { ...checksBarAndTurn.handlers, "Captures.evidence": more["Captures.evidence"]! },
-  },
 }

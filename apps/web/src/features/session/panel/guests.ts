@@ -1,7 +1,6 @@
 import { useAtomValue } from "@effect/atom-react"
 import { Atom } from "effect/reactivity"
 import { useMemo } from "react"
-import { useTool } from "@/features/workflow/useWorkflow"
 import { registry } from "@/lib/registry"
 import { threadSignal } from "@/lib/threadSignal"
 import { GUEST_TOOLS, type GuestTool } from "./shelf.ts"
@@ -78,10 +77,4 @@ export const dismissGuest = (sessionId: string, tool: GuestTool): void =>
 export const useOpenGuests = (sessionId: string): ReadonlyArray<GuestTool> => {
   const guests = useAtomValue(guestsAtom).get(sessionId) ?? NO_GUESTS
   return useMemo(() => GUEST_TOOLS.filter((tool) => guests[tool] !== undefined), [guests])
-}
-
-/** The ones that can be opened at all, with the optional tools that are on. */
-export const useGuestTools = (): ReadonlyArray<GuestTool> => {
-  const visual = useTool("visualChecks")
-  return useMemo(() => GUEST_TOOLS.filter((tool) => tool !== "visual" || visual), [visual])
 }

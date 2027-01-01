@@ -1,36 +1,19 @@
 import { useAtomSet } from "@effect/atom-react"
-import { filterPageIssues, PREVIEW_PARTITION } from "@humanity/contracts"
+import { filterPageIssues } from "@humanity/contracts"
 import { Exit } from "effect"
 import { RotateCw, TriangleAlert } from "lucide-react"
-import {
-  type FormEvent,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useImperativeHandle,
-  useRef,
-  useState,
-} from "react"
+import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { Hint } from "@/components/Hint"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { probeAtom } from "@/features/browser/atoms"
-import { desktopPreview } from "@/features/browser/desktop"
 import {
   IDLE_TAB,
   type TabController,
   type TabLive,
   WebviewTab,
 } from "@/features/browser/WebviewTab"
-import { onServer, type PageDriver, pathOf } from "./flow.ts"
-import {
-  clickScript,
-  findScript,
-  type FoundElement,
-  type MeasuredBoxes,
-  measureScript,
-  settleScript,
-} from "./scripts.ts"
+import { onServer, pathOf } from "./previews.ts"
 
 export interface SyncedPage {
   readonly id: string
@@ -39,30 +22,16 @@ export interface SyncedPage {
   readonly server: string | undefined
   readonly width: number
   readonly height: number
-  readonly partition?: string
+  readonly partition: string
 }
-
-export interface SyncedPagesHandle {
-  readonly driver: (id: string) => PageDriver | undefined
-  readonly issues: (id: string) => { readonly console: number; readonly network: number }
-  readonly clearIssues: (id: string) => void
-  readonly capture: (id: string) => Promise<Uint8Array | undefined>
-}
-
-const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
-const LOAD_WAIT_MS = 15_000
 
 /** Several pages that go to the same address together, following the one you last clicked in. */
 export function SyncedPages({
   pages,
   initialPath,
-  note,
-  ref,
 }: {
   readonly pages: ReadonlyArray<SyncedPage>
   readonly initialPath: string
-  readonly note?: (id: string) => ReactNode
-  readonly ref?: React.Ref<SyncedPagesHandle>
 }) {
   const [path, setPath] = useState(initialPath)
   const [draft, setDraft] = useState(initialPath)
@@ -70,13 +39,9 @@ export function SyncedPages({
   const [missing, setMissing] = useState<Readonly<Record<string, string | undefined>>>({})
   const controllers = useRef(new Map<string, TabController>())
   const urls = useRef(new Map<string, string>())
-  const latest = useRef(lives)
   // Only one page leads. Else a page that redirects would drag the others back and forth.
   const leader = useRef<string>(undefined)
   const probe = useAtomSet(probeAtom, { mode: "promiseExit" })
-  useEffect(() => {
-    latest.current = lives
-  })
 
   const onLive = useCallback((id: string, patch: Partial<TabLive>) => {
     setLives((current) => ({ ...current, [id]: { ...(current[id] ?? IDLE_TAB), ...patch } }))
@@ -119,70 +84,6 @@ export function SyncedPages({
       for (const controller of controllers.current.values()) controller.reload(false)
     setPath(next)
   }
-
-  useImperativeHandle(ref, () => {
-    const loaded = async (id: string): Promise<string | undefined> => {
-      const started = Date.now()
-      await wait(250)
-      while (Date.now() - started < LOAD_WAIT_MS) {
-        const live = latest.current[id]
-        if (live?.failure !== undefined)
-          return `The page did not load: ${live.failure.description}.`
-        if (live?.crashed === true) return "The page crashed."
-        if (live?.loading === false && controllers.current.get(id)?.guestId() !== undefined) {
-          return undefined
-        }
-        await wait(100)
-      }
-      return "The page took too long to load."
-    }
-    const settle = async (id: string) => {
-      await loaded(id)
-      await controllers.current
-        .get(id)
-        ?.execute(settleScript(0, 0))
-        .catch(() => undefined)
-    }
-    return {
-      issues: (id) => {
-        const issues = latest.current[id]?.issues ?? []
-        const network = filterPageIssues(issues, "network").length
-        return { console: issues.length - network, network }
-      },
-      clearIssues: (id) => controllers.current.get(id)?.clearErrors(),
-      capture: async (id) => {
-        const guest = controllers.current.get(id)?.guestId()
-        return guest === undefined ? undefined : desktopPreview()?.capture(guest)
-      },
-      driver: (id) => {
-        const page = pages.find((each) => each.id === id)
-        const { server } = page ?? {}
-        if (server === undefined) return undefined
-        const execute = (code: string) =>
-          controllers.current.get(id)?.execute(code) ??
-          Promise.reject(new Error("The page is closed."))
-        return {
-          open: async (to) => {
-            const target = onServer(server, to)
-            await loaded(id)
-            leader.current = undefined
-            await execute(
-              `location.href === ${JSON.stringify(target)} ? location.reload() : location.assign(${JSON.stringify(target)}); true`,
-            )
-            const trouble = await loaded(id)
-            if (trouble === undefined) await settle(id)
-            return trouble
-          },
-          find: async (selector) => (await execute(findScript(selector))) as FoundElement,
-          click: async (selector) => (await execute(clickScript(selector))) === true,
-          measure: async (selectors) => (await execute(measureScript(selectors))) as MeasuredBoxes,
-          settle: async () => {
-            await loaded(id)
-          },
-        }
-      },
-    }
-  }, [pages])
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -238,7 +139,6 @@ export function SyncedPages({
                   </span>
                 )}
               </header>
-              {note?.(page.id)}
               <ScaledPage page={page} onLead={() => (leader.current = page.id)}>
                 {(scale) =>
                   trouble === undefined && page.server !== undefined ? (
@@ -246,7 +146,7 @@ export function SyncedPages({
                       tabId={page.id}
                       url={onServer(page.server, path)}
                       zoom={scale}
-                      partition={page.partition ?? PREVIEW_PARTITION}
+                      partition={page.partition}
                       onLive={onLive}
                       onNavigated={onNavigated}
                       onTitle={ignoreTitle}

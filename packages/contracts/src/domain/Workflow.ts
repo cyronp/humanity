@@ -10,7 +10,6 @@ export const WorkflowPreferences = Schema.Struct({
   dictation: tool(true),
   memory: tool(false),
   arena: tool(false),
-  visualChecks: tool(false),
   mergeTools: tool(false),
   library: tool(false),
 })
@@ -24,7 +23,6 @@ export const DEFAULT_WORKFLOW_PREFERENCES: WorkflowPreferences = {
   dictation: true,
   memory: false,
   arena: false,
-  visualChecks: false,
   mergeTools: false,
   library: false,
 }

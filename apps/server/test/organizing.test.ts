@@ -143,10 +143,13 @@ describe("organizing threads", () => {
         const moved = yield* sessions.setupWorktree(gone.id)
         assert.isTrue(existsSync(moved.worktreePath))
         yield* sessions.setNotes(gone.id, "remember this")
+        const pictures = join(home, "captures", gone.id)
+        mkdirSync(pictures, { recursive: true })
 
         yield* sessions.remove(gone.id, { removeWorktree: true })
         assert.isTrue(Exit.isFailure(yield* Effect.exit(sessions.get(gone.id))))
         assert.isFalse(existsSync(moved.worktreePath), "its worktree is deleted")
+        assert.isFalse(existsSync(pictures), "pictures of old visual checks are deleted")
         const left = (yield* sessions.list(project.id)).map((each) => each.id)
         assert.deepStrictEqual(left, [kept.id])
 

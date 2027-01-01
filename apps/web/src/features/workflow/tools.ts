@@ -15,12 +15,6 @@ export const WORKFLOW_GROUPS: ReadonlyArray<{
     title: "In a thread",
     tools: [
       {
-        tool: "visualChecks",
-        label: "Visual checks",
-        detail: "Before and after pictures, three screen sizes and recorded steps",
-        keywords: ["screenshot", "responsive", "adjust", "frontend", "steps"],
-      },
-      {
         tool: "stuck",
         label: "Notice a stuck agent",
         detail: "Points out an agent that keeps failing the same way",

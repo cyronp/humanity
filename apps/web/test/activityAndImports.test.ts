@@ -7,7 +7,7 @@ import {
 } from "@humanity/contracts"
 import { describe, expect, it } from "vitest"
 import { groupActivity, overlapBranches } from "../src/features/activity/activity.ts"
-import { runServers, sameServer } from "../src/features/compare/previews.ts"
+import { onServer, pathOf, runServers, sameServer } from "../src/features/compare/previews.ts"
 import { matchesCandidate, resumeLabel } from "../src/features/imports/imports.ts"
 
 describe("runServers", () => {
@@ -27,6 +27,17 @@ describe("sameServer", () => {
     expect(sameServer(["http://localhost:3000/a", "http://127.0.0.1:3000/b"])).toBe(true)
     expect(sameServer(["http://localhost:3000/", "http://localhost:3001/", undefined])).toBe(false)
     expect(sameServer([undefined, undefined])).toBe(false)
+  })
+})
+
+describe("synced pages", () => {
+  it("keeps the page and changes the server", () => {
+    const path = pathOf("http://localhost:3000/reports?days=7#top")
+    expect(path).toBe("/reports?days=7#top")
+    expect(onServer("http://localhost:4000/old", path)).toBe(
+      "http://localhost:4000/reports?days=7#top",
+    )
+    expect(pathOf("nonsense")).toBe("/")
   })
 })
 

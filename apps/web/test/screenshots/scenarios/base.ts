@@ -117,7 +117,6 @@ export const baseHandlers = (options: BaseOptions): MockHandlers => ({
     }),
   "Activity.forecasts": () => value([]),
   "ArenaReview.list": () => value([]),
-  "Captures.evidence": () => value({ captures: [], flows: [], results: [] }),
   "Git.branches": () => value([]),
   "PullRequests.home": () => value(null),
   "Git.simulationCandidates": () => value([]),

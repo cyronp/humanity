@@ -47,7 +47,6 @@ import { PreferencesHandlers } from "./rpc/PreferencesHandlers.ts"
 import { PreviewHandlers } from "./rpc/PreviewHandlers.ts"
 import { ProjectsHandlers } from "./rpc/ProjectsHandlers.ts"
 import { PullRequestsHandlers } from "./rpc/PullRequestsHandlers.ts"
-import { CapturesHandlers } from "./rpc/CapturesHandlers.ts"
 import { SessionsHandlers } from "./rpc/SessionsHandlers.ts"
 import { SpeechHandlers } from "./rpc/SpeechHandlers.ts"
 import { SystemHandlers } from "./rpc/SystemHandlers.ts"
@@ -57,7 +56,6 @@ import { ServerConfig } from "./ServerConfig.ts"
 import { AgentCliService } from "./services/AgentCliService.ts"
 import { ArenaReviewService } from "./services/ArenaReviewService.ts"
 import { BriefingService } from "./services/BriefingService.ts"
-import { CaptureService } from "./services/CaptureService.ts"
 import { ImportService } from "./services/ImportService.ts"
 import { LibraryService } from "./services/LibraryService.ts"
 import { LimitHandoffService } from "./services/LimitHandoffService.ts"
@@ -99,7 +97,6 @@ export const Services = Layer.mergeAll(
     HistoryImport.layer,
     FilesService.layer,
     MergeChecker.layer,
-    CaptureService.layer,
     LibraryService.layer,
     ImportService.layer,
     LimitHandoffService.layer,
@@ -161,7 +158,6 @@ export const RpcHandlers = Layer.mergeAll(
   PreviewHandlers,
   SystemHandlers,
   MemoryHandlers,
-  CapturesHandlers,
   LibraryHandlers,
   BriefingHandlers,
   ActivityHandlers,

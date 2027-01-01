@@ -4,9 +4,6 @@ import {
   Bug,
   Camera,
   Crosshair,
-  ListVideo,
-  Move,
-  ScanEye,
   PenLine,
   Square,
   Video,
@@ -123,10 +120,7 @@ export function BrowserMenu({
   url,
   page,
   onNewTab,
-  onVisual,
   onReport,
-  recordingSteps,
-  onRecordSteps,
   onZoom,
   onViewport,
   onOpenOutside,
@@ -136,10 +130,7 @@ export function BrowserMenu({
   /** What only the desktop app can do with the page shown. */
   readonly page: DesktopPage | undefined
   readonly onNewTab: () => void
-  readonly onVisual: (() => void) | undefined
   readonly onReport: (() => void) | undefined
-  readonly recordingSteps: boolean
-  readonly onRecordSteps: (() => void) | undefined
   readonly onZoom: (zoom: number) => void
   readonly onViewport: (viewport: PreviewViewport) => void
   readonly onOpenOutside: (url: string) => void
@@ -188,18 +179,6 @@ export function BrowserMenu({
               {page.recording ? "Stop recording" : "Record the page"}
             </DropdownMenuItem>
           </>
-        )}
-        {onRecordSteps !== undefined && (
-          <DropdownMenuItem onSelect={onRecordSteps}>
-            {recordingSteps ? <Square /> : <ListVideo />}
-            {recordingSteps ? "Stop recording steps" : "Record steps"}
-          </DropdownMenuItem>
-        )}
-        {onVisual !== undefined && (
-          <DropdownMenuItem onSelect={() => after(onVisual)}>
-            <ScanEye />
-            Visual checks
-          </DropdownMenuItem>
         )}
         {onReport !== undefined && (
           <DropdownMenuItem onSelect={() => after(onReport)}>
@@ -348,22 +327,18 @@ const NARROW_NAME = "@max-[27rem]/capture:sr-only"
 export function CaptureTools({
   canAttach,
   picking,
-  adjusting,
   busy,
   recording,
   onPick,
-  onAdjust,
   onScreenshot,
   onAnnotate,
   onRecord,
 }: {
   readonly canAttach: boolean
   readonly picking: boolean
-  readonly adjusting: boolean
   readonly busy: boolean
   readonly recording: string | undefined
   readonly onPick: () => void
-  readonly onAdjust: (() => void) | undefined
   readonly onScreenshot: () => void
   readonly onAnnotate: () => void
   readonly onRecord: () => void
@@ -397,20 +372,6 @@ export function CaptureTools({
               <span className={NARROW_NAME}>Pick</span>
             </Button>
           </Hint>
-          {onAdjust !== undefined && (
-            <Hint label={adjusting ? "Add to message (Enter)" : "Move elements"}>
-              <Button
-                size="sm"
-                variant={adjusting ? "secondary" : "ghost"}
-                aria-pressed={adjusting}
-                disabled={picking}
-                onClick={onAdjust}
-              >
-                <Move />
-                <span className={NARROW_NAME}>{adjusting ? "Done" : "Adjust"}</span>
-              </Button>
-            </Hint>
-          )}
           <Hint label="Add a screenshot to your message">
             <Button size="sm" variant="ghost" disabled={busy} onClick={onScreenshot}>
               <Camera />

@@ -204,29 +204,37 @@ describe("the tools of a thread without a project", () => {
 
 describe("tools that join the shelf", () => {
   it("remembers one that was open, and drops it once it cannot be shown", () => {
-    const stored = { open: true, tool: "visual" } as const
+    const stored = { open: true, tool: "bug" } as const
     expect(parseShelf(stored)).toEqual(stored)
-    expect(fitShelf(stored, [...toolsOf("p"), "visual"])).toBe(stored)
+    expect(fitShelf(stored, [...toolsOf("p"), "bug"])).toBe(stored)
     expect(fitShelf(stored, toolsOf("p")).tool).toBe("files")
   })
 
+  it("forgets a tool that no longer exists", () => {
+    expect(parseShelf({ open: true, tool: "visual" })).toEqual({ open: true, tool: "git" })
+    expect(parseShelf({ open: true, tool: "browser", split: "visual" })).toEqual({
+      open: true,
+      tool: "browser",
+    })
+  })
+
   it("closes one, and keeps what was beside it", () => {
-    const both = { open: true, tool: "browser", split: "visual" } as const
-    expect(closeTool(both, "visual")).toEqual({ open: true, tool: "browser" })
-    expect(closeTool(both, "browser")).toEqual({ open: true, tool: "visual" })
-    expect(closeTool({ open: true, tool: "bug" }, "bug").open).toBe(false)
-    expect(closeTool(both, "bug")).toBe(both)
+    const both = { open: true, tool: "browser", split: "bug" } as const
+    expect(closeTool(both, "bug")).toEqual({ open: true, tool: "browser" })
+    expect(closeTool(both, "browser")).toEqual({ open: true, tool: "bug" })
+    expect(closeTool({ open: true, tool: "notes" }, "notes").open).toBe(false)
+    expect(closeTool(both, "notes")).toBe(both)
   })
 
   it("opens in a thread that comes on screen later, once", () => {
-    const panel = guestPanel<{ readonly sessionId: string; readonly note?: string }>("visual")
+    const panel = guestPanel<{ readonly sessionId: string; readonly note?: string }>("bug")
     const heard = vi.fn()
     panel.show({ sessionId: "s-later" }, { beside: true })
     const stop = onGuestArrival("s-later", heard)
-    expect(heard).toHaveBeenCalledExactlyOnceWith({ tool: "visual", beside: true })
+    expect(heard).toHaveBeenCalledExactlyOnceWith({ tool: "bug", beside: true })
     stop()
     onGuestArrival("s-later", heard)()
     expect(heard).toHaveBeenCalledTimes(1)
-    dismissGuest("s-later", "visual")
+    dismissGuest("s-later", "bug")
   })
 })

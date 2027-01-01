@@ -31,8 +31,7 @@ import { plansIn, shownPlan, waitingPlan } from "@/features/plans/plans"
 import { QuestionPanel } from "@/features/questions/QuestionPanel"
 import { DockedRequests } from "@/features/review/DockedRequests"
 import { ToolPanel, ToolRail } from "./panel/SessionPanel.tsx"
-import { useGuestTools } from "./panel/guests.ts"
-import { toolsOf } from "./panel/shelf.ts"
+import { GUEST_TOOLS, toolsOf } from "./panel/shelf.ts"
 import { StoppedNote } from "./StoppedNote.tsx"
 import { latestWorkTurn } from "./checkHistory.ts"
 import { TurnResult } from "./TurnResult.tsx"
@@ -104,7 +103,6 @@ export function Workspace({
   readonly view: SessionView
   readonly search: WorkspaceSearch
 }) {
-  const guests = useGuestTools()
   const { session, approvals } = view
   const active = useIsActivePane()
   usePreviewAgent(session.id)
@@ -402,18 +400,18 @@ export function Workspace({
       terminals={terminals}
       header={(actions) => <ThreadHeader project={project} session={session} actions={actions} />}
       tools={toolsOf(session.projectId)}
-      guests={guests}
+      guests={GUEST_TOOLS}
       rail={(shelf, onSelect, onSplit) => (
         <ToolRail
           session={session}
           shelf={shelf}
-          guests={guests}
+          guests={GUEST_TOOLS}
           browserUnseen={browser.unseen && offerLocalAddresses}
           onSelect={onSelect}
           onSplit={onSplit}
         />
       )}
-      panel={({ tool, split, visible, onClose, onLeave }) => (
+      panel={({ tool, split, visible, onClose }) => (
         <ToolPanel
           key={session.id}
           session={session}
@@ -424,7 +422,6 @@ export function Workspace({
           split={split}
           visible={visible}
           onClose={onClose}
-          onLeave={onLeave}
           browser={browser}
           onCapture={
             canReference

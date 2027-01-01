@@ -15,16 +15,7 @@ import {
 } from "@humanity/contracts"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
-import {
-  Bug,
-  FolderTree,
-  GitBranch,
-  GitPullRequestArrow,
-  Globe,
-  Images,
-  StickyNote,
-  X,
-} from "lucide-react"
+import { Bug, FolderTree, GitBranch, GitPullRequestArrow, Globe, StickyNote, X } from "lucide-react"
 import {
   type CSSProperties,
   lazy,
@@ -95,7 +86,6 @@ const loadFilesPanel = () => import("@/features/files/FilesPanel")
 
 const FilesPanel = lazy(loadFilesPanel)
 const NotesPanel = lazy(() => import("@/features/notes/NotesPanel"))
-const VisualPanel = lazy(() => import("@/features/visual/VisualPanel"))
 const BugReportPanel = lazy(() => import("@/features/bug-report/BugReportPanel"))
 const BrowserView = lazy(() =>
   import("@/features/browser/BrowserView").then((module) => ({ default: module.BrowserView })),
@@ -116,7 +106,6 @@ const ICONS: Readonly<Record<ShelfTool, ReactNode>> = {
   git: <GitPullRequestArrow />,
   browser: <Globe />,
   notes: <StickyNote />,
-  visual: <Images />,
   bug: <Bug />,
 }
 
@@ -241,14 +230,12 @@ export function ToolPanel({
   onReference,
   onCapture,
   onClose,
-  onLeave,
 }: {
   readonly session: Session
   readonly activity: number
   readonly turns: TurnsByMessage
   readonly agentComments: ReadonlyArray<AgentComment>
   readonly onClose: (tool: ShelfTool) => void
-  readonly onLeave: (() => void) | undefined
   readonly tool: ShelfTool
   readonly split?: ShelfTool | undefined
   readonly visible: boolean
@@ -266,7 +253,7 @@ export function ToolPanel({
   if (browserShown && !browserKept) setBrowserKept(true)
   const opened = useOpenGuests(session.id)
   const held = opened.filter((guest) => !panes.includes(guest))
-  useWidePanel(visible && (panes.length > 1 || panes.includes("visual")))
+  useWidePanel(visible && panes.length > 1)
   const [openFiles, setOpenFiles] = useState<ReadonlySet<string>>(new Set())
   const setFileOpen = (key: string, open: boolean) =>
     setOpenFiles((current) => {
@@ -289,28 +276,21 @@ export function ToolPanel({
       index === 1 &&
         "border-t border-(--frame) [--pane-start:0px] @[35.25rem]/tools:border-t-0 @[35.25rem]/tools:border-l @max-[35.25rem]/tools:[--pane-drag:initial] @max-[35.25rem]/tools:[--pane-end:0px] @max-[35.25rem]/tools:[--pane-height:initial]",
     )
-  const guest = (pane: GuestTool, shown: boolean) => {
-    const props = {
-      session,
-      visible: shown,
-      onLeave,
-      onClose: () => {
-        onClose(pane)
-        dismissGuest(session.id, pane)
-      },
-    }
-    return (
-      <Suspense fallback={null}>
-        {pane === "notes" ? (
-          <NotesPanel session={session} />
-        ) : pane === "visual" ? (
-          <VisualPanel {...props} />
-        ) : (
-          <BugReportPanel {...props} />
-        )}
-      </Suspense>
-    )
-  }
+  const guest = (pane: GuestTool) => (
+    <Suspense fallback={null}>
+      {pane === "notes" ? (
+        <NotesPanel session={session} />
+      ) : (
+        <BugReportPanel
+          session={session}
+          onClose={() => {
+            onClose(pane)
+            dismissGuest(session.id, pane)
+          }}
+        />
+      )}
+    </Suspense>
+  )
   const content = (pane: ShelfTool) => (
     <>
       {pane === "files" && (
@@ -376,7 +356,7 @@ export function ToolPanel({
               style={shown ? paneStyle(index) : undefined}
               data-shelf-pane={pane}
             >
-              {guest(pane, shown)}
+              {guest(pane)}
               {shown && index === 0 && divider}
             </div>
           )
