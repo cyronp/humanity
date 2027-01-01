@@ -14,15 +14,8 @@ describe("workflow tools", () => {
   })
 
   it("hides the settings page of a tool that is off", () => {
-    expect([...hiddenSections({ memory: false, outcomes: false, library: false })]).toEqual([
-      "memory",
-      "outcomes",
-      "templates",
-    ])
-    expect([...hiddenSections({ memory: true, outcomes: false, library: true })]).toEqual([
-      "outcomes",
-    ])
-    expect(hiddenSections({ memory: true, outcomes: true, library: true }).size).toBe(0)
+    expect([...hiddenSections({ memory: false, library: false })]).toEqual(["memory", "templates"])
+    expect(hiddenSections({ memory: true, library: true }).size).toBe(0)
   })
 
   it("lets the settings search find each tool's switch", () => {

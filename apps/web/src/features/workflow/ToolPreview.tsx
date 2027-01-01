@@ -159,22 +159,4 @@ const PREVIEWS: Readonly<Record<WorkflowTool, ReactNode>> = {
       ))}
     </span>
   ),
-  outcomes: (
-    <span className="flex flex-col gap-2">
-      {(
-        [
-          ["claude-code", "w-4/5"],
-          ["codex", "w-3/5"],
-          ["kiro", "w-2/5"],
-        ] as const
-      ).map(([provider, width]) => (
-        <span key={provider} className="flex items-center gap-2">
-          <ProviderIcon provider={provider} className="size-3.5 shrink-0" />
-          <span className="flex-1">
-            <Bar className={cn("h-2 bg-primary/50", width)} />
-          </span>
-        </span>
-      ))}
-    </span>
-  ),
 }

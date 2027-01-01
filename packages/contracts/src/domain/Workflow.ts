@@ -13,7 +13,6 @@ export const WorkflowPreferences = Schema.Struct({
   arena: tool(false),
   visualChecks: tool(false),
   mergeTools: tool(false),
-  outcomes: tool(false),
   library: tool(false),
 })
 export type WorkflowPreferences = typeof WorkflowPreferences.Type
@@ -29,6 +28,5 @@ export const DEFAULT_WORKFLOW_PREFERENCES: WorkflowPreferences = {
   arena: false,
   visualChecks: false,
   mergeTools: false,
-  outcomes: false,
   library: false,
 }

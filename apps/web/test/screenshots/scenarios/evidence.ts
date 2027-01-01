@@ -1,5 +1,4 @@
 import {
-  type Attempt,
   type BriefingEntry,
   type Capture,
   MANUAL_SOURCE,
@@ -194,43 +193,6 @@ const replay: MockHandlers = {
     ]),
 }
 
-export const attempt = (
-  id: string,
-  model: string,
-  first: Attempt["first"],
-  more: Partial<Attempt> = {},
-): Attempt => ({
-  sessionId: SessionId.make(id),
-  projectId: ProjectId.make(ACME),
-  title: `Thread ${id}`,
-  groupId: null,
-  kind: "single",
-  provider: "claude-code",
-  model,
-  requested: model,
-  effort: null,
-  category: "backend",
-  categoryEdited: false,
-  submittedAt: at(-3000),
-  first,
-  firstAt: at(-2990),
-  verifiedAt: first === "passed" ? at(-2990) : null,
-  waitingMs: 60_000,
-  tokens: 50_000,
-  costUsd: 0.4,
-  excluded: false,
-  ...more,
-})
-
-const ATTEMPTS = [
-  ...Array.from({ length: 9 }, (_, index) =>
-    attempt(`o${index}`, "opus", index < 7 ? "passed" : "failed"),
-  ),
-  ...Array.from({ length: 4 }, (_, index) =>
-    attempt(`n${index}`, "sonnet", index < 2 ? "passed" : "incomplete", { costUsd: null }),
-  ),
-]
-
 const picture = (button: string, wide: number, bars: ReadonlyArray<number>): string => {
   const canvas = document.createElement("canvas")
   canvas.width = 390
@@ -418,7 +380,6 @@ export const more: MockHandlers = {
       },
     ]),
   "Briefing.get": () => value({ acknowledgedAt: at(-120), entries: NEWS }),
-  "Outcomes.history": () => value({ attempts: ATTEMPTS, selections: [] }),
   "Activity.map": () =>
     value({
       threads: [
@@ -479,7 +440,7 @@ const inThread = (after?: () => void): Scenario => ({
   ...(after === undefined ? {} : { after }),
 })
 
-const settings = (section: "memory" | "outcomes" | "templates", scope?: string) =>
+const settings = (section: "memory" | "templates", scope?: string) =>
   inThread(
     () =>
       void import("@/features/settings/settings").then(({ openSettings }) =>
@@ -706,7 +667,6 @@ export const evidenceScenarios: Readonly<Record<string, Scenario>> = {
   },
   "settings-templates": settings("templates"),
   "settings-memory": settings("memory", ACME),
-  "settings-outcomes": settings("outcomes"),
   "focus-mode": inThread(
     () => void import("@/features/focus/focusState").then((all) => all.setFocusMode(true)),
   ),

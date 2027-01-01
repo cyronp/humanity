@@ -52,11 +52,6 @@ const evidence = (result: ChecksResult): ChecksResult => ({
   output: maskCommandSecrets(result.output).slice(-2048),
 })
 
-export interface PassedCheck {
-  readonly runId: string
-  readonly result: ChecksResult
-}
-
 export const makeCheckHistory = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
   const git = yield* GitService
@@ -166,8 +161,8 @@ export const makeCheckHistory = Effect.gen(function* () {
     suites: ReadonlyArray<CheckSuite>,
     patterns: ReadonlyArray<string>,
   ) =>
-    Effect.map(list(session, suites, patterns), (runs): ReadonlyMap<string, PassedCheck> => {
-      const found = new Map<string, PassedCheck>()
+    Effect.map(list(session, suites, patterns), (runs): ReadonlyMap<string, ChecksResult> => {
+      const found = new Map<string, ChecksResult>()
       for (const { name } of suites) {
         for (const run of runs) {
           const suite = run.suites.find((each) => each.name === name)
@@ -178,7 +173,7 @@ export const makeCheckHistory = Effect.gen(function* () {
             !suite.definitionChanged &&
             suite.result?.outcome === "passed"
           ) {
-            found.set(name, { runId: run.id, result: suite.result })
+            found.set(name, suite.result)
           }
           break
         }

@@ -66,7 +66,6 @@ export const keys = {
   memory: "memory",
   bookmarks: "bookmarks",
   templates: "templates",
-  outcomes: "outcomes",
   briefing: "briefing",
   forecasts: "forecasts",
   evidence: (sessionId: string) => `evidence:${sessionId}`,

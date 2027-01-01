@@ -84,12 +84,6 @@ export const WORKFLOW_GROUPS: ReadonlyArray<{
         detail: "One prompt on several models, compared side by side",
         keywords: ["compare models", "runs"],
       },
-      {
-        tool: "outcomes",
-        label: "Model outcomes",
-        detail: "How each model did on your work, by your own checks",
-        keywords: ["statistics", "success", "models"],
-      },
     ],
   },
 ]

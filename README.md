@@ -43,7 +43,6 @@
 - **Visual checks.** Compare a page before and after a change, at three screen sizes, and play recorded steps on it. In a web browser you add the pictures by hand.
 - **Project memory.** Keep a rule or a decision right where it came up in the chat, and every agent you use on the project is told about it. Agents can suggest one, and nothing is kept until you say so.
 - **Templates.** Type <kbd>/</kbd> to start from a message you saved, and <kbd>Tab</kbd> to fill in its blanks.
-- **Outcomes.** See which model passes your own checks on the first try, by kind of work.
 - **Only the tools you want.** Settings, under Workflow, shows what each optional tool looks like and turns it on or off. Some start off, and are offered once where they would help.
 - **Catch up quickly.** _Since you were away_ on Home, updates you can filter, quiet hours, and focus mode.
 - **Continue from the terminal.** Bring in a conversation you had with Claude Code or Codex outside Humanity.

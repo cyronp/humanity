@@ -13,7 +13,7 @@ import { useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
 import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { RefreshCw, Target } from "lucide-react"
+import { RefreshCw } from "lucide-react"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
 import {
@@ -32,7 +32,6 @@ import { useNow } from "@/lib/elapsed"
 import { usagePace } from "@/features/session/pace"
 import { accountLimitsAtom, allSessionsAtom, usageReportAtom } from "@/features/session/atoms"
 import { planRows, type PlanRow, otherAccountRows } from "@/features/session/usage"
-import { ToolOffer } from "@/features/workflow/ToolOffer"
 import { describeCause } from "@/lib/errors"
 import { Hint } from "@/components/Hint"
 import { IconButton } from "@/components/IconButton"
@@ -59,7 +58,7 @@ import {
   WINDOW_LABEL,
 } from "@/features/usage/usage"
 import { LimitForecast, useForecasts } from "@/features/usage/LimitForecasts"
-import { closeSettings, openSettings } from "./settings.ts"
+import { closeSettings } from "./settings.ts"
 import { SettingsFrame, SettingsScroll } from "./SettingsLayout.tsx"
 
 const PROVIDER_COLOR: Record<AgentProvider, string> = {
@@ -255,15 +254,6 @@ export function UsageSettings() {
                 </p>
               )}
             </div>
-            <ToolOffer
-              tool="outcomes"
-              icon={<Target />}
-              action="Show"
-              onTurnedOn={() => openSettings("outcomes")}
-              className="border py-0.5 pr-1.5 pl-3.5 smooth-12"
-            >
-              See which model does best on your work, by your own checks.
-            </ToolOffer>
             <Report report={loaded.report} range={loaded.range} provider={loaded.provider} />
           </div>
         )}

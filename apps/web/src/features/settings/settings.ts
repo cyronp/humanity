@@ -5,7 +5,6 @@ import { SETTINGS_INDEX } from "./settingsIndex.ts"
 
 export const SETTINGS_SECTIONS = [
   "usage",
-  "outcomes",
   "decisions",
   "memory",
   "general",
@@ -33,8 +32,11 @@ export const SECTION_GROUPS: ReadonlyArray<{
   readonly label?: string
   readonly sections: ReadonlyArray<SettingsSection>
 }> = [
-  { label: "Activity", sections: ["usage", "outcomes", "decisions", "memory"] },
-  { label: "App", sections: ["general", "workflow", "chat", "voice", "editor", "terminal", "browser"] },
+  { label: "Activity", sections: ["usage", "decisions", "memory"] },
+  {
+    label: "App",
+    sections: ["general", "workflow", "chat", "voice", "editor", "terminal", "browser"],
+  },
   { label: "Agent", sections: ["providers", "tools", "mcp", "skills", "templates"] },
   { label: "Workspace", sections: ["projects", "repositories", "commits"] },
   { label: "Humanity", sections: ["data", "updates", "about"] },
@@ -50,10 +52,6 @@ export const SECTION_INFO: Record<
   usage: {
     label: "Usage",
     keywords: ["tokens", "cost", "spend", "plan limits", "dashboard"],
-  },
-  outcomes: {
-    label: "Outcomes",
-    keywords: ["models", "success", "compare", "statistics"],
   },
   decisions: {
     label: "Decisions",

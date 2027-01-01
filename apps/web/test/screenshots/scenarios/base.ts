@@ -7,7 +7,6 @@ import {
   type PullRequestFeed,
   DEFAULT_BROWSER_PREFERENCES,
   DEFAULT_COMPOSER_PREFERENCES,
-  DEFAULT_MODEL_INTELLIGENCE,
   DEFAULT_THREAD_PREFERENCES,
   DEFAULT_TOOLS_PREFERENCES,
   DEFAULT_WORKFLOW_PREFERENCES,
@@ -108,13 +107,10 @@ export const baseHandlers = (options: BaseOptions): MockHandlers => ({
   "Memory.selection": () => value({ entries: [], text: "", tokens: 0, limitTokens: 1500 }),
   "Memory.deliveries": () => value([]),
   "Memory.decisions": () => value([]),
-  "Outcomes.history": () => value({ attempts: [], selections: [] }),
-  "Outcomes.preferences": () => value(DEFAULT_MODEL_INTELLIGENCE),
   "Library.bookmarks": () => value([]),
   "Library.templates": () => value([]),
   "Speech.installed": () => value([]),
-  "Speech.voiceModels": () =>
-    value({ installed: [], nativeAvailable: true, accelerated: true }),
+  "Speech.voiceModels": () => value({ installed: [], nativeAvailable: true, accelerated: true }),
   "Updates.watch": () =>
     stream({
       currentVersion: "0.1.0",

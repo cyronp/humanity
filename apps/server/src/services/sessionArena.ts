@@ -31,7 +31,6 @@ import { checkRevision } from "../checks/revision.ts"
 import type { SessionRepo } from "../db/SessionRepo.ts"
 import type { UsageRepo } from "../db/UsageRepo.ts"
 import type { GitError, GitService } from "./GitService.ts"
-import type { OutcomeService } from "./OutcomeService.ts"
 import type { ProjectService } from "./ProjectService.ts"
 import type { SessionEvents } from "./SessionEvents.ts"
 
@@ -81,7 +80,6 @@ export const makeSessionArena = (deps: {
   readonly arena: Effect.Success<typeof makeArena>
   readonly events: SessionEvents["Service"]
   readonly usageRepo: UsageRepo["Service"]
-  readonly outcomes: OutcomeService["Service"]
   readonly scope: Scope.Scope
   readonly setups: ReadonlyMap<string, { readonly status: string }>
   readonly now: Effect.Effect<string>
@@ -102,7 +100,6 @@ export const makeSessionArena = (deps: {
     arena,
     events,
     usageRepo,
-    outcomes,
     scope,
     setups,
     now,
@@ -344,11 +341,7 @@ export const makeSessionArena = (deps: {
     const patterns = effectiveSettingsOf(project).sensitivePaths
     yield* Effect.forEach(
       targets,
-      (session) =>
-        Effect.andThen(
-          arena.evaluateCandidate(groupId, session, project, patterns),
-          outcomes.evaluated(session.id),
-        ),
+      (session) => arena.evaluateCandidate(groupId, session, project, patterns),
       { concurrency: 2 },
     )
     return yield* compareGroup(groupId)
@@ -511,9 +504,7 @@ export const makeSessionArena = (deps: {
       prompt: "",
       suites,
     })
-    yield* outcomes.combined(combined.id)
     yield* arena.evaluateCandidate(options.groupId, combined, project, patterns)
-    yield* outcomes.evaluated(combined.id)
     const sourceSessions = [...new Set(options.picks.map((pick) => pick.sessionId))]
     yield* arena.recordDecision(options.groupId, {
       kind: "combined",
