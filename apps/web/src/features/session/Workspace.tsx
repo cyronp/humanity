@@ -30,6 +30,7 @@ import { PlanPanel } from "@/features/plans/PlanPanel"
 import { plansIn, shownPlan, waitingPlan } from "@/features/plans/plans"
 import { QuestionPanel } from "@/features/questions/QuestionPanel"
 import { DockedRequests } from "@/features/review/DockedRequests"
+import { TeamDock } from "@/features/team/TeamDock"
 import { ToolPanel, ToolRail } from "./panel/SessionPanel.tsx"
 import { GUEST_TOOLS, toolsOf } from "./panel/shelf.ts"
 import { StoppedNote } from "./StoppedNote.tsx"
@@ -592,50 +593,60 @@ export function Workspace({
               className="absolute inset-x-0 bottom-0 h-26 bg-linear-to-t from-background from-[1.25rem] to-transparent"
             />
           )}
-          <div className="relative max-h-[calc(100svh-3.5rem)] shrink-0 scrollbar-thin scrollbar-gutter-stable overflow-y-auto has-[[data-slot=file-mention-menu]]:overflow-visible has-[[data-slot=skill-menu]]:overflow-visible has-[[data-slot=slash-menu]]:overflow-visible">
-            <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 p-4 *:pointer-events-auto">
-              {asking ? (
-                <div className="@container/composer flex animate-in flex-col duration-150 ease-out slide-in-from-bottom-2 [&_[data-slot=tray]>*]:animate-in [&_[data-slot=tray]>*]:duration-150 [&_[data-slot=tray]>*]:fade-in-0">
-                  {asked !== undefined && questions !== undefined ? (
-                    <QuestionPanel
-                      key={asked.id}
-                      confirmation={asked}
-                      questions={questions}
-                      shelf={rows}
-                    />
-                  ) : proposed !== undefined ? (
-                    <PlanPanel
-                      key={proposed.confirmation.id}
-                      confirmation={proposed.confirmation}
-                      plan={proposed.plan}
-                      session={session}
-                      readsAbove={planAbove}
-                      shelf={rows}
-                    />
-                  ) : (
-                    <DockedRequests
-                      confirmations={cards}
-                      changes={changes}
-                      project={project}
-                      worktreePath={session.worktreePath}
-                      file={search.file}
-                      shelf={rows}
-                    />
-                  )}
-                </div>
-              ) : (
-                <Composer
-                  ref={composer}
-                  session={session}
-                  project={project}
-                  usage={view.usage}
-                  queued={view.queued}
-                  capabilities={view.capabilities}
-                  stopped={view.error}
-                  suggestion={view.suggestion}
-                  history={history}
-                />
-              )}
+          <div className="group/dock flex max-h-[calc(100svh-3.5rem)] shrink-0">
+            <div className="relative min-w-0 flex-1 scrollbar-thin scrollbar-gutter-stable overflow-y-auto has-[[data-slot=file-mention-menu]]:overflow-visible has-[[data-slot=skill-menu]]:overflow-visible has-[[data-slot=slash-menu]]:overflow-visible">
+              <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 p-4 *:pointer-events-auto">
+                <TeamDock session={session} answers={!asking} />
+                {asking ? (
+                  <div className="@container/composer flex animate-in flex-col duration-150 ease-out slide-in-from-bottom-2 [&_[data-slot=tray]>*]:animate-in [&_[data-slot=tray]>*]:duration-150 [&_[data-slot=tray]>*]:fade-in-0">
+                    {asked !== undefined && questions !== undefined ? (
+                      <QuestionPanel
+                        key={asked.id}
+                        confirmation={asked}
+                        questions={questions}
+                        shelf={rows}
+                      />
+                    ) : proposed !== undefined ? (
+                      <PlanPanel
+                        key={proposed.confirmation.id}
+                        confirmation={proposed.confirmation}
+                        plan={proposed.plan}
+                        session={session}
+                        readsAbove={planAbove}
+                        shelf={rows}
+                      />
+                    ) : (
+                      <DockedRequests
+                        confirmations={cards}
+                        changes={changes}
+                        project={project}
+                        worktreePath={session.worktreePath}
+                        file={search.file}
+                        shelf={rows}
+                      />
+                    )}
+                  </div>
+                ) : (
+                  <Composer
+                    ref={composer}
+                    session={session}
+                    project={project}
+                    usage={view.usage}
+                    queued={view.queued}
+                    capabilities={view.capabilities}
+                    stopped={view.error}
+                    suggestion={view.suggestion}
+                    history={history}
+                  />
+                )}
+              </div>
+            </div>
+            {/* A menu lifts the clipping, and the scrollbar's gutter with it. This keeps its room. */}
+            <div
+              aria-hidden
+              className="-ml-px hidden shrink-0 overflow-hidden scrollbar-thin scrollbar-gutter-stable group-has-[[data-slot=file-mention-menu]]/dock:block group-has-[[data-slot=skill-menu]]/dock:block group-has-[[data-slot=slash-menu]]/dock:block"
+            >
+              <div className="w-px" />
             </div>
           </div>
         </div>

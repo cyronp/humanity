@@ -34,12 +34,14 @@ export function PlanPanel({
   session,
   readsAbove = false,
   shelf,
+  shortcuts = true,
 }: {
   readonly confirmation: PendingConfirmation
   readonly plan: ProposedPlan
   readonly session: Session
   readonly readsAbove?: boolean
   readonly shelf?: ReactNode
+  readonly shortcuts?: boolean
 }) {
   const { run: decide, error, pending } = useAction(decideConfirmationAtom)
   const [note, setNote] = usePlanNote(confirmation.id)
@@ -47,7 +49,7 @@ export function PlanPanel({
   const startIn = picked ?? startingAutonomy(session)
   const said = note.trim()
   const noted = said !== ""
-  useDecisionShortcuts(`[data-confirmation-id="${confirmation.id}"]`)
+  useDecisionShortcuts(shortcuts ? `[data-confirmation-id="${confirmation.id}"]` : undefined)
 
   const answer = async (decision: "allow" | "deny") => {
     if (pending) return
@@ -121,7 +123,7 @@ export function PlanPanel({
                 className={TRAY_BUTTON}
               >
                 {noted ? "Ask for changes" : "Keep planning"}
-                {!noted && <TrayKey>D</TrayKey>}
+                {shortcuts && !noted && <TrayKey>D</TrayKey>}
               </Button>
               <Button
                 variant={noted ? "muted" : "default"}
@@ -132,7 +134,7 @@ export function PlanPanel({
                 className={TRAY_BUTTON}
               >
                 {noted ? "Start with note" : "Start"}
-                {!noted && <TrayKey>A</TrayKey>}
+                {shortcuts && !noted && <TrayKey>A</TrayKey>}
               </Button>
             </div>
           </TrayFooter>

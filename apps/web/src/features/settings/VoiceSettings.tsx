@@ -1,5 +1,6 @@
 import {
   baseSpeechLanguageCode,
+  plural,
   recommendVoiceModels,
   SPEECH_LANGUAGES,
   SPEECH_MODELS,
@@ -10,18 +11,7 @@ import {
 } from "@humanity/contracts"
 import { cn } from "cn"
 import { Exit } from "effect"
-import {
-  AudioLines,
-  Check,
-  Cpu,
-  Download,
-  Mic,
-  Search,
-  Sparkles,
-  Trash2,
-  X,
-  Zap,
-} from "lucide-react"
+import { AudioLines, Check, Cpu, Download, Mic, Search, Trash2, X, Zap } from "lucide-react"
 import { useEffect, useEffectEvent, useId, useMemo, useState } from "react"
 import { ErrorNote } from "@/components/ErrorNote"
 import { Hint } from "@/components/Hint"
@@ -52,22 +42,10 @@ const SYSTEM_DEFAULT = "default"
 
 type ModelFilter = "all" | "recommended" | "installed" | "streaming"
 
-const ROLE_META: Record<
-  VoiceRecommendationRole,
-  { readonly label: string; readonly className: string }
-> = {
-  recommended: {
-    label: "Recommended",
-    className: "border-primary/40 bg-primary/12 text-primary",
-  },
-  faster: {
-    label: "Faster",
-    className: "border-emerald-500/35 bg-emerald-500/12 text-emerald-600 dark:text-emerald-400",
-  },
-  accurate: {
-    label: "Accurate",
-    className: "border-violet-500/35 bg-violet-500/12 text-violet-600 dark:text-violet-400",
-  },
+const ROLE_LABEL: Record<VoiceRecommendationRole, string> = {
+  recommended: "Recommended",
+  faster: "Faster",
+  accurate: "Accurate",
 }
 
 const ROLE_ORDER: Record<VoiceRecommendationRole, number> = {
@@ -408,15 +386,7 @@ function TinyAsrCard({
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-sm font-medium">TinyASR (Built-in)</span>
-            <Badge variant="outline" className="text-[11px] font-normal text-muted-foreground">
-              Lightweight · WASM
-            </Badge>
-            <Badge variant="secondary" className="text-[11px] font-normal">
-              Live streaming
-            </Badge>
-          </div>
+          <span className="text-sm font-medium">TinyASR (Built-in)</span>
           <p className="text-xs text-muted-foreground">
             Runs directly inside the browser with instant startup and tiny per-language packs.
           </p>
@@ -424,19 +394,17 @@ function TinyAsrCard({
         <div className="flex shrink-0 items-center gap-1.5">
           {downloading ? (
             <>
-              <span className="text-xs tabular-nums text-muted-foreground">
-                {percent ?? 0}%
-              </span>
+              <span className="text-xs tabular-nums text-muted-foreground">{percent ?? 0}%</span>
               <Button type="button" variant="ghost" size="icon-xs" onClick={onCancel}>
                 <X className="size-3.5" />
                 <span className="sr-only">Cancel download</span>
               </Button>
             </>
           ) : selected ? (
-            <Badge variant="default" className="gap-1">
+            <span className="flex h-6 items-center gap-1 px-2 text-xs font-medium">
               <Check className="size-3" />
               Active
-            </Badge>
+            </span>
           ) : installed ? (
             <Button type="button" variant="outline" size="xs" onClick={onSelect}>
               Use
@@ -452,15 +420,20 @@ function TinyAsrCard({
 
       {downloading && <ProgressBar percent={percent} />}
 
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground tabular-nums">
-        <span>
-          {languageName}:{" "}
-          <strong className="font-medium text-foreground">
-            {installed ? "Downloaded" : "Ready to download"}
-          </strong>
-        </span>
-        <span>{formatBytes(bytes)}</span>
-        <span>90+ languages</span>
+      <div className="mt-auto flex flex-col gap-1 text-xs text-muted-foreground tabular-nums">
+        <div className="flex flex-wrap gap-x-3 gap-y-1">
+          <span>
+            {languageName}:{" "}
+            <strong className="font-medium text-foreground">
+              {installed ? "Downloaded" : "Ready to download"}
+            </strong>
+          </span>
+          <span>{formatBytes(bytes)}</span>
+        </div>
+        <div className="flex flex-wrap gap-x-3 gap-y-1">
+          <span>90+ languages</span>
+          <span>Streaming</span>
+        </div>
       </div>
     </div>
   )
@@ -504,7 +477,6 @@ function CatalogModelCard({
   const supportsLanguage = model.languages.includes(languageCode)
   const score = model.benchmark.accuracy[languageCode]
   const speed = model.benchmark.secondsPer30s[tier] ?? model.benchmark.secondsPer30s.cpu
-  const roleMeta = role !== undefined ? ROLE_META[role] : undefined
 
   return (
     <div
@@ -518,25 +490,9 @@ function CatalogModelCard({
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-sm font-medium">{model.name}</span>
-            {roleMeta !== undefined && (
-              <Badge variant="outline" className={cn("gap-1 text-[11px]", roleMeta.className)}>
-                {role === "recommended" && <Sparkles className="size-2.5" aria-hidden="true" />}
-                {roleMeta.label}
-              </Badge>
-            )}
-            {role === undefined && model.recommended && (
-              <Badge variant="outline" className="text-[11px] font-normal text-muted-foreground">
-                Popular
-              </Badge>
-            )}
-            {model.supportsStreaming && (
+            {role !== undefined && (
               <Badge variant="secondary" className="text-[11px] font-normal">
-                Streaming
-              </Badge>
-            )}
-            {model.languages.length > 10 && (
-              <Badge variant="secondary" className="text-[11px] font-normal">
-                Multilingual
+                {ROLE_LABEL[role]}
               </Badge>
             )}
           </div>
@@ -559,10 +515,10 @@ function CatalogModelCard({
           ) : installed ? (
             <>
               {selected ? (
-                <Badge variant="default" className="gap-1">
+                <span className="flex h-6 items-center gap-1 px-2 text-xs font-medium">
                   <Check className="size-3" />
                   Active
-                </Badge>
+                </span>
               ) : (
                 <Button
                   type="button"
@@ -604,33 +560,39 @@ function CatalogModelCard({
 
       {downloading && <ProgressBar percent={percent} />}
 
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground tabular-nums">
-        {supportsLanguage ? (
-          score !== undefined ? (
-            <span>
-              {languageName}:{" "}
-              <strong className="font-medium text-foreground">{score.grade}</strong> (
-              {score.errorPercent.toFixed(1)}% error)
-            </span>
+      <div className="mt-auto flex flex-col gap-1 text-xs text-muted-foreground tabular-nums">
+        <div className="flex flex-wrap gap-x-3 gap-y-1">
+          {supportsLanguage ? (
+            score !== undefined ? (
+              <span>
+                {languageName}:{" "}
+                <strong className="font-medium text-foreground">{score.grade}</strong> (
+                {score.errorPercent.toFixed(1)}% error)
+              </span>
+            ) : (
+              <span>
+                {languageName}: <strong className="font-medium text-foreground">Supported</strong>
+              </span>
+            )
           ) : (
-            <span>
-              {languageName}: <strong className="font-medium text-foreground">Supported</strong>
+            <span className="text-warning">
+              Does not support {languageName} ({model.languages.length}{" "}
+              {model.languages.length === 1 ? "language" : "languages"})
             </span>
-          )
-        ) : (
-          <span className="text-warning">
-            Does not support {languageName} ({model.languages.length}{" "}
-            {model.languages.length === 1 ? "language" : "languages"})
-          </span>
-        )}
-        {speed !== null && (
-          <span>
-            Speed: <strong className="font-medium text-foreground">{formatSeconds(speed)}</strong>{" "}
-            / 30 s
-          </span>
-        )}
-        <span>{formatBytes(model.size)}</span>
-        <span className="uppercase">{model.license}</span>
+          )}
+          {speed !== null && (
+            <span>
+              Speed: <strong className="font-medium text-foreground">{formatSeconds(speed)}</strong>{" "}
+              / 30 s
+            </span>
+          )}
+          <span>{formatBytes(model.size)}</span>
+        </div>
+        <div className="flex flex-wrap gap-x-3 gap-y-1">
+          <span>{plural(model.languages.length, "language")}</span>
+          {model.supportsStreaming && <span>Streaming</span>}
+          {model.license !== "other" && <span className="uppercase">{model.license}</span>}
+        </div>
       </div>
     </div>
   )

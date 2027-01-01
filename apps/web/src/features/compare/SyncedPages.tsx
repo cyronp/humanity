@@ -87,7 +87,7 @@ export function SyncedPages({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <form onSubmit={go} className="flex items-center gap-1.5 px-1.5 pb-2">
+      <form onSubmit={go} className="flex items-center gap-1.5 px-3.75 pb-3">
         <Input
           aria-label="Page"
           className="h-8 flex-1 font-mono text-xs md:text-xs"
@@ -103,6 +103,7 @@ export function SyncedPages({
             type="button"
             size="icon-sm"
             variant="ghost"
+            className="-mr-1.5"
             aria-label="Reload all"
             onClick={() => {
               for (const controller of controllers.current.values()) controller.reload(false)
@@ -114,7 +115,7 @@ export function SyncedPages({
         </Hint>
       </form>
       <div
-        className="well grid min-h-0 flex-1 gap-3 overflow-x-auto p-3 smooth-16"
+        className="well grid min-h-0 flex-1 gap-3 overflow-x-auto p-3.5 smooth-16"
         style={{ gridTemplateColumns: `repeat(${pages.length}, minmax(14rem, 1fr))` }}
       >
         {pages.map((page) => {

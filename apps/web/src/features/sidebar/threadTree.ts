@@ -4,6 +4,8 @@ import type { Thread } from "./threadFilter.ts"
 export interface ThreadNode {
   readonly thread: Thread
   readonly depth: number
+  /** How many threads below were opened by this one or by its team. Set once teams are folded. */
+  readonly team?: number
 }
 
 export const MAX_NESTING = 3
@@ -33,6 +35,50 @@ export const threadTree = (shown: ReadonlyArray<Thread>): ReadonlyArray<ThreadNo
   for (const root of roots) visit(root, 0)
   for (const thread of shown) visit(thread, 0)
   return nodes
+}
+
+/** Leaves out the threads a lead opened, unless the lead is unfolded. */
+export const foldTeams = (
+  nodes: ReadonlyArray<ThreadNode>,
+  unfolded: ReadonlySet<string>,
+): ReadonlyArray<ThreadNode> => {
+  const byId = new Map(nodes.map((node) => [node.thread.session.id as string, node]))
+  const teams = new Map<string, number>()
+  const isHidden = (session: Session): boolean => {
+    let hidden = false
+    const seen = new Set<string>()
+    for (let at = session; !seen.has(at.id);) {
+      seen.add(at.id)
+      const parent = at.parentId == null ? undefined : byId.get(at.parentId)
+      if (parent === undefined) break
+      const { session: lead } = parent.thread
+      if (at.relation === "opened") {
+        teams.set(lead.id, (teams.get(lead.id) ?? 0) + 1)
+        if (!unfolded.has(lead.id)) hidden = true
+      }
+      at = lead
+    }
+    return hidden
+  }
+  const shown = nodes.filter(({ thread }) => !isHidden(thread.session))
+  return shown.map((node) => {
+    const team = teams.get(node.thread.session.id)
+    return team === undefined ? node : { ...node, team }
+  })
+}
+
+/** The threads above one, whose teams have to be unfolded for it to show. */
+export const ancestorsOf = (
+  sessionId: string | undefined,
+  sessions: ReadonlyArray<Session>,
+): ReadonlyArray<string> => {
+  const byId = new Map(sessions.map((session) => [session.id as string, session]))
+  const found = new Set<string>()
+  for (let at = byId.get(sessionId ?? "")?.parentId; at != null && !found.has(at);) {
+    found.add(at)
+    at = byId.get(at)?.parentId
+  }
+  return [...found]
 }
 
 const URGENCY: ReadonlyArray<SessionStatus> = ["waiting_for_human", "error", "running"]

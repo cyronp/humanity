@@ -13,10 +13,8 @@ import { PanelLeft } from "lucide-react"
 import { IconButton } from "@/components/IconButton"
 import { useSidebar } from "@/components/ui/sidebar"
 import { shortcutLabel } from "@/lib/shortcuts"
-import { AtWindowCorner } from "./pane.ts"
-
-const CLEAR_OF_CONTROLS =
-  "calc(var(--titlebar-controls) + max(0.25rem, 0.75rem - var(--titlebar-controls)))"
+import { AtWindowCorner, CLEAR_OF_CONTROLS } from "./pane.ts"
+import { useWidthOf } from "./useWidthOf.ts"
 
 interface HeaderInsets {
   readonly beside: number
@@ -37,22 +35,6 @@ const HeaderSlots = createContext<{
 const HeaderInsetsSetter = createContext<(insets: HeaderInsets) => void>(() => undefined)
 const HeaderEndsContext = createContext<HeaderEnds>({ start: 0, end: 0 })
 const CountInnerHosts = createContext<((step: 1 | -1) => void) | undefined>(undefined)
-
-const useWidthOf = () => {
-  const [node, setNode] = useState<HTMLElement | null>(null)
-  const [width, setWidth] = useState(0)
-  const attach = useCallback((next: HTMLElement | null) => {
-    setNode(next)
-    setWidth(next?.offsetWidth ?? 0)
-  }, [])
-  useLayoutEffect(() => {
-    if (node === null) return
-    const observer = new ResizeObserver(() => setWidth(node.offsetWidth))
-    observer.observe(node, { box: "border-box" })
-    return () => observer.disconnect()
-  }, [node])
-  return [attach, width] as const
-}
 
 export function AppHeaderHost({
   first = true,

@@ -48,7 +48,13 @@ export const useFreshBriefing = (): void => {
 }
 
 /** Puts away what can be read. A request stays until it is answered. */
-export function AcknowledgeButton({ entries }: { readonly entries: ReadonlyArray<BriefingEntry> }) {
+export function AcknowledgeButton({
+  entries,
+  className,
+}: {
+  readonly entries: ReadonlyArray<BriefingEntry>
+  readonly className?: string
+}) {
   const acknowledge = useAction(acknowledgeAtom)
   const newest = entries
     .filter((entry) => !entry.unresolved)
@@ -62,6 +68,7 @@ export function AcknowledgeButton({ entries }: { readonly entries: ReadonlyArray
       <Button
         variant="muted"
         size="xs"
+        className={className}
         disabled={acknowledge.pending}
         onClick={() =>
           void acknowledge.run({ payload: { at: newest }, reactivityKeys: [keys.briefing] })
@@ -93,7 +100,7 @@ export function SinceAway() {
         <h2 id="since-away" className="flex-1 text-2sm font-medium">
           Since you were away
         </h2>
-        <AcknowledgeButton entries={entries} />
+        <AcknowledgeButton entries={entries} className="-mr-2" />
       </div>
       {groups.map(({ projectId, entries: own }) => (
         <div key={projectId}>
@@ -108,7 +115,7 @@ export function SinceAway() {
         </div>
       ))}
       {!all && entries.length > SHOWN && (
-        <Button variant="muted" size="xs" className="self-start" onClick={() => setAll(true)}>
+        <Button variant="muted" size="xs" className="-ml-2 self-start" onClick={() => setAll(true)}>
           Show {entries.length - SHOWN} more
         </Button>
       )}

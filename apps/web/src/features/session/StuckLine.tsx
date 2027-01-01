@@ -1,10 +1,13 @@
 import { type Session, stuckRunOf, type ToolCall } from "@humanity/contracts"
-import { Repeat } from "lucide-react"
+import { Repeat, X } from "lucide-react"
 import { useMemo, useState } from "react"
+import { IconButton } from "@/components/IconButton"
+import { Button } from "@/components/ui/button"
 import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
@@ -53,13 +56,15 @@ export function StuckLine({
         detail={run.failure}
       >
         <NowAction onClick={() => setInspecting(true)}>Inspect</NowAction>
-        {working && (
-          <NowAction disabled={pause.pending} onClick={() => void stop()}>
-            Pause
-          </NowAction>
-        )}
-        {onSwitch !== undefined && <NowAction onClick={onSwitch}>Switch model</NowAction>}
-        <NowAction onClick={dismiss}>Dismiss</NowAction>
+        <IconButton
+          variant="ghost"
+          size="icon-xs"
+          label="Dismiss"
+          className="-my-1 text-muted-foreground"
+          onClick={dismiss}
+        >
+          <X />
+        </IconButton>
       </NowLine>
       <Dialog open={inspecting} onOpenChange={setInspecting}>
         <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-2xl">
@@ -91,6 +96,26 @@ export function StuckLine({
               })}
             </ol>
           </ScrollArea>
+          {(working || onSwitch !== undefined) && (
+            <DialogFooter>
+              {working && (
+                <Button variant="muted" disabled={pause.pending} onClick={() => void stop()}>
+                  Pause
+                </Button>
+              )}
+              {onSwitch !== undefined && (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setInspecting(false)
+                    onSwitch()
+                  }}
+                >
+                  Switch model
+                </Button>
+              )}
+            </DialogFooter>
+          )}
         </DialogContent>
       </Dialog>
     </>

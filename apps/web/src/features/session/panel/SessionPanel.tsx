@@ -634,8 +634,13 @@ function GitBody({
     ),
   }
 
+  const onward =
+    publication === undefined || view !== "pull-request"
+      ? null
+      : primaryAction({ publication, changed: 0, feed })
   const action =
-    publication === undefined ? null : primaryAction({ publication, changed: files.length, feed })
+    onward ??
+    (publication === undefined ? null : primaryAction({ publication, changed: files.length, feed }))
   const note =
     publication === undefined
       ? null
@@ -676,6 +681,11 @@ function GitBody({
               >
                 {note?.text}
               </span>
+              {onward !== null && files.length > 0 && (
+                <Button size="sm" variant="muted" onClick={() => setView("changes")}>
+                  Commit {plural(files.length, "file")}
+                </Button>
+              )}
               {action !== null && (
                 <PrimaryAction
                   action={action}

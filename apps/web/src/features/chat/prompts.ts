@@ -1,4 +1,4 @@
-import { replyText } from "@humanity/contracts"
+import { isFromHuman, replyText } from "@humanity/contracts"
 import { type TranscriptItem, thoughtPreview, turnParts } from "./turns.ts"
 
 type Turn = Extract<TranscriptItem, { _tag: "turn" }>
@@ -17,7 +17,7 @@ export const promptsIn = (items: ReadonlyArray<TranscriptItem>): ReadonlyArray<I
       continue
     }
     const content = item.message.content
-    if (content._tag !== "user") continue
+    if (content._tag !== "user" || !isFromHuman(content)) continue
     prompts.push({
       id: item.id,
       title:

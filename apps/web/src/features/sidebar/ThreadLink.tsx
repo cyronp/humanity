@@ -34,7 +34,7 @@ import { AT_REST, MONO, NOW } from "./nowLook.ts"
 import { ThreadCard } from "./ThreadCard.tsx"
 import { useMinimalRows } from "./ThreadList.tsx"
 import type { ThreadNow } from "./threadNow.ts"
-import { useThreadNow } from "./useThreadNow.ts"
+import { useLeadNow } from "@/features/team/useLeadNow"
 import { Swap } from "@/components/motion/Swap"
 
 export const ThreadLink = memo(function ThreadLink({
@@ -220,7 +220,7 @@ function MinimalRow({
   readonly hit: MessageHit | undefined
   readonly archived: boolean
 }) {
-  const { line } = useThreadNow(session)
+  const { line } = useLeadNow(session)
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
       <TitleLine session={session} runs={runs} end={<TimeOrArchive session={session} />}>
@@ -260,7 +260,7 @@ function FullRow({
   readonly hit: MessageHit | undefined
   readonly inArchive: boolean
 }) {
-  const { telemetry, line } = useThreadNow(session)
+  const { telemetry, line } = useLeadNow(session)
   const level = attentionLevel(session, telemetry)
   const settled = line === undefined || (AT_REST.has(line.kind) && level === "recent")
   const quiet = settled && !open && runs.every((run) => run.unreadAt == null)
@@ -275,7 +275,7 @@ function FullRow({
         end={<RowStatus session={session} line={line} inArchive={inArchive} />}
       />
       {line !== undefined && line.detail !== "" && (
-        <RowDetail line={line} urgent={level === "needs-you"} />
+        <RowDetail line={line} urgent={level === "needs-you" || line.kind === "question"} />
       )}
       {hit !== undefined && (
         <SearchSnippet
@@ -333,7 +333,7 @@ function RowStatus({
           )}
         >
           {line.progress !== undefined && <span className="sr-only">{spokenBefore(line)}</span>}
-          {line.word}
+          <span className={cn(line.word === "Working" && "sr-only")}>{line.word}</span>
           <NowIcon line={line} />
         </span>
       )}

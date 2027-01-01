@@ -3,7 +3,6 @@ import {
   Brain,
   ChevronDown,
   ChevronRight,
-  CircleCheck,
   FileDiff,
   GitBranch,
   PencilLine,
@@ -77,7 +76,7 @@ export function ThreadRowsPicture({ rows }: { readonly rows: ThreadRows }) {
               (working ? (
                 <PencilLine className="text-primary" />
               ) : (
-                <CircleCheck className="text-success" />
+                <FileDiff className="text-success" />
               ))}
             <span className="min-w-0 flex-1 truncate font-medium text-foreground">{title}</span>
             {rows === "minimal" ? (
@@ -89,7 +88,7 @@ export function ThreadRowsPicture({ rows }: { readonly rows: ThreadRows }) {
                   working ? "text-foreground" : "text-success",
                 )}
               >
-                {working ? "Working" : "Review"}
+                {!working && "Review"}
                 {working ? <PencilLine /> : <FileDiff />}
               </span>
             )}

@@ -41,20 +41,33 @@ import { useTool } from "@/features/workflow/useWorkflow"
 import { BulkBar } from "./BulkBar.tsx"
 import { SidebarUpdateButton } from "./SidebarUpdateButton.tsx"
 import { InboxButton } from "@/features/review/ApprovalInbox"
-import { groupNamingAtom, sidebarGroupsAtom, threadFilterAtom } from "./atoms.ts"
+import {
+  groupNamingAtom,
+  sidebarGroupsAtom,
+  threadFilterAtom,
+  toggleSelected,
+  unfoldedTeamsAtom,
+} from "./atoms.ts"
 import { SidebarGroupTree } from "./SidebarGroups.tsx"
 import { DropArea, DropZone } from "./ThreadDrop.tsx"
 import { dropErrorAtom, useThreadDrag } from "./threadDrag.ts"
-import { layoutOrder, sidebarLayout } from "./sidebarGroups.ts"
+import { layoutOrder, type RowsOf, sidebarLayout } from "./sidebarGroups.ts"
 import { ThreadFilterMenu } from "./ThreadFilterMenu.tsx"
 import { ThreadHistory } from "./ThreadHistory.tsx"
 import { useMessageMatches } from "./messageMatches.ts"
+import { TeamToggle } from "./TeamToggle.tsx"
 import { ThreadLink } from "./ThreadLink.tsx"
 import { ArchivableThread, ThreadList, useMinimalRows } from "./ThreadList.tsx"
 import { RenamableThread } from "./ThreadRename.tsx"
 import { useThreadMenu } from "./ThreadMenu.tsx"
 import { shortcutLabel } from "@/lib/shortcuts"
-import { childAttentionMap, type ThreadNode, threadTree } from "./threadTree.ts"
+import {
+  ancestorsOf,
+  childAttentionMap,
+  foldTeams,
+  type ThreadNode,
+  threadTree,
+} from "./threadTree.ts"
 import {
   DEFAULT_THREAD_FILTER,
   isDefaultFilter,
@@ -275,6 +288,7 @@ function Conversations({
   const dropError = useAtomValue(dropErrorAtom)
   const { sessionId: activeId } = useParams({ strict: false })
   const menu = useThreadMenu()
+  const [unfolded, setUnfolded] = useAtom(unfoldedTeamsAtom)
   const telemetry = useAllTelemetry()
   const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -337,12 +351,27 @@ function Conversations({
       </p>
     )
   }
-  const renderThread = ({ thread, thread: { session, project }, depth }: ThreadNode) => (
+  // What a search finds is shown wherever it is.
+  const searching = query.trim() !== ""
+  const aroundActive = new Set(ancestorsOf(activeId, sessions.value))
+  const rowsOf: RowsOf = (nodes) =>
+    searching ? nodes : foldTeams(nodes, new Set([...unfolded, ...aroundActive]))
+  const renderThread = ({ thread, thread: { session, project }, depth, team }: ThreadNode) => (
     <ThreadItem
       key={session.id}
       session={session}
       depth={depth}
       onContextMenu={(event) => menu.open(event, session)}
+      below={
+        team !== undefined &&
+        !aroundActive.has(session.id) && (
+          <TeamToggle
+            count={team}
+            open={unfolded.has(session.id)}
+            onToggle={() => setUnfolded(toggleSelected(unfolded, session.id))}
+          />
+        )
+      }
     >
       <ThreadLink
         session={session}
@@ -362,14 +391,19 @@ function Conversations({
         {layout.head.map((section) =>
           section.key === "pinned" ? (
             <DropArea key={section.key} target={{ kind: "pinned" }}>
-              <Section section={section} renderThread={renderThread} />
+              <Section section={section} rowsOf={rowsOf} renderThread={renderThread} />
             </DropArea>
           ) : (
-            <Section key={section.key} section={section} renderThread={renderThread} />
+            <Section
+              key={section.key}
+              section={section}
+              rowsOf={rowsOf}
+              renderThread={renderThread}
+            />
           ),
         )}
         {showsGroups && layout.groups !== undefined && (
-          <SidebarGroupTree nodes={layout.groups} renderThread={renderThread} />
+          <SidebarGroupTree nodes={layout.groups} rowsOf={rowsOf} renderThread={renderThread} />
         )}
         {showsGroups && layout.tail.length === 0 && (
           <DropZone target={{ kind: "ungrouped" }} label="Drop here to ungroup" />
@@ -377,10 +411,15 @@ function Conversations({
         {layout.tail.map((section) =>
           showsGroups ? (
             <DropArea key={section.key} target={{ kind: "ungrouped" }}>
-              <Section section={section} renderThread={renderThread} />
+              <Section section={section} rowsOf={rowsOf} renderThread={renderThread} />
             </DropArea>
           ) : (
-            <Section key={section.key} section={section} renderThread={renderThread} />
+            <Section
+              key={section.key}
+              section={section}
+              rowsOf={rowsOf}
+              renderThread={renderThread}
+            />
           ),
         )}
         {dropError !== undefined && (
@@ -396,12 +435,15 @@ function Conversations({
 
 function Section({
   section,
+  rowsOf,
   renderThread,
 }: {
   readonly section: ThreadSection
+  readonly rowsOf: RowsOf
   readonly renderThread: (node: ThreadNode) => ReactNode
 }) {
   const minimal = useMinimalRows()
+  const tree = threadTree(section.threads)
   return (
     <section aria-label={section.label} className={cn("flex flex-col", minimal ? "pb-3" : "pb-5")}>
       {section.label !== undefined && (
@@ -414,11 +456,11 @@ function Section({
         >
           <span className="truncate">{section.label}</span>
           {COUNTED.has(section.key) && (
-            <span className="tabular-nums">{section.threads.length}</span>
+            <span className="tabular-nums">{tree.filter(({ depth }) => depth === 0).length}</span>
           )}
         </h2>
       )}
-      <ThreadList>{threadTree(section.threads).map(renderThread)}</ThreadList>
+      <ThreadList>{rowsOf(tree).map(renderThread)}</ThreadList>
     </section>
   )
 }
@@ -427,11 +469,13 @@ export function ThreadItem({
   session,
   depth = 0,
   onContextMenu,
+  below,
   children,
 }: {
   readonly session: Session
   readonly depth?: number
   readonly onContextMenu: (event: MouseEvent) => void
+  readonly below?: ReactNode
   readonly children: ReactNode
 }) {
   const drag = useThreadDrag(session)
@@ -453,6 +497,7 @@ export function ThreadItem({
       <RenamableThread session={session}>
         <ArchivableThread session={session}>{children}</ArchivableThread>
       </RenamableThread>
+      {below}
     </SidebarMenuItem>
   )
 }

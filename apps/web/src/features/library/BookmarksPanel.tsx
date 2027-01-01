@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react"
 import { type Bookmark, type BookmarkKind, matchesBookmark } from "@humanity/contracts"
 import { useNavigate } from "@tanstack/react-router"
+import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
 import { useDeferredValue, useState } from "react"
 import { AsyncView } from "@/components/AsyncView"
@@ -58,7 +59,7 @@ export default function BookmarksPanel({
         />
       </GuestHeader>
       <PaneWell>
-        <div className="border-b border-(--frame) p-1.5">
+        <div className="border-b border-(--frame) px-3.5 py-2">
           <Input
             type="search"
             aria-label="Search bookmarks"
@@ -159,6 +160,7 @@ function BookmarkRow({
       <Button
         size="xs"
         variant={available ? "ghost" : "outline"}
+        className={cn(available && "-mr-2")}
         disabled={remove.pending}
         aria-label={`Remove “${title}”`}
         onClick={() => void remove.run({ payload: { id }, ...REFRESH })}
