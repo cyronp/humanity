@@ -160,7 +160,9 @@ export function WorkspaceFrame({
   tools = SHELF_TOOLS,
   guests = NO_GUESTS,
   children,
+  beside,
 }: {
+  readonly beside?: ReactNode
   readonly terminals:
     | {
         readonly owner: TerminalOwner
@@ -666,6 +668,7 @@ export function WorkspaceFrame({
               </div>
             )}
           </div>
+          {beside}
           {(hasPanel || dockMounted) && (
             <aside
               ref={dock}

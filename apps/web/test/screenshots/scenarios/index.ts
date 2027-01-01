@@ -58,6 +58,7 @@ import { changesCommitted, changesScopes, changesWide } from "./diffScopes.ts"
 import { agentTrace, delegatedTrace, agentTraceThinking, restartedTrace } from "./trace.ts"
 import { chatVisuals } from "./visuals.ts"
 import { liveTurn } from "./liveTurn.ts"
+import { leadScenarios } from "./lead.ts"
 import { working } from "./working.ts"
 import { attention } from "./attention.ts"
 import { sidebarStatuses } from "./sidebarStatuses.ts"
@@ -100,6 +101,7 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   ...forgeScenarios,
   ...composerScenarios,
   ...liveTurn,
+  ...leadScenarios,
   ...working,
   ...attention,
   ...sidebarStatuses,

@@ -1,3 +1,4 @@
+import { TeamFinished } from "@/features/session/LeadMock"
 import { useReadingPosition } from "./useReadingPosition.ts"
 import { ChecksLine } from "./ChecksLine.tsx"
 import {
@@ -737,6 +738,8 @@ const TranscriptEntry = memo(function TranscriptEntry({
         <ForkLine from={content.forkedFrom} detail={content.text} />
       ) : content.text === RESTART_NOTICE ? (
         <RestartLine />
+      ) : content.text.startsWith("TEAM:") ? (
+        <TeamFinished ids={content.text.slice(5).split(",")} />
       ) : (
         <Notice content={content} />
       )
