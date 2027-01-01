@@ -1,3 +1,4 @@
+import { leadMock } from "@/features/session/LeadMock"
 import { useAtomValue } from "@effect/atom-react"
 import {
   type TranscriptApproval,
@@ -209,7 +210,9 @@ export const AgentTurn = memo(function AgentTurn({
           </StepContent>
         </Collapsible>
       )}
-      {session && latest && <AgentTeam session={session} reply={end?.reply ?? ""} />}
+      {session && latest && leadMock() === undefined && (
+        <AgentTeam session={session} reply={end?.reply ?? ""} />
+      )}
       {session !== null && (
         <TurnMediaStrip
           sessionId={session.id}

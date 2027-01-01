@@ -54,6 +54,7 @@ import { ArchivableThread, ThreadList, useMinimalRows } from "./ThreadList.tsx"
 import { RenamableThread } from "./ThreadRename.tsx"
 import { useThreadMenu } from "./ThreadMenu.tsx"
 import { shortcutLabel } from "@/lib/shortcuts"
+import { leadMock } from "@/features/session/LeadMock"
 import { childAttentionMap, type ThreadNode, threadTree } from "./threadTree.ts"
 import {
   DEFAULT_THREAD_FILTER,
@@ -414,11 +415,19 @@ function Section({
         >
           <span className="truncate">{section.label}</span>
           {COUNTED.has(section.key) && (
-            <span className="tabular-nums">{section.threads.length}</span>
+            <span className="tabular-nums">
+              {leadMock() === undefined
+                ? section.threads.length
+                : threadTree(section.threads).filter((n) => n.depth === 0).length}
+            </span>
           )}
         </h2>
       )}
-      <ThreadList>{threadTree(section.threads).map(renderThread)}</ThreadList>
+      <ThreadList>
+        {threadTree(section.threads)
+          .filter((n) => leadMock() === undefined || n.depth === 0)
+          .map(renderThread)}
+      </ThreadList>
     </section>
   )
 }

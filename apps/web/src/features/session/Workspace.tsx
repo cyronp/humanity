@@ -48,6 +48,7 @@ import { activityOfThread } from "./activity.ts"
 import { ContextInspector } from "./ContextInspector.tsx"
 import { ThreadHeader } from "./ThreadHeader.tsx"
 import { ThreadNow } from "./ThreadNow.tsx"
+import { LeadBoard, LeadDock, leadMock } from "./LeadMock.tsx"
 import { ThreadRows } from "./ThreadRows.tsx"
 import { showTurnChanges } from "./panel/diffScope.ts"
 import { RewindCard } from "./RewindCard.tsx"
@@ -397,6 +398,7 @@ export function Workspace({
 
   return (
     <WorkspaceFrame
+      beside={leadMock() === "b" && <LeadBoard session={session} project={project} />}
       terminals={terminals}
       header={(actions) => <ThreadHeader project={project} session={session} actions={actions} />}
       tools={toolsOf(session.projectId)}
@@ -624,17 +626,20 @@ export function Workspace({
                   )}
                 </div>
               ) : (
-                <Composer
-                  ref={composer}
-                  session={session}
-                  project={project}
-                  usage={view.usage}
-                  queued={view.queued}
-                  capabilities={view.capabilities}
-                  stopped={view.error}
-                  suggestion={view.suggestion}
-                  history={history}
-                />
+                <>
+                  {leadMock() === "a" && <LeadDock session={session} project={project} />}
+                  <Composer
+                    ref={composer}
+                    session={session}
+                    project={project}
+                    usage={view.usage}
+                    queued={view.queued}
+                    capabilities={view.capabilities}
+                    stopped={view.error}
+                    suggestion={view.suggestion}
+                    history={history}
+                  />
+                </>
               )}
             </div>
           </div>
