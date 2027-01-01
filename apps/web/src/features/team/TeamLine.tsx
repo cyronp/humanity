@@ -50,7 +50,7 @@ export function TeamLine({
     <div
       role="group"
       aria-label="Team"
-      className="flex min-w-0 items-center gap-4 px-1 text-2sm text-muted-foreground"
+      className="flex min-w-0 items-center gap-4 text-2sm text-muted-foreground"
     >
       {shown.map(({ session: each, line }) => (
         <button

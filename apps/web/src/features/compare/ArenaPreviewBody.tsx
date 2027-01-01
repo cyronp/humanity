@@ -192,8 +192,8 @@ function Pages({
   }, [runs, size, urls])
   const first = Object.values(urls).find((url) => url !== undefined)
   return (
-    <div data-pages className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-2 px-1.5 pb-2">
+    <div data-pages className="settings-fields flex min-h-0 flex-1 flex-col">
+      <div className="flex items-center gap-2 px-3.75 pb-2">
         <Choice
           label="Size"
           value={size}
@@ -203,7 +203,7 @@ function Pages({
             label: `${label}, ${width}×${height}`,
           }))}
         />
-        <Button size="sm" variant="muted" className="ml-auto" onClick={onChange}>
+        <Button size="sm" variant="muted" className="-mr-2.5 ml-auto" onClick={onChange}>
           Change the addresses
         </Button>
       </div>

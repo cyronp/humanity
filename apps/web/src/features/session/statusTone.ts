@@ -6,7 +6,7 @@ export type StatusTone =
 export const STATUS_TONE: Record<SessionStatus, StatusTone | undefined> = {
   running: "active",
   waiting_for_human: "warning",
-  idle: "success",
+  idle: "quiet",
   interrupted: "paused",
   error: "destructive",
   ended: undefined,

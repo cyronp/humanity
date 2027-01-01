@@ -1,5 +1,14 @@
 import { cn } from "cn"
-import { lazy, type ReactNode, Suspense, useMemo, useRef } from "react"
+import {
+  type CSSProperties,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import { ResizeHandle } from "@/components/ResizeHandle"
 import { useSidebarYields } from "@/components/ui/sidebar"
 import { type PaletteCommand, usePaletteCommands } from "@/features/palette/registry"
@@ -7,7 +16,8 @@ import { useTool } from "@/features/workflow/useWorkflow"
 import { useIsBelowWidth } from "@/hooks/use-below-width"
 import { useStoredWidth } from "@/lib/resize"
 import { appPanel, type AppPanelRequest } from "./appPanelState.ts"
-import { AtWindowCorner, SharedWindow } from "./pane.ts"
+import { AtWindowCorner, CLEAR_OF_CONTROLS, OuterEdge, SharedWindow } from "./pane.ts"
+import { useWidthOf } from "./useWidthOf.ts"
 
 const ActivityPanel = lazy(() => import("@/features/activity/ActivityPanel"))
 const ImportPanel = lazy(() => import("@/features/imports/ImportPanel"))
@@ -85,6 +95,18 @@ export function WithAppPanel({
   const row = useRef<HTMLDivElement>(null)
   const beside = request !== undefined && !covers
   useSidebarYields(request !== undefined)
+  const [rail, setRail] = useState<HTMLElement | null>(null)
+  const [corner, setCorner] = useState<HTMLElement | null>(null)
+  const [attachRail, railWidth] = useWidthOf()
+  const [attachCorner, cornerWidth] = useWidthOf()
+  const placeRail = useCallback(
+    (node: HTMLDivElement | null) => {
+      setRail(node)
+      attachRail(node)
+    },
+    [attachRail],
+  )
+  const edge = useMemo(() => (beside ? { rail, corner } : undefined), [beside, rail, corner])
   const leave = () => {
     if (covers) appPanel.close()
   }
@@ -92,19 +114,31 @@ export function WithAppPanel({
     <div ref={row} className="relative flex min-h-0 min-w-0 flex-1">
       <SharedWindow value={beside}>
         <AtWindowCorner value={!beside}>
-          <div className="relative flex min-w-0 flex-1 flex-col">{children}</div>
+          <OuterEdge value={edge}>
+            <div className="relative flex min-w-0 flex-1 flex-col">{children}</div>
+          </OuterEdge>
         </AtWindowCorner>
       </SharedWindow>
       {request !== undefined && (
         <aside
           aria-label={NAMES[request.kind]}
           className={cn(
-            "panel flex min-h-0 animate-in flex-col duration-150 ease-out fade-in-0 slide-in-from-right-3",
+            "panel settings-fields flex min-h-0 animate-in flex-col duration-150 ease-out fade-in-0 slide-in-from-right-3",
             covers
               ? "absolute inset-x-0 top-12 bottom-0 z-30 border-t"
-              : "relative shrink-0 border-l [--pane-drag:drag] [--pane-end:var(--titlebar-controls)] [--pane-height:3rem]",
+              : "relative shrink-0 border-l [--pane-drag:drag] [--pane-height:3rem]",
+            railWidth > 0 &&
+              "after:pointer-events-none after:absolute after:top-12 after:right-0 after:bottom-0 after:w-px after:bg-(--frame)",
           )}
-          style={covers ? undefined : { width, maxWidth: `${MAX_SHARE * 100}%` }}
+          style={
+            covers
+              ? undefined
+              : ({
+                  width,
+                  maxWidth: `${MAX_SHARE * 100}%`,
+                  "--pane-end": `max(0px, max(var(--titlebar-controls), ${cornerWidth}px) - ${railWidth}px)`,
+                } as CSSProperties)
+          }
         >
           {!covers && (
             <ResizeHandle
@@ -127,6 +161,18 @@ export function WithAppPanel({
             />
           </Suspense>
         </aside>
+      )}
+      {beside && (
+        <>
+          <div ref={placeRail} className="flex shrink-0" />
+          <div
+            className="titlebar absolute top-0 right-0 z-20 flex h-12 items-center has-[>:empty]:hidden"
+            ref={attachCorner}
+            style={{ paddingRight: CLEAR_OF_CONTROLS }}
+          >
+            <div ref={setCorner} className="flex items-center pl-2" />
+          </div>
+        </>
       )}
     </div>
   )

@@ -173,12 +173,19 @@ export function NewChat({
 const lastPrompted = (sessions: ReadonlyArray<Session>): ProjectId | undefined =>
   sessions[0]?.projectId
 
-function UnderComposer({ children }: { readonly children?: ReactNode }) {
+function UnderComposer({
+  hint,
+  children,
+}: {
+  readonly hint?: ReactNode
+  readonly children?: ReactNode
+}) {
   const briefing = useTool("briefing")
   return (
     <div className="flex max-w-full grow basis-0 flex-col items-center pt-3 pb-10">
-      {children}
+      {hint}
       <HomePulse />
+      {children}
       {briefing && <SinceAway />}
     </div>
   )
@@ -479,8 +486,9 @@ function NewChatForm({
           }
         />
       </form>
-      <UnderComposer>
-        {!pending && <KeyHint typing={prompt !== ""} className="flex justify-center" />}
+      <UnderComposer
+        hint={!pending && <KeyHint typing={prompt !== ""} className="flex justify-center" />}
+      >
         {!pending && (
           <div className="flex flex-wrap justify-center gap-1 pt-1">
             {!plain && (

@@ -153,7 +153,7 @@ function Merge({
       {checked !== undefined && (
         <Pills
           label="View"
-          className="border-b border-(--frame) p-1.5"
+          className="border-b border-(--frame) px-3.5 py-2"
           value={view}
           onChange={setView}
           options={[

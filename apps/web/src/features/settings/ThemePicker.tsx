@@ -62,7 +62,7 @@ export function ThemePicker({
         const choice = CHOICES.find((candidate) => candidate.value === next)
         if (choice !== undefined) onChange(choice.value)
       }}
-      className="-mx-1 grid grid-cols-3 gap-1 sm:gap-2"
+      className="grid grid-cols-3 gap-1 sm:gap-2"
     >
       {CHOICES.map(({ value: choice, label }) => (
         <ToggleGroupPrimitive.Item key={choice} value={choice} className={ITEM}>

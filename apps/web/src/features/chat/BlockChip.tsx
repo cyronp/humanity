@@ -49,7 +49,8 @@ const ICON: Readonly<Record<BlockKind, LucideIcon>> = {
 export const CHIP =
   "smooth-12! h-12 max-w-56 min-w-0 flex-nowrap gap-2 bg-background has-data-[slot=attachment-content]:px-1"
 export const CHIP_MEDIA = "smooth-7! group-data-[size=xs]/attachment:w-10"
-export const CHIP_TEXT = "text-xs"
+export const CHIP_TEXT =
+  "text-xs [[data-slot=attachment]:not(:has([data-slot=attachment-actions]))_&]:pr-2"
 
 export function BlockChip({
   block,

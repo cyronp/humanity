@@ -7,6 +7,7 @@ import { X } from "lucide-react"
 import {
   Fragment,
   type SyntheticEvent,
+  useContext,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -19,7 +20,7 @@ import { IconButton } from "@/components/IconButton"
 import { ResizeHandle } from "@/components/ResizeHandle"
 import { useSidebarYields } from "@/components/ui/sidebar"
 import { AppHeaderHost } from "@/features/layout/AppHeader"
-import { SharedWindow, useSharesWindow } from "@/features/layout/pane"
+import { OuterEdge, SharedWindow, useSharesWindow } from "@/features/layout/pane"
 import { type PaletteCommand, usePaletteCommands } from "@/features/palette/registry"
 import { useProject } from "@/features/projects/useProject"
 import { allSessionsAtom } from "@/features/session/atoms"
@@ -167,6 +168,7 @@ export function ThreadPanes({
 
   // A panel of the app takes room from the threads too.
   const crowded = useSharesWindow()
+  const edge = useContext(OuterEdge)
   const [storedShare, setShare] = useStoredWidth("humanity.threadSplit")
   const share = shareOf(storedShare)
   const firstPane = useRef<HTMLElement>(null)
@@ -212,34 +214,36 @@ export function ThreadPanes({
                 onPointerDownCapture={active ? undefined : onActive}
                 onFocusCapture={active ? undefined : onActive}
               >
-                <ActivePane value={active}>
-                  <AppHeaderHost
-                    first={at === 0 || !both}
-                    last={at === next.length - 1 || !both}
-                    end={
-                      both && (
-                        <IconButton
-                          data-close-pane
-                          variant="ghost"
-                          size="icon-sm"
-                          label="Close this side"
-                          side="bottom"
-                          className="mr-[max(0px,calc(0.8125rem-var(--titlebar-controls)))] text-muted-foreground"
-                          onClick={() => close(thread)}
-                        >
-                          <X />
-                        </IconButton>
-                      )
-                    }
-                  >
-                    <ThreadPane
-                      projectId={projectOf(thread)}
-                      sessionId={thread}
-                      file={active ? search.file : undefined}
-                      message={active ? search.message : search.besideMessage}
-                    />
-                  </AppHeaderHost>
-                </ActivePane>
+                <OuterEdge value={(both ? at === next.length - 1 : active) ? edge : undefined}>
+                  <ActivePane value={active}>
+                    <AppHeaderHost
+                      first={at === 0 || !both}
+                      last={at === next.length - 1 || !both}
+                      end={
+                        both && (
+                          <IconButton
+                            data-close-pane
+                            variant="ghost"
+                            size="icon-sm"
+                            label="Close this side"
+                            side="bottom"
+                            className="mr-[max(0px,calc(0.8125rem-var(--titlebar-controls)))] text-muted-foreground"
+                            onClick={() => close(thread)}
+                          >
+                            <X />
+                          </IconButton>
+                        )
+                      }
+                    >
+                      <ThreadPane
+                        projectId={projectOf(thread)}
+                        sessionId={thread}
+                        file={active ? search.file : undefined}
+                        message={active ? search.message : search.besideMessage}
+                      />
+                    </AppHeaderHost>
+                  </ActivePane>
+                </OuterEdge>
               </section>
             </Fragment>
           )
