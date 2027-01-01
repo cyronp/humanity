@@ -1,8 +1,6 @@
 import {
   type BriefingEntry,
   type Capture,
-  MANUAL_SOURCE,
-  type Memory,
   type MergeCandidate,
   type MergeCheck,
   ProjectId,
@@ -22,35 +20,6 @@ import { ACME, BILLING } from "./world.ts"
 
 const THREAD = SessionId.make("s-range")
 const PATH = "/projects/p-acme/sessions/s-range"
-
-export const memory = (id: string, statement: string, more: Partial<Memory> = {}): Memory => ({
-  id,
-  projectId: ProjectId.make(ACME),
-  category: "convention",
-  statement,
-  rationale: "",
-  state: "approved",
-  pinned: false,
-  supersededBy: null,
-  providers: null,
-  source: MANUAL_SOURCE,
-  createdAt: at(-600),
-  updatedAt: at(-600),
-  ...more,
-})
-
-export const MEMORIES = [
-  memory("m1", "Reports never cover more than 90 days.", { category: "decision", pinned: true }),
-  memory("m2", "Use npm for every script."),
-  memory("m3", "Explain a plan before a large change.", {
-    projectId: null,
-    category: "preference",
-  }),
-  memory("m4", "The date picker test fails when the clock is mocked twice.", {
-    category: "mistake",
-    state: "suggested",
-  }),
-]
 
 const news = (
   id: string,
@@ -240,34 +209,6 @@ const savedTemplates = (): MockHandlers => {
 
 export const more: MockHandlers = {
   ...visual,
-  "Memory.list": () => value({ memories: MEMORIES, conflicts: [] }),
-  "Memory.selection": () =>
-    value({
-      entries: MEMORIES.slice(0, 3).map((each) => ({
-        memory: each,
-        state: "included",
-        tokens: 13,
-      })),
-      text: MEMORIES.slice(0, 3)
-        .map((each) => `- ${each.statement}`)
-        .join("\n"),
-      tokens: 40,
-      limitTokens: 1500,
-    }),
-  "Memory.decisions": () =>
-    value([
-      {
-        id: "d1",
-        projectId: ACME,
-        title: "Keep reports in SQLite",
-        rationale: "One file to back up, and nobody has to run a server.",
-        decidedAt: at(-9000),
-        supersededBy: null,
-        memoryId: null,
-        source: MANUAL_SOURCE,
-        updatedAt: at(-9000),
-      },
-    ]),
   "Briefing.get": () => value({ acknowledgedAt: at(-120), entries: NEWS }),
   "Activity.map": () =>
     value({
@@ -329,7 +270,7 @@ const inThread = (after?: () => void): Scenario => ({
   ...(after === undefined ? {} : { after }),
 })
 
-const settings = (section: "memory" | "templates", scope?: string) =>
+const settings = (section: "templates", scope?: string) =>
   inThread(
     () =>
       void import("@/features/settings/settings").then(({ openSettings }) =>
@@ -495,7 +436,6 @@ export const evidenceScenarios: Readonly<Record<string, Scenario>> = {
     handlers: { ...inThread().handlers, ...savedTemplates() },
   },
   "settings-templates": settings("templates"),
-  "settings-memory": settings("memory", ACME),
   "focus-mode": inThread(
     () => void import("@/features/focus/focusState").then((all) => all.setFocusMode(true)),
   ),

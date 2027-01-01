@@ -21,12 +21,3 @@ export const declineOffer = (tool: WorkflowTool): void => {
 }
 
 export const useDeclined = (tool: WorkflowTool): boolean => useAtomValue(declinedAtom).has(tool)
-
-const RULE =
-  /(?:^|[.!?\n,]\s*|\b(?:and|please|also)\s+)(?:always|never|from now on|remember (?:to|that)|don't ever|do not ever|make sure (?:to |you )?always)\b/i
-
-const LONGEST_RULE = 600
-
-/** Whether a message tells the agent how to work from now on, not only what to do next. */
-export const soundsLikeRule = (text: string): boolean =>
-  text.length <= LONGEST_RULE && RULE.test(text)

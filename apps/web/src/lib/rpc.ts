@@ -63,7 +63,6 @@ export const keys = {
   recordings: "recordings",
   speech: "speech",
   sidebarGroups: "sidebar-groups",
-  memory: "memory",
   bookmarks: "bookmarks",
   templates: "templates",
   briefing: "briefing",

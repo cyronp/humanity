@@ -9,7 +9,7 @@ import { InlineError } from "@/components/InlineError"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { EditKept } from "@/features/keep/KeptHere"
+import { EditBookmark } from "@/features/keep/KeptHere"
 import { threadProjectsAtom } from "@/features/projects/atoms"
 import { GuestHeader, PaneWell } from "@/features/session/panel/Pane"
 import { keys } from "@/lib/rpc"
@@ -113,7 +113,7 @@ function BookmarkRow({
   if (editing) {
     return (
       <li className="py-2.5">
-        <EditKept kept={{ kind: "bookmark", bookmark }} onDone={() => setEditing(false)} />
+        <EditBookmark bookmark={bookmark} onDone={() => setEditing(false)} />
       </li>
     )
   }

@@ -4,11 +4,9 @@ import {
   DEFAULT_TOOLS_PREFERENCES,
   DEFAULT_WORKFLOW_PREFERENCES,
   NO_PINS,
-  type ArchitectureDecision,
   type Bookmark,
   type DecisionRecord,
   type LimitHandoff,
-  MANUAL_SOURCE,
   ProjectId,
   SessionId,
   type UsageAmount,
@@ -30,7 +28,7 @@ import { type MockHandlers, value } from "../mockSocket.ts"
 import { reportsPage } from "../reportsPage.ts"
 import { type BaseOptions, baseHandlers } from "./base.ts"
 import { checksBarAndTurn } from "./checksAndSecrets.ts"
-import { MEMORIES, memory, more } from "./evidence.ts"
+import { more } from "./evidence.ts"
 import { common } from "./missionControl.ts"
 import { everyProvider } from "./models.ts"
 import { ACME, BILLING } from "./world.ts"
@@ -328,47 +326,6 @@ const BOOKMARKS = [
   }),
 ]
 
-const decision = (
-  id: string,
-  title: string,
-  rationale: string,
-  days: number,
-  extra: Partial<ArchitectureDecision> = {},
-): ArchitectureDecision => ({
-  id,
-  projectId: ProjectId.make(ACME),
-  title,
-  rationale,
-  decidedAt: at(-days * 24 * 60),
-  supersededBy: null,
-  memoryId: null,
-  source: MANUAL_SOURCE,
-  updatedAt: at(-days * 24 * 60),
-  ...extra,
-})
-
-const DECISIONS = [
-  decision(
-    "d2",
-    "Keep reports in SQLite",
-    "One file to back up, and nobody has to run a server.",
-    6,
-    {
-      memoryId: "m1",
-      source: {
-        kind: "message",
-        sessionId: RANGE,
-        messageId: "msg-1",
-        label: "Let the reports page pick its date range",
-      },
-    },
-  ),
-  decision("d1", "Keep reports in Postgres", "The team knew it already.", 41, {
-    supersededBy: "d2",
-  }),
-  decision("d3", "Sign people in with sessions, not tokens", "A session can be ended at once.", 12),
-]
-
 const record = (
   id: string,
   summary: string,
@@ -391,52 +348,28 @@ const record = (
   ...extra,
 })
 
-const decisions = (view: "permissions" | "architecture") =>
-  scenario(
-    {
-      extra: {
-        "Memory.decisions": () => value(DECISIONS),
-        "Approvals.history": () =>
-          value([
-            record("r1", "npm run test -- src/reports", -5),
-            record("r2", ".env.local", -9, {
-              decision: "deny",
-              toolName: "Edit",
-              sensitivePath: ".env.local",
-            }),
-            record("r3", "npm install", -20, { decidedBy: "mode", autonomy: "auto" }),
-          ]),
-      },
+const decisions = scenario(
+  {
+    extra: {
+      "Approvals.history": () =>
+        value([
+          record("r1", "npm run test -- src/reports", -5),
+          record("r2", ".env.local", -9, {
+            decision: "deny",
+            toolName: "Edit",
+            sensitivePath: ".env.local",
+          }),
+          record("r3", "npm install", -20, { decidedBy: "mode", autonomy: "auto" }),
+        ]),
     },
-    {
-      after: () =>
-        void import("@/features/decisions/decisions").then((all) =>
-          all.openDecisions({ projectId: ProjectId.make(ACME), view }),
-        ),
-    },
-  )
-
-const RIVALS = [
-  ...MEMORIES,
-  memory("m5", "Use yarn for every script.", {
-    state: "suggested",
-    source: {
-      kind: "correction",
-      sessionId: RANGE,
-      messageId: "msg-1",
-      label: "Let the reports page pick its date range",
-    },
-  }),
-]
-
-const memorySettings = (extra: MockHandlers = {}) =>
-  scenario(
-    { extra },
-    {
-      after: () =>
-        void import("@/features/settings/settings").then((all) => all.openSettings("memory", ACME)),
-    },
-  )
+  },
+  {
+    after: () =>
+      void import("@/features/decisions/decisions").then((all) =>
+        all.openDecisions({ projectId: ProjectId.make(ACME) }),
+      ),
+  },
+)
 
 const SAID = "Cut the range at 90 days. Then run the tests again and tell me".split(" ")
 const FINISHED_WORDS = 6
@@ -657,35 +590,7 @@ export const insightScenarios: Readonly<Record<string, Scenario>> = {
         ),
     },
   ),
-  "decisions-architecture": decisions("architecture"),
-  "decisions-permissions": decisions("permissions"),
-  "memory-conflicts": memorySettings({
-    "Memory.list": () =>
-      value({
-        memories: RIVALS,
-        conflicts: [{ kind: "contradiction", memoryId: "m5", otherId: "m2" }],
-      }),
-  }),
-  "memory-markdown": scenario(
-    {
-      extra: {
-        "Memory.exportPreview": () =>
-          value({
-            path: "MEMORY.md",
-            exists: true,
-            before: "# Project memory\n\n## Conventions\n\n- Use npm for every script.\n",
-            after:
-              "# Project memory\n\n## Decisions\n\n- Reports never cover more than 90 days.\n\n## Conventions\n\n- Use npm for every script.\n",
-          }),
-      },
-    },
-    {
-      after: () =>
-        void import("@/features/memory/atoms").then((all) =>
-          all.memoryFilesDialog.show({ projectId: ProjectId.make(ACME) }),
-        ),
-    },
-  ),
+  "decisions-permissions": decisions,
   dictation: scenario(
     { extra: { "Speech.installed": () => value(["en-ru-uk"]) } },
     {

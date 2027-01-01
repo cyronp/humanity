@@ -51,9 +51,9 @@ export const WORKFLOW_GROUPS: ReadonlyArray<{
       },
       {
         tool: "memory",
-        label: "Project memory",
-        detail: "Rules every agent of a project gets, and the decisions behind the code",
-        keywords: ["remember", "conventions", "architecture", "rules"],
+        label: "Keep rules",
+        detail: "Turn a message into a rule in the project's AGENTS.md or CLAUDE.md",
+        keywords: ["remember", "memory", "conventions", "instructions"],
       },
     ],
   },

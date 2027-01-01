@@ -39,7 +39,6 @@ type CreateArenaSession = (options: {
   readonly prompt?: string | undefined
   readonly attachments?: ReadonlyArray<AttachmentUpload> | undefined
   readonly mentions?: ReadonlyArray<string> | undefined
-  readonly excludedMemories?: ReadonlyArray<string> | undefined
   readonly provider?: AgentProvider | undefined
   readonly model?: string | undefined
   readonly effort?: ReasoningEffort | undefined
@@ -113,7 +112,6 @@ export const makeSessionArena = (deps: {
     readonly attachments?: ReadonlyArray<AttachmentUpload> | undefined
     readonly mentions?: ReadonlyArray<string> | undefined
     readonly autonomy?: Autonomy | undefined
-    readonly excludedMemories?: ReadonlyArray<string> | undefined
     readonly runs: ReadonlyArray<CompareRunRequest>
   }) {
     const refuse = (reason: string) => new CompareUnavailable({ reason })
@@ -161,7 +159,6 @@ export const makeSessionArena = (deps: {
         prompt,
         attachments: options.attachments,
         mentions: options.mentions,
-        excludedMemories: options.excludedMemories,
         provider: run.provider,
         model: run.model,
         effort: run.effort,

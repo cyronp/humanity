@@ -100,7 +100,7 @@ const PREVIEWS: Readonly<Record<WorkflowTool, ReactNode>> = {
   ),
   memory: (
     <span className="flex flex-col gap-1.5">
-      <Line icon={<Brain />}>Every thread gets</Line>
+      <Line icon={<Brain />}>Added to AGENTS.md</Line>
       <span className="text-foreground/80">Prices are in cents.</span>
       <span className="text-foreground/80">Run the tests before finishing.</span>
     </span>

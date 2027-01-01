@@ -3,7 +3,6 @@ import {
   acceptsMessages,
   DEFAULT_ACCOUNT,
   isNoProject,
-  MANUAL_SOURCE,
   PROVIDER_NAMES,
   type Session,
 } from "@humanity/contracts"
@@ -77,7 +76,7 @@ export function useThreadPalette(
   const runChecks = useRunChecks(session)
   const openWorkFolder = useAtomSet(openWorkFolderAtom, { mode: "promiseExit" })
   const visualChecks = useTool("visualChecks")
-  const remembers = useTool("memory")
+  const rules = useTool("memory")
 
   const commands = useMemo((): ReadonlyArray<PaletteCommand> => {
     const plain = isNoProject(session.projectId)
@@ -92,7 +91,7 @@ export function useThreadPalette(
     }
     const off = new Set([
       ...(visualChecks ? [] : ["thread.visual"]),
-      ...(remembers ? [] : ["thread.remember"]),
+      ...(rules && !plain ? [] : ["thread.remember"]),
     ])
     const tools: ReadonlyArray<PaletteCommand> = [
       {
@@ -113,7 +112,7 @@ export function useThreadPalette(
         id: "thread.context",
         title: "See what the agent reads",
         group: "This thread",
-        keywords: ["context", "tokens", "inspector", "memory"],
+        keywords: ["context", "tokens", "inspector"],
         run: () => contextInspector.show({ sessionId: session.id }),
       },
       {
@@ -125,14 +124,13 @@ export function useThreadPalette(
       },
       {
         id: "thread.remember",
-        title: "Keep a rule or a decision",
+        title: "Keep a rule",
         group: "This thread",
-        keywords: ["memory", "remember", "save", "preference"],
+        keywords: ["memory", "remember", "AGENTS.md", "CLAUDE.md"],
         run: () =>
           openKeep(threadPlace(session.id), {
-            projectId: session.projectId,
             text: "",
-            source: MANUAL_SOURCE,
+            rule: session,
           }),
       },
     ]
@@ -313,7 +311,7 @@ export function useThreadPalette(
     modelItems,
     openWorkFolder,
     push,
-    remembers,
+    rules,
     runChecks,
     session,
     sync,

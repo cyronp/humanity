@@ -660,17 +660,6 @@ export class MergeCheckUnavailable extends Schema.TaggedError<MergeCheckUnavaila
   }
 }
 
-export class MemoryUnavailable extends Schema.TaggedError<MemoryUnavailable>()(
-  "MemoryUnavailable",
-  {
-    reason: Schema.String,
-  },
-) {
-  override get message() {
-    return this.reason
-  }
-}
-
 export class CaptureUnavailable extends Schema.TaggedError<CaptureUnavailable>()(
   "CaptureUnavailable",
   {

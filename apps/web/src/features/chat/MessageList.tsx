@@ -57,10 +57,9 @@ import { ProviderIcon } from "@/features/providers/ProviderIcon"
 import { ThreadAnchor } from "@/features/panes/ThreadAnchor"
 import { plansIn, shownPlan, waitingPlan } from "@/features/plans/plans"
 import { useProviderModels } from "@/features/providers/useProviderModels"
-import { threadPlace, ThreadKeepsContext, useKeepsOf, useOpenKeep } from "@/features/keep/atoms"
-import { KeepButton, RuleOffer } from "@/features/keep/KeepButton"
+import { threadPlace, useOpenKeep, useWrittenRule } from "@/features/keep/atoms"
+import { KeepButton } from "@/features/keep/KeepButton"
 import { KeptHere } from "@/features/keep/KeptHere"
-import { soundsLikeRule } from "@/features/workflow/offers"
 import { CopyButton } from "@/components/CopyButton"
 import { IconButton } from "@/components/IconButton"
 import { StepRow } from "@/features/tools/StepRow"
@@ -176,7 +175,6 @@ export function MessageList({
   const draft = trimDraft(streamed ?? "")
   const thinkingDraft = trimDraft(streamedThought ?? "")
   const items = useMemo(() => transcriptItems(messages), [messages])
-  const lastRule = useMemo(() => lastRuleIn(items), [items])
   const owners = useMemo(() => itemOfMessage(items), [items])
   const delivered = useMemo(() => deliveredSwitches(messages), [messages])
   const undoable = useMemo(() => undoableRewinds(messages), [messages])
@@ -188,8 +186,6 @@ export function MessageList({
   const waitingItem = waiting === undefined ? undefined : owners.get(waiting.messageId)
   const provided = useMemo(() => ({ ...actions, onShowTurnChanges }), [actions, onShowTurnChanges])
   const thread = useChatThread()
-  const lastAsked = messages.findLast((message) => message.content._tag === "user")?.id
-  const keeps = useKeepsOf(thread?.projectId, `${lastAsked}:${working}`)
   const [highlighted, setHighlighted] = useState<string>()
   useEffect(() => {
     if (highlighted === undefined) return
@@ -218,138 +214,135 @@ export function MessageList({
   useKeepEndVisible(viewport, content, bottomInset + END_GAP)
   return (
     <TranscriptActionsContext value={provided}>
-      <ThreadKeepsContext value={keeps}>
-        <MessageScrollerProvider autoScroll defaultScrollPosition={startAtTop ? "start" : "end"}>
-          <MessageScroller className="overflow-visible">
-            <MessageScrollerViewport
-              ref={setViewport}
-              className="w-[calc(100%+var(--under-tools,0px))] pr-(--under-tools,0px)"
+      <MessageScrollerProvider autoScroll defaultScrollPosition={startAtTop ? "start" : "end"}>
+        <MessageScroller className="overflow-visible">
+          <MessageScrollerViewport
+            ref={setViewport}
+            className="w-[calc(100%+var(--under-tools,0px))] pr-(--under-tools,0px)"
+          >
+            <MessageScrollerContent
+              ref={setContent}
+              aria-label="Conversation"
+              aria-busy={draft !== "" || working}
+              className="mx-auto w-full max-w-3xl gap-4 px-4 pt-16"
+              style={
+                {
+                  paddingBottom: bottomInset + END_GAP,
+                  "--dock": `${bottomInset + END_GAP}px`,
+                  ...(topInset === undefined ? {} : { paddingTop: topInset }),
+                } as CSSProperties
+              }
             >
-              <MessageScrollerContent
-                ref={setContent}
-                aria-label="Conversation"
-                aria-busy={draft !== "" || working}
-                className="mx-auto w-full max-w-3xl gap-4 px-4 pt-16"
-                style={
-                  {
-                    paddingBottom: bottomInset + END_GAP,
-                    "--dock": `${bottomInset + END_GAP}px`,
-                    ...(topInset === undefined ? {} : { paddingTop: topInset }),
-                  } as CSSProperties
-                }
-              >
-                {items.length === 0 &&
-                  empty !== undefined &&
-                  (usesLiveDraft ? (
-                    <LiveEmpty sessionId={liveSessionId} empty={empty} />
-                  ) : draft === "" ? (
-                    <MessageScrollerItem messageId="empty">{empty}</MessageScrollerItem>
-                  ) : null)}
-                {earlier !== undefined && (
-                  <MessageScrollerItem messageId="earlier">{earlier}</MessageScrollerItem>
-                )}
-                {find && viewport && (
-                  <TranscriptHighlights
-                    viewport={viewport}
-                    owners={owners}
-                    find={find}
-                    top={topInset ?? 0}
-                    bottom={bottomInset + END_GAP}
-                  />
-                )}
-                {focus !== undefined && find === undefined && (
-                  <FocusMessage
-                    focus={focus}
-                    itemId={focusedItem ?? focus}
-                    present={focusedItem !== undefined}
-                    viewport={viewport}
-                    onMissing={onFocusMissing}
-                    onFocused={setHighlighted}
-                  />
-                )}
-                {thread !== null && <GoToSent sessionId={thread.id} viewport={viewport} />}
-                {settles && asked !== undefined && waitingItem !== undefined && (
-                  <PlanInView
-                    confirmationId={asked.confirmation.id}
-                    itemId={waitingItem}
-                    viewport={viewport}
-                    inset={bottomInset + END_GAP}
-                  />
-                )}
-                {underPrompt !== undefined && firstPrompt === undefined && (
-                  <MessageScrollerItem messageId="under-prompt">{underPrompt}</MessageScrollerItem>
-                )}
-                <TranscriptItemsList
-                  items={items}
+              {items.length === 0 &&
+                empty !== undefined &&
+                (usesLiveDraft ? (
+                  <LiveEmpty sessionId={liveSessionId} empty={empty} />
+                ) : draft === "" ? (
+                  <MessageScrollerItem messageId="empty">{empty}</MessageScrollerItem>
+                ) : null)}
+              {earlier !== undefined && (
+                <MessageScrollerItem messageId="earlier">{earlier}</MessageScrollerItem>
+              )}
+              {find && viewport && (
+                <TranscriptHighlights
                   viewport={viewport}
-                  liveTurn={liveTurn}
-                  liveSessionId={usesLiveDraft ? liveSessionId : undefined}
+                  owners={owners}
+                  find={find}
+                  top={topInset ?? 0}
+                  bottom={bottomInset + END_GAP}
+                />
+              )}
+              {focus !== undefined && find === undefined && (
+                <FocusMessage
+                  focus={focus}
+                  itemId={focusedItem ?? focus}
+                  present={focusedItem !== undefined}
+                  viewport={viewport}
+                  onMissing={onFocusMissing}
+                  onFocused={setHighlighted}
+                />
+              )}
+              {thread !== null && <GoToSent sessionId={thread.id} viewport={viewport} />}
+              {settles && asked !== undefined && waitingItem !== undefined && (
+                <PlanInView
+                  confirmationId={asked.confirmation.id}
+                  itemId={waitingItem}
+                  viewport={viewport}
+                  inset={bottomInset + END_GAP}
+                />
+              )}
+              {underPrompt !== undefined && firstPrompt === undefined && (
+                <MessageScrollerItem messageId="under-prompt">{underPrompt}</MessageScrollerItem>
+              )}
+              <TranscriptItemsList
+                items={items}
+                viewport={viewport}
+                liveTurn={liveTurn}
+                liveSessionId={usesLiveDraft ? liveSessionId : undefined}
+                draft={draft}
+                thinkingDraft={thinkingDraft}
+                highlighted={highlighted}
+                focusedItem={focusedItem}
+                findTool={find?.hits[find.current]?.toolUseId}
+                revealTrace={find === undefined || find.hits[find.current]?.inTrace === true}
+                waitingItem={waitingItem}
+                firstPrompt={firstPrompt}
+                rewindFrom={rewindFrom}
+                rewindCard={rewind?.card}
+                underPrompt={underPrompt}
+                delivered={delivered}
+                undoable={undoable}
+                turns={turns}
+                turnChanges={turnChanges}
+                toolCalls={toolCalls}
+                approvals={approvals}
+                worktreePath={worktreePath}
+                latestPlan={latestPlan}
+              />
+              {usesLiveDraft ? (
+                <LiveDraftTail
+                  sessionId={liveSessionId}
+                  working={working}
+                  hasLiveTurn={liveTurn !== undefined}
+                />
+              ) : (
+                <StaticDraftTail
                   draft={draft}
                   thinkingDraft={thinkingDraft}
-                  highlighted={highlighted}
-                  focusedItem={focusedItem}
-                  findTool={find?.hits[find.current]?.toolUseId}
-                  revealTrace={find === undefined || find.hits[find.current]?.inTrace === true}
-                  waitingItem={waitingItem}
-                  firstPrompt={firstPrompt}
-                  rewindFrom={rewindFrom}
-                  rewindCard={rewind?.card}
-                  underPrompt={underPrompt}
-                  lastRule={lastRule}
-                  delivered={delivered}
-                  undoable={undoable}
-                  turns={turns}
-                  turnChanges={turnChanges}
-                  toolCalls={toolCalls}
-                  approvals={approvals}
-                  worktreePath={worktreePath}
-                  latestPlan={latestPlan}
+                  working={working}
+                  hasLiveTurn={liveTurn !== undefined}
                 />
-                {usesLiveDraft ? (
-                  <LiveDraftTail
-                    sessionId={liveSessionId}
-                    working={working}
-                    hasLiveTurn={liveTurn !== undefined}
-                  />
-                ) : (
-                  <StaticDraftTail
-                    draft={draft}
-                    thinkingDraft={thinkingDraft}
-                    working={working}
-                    hasLiveTurn={liveTurn !== undefined}
-                  />
-                )}
-                {thread !== null && <ThreadKeep sessionId={thread.id} />}
-                {footer !== undefined && (
-                  <MessageScrollerItem
-                    messageId="footer"
-                    style={EAGER_STYLE}
-                    className="flex flex-col gap-4"
-                  >
-                    {footer}
-                  </MessageScrollerItem>
-                )}
-              </MessageScrollerContent>
-            </MessageScrollerViewport>
-            {thread !== null && viewport !== null && (
-              <CiteSelection
-                sessionId={thread.id}
-                viewport={viewport}
-                topInset={topInset ?? 48}
-                bottomInset={bottomInset}
-              />
-            )}
-            <MessageScrollerButton style={{ bottom: bottomInset + END_GAP }} />
-            <PromptIndex
+              )}
+              {thread !== null && <ThreadKeep sessionId={thread.id} />}
+              {footer !== undefined && (
+                <MessageScrollerItem
+                  messageId="footer"
+                  style={EAGER_STYLE}
+                  className="flex flex-col gap-4"
+                >
+                  {footer}
+                </MessageScrollerItem>
+              )}
+            </MessageScrollerContent>
+          </MessageScrollerViewport>
+          {thread !== null && viewport !== null && (
+            <CiteSelection
+              sessionId={thread.id}
               viewport={viewport}
-              items={items}
-              working={working}
-              earlier={earlier}
+              topInset={topInset ?? 48}
               bottomInset={bottomInset}
             />
-          </MessageScroller>
-        </MessageScrollerProvider>
-      </ThreadKeepsContext>
+          )}
+          <MessageScrollerButton style={{ bottom: bottomInset + END_GAP }} />
+          <PromptIndex
+            viewport={viewport}
+            items={items}
+            working={working}
+            earlier={earlier}
+            bottomInset={bottomInset}
+          />
+        </MessageScroller>
+      </MessageScrollerProvider>
     </TranscriptActionsContext>
   )
 }
@@ -504,7 +497,6 @@ const TranscriptItemsList = memo(function TranscriptItemsList({
   rewindFrom,
   rewindCard,
   underPrompt,
-  lastRule,
   delivered,
   undoable,
   turns,
@@ -529,7 +521,6 @@ const TranscriptItemsList = memo(function TranscriptItemsList({
   readonly rewindFrom: number
   readonly rewindCard: ReactNode
   readonly underPrompt: ReactNode
-  readonly lastRule: string | undefined
   readonly delivered: ReadonlySet<string>
   readonly undoable: ReadonlySet<string>
   readonly turns: ReturnType<typeof turnEnds>
@@ -600,7 +591,7 @@ const TranscriptItemsList = memo(function TranscriptItemsList({
                 focused={item.id === focusedItem}
               />
             )}
-            <KeptUnder item={item} rule={item.id === lastRule} />
+            <KeptUnder item={item} />
           </>
         )
         return (
@@ -643,35 +634,15 @@ const TranscriptItemsList = memo(function TranscriptItemsList({
 
 type TranscriptItem = ReturnType<typeof transcriptItems>[number]
 
-const lastRuleIn = (items: ReadonlyArray<TranscriptItem>): string | undefined =>
-  items.findLast(
-    (item) =>
-      item._tag === "message" &&
-      item.message.content._tag === "user" &&
-      soundsLikeRule(item.message.content.text),
-  )?.id
-
 /** What was kept from a prompt, or from the reply it got. */
-const KeptUnder = memo(function KeptUnder({
-  item,
-  rule,
-}: {
-  readonly item: TranscriptItem
-  /** Whether this is the last prompt that reads like a rule. */
-  readonly rule: boolean
-}) {
+const KeptUnder = memo(function KeptUnder({ item }: { readonly item: TranscriptItem }) {
   if (item._tag === "turn") {
     const result = item.messages.find((message) => message.content._tag === "result")
     return result === undefined ? null : <KeptHere place={result.id} className="pt-0 pb-3" />
   }
   const { content, id } = item.message
   if (content._tag !== "user") return null
-  return (
-    <>
-      {rule && <RuleOffer messageId={id} text={content.text} />}
-      <KeptHere place={id} className="ml-auto w-full max-w-[85%]" />
-    </>
-  )
+  return <KeptHere place={id} className="ml-auto w-full max-w-[85%]" />
 })
 
 function GoToSent({
@@ -699,7 +670,9 @@ function GoToSent({
 /** A card for the thread itself, opened from the command palette. */
 function ThreadKeep({ sessionId }: { readonly sessionId: string }) {
   const place = threadPlace(sessionId)
-  if (useOpenKeep(place) === undefined) return null
+  const open = useOpenKeep(place)
+  const written = useWrittenRule(place)
+  if (open === undefined && written === undefined) return null
   return (
     <MessageScrollerItem messageId="keep">
       <KeptHere place={place} />

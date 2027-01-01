@@ -1,7 +1,6 @@
 import { cn } from "cn"
 import {
   Blocks,
-  Brain,
   ChartColumn,
   FileCode,
   FolderCog,
@@ -60,11 +59,6 @@ const UsageSettings = lazy(() =>
 const TemplateSettings = lazy(() =>
   import("@/features/library/TemplateSettings").then((module) => ({
     default: module.TemplateSettings,
-  })),
-)
-const MemorySettings = lazy(() =>
-  import("@/features/memory/MemorySettings").then((module) => ({
-    default: module.MemorySettings,
   })),
 )
 const AboutSettings = lazy(() =>
@@ -133,7 +127,6 @@ const SECTION_VIEWS: Record<
 > = {
   usage: { icon: ChartColumn, View: UsageSettings },
   decisions: { icon: ScrollText, View: DecisionsSettings },
-  memory: { icon: Brain, View: MemorySettings },
   general: { icon: SlidersHorizontal, View: GeneralSettings },
   workflow: { icon: Workflow, View: WorkflowSettings },
   chat: { icon: MessageSquare, View: ChatSettings },

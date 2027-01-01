@@ -6,7 +6,6 @@ import {
   CompareUnavailable,
   describeChecksResult,
   effectiveSettingsOf,
-  estimatedTokens,
   type FileDiff,
   type GroupComparison,
   isProtectedPath,
@@ -19,6 +18,7 @@ import {
 import { Context, DateTime, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient, SqlSchema } from "effect/sql"
 import { createHash, randomUUID } from "node:crypto"
+import { estimateTokens } from "../agent/handoff.ts"
 import { SessionRepo } from "../db/SessionRepo.ts"
 import { ProjectService } from "./ProjectService.ts"
 import { ProviderAccounts } from "./ProviderAccounts.ts"
@@ -181,7 +181,7 @@ export class ArenaReviewService extends Context.Service<
           provider: options.provider,
           model: options.model,
           accountName: account.name,
-          tokens: estimatedTokens(made.prompt),
+          tokens: estimateTokens(made.prompt),
           ...made,
         }
       })

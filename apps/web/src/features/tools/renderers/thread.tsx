@@ -23,7 +23,6 @@ import {
   Hourglass,
   ListTree,
   MessageSquarePlus,
-  NotebookText,
   Search,
   Send,
   SquareX,
@@ -265,7 +264,6 @@ const APP: Readonly<
     done: "Checked the plan's limits",
     doing: "Checking the plan's limits",
   },
-  memory_search: { icon: <NotebookText />, done: "Searched memory", doing: "Searching memory" },
 }
 
 const flag = (input: unknown, name: string): boolean | undefined => {

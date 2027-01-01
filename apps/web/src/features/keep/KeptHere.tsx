@@ -1,26 +1,29 @@
-import { type KeepSuggestion, suggestedIdIn, type ToolCall } from "@humanity/contracts"
+import type { Bookmark } from "@humanity/contracts"
 import { cn } from "cn"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { type ReactNode, useCallback, useState } from "react"
 import { InlineError } from "@/components/InlineError"
-import { Button } from "@/components/ui/button"
-import { appPanel } from "@/features/layout/appPanelState"
 import { useMessageScroller } from "@/components/ui/message-scroller"
+import { Button } from "@/components/ui/button"
 import { useChatThread } from "@/features/chat/chatThread"
+import { appPanel } from "@/features/layout/appPanelState"
 import { removeBookmarkAtom } from "@/features/library/atoms"
-import { removeArchitectureDecisionAtom, removeMemoryAtom } from "@/features/memory/atoms"
 import { keys } from "@/lib/rpc"
 import { useAction } from "@/lib/useAction"
-import { closeKeep, type KeepRequest, useOpenKeep, useThreadKeeps } from "./atoms.ts"
+import {
+  closeKeep,
+  useBookmarksOf,
+  useOpenKeep,
+  useWrittenRule,
+  type WrittenRule,
+} from "./atoms.ts"
 import { useKeepKinds } from "./KeepButton.tsx"
 import { KEEP_ICONS, KeepCard } from "./KeepCard.tsx"
-import { type Kept, keptFrom } from "./keeping.ts"
-
-const NONE: ReadonlyArray<Kept> = []
+import type { KeepKind } from "./keeping.ts"
 
 const ARRIVES =
   "h-auto min-w-0 overflow-clip transition-[height,opacity] duration-200 ease-out [interpolate-size:allow-keywords] [overflow-clip-margin:0.5rem] starting:h-0 starting:opacity-0"
 
-/** Under a message: the card open for it, what was kept from it, and what might be worth it. */
+/** Under a message: the card open for it, and what was kept from it. */
 export function KeptHere({
   place,
   className,
@@ -30,54 +33,37 @@ export function KeptHere({
 }) {
   const kinds = useKeepKinds(useChatThread())
   const show = useShowInChat()
-  const { byMessage } = useThreadKeeps()
   const open = useOpenKeep(place)
-  const kept = byMessage.get(place) ?? NONE
+  const written = useWrittenRule(place)
+  const bookmarks = useBookmarksOf(place)
   const shows = open !== undefined && kinds.length > 0
   const [touched, setTouched] = useState(false)
   if (shows && !touched) setTouched(true)
-  if (!shows && kept.length === 0) return null
+  if (!shows && written === undefined && bookmarks.length === 0) return null
   return (
     <div className={cn("flex min-w-0 flex-col gap-2 pt-2", className)}>
-      {kept.map((each) => (
-        <div key={idOf(each)} className={cn("min-w-0", touched && ARRIVES)}>
-          <KeptItem kept={each} />
+      {bookmarks.map((bookmark) => (
+        <div key={bookmark.id} className={cn("min-w-0", touched && ARRIVES)}>
+          <KeptBookmark bookmark={bookmark} show={show} />
         </div>
       ))}
+      {written !== undefined && (
+        <div className={ARRIVES}>
+          <RuleReceipt written={written} onHide={() => closeKeep(place)} />
+        </div>
+      )}
       {shows && (
         <KeepCard
           key={open.text}
           request={open}
           kinds={open.bookmark === undefined ? kinds.filter((each) => each !== "bookmark") : kinds}
-          {...(open.kind === undefined ? {} : { kind: open.kind })}
           show={show}
-          onDone={() => closeKeep(place)}
+          onDone={(rule) => closeKeep(place, rule)}
           className={ARRIVES}
         />
       )}
     </div>
   )
-}
-
-/** What an agent suggested keeping, answered where it said so. */
-export function SuggestedKeep({
-  suggestion,
-  call,
-}: {
-  readonly suggestion: KeepSuggestion
-  readonly call: ToolCall | undefined
-}) {
-  const { saved, refresh } = useThreadKeeps()
-  const id = call?.status === "succeeded" ? suggestedIdIn(call.output?.content ?? "") : undefined
-  const kept = id === undefined ? undefined : keptFrom(id, saved)
-  const looked = useRef<string>(undefined)
-  useEffect(() => {
-    if (id === undefined || kept !== undefined || looked.current === id) return
-    looked.current = id
-    refresh()
-  }, [id, kept, refresh])
-  if (kept === undefined) return null
-  return <KeptItem kept={kept} kind={suggestion.kind} />
 }
 
 /** Moves the chat to a card. Going to its message first stops the chat from following its end. */
@@ -93,151 +79,107 @@ const useShowInChat = () => {
   )
 }
 
-const idOf = (kept: Kept): string =>
-  kept.kind === "decision"
-    ? kept.decision.id
-    : kept.kind === "bookmark"
-      ? kept.bookmark.id
-      : kept.memory.id
-
-const RECEIPT: Readonly<Record<Exclude<Kept["kind"], "suggested">, string>> = {
-  rule: "Kept for new threads",
-  decision: "Decision kept",
-  bookmark: "Bookmarked",
-}
-
-function KeptItem({ kept, kind }: { readonly kept: Kept; readonly kind?: KeepSuggestion["kind"] }) {
-  const [editing, setEditing] = useState(false)
-  const show = useShowInChat()
-  const done = () => setEditing(false)
-  if (kept.kind === "suggested") {
-    const { memory } = kept
-    return (
-      <KeepCard
-        request={{ projectId: memory.projectId, text: memory.statement, source: memory.source }}
-        kinds={memory.projectId === null ? ["rule"] : ["rule", "decision"]}
-        kind={kind ?? (memory.category === "decision" ? "decision" : "rule")}
-        memory={memory}
-        show={show}
-        onDone={done}
-      />
-    )
-  }
-  return editing ? (
-    <div className={ARRIVES}>
-      <EditKept kept={kept} show={show} onDone={done} />
-    </div>
-  ) : (
-    <Receipt kept={kept} onEdit={() => setEditing(true)} />
-  )
-}
-
-export function EditKept({
-  kept,
+export function EditBookmark({
+  bookmark,
   show,
   onDone,
 }: {
-  readonly kept: Exclude<Kept, { readonly kind: "suggested" }>
+  readonly bookmark: Bookmark
   readonly show?: (card: HTMLElement) => void
   readonly onDone: () => void
 }) {
-  if (kept.kind === "rule") {
-    const { memory } = kept
+  const { sessionId, kind, targetId, messageId, title, note } = bookmark
+  return (
+    <KeepCard
+      request={{ text: title, bookmark: { sessionId, kind, targetId, messageId, title } }}
+      kinds={["bookmark"]}
+      note={note}
+      show={show}
+      onDone={() => onDone()}
+    />
+  )
+}
+
+function KeptBookmark({
+  bookmark,
+  show,
+}: {
+  readonly bookmark: Bookmark
+  readonly show: (card: HTMLElement) => void
+}) {
+  const [editing, setEditing] = useState(false)
+  const drop = useAction(removeBookmarkAtom)
+  if (editing) {
     return (
-      <KeepCard
-        request={{ projectId: memory.projectId, text: memory.statement, source: memory.source }}
-        kinds={["rule"]}
-        memory={memory}
-        show={show}
-        onDone={onDone}
-      />
+      <div className={ARRIVES}>
+        <EditBookmark bookmark={bookmark} show={show} onDone={() => setEditing(false)} />
+      </div>
     )
   }
-  if (kept.kind === "decision") {
-    const { decision } = kept
-    return (
-      <KeepCard
-        request={{ projectId: decision.projectId, text: decision.title, source: decision.source }}
-        kinds={["decision"]}
-        decision={decision}
-        show={show}
-        onDone={onDone}
-      />
-    )
-  }
-  const { sessionId, kind, targetId, messageId, title, note, projectId, threadTitle } =
-    kept.bookmark
-  const request: KeepRequest = {
-    projectId,
-    text: title,
-    source: { kind: "message", sessionId, messageId, label: threadTitle.slice(0, 300) },
-    bookmark: { sessionId, kind, targetId, messageId, title },
-  }
-  return <KeepCard request={request} kinds={["bookmark"]} note={note} show={show} onDone={onDone} />
+  return (
+    <div className="flex min-w-0 flex-col">
+      <Receipt kind="bookmark" said="Bookmarked" text={bookmark.title}>
+        <Button size="xs" variant="muted" disabled={drop.pending} onClick={() => setEditing(true)}>
+          Edit
+        </Button>
+        <Button
+          size="xs"
+          variant="muted"
+          disabled={drop.pending}
+          onClick={() =>
+            void drop.run({ payload: { id: bookmark.id }, reactivityKeys: [keys.bookmarks] })
+          }
+        >
+          Remove
+        </Button>
+        <Button size="xs" variant="muted" onClick={() => appPanel.show({ kind: "bookmarks" })}>
+          See all
+        </Button>
+      </Receipt>
+      {drop.error !== undefined && <InlineError>{drop.error}</InlineError>}
+    </div>
+  )
+}
+
+function RuleReceipt({
+  written: { rule, files },
+  onHide,
+}: {
+  readonly written: WrittenRule
+  readonly onHide: () => void
+}) {
+  return (
+    <Receipt kind="rule" said={`Added to ${files.join(" and ")}`} text={rule}>
+      <Button size="xs" variant="muted" onClick={onHide}>
+        Hide
+      </Button>
+    </Receipt>
+  )
 }
 
 function Receipt({
-  kept,
-  onEdit,
+  kind,
+  said,
+  text,
+  children,
 }: {
-  readonly kept: Exclude<Kept, { readonly kind: "suggested" }>
-  readonly onEdit: () => void
+  readonly kind: KeepKind
+  readonly said: string
+  readonly text: string
+  readonly children: ReactNode
 }) {
-  const dropMemory = useAction(removeMemoryAtom)
-  const dropDecision = useAction(removeArchitectureDecisionAtom)
-  const dropBookmark = useAction(removeBookmarkAtom)
-  const pending = dropMemory.pending || dropDecision.pending || dropBookmark.pending
-  const error = dropMemory.error ?? dropDecision.error ?? dropBookmark.error
-  const text =
-    kept.kind === "rule"
-      ? kept.memory.statement
-      : kept.kind === "decision"
-        ? kept.decision.title
-        : kept.bookmark.title
-  const remove = async () => {
-    if (kept.kind === "bookmark") {
-      await dropBookmark.run({
-        payload: { id: kept.bookmark.id },
-        reactivityKeys: [keys.bookmarks],
-      })
-      return
-    }
-    const memoryId = kept.kind === "rule" ? kept.memory.id : kept.decision.memoryId
-    if (kept.kind === "decision") {
-      await dropDecision.run({
-        payload: { id: kept.decision.id },
-        reactivityKeys: [keys.memory],
-      })
-    }
-    if (memoryId !== null) {
-      await dropMemory.run({ payload: { id: memoryId }, reactivityKeys: [keys.memory] })
-    }
-  }
   return (
-    <div className="group/kept flex min-w-0 flex-col">
-      <div className="flex h-6 min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-        <span aria-hidden className="flex shrink-0">
-          {KEEP_ICONS[kept.kind]}
-        </span>
-        <span className="shrink-0">{RECEIPT[kept.kind]}</span>
-        <span className="min-w-0 truncate text-foreground/80" title={text}>
-          {text}
-        </span>
-        <span className="flex shrink-0 items-center opacity-0 transition-opacity group-focus-within/kept:opacity-100 group-hover/kept:opacity-100 pointer-coarse:opacity-100">
-          <Button size="xs" variant="muted" disabled={pending} onClick={onEdit}>
-            Edit
-          </Button>
-          <Button size="xs" variant="muted" disabled={pending} onClick={() => void remove()}>
-            Remove
-          </Button>
-          {kept.kind === "bookmark" && (
-            <Button size="xs" variant="muted" onClick={() => appPanel.show({ kind: "bookmarks" })}>
-              See all
-            </Button>
-          )}
-        </span>
-      </div>
-      {error !== undefined && <InlineError>{error}</InlineError>}
+    <div className="group/kept flex h-6 min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+      <span aria-hidden className="flex shrink-0">
+        {KEEP_ICONS[kind]}
+      </span>
+      <span className="shrink-0">{said}</span>
+      <span className="min-w-0 truncate text-foreground/80" title={text}>
+        {text}
+      </span>
+      <span className="flex shrink-0 items-center opacity-0 transition-opacity group-focus-within/kept:opacity-100 group-hover/kept:opacity-100 pointer-coarse:opacity-100">
+        {children}
+      </span>
     </div>
   )
 }

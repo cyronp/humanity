@@ -8,7 +8,6 @@ import { HumanityClient } from "@/lib/rpc"
 export interface DecisionsScope {
   readonly projectId?: ProjectId | undefined
   readonly sessionId?: SessionId | undefined
-  readonly view?: "permissions" | "architecture" | undefined
 }
 
 const EVERYTHING: DecisionsScope = {}

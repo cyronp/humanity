@@ -210,7 +210,6 @@ import { type DiffOptions, type GitError, GitService } from "./GitService.ts"
 import { type HumanFileChange, humanChangesNote, humanEditsNote } from "../files/humanEdits.ts"
 import { ExtensionsService } from "./ExtensionsService.ts"
 import { FileSearchService } from "./FileSearchService.ts"
-import { MemoryService } from "./MemoryService.ts"
 import { PreferencesService } from "./PreferencesService.ts"
 import { ProjectService } from "./ProjectService.ts"
 import { SessionEvents } from "./SessionEvents.ts"
@@ -258,7 +257,6 @@ import {
 } from "../agent/threadTools.ts"
 import { makeReviewTools } from "../agent/reviewTools.ts"
 import { showVisual } from "../agent/visualTools.ts"
-import { makeSuggestTool } from "../agent/suggestTool.ts"
 import { describeStatus, ForgeTools, makeForgeTools } from "../forge/agentTools.ts"
 import { repositoriesOf } from "./plainFolder.ts"
 import { scanUncommitted, scanUnpushed, UNSCANNED } from "./secretScan.ts"
@@ -355,7 +353,6 @@ export class SessionService extends Context.Service<
       readonly worktree?: boolean | undefined
       readonly groupId?: string | undefined
       readonly accountId?: string | undefined
-      readonly excludedMemories?: ReadonlyArray<string> | undefined
     }) => Effect.Effect<
       Session,
       | ProjectNotFound
@@ -749,7 +746,6 @@ export class SessionService extends Context.Service<
       const serviceScope = yield* Effect.scope
       const usage = yield* makeSessionUsage
       const cliTranscripts = yield* CliTranscripts
-      const memories = yield* MemoryService
 
       const active = new Map<string, ActiveRun>()
 
@@ -1631,7 +1627,6 @@ export class SessionService extends Context.Service<
             yield* Scope.addFinalizer(scope, forgetSecretFiles(session.id))
             const denied = new Set<string>()
             const offered = yield* preferences.tools
-            const remembers = (yield* preferences.workflow).memory
             const configDir = yield* accountDir(session)
             const currentSkills = extensions
               .skillsForThread({
@@ -1672,11 +1667,7 @@ export class SessionService extends Context.Service<
                         ? { setup: setupTools(session, decide(session, { denied })) }
                         : {}),
                       app: {
-                        offered: APP_TOOL_NAMES.filter((name) =>
-                          name === "memory_search"
-                            ? remembers && !isNoProject(session.projectId)
-                            : offered.openThread,
-                        ),
+                        offered: offered.openThread ? APP_TOOL_NAMES : [],
                         call: appTools(session),
                       },
                       ...(skillCatalog.length > 0
@@ -1776,13 +1767,6 @@ export class SessionService extends Context.Service<
                           }
                         : {}),
                       ...(offered.visuals ? { visuals: showVisual } : {}),
-                      ...(remembers && !isNoProject(session.projectId)
-                        ? {
-                            suggest: makeSuggestTool((suggestion) =>
-                              memories.suggest(session, suggestion),
-                            ),
-                          }
-                        : {}),
                       ...(offered.review ? { review: reviewTools(session) } : {}),
                       ...(offered.preview
                         ? {
@@ -2251,10 +2235,6 @@ export class SessionService extends Context.Service<
           const context = pendingContext(session)
           context.clear()
           const handoff = yield* repo.getPendingHandoff(session.id)
-          const memory = yield* memories.prepare(
-            session,
-            session.sdkSessionId === null || handoff !== null,
-          )
           const parentGoal =
             session.relation === "opened" && session.parentId
               ? goals.get(session.parentId)
@@ -2281,7 +2261,6 @@ export class SessionService extends Context.Service<
                 ]
               : []),
             ...(handoff === null ? [] : [handoff]),
-            ...(memory === undefined ? [] : [memory.text]),
             ...context.notes,
             ...(reports === undefined ? [] : [reports.text]),
             ...(during === undefined ? [] : [goalReminder(during)]),
@@ -2295,9 +2274,6 @@ export class SessionService extends Context.Service<
             ...(stored.length === 0 ? {} : { attachments: stored }),
             ...(mentioned.length === 0 ? {} : { mentions: mentioned }),
           })
-          if (session.sdkSessionId !== null) {
-            yield* memories.noticeCorrection(session, text, sent.id)
-          }
           const startsFresh =
             session.sdkSessionId === null && handoff === null && !isNoProject(session.projectId)
           const checkpoint = yield* takeCheckpoint(session, sent.id).pipe(
@@ -2328,7 +2304,6 @@ export class SessionService extends Context.Service<
             attachments: files.map(toAgentAttachment),
             ...(mentioned.length === 0 ? {} : { mentions: mentioned }),
           })
-          if (memory !== undefined) yield* memory.sent(sent.id)
           if (reports !== undefined) yield* reports.told
         })
 
@@ -2734,7 +2709,6 @@ export class SessionService extends Context.Service<
         readonly worktree?: boolean | undefined
         readonly groupId?: string | undefined
         readonly accountId?: string | undefined
-        readonly excludedMemories?: ReadonlyArray<string> | undefined
       }) {
         const project: Project = yield* projects.get(options.projectId)
         const files = yield* prepareAttachments(options.attachments ?? [])
@@ -2808,9 +2782,6 @@ export class SessionService extends Context.Service<
         yield* repo.insert(session)
         const accountId = options.accountId ?? (yield* accountsOf(provider).activeId)
         if (accountId !== DEFAULT_ACCOUNT) yield* repo.setAccountId(id, accountId)
-        for (const memoryId of options.excludedMemories ?? []) {
-          yield* memories.exclude(id, memoryId, true)
-        }
         yield* events.publishListChanged
         if (
           !plain &&
@@ -3241,11 +3212,6 @@ export class SessionService extends Context.Service<
           markUnread: (id, unread) => Effect.mapError(setUnread(id, unread), said),
           usage: repo.getUsage(session.id),
           otherUsage: usage.otherAccounts(session.provider, false),
-          memories: memories.selection({
-            projectId: session.projectId,
-            provider: session.provider,
-            sessionId: session.id,
-          }),
         })
       }
 

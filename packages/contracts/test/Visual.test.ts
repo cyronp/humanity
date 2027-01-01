@@ -11,7 +11,6 @@ import {
   readVisual,
   replyText,
   splitReply,
-  SUGGEST_TOOL,
   toolMode,
   VISUAL_TOOLS,
   type VisualToolName,
@@ -197,18 +196,6 @@ describe("splitReply", () => {
     expect(work.map((block) => block._tag)).toEqual(["text", "tool_use"])
     expect(reply.map((part) => part._tag)).toEqual(["text", "visual", "text"])
     expect(replyText(reply)).toMatch(/^It is faster\.\n\n\*\*First load\*\*[\s\S]*\n\nShip it\?$/)
-  })
-
-  it("shows a suggestion where the agent made it, and leaves it out of the text", () => {
-    const suggestion = { kind: "rule", statement: "Use npm for every script" }
-    const { reply } = splitReply([
-      text("Done."),
-      call("t1", SUGGEST_TOOL, suggestion),
-      call("t2", SUGGEST_TOOL, { kind: "wish", statement: "Be faster" }),
-    ])
-    expect(reply).toContainEqual({ _tag: "suggestion", toolUseId: "t1", suggestion })
-    expect(reply.filter((part) => part._tag === "suggestion")).toHaveLength(1)
-    expect(replyText(reply)).not.toContain("npm")
   })
 
   it("keeps a visual on show when the agent goes back to work after it", () => {

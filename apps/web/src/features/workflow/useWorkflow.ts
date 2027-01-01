@@ -26,17 +26,12 @@ export const useTool = (tool: WorkflowTool): boolean => {
 
 /** The settings pages that belong to a tool that is off. */
 export const hiddenSections = (
-  on: Pick<WorkflowPreferences, "memory" | "library">,
-): ReadonlySet<SettingsSection> =>
-  new Set([
-    ...(on.memory ? [] : (["memory"] as const)),
-    ...(on.library ? [] : (["templates"] as const)),
-  ])
+  on: Pick<WorkflowPreferences, "library">,
+): ReadonlySet<SettingsSection> => new Set([...(on.library ? [] : (["templates"] as const))])
 
 export const useHiddenSections = (): ReadonlySet<SettingsSection> => {
-  const memory = useTool("memory")
   const library = useTool("library")
-  return useMemo(() => hiddenSections({ memory, library }), [memory, library])
+  return useMemo(() => hiddenSections({ library }), [library])
 }
 
 export const useWorkflowSettings = () => {
