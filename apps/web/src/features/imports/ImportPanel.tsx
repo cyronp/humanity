@@ -170,7 +170,7 @@ function Conversations({
         return (
           <>
             {candidates.length > 6 && (
-              <div className="border-b border-(--frame) p-1.5">
+              <div className="border-b border-(--frame) px-3.5 py-2">
                 <Input
                   type="search"
                   aria-label="Search the conversations"

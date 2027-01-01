@@ -115,17 +115,17 @@ function LimitRow({
         detail={
           limit.resetsAt === null
             ? "Pick another model, or try again later."
-            : `Resets at ${formatWhen(limit.resetsAt)}. Messages go then.`
+            : `Messages go at ${formatWhen(limit.resetsAt)}.`
         }
       >
         {handsOff && exhausted && !waiting ? (
           <>
+            <Button type="button" variant="muted" size="xs" onClick={() => setWaiting(true)}>
+              Wait for reset
+            </Button>
             <Button type="button" variant="outline" size="xs" onClick={() => setReviewing(true)}>
               <ArrowRight />
               Review and continue
-            </Button>
-            <Button type="button" variant="muted" size="xs" onClick={() => setWaiting(true)}>
-              Wait for reset
             </Button>
           </>
         ) : (

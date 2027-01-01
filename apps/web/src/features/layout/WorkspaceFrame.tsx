@@ -14,12 +14,14 @@ import {
   type ReactNode,
   Suspense,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react"
+import { createPortal } from "react-dom"
 import {
   type PaletteCommand,
   type PaletteResultsProps,
@@ -94,7 +96,7 @@ import { IconButton } from "@/components/IconButton"
 import { useSidebarYields } from "@/components/ui/sidebar"
 import { useIsBelowWidth } from "@/hooks/use-below-width"
 import { useIsActivePane } from "@/lib/activePane"
-import { PaneOwner, useSharesWindow } from "./pane.ts"
+import { OuterEdge, PaneOwner, useSharesWindow } from "./pane.ts"
 
 const SHELF_KEYWORDS: Readonly<Record<RailTool, ReadonlyArray<string>>> = {
   files: ["editor", "tree", "explorer"],
@@ -189,6 +191,7 @@ export function WorkspaceFrame({
   const smallWindow = useIsBelowWidth(BESIDE_MIN_WIDTH)
   const [rowWidth, setRowWidth] = useState<number>()
   const [railWidth, setRailWidth] = useState(0)
+  const edge = useContext(OuterEdge)
   const [columnWidth, setColumnWidth] = useState<number>()
   const [measuredShared, setMeasuredShared] = useState(false)
   const measured = !shared || rowWidth !== undefined
@@ -611,6 +614,35 @@ export function WorkspaceFrame({
     </Suspense>
   )
 
+  const toolRail = shelfMounted && (
+    <div
+      data-tool-rail
+      inert={!railShown}
+      role="group"
+      aria-label="Choose a tool"
+      className={cn(
+        "tray pointer-events-auto mt-12 mr-3.5 flex shrink-0 flex-col gap-1 self-start border p-2 smooth-20",
+        (dockOpen || edge !== undefined) && "ml-2",
+        dockOpen && !maximized && "@max-[768px]/frame:mt-0",
+      )}
+    >
+      {rail?.(
+        shelf,
+        (tool) => changeShelf((current) => toggleTool(current, tool)),
+        (tool) => changeShelf((current) => openBeside(current, tool)),
+      )}
+      {terminals !== undefined && (
+        <TerminalButton owner={terminals.owner} shown={terminalShown} onToggle={toggleTerminals} />
+      )}
+      {dockOpen && (
+        <MaximizeButton
+          maximized={maximized}
+          onToggle={() => changeShelf((current) => ({ ...current, maximized: !maximized }))}
+        />
+      )}
+    </div>
+  )
+
   return (
     <PaneOwner value={terminals === undefined ? undefined : owner}>
       <div className="@container/frame flex min-h-0 flex-1 flex-col">
@@ -622,13 +654,14 @@ export function WorkspaceFrame({
             railShown={railShown}
             onToggleTerminals={toggleTerminals}
             onToggleRail={hasRail ? toggleRail : undefined}
+            corner={edge?.corner}
           />,
         )}
         <div
           ref={dockRow}
           className={cn(
             "relative flex min-h-0 flex-1",
-            dockOpen && !maximized && "@max-[768px]/frame:pr-16",
+            dockOpen && !maximized && edge === undefined && "@max-[768px]/frame:pr-16",
           )}
         >
           <div
@@ -789,40 +822,7 @@ export function WorkspaceFrame({
                   </div>
                 )}
               </div>
-              {shelfMounted && (
-                <div
-                  data-tool-rail
-                  inert={!railShown}
-                  role="group"
-                  aria-label="Choose a tool"
-                  className={cn(
-                    "tray pointer-events-auto mt-12 mr-3.5 flex shrink-0 flex-col gap-1 self-start border p-2 smooth-20",
-                    dockOpen && "ml-2",
-                    dockOpen && !maximized && "@max-[768px]/frame:mt-0",
-                  )}
-                >
-                  {rail?.(
-                    shelf,
-                    (tool) => changeShelf((current) => toggleTool(current, tool)),
-                    (tool) => changeShelf((current) => openBeside(current, tool)),
-                  )}
-                  {terminals !== undefined && (
-                    <TerminalButton
-                      owner={terminals.owner}
-                      shown={terminalShown}
-                      onToggle={toggleTerminals}
-                    />
-                  )}
-                  {dockOpen && (
-                    <MaximizeButton
-                      maximized={maximized}
-                      onToggle={() =>
-                        changeShelf((current) => ({ ...current, maximized: !maximized }))
-                      }
-                    />
-                  )}
-                </div>
-              )}
+              {atEdge(toolRail, edge?.rail)}
             </aside>
           )}
         </div>
@@ -909,20 +909,27 @@ function TerminalButton({
   )
 }
 
+/** In its own place, or at the window's edge while the app's panel stands between. */
+const atEdge = (node: ReactNode, edge: HTMLElement | null | undefined): ReactNode =>
+  edge === undefined ? node : edge === null ? null : createPortal(node, edge)
+
 function LayoutButtons({
   terminalsOwner,
   terminalsOpen,
   railShown,
   onToggleTerminals,
   onToggleRail,
+  corner,
 }: {
   readonly terminalsOwner: TerminalOwner | undefined
   readonly terminalsOpen: boolean
   readonly railShown: boolean
   readonly onToggleTerminals: () => void
   readonly onToggleRail: (() => void) | undefined
+  /** The window's corner, where something stands between it and the page. */
+  readonly corner: HTMLElement | null | undefined
 }) {
-  const shared = useSharesWindow()
+  const shared = useSharesWindow() && corner === undefined
   if (onToggleRail === undefined) {
     if (terminalsOwner === undefined) return null
     return (
@@ -941,7 +948,7 @@ function LayoutButtons({
       </IconButton>
     )
   }
-  return (
+  const toggle = (
     <IconButton
       variant="ghost"
       size="icon-sm"
@@ -960,6 +967,7 @@ function LayoutButtons({
       {!railShown && terminalsOwner !== undefined && <BusyDot owner={terminalsOwner} />}
     </IconButton>
   )
+  return atEdge(toggle, corner)
 }
 
 function MaximizeButton({

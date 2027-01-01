@@ -195,7 +195,7 @@ function MapView({
   }
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-2 p-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2">
         <Pills
           label="Group"
           value={view}
@@ -209,7 +209,7 @@ function MapView({
             onClick={() => appPanel.show({ kind: "merge", projectId, branches, fromMap: true })}
           >
             <GitMerge />
-            Try merging the {branches.length} that overlap
+            Try a merge
           </Button>
         )}
       </div>
