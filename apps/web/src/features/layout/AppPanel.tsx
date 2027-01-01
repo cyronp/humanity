@@ -11,7 +11,7 @@ import { AtWindowCorner, SharedWindow } from "./pane.ts"
 
 const ActivityPanel = lazy(() => import("@/features/activity/ActivityPanel"))
 const ImportPanel = lazy(() => import("@/features/imports/ImportPanel"))
-const MergePanel = lazy(() => import("@/features/merge-simulator/MergePanel"))
+const MergePanel = lazy(() => import("@/features/merge-check/MergePanel"))
 const BookmarksPanel = lazy(() => import("@/features/library/BookmarksPanel"))
 
 const DEFAULT_WIDTH = 480
@@ -40,7 +40,7 @@ const MERGE: PaletteCommand = {
   id: "merge.try",
   title: "Try a merge",
   group: "General",
-  keywords: ["merge", "simulator", "branches", "combine", "conflict"],
+  keywords: ["merge", "branches", "combine", "conflict"],
   run: () => appPanel.show({ kind: "merge" }),
 }
 

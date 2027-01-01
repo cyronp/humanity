@@ -3,8 +3,8 @@ import {
   type Capture,
   MANUAL_SOURCE,
   type Memory,
-  type MergeSimulation,
-  type MergeSimulationCandidate,
+  type MergeCandidate,
+  type MergeCheck,
   ProjectId,
   type PromptTemplate,
   type PromptTemplateDraft,
@@ -379,7 +379,7 @@ const arenaPreviews = (started: number): Scenario => ({
     ),
 })
 
-const CANDIDATES: ReadonlyArray<MergeSimulationCandidate> = [
+const CANDIDATES: ReadonlyArray<MergeCandidate> = [
   ["main", null, []],
   ["humanity/51b0-reports-range", "Let the reports page pick its date range", ["src/range.ts"]],
   ["humanity/a41c-refactor-auth", "Refactor auth middleware to use sessions", []],
@@ -397,68 +397,22 @@ const CANDIDATES: ReadonlyArray<MergeSimulationCandidate> = [
 
 const PICKED = CANDIDATES.slice(1, 3)
 
-const CLEAN_MERGE: MergeSimulation = {
-  id: "merge-1",
+const CONFLICT: MergeCheck = {
   projectId: ProjectId.make(ACME),
   targetBranch: "main",
   targetCommit: "0f3a9c1d2e",
   targetUncommittedFiles: [],
-  branches: PICKED.map(({ branch, commit }) => ({
+  steps: PICKED.map(({ branch, commit, uncommittedFiles }, index) => ({
     branch,
     commit,
-    sessionId: null,
-    uncommittedFiles: [],
-  })),
-  status: "passed",
-  stale: true,
-  movedBranches: ["main"],
-  steps: PICKED.map(({ branch, commit }) => ({
-    branch,
-    commit,
-    outcome: "merged" as const,
-    conflictingFiles: [],
+    uncommittedFiles,
+    outcome: index === 0 ? ("merged" as const) : ("conflict" as const),
+    conflictingFiles: index === 0 ? [] : ["src/server/app.ts"],
     detail: null,
   })),
-  baseline: [],
-  suites: [],
-  combinations: [],
-  error: null,
-  startedAt: at(-30),
-  endedAt: at(-29),
 }
 
-const FAILED_MERGE: MergeSimulation = {
-  ...CLEAN_MERGE,
-  id: "merge-2",
-  status: "checks_failed",
-  stale: false,
-  movedBranches: [],
-  branches: PICKED.map(({ branch, commit, uncommittedFiles }) => ({
-    branch,
-    commit,
-    sessionId: null,
-    uncommittedFiles,
-  })),
-  suites: [
-    {
-      suite: "test",
-      result: {
-        suite: "test",
-        terminalId: null,
-        command: "npm test",
-        outcome: "failed",
-        exitCode: 1,
-        durationMs: 8_400,
-        output: "FAIL src/server/app.test.ts\n  expected 200, got 401 for /reports?days=30",
-      },
-      cause: "combination_only",
-      baselineOutcome: "passed",
-      individualOutcomes: PICKED.map(({ branch }) => ({ branch, outcome: "passed" as const })),
-    },
-  ],
-}
-
-const tryingMerges = (before: ReadonlyArray<MergeSimulation>): Scenario => {
+const tryingMerges = (): Scenario => {
   const scenario = inThread(
     () =>
       void import("@/features/layout/appPanelState").then((all) =>
@@ -470,22 +424,12 @@ const tryingMerges = (before: ReadonlyArray<MergeSimulation>): Scenario => {
         }),
       ),
   )
-  let tries = before
-  const start = () => {
-    tries = [
-      { ...CLEAN_MERGE, id: "merge-3", status: "running", stale: false, steps: [] },
-      ...before,
-    ]
-    setTimeout(() => (tries = [{ ...FAILED_MERGE, id: "merge-3" }, ...before]), 2000)
-    return value(tries[0])
-  }
   return {
     ...scenario,
     handlers: {
       ...scenario.handlers,
-      "Git.simulationCandidates": () => value(CANDIDATES),
-      "Git.listSimulations": () => value(tries),
-      "Git.runMergeSimulation": start,
+      "Git.mergeCandidates": () => value(CANDIDATES),
+      "Git.checkMerge": () => value(CONFLICT),
     },
   }
 }
@@ -588,6 +532,5 @@ export const evidenceScenarios: Readonly<Record<string, Scenario>> = {
   },
   "arena-previews": arenaPreviews(RUNS.length),
   "arena-previews-one-missing": arenaPreviews(RUNS.length - 1),
-  "merge-branches": tryingMerges([]),
-  "merge-tried": tryingMerges([FAILED_MERGE, CLEAN_MERGE]),
+  "merge-branches": tryingMerges(),
 }

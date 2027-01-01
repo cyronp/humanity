@@ -1,10 +1,9 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
-  checkSuitesOf,
   isNoProject,
-  MAX_SIMULATION_BRANCHES,
-  type MergeSimulation,
-  type MergeSimulationCandidate,
+  MAX_MERGED_BRANCHES,
+  type MergeCandidate,
+  type MergeCheck,
   plural,
   type Project,
   type ProjectId,
@@ -13,7 +12,7 @@ import { useNavigate } from "@tanstack/react-router"
 import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { ArrowDown, ArrowLeft, ArrowUp } from "lucide-react"
-import { type ReactNode, useCallback, useEffect, useState } from "react"
+import { type ReactNode, useEffect, useState } from "react"
 import { Hinted } from "@/components/Hint"
 import { Choice } from "@/components/Choice"
 import { IconButton } from "@/components/IconButton"
@@ -21,26 +20,15 @@ import { InlineError } from "@/components/InlineError"
 import { Pills } from "@/components/Pills"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Label } from "@/components/ui/label"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Spinner } from "@/components/ui/spinner"
-import { Switch } from "@/components/ui/switch"
 import { appPanel, type AppPanelRequest } from "@/features/layout/appPanelState"
 import { projectsAtom } from "@/features/projects/atoms"
 import { GuestHeader, PaneFooter, PaneWell } from "@/features/session/panel/Pane"
-import { openSettings } from "@/features/settings/settings"
 import { describeCause } from "@/lib/errors"
-import { buildInvestigationDraft, reorderBranches } from "./helpers.ts"
-import { MergeTry } from "./MergeTry.tsx"
-import {
-  cancelMergeSimulationAtom,
-  listSimulationsAtom,
-  narrowMergeSimulationAtom,
-  runMergeSimulationAtom,
-  simulationCandidatesAtom,
-} from "./state.ts"
-
-const POLL_MS = 1500
+import { checkMergeAtom, mergeCandidatesAtom } from "./atoms.ts"
+import { conflictDraft, reorderBranches } from "./mergeCheck.ts"
+import { MergeResult } from "./MergeResult.tsx"
 
 type MergeRequest = Extract<AppPanelRequest, { kind: "merge" }>
 
@@ -118,25 +106,17 @@ function Merge({
   readonly initial: ReadonlyArray<string> | undefined
   readonly leave: () => void
 }) {
-  const loadCandidates = useAtomSet(simulationCandidatesAtom, { mode: "promiseExit" })
-  const loadTries = useAtomSet(listSimulationsAtom, { mode: "promiseExit" })
-  const runTry = useAtomSet(runMergeSimulationAtom, { mode: "promiseExit" })
-  const narrowTry = useAtomSet(narrowMergeSimulationAtom, { mode: "promiseExit" })
-  const cancelTry = useAtomSet(cancelMergeSimulationAtom, { mode: "promiseExit" })
+  const loadCandidates = useAtomSet(mergeCandidatesAtom, { mode: "promiseExit" })
+  const checkMerge = useAtomSet(checkMergeAtom, { mode: "promiseExit" })
   const navigate = useNavigate()
 
-  const [candidates, setCandidates] = useState<ReadonlyArray<MergeSimulationCandidate>>()
-  const [tries, setTries] = useState<ReadonlyArray<MergeSimulation>>([])
-  const [view, setView] = useState<"branches" | "tries">("branches")
+  const [candidates, setCandidates] = useState<ReadonlyArray<MergeCandidate>>()
+  const [checked, setChecked] = useState<MergeCheck>()
+  const [view, setView] = useState<"branches" | "result">("branches")
   const [target, setTarget] = useState(project.defaultBranch ?? "")
   const [picked, setPicked] = useState(initial)
-  const [runChecks, setRunChecks] = useState(true)
-  const [starting, setStarting] = useState(false)
-  const [asked, setAsked] = useState<string>()
+  const [checking, setChecking] = useState(false)
   const [error, setError] = useState<string>()
-
-  const running = tries.some((each) => each.status === "running")
-  const suites = checkSuitesOf(project.settings)
 
   useEffect(() => {
     let live = true
@@ -149,66 +129,28 @@ function Merge({
       setTarget((current) =>
         has(current) ? current : ((known.find((each) => each.isDefault) ?? known[0])?.branch ?? ""),
       )
-      setPicked((current) => current.filter(has).slice(0, MAX_SIMULATION_BRANCHES))
-    })
-    void loadTries({ payload: { projectId: project.id } }).then((exit) => {
-      if (!live || Exit.isFailure(exit)) return
-      setTries(exit.value)
-      if (initial.length === 0 && exit.value.some((each) => each.status === "running")) {
-        setView("tries")
-      }
+      setPicked((current) => current.filter(has).slice(0, MAX_MERGED_BRANCHES))
     })
     return () => {
       live = false
     }
-  }, [initial, loadCandidates, loadTries, project.id])
+  }, [loadCandidates, project.id])
 
-  useEffect(() => {
-    if (!running) return
-    let live = true
-    const timer = window.setInterval(() => {
-      void loadTries({ payload: { projectId: project.id } }).then((exit) => {
-        if (live && Exit.isSuccess(exit)) setTries(exit.value)
-      })
-    }, POLL_MS)
-    return () => {
-      live = false
-      window.clearInterval(timer)
-    }
-  }, [running, loadTries, project.id])
-
-  const start = async (into: string, branches: ReadonlyArray<string>, checks: boolean) => {
-    setStarting(true)
+  const start = async (into: string, branches: ReadonlyArray<string>) => {
+    setChecking(true)
     setError(undefined)
-    const exit = await runTry({
-      payload: { projectId: project.id, targetBranch: into, branches, runChecks: checks },
+    const exit = await checkMerge({
+      payload: { projectId: project.id, targetBranch: into, branches },
     })
-    setStarting(false)
+    setChecking(false)
     if (Exit.isFailure(exit)) return setError(describeCause(exit.cause))
-    setTries((current) => [exit.value, ...current.filter((each) => each.id !== exit.value.id)])
-    setView("tries")
-  }
-
-  const change = useCallback(async (id: string, run: typeof narrowTry | typeof cancelTry) => {
-    setAsked(id)
-    setError(undefined)
-    const exit = await run({ payload: { simulationId: id } })
-    setAsked(undefined)
-    if (Exit.isFailure(exit)) return setError(describeCause(exit.cause))
-    setTries((current) => current.map((each) => (each.id === exit.value.id ? exit.value : each)))
-  }, [])
-
-  const askAgent = (failed: MergeSimulation) => {
-    leave()
-    void navigate({
-      to: "/",
-      search: { project: failed.projectId, prompt: buildInvestigationDraft(failed) },
-    })
+    setChecked(exit.value)
+    setView("result")
   }
 
   return (
     <>
-      {tries.length > 0 && (
+      {checked !== undefined && (
         <Pills
           label="View"
           className="border-b border-(--frame) p-1.5"
@@ -216,35 +158,28 @@ function Merge({
           onChange={setView}
           options={[
             { value: "branches", label: "Branches" },
-            { value: "tries", label: running ? "Tries, one running" : "Tries" },
+            { value: "result", label: "Result" },
           ]}
         />
       )}
       {error !== undefined && <InlineError className="px-3.5 py-2">{error}</InlineError>}
-      {view === "tries" && tries.length > 0 ? (
+      {view === "result" && checked !== undefined ? (
         <ScrollArea className="min-h-0 flex-1">
-          <ul className="divide-y divide-(--frame)">
-            {tries.map((each, index) => (
-              <li key={each.id}>
-                <MergeTry
-                  simulation={each}
-                  latest={index === 0}
-                  pending={asked === each.id || starting}
-                  onNarrow={() => void change(each.id, narrowTry)}
-                  onCancel={() => void change(each.id, cancelTry)}
-                  onRerun={(reversed) => {
-                    const branches = each.branches.map(({ branch }) => branch)
-                    void start(
-                      each.targetBranch,
-                      reversed ? branches.toReversed() : branches,
-                      each.suites.length > 0 || runChecks,
-                    )
-                  }}
-                  onAskAgent={() => askAgent(each)}
-                />
-              </li>
-            ))}
-          </ul>
+          <MergeResult
+            check={checked}
+            pending={checking}
+            onRerun={(reversed) => {
+              const branches = checked.steps.map(({ branch }) => branch)
+              void start(checked.targetBranch, reversed ? branches.toReversed() : branches)
+            }}
+            onAskAgent={() => {
+              leave()
+              void navigate({
+                to: "/",
+                search: { project: checked.projectId, prompt: conflictDraft(checked) },
+              })
+            }}
+          />
         </ScrollArea>
       ) : (
         <>
@@ -260,35 +195,16 @@ function Merge({
             onPicked={setPicked}
           />
           <PaneFooter>
-            {suites.length > 0 ? (
-              <Label
-                className="min-w-0 flex-1 text-2sm font-normal"
-                title={suites.map((suite) => suite.name).join(", ")}
-              >
-                <Switch checked={runChecks} onCheckedChange={setRunChecks} />
-                <span className="truncate">Run the checks on the result</span>
-              </Label>
-            ) : (
-              <span className="flex min-w-0 flex-1 items-center text-2sm text-muted-foreground">
-                <span className="truncate">No checks yet.</span>
-                <Button
-                  variant="muted"
-                  size="sm"
-                  onClick={() => openSettings("projects", project.id)}
-                >
-                  Set up
-                </Button>
-              </span>
-            )}
+            <span className="flex-1" />
             <Hinted hint={picked.length < 2 ? "Pick at least two branches" : null}>
               <Button
                 size="sm"
                 disabled={
-                  picked.length < 2 || target === "" || starting || candidates === undefined
+                  picked.length < 2 || target === "" || checking || candidates === undefined
                 }
-                onClick={() => void start(target, picked, runChecks)}
+                onClick={() => void start(target, picked)}
               >
-                {starting && <Spinner />}
+                {checking && <Spinner />}
                 Try merging
               </Button>
             </Hinted>
@@ -307,7 +223,7 @@ function Branches({
   onTarget,
   onPicked,
 }: {
-  readonly candidates: ReadonlyArray<MergeSimulationCandidate> | undefined
+  readonly candidates: ReadonlyArray<MergeCandidate> | undefined
   readonly failed: boolean
   readonly target: string
   readonly picked: ReadonlyArray<string>
@@ -331,7 +247,7 @@ function Branches({
   }
   const chosen = picked.flatMap((branch) => others.filter((each) => each.branch === branch))
   const rest = others.filter((each) => !picked.includes(each.branch))
-  const full = picked.length >= MAX_SIMULATION_BRANCHES
+  const full = picked.length >= MAX_MERGED_BRANCHES
   const into = candidates.find((each) => each.branch === target)
   return (
     <ScrollArea className="min-h-0 flex-1" viewportClassName="px-3.5 py-3">
@@ -387,7 +303,7 @@ function Branches({
           ))}
           {chosen.length > 0 && rest.length > 0 && (
             <h3 className="pt-3 pb-1 font-medium">
-              {full ? `Other branches, ${MAX_SIMULATION_BRANCHES} is the most` : "Other branches"}
+              {full ? `Other branches, ${MAX_MERGED_BRANCHES} is the most` : "Other branches"}
             </h3>
           )}
           {rest.map((each) => (
@@ -411,7 +327,7 @@ function BranchRow({
   onToggle,
   children,
 }: {
-  readonly candidate: MergeSimulationCandidate
+  readonly candidate: MergeCandidate
   /** Where it comes in the order, once picked. */
   readonly place?: number
   readonly disabled?: boolean

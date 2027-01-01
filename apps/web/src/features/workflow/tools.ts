@@ -68,7 +68,7 @@ export const WORKFLOW_GROUPS: ReadonlyArray<{
       },
       {
         tool: "mergeTools",
-        label: "Activity map and merge simulator",
+        label: "Activity map and merge check",
         detail: "Which files agents work on, and whether their branches merge",
         keywords: ["overlap", "conflicts", "branches"],
       },

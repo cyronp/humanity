@@ -72,7 +72,7 @@ import { FileSearchService } from "./services/FileSearchService.ts"
 import { FilesService } from "./services/FilesService.ts"
 import { GitService } from "./services/GitService.ts"
 import { MemoryService } from "./services/MemoryService.ts"
-import { MergeSimulator } from "./services/MergeSimulator.ts"
+import { MergeChecker } from "./services/MergeChecker.ts"
 import { CliUsage } from "./services/CliUsage.ts"
 import { CliTranscripts } from "./services/CliTranscripts.ts"
 import { HistoryImport } from "./services/HistoryImport.ts"
@@ -98,7 +98,7 @@ export const Services = Layer.mergeAll(
   Layer.mergeAll(
     HistoryImport.layer,
     FilesService.layer,
-    MergeSimulator.layer,
+    MergeChecker.layer,
     CaptureService.layer,
     LibraryService.layer,
     ImportService.layer,

@@ -63,8 +63,8 @@ function OverlapPopover({
   readonly overlaps: ReadonlyArray<ThreadOverlap>
   readonly children: ReactNode
 }) {
-  const simulates = useTool("mergeTools")
-  const simulate = () =>
+  const checksMerges = useTool("mergeTools")
+  const check = () =>
     appPanel.show({
       kind: "merge",
       projectId: session.projectId,
@@ -121,11 +121,11 @@ function OverlapPopover({
           </div>
         </ScrollArea>
         {mergeable &&
-          (simulates ? (
+          (checksMerges ? (
             <div className="border-t px-3 py-2">
-              <Button variant="outline" size="xs" className="w-full" onClick={simulate}>
+              <Button variant="outline" size="xs" className="w-full" onClick={check}>
                 <GitMerge className="size-3.5" />
-                Simulate merge together
+                Try merging them
               </Button>
             </div>
           ) : (
@@ -133,7 +133,7 @@ function OverlapPopover({
               tool="mergeTools"
               icon={<GitMerge />}
               action="Try it"
-              onTurnedOn={simulate}
+              onTurnedOn={check}
               className="border-t py-0.5 pr-1.5 pl-3"
             >
               Find out now whether they merge.

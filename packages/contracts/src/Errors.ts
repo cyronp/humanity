@@ -651,8 +651,8 @@ export class SidebarGroupTooDeep extends Schema.TaggedError<SidebarGroupTooDeep>
   }
 }
 
-export class MergeSimulationUnavailable extends Schema.TaggedError<MergeSimulationUnavailable>()(
-  "MergeSimulationUnavailable",
+export class MergeCheckUnavailable extends Schema.TaggedError<MergeCheckUnavailable>()(
+  "MergeCheckUnavailable",
   { reason: Schema.String },
 ) {
   override get message() {

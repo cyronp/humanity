@@ -1,18 +1,17 @@
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { Branch, FileEntry } from "../domain/Git.ts"
-import { MergeSimulation, MergeSimulationCandidate } from "../domain/MergeSimulation.ts"
+import { MergeCandidate, MergeCheck } from "../domain/MergeCheck.ts"
 import { ProjectId } from "../domain/Project.ts"
 import {
   GitCommandFailed,
   GitNotARepository,
   GitNotInstalled,
-  MergeSimulationUnavailable,
+  MergeCheckUnavailable,
   ProjectNotFound,
 } from "../Errors.ts"
 
 const GitFailure = [ProjectNotFound, GitNotARepository, GitNotInstalled, GitCommandFailed] as const
-const SimulationFailure = [...GitFailure, MergeSimulationUnavailable] as const
 
 export const GitRpcs = RpcGroup.make(
   Rpc.make("Git.branches", {
@@ -29,35 +28,18 @@ export const GitRpcs = RpcGroup.make(
     success: Schema.Array(FileEntry),
     error: Schema.Union(GitFailure),
   }),
-  Rpc.make("Git.simulationCandidates", {
+  Rpc.make("Git.mergeCandidates", {
     payload: { projectId: ProjectId },
-    success: Schema.Array(MergeSimulationCandidate),
+    success: Schema.Array(MergeCandidate),
     error: Schema.Union(GitFailure),
   }),
-  Rpc.make("Git.listSimulations", {
-    payload: { projectId: ProjectId },
-    success: Schema.Array(MergeSimulation),
-    error: Schema.Union(GitFailure),
-  }),
-  Rpc.make("Git.runMergeSimulation", {
+  Rpc.make("Git.checkMerge", {
     payload: {
       projectId: ProjectId,
       targetBranch: Schema.String,
       branches: Schema.Array(Schema.String),
-      runChecks: Schema.Boolean,
-      checkBaseline: Schema.optional(Schema.Boolean),
     },
-    success: MergeSimulation,
-    error: Schema.Union(SimulationFailure),
-  }),
-  Rpc.make("Git.narrowMergeSimulation", {
-    payload: { simulationId: Schema.String },
-    success: MergeSimulation,
-    error: Schema.Union(SimulationFailure),
-  }),
-  Rpc.make("Git.cancelMergeSimulation", {
-    payload: { simulationId: Schema.String },
-    success: MergeSimulation,
-    error: Schema.Union(SimulationFailure),
+    success: MergeCheck,
+    error: Schema.Union([...GitFailure, MergeCheckUnavailable]),
   }),
 )
