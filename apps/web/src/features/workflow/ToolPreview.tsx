@@ -39,33 +39,10 @@ function Page({ title, children }: { readonly title: string; readonly children: 
   )
 }
 
-const TURNS = ["done", "done", "done", "broke", "after", "after"] as const
 const VOICE = [8, 14, 22, 12, 28, 18, 32, 20, 10, 24, 16, 26, 12, 18, 8]
 const HEARD = VOICE.map((height, index) => ({ height, at: index }))
 
 const PREVIEWS: Readonly<Record<WorkflowTool, ReactNode>> = {
-  replay: (
-    <span className="flex flex-col gap-2">
-      <span className="flex items-center">
-        {TURNS.map((turn, index) => (
-          <span key={index} className={cn("flex items-center", index > 0 && "flex-1")}>
-            {index > 0 && <span className="h-px flex-1 bg-border" />}
-            <span
-              className={cn(
-                "size-2.5 rounded-full",
-                turn === "broke"
-                  ? "bg-destructive ring-3 ring-destructive/25"
-                  : turn === "done"
-                    ? "bg-success"
-                    : "bg-foreground/20",
-              )}
-            />
-          </span>
-        ))}
-      </span>
-      <span className="ml-[60%] -translate-x-1/2 text-center">Tests broke here</span>
-    </span>
-  ),
   visualChecks: (
     <span className="flex gap-2">
       <Page title="Before">

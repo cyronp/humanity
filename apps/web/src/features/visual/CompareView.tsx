@@ -72,7 +72,7 @@ export function CompareView({
   const remove = useAction(removeCaptureAtom)
   const [taking, setTaking] = useState(false)
   const [trouble, setTrouble] = useState<string>()
-  const reactivityKeys = [keys.evidence(sessionId), keys.replay(sessionId)]
+  const reactivityKeys = [keys.evidence(sessionId)]
 
   const save = async (
     role: CaptureRole,

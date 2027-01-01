@@ -82,10 +82,6 @@ export const useOpenGuests = (sessionId: string): ReadonlyArray<GuestTool> => {
 
 /** The ones that can be opened at all, with the optional tools that are on. */
 export const useGuestTools = (): ReadonlyArray<GuestTool> => {
-  const replay = useTool("replay")
   const visual = useTool("visualChecks")
-  return useMemo(
-    () => GUEST_TOOLS.filter((tool) => (tool === "replay" ? replay : tool !== "visual" || visual)),
-    [replay, visual],
-  )
+  return useMemo(() => GUEST_TOOLS.filter((tool) => tool !== "visual" || visual), [visual])
 }

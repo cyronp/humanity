@@ -21,7 +21,6 @@ import {
   GitBranch,
   GitPullRequestArrow,
   Globe,
-  History,
   Images,
   StickyNote,
   X,
@@ -96,7 +95,6 @@ const loadFilesPanel = () => import("@/features/files/FilesPanel")
 
 const FilesPanel = lazy(loadFilesPanel)
 const NotesPanel = lazy(() => import("@/features/notes/NotesPanel"))
-const ReplayPanel = lazy(() => import("@/features/replay/ReplayPanel"))
 const VisualPanel = lazy(() => import("@/features/visual/VisualPanel"))
 const BugReportPanel = lazy(() => import("@/features/bug-report/BugReportPanel"))
 const BrowserView = lazy(() =>
@@ -118,7 +116,6 @@ const ICONS: Readonly<Record<ShelfTool, ReactNode>> = {
   git: <GitPullRequestArrow />,
   browser: <Globe />,
   notes: <StickyNote />,
-  replay: <History />,
   visual: <Images />,
   bug: <Bug />,
 }
@@ -306,8 +303,6 @@ export function ToolPanel({
       <Suspense fallback={null}>
         {pane === "notes" ? (
           <NotesPanel session={session} />
-        ) : pane === "replay" ? (
-          <ReplayPanel {...props} activity={activity} />
         ) : pane === "visual" ? (
           <VisualPanel {...props} />
         ) : (

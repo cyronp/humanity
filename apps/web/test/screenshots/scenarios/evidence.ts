@@ -8,12 +8,10 @@ import {
   ProjectId,
   type PromptTemplate,
   type PromptTemplateDraft,
-  type ReplayEntry,
-  type ReplayRevision,
   SessionId,
 } from "@humanity/contracts"
 import { installFakeDesktop } from "../fakeDesktop.ts"
-import { at, fileDiff, type Scenario } from "../fixtures.ts"
+import { at, type Scenario } from "../fixtures.ts"
 import { type MockHandlers, stream, value } from "../mockSocket.ts"
 import { reportsPage } from "../reportsPage.ts"
 import { baseHandlers } from "./base.ts"
@@ -84,114 +82,6 @@ const NEWS = [
   news("s-invoices", "completed", "Add CSV export to invoices page", "Finished", -6, BILLING),
   news("s-flaky", "checks", "Fix flaky date picker test", "test failed", -18),
 ]
-
-const entry = (
-  id: string,
-  kind: ReplayEntry["kind"],
-  title: string,
-  minute: number,
-  more: Partial<ReplayEntry> = {},
-): ReplayEntry => ({
-  id,
-  kind,
-  at: at(minute),
-  title,
-  detail: null,
-  tone: "neutral",
-  messageId: null,
-  terminalId: null,
-  captureId: null,
-  revisionId: null,
-  ...more,
-})
-
-const ENTRIES = [
-  entry("1", "prompt", "Let the reports page pick its date range", -30, { messageId: "m-1" }),
-  entry("2", "checkpoint", "State of the files kept before this message", -30, {
-    revisionId: "r1",
-  }),
-  entry("3", "edit", "src/reports/range.ts", -28, { detail: "+4 −1" }),
-  entry("4", "checks", "test passed", -26, { tone: "good", terminalId: "t-1" }),
-  entry("5", "prompt", "Cut long ranges in one place", -20, { messageId: "m-2" }),
-  entry("6", "decision", "You allowed npm install", -19),
-  entry("7", "checks", "test failed", -15, { tone: "bad", detail: "FAIL range.test.ts" }),
-  entry("8", "checkpoint", "State of the files kept after this turn", -14, { revisionId: "r3" }),
-]
-
-const revision = (id: string, label: string, more: Partial<ReplayRevision>): ReplayRevision => ({
-  id,
-  kind: "after_turn",
-  messageId: id,
-  at: at(-20),
-  label,
-  forkMessageId: null,
-  latest: false,
-  available: true,
-  unavailableReason: null,
-  checks: [],
-  ...more,
-})
-
-const check = (outcome: "passed" | "failed") => ({
-  runId: `run-${outcome}`,
-  suite: "test",
-  definition: "npm test",
-  outcome,
-  trigger: "agent" as const,
-  at: at(-15),
-  terminalId: null,
-  output: "",
-})
-
-const REVISIONS = [
-  revision("r1", "Let the reports page pick its date range", {
-    kind: "before_message",
-    forkMessageId: "m-1",
-    checks: [check("passed")],
-  }),
-  revision("r2", "Cut long ranges in one place", { kind: "before_message", forkMessageId: "m-2" }),
-  revision("r3", "Cut long ranges in one place", { latest: true, checks: [check("failed")] }),
-]
-
-const replay: MockHandlers = {
-  "Replay.timeline": (payload: { readonly kinds?: ReadonlyArray<string> }) =>
-    value({
-      entries: ENTRIES.filter((each) => payload.kinds?.includes(each.kind) ?? true),
-      before: null,
-      total: ENTRIES.length,
-      restorable: 3,
-    }),
-  "Replay.revisions": () => value(REVISIONS),
-  "Replay.compare": () =>
-    value({
-      from: REVISIONS[0],
-      to: REVISIONS[2],
-      files: [
-        fileDiff(
-          "src/reports/range.ts",
-          "export const rangeOf = (days: number) => {\n  return last(days)\n}\n",
-          "export const rangeOf = (days: number) => {\n  return last(Math.min(days, 90))\n}\n",
-        ),
-      ],
-      gap: null,
-    }),
-  "Replay.breaks": () =>
-    value([
-      {
-        suite: "test",
-        interval: {
-          _tag: "Interval",
-          lastPass: "r1",
-          firstFail: "r3",
-          between: ["r2"],
-          inconsistent: false,
-        },
-        approved: true,
-        investigation: null,
-      },
-      { suite: "lint", interval: { _tag: "NoFailure" }, approved: true, investigation: null },
-    ]),
-}
 
 const picture = (button: string, wide: number, bars: ReadonlyArray<number>): string => {
   const canvas = document.createElement("canvas")
@@ -349,7 +239,6 @@ const savedTemplates = (): MockHandlers => {
 }
 
 export const more: MockHandlers = {
-  ...replay,
   ...visual,
   "Memory.list": () => value({ memories: MEMORIES, conflicts: [] }),
   "Memory.selection": () =>
@@ -618,10 +507,6 @@ export const evidenceScenarios: Readonly<Record<string, Scenario>> = {
       "Briefing.acknowledge": () => value({ acknowledgedAt: at(0), entries: [] }),
     },
   },
-  replay: inThread(
-    () =>
-      void import("@/features/replay/atoms").then((all) => all.openReplay({ sessionId: THREAD })),
-  ),
   "visual-checks": inThread(
     () =>
       void import("@/features/visual/atoms").then((all) =>

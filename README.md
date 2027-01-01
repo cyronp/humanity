@@ -39,7 +39,6 @@
 - **Checkpoints, rewind and fork.** Go back to before any message, or fork a thread into a new worktree to try another approach.
 - **Switch models mid-thread.** Move a thread to another provider and keep the conversation, for example when you run out of quota.
 - **Compare models.** Send one prompt to up to four models at once and keep the run you like best. Open their pages side by side, or ask another agent for its opinion.
-- **Replay.** Read what happened in a thread, compare two states of its files, and find the turn that broke a check, beside the chat.
 - **Visual checks.** Compare a page before and after a change, at three screen sizes, and play recorded steps on it. In a web browser you add the pictures by hand.
 - **Project memory.** Keep a rule or a decision right where it came up in the chat, and every agent you use on the project is told about it. Agents can suggest one, and nothing is kept until you say so.
 - **Templates.** Type <kbd>/</kbd> to start from a message you saved, and <kbd>Tab</kbd> to fill in its blanks.

@@ -69,7 +69,6 @@ export const keys = {
   briefing: "briefing",
   forecasts: "forecasts",
   evidence: (sessionId: string) => `evidence:${sessionId}`,
-  replay: (sessionId: string) => `replay:${sessionId}`,
   arenaReviews: (groupId: string) => `arena-reviews:${groupId}`,
   imports: (projectId: string) => `imports:${projectId}`,
 } as const

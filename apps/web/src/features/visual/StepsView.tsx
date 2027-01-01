@@ -514,7 +514,7 @@ function Player({
   const cancelled = useRef(false)
   const record = useAction(recordResultAtom)
   const add = useAction(addCaptureAtom)
-  const reactivityKeys = [keys.evidence(sessionId), keys.replay(sessionId)]
+  const reactivityKeys = [keys.evidence(sessionId)]
 
   const play = async () => {
     const handle = pages.current

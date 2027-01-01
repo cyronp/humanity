@@ -40,7 +40,6 @@ import { useTool } from "@/features/workflow/useWorkflow"
 import { pushAtom, syncAtom } from "./atoms.ts"
 import { bugReportPanel } from "@/features/bug-report/request"
 import { openKeep, threadPlace } from "@/features/keep/atoms"
-import { openReplay } from "@/features/replay/atoms"
 import { visualPanel } from "@/features/visual/atoms"
 import { contextInspector } from "./contextParts.ts"
 import { useCheckSuites, useRunChecks } from "./ChecksButton.tsx"
@@ -77,7 +76,6 @@ export function useThreadPalette(
   const suites = useCheckSuites(session)
   const runChecks = useRunChecks(session)
   const openWorkFolder = useAtomSet(openWorkFolderAtom, { mode: "promiseExit" })
-  const replays = useTool("replay")
   const visualChecks = useTool("visualChecks")
   const remembers = useTool("memory")
 
@@ -93,18 +91,10 @@ export function useThreadPalette(
         outcomeOf(await openWorkFolder({ payload: { sessionId: session.id, projectId: null } })),
     }
     const off = new Set([
-      ...(replays ? [] : ["thread.replay"]),
       ...(visualChecks ? [] : ["thread.visual"]),
       ...(remembers ? [] : ["thread.remember"]),
     ])
     const tools: ReadonlyArray<PaletteCommand> = [
-      {
-        id: "thread.replay",
-        title: "Replay this thread",
-        group: "This thread",
-        keywords: ["timeline", "history", "checkpoint", "bisect", "what broke"],
-        run: () => openReplay({ sessionId: session.id }),
-      },
       {
         id: "thread.visual",
         title: "Open the visual checks",
@@ -324,7 +314,6 @@ export function useThreadPalette(
     openWorkFolder,
     push,
     remembers,
-    replays,
     runChecks,
     session,
     sync,

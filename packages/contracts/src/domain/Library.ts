@@ -9,7 +9,7 @@ export type BookmarkKind = typeof BookmarkKind.Type
 export const BookmarkDraft = Schema.Struct({
   sessionId: SessionId,
   kind: BookmarkKind,
-  /** The id of the message, decision or replay entry. */
+  /** The id of the message, the decision or, in an old bookmark, the replay entry. */
   targetId: Schema.String.check(Schema.isMaxLength(200)),
   /** The message to scroll to, when the target is not one itself. */
   messageId: Schema.NullOr(Schema.String.check(Schema.isMaxLength(200))),

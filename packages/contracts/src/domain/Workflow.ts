@@ -4,7 +4,6 @@ const tool = (on: boolean) => Schema.Boolean.pipe(Schema.withDecodingDefaultKey(
 
 /** The optional tools. One that is off is out of sight and does nothing, and keeps what it saved. */
 export const WorkflowPreferences = Schema.Struct({
-  replay: tool(false),
   briefing: tool(false),
   stuck: tool(false),
   limitHandoff: tool(true),
@@ -19,7 +18,6 @@ export type WorkflowPreferences = typeof WorkflowPreferences.Type
 export type WorkflowTool = keyof WorkflowPreferences
 
 export const DEFAULT_WORKFLOW_PREFERENCES: WorkflowPreferences = {
-  replay: false,
   briefing: false,
   stuck: false,
   limitHandoff: true,

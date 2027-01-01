@@ -12,10 +12,8 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { EditKept } from "@/features/keep/KeptHere"
 import { threadProjectsAtom } from "@/features/projects/atoms"
 import { GuestHeader, PaneWell } from "@/features/session/panel/Pane"
-import { openReplay } from "@/features/replay/atoms"
 import { keys } from "@/lib/rpc"
 import { useAction } from "@/lib/useAction"
-import { useTool } from "@/features/workflow/useWorkflow"
 import { bookmarksAtom, removeBookmarkAtom } from "./atoms.ts"
 
 const EVERY = "every"
@@ -24,7 +22,7 @@ const REFRESH = { reactivityKeys: [keys.bookmarks] }
 const KIND: Readonly<Record<BookmarkKind, string>> = {
   message: "Message",
   decision: "Decision",
-  replay: "Replay",
+  replay: "Moment",
 }
 
 /** What you kept from your threads. It stays open while you go from one to the next. */
@@ -110,7 +108,6 @@ function BookmarkRow({
 }) {
   const navigate = useNavigate()
   const remove = useAction(removeBookmarkAtom)
-  const replays = useTool("replay")
   const { id, title, note, kind, available, sessionId, projectId, messageId } = bookmark
   const [editing, setEditing] = useState(false)
   if (editing) {
@@ -122,7 +119,6 @@ function BookmarkRow({
   }
   const open = () => {
     onOpened()
-    if (kind === "replay" && replays) openReplay({ sessionId, entryId: bookmark.targetId })
     void navigate({
       to: "/projects/$projectId/sessions/$sessionId",
       params: { projectId, sessionId },
@@ -149,7 +145,7 @@ function BookmarkRow({
         <p className="truncate text-xs text-muted-foreground">
           {available
             ? `${KIND[kind]} in ${bookmark.threadTitle}`
-            : `Unavailable: its ${kind === "replay" ? "replay entry" : kind} was removed`}
+            : `Unavailable: its ${KIND[kind].toLowerCase()} was removed`}
           {" · "}
           {new Date(bookmark.createdAt).toLocaleDateString()}
         </p>

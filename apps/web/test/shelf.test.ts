@@ -204,9 +204,9 @@ describe("the tools of a thread without a project", () => {
 
 describe("tools that join the shelf", () => {
   it("remembers one that was open, and drops it once it cannot be shown", () => {
-    const stored = { open: true, tool: "replay" } as const
+    const stored = { open: true, tool: "visual" } as const
     expect(parseShelf(stored)).toEqual(stored)
-    expect(fitShelf(stored, [...toolsOf("p"), "replay"])).toBe(stored)
+    expect(fitShelf(stored, [...toolsOf("p"), "visual"])).toBe(stored)
     expect(fitShelf(stored, toolsOf("p")).tool).toBe("files")
   })
 
@@ -219,14 +219,14 @@ describe("tools that join the shelf", () => {
   })
 
   it("opens in a thread that comes on screen later, once", () => {
-    const panel = guestPanel<{ readonly sessionId: string; readonly note?: string }>("replay")
+    const panel = guestPanel<{ readonly sessionId: string; readonly note?: string }>("visual")
     const heard = vi.fn()
     panel.show({ sessionId: "s-later" }, { beside: true })
     const stop = onGuestArrival("s-later", heard)
-    expect(heard).toHaveBeenCalledExactlyOnceWith({ tool: "replay", beside: true })
+    expect(heard).toHaveBeenCalledExactlyOnceWith({ tool: "visual", beside: true })
     stop()
     onGuestArrival("s-later", heard)()
     expect(heard).toHaveBeenCalledTimes(1)
-    dismissGuest("s-later", "replay")
+    dismissGuest("s-later", "visual")
   })
 })

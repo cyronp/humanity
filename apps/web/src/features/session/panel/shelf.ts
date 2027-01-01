@@ -6,7 +6,7 @@ export const SHELF_TOOLS = ["files", "git", "browser"] as const
 export type RailTool = (typeof SHELF_TOOLS)[number]
 
 /** Tools that join the shelf when they are opened, and leave it when they are closed. */
-export const GUEST_TOOLS = ["notes", "replay", "visual", "bug"] as const
+export const GUEST_TOOLS = ["notes", "visual", "bug"] as const
 export type GuestTool = (typeof GUEST_TOOLS)[number]
 
 export type ShelfTool = RailTool | GuestTool
@@ -26,7 +26,6 @@ export const SHELF_LABELS: Readonly<Record<ShelfTool, string>> = {
   git: "Source control",
   browser: "Browser",
   notes: "Notes",
-  replay: "Replay",
   visual: "Visual checks",
   bug: "Bug report",
 }

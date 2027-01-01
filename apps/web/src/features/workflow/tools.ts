@@ -15,12 +15,6 @@ export const WORKFLOW_GROUPS: ReadonlyArray<{
     title: "In a thread",
     tools: [
       {
-        tool: "replay",
-        label: "Replay",
-        detail: "A thread's timeline, its states compared, and the turn that broke a check",
-        keywords: ["timeline", "history", "bisect", "what broke"],
-      },
-      {
         tool: "visualChecks",
         label: "Visual checks",
         detail: "Before and after pictures, three screen sizes and recorded steps",
