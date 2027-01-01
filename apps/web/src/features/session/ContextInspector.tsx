@@ -3,6 +3,7 @@ import {
   type ChatMessage,
   formatBytes,
   type HandoffPreview,
+  isFromHuman,
   mentionedPaths,
   PROVIDER_NAMES,
   type Session,
@@ -173,15 +174,14 @@ function SentBefore({
   readonly hasEarlier: boolean
 }) {
   const files = sentAttachments(messages)
-  const prompts = messages.filter((message) => message.content._tag === "user")
-  const words = prompts
-    .map((message) => (message.content._tag === "user" ? message.content.text : ""))
-    .join("\n")
+  const prompts = messages.flatMap(({ content }) =>
+    content._tag === "user" && isFromHuman(content) ? [content.text] : [],
+  )
   return (
     <Section title="Sent before">
       <Part
         name={prompts.length === 1 ? "1 message of yours" : `${prompts.length} messages of yours`}
-        size={estimate(words)}
+        size={estimate(prompts.join("\n"))}
       />
       {files.map((file) => (
         <Part key={file.id} name={file.name} size={formatBytes(file.size)} />

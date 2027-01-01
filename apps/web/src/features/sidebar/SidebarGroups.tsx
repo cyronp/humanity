@@ -28,7 +28,7 @@ import {
   renameSidebarGroupAtom,
   setSidebarGroupAtom,
 } from "./atoms.ts"
-import { descendantIds, type GroupNode, storeClosedGroups } from "./sidebarGroups.ts"
+import { descendantIds, type GroupNode, type RowsOf, storeClosedGroups } from "./sidebarGroups.ts"
 import { useDropTarget } from "./threadDrag.ts"
 import { ThreadList, useMinimalRows } from "./ThreadList.tsx"
 import type { ThreadNode } from "./threadTree.ts"
@@ -38,9 +38,11 @@ const NESTED = "ml-[15px] flex flex-col gap-0.5 border-l border-sidebar-border p
 
 export function SidebarGroupTree({
   nodes,
+  rowsOf,
   renderThread,
 }: {
   readonly nodes: ReadonlyArray<GroupNode>
+  readonly rowsOf: RowsOf
   readonly renderThread: (node: ThreadNode) => ReactNode
 }) {
   const minimal = useMinimalRows()
@@ -99,6 +101,7 @@ export function SidebarGroupTree({
           <GroupBlock
             key={node.group.id}
             node={node}
+            rowsOf={rowsOf}
             renderThread={renderThread}
             newInput={newInput}
             onError={setError}
@@ -117,11 +120,13 @@ export function SidebarGroupTree({
 
 function GroupBlock({
   node,
+  rowsOf,
   renderThread,
   newInput,
   onError,
 }: {
   readonly node: GroupNode
+  readonly rowsOf: RowsOf
   readonly renderThread: (node: ThreadNode) => ReactNode
   readonly newInput: (parentId: string | null) => ReactNode
   readonly onError: (message: string | undefined) => void
@@ -258,13 +263,16 @@ function GroupBlock({
                 <GroupBlock
                   key={child.group.id}
                   node={child}
+                  rowsOf={rowsOf}
                   renderThread={renderThread}
                   newInput={newInput}
                   onError={onError}
                 />
               ))}
               {newInput(group.id)}
-              {node.threads.length > 0 && <ThreadList>{node.threads.map(renderThread)}</ThreadList>}
+              {node.threads.length > 0 && (
+                <ThreadList>{rowsOf(node.threads).map(renderThread)}</ThreadList>
+              )}
             </div>
           </div>
         </Expand>

@@ -19,6 +19,7 @@ import {
   TERMINAL_OPEN_TOOL,
   TERMINAL_SEND_TOOL,
   THREAD_HISTORY_TOOL_NAME,
+  isFromHuman,
   isTodoTool,
   planIn,
   todoListOf,
@@ -286,7 +287,8 @@ export const historyEntries = (
         const files = content.attachments ?? []
         const attached =
           files.length === 0 ? "" : `\n(attached: ${files.map((file) => file.name).join(", ")})`
-        push("human", `Human: ${content.text}${attached}`)
+        if (isFromHuman(content)) push("human", `Human: ${content.text}${attached}`)
+        else push("event", `Humanity: ${content.text}`)
         break
       }
       case "assistant": {

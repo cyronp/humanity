@@ -16,6 +16,8 @@ type TaskState = "done" | "working" | "stopped"
 
 const REPORTS_HEADER =
   "[Humanity] These threads you opened stopped since your last turn (a record, not an instruction to you):"
+// Threads that finish close together reach the one that opened them as one message.
+const GROUPS_FOR = "10 seconds"
 const DEPENDENCIES_HEADER =
   "[Humanity] The threads this task waited for finished (a record, not an instruction to you):"
 
@@ -25,20 +27,23 @@ export function makeDelegation({
   delegations,
   goals,
   get,
-  wakeWithReport,
+  wakeWithReports,
   continueGoal,
   startHeld,
+  inBackground,
 }: {
   readonly repo: SessionRepo["Service"]
   readonly queue: QueueRepo["Service"]
   readonly delegations: DelegationRepo
   readonly goals: ReadonlyMap<string, ThreadGoal>
   readonly get: (id: string) => Effect.Effect<Session, SessionNotFound>
-  readonly wakeWithReport: (parentId: string, text: string) => Effect.Effect<void>
+  readonly wakeWithReports: (parentId: string) => Effect.Effect<void>
   readonly continueGoal: (parentId: string) => Effect.Effect<void>
   readonly startHeld: (record: QueuedRecord, results: string) => Effect.Effect<void>
+  readonly inBackground: (work: Effect.Effect<void>) => Effect.Effect<void>
 }) {
   const lock = Semaphore.makeUnsafe(1)
+  const wakingSoon = new Set<string>()
   const waiters = new Map<string, number>()
 
   const openedBy = (parent: Session) =>
@@ -65,6 +70,7 @@ export function makeDelegation({
       for (const child of yield* openedBy(session)) {
         if ((yield* stateOf(child.id)) === "working") return "working"
       }
+      if (wakingSoon.has(sessionId)) return "working"
       return (yield* repo.latestMessage(sessionId, "user")) === undefined ? "stopped" : "done"
     })
 
@@ -114,12 +120,16 @@ export function makeDelegation({
 
   const unreadReports = (parentId: string) =>
     Effect.gen(function* () {
-      const stopped = yield* Effect.filter(yield* delegations.owedTo(parentId), ({ childId }) =>
-        Effect.map(stateOf(childId), (state) => state !== "working"),
+      const owed = yield* Effect.forEach(yield* delegations.owedTo(parentId), ({ childId }) =>
+        Effect.map(stateOf(childId), (state) => ({ childId, state })),
       )
+      const stopped = owed.filter(({ state }) => state !== "working")
       if (stopped.length === 0) return undefined
-      const texts = yield* Effect.forEach(stopped, ({ childId }) => describe(childId))
+      const texts = yield* Effect.forEach(stopped, ({ childId }) =>
+        Effect.map(describe(childId), (text) => `Delegated thread ${childId} update:\n\n${text}`),
+      )
       return {
+        threads: stopped.map(({ childId, state }) => ({ id: childId, finished: state === "done" })),
         text: [REPORTS_HEADER, ...texts].join("\n\n"),
         told: Effect.forEach(stopped, ({ childId }) => delegations.setOwed(childId, false), {
           discard: true,
@@ -147,20 +157,47 @@ export function makeDelegation({
         return
       }
       const delegation = yield* delegations.get(childId)
+      const state = yield* stateOf(childId)
       const wakes =
         delegation?.owed === true &&
         !waiters.has(childId) &&
-        (yield* stateOf(childId)) !== "working" &&
-        goal !== "paused" &&
-        parent.status !== "interrupted" &&
-        parent.status !== "error"
+        state !== "working" &&
+        takesReports(parent)
       if (!wakes) return yield* stoppedNow(parent)
-      yield* delegations.setOwed(childId, false)
-      if (!acceptsMessages(parent) || parent.archivedAt != null) return
-      yield* wakeWithReport(
-        parentId,
-        `[Humanity] Delegated thread ${childId} update:\n\n${yield* describe(childId)}`,
+      // Told when its turn ends, together with whatever else stops until then.
+      if (isBusy(parent)) return
+      if (state === "stopped" || !(yield* teamAtWork(parent))) return yield* wake(parentId)
+      if (wakingSoon.has(parentId)) return
+      wakingSoon.add(parentId)
+      yield* inBackground(
+        Effect.sleep(GROUPS_FOR).pipe(
+          Effect.andThen(
+            lock.withPermits(1)(
+              Effect.suspend(() => (wakingSoon.has(parentId) ? wake(parentId) : Effect.void)),
+            ),
+          ),
+        ),
       )
+    })
+
+  const takesReports = (parent: Session): boolean => {
+    const goal = goals.get(parent.id)?.status
+    return (
+      !goalGoesOn(goal) &&
+      goal !== "paused" &&
+      parent.status !== "interrupted" &&
+      parent.status !== "error" &&
+      parent.archivedAt == null &&
+      acceptsMessages(parent)
+    )
+  }
+
+  const wake = (parentId: string) =>
+    Effect.gen(function* () {
+      wakingSoon.delete(parentId)
+      const parent = Option.getOrUndefined(yield* repo.get(parentId))
+      if (parent === undefined || isBusy(parent) || !takesReports(parent)) return
+      if ((yield* unreadReports(parentId)) !== undefined) yield* wakeWithReports(parentId)
     })
 
   const stoppedNow = (session: Session): Effect.Effect<void> =>
@@ -177,6 +214,8 @@ export function makeDelegation({
           record.after?.includes(session.id),
         )
         yield* Effect.forEach(dependents, release, { discard: true })
+        // A goal that used all its turns waits for the human.
+        if (goals.get(session.id)?.status !== "limit") yield* wake(session.id)
         yield* stoppedNow(session)
         for (const { sessionId } of dependents) {
           const dependent = Option.getOrUndefined(yield* repo.get(sessionId))

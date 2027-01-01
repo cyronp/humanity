@@ -6,7 +6,7 @@ import { advanceGoal, goalPrompt, goalReminder } from "./goal.ts"
 import { makeDelegation } from "./delegation.ts"
 import { makeDelegationRepo, type Place } from "../db/DelegationRepo.ts"
 import { isHeld } from "../db/QueueRepo.ts"
-import { goalGoesOn, promptTitle, RESTART_NOTICE } from "@humanity/contracts"
+import { goalGoesOn, promptTitle, RESTART_NOTICE, RESUME_MESSAGE } from "@humanity/contracts"
 import type { DeliveryStatus, GoalCommand, ThreadGoal } from "@humanity/contracts"
 import type { ServedSkill } from "../extensions/skillCatalog.ts"
 import {
@@ -2136,7 +2136,7 @@ export class SessionService extends Context.Service<
         delegations,
         goals,
         get,
-        wakeWithReport: (parentId, text) => Effect.ignore(sendMessage(parentId, text)),
+        wakeWithReports: (parentId) => Effect.ignore(wakeWithReports(parentId)),
         continueGoal: (parentId) =>
           Effect.suspend(() => {
             const goal = goals.get(parentId)
@@ -2145,6 +2145,7 @@ export class SessionService extends Context.Service<
               : runGoalTurn(parentId, { ...goal, status: "running", turns: goal.turns + 1 })
           }).pipe(Effect.ignore),
         startHeld: (record, results) => startHeld(record, results),
+        inBackground: (work) => Effect.asVoid(Effect.forkIn(work, serviceScope)),
       })
       const threadSettled = (session: Session) =>
         delegation.settled(session).pipe(
@@ -2228,10 +2229,13 @@ export class SessionService extends Context.Service<
         files: ReadonlyArray<PreparedAttachment>,
         mentions: ReadonlyArray<string>,
         goalTurn?: ThreadGoal,
+        reportsAlone = false,
       ) =>
         Effect.gen(function* () {
           const reached = yield* budgetOf(session)
           if (reached !== undefined) return yield* new BudgetReached({ status: reached })
+          const reports = yield* delegation.unreadReports(session.id)
+          if (reportsAlone && reports === undefined) return
           const context = pendingContext(session)
           context.clear()
           const handoff = yield* repo.getPendingHandoff(session.id)
@@ -2250,7 +2254,6 @@ export class SessionService extends Context.Service<
           const skipChecks = goalNow
             ? !goalNow.spec.checks
             : goalGoesOn(parentGoal?.status) && parentGoal?.spec.checks === false
-          const reports = yield* delegation.unreadReports(session.id)
           const forAgent = [
             ...(skipChecks && !goalNow
               ? ["Skip code checks and verification for this delegated task."]
@@ -2264,15 +2267,18 @@ export class SessionService extends Context.Service<
             ...context.notes,
             ...(reports === undefined ? [] : [reports.text]),
             ...(during === undefined ? [] : [goalReminder(during)]),
-            goalTurn ? goalPrompt(goalTurn) : text,
+            ...(goalTurn ? [goalPrompt(goalTurn)] : reportsAlone ? [] : [text]),
           ].join("\n\n")
           const stored = yield* storeAttachments(session.id, files)
           const mentioned = mentionedPaths(text, mentions)
           const sent = yield* addMessage(session.id, {
             _tag: "user",
-            text,
+            text: reportsAlone ? (reports?.text ?? "") : text,
             ...(stored.length === 0 ? {} : { attachments: stored }),
             ...(mentioned.length === 0 ? {} : { mentions: mentioned }),
+            ...(reports === undefined
+              ? {}
+              : { reports: { threads: reports.threads, alone: reportsAlone } }),
           })
           const startsFresh =
             session.sdkSessionId === null && handoff === null && !isNoProject(session.projectId)
@@ -2312,6 +2318,25 @@ export class SessionService extends Context.Service<
         events,
         get,
       })
+      const wakeWithReports = (sessionId: string) =>
+        Effect.gen(function* () {
+          const session = yield* get(sessionId)
+          if (isBusy(session) || isStopping(sessionId)) return
+          if (session.cliSince != null) yield* cliHandover.takeBack(sessionId)
+          yield* deliver(yield* takePlace(session), "", [], [], undefined, true).pipe(
+            Effect.catchTag("BudgetReached", (error) =>
+              Effect.gen(function* () {
+                if (yield* waitingToGo(sessionId)) return
+                yield* holdForBudget(
+                  sessionId,
+                  { text: RESUME_MESSAGE, uploads: [], mentions: [] },
+                  error,
+                )
+              }),
+            ),
+          )
+        })
+
       const deliverQueued = (waiting: Session, record: QueuedRecord) =>
         Effect.gen(function* () {
           const session = yield* takePlace(waiting)

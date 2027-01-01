@@ -7,7 +7,6 @@ import {
 } from "@/features/telemetry/atoms"
 import { useNow } from "@/lib/elapsed"
 import { threadNow } from "./threadNow.ts"
-import { useLeadLine } from "@/features/session/LeadMock"
 
 export const useThreadNow = (session: Session) => {
   const telemetry = useNoticedStuck(useThreadTelemetry(session.id))
@@ -15,10 +14,5 @@ export const useThreadNow = (session: Session) => {
     (approval) => approvalSession(approval) === session.id,
   )
   const at = useNow(telemetry?.stopped?._tag === "limit" ? 30_000 : 3_600_000)
-  const lead = useLeadLine(session)
-  return {
-    telemetry,
-    requests,
-    line: lead ?? threadNow(session, telemetry, requests, new Date(at)),
-  }
+  return { telemetry, requests, line: threadNow(session, telemetry, requests, new Date(at)) }
 }
