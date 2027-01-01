@@ -51,7 +51,8 @@ export function NotesPanel({ session }: { readonly session: Session }) {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const sessionId = session.id
   const [plain, setPlain] = useStoredFlag(PLAIN_KEY, false)
-  const [added, setAdded] = useState(false)
+  /** Where something was added last. */
+  const [added, setAdded] = useState<string>()
   const well = useRef<HTMLDivElement>(null)
   const hasComposer = useHasComposer(sessionId)
   // The menu takes the focus, so what was selected is read before it opens.
@@ -70,17 +71,13 @@ export function NotesPanel({ session }: { readonly session: Session }) {
     const part = selected.trim() !== ""
     const body = part ? selected : text
     if (body.trim() === "") return
-    setAdded(sendToComposer(sessionId, notesMessage(body, part)))
+    setAdded(sendToComposer(sessionId, notesMessage(body, part)) ? "your message" : undefined)
   }
 
   const kinds = useKeepKinds(session).filter((kind) => kind !== "bookmark")
   const [keeping, setKeeping] = useState<KeepRequest>()
   const keep = () =>
-    setKeeping({
-      projectId: session.projectId,
-      text: picked.current.trim() === "" ? text : picked.current,
-      source: { kind: "note", sessionId, messageId: null, label: session.title.slice(0, 300) },
-    })
+    setKeeping({ text: picked.current.trim() === "" ? text : picked.current, rule: session })
 
   const flush = useRef(async () => {})
   useLayoutEffect(() => {
@@ -118,7 +115,7 @@ export function NotesPanel({ session }: { readonly session: Session }) {
   const change = (next: string) => {
     if (next.length > MAX_NOTES_LENGTH && next.length > text.length) return
     setText(next)
-    setAdded(false)
+    setAdded(undefined)
     setSaving("unsaved")
     pending.current = { sessionId, text: next }
     clearTimeout(timer.current)
@@ -166,7 +163,7 @@ export function NotesPanel({ session }: { readonly session: Session }) {
             {kinds.length > 0 && (
               <DropdownMenuItem disabled={text.trim() === ""} onSelect={keep}>
                 <Brain />
-                Keep a rule or a decision
+                Keep as a rule
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>
@@ -177,7 +174,10 @@ export function NotesPanel({ session }: { readonly session: Session }) {
           key={keeping.text}
           request={keeping}
           kinds={kinds}
-          onDone={() => setKeeping(undefined)}
+          onDone={(written) => {
+            setKeeping(undefined)
+            if (written !== undefined) setAdded(written.files.join(" and "))
+          }}
           className="mx-1.5 mb-1.5"
         />
       )}
@@ -218,9 +218,9 @@ export function NotesPanel({ session }: { readonly session: Session }) {
               ? "Not saved yet"
               : typeof saving === "object"
                 ? "Not saved"
-                : added
-                  ? "Added to your message"
-                  : "Only you see these"}
+                : added === undefined
+                  ? "Only you see these"
+                  : `Added to ${added}`}
         </span>
         {hasComposer && (
           <Hint label="Your notes, or the text selected">

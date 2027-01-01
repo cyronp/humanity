@@ -34,7 +34,7 @@ describe("optional tools", () => {
         const kept = { ...DEFAULT_WORKFLOW_PREFERENCES, library: true }
         assert.deepStrictEqual(yield* preferences.workflow, kept)
 
-        const chosen = { ...kept, library: false, replay: false }
+        const chosen = { ...kept, library: false, stuck: true }
         yield* preferences.setWorkflow(chosen)
         yield* workflowTools
         assert.deepStrictEqual(yield* preferences.workflow, chosen)

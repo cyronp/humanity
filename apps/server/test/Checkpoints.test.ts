@@ -93,6 +93,24 @@ describe("CheckpointStore", () => {
       }).pipe(Effect.provide(storeLayer(home)))
     }),
   )
+  it.live("tells when a turn changed tests that were there, not when it only added some", () =>
+    Effect.gen(function* () {
+      const home = yield* tempDir()
+      const repo = yield* tempRepo({ "a.ts": "one\n", "a.test.ts": "first\nsecond\n" })
+      yield* Effect.gen(function* () {
+        const store = yield* CheckpointStore
+        const start = yield* store.snapshot("s", repo, undefined)
+        writeFileSync(join(repo, "a.ts"), "two\n")
+        writeFileSync(join(repo, "b.test.ts"), "new\n")
+        writeFileSync(join(repo, "a.test.ts"), "first\nsecond\nthird\n")
+        const added = yield* store.snapshot("s", repo, start)
+        assert.isUndefined((yield* store.totals("s", repo, start, added)).testsChanged)
+        writeFileSync(join(repo, "a.test.ts"), "first\n")
+        const changed = yield* store.snapshot("s", repo, added)
+        assert.isTrue((yield* store.totals("s", repo, added, changed)).testsChanged)
+      }).pipe(Effect.provide(storeLayer(home)))
+    }),
+  )
   it.live(
     "restores modified, deleted and added files, and leaves ignored ones and .git alone",
     () =>

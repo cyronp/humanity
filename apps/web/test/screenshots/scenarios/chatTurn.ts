@@ -179,7 +179,9 @@ const chat = (more: {
               : []),
           ],
           toolCalls: steps.toolCalls,
-          turnChanges: [{ messageId: done.id, files: 2, additions: 5, deletions: 3 }],
+          turnChanges: [
+            { messageId: done.id, files: 2, additions: 5, deletions: 3, testsChanged: true },
+          ],
           contextUsed: 41_000,
         }),
       ],

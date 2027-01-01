@@ -28,58 +28,10 @@ function Blank({ children }: { readonly children: string }) {
   )
 }
 
-function Page({ title, children }: { readonly title: string; readonly children: ReactNode }) {
-  return (
-    <span className="flex min-w-0 flex-1 flex-col gap-1">
-      <span>{title}</span>
-      <span className="flex h-12 flex-col gap-1 rounded-md border bg-background p-1.5">
-        {children}
-      </span>
-    </span>
-  )
-}
-
-const TURNS = ["done", "done", "done", "broke", "after", "after"] as const
 const VOICE = [8, 14, 22, 12, 28, 18, 32, 20, 10, 24, 16, 26, 12, 18, 8]
 const HEARD = VOICE.map((height, index) => ({ height, at: index }))
 
 const PREVIEWS: Readonly<Record<WorkflowTool, ReactNode>> = {
-  replay: (
-    <span className="flex flex-col gap-2">
-      <span className="flex items-center">
-        {TURNS.map((turn, index) => (
-          <span key={index} className={cn("flex items-center", index > 0 && "flex-1")}>
-            {index > 0 && <span className="h-px flex-1 bg-border" />}
-            <span
-              className={cn(
-                "size-2.5 rounded-full",
-                turn === "broke"
-                  ? "bg-destructive ring-3 ring-destructive/25"
-                  : turn === "done"
-                    ? "bg-success"
-                    : "bg-foreground/20",
-              )}
-            />
-          </span>
-        ))}
-      </span>
-      <span className="ml-[60%] -translate-x-1/2 text-center">Tests broke here</span>
-    </span>
-  ),
-  visualChecks: (
-    <span className="flex gap-2">
-      <Page title="Before">
-        <Bar className="w-8" />
-        <Bar className="h-4 w-1/2 rounded-sm" />
-        <Bar className="w-3/4" />
-      </Page>
-      <Page title="After">
-        <Bar className="w-8" />
-        <Bar className="h-4 w-full rounded-sm bg-primary/40" />
-        <Bar className="w-3/4" />
-      </Page>
-    </span>
-  ),
   stuck: (
     <span className="flex flex-col gap-1.5">
       <Bar className="w-3/4" />
@@ -123,7 +75,7 @@ const PREVIEWS: Readonly<Record<WorkflowTool, ReactNode>> = {
   ),
   memory: (
     <span className="flex flex-col gap-1.5">
-      <Line icon={<Brain />}>Every thread gets</Line>
+      <Line icon={<Brain />}>Added to AGENTS.md</Line>
       <span className="text-foreground/80">Prices are in cents.</span>
       <span className="text-foreground/80">Run the tests before finishing.</span>
     </span>
@@ -155,24 +107,6 @@ const PREVIEWS: Readonly<Record<WorkflowTool, ReactNode>> = {
           <ProviderIcon provider={provider} className="size-3.5" />
           <Bar className="w-full" />
           <Bar className={index === 1 ? "w-1/2 bg-success/60" : "w-3/4"} />
-        </span>
-      ))}
-    </span>
-  ),
-  outcomes: (
-    <span className="flex flex-col gap-2">
-      {(
-        [
-          ["claude-code", "w-4/5"],
-          ["codex", "w-3/5"],
-          ["kiro", "w-2/5"],
-        ] as const
-      ).map(([provider, width]) => (
-        <span key={provider} className="flex items-center gap-2">
-          <ProviderIcon provider={provider} className="size-3.5 shrink-0" />
-          <span className="flex-1">
-            <Bar className={cn("h-2 bg-primary/50", width)} />
-          </span>
         </span>
       ))}
     </span>

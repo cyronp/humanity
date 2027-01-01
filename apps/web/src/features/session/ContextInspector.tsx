@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react"
+import { useAtomSet } from "@effect/atom-react"
 import {
   type ChatMessage,
   formatBytes,
@@ -9,10 +9,8 @@ import {
   type SessionUsage,
 } from "@humanity/contracts"
 import { Exit } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { X } from "lucide-react"
 import { type ReactNode, useEffect, useState } from "react"
-import { AsyncView } from "@/components/AsyncView"
 import { IconButton } from "@/components/IconButton"
 import {
   Dialog,
@@ -25,15 +23,6 @@ import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { composerTarget } from "@/features/chat/composerBus"
 import { HandoffDialog } from "@/features/chat/HandoffDialog"
-import {
-  excludeMemoryAtom,
-  memoryDeliveriesAtom,
-  memorySelectionAtom,
-} from "@/features/memory/atoms"
-import { MemoryPicker } from "@/features/memory/MemoryPicker"
-import { keys } from "@/lib/rpc"
-import { useAction } from "@/lib/useAction"
-import { useTool } from "@/features/workflow/useWorkflow"
 import { handoffPreviewAtom } from "./atoms.ts"
 import { contextInspector, sentAttachments, textTokens } from "./contextParts.ts"
 import { useComposerDraft } from "./drafts.ts"
@@ -62,7 +51,7 @@ export function ContextInspector({
           <ScrollArea className="well min-h-0 flex-1 smooth-16" viewportClassName="px-3.5 py-3">
             <div className="flex flex-col gap-6">
               <NextMessage session={session} />
-              <SentBefore session={session} messages={messages} hasEarlier={hasEarlier} />
+              <SentBefore messages={messages} hasEarlier={hasEarlier} />
               <Reported session={session} usage={usage} />
             </div>
           </ScrollArea>
@@ -110,20 +99,6 @@ function NextMessage({ session }: { readonly session: Session }) {
   const load = useAtomSet(handoffPreviewAtom, { mode: "promiseExit" })
   const [handoff, setHandoff] = useState<HandoffPreview | null>()
   const [trimming, setTrimming] = useState(false)
-  const remembers = useTool("memory")
-  const exclude = useAction(excludeMemoryAtom)
-  const selection = useAtomValue(
-    memorySelectionAtom(
-      JSON.stringify({
-        projectId: session.projectId,
-        provider: session.provider,
-        sessionId: session.id,
-      }),
-    ),
-  )
-  const deliveries = useAtomValue(memoryDeliveriesAtom(session.id))
-  const delivered = AsyncResult.isSuccess(deliveries) && deliveries.value.length > 0
-  const fresh = session.sdkSessionId === null || !delivered
 
   useEffect(() => {
     if (trimming) return
@@ -186,52 +161,18 @@ function NextMessage({ session }: { readonly session: Session }) {
         open={trimming}
         onClose={() => setTrimming(false)}
       />
-      {remembers && (
-        <AsyncView result={selection} errorTitle="Could not read the project memory">
-          {(value) =>
-            value.entries.length === 0 ? null : (
-              <Part name="Project memory">
-                <p className="text-xs text-muted-foreground">
-                  {fresh
-                    ? "Goes along. Untick what this thread should not get."
-                    : "The agent has these already. A change here goes with your next message."}
-                </p>
-                <MemoryPicker
-                  selection={value}
-                  disabled={exclude.pending}
-                  onToggle={(memoryId, excluded) =>
-                    void exclude.run({
-                      payload: { sessionId: session.id, memoryId, excluded },
-                      reactivityKeys: [keys.memory],
-                    })
-                  }
-                />
-                {exclude.error !== undefined && (
-                  <p role="alert" className="text-destructive">
-                    {exclude.error}
-                  </p>
-                )}
-              </Part>
-            )
-          }
-        </AsyncView>
-      )}
     </Section>
   )
 }
 
 function SentBefore({
-  session,
   messages,
   hasEarlier,
 }: {
-  readonly session: Session
   readonly messages: ReadonlyArray<ChatMessage>
   readonly hasEarlier: boolean
 }) {
-  const deliveries = useAtomValue(memoryDeliveriesAtom(session.id))
   const files = sentAttachments(messages)
-  const memories = AsyncResult.isSuccess(deliveries) ? deliveries.value : []
   const prompts = messages.filter((message) => message.content._tag === "user")
   const words = prompts
     .map((message) => (message.content._tag === "user" ? message.content.text : ""))
@@ -244,19 +185,6 @@ function SentBefore({
       />
       {files.map((file) => (
         <Part key={file.id} name={file.name} size={formatBytes(file.size)} />
-      ))}
-      {memories.map((delivery) => (
-        <details key={delivery.createdAt} className="text-2sm">
-          <summary className="flex cursor-pointer justify-between gap-3 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            <span>Project memory, {new Date(delivery.createdAt).toLocaleString()}</span>
-            <span className="shrink-0 text-muted-foreground tabular-nums">
-              ~{formatTokens(delivery.tokens)} tokens
-            </span>
-          </summary>
-          <pre className="pt-1.5 font-mono text-xs whitespace-pre-wrap wrap-anywhere text-muted-foreground">
-            {delivery.text}
-          </pre>
-        </details>
       ))}
       {hasEarlier && (
         <p className="text-xs text-muted-foreground">Earlier messages aren&apos;t counted.</p>

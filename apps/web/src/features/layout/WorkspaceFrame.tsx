@@ -115,8 +115,6 @@ export interface PanelProps {
   readonly split: ShelfTool | undefined
   readonly visible: boolean
   readonly onClose: (tool: ShelfTool) => void
-  /** Uncovers the chat, for something shown there. Undefined where the two are side by side. */
-  readonly onLeave: (() => void) | undefined
 }
 
 const RETAINED_PANEL =
@@ -758,9 +756,6 @@ export function WorkspaceFrame({
                         split: shelf.split,
                         visible: panelOpen,
                         onClose: (tool) => changeShelf((current) => closeTool(current, tool)),
-                        onLeave: narrow
-                          ? () => changeShelf((current) => ({ ...current, open: false }))
-                          : undefined,
                       })}
                     </WidePanel.Provider>
                   </div>

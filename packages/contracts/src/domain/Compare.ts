@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { ChecksOutcome, ChecksResult } from "./Checks.ts"
+import { ChecksResult } from "./Checks.ts"
 import { FileDiff } from "./Diff.ts"
 import { WorkingTreeDiff } from "./Git.ts"
 import { AgentProvider } from "./Provider.ts"
@@ -25,9 +25,6 @@ export type ArenaTamperedPath = typeof ArenaTamperedPath.Type
 
 export const ArenaSuiteComparison = Schema.Literals([
   "passed",
-  "fixed",
-  "regressed",
-  "preexisting",
   "failed",
   "timeout",
   "untracked",
@@ -38,7 +35,6 @@ export type ArenaSuiteComparison = typeof ArenaSuiteComparison.Type
 
 export const ArenaSuiteEvaluation = Schema.Struct({
   suite: Schema.String,
-  baselineOutcome: Schema.NullOr(ChecksOutcome),
   candidate: Schema.NullOr(ChecksResult),
   comparison: ArenaSuiteComparison,
 })
@@ -61,7 +57,8 @@ export const ArenaCandidateEvaluation = Schema.Struct({
   comparability: ArenaComparability,
   comparabilityNote: Schema.NullOr(Schema.String),
   freshness: Schema.Literals(["current", "outdated", "unknown"]),
-  baselineTestsPreserved: Schema.Boolean,
+  /** The checks ran with the tests as they were before the run changed them. */
+  originalTests: Schema.Boolean,
   tamperedPaths: Schema.Array(ArenaTamperedPath),
   startedAt: Schema.NullOr(Schema.String),
   endedAt: Schema.NullOr(Schema.String),
@@ -69,15 +66,6 @@ export const ArenaCandidateEvaluation = Schema.Struct({
   error: Schema.NullOr(Schema.String),
 })
 export type ArenaCandidateEvaluation = typeof ArenaCandidateEvaluation.Type
-
-export const ArenaBaseline = Schema.Struct({
-  state: Schema.Literals(["idle", "running", "completed", "failed", "interrupted"]),
-  startedAt: Schema.NullOr(Schema.String),
-  endedAt: Schema.NullOr(Schema.String),
-  results: Schema.Array(ChecksResult),
-  error: Schema.NullOr(Schema.String),
-})
-export type ArenaBaseline = typeof ArenaBaseline.Type
 
 export const ArenaSuiteInfo = Schema.Struct({
   name: Schema.String,
@@ -87,6 +75,7 @@ export const ArenaSuiteInfo = Schema.Struct({
 export type ArenaSuiteInfo = typeof ArenaSuiteInfo.Type
 
 export const ArenaDecision = Schema.Struct({
+  /** `combined` is from when files of several runs could be put together. */
   kind: Schema.Literals(["kept", "applied", "combined"]),
   sessionId: Schema.NullOr(Schema.String),
   decidedAt: Schema.String,
@@ -99,7 +88,6 @@ export type ArenaDecision = typeof ArenaDecision.Type
 export const ArenaInfo = Schema.Struct({
   baseBranch: Schema.NullOr(Schema.String),
   suites: Schema.Array(ArenaSuiteInfo),
-  baseline: ArenaBaseline,
   differences: Schema.Array(Schema.String),
   decision: Schema.NullOr(ArenaDecision),
 })
@@ -148,9 +136,3 @@ export const ArenaApplyResult = Schema.Struct({
   recoveryRef: Schema.NullOr(Schema.String),
 })
 export type ArenaApplyResult = typeof ArenaApplyResult.Type
-
-export const ArenaCombinePick = Schema.Struct({
-  filePath: Schema.NonEmptyString,
-  sessionId: SessionId,
-})
-export type ArenaCombinePick = typeof ArenaCombinePick.Type

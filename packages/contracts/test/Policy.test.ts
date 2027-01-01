@@ -10,7 +10,6 @@ import {
   OPEN_THREAD_TOOL,
   openedThreadIn,
   PLAN_TOOL,
-  SUGGEST_TOOL,
   TERMINAL_TOOLS,
   parseMcpToolName,
   stricterAutonomy,
@@ -28,7 +27,6 @@ describe("toolMode", () => {
       expect(toolMode(tool)).toBe("auto")
     }
     expect(AUTO_TOOLS).toContain("Read")
-    expect(AUTO_TOOLS).toContain(SUGGEST_TOOL)
   })
 
   it("lets the agent keep its to-do list in every thread, but not stop a task", () => {

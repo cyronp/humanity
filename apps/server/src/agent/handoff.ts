@@ -21,7 +21,6 @@ import {
   THREAD_HISTORY_TOOL_NAME,
   isTodoTool,
   planIn,
-  suggestionIn,
   todoListOf,
   type TodoStatus,
   type ToolCall,
@@ -120,10 +119,6 @@ export const describeCall = (name: string, input: unknown): string => {
   }
   const plan = planIn(name, input)
   if (plan !== undefined) return `Proposed a plan: ${plan.title}`
-  const suggestion = suggestionIn(name, input)
-  if (suggestion !== undefined) {
-    return `Suggested keeping a ${suggestion.kind}: ${oneLine(suggestion.statement)}`
-  }
   const forge = forgeCall(name, input)
   if (forge !== undefined) {
     return forge.about === undefined ? forge.done : `${forge.done}: ${oneLine(forge.about)}`

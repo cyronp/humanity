@@ -25,7 +25,6 @@ import {
   ReasoningEffort,
   type ReviewToolName,
   SKILL_TOOL_NAME,
-  SUGGEST_TOOL_NAME,
   type TerminalToolName,
   THREAD_HISTORY_TOOL_NAME,
   THREAD_RESULT_TOOL_NAME,
@@ -47,7 +46,6 @@ import { THREAD_CONTROL_TOOL_DEFINITIONS } from "../agent/threadTools.ts"
 import { APP_TOOL_DEFINITIONS } from "../agent/appTools.ts"
 import { SETUP_TOOL_DEFINITIONS } from "../agent/setupTools.ts"
 import { PLAN_TOOL_DEFINITION } from "../agent/planTool.ts"
-import { SUGGEST_TOOL_DEFINITION } from "../agent/suggestTool.ts"
 import { REVIEW_TOOL_DEFINITIONS } from "../agent/reviewTools.ts"
 import { VISUAL_TOOL_DEFINITIONS } from "../agent/visualTools.ts"
 import { FORGE_TOOL_DEFINITIONS } from "../forge/agentTools.ts"
@@ -140,7 +138,6 @@ export interface HumanityTools {
   readonly visuals?: (tool: VisualToolName, args: unknown) => Effect.Effect<ToolText>
   readonly review?: (tool: ReviewToolName, args: unknown) => Effect.Effect<ToolText>
   readonly plan?: (args: unknown, toolUseId?: string | undefined) => Effect.Effect<ToolText>
-  readonly suggest?: (args: unknown) => Effect.Effect<ToolText>
 }
 
 const providers = AgentProvider.literals
@@ -241,7 +238,7 @@ export const TOOL_SEARCH_TOOL_DEFINITION = {
   name: TOOL_SEARCH_NAME,
   title: "Search deferred Humanity tools",
   description:
-    "Finds Humanity tools not listed up front (forge PR/issues, preview browser, setup/schedules/secrets, visuals, review comments, thread search/memory). Pass a query such as `pr`, `preview`, `schedule`, `secret`, `chart`, or `search`, then call them via tool_call.",
+    "Finds Humanity tools not listed up front (forge PR/issues, preview browser, setup/schedules/secrets, visuals, review comments, thread search). Pass a query such as `pr`, `preview`, `schedule`, `secret`, `chart`, or `search`, then call them via tool_call.",
   inputSchema: {
     type: "object",
     properties: {
@@ -293,7 +290,6 @@ const secondaryTools = (tools: HumanityTools): ReadonlyArray<ToolDef> => [
   ...(tools.forge === undefined ? [] : FORGE_TOOL_DEFINITIONS),
   ...(tools.visuals === undefined ? [] : VISUAL_TOOL_DEFINITIONS),
   ...(tools.review === undefined ? [] : REVIEW_TOOL_DEFINITIONS),
-  ...(tools.suggest === undefined ? [] : [SUGGEST_TOOL_DEFINITION]),
 ]
 
 const listTools = (
@@ -448,14 +444,6 @@ const callTool = (
     if (tools.plan === undefined) return Option.none()
     return Option.some(
       Effect.map(tools.plan(params["arguments"] ?? {}, callerToolUseId(params)), (said) =>
-        toolText(said.text, said.isError),
-      ),
-    )
-  }
-  if (name === SUGGEST_TOOL_NAME) {
-    if (tools.suggest === undefined) return Option.none()
-    return Option.some(
-      Effect.map(tools.suggest(params["arguments"] ?? {}), (said) =>
         toolText(said.text, said.isError),
       ),
     )

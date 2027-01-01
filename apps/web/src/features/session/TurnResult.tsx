@@ -20,7 +20,6 @@ import { ChangeCount } from "@/features/diff/FileDiffView"
 import { wantComment } from "@/features/diff/wantedComment"
 import { PathParts } from "@/features/tools/renderers/common"
 import { StepContent } from "@/features/tools/StepRow"
-import { useTool } from "@/features/workflow/useWorkflow"
 import { AsyncResult } from "effect/reactivity"
 import { publicationAtom, scopeDiffAtom } from "./atoms.ts"
 import { useCheckSuites } from "./ChecksButton.tsx"
@@ -41,8 +40,7 @@ export function TurnResult({
   readonly check: TurnCheck | undefined
   readonly onInsert: InsertBlock | undefined
 }) {
-  const visualChecks = useTool("visualChecks")
-  const reports = useCheckSuites(session).length > 0 || visualChecks
+  const reports = useCheckSuites(session).length > 0
   const publication = useAtomValue(publicationAtom(session.id))
   const [open, setOpen] = useState(false)
   const [handed, setHanded] = useState<ReadonlyArray<ChecksResult>>()
@@ -67,6 +65,12 @@ export function TurnResult({
           <span className="font-medium text-foreground">{plural(changes.files, "file")}</span>
           <ChangeCount added={changes.additions} removed={changes.deletions} />
         </span>
+      )}
+      {changes?.testsChanged === true && (
+        <>
+          <Dot />
+          <span className="shrink-0 text-foreground">Existing tests changed</span>
+        </>
       )}
       {changes !== undefined && check !== undefined && <Dot />}
       {check !== undefined && (

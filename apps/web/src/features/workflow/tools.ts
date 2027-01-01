@@ -15,18 +15,6 @@ export const WORKFLOW_GROUPS: ReadonlyArray<{
     title: "In a thread",
     tools: [
       {
-        tool: "replay",
-        label: "Replay",
-        detail: "A thread's timeline, its states compared, and the turn that broke a check",
-        keywords: ["timeline", "history", "bisect", "what broke"],
-      },
-      {
-        tool: "visualChecks",
-        label: "Visual checks",
-        detail: "Before and after pictures, three screen sizes and recorded steps",
-        keywords: ["screenshot", "responsive", "adjust", "frontend", "steps"],
-      },
-      {
         tool: "stuck",
         label: "Notice a stuck agent",
         detail: "Points out an agent that keeps failing the same way",
@@ -57,9 +45,9 @@ export const WORKFLOW_GROUPS: ReadonlyArray<{
       },
       {
         tool: "memory",
-        label: "Project memory",
-        detail: "Rules every agent of a project gets, and the decisions behind the code",
-        keywords: ["remember", "conventions", "architecture", "rules"],
+        label: "Keep rules",
+        detail: "Turn a message into a rule in the project's AGENTS.md or CLAUDE.md",
+        keywords: ["remember", "memory", "conventions", "instructions"],
       },
     ],
   },
@@ -74,7 +62,7 @@ export const WORKFLOW_GROUPS: ReadonlyArray<{
       },
       {
         tool: "mergeTools",
-        label: "Activity map and merge simulator",
+        label: "Activity map and merge check",
         detail: "Which files agents work on, and whether their branches merge",
         keywords: ["overlap", "conflicts", "branches"],
       },
@@ -83,12 +71,6 @@ export const WORKFLOW_GROUPS: ReadonlyArray<{
         label: "Arena",
         detail: "One prompt on several models, compared side by side",
         keywords: ["compare models", "runs"],
-      },
-      {
-        tool: "outcomes",
-        label: "Model outcomes",
-        detail: "How each model did on your work, by your own checks",
-        keywords: ["statistics", "success", "models"],
       },
     ],
   },

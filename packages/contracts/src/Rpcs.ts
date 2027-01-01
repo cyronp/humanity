@@ -1,4 +1,3 @@
-import { CapturesRpcs } from "./rpc/Captures.ts"
 import {
   ActivityRpcs,
   ArenaReviewRpcs,
@@ -8,8 +7,6 @@ import {
 } from "./rpc/Insights.ts"
 import { LibraryRpcs } from "./rpc/Library.ts"
 import { MemoryRpcs } from "./rpc/Memory.ts"
-import { OutcomesRpcs } from "./rpc/Outcomes.ts"
-import { ReplayRpcs } from "./rpc/Replay.ts"
 import { AgentClisRpcs } from "./rpc/AgentClis.ts"
 import { AppRpcs } from "./rpc/App.ts"
 import { ApprovalsRpcs } from "./rpc/Approvals.ts"
@@ -47,9 +44,6 @@ export const HumanityRpcs = ProjectsRpcs.merge(
   PreviewRpcs,
   SystemRpcs,
   MemoryRpcs,
-  OutcomesRpcs,
-  ReplayRpcs,
-  CapturesRpcs,
   LibraryRpcs,
   BriefingRpcs,
   ActivityRpcs,

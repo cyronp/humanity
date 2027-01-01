@@ -1,93 +1,68 @@
 import { useAtomValue } from "@effect/atom-react"
-import {
-  type BookmarkDraft,
-  isNoProject,
-  type MemorySource,
-  type ProjectId,
-} from "@humanity/contracts"
+import type { Bookmark, BookmarkDraft, Session } from "@humanity/contracts"
 import { Atom, AsyncResult } from "effect/reactivity"
-import { createContext, useCallback, useContext, useEffect, useMemo } from "react"
 import { bookmarksAtom } from "@/features/library/atoms"
-import { architectureDecisionsAtom, EVERY_PROJECT, memoriesAtom } from "@/features/memory/atoms"
 import { useTool } from "@/features/workflow/useWorkflow"
 import { registry } from "@/lib/registry"
-import { type KeepKind, type Kept, keptByMessage, NOTHING_SAVED, type Saved } from "./keeping.ts"
+import { bookmarksByMessage, type KeepKind } from "./keeping.ts"
 
 /** Something the human is about to keep, shown as a card where it came from. */
 export interface KeepRequest {
-  readonly projectId: ProjectId | null
   readonly text: string
-  readonly source: MemorySource
   readonly kind?: KeepKind
+  /** The thread whose folder gets the rule. Without it, a rule is not offered. */
+  readonly rule?: Pick<Session, "id" | "provider">
   /** The message a bookmark would point at. Without it, a bookmark is not offered. */
   readonly bookmark?: Omit<BookmarkDraft, "title" | "note"> & { readonly title: string }
 }
 
-const openAtom = Atom.make<ReadonlyMap<string, KeepRequest>>(new Map()).pipe(Atom.keepAlive)
+/** A rule written since the app was opened. From then on it is only a line in the project's files. */
+export interface WrittenRule {
+  readonly rule: string
+  readonly files: ReadonlyArray<string>
+}
 
-const change = (place: string, request: KeepRequest | undefined) => {
-  const next = new Map(registry.get(openAtom))
-  if (request === undefined) next.delete(place)
-  else next.set(place, request)
-  registry.set(openAtom, next)
+const openAtom = Atom.make<ReadonlyMap<string, KeepRequest>>(new Map()).pipe(Atom.keepAlive)
+const writtenAtom = Atom.make<ReadonlyMap<string, WrittenRule>>(new Map()).pipe(Atom.keepAlive)
+
+const change = <A>(
+  atom: Atom.Writable<ReadonlyMap<string, A>>,
+  place: string,
+  value: A | undefined,
+) => {
+  const next = new Map(registry.get(atom))
+  if (value === undefined) next.delete(place)
+  else next.set(place, value)
+  registry.set(atom, next)
 }
 
 /** Opens the card under a message, or at the end of a thread. */
-export const openKeep = (place: string, request: KeepRequest): void => change(place, request)
-export const closeKeep = (place: string): void => change(place, undefined)
+export const openKeep = (place: string, request: KeepRequest): void => {
+  change(writtenAtom, place, undefined)
+  change(openAtom, place, request)
+}
+export const closeKeep = (place: string, written?: WrittenRule): void => {
+  change(openAtom, place, undefined)
+  change(writtenAtom, place, written)
+}
 export const useOpenKeep = (place: string): KeepRequest | undefined =>
   useAtomValue(openAtom).get(place)
+export const useWrittenRule = (place: string): WrittenRule | undefined =>
+  useAtomValue(writtenAtom).get(place)
 
 /** Where the card of a whole thread opens, for what came from no message. */
 export const threadPlace = (sessionId: string): string => `thread:${sessionId}`
 
-const savedAtom = Atom.family((key: string) => {
-  const { scope, memory, library } = JSON.parse(key) as {
-    readonly scope: string
-    readonly memory: boolean
-    readonly library: boolean
-  }
-  return Atom.make((get): Saved => {
-    const memories = memory ? get(memoriesAtom(scope)) : undefined
-    const decisions = memory ? get(architectureDecisionsAtom(scope)) : undefined
-    const bookmarks = library ? get(bookmarksAtom) : undefined
-    return {
-      memories:
-        memories !== undefined && AsyncResult.isSuccess(memories) ? memories.value.memories : [],
-      decisions: decisions !== undefined && AsyncResult.isSuccess(decisions) ? decisions.value : [],
-      bookmarks: bookmarks !== undefined && AsyncResult.isSuccess(bookmarks) ? bookmarks.value : [],
-    }
-  })
-})
+const NONE: ReadonlyArray<Bookmark> = []
 
-export interface ThreadKeeps {
-  readonly saved: Saved
-  readonly byMessage: ReadonlyMap<string, ReadonlyArray<Kept>>
-  /** Reads the entries again, for one that was suggested after they were read. */
-  readonly refresh: () => void
-}
+const byMessageAtom = Atom.family((shown: boolean) =>
+  Atom.make((get) => {
+    const bookmarks = shown ? get(bookmarksAtom) : undefined
+    return bookmarksByMessage(
+      bookmarks !== undefined && AsyncResult.isSuccess(bookmarks) ? bookmarks.value : NONE,
+    )
+  }),
+)
 
-const NO_KEEPS: ThreadKeeps = {
-  saved: NOTHING_SAVED,
-  byMessage: new Map(),
-  refresh: () => undefined,
-}
-
-export const ThreadKeepsContext = createContext<ThreadKeeps>(NO_KEEPS)
-export const useThreadKeeps = (): ThreadKeeps => useContext(ThreadKeepsContext)
-
-export const scopeOf = (projectId: ProjectId | null): string =>
-  projectId === null || isNoProject(projectId) ? EVERY_PROJECT : projectId
-
-/** What was kept from a thread. `moment` changes when the server may have noticed something new. */
-export const useKeepsOf = (projectId: ProjectId | undefined, moment: string): ThreadKeeps => {
-  const memory = useTool("memory") && projectId !== undefined
-  const library = useTool("library") && projectId !== undefined
-  const scope = scopeOf(projectId ?? null)
-  const saved = useAtomValue(savedAtom(JSON.stringify({ scope, memory, library })))
-  const refresh = useCallback(() => {
-    if (memory) registry.refresh(memoriesAtom(scope))
-  }, [memory, scope])
-  useEffect(() => refresh(), [moment, refresh])
-  return useMemo(() => ({ saved, byMessage: keptByMessage(saved), refresh }), [saved, refresh])
-}
+export const useBookmarksOf = (messageId: string): ReadonlyArray<Bookmark> =>
+  useAtomValue(byMessageAtom(useTool("library"))).get(messageId) ?? NONE

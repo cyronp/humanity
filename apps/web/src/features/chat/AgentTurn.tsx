@@ -12,7 +12,6 @@ import { memo, useMemo, useState } from "react"
 import { Collapsible } from "@/components/ui/collapsible"
 import { fileListAtom } from "@/features/files/atoms"
 import { isCurrent } from "@/features/tools/registry"
-import { SuggestedKeep } from "@/features/keep/KeptHere"
 import { PlanCard } from "@/features/plans/PlanCard"
 import { planRequest, planState } from "@/features/plans/plans"
 import { VisualCard } from "@/features/visuals/VisualCard"
@@ -234,12 +233,6 @@ export const AgentTurn = memo(function AgentTurn({
             live={live}
             latest={part.toolUseId === latestPlan}
             reveal={part.toolUseId === findTool}
-          />
-        ) : part._tag === "suggestion" ? (
-          <SuggestedKeep
-            key={part.toolUseId}
-            suggestion={part.suggestion}
-            call={toolCalls[part.toolUseId]}
           />
         ) : (
           <div key={part.toolUseId} data-find-tool={part.toolUseId} className="contents">

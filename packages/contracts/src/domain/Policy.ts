@@ -57,7 +57,6 @@ export const APP_TOOL_NAMES = [
   "thread_read",
   "thread_organize",
   "usage_status",
-  "memory_search",
 ] as const
 export type AppToolName = (typeof APP_TOOL_NAMES)[number]
 
@@ -209,11 +208,6 @@ export const PLAN_TOOL_NAME = "propose_plan"
 
 export const PLAN_TOOL = humanityTool(PLAN_TOOL_NAME)
 
-export const SUGGEST_TOOL_NAME = "suggest_to_keep"
-
-/** Only suggests: nothing is kept, or reaches a thread, until the human keeps it. */
-export const SUGGEST_TOOL = humanityTool(SUGGEST_TOOL_NAME)
-
 export const AUTO_TOOLS: ReadonlyArray<string> = [
   "Read",
   "Glob",
@@ -237,7 +231,6 @@ export const AUTO_TOOLS: ReadonlyArray<string> = [
   ...VISUAL_TOOLS,
   ...REVIEW_TOOLS,
   PLAN_TOOL,
-  SUGGEST_TOOL,
 ]
 
 export const SHELL_TOOL = "Bash"

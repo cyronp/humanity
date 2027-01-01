@@ -6,7 +6,6 @@ import { FileDiff } from "../domain/Diff.ts"
 import {
   ArenaApplyPreview,
   ArenaApplyResult,
-  ArenaCombinePick,
   CompareRunRequest,
   GroupComparison,
 } from "../domain/Compare.ts"
@@ -120,7 +119,6 @@ export const SessionsRpcs = RpcGroup.make(
       model: Schema.optional(Schema.String),
       effort: Schema.optional(ReasoningEffort),
       autonomy: Schema.optional(Autonomy),
-      excludedMemories: Schema.optional(Schema.Array(Schema.String)),
     },
     success: Session,
     error: Schema.Union([
@@ -482,7 +480,6 @@ export const SessionsRpcs = RpcGroup.make(
       attachments: Schema.optional(Schema.Array(AttachmentUpload)),
       mentions: Schema.optional(FileMentions),
       autonomy: Schema.optional(Autonomy),
-      excludedMemories: Schema.optional(Schema.Array(Schema.String)),
       runs: Schema.Array(CompareRunRequest),
     },
     success: Schema.Array(Session),
@@ -540,23 +537,6 @@ export const SessionsRpcs = RpcGroup.make(
     },
     success: ArenaApplyResult,
     error: Schema.Union([CompareUnavailable, SessionNotFound]),
-  }),
-  Rpc.make("Sessions.combineArenaRuns", {
-    payload: {
-      groupId: Schema.String,
-      picks: Schema.Array(ArenaCombinePick),
-    },
-    success: Session,
-    error: Schema.Union([
-      CompareUnavailable,
-      ProjectNotFound,
-      GitNotARepository,
-      GitNotInstalled,
-      GitCommandFailed,
-      GitBranchExists,
-      GitInvalidBranchName,
-      GitRefNotFound,
-    ]),
   }),
   Rpc.make("Sessions.handoffPreview", {
     payload: { sessionId: SessionId },

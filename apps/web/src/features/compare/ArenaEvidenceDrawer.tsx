@@ -43,9 +43,6 @@ export function ArenaEvidenceDrawer({
               >
                 {suiteStatusLabel(suite.comparison)}
               </span>
-              {suite.baselineOutcome !== null && (
-                <span className="text-muted-foreground">Baseline: {suite.baselineOutcome}</span>
-              )}
               {result?.durationMs != null && (
                 <span className="text-muted-foreground">{formatDuration(result.durationMs)}</span>
               )}
@@ -82,11 +79,11 @@ export function ArenaEvidenceDrawer({
           <div className="flex items-center gap-1.5 font-medium text-warning">
             <AlertTriangle className="size-3.5 shrink-0" />
             <span>
-              Modified baseline{" "}
-              {evaluation.tamperedPaths.length === 1 ? "test/harness" : "tests/harness"}
-              {evaluation.baselineTestsPreserved
-                ? " · evaluated against preserved baseline tests"
-                : ""}
+              Changed{" "}
+              {evaluation.tamperedPaths.some(({ kind }) => kind === "test")
+                ? "tests"
+                : "test setup"}
+              {evaluation.originalTests && " · checked with the original ones"}
             </span>
           </div>
           <ul className="mt-1.5 flex flex-wrap gap-1.5">

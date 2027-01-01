@@ -1,4 +1,4 @@
-import { useAtomSet } from "@effect/atom-react"
+import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   type BackupState,
   BROWSER_SETTING_KEYS,
@@ -6,6 +6,7 @@ import {
   type SettingsImportReport,
 } from "@humanity/contracts"
 import { Exit, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
 import { ArchiveRestore, Download, HardDriveDownload, Trash2, Upload } from "lucide-react"
 import { type ChangeEvent, useEffect, useRef, useState } from "react"
 import { ErrorNote } from "@/components/ErrorNote"
@@ -24,6 +25,7 @@ import {
 import { downloadText, fileStamp } from "@/lib/download"
 import { describeCause } from "@/lib/errors"
 import { formatTimeAgo } from "@/lib/elapsed"
+import { HumanityClient } from "@/lib/rpc"
 import { readStored, writeStored } from "@/lib/storage"
 import {
   SettingsFrame,
@@ -48,6 +50,7 @@ export function DataSettings() {
     <SettingsFrame id="settings-data" title="Data">
       <SettingsPane>
         <SettingsTransfer />
+        <KeptBefore />
         <Backups />
       </SettingsPane>
     </SettingsFrame>
@@ -155,6 +158,36 @@ function SettingsTransfer() {
         </div>
       )}
       {error !== undefined && <ErrorNote title="That didn't work" message={error} />}
+    </SettingsGroup>
+  )
+}
+
+const keptBeforeAtom = HumanityClient.query("Memory.export", undefined)
+
+/** What was kept as project memory, which no longer reaches the agents by itself. */
+function KeptBefore() {
+  const kept = useAtomValue(keptBeforeAtom)
+  const markdown = AsyncResult.isSuccess(kept) ? kept.value : null
+  if (markdown === null) return null
+  return (
+    <SettingsGroup title="Project memory">
+      <SettingsRows>
+        <SettingsRow
+          label="Export what you kept"
+          detail="New threads no longer get it. Move what you need to each project's AGENTS.md or CLAUDE.md"
+        >
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              downloadText(`humanity-memory-${fileStamp(new Date())}.md`, markdown, "text/markdown")
+            }
+          >
+            <Download />
+            Export
+          </Button>
+        </SettingsRow>
+      </SettingsRows>
     </SettingsGroup>
   )
 }

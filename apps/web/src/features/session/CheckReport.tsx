@@ -16,8 +16,6 @@ import { openSettings } from "@/features/settings/settings"
 import { showTerminal } from "@/features/terminal/showTerminal"
 import { TerminalOutput } from "@/features/tools/CodeBlock"
 import { StepContent } from "@/features/tools/StepRow"
-import { VisualProof } from "@/features/visual/VisualProof"
-import { useTool } from "@/features/workflow/useWorkflow"
 import { describeCause } from "@/lib/errors"
 import { checkRunsAtom } from "./atoms.ts"
 import { useCheckSuites, useRunChecks } from "./ChecksButton.tsx"
@@ -93,7 +91,6 @@ export function CheckResults({
 
 export function CheckReport({ session }: { readonly session: Session }) {
   const suites = useCheckSuites(session)
-  const visualChecks = useTool("visualChecks")
   const load = useAtomSet(checkRunsAtom, { mode: "promiseExit" })
   const runChecks = useRunChecks(session)
   const state = useChecksState(session.id)
@@ -228,7 +225,6 @@ export function CheckReport({ session }: { readonly session: Session }) {
           <p className="px-3.5 pt-1 text-muted-foreground">Only recent runs are shown.</p>
         )}
       </ReportSection>
-      {visualChecks && <VisualProof session={session} />}
     </>
   )
 }

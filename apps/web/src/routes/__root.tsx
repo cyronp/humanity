@@ -16,7 +16,6 @@ import { useOnboarding } from "@/features/onboarding/state"
 import { AddRepositoryDialog } from "@/features/projects/AddRepositoryDialog"
 import { ArenaPreviewDialog } from "@/features/compare/ArenaPreviewDialog"
 import { FocusMode } from "@/features/focus/FocusMode"
-import { MemoryFilesDialog } from "@/features/memory/MemoryFilesDialog"
 import { SettingsDialog } from "@/features/settings/SettingsDialog"
 import { AppSidebar } from "@/features/sidebar/AppSidebar"
 import { ThreadNumberShortcuts } from "@/features/sidebar/ThreadNumberShortcuts"
@@ -116,7 +115,6 @@ function RootLayout() {
       <ThreadNumberShortcuts />
       <AddRepositoryDialog />
       <FocusMode />
-      <MemoryFilesDialog />
       <ArenaPreviewDialog />
       <CommandPalette messages={MESSAGE_SEARCH} />
       <SecretsDialog />

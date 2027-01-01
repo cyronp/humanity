@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import type { MemorySelection, MessageHit, Session } from "@humanity/contracts"
+import type { MessageHit, Session } from "@humanity/contracts"
 import { SEARCH_MARK_END, SEARCH_MARK_START } from "@humanity/contracts"
 import { Effect } from "effect"
 import { type AppSource, makeAppTools } from "../src/agent/appTools.ts"
@@ -20,12 +20,6 @@ const own = thread("own", "Login work", { provider: "claude-code" })
 
 const hit = (sessionId: string, snippet: string): MessageHit =>
   ({ sessionId, projectId: "p1", messageId: "m", kind: "agent", snippet, createdAt: "" }) as never
-
-const note = (statement: string, rationale: string, state: string) => ({
-  memory: { category: "decision", statement, rationale },
-  state,
-  tokens: 1,
-})
 
 const setup = (extra: Partial<AppSource> = {}) => {
   const done: Array<ReadonlyArray<unknown>> = []
@@ -70,20 +64,12 @@ const setup = (extra: Partial<AppSource> = {}) => {
         unavailable: "signed out",
       },
     ]),
-    memories: Effect.succeed({
-      entries: [
-        note("Use npm", "pnpm broke the build", "included"),
-        note("Pin effect", "", "over_limit"),
-        note("Only for Kiro", "", "provider"),
-        note("Left out here", "", "excluded"),
-      ],
-    } as unknown as MemorySelection),
     ...extra,
   })
   return { call, done }
 }
 
-describe("thread, usage and memory tools", () => {
+describe("thread and usage tools", () => {
   it.effect("finds threads of this project by title and by what was said", () =>
     Effect.gen(function* () {
       const { call } = setup()
@@ -156,21 +142,6 @@ describe("thread, usage and memory tools", () => {
       assert.include(text, "20,000 of 200,000 tokens")
       assert.include(text, "Codex: signed out")
       assert.notInclude(text, "example.com")
-    }),
-  )
-
-  it.effect("finds kept notes, only those this thread may have", () =>
-    Effect.gen(function* () {
-      const { call } = setup()
-      const all = yield* call("memory_search", {})
-      assert.include(all.text, "Decision: Use npm\n  Why: pnpm broke the build")
-      assert.include(all.text, "Pin effect")
-      assert.notInclude(all.text, "Only for Kiro")
-      assert.notInclude(all.text, "Left out here")
-      const one = yield* call("memory_search", { query: "pnpm" })
-      assert.notInclude(one.text, "Pin effect")
-      const none = yield* call("memory_search", { query: "zebra" })
-      assert.include(none.text, "None of the 2")
     }),
   )
 })

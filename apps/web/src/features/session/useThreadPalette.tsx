@@ -3,7 +3,6 @@ import {
   acceptsMessages,
   DEFAULT_ACCOUNT,
   isNoProject,
-  MANUAL_SOURCE,
   PROVIDER_NAMES,
   type Session,
 } from "@humanity/contracts"
@@ -40,8 +39,6 @@ import { useTool } from "@/features/workflow/useWorkflow"
 import { pushAtom, syncAtom } from "./atoms.ts"
 import { bugReportPanel } from "@/features/bug-report/request"
 import { openKeep, threadPlace } from "@/features/keep/atoms"
-import { openReplay } from "@/features/replay/atoms"
-import { visualPanel } from "@/features/visual/atoms"
 import { contextInspector } from "./contextParts.ts"
 import { useCheckSuites, useRunChecks } from "./ChecksButton.tsx"
 import { withSecretsCheck } from "@/features/secrets/secretsPrompt"
@@ -77,9 +74,7 @@ export function useThreadPalette(
   const suites = useCheckSuites(session)
   const runChecks = useRunChecks(session)
   const openWorkFolder = useAtomSet(openWorkFolderAtom, { mode: "promiseExit" })
-  const replays = useTool("replay")
-  const visualChecks = useTool("visualChecks")
-  const remembers = useTool("memory")
+  const rules = useTool("memory")
 
   const commands = useMemo((): ReadonlyArray<PaletteCommand> => {
     const plain = isNoProject(session.projectId)
@@ -92,26 +87,8 @@ export function useThreadPalette(
       run: async () =>
         outcomeOf(await openWorkFolder({ payload: { sessionId: session.id, projectId: null } })),
     }
-    const off = new Set([
-      ...(replays ? [] : ["thread.replay"]),
-      ...(visualChecks ? [] : ["thread.visual"]),
-      ...(remembers ? [] : ["thread.remember"]),
-    ])
+    const off = new Set(rules && !plain ? [] : ["thread.remember"])
     const tools: ReadonlyArray<PaletteCommand> = [
-      {
-        id: "thread.replay",
-        title: "Replay this thread",
-        group: "This thread",
-        keywords: ["timeline", "history", "checkpoint", "bisect", "what broke"],
-        run: () => openReplay({ sessionId: session.id }),
-      },
-      {
-        id: "thread.visual",
-        title: "Open the visual checks",
-        group: "This thread",
-        keywords: ["screenshot", "before", "after", "responsive", "viewport"],
-        run: () => visualPanel.show({ sessionId: session.id }),
-      },
       {
         id: "thread.notes",
         title: "Open thread notes",
@@ -123,7 +100,7 @@ export function useThreadPalette(
         id: "thread.context",
         title: "See what the agent reads",
         group: "This thread",
-        keywords: ["context", "tokens", "inspector", "memory"],
+        keywords: ["context", "tokens", "inspector"],
         run: () => contextInspector.show({ sessionId: session.id }),
       },
       {
@@ -135,14 +112,13 @@ export function useThreadPalette(
       },
       {
         id: "thread.remember",
-        title: "Keep a rule or a decision",
+        title: "Keep a rule",
         group: "This thread",
-        keywords: ["memory", "remember", "save", "preference"],
+        keywords: ["memory", "remember", "AGENTS.md", "CLAUDE.md"],
         run: () =>
           openKeep(threadPlace(session.id), {
-            projectId: session.projectId,
             text: "",
-            source: MANUAL_SOURCE,
+            rule: session,
           }),
       },
     ]
@@ -323,12 +299,10 @@ export function useThreadPalette(
     modelItems,
     openWorkFolder,
     push,
-    remembers,
-    replays,
+    rules,
     runChecks,
     session,
     sync,
-    visualChecks,
     writable,
   ])
   usePaletteCommands("thread-extras", commands)

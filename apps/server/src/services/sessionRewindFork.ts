@@ -33,7 +33,7 @@ import type { CheckpointRepo } from "../db/CheckpointRepo.ts"
 import type { SessionRepo } from "../db/SessionRepo.ts"
 import type { ServerConfig } from "../ServerConfig.ts"
 import type { TerminalService } from "../terminal/TerminalService.ts"
-import { removeUnlisted } from "./detachedWorktree.ts"
+import { removeUnlisted } from "./removeUnlisted.ts"
 import type { GitError, GitService } from "./GitService.ts"
 import type { SessionEvents } from "./SessionEvents.ts"
 

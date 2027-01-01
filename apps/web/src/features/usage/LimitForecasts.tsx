@@ -2,9 +2,13 @@ import { useAtomValue } from "@effect/atom-react"
 import type { UsageForecast } from "@humanity/contracts"
 import { AsyncResult } from "effect/reactivity"
 import { useEffect } from "react"
-import { forecastsAtom } from "@/features/outcomes/atoms"
 import { registry } from "@/lib/registry"
+import { HumanityClient, keys } from "@/lib/rpc"
 import { forecastBasis, forecastHeadline } from "./forecast.ts"
+
+const forecastsAtom = HumanityClient.query("Activity.forecasts", undefined, {
+  reactivityKeys: [keys.forecasts],
+})
 
 const NONE: ReadonlyArray<UsageForecast> = []
 

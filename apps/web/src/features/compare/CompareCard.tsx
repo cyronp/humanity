@@ -20,13 +20,12 @@ import {
   CircleCheck,
   Columns3,
   GitBranch,
-  GitMerge,
   MessageCircleQuestion,
   RefreshCw,
   ShieldAlert,
   Sparkles,
 } from "lucide-react"
-import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react"
+import { type ReactNode, useEffect, useId, useRef, useState } from "react"
 import { Hint, Hinted } from "@/components/Hint"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -48,16 +47,8 @@ import { openSettings } from "@/features/settings/settings"
 import { formatCost, formatCount, formatSpan } from "@/features/usage/usage"
 import { describeCause } from "@/lib/errors"
 import { keys } from "@/lib/rpc"
-import {
-  baselineSummary,
-  collectCombinableFiles,
-  evaluationHeadline,
-  suiteStatusLabel,
-  suiteTone,
-  tonePillClass,
-} from "./arena.ts"
+import { evaluationHeadline, suiteStatusLabel, suiteTone, tonePillClass } from "./arena.ts"
 import { ArenaApplyPanel } from "./ArenaApplyPanel.tsx"
-import { ArenaCombinePanel } from "./ArenaCombinePanel.tsx"
 import { ArenaEvidenceDrawer } from "./ArenaEvidenceDrawer.tsx"
 import { useTool } from "@/features/workflow/useWorkflow"
 import { arenaPreviewDialog } from "./ArenaPreviewDialog.tsx"
@@ -107,7 +98,7 @@ const useHeldPlace = (sessionId: string) => {
   return card
 }
 
-type ActivePanel = "none" | "keep" | "apply" | "combine" | "cleanup" | "review"
+type ActivePanel = "none" | "keep" | "apply" | "cleanup" | "review"
 
 interface InspectedEvidence {
   readonly sessionId: string
@@ -141,9 +132,7 @@ export function CompareCard({
   const listId = useId()
 
   const arena = comparison?.arena ?? null
-  const evaluating =
-    arena?.baseline.state === "running" ||
-    comparison?.runs.some((run) => run.evaluation?.state === "running") === true
+  const evaluating = comparison?.runs.some((run) => run.evaluation?.state === "running") === true
   const working = runs.some(isWorking) || evaluating
   const statuses = runs.map((run) => run.status).join()
 
@@ -174,23 +163,11 @@ export function CompareCard({
     }
   }, [groupId, load, statuses, working])
 
-  const combinable = useMemo(
-    () => collectCombinableFiles(comparison?.runs ?? []),
-    [comparison?.runs],
-  )
-  const canCombine = useMemo(() => {
-    const activeWithDiff = (comparison?.runs ?? []).filter(
-      (run) => run.session.status !== "ended" && (run.diff?.files.length ?? 0) > 0,
-    )
-    return activeWithDiff.length >= 2 && combinable.length > 0
-  }, [comparison?.runs, combinable.length])
-
   if (runs.length < 2) return null
   const open = runs.filter((run) => run.status !== "ended")
   const decided = open.length < 2
   const figures = new Map(comparison?.runs.map((run) => [run.session.id as string, run]))
   const suites = arena?.suites ?? []
-  const baselineBadge = baselineSummary(arena?.baseline, suites.length)
 
   const pick = (run: Session) => {
     if (run.id === session.id) return
@@ -286,15 +263,6 @@ export function CompareCard({
             </span>
           </span>
         )}
-        <span
-          className={cn(
-            "rounded-full px-2 py-0.5 text-[11px] font-medium",
-            tonePillClass(baselineBadge.tone),
-          )}
-          title={arena?.baseline.error ?? undefined}
-        >
-          {baselineBadge.label}
-        </span>
         <div className="ml-auto flex flex-wrap items-center gap-1">
           {offersMore && (
             <>
@@ -481,23 +449,6 @@ export function CompareCard({
         />
       </Expand>
 
-      <Expand open={panel === "combine" && comparison !== undefined}>
-        {comparison !== undefined && (
-          <ArenaCombinePanel
-            groupId={groupId}
-            projectId={project.id}
-            runs={comparison.runs}
-            nameOf={nameOf}
-            onCombined={(combined) => {
-              setPanel("none")
-              void refreshComparison()
-              pick(combined)
-            }}
-            onClose={() => setPanel("none")}
-          />
-        )}
-      </Expand>
-
       {!decided && session.status !== "ended" && (
         <ArenaFooter
           key={session.id}
@@ -509,7 +460,6 @@ export function CompareCard({
           decision={arena?.decision ?? null}
           onEnd={project.settings.worktreeOnEnd}
           canApply={!isWorking(session) && currentHasChanges}
-          canCombine={canCombine}
           panel={panel}
           onPanel={setPanel}
           onUpdated={(next) => storeComparison(next)}
@@ -617,7 +567,7 @@ function ArenaRow({
           </span>
         </button>
         {evaluation != null && evaluation.tamperedPaths.length > 0 && (
-          <Hint label="Modified baseline tests or harness; evaluated against preserved baseline tests">
+          <Hint label="Checked with the original tests">
             <button
               type="button"
               onClick={() => onInspect(evaluation.suites[0]?.suite)}
@@ -627,7 +577,7 @@ function ArenaRow({
               <span>
                 {evaluation.tamperedPaths.some((p) => p.kind === "test")
                   ? "Test edited"
-                  : "Harness edited"}
+                  : "Test setup edited"}
               </span>
             </button>
           </Hint>
@@ -738,7 +688,7 @@ const statusSubnote = (run: Session, evaluation: ArenaCandidateEvaluation | null
   const status = STATUS_NOTE[run.status]
   if (status !== undefined) parts.push(status)
   if (evaluation?.freshness === "outdated") parts.push("Checks outdated")
-  if (evaluation?.comparability === "incomparable") parts.push("Incomparable")
+  if (evaluation?.comparability === "incomparable") parts.push("Not comparable")
   return parts.join(" · ")
 }
 
@@ -751,7 +701,6 @@ function ArenaFooter({
   decision,
   onEnd,
   canApply,
-  canCombine,
   panel,
   onPanel,
   onUpdated,
@@ -764,7 +713,6 @@ function ArenaFooter({
   readonly decision: ArenaInfo["decision"]
   readonly onEnd: "ask" | "keep" | "remove"
   readonly canApply: boolean
-  readonly canCombine: boolean
   readonly panel: ActivePanel
   readonly onPanel: (next: ActivePanel) => void
   readonly onUpdated: (comparison: GroupComparison) => void
@@ -960,17 +908,6 @@ function ArenaFooter({
           : `Messages go to ${name}`}
       </span>
       <div className="flex flex-wrap items-center gap-1">
-        {canCombine && (
-          <Button
-            variant="muted"
-            size="sm"
-            className="h-8 rounded-full px-3"
-            onClick={() => onPanel(panel === "combine" ? "none" : "combine")}
-          >
-            <GitMerge className="size-3.5" />
-            <span>Combine</span>
-          </Button>
-        )}
         {decision !== null && others.length > 0 && (
           <Button
             variant="muted"

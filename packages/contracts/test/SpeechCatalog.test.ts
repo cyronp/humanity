@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest"
 import {
-  memoriesFromMarkdown,
   normalizedCommand,
   recommendVoiceModels,
   usageModelKey,
@@ -43,14 +42,5 @@ describe("ReDoS-safe domain helpers", () => {
     expect(usageModelKey("claude-sonnet-4-5[1m]")).toBe("claude-sonnet-4-5")
     const brackets = "[".repeat(20_000)
     expect(usageModelKey(brackets)).toBe(brackets)
-  })
-
-  it("parses markdown memories linearly even with pathological spacing", () => {
-    const parsed = memoriesFromMarkdown("## Conventions\n- Use npm only\n  - Why: repo policy\n")
-    expect(parsed).toEqual([
-      { category: "convention", statement: "Use npm only", rationale: "repo policy" },
-    ])
-    const hostile = "* " + " ".repeat(20_000) + "\n * why:" + " ".repeat(20_000)
-    expect(memoriesFromMarkdown(hostile).length).toBeLessThanOrEqual(1)
   })
 })

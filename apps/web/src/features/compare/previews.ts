@@ -25,3 +25,27 @@ export const sameServer = (urls: ReadonlyArray<string | undefined>): boolean => 
   })
   return new Set(origins).size < origins.length
 }
+
+export const VIEWPORTS = [
+  { id: "phone", label: "Phone", width: 390, height: 844 },
+  { id: "tablet", label: "Tablet", width: 820, height: 1180 },
+  { id: "desktop", label: "Desktop", width: 1440, height: 900 },
+] as const
+
+/** The same page on another server. */
+export const onServer = (origin: string, path: string): string => {
+  try {
+    return new URL(path, origin).href
+  } catch {
+    return origin
+  }
+}
+
+export const pathOf = (url: string): string => {
+  try {
+    const { pathname, search, hash } = new URL(url)
+    return `${pathname}${search}${hash}`
+  } catch {
+    return "/"
+  }
+}

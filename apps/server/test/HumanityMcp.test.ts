@@ -194,7 +194,8 @@ describe("Humanity's MCP server", () => {
       const deferred: HumanityTools = {
         ...tools,
         deferSecondaryTools: true,
-        capabilities: () => Effect.succeed({ text: "Providers:\n- claude-code: signed in", isError: false }),
+        capabilities: () =>
+          Effect.succeed({ text: "Providers:\n- claude-code: signed in", isError: false }),
         visuals: (name) =>
           Effect.sync(() => {
             calledVisual = name
@@ -260,9 +261,7 @@ describe("Humanity's MCP server", () => {
       sent(OPEN_THREAD_TOOL_DEFINITION) +
       sent(THREAD_RESULT_TOOL_DEFINITION) +
       THREAD_CONTROL_TOOL_DEFINITIONS.map(sent).join("") +
-      APP_TOOL_NAMES.filter((name) => name !== "memory_search")
-        .map((name) => JSON.stringify(APP_TOOL_DEFINITIONS[name]))
-        .join("") +
+      APP_TOOL_NAMES.map((name) => JSON.stringify(APP_TOOL_DEFINITIONS[name])).join("") +
       systemPromptAppend(true).slice(systemPromptAppend(false).length)
     for (const [tool, text] of [
       ["terminals", terminals],

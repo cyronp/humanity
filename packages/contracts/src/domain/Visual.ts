@@ -1,5 +1,4 @@
 import { Result, Schema } from "effect"
-import { type KeepSuggestion, suggestionIn } from "./Keep.ts"
 import { planIn, type ProposedPlan } from "./Plan.ts"
 import {
   HUMANITY_MCP_SERVER,
@@ -335,11 +334,6 @@ export type ReplyPart =
   | { readonly _tag: "text"; readonly text: string }
   | { readonly _tag: "visual"; readonly toolUseId: string; readonly visual: Visual }
   | { readonly _tag: "plan"; readonly toolUseId: string; readonly plan: ProposedPlan }
-  | {
-      readonly _tag: "suggestion"
-      readonly toolUseId: string
-      readonly suggestion: KeepSuggestion
-    }
 
 const shownPart = (block: AssistantBlock): ReplyPart | undefined => {
   if (block._tag !== "tool_use") return undefined
@@ -347,9 +341,7 @@ const shownPart = (block: AssistantBlock): ReplyPart | undefined => {
   const visual = visualIn(toolName, input)
   if (visual !== undefined) return { _tag: "visual", toolUseId, visual }
   const plan = planIn(toolName, input)
-  if (plan !== undefined) return { _tag: "plan", toolUseId, plan }
-  const suggestion = suggestionIn(toolName, input)
-  return suggestion === undefined ? undefined : { _tag: "suggestion", toolUseId, suggestion }
+  return plan === undefined ? undefined : { _tag: "plan", toolUseId, plan }
 }
 
 export const splitReply = (

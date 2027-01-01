@@ -11,11 +11,10 @@ import { localServersAtom } from "@/features/browser/atoms"
 import { refusedPorts } from "@/features/browser/browser"
 import { desktopPreview } from "@/features/browser/desktop"
 import { terminalsAtom } from "@/features/terminal/atoms"
-import { pathOf, VIEWPORTS } from "@/features/visual/flow"
-import { SyncedPages } from "@/features/visual/SyncedPages"
 import { daemonAddress } from "@/lib/connection"
 import type { ArenaPreviewRequest } from "./ArenaPreviewDialog.tsx"
-import { runServers, sameServer } from "./previews.ts"
+import { pathOf, runServers, sameServer, VIEWPORTS } from "./previews.ts"
+import { SyncedPages } from "./SyncedPages.tsx"
 
 type Urls = Readonly<Record<string, string | undefined>>
 

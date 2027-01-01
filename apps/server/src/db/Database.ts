@@ -66,6 +66,7 @@ import performanceIndexes from "./migrations/0059_performance_indexes.ts"
 import changeCounts from "./migrations/0060_change_counts.ts"
 import scheduledTasks from "./migrations/0061_scheduled_tasks.ts"
 import delegations from "./migrations/0064_delegations.ts"
+import turnTests from "./migrations/0065_turn_tests.ts"
 import receipts from "./migrations/0063_message_receipts.ts"
 import scheduledTaskBinding from "./migrations/0062_scheduled_task_binding.ts"
 
@@ -134,6 +135,7 @@ const migrations = {
   "0062_scheduled_task_binding": scheduledTaskBinding,
   "0063_message_receipts": receipts,
   "0064_delegations": delegations,
+  "0065_turn_tests": turnTests,
 }
 
 const LATEST_MIGRATION = Math.max(

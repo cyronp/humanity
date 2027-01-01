@@ -1,16 +1,4 @@
-import {
-  type ArchitectureDecision,
-  type ArchitectureDecisionDraft,
-  type Bookmark,
-  type BookmarkDraft,
-  formatSuggested,
-  type Memory,
-  type MemoryChange,
-  memoryConflicts,
-  type MemoryDraft,
-  ProjectId,
-  SUGGEST_TOOL,
-} from "@humanity/contracts"
+import { type Bookmark, type BookmarkDraft, FileNotFound, ProjectId } from "@humanity/contracts"
 import {
   assistantText,
   at,
@@ -21,10 +9,8 @@ import {
   turnResult,
   userText,
 } from "../fixtures.ts"
-import { type MockHandlers, value } from "../mockSocket.ts"
+import { failure, type MockHandlers, value } from "../mockSocket.ts"
 import { baseHandlers } from "./base.ts"
-import { memory } from "./evidence.ts"
-import { switches } from "./insights.ts"
 import { ACME, backgroundThreads, projects } from "./world.ts"
 
 const PATH = "/projects/p-acme/sessions/s-keep"
@@ -37,13 +23,6 @@ const thread = session({
   inWorktree: true,
   worktreePath: "C:/Users/dev/.humanity/worktrees/p-acme/s-keep",
   updatedAt: at(0),
-})
-
-const source = (kind: "correction" | "agent" | "message", messageId: string | null) => ({
-  kind,
-  sessionId: thread.id,
-  messageId,
-  label: thread.title,
 })
 
 const asked = userText(thread.id, "Limit the reports page to 90 days, and add a test for it.", -21)
@@ -71,23 +50,6 @@ const corrected = userText(
   "Use npm, never yarn. And why is the limit in the client too?",
   -12,
 )
-const suggested = toolTurn(
-  thread.id,
-  [
-    {
-      id: "ke-3",
-      name: SUGGEST_TOOL,
-      input: {
-        kind: "decision",
-        statement: "The server owns the 90 day limit, the client only shows it",
-        why: "Two copies of the limit drifted apart once already.",
-      },
-      output: formatSuggested("m-agent"),
-    },
-  ],
-  -9,
-)
-
 const messages = [
   asked,
   ...read.messages,
@@ -99,28 +61,12 @@ const messages = [
     "It was a second copy of the same number. I removed it: the client now reads the limit the server sends.",
     -10,
   ),
-  ...suggested.messages,
   turnResult(thread.id, -8),
 ]
 
-const SAVED: ReadonlyArray<Memory> = [
-  memory("m-npm", "Use yarn"),
-  memory("m-corrected", "Use npm, never yarn", {
-    state: "suggested",
-    source: source("correction", corrected.id),
-  }),
-  memory("m-agent", "The server owns the 90 day limit, the client only shows it", {
-    state: "suggested",
-    category: "decision",
-    rationale: "Two copies of the limit drifted apart once already.",
-    source: source("agent", null),
-  }),
-]
-
 /** Entries that change as the cards are answered, so the whole way through can be tried. */
-const store = (saved = SAVED): MockHandlers => {
-  let memories = saved
-  let decisions: ReadonlyArray<ArchitectureDecision> = []
+const store = (): MockHandlers => {
+  const files = new Map([["AGENTS.md", "# acme-dashboard\n\nReports live in `src/reports`.\n"]])
   let bookmarks: ReadonlyArray<Bookmark> = [
     {
       id: "b-1",
@@ -138,56 +84,16 @@ const store = (saved = SAVED): MockHandlers => {
   ]
   let count = 0
   const nextId = () => `new-${(count += 1)}`
-  const patch = (id: string, more: Partial<Memory>) => {
-    memories = memories.map((each) => (each.id === id ? { ...each, ...more } : each))
-  }
   return {
-    "Memory.list": () => value({ memories, conflicts: memoryConflicts(memories) }),
-    "Memory.save": (payload: { readonly memory: MemoryDraft; readonly supersedes?: string }) => {
-      const id = nextId()
-      const made = memory(id, payload.memory.statement, payload.memory)
-      memories = [made, ...memories]
-      if (payload.supersedes !== undefined) {
-        patch(payload.supersedes, { state: "superseded", supersededBy: id })
-      }
-      return value(made)
+    "Files.read": ({ path }: { readonly path: string }) => {
+      const content = files.get(path)
+      return content === undefined
+        ? failure(new FileNotFound({ path }))
+        : value({ _tag: "Text", path, content, version: `v${content.length}`, bom: false })
     },
-    "Memory.change": (payload: { readonly id: string; readonly change: MemoryChange }) => {
-      const { id, change } = payload
-      if (change._tag === "Edit") {
-        const { category, statement, rationale, providers } = change
-        patch(id, { category, statement, rationale, providers })
-      }
-      if (change._tag === "Pin") patch(id, { pinned: change.pinned })
-      if (change._tag === "Approve") patch(id, { state: "approved", supersededBy: null })
-      if (change._tag === "Disable") patch(id, { state: "disabled" })
-      if (change._tag === "Supersede") patch(id, { state: "superseded", supersededBy: change.by })
-      return value(memories.find((each) => each.id === id))
-    },
-    "Memory.remove": (payload: { readonly id: string }) => {
-      memories = memories.filter((each) => each.id !== payload.id)
-      return value(undefined)
-    },
-    "Memory.decisions": () => value(decisions),
-    "Memory.saveDecision": (payload: { readonly decision: ArchitectureDecisionDraft }) => {
-      const { id, decidedAt, memoryId, projectId, title, rationale, source } = payload.decision
-      const made: ArchitectureDecision = {
-        id: id ?? nextId(),
-        projectId,
-        title,
-        rationale,
-        source,
-        decidedAt: decidedAt ?? at(0),
-        memoryId: memoryId ?? null,
-        supersededBy: null,
-        updatedAt: at(0),
-      }
-      decisions = [made, ...decisions.filter((each) => each.id !== made.id)]
-      return value(made)
-    },
-    "Memory.removeDecision": (payload: { readonly id: string }) => {
-      decisions = decisions.filter((each) => each.id !== payload.id)
-      return value(undefined)
+    "Files.write": ({ path, content }: { readonly path: string; readonly content: string }) => {
+      files.set(path, content)
+      return value({ path, version: `v${content.length}` })
     },
     "Library.bookmarks": () => value(bookmarks),
     "Library.saveBookmark": (payload: { readonly bookmark: BookmarkDraft }) => {
@@ -221,7 +127,7 @@ const inThread = (after?: () => void): Scenario => ({
         snapshot({
           session: thread,
           messages,
-          toolCalls: [...read.toolCalls, ...suggested.toolCalls],
+          toolCalls: read.toolCalls,
           contextUsed: 41_000,
         }),
       ],
@@ -231,7 +137,7 @@ const inThread = (after?: () => void): Scenario => ({
   ...(after === undefined ? {} : { after }),
 })
 
-const opened = (kind: "rule" | "decision" | "bookmark") =>
+const opened = (kind: "rule" | "bookmark") =>
   inThread(
     () =>
       // Once the transcript has settled at its end, as it is when a human clicks.
@@ -239,10 +145,9 @@ const opened = (kind: "rule" | "decision" | "bookmark") =>
         setTimeout(
           () =>
             all.openKeep(asked.id, {
-              projectId: thread.projectId,
               text: "Limit the reports page to 90 days",
               kind,
-              source: source("message", asked.id),
+              rule: thread,
               bookmark: {
                 sessionId: thread.id,
                 kind: "message",
@@ -256,31 +161,8 @@ const opened = (kind: "rule" | "decision" | "bookmark") =>
       ),
   )
 
-const offered = (): Scenario => ({
-  path: PATH,
-  handlers: baseHandlers({
-    projects,
-    sessions: [thread, ...backgroundThreads],
-    views: {
-      "s-keep": [
-        snapshot({
-          session: thread,
-          messages: [asked, ...read.messages, capped, firstEnd, corrected],
-          toolCalls: read.toolCalls,
-          contextUsed: 41_000,
-        }),
-      ],
-    },
-    extra: { ...store([]), ...switches() },
-  }),
-})
-
 export const keepScenarios: Readonly<Record<string, Scenario>> = {
-  "keep-suggested": inThread(),
+  "keep-thread": inThread(),
   "keep-rule": opened("rule"),
-  "keep-decision": opened("decision"),
   "keep-bookmark": opened("bookmark"),
-  /** A message that reads like a rule, with every optional tool as it starts. */
-  "tool-offers": offered(),
-  "tool-offers-home": { ...offered(), path: "/" },
 }

@@ -51,7 +51,6 @@ import { appPanel } from "@/features/layout/appPanelState"
 import { SaveTemplateRow, TemplateModelRow } from "@/features/library/TemplateRows"
 import { useWantedModel } from "@/features/library/templates"
 import { useTemplateCommands } from "@/features/library/useTemplates"
-import { NewThreadMemory } from "@/features/memory/NewThreadMemory"
 import { VoiceBars } from "@/features/voice/VoiceBars"
 import { VoiceButton } from "@/features/voice/VoiceButton"
 import { registerComposer } from "@/features/chat/composerBus"
@@ -232,13 +231,11 @@ function NewChatForm({
   const library = useTool("library")
   const about = useWantedModel()
   const dictation = useTool("dictation")
-  const remembers = useTool("memory")
   const extra = compares ? chosenExtra : NO_RUNS
   const navigate = useNavigate()
   const [chosenModel, setModel] = useState<ModelChoice>()
   const [chosenEffort, setEffort] = useState<ReasoningEffort | null>()
   const [chosenAutonomy, setAutonomy] = useState<Autonomy>()
-  const [excludedMemories, setExcludedMemories] = useState<ReadonlyArray<string>>([])
   const effort = chosenEffort === undefined ? defaults.effort : chosenEffort
   const autonomy = chosenAutonomy ?? defaults.autonomy
   const [chosenBranch, setChosenBranch] = useState<{ projectId: ProjectId; name: string }>()
@@ -300,7 +297,6 @@ function NewChatForm({
           prompt: said,
           ...draft.extras,
           autonomy,
-          excludedMemories,
           runs: [...compareRuns({ provider, model }, extra, effort)],
         },
         reactivityKeys: [keys.sessions(project.id), keys.git(project.id)],
@@ -328,7 +324,6 @@ function NewChatForm({
         prompt: said,
         ...draft.extras,
         autonomy,
-        excludedMemories,
         provider,
         ...(model === null ? {} : { model }),
         ...(effort === null ? {} : { effort }),
@@ -452,7 +447,6 @@ function NewChatForm({
                     effort={effort}
                     onEffortChange={setEffort}
                     disabled={pending}
-                    offersCompare={!plain}
                     compare={
                       compares
                         ? { others: extra, max: COMPARE_RUNS.max, onOthersChange: setExtra }
@@ -499,14 +493,6 @@ function NewChatForm({
                 <History />
                 Continue from the terminal
               </Button>
-            )}
-            {remembers && (
-              <NewThreadMemory
-                projectId={project.id}
-                provider={provider}
-                excluded={excludedMemories}
-                onExcludedChange={setExcludedMemories}
-              />
             )}
           </div>
         )}

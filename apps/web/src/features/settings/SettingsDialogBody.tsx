@@ -1,7 +1,6 @@
 import { cn } from "cn"
 import {
   Blocks,
-  Brain,
   ChartColumn,
   FileCode,
   FolderCog,
@@ -19,7 +18,6 @@ import {
   Search,
   SlidersHorizontal,
   SquareTerminal,
-  Target,
   Workflow,
   Wrench,
 } from "lucide-react"
@@ -61,16 +59,6 @@ const UsageSettings = lazy(() =>
 const TemplateSettings = lazy(() =>
   import("@/features/library/TemplateSettings").then((module) => ({
     default: module.TemplateSettings,
-  })),
-)
-const MemorySettings = lazy(() =>
-  import("@/features/memory/MemorySettings").then((module) => ({
-    default: module.MemorySettings,
-  })),
-)
-const OutcomesSettings = lazy(() =>
-  import("@/features/outcomes/OutcomesSettings").then((module) => ({
-    default: module.OutcomesSettings,
   })),
 )
 const AboutSettings = lazy(() =>
@@ -138,9 +126,7 @@ const SECTION_VIEWS: Record<
   }
 > = {
   usage: { icon: ChartColumn, View: UsageSettings },
-  outcomes: { icon: Target, View: OutcomesSettings },
   decisions: { icon: ScrollText, View: DecisionsSettings },
-  memory: { icon: Brain, View: MemorySettings },
   general: { icon: SlidersHorizontal, View: GeneralSettings },
   workflow: { icon: Workflow, View: WorkflowSettings },
   chat: { icon: MessageSquare, View: ChatSettings },

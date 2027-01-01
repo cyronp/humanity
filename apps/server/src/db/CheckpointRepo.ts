@@ -55,18 +55,24 @@ const TurnChangesRow = Schema.Struct({
   files: Schema.Number,
   additions: Schema.Number,
   deletions: Schema.Number,
+  tests_changed: Schema.Number,
   created_at: Schema.String,
 })
 
-const toTurnChanges = (row: typeof TurnChangesRow.Type): TurnChangesRecord => ({
+const totalsIn = (row: typeof TurnChangesRow.Type): TurnChanges => ({
   messageId: row.message_id,
+  files: row.files,
+  additions: row.additions,
+  deletions: row.deletions,
+  ...(row.tests_changed === 0 ? {} : { testsChanged: true }),
+})
+
+const toTurnChanges = (row: typeof TurnChangesRow.Type): TurnChangesRecord => ({
+  ...totalsIn(row),
   sessionId: row.session_id,
   startCommit: row.start_commit,
   endCommit: row.end_commit,
   folder: row.folder,
-  files: row.files,
-  additions: row.additions,
-  deletions: row.deletions,
   createdAt: row.created_at,
 })
 
@@ -206,6 +212,7 @@ export class CheckpointRepo extends Context.Service<
             files: record.files,
             additions: record.additions,
             deletions: record.deletions,
+            tests_changed: record.testsChanged === true ? 1 : 0,
             created_at: record.createdAt,
           })}
         `.pipe(Effect.asVoid, Effect.orDie)
@@ -231,14 +238,7 @@ export class CheckpointRepo extends Context.Service<
 
       const listTurnChanges = (sessionId: string) =>
         findAllTurnChanges(sessionId).pipe(
-          Effect.map((rows) =>
-            rows.map((row): TurnChanges => ({
-              messageId: row.message_id,
-              files: row.files,
-              additions: row.additions,
-              deletions: row.deletions,
-            })),
-          ),
+          Effect.map((rows) => rows.map(totalsIn)),
           Effect.orDie,
         )
 
