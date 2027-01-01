@@ -29,13 +29,17 @@ describe("an answer to an agent's MCP call", () => {
 
   it.live("stops the tool when the agent hangs up", () =>
     Effect.gen(function* () {
+      const started = yield* Deferred.make<void>()
       const stopped = yield* Deferred.make<void>()
-      const answer = Effect.never.pipe(
+      const answer = Deferred.succeed(started, undefined).pipe(
+        Effect.andThen(Effect.never),
         Effect.onInterrupt(() => Deferred.succeed(stopped, undefined)),
       )
       const response = HttpServerResponse.toWeb(
         yield* mcpHeldOpen(answer, "10 millis", "20 millis"),
       )
+      // On a slow machine the stream can open before the tool has started.
+      yield* Deferred.await(started)
       yield* Effect.promise(() => response.body?.cancel() ?? Promise.resolve())
       yield* Effect.timeout(Deferred.await(stopped), "2 seconds")
     }),
