@@ -43,35 +43,6 @@ export const CheckRun = Schema.Struct({
 })
 export type CheckRun = typeof CheckRun.Type
 
-export const RequirementText = Schema.Trim.check(Schema.isNonEmpty(), Schema.isMaxLength(500))
-export const RequirementChange = Schema.Union([
-  Schema.TaggedStruct("Add", {
-    text: RequirementText,
-    suite: Schema.NullOr(Schema.String.check(Schema.isMaxLength(40))),
-    imageId: Schema.NullOr(Schema.String.check(Schema.isMaxLength(128))),
-  }),
-  Schema.TaggedStruct("Review", { id: Schema.String, confirmed: Schema.Boolean }),
-  Schema.TaggedStruct("Remove", { id: Schema.String }),
-])
-export type RequirementChange = typeof RequirementChange.Type
-
-export const ProofRequirement = Schema.Struct({
-  id: Schema.String,
-  text: RequirementText,
-  suite: Schema.NullOr(Schema.String),
-  imageId: Schema.NullOr(Schema.String),
-  reviewedAt: Schema.NullOr(Schema.String),
-  review: Schema.Literals(["pending", "confirmed", "outdated", "unknown"]),
-})
-export type ProofRequirement = typeof ProofRequirement.Type
-
-export const ProofOfWork = Schema.Struct({
-  requirements: Schema.Array(ProofRequirement),
-  checkedAt: Schema.String,
-  runs: Schema.Array(CheckRun),
-})
-export type ProofOfWork = typeof ProofOfWork.Type
-
 export const MAX_SUITE_NAME_LENGTH = 40
 export const MAX_CHECK_SUITES = 12
 export const MAX_SUITE_COMMAND_LENGTH = 4_000

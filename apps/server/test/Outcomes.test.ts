@@ -38,19 +38,20 @@ const turn = (outcomes: boolean) =>
     preferences.setWorkflow({ ...DEFAULT_WORKFLOW_PREFERENCES, outcomes }),
   )
 
-const layer = (home: string, repo: string) =>
+const layer = (home: string, repo: string, script = writes) =>
   Layer.effectDiscard(turn(true)).pipe(
     Layer.provideMerge(
-      services(home, writes, undefined, undefined, undefined, undefined, shellIn(repo)),
+      services(home, script, undefined, undefined, undefined, undefined, shellIn(repo)),
     ),
   )
 
-const checked = (repo: string) =>
+const checked = (repo: string, autoVerify = false) =>
   Effect.gen(function* () {
     const projects = yield* ProjectService
     const project = yield* addProject(repo)
     yield* projects.setSettings(project.id, {
       ...DEFAULT_PROJECT_SETTINGS,
+      autoVerify,
       checks: [{ name: "unit", command: "node check.mjs", autoRun: true }],
     })
     return project
@@ -101,7 +102,7 @@ describe("attempt outcomes", () => {
         yield* sessions.sendMessage(thread.id, "Try again")
         yield* waitForStatus(thread.id, "idle")
         yield* sessions.runChecks(thread.id)
-        const { runs } = yield* sessions.proofOfWork(thread.id)
+        const runs = yield* sessions.checkRuns(thread.id)
         assert.strictEqual(runs[0]?.suites[0]?.result?.outcome, "passed")
         return thread.id
       }).pipe(Effect.provide(layer(home, repo)))
@@ -117,6 +118,31 @@ describe("attempt outcomes", () => {
         yield* outcomes.reset
         assert.lengthOf((yield* outcomes.history).attempts, 0)
       }).pipe(Effect.provide(layer(home, repo)))
+    }),
+  )
+
+  it.live("takes the agent's own pass as the verdict when the files did not change since", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup({ "a.txt": "original\n" })
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const project = yield* checked(repo, true)
+        const thread = yield* sessions.create({ projectId: project.id, prompt: "Add a page" })
+        yield* waitForStatus(thread.id, "idle")
+        assert.isNotNull((yield* attemptOf(thread.id, "passed")).verifiedAt)
+        assert.deepStrictEqual(
+          (yield* sessions.checkRuns(thread.id)).map((run) => run.trigger),
+          ["agent"],
+        )
+      }).pipe(
+        Effect.provide(
+          layer(home, repo, (prompt) => [
+            { tool: "Write", input: { file_path: "a.txt", content: `${prompt}\n` } },
+            { tool: "mcp__humanity__run_checks", input: {} },
+            { text: "Done." },
+          ]),
+        ),
+      )
     }),
   )
 

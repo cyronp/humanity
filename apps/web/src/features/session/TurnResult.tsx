@@ -23,27 +23,26 @@ import { StepContent } from "@/features/tools/StepRow"
 import { useTool } from "@/features/workflow/useWorkflow"
 import { AsyncResult } from "effect/reactivity"
 import { publicationAtom, scopeDiffAtom } from "./atoms.ts"
+import { useCheckSuites } from "./ChecksButton.tsx"
 import { CheckIcon, CheckReport, CheckResults } from "./CheckReport.tsx"
 import { setChecksState } from "./checks.ts"
 import { requestCommit } from "./panel/commitRequest.ts"
 import { showTurnChanges } from "./panel/diffScope.ts"
-import type { ProofSources } from "./ProofChecklist.tsx"
 import type { TurnCheck } from "./turnResult.ts"
 
 export function TurnResult({
   session,
   changes,
   check,
-  sources,
   onInsert,
 }: {
   readonly session: Session
   readonly changes: TurnChanges | undefined
   readonly check: TurnCheck | undefined
-  readonly sources: ProofSources
   readonly onInsert: InsertBlock | undefined
 }) {
-  const proves = useTool("proof")
+  const visualChecks = useTool("visualChecks")
+  const reports = useCheckSuites(session).length > 0 || visualChecks
   const publication = useAtomValue(publicationAtom(session.id))
   const [open, setOpen] = useState(false)
   const [handed, setHanded] = useState<ReadonlyArray<ChecksResult>>()
@@ -52,7 +51,7 @@ export function TurnResult({
   const fixable = check?.tone === "failed" && mine !== undefined && mine !== handed
   const opens =
     changes !== undefined ||
-    proves ||
+    reports ||
     check?.detail !== undefined ||
     (check?.results?.length ?? 0) > 0
   const summary = (
@@ -147,8 +146,8 @@ export function TurnResult({
             {check?.detail !== undefined && (
               <p className="px-3.5 py-2.5 whitespace-pre-wrap">{check.detail}</p>
             )}
-            {proves ? (
-              <CheckReport session={session} sources={sources} />
+            {reports ? (
+              <CheckReport session={session} />
             ) : (
               check?.results !== undefined && (
                 <CheckResults sessionId={session.id} results={check.results} />

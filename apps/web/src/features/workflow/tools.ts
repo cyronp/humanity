@@ -15,12 +15,6 @@ export const WORKFLOW_GROUPS: ReadonlyArray<{
     title: "In a thread",
     tools: [
       {
-        tool: "proof",
-        label: "Proof of work",
-        detail: "What was verified after a turn, and what was not",
-        keywords: ["evidence", "requirements", "checks", "verified"],
-      },
-      {
         tool: "replay",
         label: "Replay",
         detail: "A thread's timeline, its states compared, and the turn that broke a check",
