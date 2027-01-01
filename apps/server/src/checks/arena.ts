@@ -1,9 +1,7 @@
 import {
   type ArenaApplyPreview,
   type ArenaApplyResult,
-  type ArenaBaseline,
   type ArenaCandidateEvaluation,
-  type ArenaCombinePick,
   ArenaComparability,
   ArenaDecision,
   ArenaEvaluationState,
@@ -21,9 +19,8 @@ import {
   type Project,
   sensitiveMatcher,
   type Session,
-  type ChecksOutcome,
 } from "@humanity/contracts"
-import { Clock, DateTime, Deferred, Effect, FileSystem, Schema } from "effect"
+import { Clock, DateTime, Effect, FileSystem, Schema } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { SqlClient, SqlSchema } from "effect/sql"
 import { createHash, randomUUID } from "node:crypto"
@@ -61,20 +58,12 @@ export const classifyTamperedPath = (path: string): "test" | "harness" | null =>
   return null
 }
 
-export const compareSuiteOutcome = (
-  baseline: ChecksOutcome | null,
+const outcomeOf = (
   candidate: ChecksResult | null,
-  comparable: boolean,
+  comparability: ArenaComparability,
 ): ArenaSuiteComparison => {
-  if (!comparable) return "incomparable"
-  if (candidate === null) return "pending"
-  if (candidate.outcome === "timeout") return "timeout"
-  if (candidate.outcome === "untracked") return "untracked"
-  if (baseline === "passed" && candidate.outcome === "passed") return "passed"
-  if (baseline === "failed" && candidate.outcome === "passed") return "fixed"
-  if (baseline === "passed" && candidate.outcome === "failed") return "regressed"
-  if (baseline === "failed" && candidate.outcome === "failed") return "preexisting"
-  return candidate.outcome === "passed" ? "passed" : "failed"
+  if (comparability !== "comparable") return "incomparable"
+  return candidate?.outcome ?? "pending"
 }
 
 const FrozenSuite = Schema.Struct({
@@ -84,7 +73,7 @@ const FrozenSuite = Schema.Struct({
 })
 type FrozenSuite = typeof FrozenSuite.Type
 
-const BaselineState = Schema.Literals(["idle", "running", "completed", "failed", "interrupted"])
+const asSuite = ({ name, command }: FrozenSuite): CheckSuite => ({ name, command, autoRun: true })
 
 const GroupRow = Schema.Struct({
   group_id: Schema.String,
@@ -93,11 +82,6 @@ const GroupRow = Schema.Struct({
   base_branch: Schema.NullOr(Schema.String),
   prompt: Schema.String,
   suites_json: Schema.fromJsonString(Schema.Array(FrozenSuite)),
-  baseline_state: BaselineState,
-  baseline_started_at: Schema.NullOr(Schema.String),
-  baseline_ended_at: Schema.NullOr(Schema.String),
-  baseline_results_json: Schema.fromJsonString(Schema.Array(ChecksResult)),
-  baseline_error: Schema.NullOr(Schema.String),
   decision_json: Schema.NullOr(Schema.fromJsonString(ArenaDecision)),
   created_at: Schema.String,
 })
@@ -213,7 +197,6 @@ export const makeArena = Effect.gen(function* () {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const config = yield* ServerConfig
 
-  const runningBaselines = new Map<string, Deferred.Deferred<void>>()
   const runningCandidates = new Set<string>()
 
   const findGroup = SqlSchema.findOneOption({
@@ -315,13 +298,7 @@ export const makeArena = Effect.gen(function* () {
       const results: Array<ChecksResult> = []
       for (const suite of suites) {
         const started = yield* Clock.currentTimeMillis
-        const ran = yield* runSuiteInProcess(
-          spawner,
-          cwd,
-          env,
-          { name: suite.name, command: suite.command, autoRun: true },
-          started,
-        )
+        const ran = yield* runSuiteInProcess(spawner, cwd, env, asSuite(suite), started)
         results.push(maskedEvidence(ran))
       }
       return results
@@ -425,12 +402,10 @@ export const makeArena = Effect.gen(function* () {
       }))
       yield* sql`
         INSERT INTO arena_groups (
-          group_id, project_id, base_commit, base_branch, prompt, suites_json,
-          baseline_state, created_at
+          group_id, project_id, base_commit, base_branch, prompt, suites_json, created_at
         ) VALUES (
           ${options.groupId}, ${options.project.id}, ${options.baseCommit},
-          ${options.baseBranch}, ${options.prompt}, ${JSON.stringify(frozen)},
-          'idle', ${yield* now}
+          ${options.baseBranch}, ${options.prompt}, ${JSON.stringify(frozen)}, ${yield* now}
         )
         ON CONFLICT(group_id) DO NOTHING
       `
@@ -467,69 +442,9 @@ export const makeArena = Effect.gen(function* () {
       }))
       yield* sql`
         UPDATE arena_groups
-        SET suites_json = ${JSON.stringify(frozen)}, baseline_state = 'idle'
+        SET suites_json = ${JSON.stringify(frozen)}
         WHERE group_id = ${groupId}
       `.pipe(Effect.orDie)
-    })
-
-  const runBaseline = (groupId: string, project: Project, force = false) =>
-    Effect.gen(function* () {
-      const inflight = runningBaselines.get(groupId)
-      if (inflight !== undefined) {
-        yield* Deferred.await(inflight)
-        return
-      }
-      const rowOpt = yield* findGroup(groupId).pipe(Effect.orDie)
-      if (rowOpt._tag === "None") return
-      const row = rowOpt.value
-      if (row.suites_json.length === 0) return
-      if (!force && row.baseline_state === "completed") return
-
-      const gate = yield* Deferred.make<void>()
-      runningBaselines.set(groupId, gate)
-      yield* Effect.gen(function* () {
-        const startedAt = yield* now
-        yield* sql`
-          UPDATE arena_groups
-          SET baseline_state = 'running', baseline_started_at = ${startedAt},
-              baseline_ended_at = NULL, baseline_error = NULL, baseline_results_json = '[]'
-          WHERE group_id = ${groupId}
-        `.pipe(Effect.orDie)
-
-        const outcome = yield* withDetachedWorktree(
-          project,
-          row.base_commit,
-          `base-${groupId.slice(0, 8)}`,
-          (worktreePath) => runFrozenSuites(project, worktreePath, row.suites_json),
-        ).pipe(
-          Effect.map((results) => ({ ok: true as const, results })),
-          Effect.catch((error) => Effect.succeed({ ok: false as const, error: String(error) })),
-        )
-
-        const endedAt = yield* now
-        if (outcome.ok) {
-          yield* sql`
-            UPDATE arena_groups
-            SET baseline_state = 'completed', baseline_ended_at = ${endedAt},
-                baseline_results_json = ${JSON.stringify(outcome.results)}, baseline_error = NULL
-            WHERE group_id = ${groupId}
-          `.pipe(Effect.orDie)
-        } else {
-          yield* sql`
-            UPDATE arena_groups
-            SET baseline_state = 'failed', baseline_ended_at = ${endedAt},
-                baseline_error = ${outcome.error}
-            WHERE group_id = ${groupId}
-          `.pipe(Effect.orDie)
-        }
-      }).pipe(
-        Effect.ensuring(
-          Effect.gen(function* () {
-            runningBaselines.delete(groupId)
-            yield* Deferred.succeed(gate, undefined)
-          }),
-        ),
-      )
     })
 
   const upsertEval = (row: {
@@ -540,7 +455,7 @@ export const makeArena = Effect.gen(function* () {
     readonly comparabilityNote: string | null
     readonly revision: CheckRevision | null
     readonly finalRevision: CheckRevision | null
-    readonly baselineTestsPreserved: boolean
+    readonly originalTests: boolean
     readonly tamperedPaths: ReadonlyArray<ArenaTamperedPath>
     readonly startedAt: string | null
     readonly endedAt: string | null
@@ -557,7 +472,7 @@ export const makeArena = Effect.gen(function* () {
         ${row.comparabilityNote},
         ${row.revision === null ? null : JSON.stringify(row.revision)},
         ${row.finalRevision === null ? null : JSON.stringify(row.finalRevision)},
-        ${row.baselineTestsPreserved ? 1 : 0},
+        ${row.originalTests ? 1 : 0},
         ${JSON.stringify(row.tamperedPaths)},
         ${row.startedAt}, ${row.endedAt}, ${JSON.stringify(row.results)}, ${row.error}
       )
@@ -580,6 +495,10 @@ export const makeArena = Effect.gen(function* () {
     session: Session,
     project: Project,
     patterns: ReadonlyArray<string>,
+    /** What already passed on the files as they are, which then does not run again. */
+    passedOf: (
+      suites: ReadonlyArray<CheckSuite>,
+    ) => Effect.Effect<ReadonlyMap<string, ChecksResult>> = () => Effect.succeed(new Map()),
   ) =>
     Effect.gen(function* () {
       if (runningCandidates.has(session.id)) return
@@ -590,7 +509,6 @@ export const makeArena = Effect.gen(function* () {
 
       runningCandidates.add(session.id)
       yield* Effect.gen(function* () {
-        yield* runBaseline(groupId, project)
         const startedAt = yield* now
 
         if (session.status === "error" || session.status === "interrupted") {
@@ -608,7 +526,7 @@ export const makeArena = Effect.gen(function* () {
                 : "Interrupted before completing.",
             revision: null,
             finalRevision: null,
-            baselineTestsPreserved: false,
+            originalTests: false,
             tamperedPaths: detected.tampered,
             startedAt,
             endedAt: yield* now,
@@ -640,7 +558,7 @@ export const makeArena = Effect.gen(function* () {
               "Candidate branch no longer descends from the Arena starting commit.",
             revision: null,
             finalRevision: null,
-            baselineTestsPreserved: false,
+            originalTests: false,
             tamperedPaths: [],
             startedAt,
             endedAt: yield* now,
@@ -668,7 +586,7 @@ export const makeArena = Effect.gen(function* () {
           comparabilityNote: null,
           revision: before,
           finalRevision: null,
-          baselineTestsPreserved: true,
+          originalTests: true,
           tamperedPaths: detected.tampered,
           startedAt,
           endedAt: null,
@@ -678,7 +596,14 @@ export const makeArena = Effect.gen(function* () {
 
         const outcome =
           detected.tampered.length === 0
-            ? yield* runFrozenSuites(project, session.worktreePath, group.suites_json).pipe(
+            ? yield* Effect.gen(function* () {
+                const passed = yield* passedOf(group.suites_json.map(asSuite))
+                const due = group.suites_json.filter(({ name }) => !passed.has(name))
+                const ran = yield* runFrozenSuites(project, session.worktreePath, due)
+                return group.suites_json.flatMap(
+                  ({ name }) => passed.get(name) ?? ran.find((each) => each.suite === name) ?? [],
+                )
+              }).pipe(
                 Effect.map((results) => ({ ok: true as const, results })),
                 Effect.catch((error) =>
                   Effect.succeed({ ok: false as const, error: String(error) }),
@@ -717,10 +642,6 @@ export const makeArena = Effect.gen(function* () {
 
         const after = yield* checkRevision(git, session.worktreePath, patterns)
         const endedAt = yield* now
-        const freshGroup = yield* findGroup(groupId).pipe(Effect.orDie)
-        const baselineOk =
-          freshGroup._tag === "Some" && freshGroup.value.baseline_state === "completed"
-
         if (!outcome.ok) {
           yield* upsertEval({
             sessionId: session.id,
@@ -730,7 +651,7 @@ export const makeArena = Effect.gen(function* () {
             comparabilityNote: outcome.error,
             revision: before,
             finalRevision: after,
-            baselineTestsPreserved: true,
+            originalTests: true,
             tamperedPaths: detected.tampered,
             startedAt,
             endedAt,
@@ -740,22 +661,15 @@ export const makeArena = Effect.gen(function* () {
           return
         }
 
-        const comparability: ArenaComparability = baselineOk ? "comparable" : "incomparable"
-        const comparabilityNote = !baselineOk
-          ? "Baseline verification did not complete, so regressions could not be established."
-          : detected.tampered.length > 0
-            ? "Evaluated against the preserved baseline tests."
-            : null
-
         yield* upsertEval({
           sessionId: session.id,
           groupId,
           state: "completed",
-          comparability,
-          comparabilityNote,
+          comparability: "comparable",
+          comparabilityNote: null,
           revision: before,
           finalRevision: after,
-          baselineTestsPreserved: true,
+          originalTests: true,
           tamperedPaths: detected.tampered,
           startedAt,
           endedAt,
@@ -1048,42 +962,6 @@ export const makeArena = Effect.gen(function* () {
       WHERE group_id = ${groupId}
     `.pipe(Effect.asVoid, Effect.orDie)
 
-  const combineFiles = (
-    targetWorktreePath: string,
-    sourcesBySession: ReadonlyMap<string, Session>,
-    baseCommit: string,
-    picks: ReadonlyArray<ArenaCombinePick>,
-  ) =>
-    Effect.gen(function* () {
-      for (const pick of picks) {
-        const source = sourcesBySession.get(pick.sessionId)
-        if (source === undefined) {
-          return yield* new CompareUnavailable({
-            reason: "One of the selected candidates is not part of this Arena.",
-          })
-        }
-        const detected = yield* candidateChanges(source.worktreePath, baseCommit).pipe(
-          Effect.mapError((error) => new CompareUnavailable({ reason: error.message })),
-        )
-        const match = detected.changes.find((change) => change.path === pick.filePath)
-        if (match === undefined) {
-          return yield* new CompareUnavailable({
-            reason: `File "${pick.filePath}" was not changed by that candidate.`,
-          })
-        }
-        yield* Effect.tryPromise(() =>
-          syncPath(source.worktreePath, targetWorktreePath, match.path, match.status === "D"),
-        ).pipe(
-          Effect.mapError(
-            (cause) =>
-              new CompareUnavailable({
-                reason: `Could not copy "${match.path}": ${String(cause)}`,
-              }),
-          ),
-        )
-      }
-    })
-
   const inspect = (options: {
     readonly groupId: string
     readonly project: Project
@@ -1104,20 +982,6 @@ export const makeArena = Effect.gen(function* () {
       const group = groupOpt.value
       const evalRows = yield* findEvaluations(options.groupId).pipe(Effect.orDie)
       const evalBySession = new Map(evalRows.map((row) => [row.session_id, row]))
-      const baselineState: ArenaBaseline["state"] =
-        group.baseline_state === "running" && !runningBaselines.has(options.groupId)
-          ? "interrupted"
-          : group.baseline_state
-      const baseline: ArenaBaseline = {
-        state: baselineState,
-        startedAt: group.baseline_started_at,
-        endedAt: group.baseline_ended_at,
-        results: group.baseline_results_json,
-        error: group.baseline_error,
-      }
-      const baselineBySuite = new Map(
-        group.baseline_results_json.map((result) => [result.suite, result.outcome]),
-      )
       const currentSuiteMap = new Map(
         options.currentSuites.map((suite) => [suite.name, suiteDefinitionHash(suite.command)]),
       )
@@ -1139,15 +1003,12 @@ export const makeArena = Effect.gen(function* () {
             : (options.revisions.get(session.id) ?? null)
         const freshness = state === "skipped" ? "unknown" : evalFreshness(row, currentRev)
         const resultBySuite = new Map(row.results_json.map((result) => [result.suite, result]))
-        const comparable = row.comparability === "comparable" && baselineState === "completed"
         const suiteEvals: Array<ArenaSuiteEvaluation> = group.suites_json.map((suite) => {
-          const baseOutcome = baselineBySuite.get(suite.name) ?? null
           const candResult = resultBySuite.get(suite.name) ?? null
           return {
             suite: suite.name,
-            baselineOutcome: baseOutcome,
             candidate: candResult,
-            comparison: compareSuiteOutcome(baseOutcome, candResult, comparable),
+            comparison: outcomeOf(candResult, row.comparability),
           }
         })
         evaluations.set(session.id, {
@@ -1155,7 +1016,7 @@ export const makeArena = Effect.gen(function* () {
           comparability: row.comparability,
           comparabilityNote: row.comparability_note,
           freshness,
-          baselineTestsPreserved: row.baseline_tests_preserved === 1,
+          originalTests: row.baseline_tests_preserved === 1,
           tamperedPaths: row.tampered_paths_json,
           startedAt: row.started_at,
           endedAt: row.ended_at,
@@ -1175,7 +1036,6 @@ export const makeArena = Effect.gen(function* () {
       const arena: ArenaInfo = {
         baseBranch: group.base_branch,
         suites,
-        baseline,
         differences: [...differences],
         decision: group.decision_json,
       }
@@ -1186,12 +1046,10 @@ export const makeArena = Effect.gen(function* () {
     initGroup,
     ensureGroup,
     syncSuitesIfEmpty,
-    runBaseline,
     evaluateCandidate,
     previewApply,
     applyToOriginalBranch,
     recordDecision,
-    combineFiles,
     inspect,
   }
 })

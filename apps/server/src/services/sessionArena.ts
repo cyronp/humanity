@@ -1,6 +1,5 @@
 import {
   type AgentProvider,
-  type ArenaCombinePick,
   type AttachmentRejected,
   type AttachmentUpload,
   type Autonomy,
@@ -24,7 +23,7 @@ import {
   type SessionNotFound,
   type WorkingTreeDiff,
 } from "@humanity/contracts"
-import { Effect, type Scope } from "effect"
+import { Effect } from "effect"
 import { randomUUID } from "node:crypto"
 import type { makeArena } from "../checks/arena.ts"
 import { checkRevision } from "../checks/revision.ts"
@@ -80,7 +79,6 @@ export const makeSessionArena = (deps: {
   readonly arena: Effect.Success<typeof makeArena>
   readonly events: SessionEvents["Service"]
   readonly usageRepo: UsageRepo["Service"]
-  readonly scope: Scope.Scope
   readonly setups: ReadonlyMap<string, { readonly status: string }>
   readonly now: Effect.Effect<string>
   readonly switchCheckout: (
@@ -100,7 +98,6 @@ export const makeSessionArena = (deps: {
     arena,
     events,
     usageRepo,
-    scope,
     setups,
     now,
     switchCheckout,
@@ -175,17 +172,6 @@ export const makeSessionArena = (deps: {
       }).pipe(Effect.tapError(() => undo))
       yield* repo.setGroupBase(session.id, base)
       created.push(session)
-    }
-    if (suites.length > 0) {
-      yield* arena.runBaseline(groupId, project).pipe(
-        Effect.catch((error) =>
-          Effect.logWarning("could not run Arena baseline", {
-            groupId,
-            error: String(error),
-          }),
-        ),
-        Effect.forkIn(scope),
-      )
     }
     yield* events.publishListChanged
     return created
@@ -337,7 +323,6 @@ export const makeSessionArena = (deps: {
         reason: "That candidate is not part of this Arena.",
       })
     }
-    yield* arena.runBaseline(groupId, project)
     const patterns = effectiveSettingsOf(project).sensitivePaths
     yield* Effect.forEach(
       targets,
@@ -448,76 +433,6 @@ export const makeSessionArena = (deps: {
     )
   })
 
-  const combineArenaRuns = Effect.fn("SessionService.combineArenaRuns")(function* (options: {
-    readonly groupId: string
-    readonly picks: ReadonlyArray<ArenaCombinePick>
-  }) {
-    const { sessions, base, project } = yield* loadGroupContext(options.groupId)
-    if (base === null) {
-      return yield* new CompareUnavailable({
-        reason: "This Arena has no recorded base commit.",
-      })
-    }
-    if (options.picks.length === 0) {
-      return yield* new CompareUnavailable({
-        reason: "Select at least one file to combine.",
-      })
-    }
-    const seen = new Set<string>()
-    for (const pick of options.picks) {
-      if (seen.has(pick.filePath)) {
-        return yield* new CompareUnavailable({
-          reason: `Choose only one candidate for "${pick.filePath}".`,
-        })
-      }
-      seen.add(pick.filePath)
-    }
-    const byId = new Map(sessions.map((session) => [session.id as string, session]))
-    const first = sessions[0]!
-    const baseTitle = first.title.includes(" · ")
-      ? first.title.slice(0, first.title.lastIndexOf(" · "))
-      : first.title
-    const combined = yield* create({
-      projectId: project.id,
-      title: `${baseTitle} · Combined`,
-      provider: first.provider,
-      model: first.model ?? undefined,
-      effort: first.effort ?? undefined,
-      autonomy: first.autonomy,
-      worktreeBase: base,
-      groupId: options.groupId,
-    }).pipe(Effect.catchTag("AttachmentRejected", Effect.die))
-    yield* repo.setGroupBase(combined.id, base)
-    yield* arena
-      .combineFiles(combined.worktreePath, byId, base, options.picks)
-      .pipe(Effect.tapError(() => end(combined.id, { removeWorktree: true }).pipe(Effect.ignore)))
-    const patterns = effectiveSettingsOf(project).sensitivePaths
-    const suites = checkSuitesOf(effectiveSettingsOf(project))
-    const baseBranch =
-      (yield* git.currentBranch(project.localPath).pipe(Effect.orElseSucceed(() => undefined))) ??
-      null
-    yield* arena.ensureGroup({
-      groupId: options.groupId,
-      project,
-      baseCommit: base,
-      baseBranch,
-      prompt: "",
-      suites,
-    })
-    yield* arena.evaluateCandidate(options.groupId, combined, project, patterns)
-    const sourceSessions = [...new Set(options.picks.map((pick) => pick.sessionId))]
-    yield* arena.recordDecision(options.groupId, {
-      kind: "combined",
-      sessionId: combined.id,
-      decidedAt: yield* now,
-      targetBranch: combined.branch,
-      recoveryRef: null,
-      sourceSessions,
-    })
-    yield* events.publishListChanged
-    return combined
-  })
-
   return {
     createGroup,
     compareGroup,
@@ -525,6 +440,5 @@ export const makeSessionArena = (deps: {
     keepArenaRun,
     previewArenaApply,
     applyArenaRun,
-    combineArenaRuns,
   }
 }

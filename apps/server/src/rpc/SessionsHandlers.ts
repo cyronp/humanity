@@ -115,7 +115,6 @@ export const SessionsHandlers = SessionsRpcs.toLayer(
       "Sessions.previewArenaApply": ({ groupId, sessionId }) =>
         sessions.previewArenaApply(groupId, sessionId),
       "Sessions.applyArenaRun": (payload) => sessions.applyArenaRun(payload),
-      "Sessions.combineArenaRuns": (payload) => sessions.combineArenaRuns(payload),
       "Sessions.usageReport": (payload) => sessions.usageReport(payload),
       "Sessions.toolOutput": ({ sessionId, toolUseId }) => events.toolOutput(sessionId, toolUseId),
       "Sessions.subscribe": ({ sessionId }) => sessions.subscribe(sessionId),

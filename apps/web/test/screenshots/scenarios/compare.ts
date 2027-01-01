@@ -134,32 +134,6 @@ const comparison = (runs: ReadonlyArray<Session>): MockHandlers => ({
           { name: "test", command: "npm test", definitionChanged: false },
           { name: "typecheck", command: "npm run typecheck", definitionChanged: false },
         ],
-        baseline: {
-          state: "completed",
-          startedAt: at(-9),
-          endedAt: at(-8),
-          results: [
-            {
-              suite: "test",
-              terminalId: null,
-              command: "npm test",
-              outcome: "failed",
-              exitCode: 1,
-              durationMs: 1800,
-              output: "FAIL range.test.ts: expected 90",
-            },
-            {
-              suite: "typecheck",
-              terminalId: null,
-              command: "npm run typecheck",
-              outcome: "passed",
-              exitCode: 0,
-              durationMs: 900,
-              output: "",
-            },
-          ],
-          error: null,
-        },
         differences: [],
         decision: null,
       },
@@ -184,14 +158,13 @@ const comparison = (runs: ReadonlyArray<Session>): MockHandlers => ({
                 comparability: "comparable",
                 comparabilityNote: null,
                 freshness: "current",
-                baselineTestsPreserved: true,
+                originalTests: true,
                 tamperedPaths: [],
                 startedAt: at(-5),
                 endedAt: at(-4),
                 suites: [
                   {
                     suite: "test",
-                    baselineOutcome: "failed",
                     candidate: {
                       suite: "test",
                       terminalId: null,
@@ -201,11 +174,10 @@ const comparison = (runs: ReadonlyArray<Session>): MockHandlers => ({
                       durationMs: 1400,
                       output: each.id === "s-sonnet" ? "FAIL range.test.ts" : "All tests passed",
                     },
-                    comparison: each.id === "s-sonnet" ? "preexisting" : "fixed",
+                    comparison: each.id === "s-sonnet" ? "failed" : "passed",
                   },
                   {
                     suite: "typecheck",
-                    baselineOutcome: "passed",
                     candidate: {
                       suite: "typecheck",
                       terminalId: null,

@@ -1,11 +1,12 @@
 import { assert, describe, it } from "@effect/vitest"
 import { checksMessage, DEFAULT_PROJECT_SETTINGS } from "@humanity/contracts"
-import { writeFileSync } from "node:fs"
+import { existsSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { Effect, Ref } from "effect"
 import { SqlClient } from "effect/sql"
 import { git } from "./helpers.ts"
 import { FakeAgentLog } from "../src/agent/AgentRunnerFake.ts"
+import { ApprovalService } from "../src/services/ApprovalService.ts"
 import { ProjectService } from "../src/services/ProjectService.ts"
 import { SessionService } from "../src/services/SessionService.ts"
 import { makeFakePtyHost } from "../src/terminal/PtyHost.ts"
@@ -323,6 +324,105 @@ describe("running a project's checks", () => {
                 ? [write("two\n"), check({ suite: "lint" }), { text: "done" }]
                 : [check({}), write("three\n"), { text: "done" }],
           ),
+        ),
+      )
+    }),
+  )
+
+  it.live("waits for the queue, as a turn that follows would change the files", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup({ "a.txt": "start\n" })
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const projects = yield* ProjectService
+        const project = yield* addProject(repo)
+        yield* projects.setSettings(project.id, {
+          ...DEFAULT_PROJECT_SETTINGS,
+          autoVerify: true,
+          checks: [{ name: "lint", command: "npm run lint", autoRun: true }],
+        })
+        const thread = yield* sessions.create({
+          projectId: project.id,
+          prompt: "write",
+          autonomy: "ask",
+        })
+        yield* waitForStatus(thread.id, "waiting_for_human")
+        yield* sessions.sendMessage(thread.id, "only talk")
+        const [asked] = (yield* contents(thread.id)).approvals
+        if (asked?._tag !== "change") return assert.fail("expected a file change")
+        yield* ApprovalService.use((approvals) =>
+          approvals.decideChange(asked.change.id, { decision: "allow" }),
+        )
+        const [run] = yield* eventually(
+          "the checks",
+          Effect.map(sessions.checkRuns(thread.id), (runs) =>
+            runs.some((each) => each.state === "completed") ? runs : undefined,
+          ),
+        )
+        const turns = (yield* contents(thread.id)).messages.filter(
+          ({ content }) => content._tag === "result",
+        )
+        assert.lengthOf(turns, 2)
+        assert.strictEqual(run?.messageId, turns[1]?.id)
+        assert.lengthOf(yield* sessions.checkRuns(thread.id), 1)
+      }).pipe(
+        Effect.provide(
+          withShell(home, (prompt) =>
+            prompt.endsWith("write")
+              ? [
+                  { tool: "Write", input: { file_path: join(repo, "a.txt"), content: "one\n" } },
+                  { text: "done" },
+                ]
+              : [{ text: "ok" }],
+          ),
+        ),
+      )
+    }),
+  )
+
+  it.live("takes what passed on a compared run's files instead of running it again", () =>
+    Effect.gen(function* () {
+      const ran = "again.txt"
+      const { home, repo } = yield* setup({
+        "a.txt": "start\n",
+        // The thread's own run goes to a stand-in shell, so only another run leaves the file.
+        "check.mjs": `import { writeFileSync } from 'node:fs'\nwriteFileSync('${ran}', '')\n`,
+      })
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const projects = yield* ProjectService
+        const project = yield* addProject(repo)
+        yield* projects.setSettings(project.id, {
+          ...DEFAULT_PROJECT_SETTINGS,
+          autoVerify: true,
+          checks: [{ name: "unit", command: "node check.mjs", autoRun: true }],
+        })
+        const [first] = yield* sessions.createGroup({
+          projectId: project.id,
+          prompt: "write",
+          runs: [
+            { provider: "claude-code", model: "opus" },
+            { provider: "claude-code", model: "sonnet" },
+          ],
+        })
+        const { runs } = yield* eventually(
+          "the runs to be checked",
+          Effect.map(sessions.compareGroup(first!.groupId!), (comparison) =>
+            comparison.runs.every((run) => run.evaluation?.state === "completed")
+              ? comparison
+              : undefined,
+          ),
+        )
+        for (const run of runs) {
+          assert.strictEqual(run.evaluation?.suites[0]?.comparison, "passed")
+          assert.isFalse(existsSync(join(run.session.worktreePath, ran)))
+        }
+      }).pipe(
+        Effect.provide(
+          withShell(home, () => [
+            { tool: "Write", input: { file_path: "a.txt", content: "changed\n" } },
+            { text: "done" },
+          ]),
         ),
       )
     }),

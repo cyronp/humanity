@@ -60,7 +60,6 @@ import {
   ChangeId,
   type ArenaApplyPreview,
   type ArenaApplyResult,
-  type ArenaCombinePick,
   type CompareRunRequest,
   type CompareUnavailable,
   type GroupComparison,
@@ -647,18 +646,6 @@ export class SessionService extends Context.Service<
       readonly sessionId: string
       readonly createRecoveryPoint: boolean
     }) => Effect.Effect<ArenaApplyResult, CompareUnavailable | SessionNotFound>
-    readonly combineArenaRuns: (options: {
-      readonly groupId: string
-      readonly picks: ReadonlyArray<ArenaCombinePick>
-    }) => Effect.Effect<
-      Session,
-      | CompareUnavailable
-      | ProjectNotFound
-      | GitError
-      | GitBranchExists
-      | GitInvalidBranchName
-      | GitRefNotFound
-    >
     readonly fork: (
       sessionId: string,
       messageId: string | undefined,
@@ -782,6 +769,8 @@ export class SessionService extends Context.Service<
       const turnMarks = new Map<string, Deferred.Deferred<void>>()
       const setups = new Map<string, SetupState>()
       const nextMoves = new Map<string, WorktreeMoveRequest>()
+      /** Threads whose files changed since the checks last had a chance to run. */
+      const unverified = new Set<string>()
       const openedRequests = new Map<string, OpenedThread>()
       const secretValues = new Map<string, Set<string>>()
       const startLock = yield* Semaphore.make(1)
@@ -1500,19 +1489,18 @@ export class SessionService extends Context.Service<
             nextMoves.delete(session.id)
             if (state.interrupted) {
               yield* setStatus(session.id, "interrupted")
-              yield* scheduleArenaEvaluation(session.id)
+              yield* Effect.forkIn(evaluateArenaRun(session.id), serviceScope)
             } else if (content.isError) {
               yield* setStatus(
                 session.id,
                 "error",
                 content.text ?? `The agent stopped: ${content.subtype}.`,
               )
-              yield* scheduleArenaEvaluation(session.id)
+              yield* Effect.forkIn(evaluateArenaRun(session.id), serviceScope)
             } else {
               yield* setStatus(session.id, "idle")
               if (changedFiles && session.relation !== "side" && !skipAutoVerify)
-                yield* autoVerify(session.id, added.id)
-              yield* scheduleArenaEvaluation(session.id)
+                unverified.add(session.id)
               yield* finishGoal(session, moveNext !== undefined)
               if (moveNext === undefined && !state.inTurn) {
                 yield* deliverNextQueued(session.id)
@@ -1520,6 +1508,8 @@ export class SessionService extends Context.Service<
                   yield* pauseGoal(session.id)
               } else if (moveNext !== undefined)
                 yield* Effect.forkIn(moveThenSend(session.id, moveNext), serviceScope)
+              // A turn that already follows would change the files under the checks.
+              if (moveNext === undefined && !state.inTurn) yield* checkWork(session.id, added.id)
             }
             if (state.afterStop === undefined) yield* threadSettled(session)
             state.interrupted = false
@@ -1898,7 +1888,7 @@ export class SessionService extends Context.Service<
                     const reason = `${PROVIDER_NAMES[session.provider]} closed before it finished. Send a message to go on.`
                     yield* addMessage(session.id, { _tag: "notice", level: "error", text: reason })
                     yield* setStatus(session.id, "error", reason)
-                    yield* scheduleArenaEvaluation(session.id)
+                    yield* Effect.forkIn(evaluateArenaRun(session.id), serviceScope)
                     yield* threadSettled(session)
                   }),
                 onFailure: (cause) =>
@@ -1926,7 +1916,7 @@ export class SessionService extends Context.Service<
                       })
                     }
                     yield* setStatus(session.id, "error", reason)
-                    yield* scheduleArenaEvaluation(session.id)
+                    yield* Effect.forkIn(evaluateArenaRun(session.id), serviceScope)
                     if (!retryResume.has(session.id)) yield* threadSettled(session)
                   }),
               }),
@@ -3626,13 +3616,15 @@ export class SessionService extends Context.Service<
         return yield* runSuitesFor(session, chosen, "human").pipe(Effect.mapError(refused))
       })
 
-      const scheduleArenaEvaluation = (sessionId: string) =>
+      const evaluateArenaRun = (sessionId: string) =>
         Effect.gen(function* () {
           const session = yield* get(sessionId)
           if (session.groupId == null) return
           const project = yield* projects.get(session.projectId)
           const patterns = yield* sensitivePatterns(session)
-          yield* arena.evaluateCandidate(session.groupId, session, project, patterns)
+          yield* arena.evaluateCandidate(session.groupId, session, project, patterns, (suites) =>
+            verification.passed(session, suites, patterns),
+          )
         }).pipe(
           Effect.catch((error) =>
             Effect.logWarning("could not evaluate Arena candidate", {
@@ -3640,8 +3632,6 @@ export class SessionService extends Context.Service<
               error: String(error),
             }),
           ),
-          Effect.forkIn(serviceScope),
-          Effect.asVoid,
         )
 
       const autoVerify = (sessionId: string, resultId: string) =>
@@ -3678,6 +3668,13 @@ export class SessionService extends Context.Service<
               error: String(error),
             }),
           ),
+        )
+
+      const checkWork = (sessionId: string, resultId: string) =>
+        Effect.suspend(() =>
+          unverified.delete(sessionId) ? autoVerify(sessionId, resultId) : Effect.void,
+        ).pipe(
+          Effect.andThen(evaluateArenaRun(sessionId)),
           Effect.forkIn(serviceScope),
           Effect.asVoid,
         )
@@ -4447,7 +4444,6 @@ export class SessionService extends Context.Service<
         keepArenaRun,
         previewArenaApply,
         applyArenaRun,
-        combineArenaRuns,
       } = makeSessionArena({
         repo,
         projects,
@@ -4455,7 +4451,6 @@ export class SessionService extends Context.Service<
         arena,
         events,
         usageRepo,
-        scope: serviceScope,
         setups,
         now,
         switchCheckout,
@@ -4618,7 +4613,6 @@ export class SessionService extends Context.Service<
         keepArenaRun,
         previewArenaApply,
         applyArenaRun,
-        combineArenaRuns,
         search: repo.search,
         accountLimits: (refresh) => usage.otherAccounts(undefined, refresh),
         usageReport: (options) =>

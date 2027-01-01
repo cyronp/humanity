@@ -6,7 +6,6 @@ import { FileDiff } from "../domain/Diff.ts"
 import {
   ArenaApplyPreview,
   ArenaApplyResult,
-  ArenaCombinePick,
   CompareRunRequest,
   GroupComparison,
 } from "../domain/Compare.ts"
@@ -540,23 +539,6 @@ export const SessionsRpcs = RpcGroup.make(
     },
     success: ArenaApplyResult,
     error: Schema.Union([CompareUnavailable, SessionNotFound]),
-  }),
-  Rpc.make("Sessions.combineArenaRuns", {
-    payload: {
-      groupId: Schema.String,
-      picks: Schema.Array(ArenaCombinePick),
-    },
-    success: Session,
-    error: Schema.Union([
-      CompareUnavailable,
-      ProjectNotFound,
-      GitNotARepository,
-      GitNotInstalled,
-      GitCommandFailed,
-      GitBranchExists,
-      GitInvalidBranchName,
-      GitRefNotFound,
-    ]),
   }),
   Rpc.make("Sessions.handoffPreview", {
     payload: { sessionId: SessionId },

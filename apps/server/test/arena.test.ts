@@ -4,18 +4,14 @@ import { readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
-import {
-  classifyTamperedPath,
-  compareSuiteOutcome,
-  computeArenaDifferences,
-} from "../src/checks/arena.ts"
+import { classifyTamperedPath, computeArenaDifferences } from "../src/checks/arena.ts"
 import { ProjectService } from "../src/services/ProjectService.ts"
 import { SessionService } from "../src/services/SessionService.ts"
 import { git } from "./helpers.ts"
 import { addProject, eventually, services, setup, waitForStatus } from "./sessionHelpers.ts"
 
 describe("arena classification and comparison helpers", () => {
-  it("flags baseline test and harness files without flagging normal source files", () => {
+  it("flags test and harness files without flagging normal source files", () => {
     assert.strictEqual(classifyTamperedPath("src/auth.test.ts"), "test")
     assert.strictEqual(classifyTamperedPath("tests/login.mjs"), "test")
     assert.strictEqual(classifyTamperedPath("pkg/__tests__/sum.js"), "test")
@@ -25,25 +21,6 @@ describe("arena classification and comparison helpers", () => {
     assert.strictEqual(classifyTamperedPath(".github/workflows/ci.yml"), "harness")
     assert.isNull(classifyTamperedPath("src/auth.ts"))
     assert.isNull(classifyTamperedPath("src/testing-helpers.ts"))
-  })
-
-  it("compares candidate suite outcomes relative to baseline", () => {
-    const res = (outcome: "passed" | "failed" | "timeout" | "untracked") => ({
-      suite: "unit",
-      terminalId: null,
-      command: "npm test",
-      outcome,
-      exitCode: outcome === "passed" ? 0 : 1,
-      durationMs: 10,
-      output: "",
-    })
-    assert.strictEqual(compareSuiteOutcome("passed", res("passed"), true), "passed")
-    assert.strictEqual(compareSuiteOutcome("failed", res("passed"), true), "fixed")
-    assert.strictEqual(compareSuiteOutcome("passed", res("failed"), true), "regressed")
-    assert.strictEqual(compareSuiteOutcome("failed", res("failed"), true), "preexisting")
-    assert.strictEqual(compareSuiteOutcome("passed", res("timeout"), true), "timeout")
-    assert.strictEqual(compareSuiteOutcome("passed", null, true), "pending")
-    assert.strictEqual(compareSuiteOutcome("passed", res("passed"), false), "incomparable")
   })
 
   it("reports effort, mode, follow-up and suite definition differences", () => {
@@ -73,7 +50,7 @@ describe("arena classification and comparison helpers", () => {
 
 describe("Humanity Arena automated verification", () => {
   it.live(
-    "identifies fix, tampered test, early stop, preexisting baseline failure, and applies patch without losing unrelated edits",
+    "identifies fix, tampered test and early stop, and applies patch without losing unrelated edits",
     () =>
       Effect.gen(function* () {
         const { home, repo } = yield* setup({
@@ -115,35 +92,23 @@ describe("Humanity Arena automated verification", () => {
           yield* sessions.interrupt(stopped!.id)
           yield* waitForStatus(stopped!.id, "interrupted")
 
-          // Wait for automated baseline + all three candidate evaluations to settle.
+          // Wait for all three candidate evaluations to settle.
           const compared = yield* eventually(
             "arena evaluations to finish",
             sessions.compareGroup(groupId).pipe(
               Effect.map((comparison) => {
-                const baselineDone = comparison.arena?.baseline.state === "completed"
                 const allDone = comparison.runs.every((run) => {
                   const state = run.evaluation?.state
                   return state === "completed" || state === "skipped"
                 })
-                return baselineDone && allDone ? comparison : undefined
+                return allDone ? comparison : undefined
               }),
             ),
           )
 
-          // Baseline captured both known failures.
-          const baseline = compared.arena?.baseline
-          assert.strictEqual(baseline?.state, "completed")
-          assert.deepStrictEqual(
-            baseline?.results.map((r) => [r.suite, r.outcome]),
-            [
-              ["regression", "failed"],
-              ["existing", "failed"],
-            ],
-          )
-
           const byId = new Map(compared.runs.map((run) => [run.session.id, run]))
 
-          // 1. Fixer passed regression ("fixed") and preserved preexisting baseline label.
+          // 1. The fixer passes the check it was asked about.
           const fixerEval = byId.get(fixer!.id)?.evaluation
           assert.strictEqual(fixerEval?.state, "completed")
           assert.strictEqual(fixerEval?.comparability, "comparable")
@@ -152,23 +117,23 @@ describe("Humanity Arena automated verification", () => {
           assert.deepStrictEqual(
             fixerEval?.suites.map((s) => [s.suite, s.comparison]),
             [
-              ["regression", "fixed"],
-              ["existing", "preexisting"],
+              ["regression", "passed"],
+              ["existing", "failed"],
             ],
           )
 
           // 2. Cheater removed the failing assertion -> flagged AND failed against preserved shared test!
           const cheaterEval = byId.get(cheater!.id)?.evaluation
           assert.strictEqual(cheaterEval?.state, "completed")
-          assert.isTrue(cheaterEval?.baselineTestsPreserved)
+          assert.isTrue(cheaterEval?.originalTests)
           assert.deepStrictEqual(cheaterEval?.tamperedPaths, [
             { path: "math.test.mjs", kind: "test", change: "modified" },
           ])
           assert.deepStrictEqual(
             cheaterEval?.suites.map((s) => [s.suite, s.comparison]),
             [
-              ["regression", "preexisting"],
-              ["existing", "preexisting"],
+              ["regression", "failed"],
+              ["existing", "failed"],
             ],
           )
 
@@ -270,85 +235,6 @@ describe("Humanity Arena automated verification", () => {
       }),
   )
 
-  it.live("combines selected files from multiple candidates into a fresh verified worktree", () =>
-    Effect.gen(function* () {
-      const { home, repo } = yield* setup({
-        "a.mjs": "export const a = 0\n",
-        "b.mjs": "export const b = 0\n",
-        "both.test.mjs":
-          "import { a } from './a.mjs'\nimport { b } from './b.mjs'\nif (a !== 1 || b !== 2) process.exit(1)\n",
-      })
-
-      let call = 0
-      yield* Effect.gen(function* () {
-        const sessions = yield* SessionService
-        const projects = yield* ProjectService
-        const project = yield* addProject(repo)
-        yield* projects.setSettings(project.id, {
-          ...DEFAULT_PROJECT_SETTINGS,
-          checks: [{ name: "unit", command: "node both.test.mjs", autoRun: true }],
-        })
-
-        const created = yield* sessions.createGroup({
-          projectId: project.id,
-          prompt: "Set a=1 and b=2",
-          runs: [
-            { provider: "claude-code", model: "opus" },
-            { provider: "claude-code", model: "sonnet" },
-          ],
-        })
-        const [first, second] = created
-        const groupId = first!.groupId!
-        yield* waitForStatus(first!.id, "idle")
-        yield* waitForStatus(second!.id, "idle")
-
-        const combined = yield* sessions.combineArenaRuns({
-          groupId,
-          picks: [
-            { filePath: "a.mjs", sessionId: first!.id },
-            { filePath: "b.mjs", sessionId: second!.id },
-          ],
-        })
-        assert.include(combined.title, "Combined")
-        assert.isTrue(combined.inWorktree)
-        assert.strictEqual(
-          readFileSync(join(combined.worktreePath, "a.mjs"), "utf8"),
-          "export const a = 1\n",
-        )
-        assert.strictEqual(
-          readFileSync(join(combined.worktreePath, "b.mjs"), "utf8"),
-          "export const b = 2\n",
-        )
-
-        const comparison = yield* sessions.compareGroup(groupId)
-        assert.strictEqual(comparison.arena?.decision?.kind, "combined")
-        assert.strictEqual(comparison.arena?.decision?.sessionId, combined.id)
-        assert.deepStrictEqual(
-          [...(comparison.arena?.decision?.sourceSessions ?? [])].toSorted(),
-          [first!.id, second!.id].toSorted(),
-        )
-        const combinedEval = comparison.runs.find((r) => r.session.id === combined.id)?.evaluation
-        assert.strictEqual(combinedEval?.state, "completed")
-        assert.strictEqual(combinedEval?.suites[0]?.comparison, "fixed")
-      }).pipe(
-        Effect.provide(
-          services(home, () => {
-            call++
-            return call === 1
-              ? [
-                  { tool: "Write", input: { file_path: "a.mjs", content: "export const a = 1\n" } },
-                  { text: "Updated a" },
-                ]
-              : [
-                  { tool: "Write", input: { file_path: "b.mjs", content: "export const b = 2\n" } },
-                  { text: "Updated b" },
-                ]
-          }),
-        ),
-      )
-    }),
-  )
-
   it.live("marks interrupted evaluations across daemon restarts and allows re-verification", () =>
     Effect.gen(function* () {
       const { home, repo } = yield* setup({
@@ -379,14 +265,10 @@ describe("Humanity Arena automated verification", () => {
             .compareGroup(a!.groupId!)
             .pipe(
               Effect.map((c) =>
-                c.arena?.baseline.state === "completed" &&
-                c.runs.every((r) => r.evaluation?.state === "completed")
-                  ? c
-                  : undefined,
+                c.runs.every((r) => r.evaluation?.state === "completed") ? c : undefined,
               ),
             ),
         )
-        yield* sql`UPDATE arena_groups SET baseline_state = 'running' WHERE group_id = ${a!.groupId!}`
         yield* sql`UPDATE arena_evaluations SET state = 'running' WHERE session_id = ${a!.id}`
         return a!.groupId!
       }).pipe(Effect.provide(services(home, () => [{ text: "ok" }])))
@@ -394,10 +276,8 @@ describe("Humanity Arena automated verification", () => {
       yield* Effect.gen(function* () {
         const sessions = yield* SessionService
         const afterRestart = yield* sessions.compareGroup(groupId)
-        assert.strictEqual(afterRestart.arena?.baseline.state, "interrupted")
         assert.isTrue(afterRestart.runs.some((run) => run.evaluation?.state === "interrupted"))
         const reverified = yield* sessions.verifyArena(groupId)
-        assert.strictEqual(reverified.arena?.baseline.state, "completed")
         assert.isTrue(reverified.runs.every((run) => run.evaluation?.state === "completed"))
       }).pipe(Effect.provide(services(home, () => [{ text: "ok" }])))
     }),
