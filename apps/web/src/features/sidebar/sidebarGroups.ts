@@ -29,6 +29,9 @@ export interface SidebarLayout {
   readonly tail: ReadonlyArray<ThreadSection>
 }
 
+/** The rows of one list of threads, once folded teams are left out. */
+export type RowsOf = (nodes: ReadonlyArray<ThreadNode>) => ReadonlyArray<ThreadNode>
+
 const byPosition = (a: SidebarGroup, b: SidebarGroup) =>
   a.position - b.position || a.createdAt.localeCompare(b.createdAt)
 
@@ -135,18 +138,22 @@ export const sidebarLayout = (
 export const openThreadsOf = (
   nodes: ReadonlyArray<GroupNode>,
   closed: ReadonlySet<string>,
+  rowsOf: RowsOf = (nodes) => nodes,
 ): ReadonlyArray<ThreadNode> =>
   nodes.flatMap((node) =>
-    closed.has(node.group.id) ? [] : [...openThreadsOf(node.groups, closed), ...node.threads],
+    closed.has(node.group.id)
+      ? []
+      : [...openThreadsOf(node.groups, closed, rowsOf), ...rowsOf(node.threads)],
   )
 
 export const layoutThreads = (
   layout: SidebarLayout,
   closed: ReadonlySet<string>,
+  rowsOf: RowsOf = (nodes) => nodes,
 ): ReadonlyArray<ThreadNode> => [
-  ...layout.head.flatMap((section) => threadTree(section.threads)),
-  ...openThreadsOf(layout.groups ?? [], closed),
-  ...layout.tail.flatMap((section) => threadTree(section.threads)),
+  ...layout.head.flatMap((section) => rowsOf(threadTree(section.threads))),
+  ...openThreadsOf(layout.groups ?? [], closed, rowsOf),
+  ...layout.tail.flatMap((section) => rowsOf(threadTree(section.threads))),
 ]
 
 const groupOrder = (nodes: ReadonlyArray<GroupNode>): ReadonlyArray<string> =>

@@ -3,6 +3,7 @@ import type { TelemetryById } from "@/features/attention/nextThread"
 import { modPressed, type ShortcutKey } from "@/lib/shortcuts"
 import { foldRunsBy } from "@/features/compare/runs"
 import { layoutThreads, sidebarLayout } from "./sidebarGroups.ts"
+import { foldTeams } from "./threadTree.ts"
 import { selectThreads, type Thread, type ThreadFilter } from "./threadFilter.ts"
 
 export interface NumberKey extends ShortcutKey {
@@ -23,6 +24,7 @@ export const numberedThreads = (
   telemetry: TelemetryById,
   groups: ReadonlyArray<SidebarGroup> = [],
   closed: ReadonlySet<string> = new Set(),
+  unfolded: ReadonlySet<string> = new Set(),
 ): ReadonlyArray<Session> =>
   layoutThreads(
     sidebarLayout(
@@ -33,6 +35,7 @@ export const numberedThreads = (
       telemetry,
     ),
     closed,
+    (nodes) => foldTeams(nodes, unfolded),
   ).map((node) => node.thread.session)
 
 export const threadStep = (

@@ -229,12 +229,20 @@ export const UsageSummary = Schema.Struct({
 })
 export type UsageSummary = typeof UsageSummary.Type
 
+/** What the threads an agent opened reported to it, sent with a message or as one of its own. */
+export const ThreadReports = Schema.Struct({
+  threads: Schema.Array(Schema.Struct({ id: Schema.String, finished: Schema.Boolean })),
+  alone: Schema.Boolean,
+})
+export type ThreadReports = typeof ThreadReports.Type
+
 export const MessageContent = Schema.Union([
   Schema.TaggedStruct("user", {
     text: Schema.String,
     attachments: Schema.optional(Schema.Array(Attachment)),
     mentions: Schema.optional(FileMentions),
     fromCli: Schema.optional(Schema.Boolean),
+    reports: Schema.optional(ThreadReports),
   }),
   Schema.TaggedStruct("assistant", {
     blocks: Schema.Array(AssistantBlock),
@@ -296,6 +304,23 @@ export const MessageContent = Schema.Union([
   Schema.TaggedStruct("other", { type: Schema.String, subtype: Schema.NullOr(Schema.String) }),
 ])
 export type MessageContent = typeof MessageContent.Type
+export type UserContent = Extract<MessageContent, { _tag: "user" }>
+
+// Before reports were kept as such, each was stored as a message of the human's.
+const OLD_REPORT = /^\[Humanity\] Delegated thread (\S+) update:/
+
+export const reportsIn = (content: UserContent): ThreadReports | undefined => {
+  if (content.reports !== undefined) return content.reports
+  const thread = OLD_REPORT.exec(content.text)?.[1]
+  return thread === undefined
+    ? undefined
+    : {
+        threads: [{ id: thread, finished: content.text.includes("It finished its turn.") }],
+        alone: true,
+      }
+}
+
+export const isFromHuman = (content: UserContent): boolean => reportsIn(content)?.alone !== true
 
 export const QueuedMessage = Schema.Struct({
   id: Schema.String,

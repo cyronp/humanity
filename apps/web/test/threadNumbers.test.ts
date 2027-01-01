@@ -110,16 +110,24 @@ describe("threadStep", () => {
 })
 
 describe("numberedThreads", () => {
-  it("numbers threads in the sidebar's order, children under their parent, without ended ones", () => {
+  it("numbers the sidebar's rows in order: a team only once unfolded, and no ended thread", () => {
     const threads = [
       session("old", "2026-11-10T08:00:00.000Z"),
       session("new", "2026-11-10T12:00:00.000Z"),
       session("child", "2026-11-10T13:00:00.000Z", { parentId: "old" }),
       session("gone", "2026-11-10T14:00:00.000Z", { status: "ended" }),
     ].map(thread)
-    expect(
-      numberedThreads(threads, DEFAULT_THREAD_FILTER, new Map()).map((each) => each.id),
-    ).toEqual(["new", "old", "child"])
+    const numbered = (unfolded: ReadonlyArray<string>) =>
+      numberedThreads(
+        threads,
+        DEFAULT_THREAD_FILTER,
+        new Map(),
+        [],
+        new Set(),
+        new Set(unfolded),
+      ).map((each) => each.id)
+    expect(numbered([])).toEqual(["new", "old"])
+    expect(numbered(["old"])).toEqual(["new", "old", "child"])
   })
 })
 

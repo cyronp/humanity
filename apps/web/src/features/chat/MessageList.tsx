@@ -1,12 +1,14 @@
-import { TeamFinished } from "@/features/session/LeadMock"
 import { useReadingPosition } from "./useReadingPosition.ts"
 import { ChecksLine } from "./ChecksLine.tsx"
+import { TeamReports } from "@/features/team/TeamReports"
 import {
   type TranscriptApproval,
   type Attachment,
   type ChatMessage,
+  isFromHuman,
   type MessageContent,
   PROVIDER_NAMES,
+  reportsIn,
   RESTART_NOTICE,
   type SessionId,
   type ToolCall,
@@ -723,23 +725,26 @@ const TranscriptEntry = memo(function TranscriptEntry({
   switch (content._tag) {
     case "user":
       return (
-        <UserMessage
-          message={message}
-          sessionId={message.sessionId}
-          text={content.text}
-          attachments={content.attachments ?? []}
-          mentions={content.mentions ?? NO_MENTIONS}
-          fromCli={content.fromCli === true}
-          focused={focused}
-        />
+        <>
+          <TeamReports reports={reportsIn(content)} />
+          {isFromHuman(content) && (
+            <UserMessage
+              message={message}
+              sessionId={message.sessionId}
+              text={content.text}
+              attachments={content.attachments ?? []}
+              mentions={content.mentions ?? NO_MENTIONS}
+              fromCli={content.fromCli === true}
+              focused={focused}
+            />
+          )}
+        </>
       )
     case "notice":
       return content.forkedFrom !== undefined && content.level === "info" ? (
         <ForkLine from={content.forkedFrom} detail={content.text} />
       ) : content.text === RESTART_NOTICE ? (
         <RestartLine />
-      ) : content.text.startsWith("TEAM:") ? (
-        <TeamFinished ids={content.text.slice(5).split(",")} />
       ) : (
         <Notice content={content} />
       )

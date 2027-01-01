@@ -69,10 +69,12 @@ export function QuestionPanel({
   confirmation,
   questions,
   shelf,
+  takesFocus = true,
 }: {
   readonly confirmation: PendingConfirmation
   readonly questions: ReadonlyArray<Question>
   readonly shelf?: ReactNode
+  readonly takesFocus?: boolean
 }) {
   const { run: decide, error, pending } = useAction(decideConfirmationAtom)
   const [step, setStep] = useState(0)
@@ -85,7 +87,8 @@ export function QuestionPanel({
 
   const inActivePane = useIsActivePane()
   const takeFocus = useEffectEvent(() => {
-    if (inActivePane) form.current?.querySelector<HTMLElement>("fieldset[data-active]")?.focus()
+    if (inActivePane && takesFocus)
+      form.current?.querySelector<HTMLElement>("fieldset[data-active]")?.focus()
   })
   useEffect(() => takeFocus(), [])
 

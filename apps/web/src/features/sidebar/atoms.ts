@@ -29,6 +29,9 @@ const NOTHING_SELECTED: ReadonlySet<string> = new Set<string>()
 
 export const selectedThreadsAtom = Atom.make(NOTHING_SELECTED).pipe(Atom.keepAlive)
 
+/** The leads whose threads the human chose to see in the sidebar. */
+export const unfoldedTeamsAtom = Atom.make(NOTHING_SELECTED).pipe(Atom.keepAlive)
+
 export const toggleSelected = (
   current: ReadonlySet<string>,
   sessionId: string,

@@ -8,7 +8,13 @@ import {
 } from "@humanity/contracts"
 import { describe, expect, it } from "vitest"
 import type { Thread } from "@/features/sidebar/threadFilter"
-import { childAttention, MAX_NESTING, threadTree } from "@/features/sidebar/threadTree"
+import {
+  ancestorsOf,
+  childAttention,
+  foldTeams,
+  MAX_NESTING,
+  threadTree,
+} from "@/features/sidebar/threadTree"
 
 const project: Project = {
   id: ProjectId.make("p1"),
@@ -46,6 +52,41 @@ const thread = (each: Session): Thread => ({ session: each, project })
 
 const shape = (sessions: ReadonlyArray<Session>) =>
   threadTree(sessions.map(thread)).map((node) => `${node.thread.session.id}:${node.depth}`)
+
+describe("foldTeams", () => {
+  const family = [
+    session("lead", null),
+    session("a", "lead"),
+    session("a1", "a"),
+    { ...session("fork", "lead"), relation: "forked" as const },
+    session("other", null),
+  ]
+  const rows = (...unfolded: ReadonlyArray<string>) =>
+    foldTeams(threadTree(family.map(thread)), new Set(unfolded)).map(
+      ({ thread: { session: each }, team }) => `${each.id}:${team ?? "-"}`,
+    )
+
+  it("keeps a lead's threads in its row, and shows other children", () => {
+    expect(rows()).toEqual(["lead:2", "fork:-", "other:-"])
+  })
+
+  it("unfolds one lead at a time", () => {
+    expect(rows("lead")).toEqual(["lead:2", "a:1", "fork:-", "other:-"])
+    expect(rows("a")).toEqual(["lead:2", "fork:-", "other:-"])
+    expect(rows("lead", "a")).toEqual(["lead:2", "a:1", "a1:-", "fork:-", "other:-"])
+  })
+
+  it("shows a thread whose lead is not in the list", () => {
+    const alone = foldTeams(threadTree([thread(session("a", "lead"))]), new Set())
+    expect(alone.map((node) => node.thread.session.id)).toEqual(["a"])
+  })
+
+  it("knows the leads above a thread", () => {
+    expect(ancestorsOf("a1", family)).toEqual(["a", "lead"])
+    expect(ancestorsOf("lead", family)).toEqual([])
+    expect(ancestorsOf(undefined, family)).toEqual([])
+  })
+})
 
 describe("threadTree", () => {
   it("puts each thread under the thread that opened it, keeping the order of the rest", () => {

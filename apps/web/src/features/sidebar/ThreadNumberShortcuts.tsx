@@ -7,7 +7,13 @@ import { allSessionsAtom } from "@/features/session/atoms"
 import { useAllTelemetry } from "@/features/telemetry/atoms"
 import { insideTerminal, isMac } from "@/lib/shortcuts"
 import { insideEditor, useShortcut } from "@/lib/useShortcut"
-import { closedGroupsAtom, sidebarGroupsAtom, threadFilterAtom } from "./atoms.ts"
+import {
+  closedGroupsAtom,
+  sidebarGroupsAtom,
+  threadFilterAtom,
+  unfoldedTeamsAtom,
+} from "./atoms.ts"
+import { ancestorsOf } from "./threadTree.ts"
 import { numberedThreads, threadAtNumber, threadNumberOf, threadStep } from "./threadNumbers.ts"
 
 const insidePopup = (target: EventTarget | null): boolean =>
@@ -21,6 +27,7 @@ export function ThreadNumberShortcuts() {
   const filter = useAtomValue(threadFilterAtom)
   const groupsResult = useAtomValue(sidebarGroupsAtom)
   const closed = useAtomValue(closedGroupsAtom)
+  const unfolded = useAtomValue(unfoldedTeamsAtom)
   const telemetry = useAllTelemetry()
   const navigate = useNavigate()
   const { sessionId } = useParams({ strict: false })
@@ -38,8 +45,9 @@ export function ThreadNumberShortcuts() {
       return project === undefined ? [] : [{ session, project }]
     })
     const groups = AsyncResult.isSuccess(groupsResult) ? groupsResult.value : []
-    return numberedThreads(all, filter, telemetry, groups, closed)
-  }, [sessions, threadProjects, filter, groupsResult, closed, telemetry])
+    const open = new Set([...unfolded, ...ancestorsOf(sessionId, sessions.value)])
+    return numberedThreads(all, filter, telemetry, groups, closed, open)
+  }, [sessions, threadProjects, filter, groupsResult, closed, telemetry, unfolded, sessionId])
 
   useShortcut(
     "thread.step",

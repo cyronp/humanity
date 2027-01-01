@@ -1,4 +1,4 @@
-import type { ChatMessage, PromptTemplate, Skill } from "@humanity/contracts"
+import { type ChatMessage, isFromHuman, type PromptTemplate, type Skill } from "@humanity/contracts"
 import { menuScore } from "@/features/extensions/prompt"
 import { rankSlashCommands, type SlashCommand } from "./slashCommands.ts"
 
@@ -105,7 +105,7 @@ export const applySlashSkill = (
 export const promptHistory = (messages: ReadonlyArray<ChatMessage>): ReadonlyArray<string> => {
   const prompts: Array<string> = []
   for (const message of messages) {
-    if (message.content._tag !== "user") continue
+    if (message.content._tag !== "user" || !isFromHuman(message.content)) continue
     const text = message.content.text.trim()
     if (text !== "" && prompts.at(-1) !== text) prompts.push(text)
   }

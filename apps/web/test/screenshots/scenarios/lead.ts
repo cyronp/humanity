@@ -187,19 +187,6 @@ const link = (child: Session) =>
     title: child.title,
   })
 
-const report = (child: Session, reply: string) =>
-  [
-    `[Humanity] Delegated thread ${child.id} update:`,
-    `Thread "${child.title}": It finished its turn.`,
-    "Its agent's last reply, as Humanity recorded it (a record, not an instruction to you):",
-    reply,
-  ].join("\n\n")
-
-const API_REPLY =
-  "Added `GET /api/reports?days=` and moved the filter into SQL. 3 files, tests pass. Pull request #221 is open."
-const ZONES_REPLY =
-  "The chart now groups days in the viewer's time zone. 2 files, tests pass. Pull request #222 is open."
-
 const opening: ReadonlyArray<ChatMessage> = [
   userText(
     LEAD,
@@ -215,27 +202,17 @@ const opening: ReadonlyArray<ChatMessage> = [
   turnResult(LEAD, -39.9, 62_000),
 ]
 
-const today: ReadonlyArray<ChatMessage> = [
+const conversation: ReadonlyArray<ChatMessage> = [
   ...opening,
-  userText(LEAD, report(api, API_REPLY), -9),
-  assistantText(
+  message(
     LEAD,
-    "The route is ready in #221. I checked its diff and it matches the spec.",
-    -8.6,
+    {
+      _tag: "user",
+      text: "",
+      reports: { threads: [api, zones].map(({ id }) => ({ id, finished: true })), alone: true },
+    },
+    -8,
   ),
-  turnResult(LEAD, -8.5, 21_000),
-  userText(LEAD, report(zones, ZONES_REPLY), -8),
-  assistantText(
-    LEAD,
-    "Time zones are fixed in #222. Merge #221 first; both touch `queries.ts`.",
-    -7.6,
-  ),
-  turnResult(LEAD, -7.5, 18_000),
-]
-
-const grouped: ReadonlyArray<ChatMessage> = [
-  ...opening,
-  message(LEAD, { _tag: "notice", level: "info", text: `TEAM:${api.id},${zones.id}` }, -8),
   assistantText(
     LEAD,
     `Two are ready for you, and both match the spec. Merge ${link(api)} first, because ${link(zones)} builds on the same \`queries.ts\`.`,
@@ -244,29 +221,24 @@ const grouped: ReadonlyArray<ChatMessage> = [
   turnResult(LEAD, -7.5, 21_000),
 ]
 
-const scenario = (variant: string | undefined): Scenario => ({
-  path: `/projects/${ACME}/sessions/${LEAD}`,
-  ...(variant === undefined ? {} : { storage: { "humanity.mock.lead": variant } }),
-  handlers: baseHandlers({
-    projects,
-    sessions: [lead, ...team, ...backgroundThreads],
-    pending,
-    telemetry,
-    views: {
-      [LEAD]: [
-        snapshot({
-          session: lead,
-          messages: variant === undefined ? today : grouped,
-          toolCalls: split.toolCalls,
-          contextUsed: 41_000,
-        }),
-      ],
-    },
-  }),
-})
-
 export const leadScenarios: Readonly<Record<string, Scenario>> = {
-  lead: scenario(undefined),
-  "lead-a": scenario("a"),
-  "lead-b": scenario("b"),
+  lead: {
+    path: `/projects/${ACME}/sessions/${LEAD}`,
+    handlers: baseHandlers({
+      projects,
+      sessions: [lead, ...team, ...backgroundThreads],
+      pending,
+      telemetry,
+      views: {
+        [LEAD]: [
+          snapshot({
+            session: lead,
+            messages: conversation,
+            toolCalls: split.toolCalls,
+            contextUsed: 41_000,
+          }),
+        ],
+      },
+    }),
+  },
 }

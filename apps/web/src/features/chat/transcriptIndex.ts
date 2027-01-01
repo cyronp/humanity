@@ -1,5 +1,6 @@
 import {
   type ChatMessage,
+  isFromHuman,
   planIn,
   planText,
   replacePattern,
@@ -76,7 +77,8 @@ export const transcriptEntries = (
     const content = message.content
     switch (content._tag) {
       case "user":
-        entries.push({ messageId: message.id, kind: "prompt", text: content.text })
+        if (isFromHuman(content))
+          entries.push({ messageId: message.id, kind: "prompt", text: content.text })
         break
       case "assistant":
         if (content.parentToolUseId !== null) break

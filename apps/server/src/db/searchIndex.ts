@@ -2,6 +2,7 @@ import {
   type ChatMessage,
   type MessageContent,
   type MessageHit,
+  isFromHuman,
   planIn,
   planText,
   ProjectId,
@@ -25,7 +26,9 @@ export interface SearchEntry {
 export const searchEntries = (content: MessageContent): ReadonlyArray<SearchEntry> => {
   switch (content._tag) {
     case "user":
-      return content.text.trim() === "" ? [] : [{ kind: "human", body: content.text }]
+      return content.text.trim() === "" || !isFromHuman(content)
+        ? []
+        : [{ kind: "human", body: content.text }]
     case "assistant": {
       const text = content.blocks
         .flatMap((block) => (block._tag === "text" ? [block.text] : []))

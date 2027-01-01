@@ -30,6 +30,7 @@ import { PlanPanel } from "@/features/plans/PlanPanel"
 import { plansIn, shownPlan, waitingPlan } from "@/features/plans/plans"
 import { QuestionPanel } from "@/features/questions/QuestionPanel"
 import { DockedRequests } from "@/features/review/DockedRequests"
+import { TeamDock } from "@/features/team/TeamDock"
 import { ToolPanel, ToolRail } from "./panel/SessionPanel.tsx"
 import { GUEST_TOOLS, toolsOf } from "./panel/shelf.ts"
 import { StoppedNote } from "./StoppedNote.tsx"
@@ -48,7 +49,6 @@ import { activityOfThread } from "./activity.ts"
 import { ContextInspector } from "./ContextInspector.tsx"
 import { ThreadHeader } from "./ThreadHeader.tsx"
 import { ThreadNow } from "./ThreadNow.tsx"
-import { LeadBoard, LeadDock, leadMock } from "./LeadMock.tsx"
 import { ThreadRows } from "./ThreadRows.tsx"
 import { showTurnChanges } from "./panel/diffScope.ts"
 import { RewindCard } from "./RewindCard.tsx"
@@ -398,7 +398,6 @@ export function Workspace({
 
   return (
     <WorkspaceFrame
-      beside={leadMock() === "b" && <LeadBoard session={session} project={project} />}
       terminals={terminals}
       header={(actions) => <ThreadHeader project={project} session={session} actions={actions} />}
       tools={toolsOf(session.projectId)}
@@ -596,6 +595,7 @@ export function Workspace({
           )}
           <div className="relative max-h-[calc(100svh-3.5rem)] shrink-0 scrollbar-thin scrollbar-gutter-stable overflow-y-auto has-[[data-slot=file-mention-menu]]:overflow-visible has-[[data-slot=skill-menu]]:overflow-visible has-[[data-slot=slash-menu]]:overflow-visible">
             <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 p-4 *:pointer-events-auto">
+              <TeamDock session={session} answers={!asking} />
               {asking ? (
                 <div className="@container/composer flex animate-in flex-col duration-150 ease-out slide-in-from-bottom-2 [&_[data-slot=tray]>*]:animate-in [&_[data-slot=tray]>*]:duration-150 [&_[data-slot=tray]>*]:fade-in-0">
                   {asked !== undefined && questions !== undefined ? (
@@ -626,20 +626,17 @@ export function Workspace({
                   )}
                 </div>
               ) : (
-                <>
-                  {leadMock() === "a" && <LeadDock session={session} project={project} />}
-                  <Composer
-                    ref={composer}
-                    session={session}
-                    project={project}
-                    usage={view.usage}
-                    queued={view.queued}
-                    capabilities={view.capabilities}
-                    stopped={view.error}
-                    suggestion={view.suggestion}
-                    history={history}
-                  />
-                </>
+                <Composer
+                  ref={composer}
+                  session={session}
+                  project={project}
+                  usage={view.usage}
+                  queued={view.queued}
+                  capabilities={view.capabilities}
+                  stopped={view.error}
+                  suggestion={view.suggestion}
+                  history={history}
+                />
               )}
             </div>
           </div>
