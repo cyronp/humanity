@@ -34,7 +34,7 @@ import { ToolPanel, ToolRail } from "./panel/SessionPanel.tsx"
 import { useGuestTools } from "./panel/guests.ts"
 import { toolsOf } from "./panel/shelf.ts"
 import { StoppedNote } from "./StoppedNote.tsx"
-import { latestProofTurn } from "./proof.ts"
+import { latestWorkTurn } from "./checkHistory.ts"
 import { TurnResult } from "./TurnResult.tsx"
 import { turnCheck } from "./turnResult.ts"
 import { useChecksState, useLatestRun } from "./checks.ts"
@@ -198,7 +198,7 @@ export function Workspace({
     if (working || view.error !== null || isNoProject(session.projectId)) return undefined
     const suites = checkSuitesOf(effectiveSettingsOf(project))
     const calls = transcript.toolCalls
-    const turn = latestProofTurn(messages, calls, view.turnChanges, suites)
+    const turn = latestWorkTurn(messages, calls, view.turnChanges, suites)
     if (turn === undefined) return undefined
     const changes = view.turnChanges[turn.id]
     const check = turnCheck({
@@ -559,11 +559,6 @@ export function Workspace({
                             session={session}
                             changes={outcome.changes}
                             check={outcome.check}
-                            sources={{
-                              messages,
-                              approvals: byToolUse,
-                              calls: transcript.toolCalls,
-                            }}
                             onInsert={canReference ? insertBlock : undefined}
                           />
                         )}

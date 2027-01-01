@@ -6,7 +6,6 @@ import {
   Check,
   CircleAlert,
   CircleCheck,
-  CircleDashed,
   GitMerge,
   Mic,
   NotepadText,
@@ -45,14 +44,6 @@ const VOICE = [8, 14, 22, 12, 28, 18, 32, 20, 10, 24, 16, 26, 12, 18, 8]
 const HEARD = VOICE.map((height, index) => ({ height, at: index }))
 
 const PREVIEWS: Readonly<Record<WorkflowTool, ReactNode>> = {
-  proof: (
-    <span className="flex flex-col gap-1">
-      <span className="font-medium text-foreground">2 of 3 checks passed</span>
-      <Line icon={<CircleCheck className="text-success" />}>Types</Line>
-      <Line icon={<CircleCheck className="text-success" />}>Tests</Line>
-      <Line icon={<CircleDashed />}>Lint has not run</Line>
-    </span>
-  ),
   replay: (
     <span className="flex flex-col gap-2">
       <span className="flex items-center">

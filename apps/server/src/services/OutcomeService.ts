@@ -153,7 +153,8 @@ export class OutcomeService extends Context.Service<
     /** Another provider, model or effort takes over. */
     readonly moved: (sessionId: string) => Effect.Effect<void>
     readonly combined: (sessionId: string) => Effect.Effect<void>
-    readonly evaluated: (sessionId: string) => Effect.Effect<void>
+    /** `accepted` are runs of the agent that stand as the checks of what it handed in. */
+    readonly evaluated: (sessionId: string, accepted?: ReadonlyArray<string>) => Effect.Effect<void>
     readonly history: Effect.Effect<OutcomeHistory>
     readonly setCategory: (sessionId: string, category: TaskCategory) => Effect.Effect<void>
     readonly setExcluded: (
@@ -287,7 +288,7 @@ export class OutcomeService extends Context.Service<
         )
 
       const findRuns = SqlSchema.findAll({
-        Request: Schema.String,
+        Request: Schema.Struct({ sessionId: Schema.String, accepted: Schema.String }),
         Result: Schema.Struct({
           started_at: Schema.String,
           ended_at: Schema.String,
@@ -296,11 +297,13 @@ export class OutcomeService extends Context.Service<
           suites_json: Schema.fromJsonString(Schema.Array(Suite)),
           results_json: Schema.fromJsonString(Schema.Array(ChecksResult)),
         }),
-        // A check the agent ran is part of its work, not a verdict on what it handed in.
-        execute: (sessionId) => sql`
+        // A check the agent ran is part of its work, not a verdict on what it handed in, unless
+        // nothing changed since.
+        execute: ({ sessionId, accepted }) => sql`
           SELECT started_at, ended_at, revision_json, final_revision_json, suites_json, results_json
           FROM check_runs
-          WHERE session_id = ${sessionId} AND ended_at IS NOT NULL AND trigger <> 'agent'
+          WHERE session_id = ${sessionId} AND ended_at IS NOT NULL
+            AND (trigger <> 'agent' OR id IN (SELECT value FROM json_each(${accepted})))
           ORDER BY rowid
         `,
       })
@@ -323,11 +326,15 @@ export class OutcomeService extends Context.Service<
         `,
       })
 
-      const runsOf = (attempt: AttemptRow) =>
+      const runsOf = (attempt: AttemptRow, accepted: ReadonlyArray<string>) =>
         Effect.gen(function* () {
           const frozen = attempt.group_id === null ? [] : yield* groupSuites(attempt.group_id)
           if (frozen.length === 0) {
-            return (yield* findRuns(attempt.session_id)).map((row): EvaluatedRun => ({
+            const runs = yield* findRuns({
+              sessionId: attempt.session_id,
+              accepted: JSON.stringify(accepted),
+            })
+            return runs.map((row): EvaluatedRun => ({
               startedAt: row.started_at,
               endedAt: row.ended_at,
               before: row.revision_json,
@@ -351,7 +358,7 @@ export class OutcomeService extends Context.Service<
               ]
         })
 
-      const evaluated = (sessionId: string) =>
+      const evaluated = (sessionId: string, accepted: ReadonlyArray<string> = []) =>
         quietly(
           "an evaluation",
           Effect.gen(function* () {
@@ -366,7 +373,7 @@ export class OutcomeService extends Context.Service<
                 firstAt: attempt.first_at,
                 verifiedAt: attempt.verified_at,
               },
-              yield* runsOf(attempt),
+              yield* runsOf(attempt, accepted),
               attempt.required_json,
               { nextAt: attempt.next_at, movedAt: attempt.moved_at },
             )

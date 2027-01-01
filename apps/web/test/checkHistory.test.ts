@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
-import type { CheckRun, ChecksResult, ProofOfWork } from "@humanity/contracts"
-import { evidenceLabel, proofMarkdown, proofRows, verified } from "../src/features/session/proof.ts"
+import type { CheckRun, ChecksResult } from "@humanity/contracts"
+import { checkRows, evidenceLabel, verified } from "../src/features/session/checkHistory.ts"
 
 const suites = ["lint", "test"].map((name) => ({ name, command: "private command", autoRun: true }))
 
@@ -31,15 +31,9 @@ const run = (outcome: ChecksResult["outcome"], options: Partial<CheckRun> = {}):
   ...options,
 })
 
-const report = (...runs: CheckRun[]): ProofOfWork => ({
-  checkedAt: "2026-01-01T12:10:00Z",
-  runs,
-  requirements: [],
-})
-
-describe("proof of work", () => {
+describe("check history", () => {
   it("uses the latest attempt per suite and preserves retries", () => {
-    const [lint, test] = proofRows(report(run("failed"), run("passed")), suites)
+    const [lint, test] = checkRows([run("failed"), run("passed")], suites)
     expect(lint?.attempts.map(evidenceLabel)).toEqual(["Failed", "Passed"])
     expect(verified(lint!.latest!)).toBe(false)
     expect(verified(lint!.attempts[1]!)).toBe(true)
@@ -59,35 +53,9 @@ describe("proof of work", () => {
       run("untracked"),
       run("timeout"),
     ]) {
-      const latest = proofRows(report(attempt), suites)[0]!.latest!
+      const latest = checkRows([attempt], suites)[0]!.latest!
       expect(verified(latest)).toBe(false)
       expect(evidenceLabel(latest)).not.toBe("Passed")
     }
-  })
-
-  it("includes gaps in the draft and leaves out commands, logs and local paths", () => {
-    const text = proofMarkdown(report(run("passed", { freshness: "outdated" })), suites)
-    expect(text).toContain("Passed · Outdated")
-    expect(text).toContain("test — Never run")
-    expect(text).not.toContain("private")
-    const summary = proofMarkdown(
-      {
-        ...report(run("passed")),
-        requirements: [
-          {
-            id: "abc",
-            text: "private requirement",
-            suite: "lint",
-            imageId: null,
-            reviewedAt: null,
-            review: "pending",
-          },
-        ],
-      },
-      suites,
-    )
-    expect(summary).toContain("Needs review · lint · Passed")
-    expect(summary).not.toContain("private")
-    expect(proofMarkdown(report(run("failed")), suites)).toContain("lint — Failed")
   })
 })

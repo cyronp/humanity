@@ -1,10 +1,5 @@
 import { useAtomSet } from "@effect/atom-react"
-import {
-  type ChecksResult,
-  formatDuration,
-  type ProofOfWork,
-  type Session,
-} from "@humanity/contracts"
+import { type CheckRun, type ChecksResult, formatDuration, type Session } from "@humanity/contracts"
 import { Exit } from "effect"
 import {
   ChevronRight,
@@ -24,11 +19,10 @@ import { StepContent } from "@/features/tools/StepRow"
 import { VisualProof } from "@/features/visual/VisualProof"
 import { useTool } from "@/features/workflow/useWorkflow"
 import { describeCause } from "@/lib/errors"
-import { proofOfWorkAtom } from "./atoms.ts"
+import { checkRunsAtom } from "./atoms.ts"
 import { useCheckSuites, useRunChecks } from "./ChecksButton.tsx"
 import { useChecksState } from "./checks.ts"
-import { type CheckEvidence, evidenceLabel, proofRows, verified } from "./proof.ts"
-import { ProofChecklist, type ProofSources } from "./ProofChecklist.tsx"
+import { type CheckEvidence, checkRows, evidenceLabel, verified } from "./checkHistory.ts"
 import { ReportSection } from "./ReportSection.tsx"
 import type { TurnCheck } from "./turnResult.ts"
 import { Swap } from "@/components/motion/Swap"
@@ -97,22 +91,15 @@ export function CheckResults({
   )
 }
 
-export function CheckReport({
-  session,
-  sources,
-}: {
-  readonly session: Session
-  readonly sources: ProofSources
-}) {
+export function CheckReport({ session }: { readonly session: Session }) {
   const suites = useCheckSuites(session)
   const visualChecks = useTool("visualChecks")
-  const load = useAtomSet(proofOfWorkAtom, { mode: "promiseExit" })
+  const load = useAtomSet(checkRunsAtom, { mode: "promiseExit" })
   const runChecks = useRunChecks(session)
   const state = useChecksState(session.id)
-  const [proof, setProof] = useState<ProofOfWork>()
+  const [runs, setRuns] = useState<ReadonlyArray<CheckRun>>()
   const [error, setError] = useState<string>()
-  const [refresh, setRefresh] = useState(0)
-  const running = proof?.runs.some((run) => run.state === "running") === true
+  const running = runs?.some((run) => run.state === "running") === true
   const busy = running || state?._tag === "running"
   const canRun = session.status !== "ended" && suites.length > 0
 
@@ -126,10 +113,10 @@ export function CheckReport({
       pending = false
       if (!live) return
       if (Exit.isFailure(exit)) {
-        setProof(undefined)
+        setRuns(undefined)
         setError(describeCause(exit.cause))
       } else {
-        setProof(exit.value)
+        setRuns(exit.value)
         setError(undefined)
       }
     }
@@ -142,9 +129,9 @@ export function CheckReport({
       window.clearInterval(timer)
       window.removeEventListener("focus", reload)
     }
-  }, [load, session.id, state, busy, refresh])
+  }, [load, session.id, state, busy])
 
-  const rows = proof === undefined ? undefined : proofRows(proof, suites)
+  const rows = runs === undefined ? undefined : checkRows(runs, suites)
   const passed = rows?.filter(({ latest }) => latest && verified(latest)).length ?? 0
   const missing = rows?.filter(({ latest }) => !latest).map(({ name }) => name) ?? []
   const outdated =
@@ -237,18 +224,10 @@ export function CheckReport({
             </StepContent>
           </Collapsible>
         ))}
-        {(proof?.runs.length ?? 0) >= 20 && (
+        {(runs?.length ?? 0) >= 20 && (
           <p className="px-3.5 pt-1 text-muted-foreground">Only recent runs are shown.</p>
         )}
       </ReportSection>
-      {proof !== undefined && (
-        <ProofChecklist
-          session={session}
-          sources={sources}
-          proof={proof}
-          refresh={() => setRefresh((n) => n + 1)}
-        />
-      )}
       {visualChecks && <VisualProof session={session} />}
     </>
   )

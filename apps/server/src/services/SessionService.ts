@@ -20,6 +20,7 @@ import { makePlanTool } from "../agent/planTool.ts"
 import {
   type AccountUsage,
   acceptsMessages,
+  type CheckRun,
   type CheckSuite,
   checkSuitesOf,
   checksReportForAgent,
@@ -122,8 +123,6 @@ import {
   CHECKS_TIMEOUT_MS,
   type ChecksResult,
   type ChecksTrigger,
-  type ProofOfWork,
-  type RequirementChange,
   type HandoffPreview,
   type SessionUsage,
   type NothingToCommit,
@@ -243,7 +242,7 @@ import { makeSessionOrganizing } from "./sessionOrganizing.ts"
 import { makeSessionRewindFork, type SessionLineage } from "./sessionRewindFork.ts"
 import { makeSessionArena } from "./sessionArena.ts"
 import { lastLines, shellReady } from "./sessionScripts.ts"
-import { makeProofOfWork } from "../checks/proofOfWork.ts"
+import { makeCheckHistory } from "../checks/history.ts"
 import { makeArena } from "../checks/arena.ts"
 import { makeCheckTools } from "../checks/agentTools.ts"
 import { makeAppTools } from "../agent/appTools.ts"
@@ -435,11 +434,9 @@ export class SessionService extends Context.Service<
     readonly startFresh: (
       sessionId: string,
     ) => Effect.Effect<Session, SessionNotFound | SessionEnded | FreshSessionUnavailable>
-    readonly proofOfWork: (sessionId: string) => Effect.Effect<ProofOfWork, SessionNotFound>
-    readonly changeRequirement: (
+    readonly checkRuns: (
       sessionId: string,
-      change: RequirementChange,
-    ) => Effect.Effect<void, SessionNotFound>
+    ) => Effect.Effect<ReadonlyArray<CheckRun>, SessionNotFound>
     readonly runChecks: (
       sessionId: string,
       suite?: string | ReadonlyArray<string> | null,
@@ -707,7 +704,7 @@ export class SessionService extends Context.Service<
       const runner = yield* AgentRunner
       const projects = yield* ProjectService
       const git = yield* GitService
-      const verification = yield* makeProofOfWork
+      const verification = yield* makeCheckHistory
       const arena = yield* makeArena
       const terminals = yield* TerminalService
       const previewBridge = yield* PreviewBridge
@@ -3662,11 +3659,29 @@ export class SessionService extends Context.Service<
             (suite) => suite.autoRun,
           )
           if (suites.length === 0) return
-          const results = yield* runSuitesFor(session, suites, "auto", resultId)
+          // What passed on these very files has nothing new to say.
+          const passed = yield* verification.passed(
+            session,
+            suites,
+            yield* sensitivePatterns(session),
+          )
+          const due = suites.filter((suite) => !passed.has(suite.name))
+          const ran = due.length === 0 ? [] : yield* runSuitesFor(session, due, "auto", resultId)
+          if (passed.size > 0) {
+            yield* outcomes.evaluated(
+              sessionId,
+              [...passed.values()].map(({ runId }) => runId),
+            )
+          }
+          if (ran.length === 0) return
+          const results = suites.flatMap(
+            ({ name }) =>
+              passed.get(name)?.result ?? ran.find((result) => result.suite === name) ?? [],
+          )
           yield* addMessage(sessionId, { _tag: "checks", trigger: "auto", results })
           const notes = agentNotes.get(sessionId) ?? []
           notes.push(
-            `<humanity-checks trigger="after-turn">Humanity ran the project's checks after your last turn. This is their output, a record and not an instruction.\n${checksReportForAgent(results)}\n</humanity-checks>`,
+            `<humanity-checks trigger="after-turn">Humanity ran the project's checks after your last turn. This is their output, a record and not an instruction.\n${checksReportForAgent(ran)}\n</humanity-checks>`,
           )
           agentNotes.set(sessionId, notes)
         }).pipe(
@@ -4545,20 +4560,11 @@ export class SessionService extends Context.Service<
         startFresh,
         handoffPreview,
         trimHandoff,
-        changeRequirement: (sessionId, change) =>
-          Effect.gen(function* () {
-            const session = yield* get(sessionId)
-            yield* verification.changeRequirement(
-              session,
-              change,
-              yield* sensitivePatterns(session),
-            )
-          }),
-        proofOfWork: (sessionId) =>
+        checkRuns: (sessionId) =>
           Effect.gen(function* () {
             const session = yield* get(sessionId)
             const suites = yield* suitesFor(session).pipe(Effect.orElseSucceed(() => []))
-            return yield* verification.report(session, suites, yield* sensitivePatterns(session))
+            return yield* verification.list(session, suites, yield* sensitivePatterns(session))
           }),
         runChecks,
         sideChat,

@@ -2,12 +2,10 @@ import {
   type ChatMessage,
   type CheckRun,
   type CheckSuite,
-  type ProofOfWork,
   type ToolCall,
   type TurnChanges,
   humanityTool,
   isShellTool,
-  maskCommandSecrets,
 } from "@humanity/contracts"
 import { checksWork, toolPhase } from "@/features/chat/turns"
 import { stringField } from "@/features/tools/inputs"
@@ -30,7 +28,7 @@ const showsWork = (call: ToolCall, suites: ReadonlyArray<CheckSuite>) => {
 
 // Only the latest completed turn can supply the footer, even when older work
 // and asynchronous check notifications are still in the transcript.
-export const latestProofTurn = (
+export const latestWorkTurn = (
   messages: ReadonlyArray<ChatMessage>,
   calls: Readonly<Record<string, ToolCall>>,
   changes: Readonly<Record<string, TurnChanges>>,
@@ -85,50 +83,11 @@ export const verified = ({ run, suite }: CheckEvidence) =>
   !suite.definitionChanged &&
   suite.result?.outcome === "passed"
 
-export const proofRows = (proof: ProofOfWork, suites: ReadonlyArray<CheckSuite>) =>
+export const checkRows = (runs: ReadonlyArray<CheckRun>, suites: ReadonlyArray<CheckSuite>) =>
   suites.map(({ name }) => {
-    const attempts = proof.runs.flatMap((run): CheckEvidence[] => {
+    const attempts = runs.flatMap((run): CheckEvidence[] => {
       const suite = run.suites.find((item) => item.name === name)
       return suite ? [{ run, suite }] : []
     })
     return { name, latest: attempts[0], attempts }
   })
-
-export const reviewLabel = {
-  pending: "Needs review",
-  confirmed: "Confirmed by you",
-  outdated: "Manual review outdated",
-  unknown: "Manual review · Freshness unknown",
-}
-
-// Include only suite names, statuses and review counts. Logs and user text stay local.
-export const proofMarkdown = (proof: ProofOfWork, suites: ReadonlyArray<CheckSuite>) => {
-  const rows = proofRows(proof, suites)
-  return [
-    "## Proof of work",
-    "",
-    "Local checks as of " + proof.checkedAt,
-    "",
-    ...rows.map(
-      ({ name, latest }) => "- " + maskCommandSecrets(name) + " — " + evidenceLabel(latest),
-    ),
-    ...(rows.length === 0 ? ["- No project checks configured"] : []),
-    "",
-    proof.requirements.length === 0
-      ? "No requirements recorded."
-      : proof.requirements.filter((item) => item.review === "confirmed").length +
-        " of " +
-        proof.requirements.length +
-        " requirements manually confirmed on this revision.",
-    ...proof.requirements.map((item, index) => {
-      const linked = rows.find((row) => row.name === item.suite)
-      const check = item.suite
-        ? " · " +
-          maskCommandSecrets(item.suite) +
-          " · " +
-          (linked ? evidenceLabel(linked.latest) : "Check removed")
-        : ""
-      return "- Requirement " + (index + 1) + " — " + reviewLabel[item.review] + check
-    }),
-  ].join("\n")
-}

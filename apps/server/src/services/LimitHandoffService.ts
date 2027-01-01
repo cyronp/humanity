@@ -182,10 +182,10 @@ export class LimitHandoffService extends Context.Service<
           Effect.map((diff) => diff.files.map((file) => file.filePath)),
           Effect.orElseSucceed((): ReadonlyArray<string> => []),
         )
-        const proof = yield* sessions.proofOfWork(session.id)
+        const runs = yield* sessions.checkRuns(session.id)
         const seen = new Set<string>()
         const checks: Array<string> = []
-        for (const run of proof.runs) {
+        for (const run of runs) {
           for (const suite of run.suites) {
             if (seen.has(suite.name)) continue
             seen.add(suite.name)

@@ -18,7 +18,7 @@ import {
   turnParts,
   workedMs,
 } from "@/features/chat/turns"
-import { latestProofTurn } from "@/features/session/proof"
+import { latestWorkTurn } from "@/features/session/checkHistory"
 import { editTotals } from "@/features/tools/edits"
 import { said, stepStateOf } from "@/features/tools/registry"
 
@@ -48,7 +48,7 @@ const result = (id: string, durationMs = 134_000, isError = false) =>
     usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0 },
   })
 
-describe("proof of work visibility", () => {
+describe("turn result visibility", () => {
   const done = result("done")
   const changes = { done: { messageId: "done", files: 1, additions: 0, deletions: 2 } }
   const suites = [{ name: "validation", command: "make validate", autoRun: false }]
@@ -70,7 +70,7 @@ describe("proof of work visibility", () => {
       startedAt: done.createdAt,
       finishedAt: done.createdAt,
     }
-    return latestProofTurn(
+    return latestWorkTurn(
       [assistant("a", [tool("t1", toolName, input)]), done],
       { t1: call },
       {},
@@ -79,7 +79,7 @@ describe("proof of work visibility", () => {
   }
 
   it("shows recorded file changes and successful edits without a snapshot", () => {
-    expect(latestProofTurn([done], {}, changes, [])).toBe(done)
+    expect(latestWorkTurn([done], {}, changes, [])).toBe(done)
     expect(withCall("Write")).toBe(done)
     expect(withCall("Edit", "", "failed")).toBeUndefined()
     expect(withCall("Edit", "", "denied")).toBeUndefined()
@@ -95,7 +95,7 @@ describe("proof of work visibility", () => {
 
   it("ignores conversation, plans, exploration and checks that never ran", () => {
     expect(
-      latestProofTurn([assistant("a", [text("Run npm test.")]), done], {}, {}, []),
+      latestWorkTurn([assistant("a", [text("Run npm test.")]), done], {}, {}, []),
     ).toBeUndefined()
     expect(withCall("mcp__humanity__propose_plan")).toBeUndefined()
     expect(withCall("Read")).toBeUndefined()
@@ -112,9 +112,9 @@ describe("proof of work visibility", () => {
     }
     const question = message("q", { _tag: "user", text: "What changed?" })
     const delayed = message("late", { _tag: "checks", trigger: "auto", results: [] })
-    expect(latestProofTurn([earlier, done, question], calls, changes, [])).toBeUndefined()
+    expect(latestWorkTurn([earlier, done, question], calls, changes, [])).toBeUndefined()
     expect(
-      latestProofTurn([earlier, done, result("next"), delayed], calls, changes, []),
+      latestWorkTurn([earlier, done, result("next"), delayed], calls, changes, []),
     ).toBeUndefined()
   })
 })

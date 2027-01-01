@@ -59,28 +59,10 @@ describe("running a project's checks", () => {
         })
         const thread = yield* sessions.create({ projectId: project.id, prompt: "hi" })
         yield* waitForStatus(thread.id, "idle")
-        const latest = sessions.proofOfWork(thread.id).pipe(Effect.map((proof) => proof.runs[0]))
+        const latest = sessions.checkRuns(thread.id).pipe(Effect.map((runs) => runs[0]))
         assert.isUndefined(yield* latest)
-        yield* sessions.changeRequirement(thread.id, {
-          _tag: "Add",
-          text: "Survives restart",
-          suite: "lint",
-          imageId: null,
-        })
-        const requirement = sessions
-          .proofOfWork(thread.id)
-          .pipe(Effect.map((report) => report.requirements[0]!))
-        const item = yield* requirement
-        assert.strictEqual(item.review, "pending")
-        yield* sessions.changeRequirement(thread.id, {
-          _tag: "Review",
-          id: item.id,
-          confirmed: true,
-        })
-        assert.strictEqual((yield* requirement).review, "confirmed")
         yield* sessions.runChecks(thread.id)
         assert.strictEqual((yield* latest)?.freshness, "outdated")
-        assert.strictEqual((yield* requirement).review, "outdated")
         writeFileSync(file, "original\n")
         assert.strictEqual((yield* latest)?.freshness, "outdated")
         writeFileSync(file, "first\n")
@@ -118,13 +100,8 @@ describe("running a project's checks", () => {
       )
       yield* Effect.gen(function* () {
         const sessions = yield* SessionService
-        const { runs } = yield* sessions.proofOfWork(id)
+        const runs = yield* sessions.checkRuns(id)
         assert.lengthOf(runs, 4)
-        const [saved] = (yield* sessions.proofOfWork(id)).requirements
-        assert.strictEqual(saved?.text, "Survives restart")
-        assert.strictEqual(saved?.review, "unknown")
-        yield* sessions.changeRequirement(id, { _tag: "Remove", id: saved!.id })
-        assert.lengthOf((yield* sessions.proofOfWork(id)).requirements, 0)
         assert.strictEqual(runs[0]?.state, "interrupted")
         assert.strictEqual(runs[1]?.state, "completed")
         assert.strictEqual(runs[1]?.suites[0]?.result?.outcome, "passed")
@@ -185,20 +162,20 @@ describe("running a project's checks", () => {
         const unknown = yield* Effect.flip(sessions.runChecks(thread.id, "e2e"))
         assert.include(unknown.message, 'no check suite named "e2e"')
 
-        const proof = yield* sessions.proofOfWork(thread.id)
-        assert.lengthOf(proof.runs, 3)
-        assert.strictEqual(proof.runs[0]?.trigger, "human")
-        assert.strictEqual(proof.runs[0]?.freshness, "current")
-        assert.strictEqual(proof.runs[1]?.suites[1]?.result?.outcome, "failed")
-        assert.include(proof.runs[1]?.suites[1]?.result?.output ?? "", "expected 2, got 3")
-        assert.isTrue(proof.runs[2]?.suites[0]?.definitionChanged)
+        const runs = yield* sessions.checkRuns(thread.id)
+        assert.lengthOf(runs, 3)
+        assert.strictEqual(runs[0]?.trigger, "human")
+        assert.strictEqual(runs[0]?.freshness, "current")
+        assert.strictEqual(runs[1]?.suites[1]?.result?.outcome, "failed")
+        assert.include(runs[1]?.suites[1]?.result?.output ?? "", "expected 2, got 3")
+        assert.isTrue(runs[2]?.suites[0]?.definitionChanged)
         const subset = yield* sessions.runChecks(thread.id, ["test", "test"])
         assert.deepStrictEqual(
           subset.map((item) => item.suite),
           ["test"],
         )
         yield* Effect.flip(sessions.runChecks(thread.id, ["lint", "missing"]))
-        assert.lengthOf((yield* sessions.proofOfWork(thread.id)).runs, 4)
+        assert.lengthOf(yield* sessions.checkRuns(thread.id), 4)
 
         const message = checksMessage(both)
         assert.include(message, "`test` failed (exit code 1): `npm test`")
@@ -233,11 +210,11 @@ describe("running a project's checks", () => {
         )
         if (checks.content._tag !== "checks") return assert.fail("expected checks")
         assert.strictEqual(checks.content.trigger, "auto")
-        const proof = yield* sessions.proofOfWork(thread.id)
-        assert.lengthOf(proof.runs, 1)
-        assert.strictEqual(proof.runs[0]?.trigger, "auto")
+        const runs = yield* sessions.checkRuns(thread.id)
+        assert.lengthOf(runs, 1)
+        assert.strictEqual(runs[0]?.trigger, "auto")
         assert.strictEqual(
-          proof.runs[0]?.messageId,
+          runs[0]?.messageId,
           (yield* contents(thread.id)).messages.findLast(
             (message) => message.content._tag === "result",
           )?.id,
@@ -269,6 +246,82 @@ describe("running a project's checks", () => {
                   { text: "done" },
                 ]
               : [{ text: "ok" }],
+          ),
+        ),
+      )
+    }),
+  )
+
+  it.live("does not run again what the agent saw pass on the same files", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup({ "a.txt": "start\n" })
+      const write = (content: string) => ({
+        tool: "Write",
+        input: { file_path: join(repo, "a.txt"), content },
+      })
+      const check = (input: { readonly suite?: string }) => ({
+        tool: "mcp__humanity__run_checks",
+        input,
+      })
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const projects = yield* ProjectService
+        const project = yield* addProject(repo)
+        yield* projects.setSettings(project.id, {
+          ...DEFAULT_PROJECT_SETTINGS,
+          autoVerify: true,
+          checks: [
+            { name: "lint", command: "npm run lint", autoRun: true },
+            { name: "types", command: "npm run typecheck", autoRun: true },
+          ],
+        })
+        const thread = yield* sessions.create({ projectId: project.id, prompt: "check all" })
+        const ranAfter = (turn: string, count: number) =>
+          eventually(
+            `the runs after ${turn}`,
+            Effect.map(sessions.checkRuns(thread.id), (runs) =>
+              runs.length === count && runs.every((run) => run.state === "completed")
+                ? runs.map((run) => [run.trigger, run.suites.map((suite) => suite.name)])
+                : undefined,
+            ),
+          )
+        const reports = Effect.map(contents(thread.id), ({ messages }) =>
+          messages.flatMap(({ content }) =>
+            content._tag === "checks" ? [content.results.map((result) => result.suite)] : [],
+          ),
+        )
+        yield* waitForStatus(thread.id, "idle")
+
+        // Only the suite the agent left out runs, and the report still covers both. A repeat of
+        // the first turn's checks would be one run too many here.
+        yield* sessions.sendMessage(thread.id, "check one")
+        yield* waitForStatus(thread.id, "idle")
+        assert.deepStrictEqual(yield* ranAfter("one check", 3), [
+          ["auto", ["types"]],
+          ["agent", ["lint"]],
+          ["agent", ["lint", "types"]],
+        ])
+        yield* eventually(
+          "the report",
+          Effect.map(reports, (all) => (all.length > 0 ? all : undefined)),
+        )
+        assert.deepStrictEqual(yield* reports, [["lint", "types"]])
+
+        yield* sessions.sendMessage(thread.id, "check then edit")
+        yield* waitForStatus(thread.id, "idle")
+        assert.deepStrictEqual((yield* ranAfter("a late edit", 5))[0], ["auto", ["lint", "types"]])
+        const log = yield* FakeAgentLog
+        const told = (yield* Ref.get(log.prompts)).find((prompt) => prompt.endsWith("edit"))
+        assert.include(told, "types passed")
+        assert.notInclude(told, "lint passed")
+      }).pipe(
+        Effect.provide(
+          withShell(home, (prompt) =>
+            prompt.endsWith("all")
+              ? [write("one\n"), check({}), { text: "done" }]
+              : prompt.endsWith("one")
+                ? [write("two\n"), check({ suite: "lint" }), { text: "done" }]
+                : [check({}), write("three\n"), { text: "done" }],
           ),
         ),
       )

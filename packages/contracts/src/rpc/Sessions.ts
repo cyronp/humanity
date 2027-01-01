@@ -10,7 +10,7 @@ import {
   CompareRunRequest,
   GroupComparison,
 } from "../domain/Compare.ts"
-import { ChecksResult, ProofOfWork, RequirementChange } from "../domain/Checks.ts"
+import { CheckRun, ChecksResult } from "../domain/Checks.ts"
 import { HandoffPreview } from "../domain/Handoff.ts"
 import { MessageHit } from "../domain/Search.ts"
 import { UsageReport } from "../domain/Usage.ts"
@@ -583,14 +583,9 @@ export const SessionsRpcs = RpcGroup.make(
     success: Session,
     error: SessionNotFound,
   }),
-  Rpc.make("Sessions.changeRequirement", {
-    payload: { sessionId: SessionId, change: RequirementChange },
-    success: Schema.Void,
-    error: SessionNotFound,
-  }),
-  Rpc.make("Sessions.proofOfWork", {
+  Rpc.make("Sessions.checkRuns", {
     payload: { sessionId: SessionId },
-    success: ProofOfWork,
+    success: Schema.Array(CheckRun),
     error: SessionNotFound,
   }),
   Rpc.make("Sessions.runChecks", {

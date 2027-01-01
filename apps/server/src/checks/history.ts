@@ -4,9 +4,6 @@ import {
   ChecksResult,
   ChecksTrigger,
   type CheckSuite,
-  type ProofOfWork,
-  type RequirementChange,
-  type ProofRequirement,
   type Session,
   maskCommandSecrets,
 } from "@humanity/contracts"
@@ -55,7 +52,12 @@ const evidence = (result: ChecksResult): ChecksResult => ({
   output: maskCommandSecrets(result.output).slice(-2048),
 })
 
-export const makeProofOfWork = Effect.gen(function* () {
+export interface PassedCheck {
+  readonly runId: string
+  readonly result: ChecksResult
+}
+
+export const makeCheckHistory = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
   const git = yield* GitService
   // An unfinished row from a previous daemon has no live execution.
@@ -111,32 +113,6 @@ export const makeProofOfWork = Effect.gen(function* () {
       )
     })
 
-  const changeRequirement = (
-    session: Session,
-    change: RequirementChange,
-    patterns: ReadonlyArray<string>,
-  ) =>
-    Effect.gen(function* () {
-      if (change._tag === "Add") {
-        yield* sql`INSERT INTO proof_requirements ${sql.insert({
-          id: randomUUID(),
-          session_id: session.id,
-          text: change.text,
-          suite: change.suite,
-          image_id: change.imageId,
-        })}`
-      } else if (change._tag === "Remove") {
-        yield* sql`DELETE FROM proof_requirements WHERE id = ${change.id} AND session_id = ${session.id}`
-      } else {
-        const revision = change.confirmed
-          ? yield* checkRevision(git, session.worktreePath, patterns)
-          : null
-        yield* sql`UPDATE proof_requirements
-          SET reviewed_at = ${change.confirmed ? yield* now : null}, fingerprint = ${revision?.fingerprint ?? null}
-          WHERE id = ${change.id} AND session_id = ${session.id}`
-      }
-    }).pipe(Effect.orDie)
-
   const recent = SqlSchema.findAll({
     Request: Schema.Struct({ sessionId: Schema.String, names: Schema.String }),
     Result: Row,
@@ -153,65 +129,62 @@ export const makeProofOfWork = Effect.gen(function* () {
     `,
   })
 
-  const report = (
+  const list = (
     session: Session,
     suites: ReadonlyArray<CheckSuite>,
     patterns: ReadonlyArray<string>,
   ) =>
-    Effect.gen(function* (): Effect.fn.Return<ProofOfWork> {
+    Effect.gen(function* (): Effect.fn.Return<ReadonlyArray<CheckRun>> {
       const rows = yield* recent({
         sessionId: session.id,
         names: JSON.stringify(suites.map((s) => s.name)),
       }).pipe(Effect.orDie)
-      const requirements = yield* sql<{
-        id: string
-        text: string
-        suite: string | null
-        image_id: string | null
-        reviewed_at: string | null
-        fingerprint: string | null
-      }>`SELECT * FROM proof_requirements WHERE session_id = ${session.id} ORDER BY rowid`.pipe(
-        Effect.orDie,
-      )
-      const revision =
-        rows.length === 0 && !requirements.some((item) => item.reviewed_at)
-          ? null
-          : yield* checkRevision(git, session.worktreePath, patterns)
+      if (rows.length === 0) return []
+      const revision = yield* checkRevision(git, session.worktreePath, patterns)
       const current = new Map(suites.map((suite) => [suite.name, definition(suite)]))
-      return {
-        checkedAt: yield* now,
-        requirements: requirements.map((item): ProofRequirement => ({
-          id: item.id,
-          text: item.text,
-          suite: item.suite,
-          imageId: item.image_id,
-          reviewedAt: item.reviewed_at,
-          review: !item.reviewed_at
-            ? "pending"
-            : !item.fingerprint || !revision
-              ? "unknown"
-              : item.fingerprint === revision.fingerprint
-                ? "confirmed"
-                : "outdated",
+      return rows.map((row): CheckRun => ({
+        id: row.id,
+        messageId: row.message_id,
+        trigger: row.trigger,
+        startedAt: row.started_at,
+        endedAt: row.ended_at,
+        state:
+          row.ended_at !== null ? "completed" : running.has(row.id) ? "running" : "interrupted",
+        revision: row.revision_json,
+        freshness: freshness(row, revision),
+        suites: row.suites_json.map((suite, index) => ({
+          name: suite.name,
+          definitionChanged: current.get(suite.name) !== suite.definition,
+          result: row.results_json[index] ?? null,
         })),
-        runs: rows.map((row): CheckRun => ({
-          id: row.id,
-          messageId: row.message_id,
-          trigger: row.trigger,
-          startedAt: row.started_at,
-          endedAt: row.ended_at,
-          state:
-            row.ended_at !== null ? "completed" : running.has(row.id) ? "running" : "interrupted",
-          revision: row.revision_json,
-          freshness: freshness(row, revision),
-          suites: row.suites_json.map((suite, index) => ({
-            name: suite.name,
-            definitionChanged: current.get(suite.name) !== suite.definition,
-            result: row.results_json[index] ?? null,
-          })),
-        })),
-      }
+      }))
     })
 
-  return { run, report, changeRequirement }
+  /** The suites whose latest run passed on the files as they are now, with the same command. */
+  const passed = (
+    session: Session,
+    suites: ReadonlyArray<CheckSuite>,
+    patterns: ReadonlyArray<string>,
+  ) =>
+    Effect.map(list(session, suites, patterns), (runs): ReadonlyMap<string, PassedCheck> => {
+      const found = new Map<string, PassedCheck>()
+      for (const { name } of suites) {
+        for (const run of runs) {
+          const suite = run.suites.find((each) => each.name === name)
+          if (suite === undefined) continue
+          if (
+            run.state === "completed" &&
+            run.freshness === "current" &&
+            !suite.definitionChanged &&
+            suite.result?.outcome === "passed"
+          ) {
+            found.set(name, { runId: run.id, result: suite.result })
+          }
+          break
+        }
+      }
+      return found
+    })
+
+  return { run, list, passed }
 })

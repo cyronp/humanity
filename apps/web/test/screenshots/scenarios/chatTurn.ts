@@ -151,15 +151,11 @@ const chat = (more: {
     diffs: { [ID]: changed },
     turnFiles: changed,
     extra: {
-      "Sessions.proofOfWork": () =>
-        value({
-          checkedAt: at(-0.1),
-          runs: [
-            run("run-2", -0.5, more.failed === true ? failing : results),
-            run("run-1", -3, failing),
-          ],
-          requirements: [],
-        }),
+      "Sessions.checkRuns": () =>
+        value([
+          run("run-2", -0.5, more.failed === true ? failing : results),
+          run("run-1", -3, failing),
+        ]),
     },
     views: {
       [ID]: [

@@ -104,9 +104,7 @@ export const SessionsHandlers = SessionsRpcs.toLayer(
       "Sessions.fork": ({ sessionId, messageId }) => sessions.fork(sessionId, messageId),
       "Sessions.search": (payload) => sessions.search(payload),
       "Sessions.handoffPreview": ({ sessionId }) => sessions.handoffPreview(sessionId),
-      "Sessions.changeRequirement": ({ sessionId, change }) =>
-        sessions.changeRequirement(sessionId, change),
-      "Sessions.proofOfWork": ({ sessionId }) => sessions.proofOfWork(sessionId),
+      "Sessions.checkRuns": ({ sessionId }) => sessions.checkRuns(sessionId),
       "Sessions.runChecks": ({ sessionId, suite }) => sessions.runChecks(sessionId, suite),
       "Sessions.trimHandoff": ({ sessionId, excluded }) =>
         sessions.trimHandoff(sessionId, excluded),
