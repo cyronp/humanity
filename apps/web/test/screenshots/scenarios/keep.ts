@@ -1,4 +1,4 @@
-import { type Bookmark, type BookmarkDraft, ProjectId } from "@humanity/contracts"
+import { type Bookmark, type BookmarkDraft, FileNotFound, ProjectId } from "@humanity/contracts"
 import {
   assistantText,
   at,
@@ -88,12 +88,12 @@ const store = (): MockHandlers => {
     "Files.read": ({ path }: { readonly path: string }) => {
       const content = files.get(path)
       return content === undefined
-        ? failure({ _tag: "FileNotFound", path })
+        ? failure(new FileNotFound({ path }))
         : value({ _tag: "Text", path, content, version: `v${content.length}`, bom: false })
     },
     "Files.write": ({ path, content }: { readonly path: string; readonly content: string }) => {
       files.set(path, content)
-      return value({ version: `v${content.length}` })
+      return value({ path, version: `v${content.length}` })
     },
     "Library.bookmarks": () => value(bookmarks),
     "Library.saveBookmark": (payload: { readonly bookmark: BookmarkDraft }) => {

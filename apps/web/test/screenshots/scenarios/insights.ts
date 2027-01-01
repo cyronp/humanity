@@ -545,6 +545,15 @@ export const insightScenarios: Readonly<Record<string, Scenario>> = {
         void import("@/features/settings/settings").then((all) => all.openSettings("chat")),
     },
   ),
+  "settings-data-memory": scenario(
+    {
+      extra: { "Memory.export": () => value("## acme-dashboard\n\n- Use npm for every script\n") },
+    },
+    {
+      after: () =>
+        void import("@/features/settings/settings").then((all) => all.openSettings("data")),
+    },
+  ),
   "settings-terminal-text": settingsPage("terminal"),
   "settings-editor-text": settingsPage("editor"),
   "settings-thread-rows": settingsPage("general"),

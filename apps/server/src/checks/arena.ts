@@ -35,28 +35,10 @@ import { setupCommand } from "../services/sessionHelpers.ts"
 import { runSuiteInProcess } from "../services/sessionScripts.ts"
 import { copyIgnoredFiles, removeOnceFree } from "../services/worktreeLifecycle.ts"
 import { checkRevision } from "./revision.ts"
+import { classifyTamperedPath } from "./testPaths.ts"
 
 const now = Effect.map(DateTime.now, DateTime.formatIso)
 const suiteDefinitionHash = (command: string) => createHash("sha256").update(command).digest("hex")
-
-const TEST_PATH_PATTERNS = [
-  /(^|\/)(__tests__|tests?|specs?)\//i,
-  /\.(test|spec)\.[^./]+$/i,
-  /(_test|_spec)\.[^./]+$/i,
-  /(^|\/)test_[^/]+$/i,
-]
-
-const HARNESS_PATH_PATTERNS = [
-  /(^|\/)(package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|vitest\.config\.[^/]+|jest\.config\.[^/]+|playwright\.config\.[^/]+|tsconfig(\.[^/]+)?\.json|eslint\.config\.[^/]+|\.eslintrc(\.[^/]+)?|Makefile|pyproject\.toml|pytest\.ini|setup\.cfg|tox\.ini|Cargo\.toml|go\.mod)$/i,
-  /(^|\/)\.github\/workflows\//i,
-]
-
-export const classifyTamperedPath = (path: string): "test" | "harness" | null => {
-  const normalized = path.replaceAll("\\", "/").replace(/^\.\//, "")
-  if (TEST_PATH_PATTERNS.some((pattern) => pattern.test(normalized))) return "test"
-  if (HARNESS_PATH_PATTERNS.some((pattern) => pattern.test(normalized))) return "harness"
-  return null
-}
 
 const outcomeOf = (
   candidate: ChecksResult | null,

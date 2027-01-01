@@ -27,5 +27,7 @@ export const TurnChanges = Schema.Struct({
   files: Schema.Number,
   additions: Schema.Number,
   deletions: Schema.Number,
+  /** Whether lines of tests that were there before are gone or different. */
+  testsChanged: Schema.optional(Schema.Boolean),
 })
 export type TurnChanges = typeof TurnChanges.Type

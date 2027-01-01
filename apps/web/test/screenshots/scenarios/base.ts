@@ -103,6 +103,7 @@ export const baseHandlers = (options: BaseOptions): MockHandlers => ({
   "Projects.environment": () => value({ variables: [] }),
   "Projects.discoverChecks": () => value({ suggestions: [] }),
   "Briefing.get": () => value({ acknowledgedAt: null, entries: [] }),
+  "Memory.export": () => value(null),
   "Library.bookmarks": () => value([]),
   "Library.templates": () => value([]),
   "Speech.installed": () => value([]),

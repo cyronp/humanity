@@ -1,8 +1,9 @@
-import type { CheckpointChange, FileDiff } from "@humanity/contracts"
+import type { CheckpointChange, FileDiff, TurnChanges } from "@humanity/contracts"
 import { countChanges, parseUnifiedDiff } from "@humanity/diff"
 import { Cache, Context, Data, Effect, Exit, FileSystem, Layer } from "effect"
 import { randomUUID } from "node:crypto"
 import { join, resolve } from "node:path"
+import { isTestPath } from "../checks/testPaths.ts"
 import { isInsideDir } from "../paths.ts"
 import { ServerConfig } from "../ServerConfig.ts"
 import { type DiffOptions, diffFlags, GitService, parseNumstatZ } from "../services/GitService.ts"
@@ -108,7 +109,10 @@ export class CheckpointStore extends Context.Service<
       folder: string,
       from: string,
       to: string,
-    ) => Effect.Effect<ReturnType<typeof diffTotals>, CheckpointFailed>
+    ) => Effect.Effect<
+      ReturnType<typeof diffTotals> & Pick<TurnChanges, "testsChanged">,
+      CheckpointFailed
+    >
     readonly fileDiffs: (
       sessionId: string,
       folder: string,
@@ -423,7 +427,16 @@ export class CheckpointStore extends Context.Service<
                   additions += entry.additions
                   deletions += entry.deletions
                 }
-                return { files: entries.length, additions, deletions }
+                // New tests, and lines only added to one, take nothing away.
+                const testsChanged = entries.some(
+                  (entry) => entry.deletions > 0 && isTestPath(entry.path),
+                )
+                return {
+                  files: entries.length,
+                  additions,
+                  deletions,
+                  ...(testsChanged ? { testsChanged } : {}),
+                }
               },
             )
 

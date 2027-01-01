@@ -68,6 +68,12 @@ export function TurnResult({
           <ChangeCount added={changes.additions} removed={changes.deletions} />
         </span>
       )}
+      {changes?.testsChanged === true && (
+        <>
+          <Dot />
+          <span className="shrink-0 text-foreground">Existing tests changed</span>
+        </>
+      )}
       {changes !== undefined && check !== undefined && <Dot />}
       {check !== undefined && (
         <span role="status" className="flex min-w-0 items-baseline gap-1">
