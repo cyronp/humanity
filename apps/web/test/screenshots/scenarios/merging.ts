@@ -86,3 +86,24 @@ export const mergeHeldByFailure = merging(FAILED, "failing", {
   method: "rebase",
   waitingFor: "1 failing check to pass",
 })
+
+const watchedTelemetry = telemetryOf("pending", false)
+
+export const watchedUntilGreen: Scenario = {
+  ...merging(RUNNING, "pending", null),
+  handlers: baseHandlers({
+    ...common,
+    diffs: {},
+    telemetry: [
+      {
+        ...watchedTelemetry,
+        pullRequest: { ...watchedTelemetry.pullRequest!, watchedUntil: "passed" },
+      },
+    ],
+    feed: {
+      pullRequest: PULL_REQUEST as NonNullable<PullRequestFeed["pullRequest"]>,
+      checks: RUNNING,
+      mergeWhenReady: null,
+    },
+  }),
+}

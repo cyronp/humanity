@@ -79,6 +79,7 @@ import {
   mergeHeldByFailure,
   mergeWhileChecksRun,
   settingsChat,
+  watchedUntilGreen,
 } from "./merging.ts"
 import {
   allowMatchingRule,
@@ -184,6 +185,7 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   "compare-runs-working": compareRunsWorking,
   "compare-runs-kept": compareRunsKept,
   "settings-voice": settingsVoice,
+  "watched-until-green": watchedUntilGreen,
   "settings-mcp": settingsMcp,
   "settings-project-servers": settingsProjectServers,
   "sidebar-update-and-commands": sidebarUpdateAndCommands,
