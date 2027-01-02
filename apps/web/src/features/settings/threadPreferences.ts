@@ -25,10 +25,12 @@ export const useThreadPreferences = () => {
   return {
     archivesMerged: threads.archiveMergedSince !== null,
     goesOnAfterRestart: threads.goOnAfterRestart,
+    splitsWork: threads.splitWork,
     ready,
     setArchivesMerged: (on: boolean) =>
       change({ archiveMergedSince: on ? new Date().toISOString() : null }),
     setGoesOnAfterRestart: (on: boolean) => change({ goOnAfterRestart: on }),
+    setSplitsWork: (on: boolean) => change({ splitWork: on }),
     error,
   }
 }

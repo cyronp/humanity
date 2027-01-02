@@ -66,7 +66,7 @@ The human chooses how much each thread does on its own. Depending on that, a fil
 When a command or file change is declined, the message that follows is the human's decision and feedback. Follow it instead of retrying the same call.`
 
 const OPEN_THREAD_INSTRUCTIONS = `
-When the human asks you to open or start a new thread, use the ${OPEN_THREAD_TOOL_NAME} tool of the ${HUMANITY_MCP_SERVER} MCP server. Do not use it on your own initiative.`
+When the human asks you to open or start a new thread, use the ${OPEN_THREAD_TOOL_NAME} tool of the ${HUMANITY_MCP_SERVER} MCP server. Its description says whether you may open one on your own.`
 
 export const codexInstructions = (offersOpenThread: boolean, workspace?: string): string =>
   [

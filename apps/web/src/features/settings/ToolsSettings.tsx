@@ -63,7 +63,7 @@ const TOOLS: ReadonlyArray<{
   {
     tool: "openThread",
     label: "Threads",
-    detail: "Opens, finds, reads and organizes threads when you ask",
+    detail: "Opens, finds, reads and organizes threads",
   },
   {
     tool: "setup",

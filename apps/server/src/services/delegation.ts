@@ -82,6 +82,12 @@ export function makeDelegation({
       return false
     })
 
+  const openedAtWork = (parent: Session) =>
+    Effect.gen(function* () {
+      const states = yield* Effect.forEach(yield* openedBy(parent), ({ id }) => stateOf(id))
+      return states.filter((state) => state === "working").length
+    })
+
   const titlesOf = (ids: ReadonlyArray<string>) =>
     Effect.map(
       Effect.forEach(ids, (id) => repo.get(id)),
@@ -250,6 +256,7 @@ export function makeDelegation({
     releaseReady,
     unreadReports,
     teamAtWork,
+    openedAtWork,
     stateOf,
     heldOf,
     titlesOf,

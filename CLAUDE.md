@@ -52,6 +52,7 @@ This is what the app does now, so that no one changes it by accident. It is not 
 - A file change is placed by its real path: one that resolves outside the session's folder asks in every mode ("Plan first" refuses it); "Always allow" never covers it and the approval inbox never allows it in bulk.
 - The terminal and preview tools ask under names of their own (`TerminalSend`, `TerminalOpen`, `TerminalClose`, `TerminalRestart`, `PreviewNavigate`, `PreviewAct`, `PreviewEvaluate`, `RunChecks`), never covered by `Bash`'s "Always allow".
 - A thread an agent opens or schedules takes the stricter of its project's default mode and its opener's.
+- In Auto mode an agent may open threads for parts of its own work without being asked, at most 4 at work at once; those threads do not open more. The human can turn it off in Settings.
 - A thread an app outside Humanity opens starts like one the human opens: in the project's default mode and preset. Only the human adds such an app. It sees the projects' names and the threads it opened, and nothing else; its key is shown once and kept only as a hash, in an owner-only file.
 - A preset never carries a permission mode or a model. Its skills reach the agent by name only, and a thread keeps the preset it started with. An agent that opens a thread with a preset that starts an MCP server the human turned off asks in every mode.
 - An agent can change Humanity's settings and theme, never what decides what asks or runs: the permission modes, the tool switches, accounts, and the paths of CLIs, the shell and the editor.

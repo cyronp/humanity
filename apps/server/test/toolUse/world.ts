@@ -93,6 +93,7 @@ export const makeWorld = (replies: Readonly<Record<string, string>> = {}) => {
     })
 
   const tools: HumanityTools = {
+    splitsWork: true,
     openThread: (request) =>
       Effect.map(reply(OPEN_THREAD_TOOL_DEFINITION.name, request), () => ({
         sessionId: SessionId.make("s2"),
