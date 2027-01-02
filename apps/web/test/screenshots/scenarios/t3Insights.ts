@@ -58,6 +58,8 @@ export const settingsVoice: Scenario = {
 
 export const settingsMcp: Scenario = {
   ...baseScenario({
+    "Extensions.checkMcpServer": ({ name }: { readonly name: string }) =>
+      value(name === "linear" ? { _tag: "NeedsSignIn" } : { _tag: "Connected", tools: 41 }),
     "Extensions.list": () =>
       value({
         mcpServers: [
@@ -80,6 +82,12 @@ export const settingsMcp: Scenario = {
               url: "https://mcp.linear.app/mcp",
               headers: [],
             },
+          },
+          {
+            name: "browser",
+            source: "humanity",
+            enabled: true,
+            transport: { _tag: "stdio", command: "npx", args: ["-y", "browser-mcp"], env: [] },
           },
           {
             name: "analytics",
@@ -159,6 +167,11 @@ export const settingsMcp: Scenario = {
       }),
   }),
   after: () => openSettings("mcp"),
+}
+
+export const settingsProjectServers: Scenario = {
+  ...settingsMcp,
+  after: () => openSettings("projects"),
 }
 
 export const sidebarUpdateAndCommands: Scenario = {

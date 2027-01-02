@@ -21,7 +21,7 @@ export interface ActiveRun {
   servers: AgentExtensions["mcpServers"]
   readonly presetServers: ReadonlyArray<string>
   readonly humanity: AgentMcpServer | undefined
-  readonly repoServers: Readonly<Record<string, AgentMcpServer>>
+  readonly repoServersOff: ReadonlyArray<string>
   handoffSent: boolean
   forking: boolean
   inTurn: boolean

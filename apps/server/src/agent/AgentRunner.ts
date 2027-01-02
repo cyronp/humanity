@@ -44,6 +44,8 @@ export interface AgentRunOptions {
   readonly effort: ReasoningEffort | undefined
   readonly extensions: AgentExtensions
   readonly allowedTools: ReadonlyArray<string>
+  /** Servers of the repository's own `.mcp.json` the agent must not start by itself. */
+  readonly repoServersOff?: ReadonlyArray<string> | undefined
   readonly offersOpenThread: boolean
   readonly workspace?: string | undefined
   readonly projectConfigRoot?: string | undefined

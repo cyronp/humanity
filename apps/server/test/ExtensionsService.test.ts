@@ -51,6 +51,35 @@ describe("ExtensionsService", () => {
     }),
   )
 
+  it.live("lets a project turn servers on and off for itself", () =>
+    Effect.gen(function* () {
+      const home = yield* tempDir()
+      const repo = yield* tempDir()
+      writeFileSync(
+        join(repo, ".mcp.json"),
+        JSON.stringify({ mcpServers: { shared: { command: "x" }, unwanted: { command: "x" } } }),
+      )
+      yield* Effect.gen(function* () {
+        const extensions = yield* ExtensionsService
+        for (const name of ["on", "off", "constructor"]) {
+          yield* extensions.saveMcpServer(null, name, stdio())
+        }
+        yield* extensions.setMcpServerEnabled("off", false)
+        const names = (inProject: Record<string, boolean>, preset: ReadonlyArray<string> = []) =>
+          Effect.map(extensions.forAgent(preset, inProject), ({ mcpServers }) =>
+            Object.keys(mcpServers).sort(),
+          )
+        assert.deepStrictEqual(yield* names({}), ["constructor", "on"])
+        assert.deepStrictEqual(yield* names({ on: false, off: true }), ["constructor", "off"])
+        assert.deepStrictEqual(yield* names({ on: false }, ["on"]), ["constructor", "on"])
+
+        const fromRepo = yield* extensions.projectMcpServers(repo, { unwanted: false })
+        assert.deepStrictEqual(Object.keys(fromRepo.mcpServers), ["shared"])
+        assert.deepStrictEqual(fromRepo.off, ["unwanted"])
+      }).pipe(Effect.provide(services(home)))
+    }),
+  )
+
   it.live("edits, renames, disables and removes a server, keeping unchanged secrets", () =>
     Effect.gen(function* () {
       const home = yield* tempDir()

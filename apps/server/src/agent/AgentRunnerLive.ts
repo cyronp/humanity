@@ -346,6 +346,7 @@ export const AgentRunnerLive = Layer.effect(
             (): ElicitationResult => ({ action: "decline" }),
           )
 
+        const repoServersOff = options.repoServersOff ?? []
         const handle = query({
           prompt: inbox,
           options: {
@@ -396,9 +397,17 @@ export const AgentRunnerLive = Layer.effect(
                 },
               ],
             },
-            ...(asksBeforeSkillShell
+            ...(asksBeforeSkillShell && repoServersOff.length === 0
               ? {}
-              : { settings: { disableSkillShellExecution: true }, settingsDelivery: "argv" }),
+              : {
+                  settings: {
+                    ...(asksBeforeSkillShell ? {} : { disableSkillShellExecution: true }),
+                    ...(repoServersOff.length === 0
+                      ? {}
+                      : { disabledMcpjsonServers: [...repoServersOff] }),
+                  },
+                  settingsDelivery: "argv",
+                }),
             settingSources: ["user", "project"],
             systemPrompt: {
               type: "preset",

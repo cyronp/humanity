@@ -1,4 +1,4 @@
-import { ExtensionsRpcs } from "@humanity/contracts"
+import { ExtensionsRpcs, mcpServerIsOn } from "@humanity/contracts"
 import { Effect } from "effect"
 import { ExtensionsService } from "../services/ExtensionsService.ts"
 import { ProjectService } from "../services/ProjectService.ts"
@@ -12,7 +12,15 @@ export const ExtensionsHandlers = ExtensionsRpcs.toLayer(
         projectId === null
           ? extensions.list(undefined)
           : Effect.flatMap(projects.get(projectId), (project) =>
-              extensions.list(project.localPath, project.settings.trustRepositorySettings),
+              extensions.list(project.localPath, project.settings.trustRepositorySettings).pipe(
+                Effect.map((found) => ({
+                  ...found,
+                  mcpServers: found.mcpServers.map((server) => {
+                    const inProject = mcpServerIsOn(server, project.settings.mcpServers)
+                    return inProject === server.enabled ? server : { ...server, inProject }
+                  }),
+                })),
+              ),
             ),
       "Extensions.saveMcpServer": ({ previousName, name, transport }) =>
         extensions.saveMcpServer(previousName, name, transport),
@@ -20,6 +28,7 @@ export const ExtensionsHandlers = ExtensionsRpcs.toLayer(
       "Extensions.setMcpServerEnabled": ({ name, enabled }) =>
         extensions.setMcpServerEnabled(name, enabled),
       "Extensions.removeMcpServer": ({ name }) => extensions.removeMcpServer(name),
+      "Extensions.checkMcpServer": ({ name }) => extensions.checkMcpServer(name),
       "Extensions.saveSkill": ({ previousName, skill }) =>
         extensions.saveSkill(previousName, skill),
       "Extensions.removeSkill": ({ name }) => extensions.removeSkill(name),

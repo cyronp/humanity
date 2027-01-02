@@ -14,7 +14,9 @@ import {
   insertAtSelection,
   insertSkill,
   menuScore,
+  usableServers,
 } from "@/features/extensions/prompt"
+import { withServerTurned } from "@/features/settings/ProjectMcpServers"
 
 describe("inserting into the message box", () => {
   it("puts a skill first, where Claude Code runs slash commands", () => {
@@ -66,6 +68,27 @@ describe("inserting into the message box", () => {
         { start: 3, end: 3 },
       ),
     ).toEqual({ text: "fix src/app.ts:12 ", caret: 18 })
+  })
+})
+
+describe("the servers of a project", () => {
+  const server = { name: "docs", source: "humanity", enabled: true } as const
+
+  it("keeps only what differs from Settings", () => {
+    const off = withServerTurned({ other: true }, server, false)
+    expect(off).toEqual({ other: true, docs: false })
+    expect(withServerTurned(off, server, true)).toEqual({ other: true })
+  })
+
+  it("offers in a thread only what its agent gets", () => {
+    const transport = { _tag: "http", url: "https://docs.dev/mcp", headers: [] } as const
+    const all: ReadonlyArray<McpServer> = [
+      { ...server, transport },
+      { ...server, name: "off-here", transport, inProject: false },
+      { ...server, name: "on-here", enabled: false, transport, inProject: true },
+      { ...server, name: "broken", transport, problem: "API_KEY is not set." },
+    ]
+    expect(usableServers(all).map(({ name }) => name)).toEqual(["docs", "on-here"])
   })
 })
 

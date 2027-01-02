@@ -58,6 +58,8 @@ export const ProjectSettings = Schema.Struct({
   worktreeOnEnd: WorktreeOnEnd,
   trustRepositorySettings: Schema.Boolean,
   sensitivePaths: SensitivePaths,
+  /** The MCP servers this project turns on or off for itself, by name. */
+  mcpServers: Schema.Record(Schema.String, Schema.Boolean),
   trustedRepoConfig: Schema.NullOr(Schema.String),
   permissionRules: PermissionRules,
   spendCaps: SpendCaps,
@@ -80,6 +82,7 @@ export const DEFAULT_PROJECT_SETTINGS: ProjectSettings = {
   worktreeOnEnd: "ask",
   trustRepositorySettings: false,
   sensitivePaths: DEFAULT_SENSITIVE_PATHS,
+  mcpServers: {},
   trustedRepoConfig: null,
   permissionRules: [],
   spendCaps: NO_SPEND_CAPS,
@@ -120,6 +123,9 @@ export const StoredProjectSettings = Schema.Struct({
   ),
   sensitivePaths: Schema.Array(Schema.String).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed(DEFAULT_SENSITIVE_PATHS)),
+  ),
+  mcpServers: Schema.Record(Schema.String, Schema.Boolean).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed({})),
   ),
   trustedRepoConfig: Schema.NullOr(Schema.String).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed(null)),

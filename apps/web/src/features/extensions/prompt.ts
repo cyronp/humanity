@@ -89,4 +89,4 @@ export const TRANSPORT_LABELS: Record<McpTransport["_tag"], string> = {
 }
 
 export const usableServers = (servers: ReadonlyArray<McpServer>) =>
-  servers.filter((server) => server.enabled)
+  servers.filter((server) => (server.inProject ?? server.enabled) && server.problem === undefined)
