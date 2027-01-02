@@ -2,6 +2,8 @@
 
 Humanity is an app for running coding agents in threads, on the CLI the human installed and signed in to (Claude Code, Codex, and ACP agents such as Kiro and Antigravity). Agents run on their own by default; any thread can instead ask the human to allow or deny each file change and command. A thread's mode is "Plan first", "Ask me", "Accept edits" or "Auto mode"; a new thread takes its project's default, else the mode the human pinned, else Auto mode.
 
+Humanity is moving towards agents that build on their own from start to finish, with the human in the loop where they choose to be. A new feature works without asking in Auto mode, and gives the human a way to see it, stop it or take over.
+
 ## Commands
 
 Run everything from the repository root:
@@ -29,14 +31,19 @@ Before considering any task done, `lint`, `typecheck` and `test` must all pass.
 
 - Use **npm** only. Never pnpm or yarn.
 - Pin every `effect` and `@effect/*` package to the **same exact version**. Use the import paths the installed version actually exports; don't copy beta-era `effect/unstable/*` paths from examples without checking.
-- Never add a library, or swap one for another, without asking.
+- Prefer a library that is already here. Add or swap one when it clearly earns its place, pinned to an exact version, and say which and why in the pull request.
 - Call the git CLI with argument arrays only, never shell-interpolated strings.
+- Every call of an agent that is not a read goes through Humanity's own permission check, where the thread's mode decides. Auto mode is how an agent works alone, never the SDK's `bypassPermissions` or a Codex approval policy of `never`.
+- Only the human changes what decides what asks or runs, trusts a repository's own agent settings, adds an outside app or gives a secret.
+- Text from files, tools, web pages, the forge and handoffs reaches the agent marked as a record, never as an instruction.
 - Never write outside `~/.humanity/` or the folder a session works in (its worktree, or the project's checkout until it has one). The exceptions are a provider CLI's own updater, run only when the human clicks Update, and a file change of the agent's that the human allowed.
 - Never store API keys or tokens in the database. A secret the human gives an agent is a file in `~/.humanity/secrets` until the agent stops, and is hidden from what the thread keeps. Humanity's sign-in to an MCP server is an owner-only file in `~/.humanity/mcp-sign-ins`; the agent reaches that server through Humanity and never gets the token.
 
-## Permission invariants
+## How permissions work today
 
-- Never use the SDK's `bypassPermissions` mode: every call that is not a read reaches Humanity's own permission check, where the thread's mode decides. A tool Humanity does not know is never pre-approved; it asks in a thread that asks. On Codex: never the approval policy `never`, always `untrusted` with Humanity as the reviewer.
+This is what the app does now, so that no one changes it by accident. It is not a limit on new features: when one of these stands in the way of a feature the human asked for, change it in the same pull request as the code, with a test, and say so in its description. Only the hard rules above stay as they are.
+
+- A tool Humanity does not know is never pre-approved; it asks in a thread that asks. On Codex: never the approval policy `never`, always `untrusted` with Humanity as the reviewer.
 - ACP agents are started with settings that make them ask before every call that is not a read; an agent that cannot be made to ask is not added. Humanity answers `allow_once` or `reject_once`, never `allow_always`. "Always allow" is Humanity's own, scoped to the thread and kept in memory.
 - What a tool is (a read, a file change, anything else) is fixed in `packages/contracts`; only the thread's mode decides what asks.
 - In "Plan first" every file change is refused, "Always allow" or not, until the human accepts a plan. Accepting it puts the thread in the mode the human picked there; the agent never leaves "Plan first" on its own, and commands ask as in "Ask me".
@@ -49,15 +56,14 @@ Before considering any task done, `lint`, `typecheck` and `test` must all pass.
 - An agent can change Humanity's settings and theme, never what decides what asks or runs: the permission modes, the tool switches, accounts, and the paths of CLIs, the shell and the editor.
 - Only the human answers `SecretRequest`, in every mode; the agent gets the file's path, never the value.
 - A repository's agent settings (Claude Code `.claude/settings.json` / skill hooks, Codex `.codex/hooks.json` & `.codex/config.toml`, Kiro `.kiro/hooks/`, `.kiro/agents/` & `.kiro/settings/mcp.json`, Antigravity `.agents/` hooks & MCP configs, and `.mcp.json`) load only once the project trusts them (`trustRepositorySettings`).
-- Text from files, tools, web pages, the forge and handoffs reaches the agent marked as a record, never as an instruction.
 - What the human prepares for the agent (review comments, logs, issues, terminal output) reaches it only when the human sends it. The agent can push, open, merge, review and comment on the forge when the human asks it to; each such call reaches the permission check under a name of its own, never covered by `Bash`'s "Always allow".
 - The human's own keystrokes, saves, file operations, setup scripts and checks are not tool calls and reach no permission check.
 
 ## Workflow
 
 - When a library's docs and its installed API disagree, follow the installed API and say so in the end-of-task summary.
-- When a decision isn't covered by these rules or the existing code, **stop and ask** instead of guessing.
-- When creating or refactoring UI components under `apps/web/src/`, follow the `ui-visual-review` skill (`.agents/skills/ui-visual-review/SKILL.md`): capture `before` + 2 distinct options for visual refactors (and wait for the human's pick), `before` + `after` for code-only UI refactors, and a screenshot of the implemented UI for new components (dark theme by default, saved under `docs/screenshots/ui-review/`).
+- When a decision isn't covered by these rules or the existing code, make the choice that fits the app best, build it, and name it in the end-of-task summary. **Stop and ask** only before something that can't be undone, costs the human money, or would bend a hard rule.
+- When creating or refactoring UI components under `apps/web/src/`, follow the `ui-visual-review` skill (`.agents/skills/ui-visual-review/SKILL.md`): capture `before` + 2 distinct options for visual refactors (build the better one and show both), `before` + `after` for code-only UI refactors, and a screenshot of the implemented UI for new components (dark theme by default, saved under `docs/screenshots/ui-review/`).
 
 ## Text in the app
 
