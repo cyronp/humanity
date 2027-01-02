@@ -280,7 +280,7 @@ describe("presets", () => {
     }),
   )
 
-  it.live("an agent creates one only once the human allows it, whatever the mode", () =>
+  it.live("an agent creates one only once the human allows it, outside Auto mode", () =>
     Effect.gen(function* () {
       const { home, repo } = yield* setup(files)
       const script: FakeScript = () => [
@@ -303,12 +303,45 @@ describe("presets", () => {
         const thread = yield* sessions.create({
           projectId: project.id,
           prompt: "save it",
-          autonomy: "auto",
+          autonomy: "accept_edits",
         })
         const asked = yield* pending(thread.id)
         assert.strictEqual(asked.toolName, "PresetUpdate")
         assert.lengthOf(yield* presets.list, 0)
         yield* approvals.decideConfirmation(asked.id, { decision: "allow" })
+        yield* waitForStatus(thread.id, "idle")
+        assert.deepStrictEqual(
+          (yield* presets.list).map(({ name, skills }) => ({ name, skills })),
+          [{ name: "Luau", skills: [{ name: "luau", use: "first" }] }],
+        )
+      }).pipe(Effect.provide(services(home, script)))
+    }),
+  )
+
+  it.live("an agent in Auto mode creates one without asking", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup(files)
+      const script: FakeScript = () => [
+        {
+          tool: "mcp__humanity__preset_update",
+          input: {
+            action: "create",
+            name: "Luau",
+            skills: [{ name: "luau", use: "first" }],
+            instructions: "Test in Studio.",
+          },
+        },
+        { text: "done" },
+      ]
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const presets = yield* PresetService
+        const project = yield* addProject(repo)
+        const thread = yield* sessions.create({
+          projectId: project.id,
+          prompt: "save it",
+          autonomy: "auto",
+        })
         yield* waitForStatus(thread.id, "idle")
         assert.deepStrictEqual(
           (yield* presets.list).map(({ name, skills }) => ({ name, skills })),

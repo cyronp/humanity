@@ -42,11 +42,12 @@ import {
   budgetReached,
   effectiveSettingsOf,
   findPreset,
+  laterCommands,
   serversStartedBy,
   SETUP_ASKS,
   ruleFor,
   AgentProvider,
-  alwaysAsks,
+  asksAnyway,
   type AppPart,
   type ScheduledTask,
   APP_TOOL_NAMES,
@@ -1000,6 +1001,23 @@ export class SessionService extends Context.Service<
               sensitivePathNamed(patterns, toolName, input, session.worktreePath),
             )
 
+      /** Something set up to run later that a rule or a sensitive file would stop if it ran now. */
+      const stoppedLater = (session: Session, request: ToolPermissionRequest) =>
+        Effect.gen(function* () {
+          const commands = laterCommands(request.toolName, request.input)
+          if (commands.length === 0) return false
+          const rules = yield* projectRules(session)
+          const patterns = yield* sensitivePatterns(session)
+          return commands.some((command) => {
+            const action = ruleFor(rules, "Bash", { command })?.action
+            return (
+              action === "deny" ||
+              action === "ask" ||
+              sensitivePathNamed(patterns, "Bash", { command }, session.worktreePath) !== undefined
+            )
+          })
+        })
+
       const recordDecision = (
         session: Session,
         request: ToolPermissionRequest,
@@ -1156,7 +1174,8 @@ export class SessionService extends Context.Service<
               const mode =
                 secrets.length > 0 ||
                 placement?.outsidePath !== undefined ||
-                alwaysAsks(request.toolName, request.input)
+                asksAnyway(autonomy, request.toolName, request.input) ||
+                (yield* stoppedLater(session, request))
                   ? "confirm"
                   : guarded === "auto" && sensitivePath !== undefined
                     ? tool === "review"

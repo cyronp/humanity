@@ -5,7 +5,7 @@ import {
   SETUP_ASKS,
   SETUP_TOOL_NAMES,
 } from "./Policy.ts"
-import type { SetupToolName } from "./Policy.ts"
+import type { Autonomy, SetupToolName } from "./Policy.ts"
 import { REPEAT_WORDS, type ScheduleRepeat } from "./Schedule.ts"
 import { colorThemeName } from "./Theme.ts"
 
@@ -39,9 +39,10 @@ export interface SetupCall {
   readonly done: string
   readonly about: string | undefined
   readonly rows: ReadonlyArray<{ readonly label: string; readonly value: string }>
-  readonly runsLater: boolean
+  /** `later` runs later on its own, so it asks in every mode but Auto. `always` asks in Auto too. */
+  readonly guard: "later" | "always" | undefined
   readonly onlyHuman: boolean
-  /** Why it asks in every mode, when the usual reason does not say it. */
+  /** Why it asks, when the usual reason does not say it. */
   readonly why: string | undefined
 }
 
@@ -99,8 +100,14 @@ const SERVER_WORDS: Readonly<Record<string, readonly [string, string, string]>> 
   remove: ["Remove", "Removing", "Removed"],
 }
 
-type Told = Omit<SetupCall, "tool" | "runsLater" | "onlyHuman" | "why"> &
-  Partial<Pick<SetupCall, "runsLater" | "onlyHuman" | "why">>
+/** What undoes a choice of the human's, or cannot be undone. */
+const SERVER_ASKS: Readonly<Record<string, Pick<SetupCall, "guard" | "why">>> = {
+  enable: { guard: "always", why: "It was turned off." },
+  remove: { guard: "always", why: "It is gone for good." },
+}
+
+type Told = Omit<SetupCall, "tool" | "guard" | "onlyHuman" | "why"> &
+  Partial<Pick<SetupCall, "guard" | "onlyHuman" | "why">>
 
 const reading = (what: string): Told => ({
   asks: `Read ${what}`,
@@ -119,7 +126,7 @@ const projectCall = (fields: Fields): Told => {
     done: "Changed the project's settings",
     about: changed.map(([, label]) => label).join(", "),
     rows: changed.map(([field, label]) => ({ label, value: shown(fields[field]) })),
-    runsLater: RUN_LATER.some((field) => fields[field] !== undefined),
+    guard: RUN_LATER.some((field) => fields[field] !== undefined) ? "later" : undefined,
   }
 }
 
@@ -138,7 +145,7 @@ const startCall = (fields: Fields): Told => {
       ...(preset === undefined ? [] : [{ label: "Preset", value: preset }]),
       ...(thread === undefined ? [] : [{ label: "Thread", value: thread }]),
     ],
-    runsLater: true,
+    guard: "always",
     why: "You turned it off for other threads.",
   }
 }
@@ -163,7 +170,7 @@ const serverCall = (fields: Fields): Told => {
       ...(command === undefined ? [] : [{ label: "Command", value: [command, ...args].join(" ") }]),
       ...(url === undefined ? [] : [{ label: "Address", value: url }]),
     ],
-    runsLater: true,
+    ...(SERVER_ASKS[text(fields["action"]) ?? ""] ?? { guard: "later" }),
   }
 }
 
@@ -193,6 +200,12 @@ const listRow = (
   ]
 }
 
+/** Starting a server the human turned off is theirs to allow. */
+const startsGuard = (fields: Fields): Pick<SetupCall, "guard"> & { readonly why?: string } =>
+  listOf(fields["starts"]).length === 0
+    ? { guard: "later" }
+    : { guard: "always", why: "It starts an MCP server that is off." }
+
 const PRESET_WORDS: Readonly<Record<string, readonly [string, string, string]>> = {
   create: ["Create a preset", "Creating a preset", "Created a preset"],
   update: ["Change a preset", "Changing a preset", "Changed a preset"],
@@ -221,9 +234,11 @@ const presetCall = (fields: Fields): Told => {
       ...(fields["instructions"] === undefined
         ? []
         : [{ label: "Instructions", value: shown(fields["instructions"]) }]),
+      ...listRow("MCP servers started", fields["starts"], undefined, nameOf),
     ],
-    runsLater: true,
-    why: action === "delete" ? "It is gone for good." : "New threads follow it without asking you.",
+    ...(action === "delete"
+      ? { guard: "always", why: "It is gone for good." }
+      : { why: "New threads follow it without asking you.", ...startsGuard(fields) }),
   }
 }
 
@@ -318,7 +333,7 @@ const scheduleCall = (fields: Fields): Told => {
       ...listRow("MCP servers started", fields["starts"], undefined, nameOf),
       ...(fields["worktree"] === true ? [{ label: "Worktree", value: "Its own" }] : []),
     ],
-    runsLater: true,
+    ...startsGuard(fields),
   }
 }
 
@@ -371,7 +386,7 @@ export const setupCall = (toolName: string, input: unknown): SetupCall | undefin
   const tool = setupToolOf(toolName)
   if (tool === undefined) return undefined
   return {
-    runsLater: false,
+    guard: undefined,
     onlyHuman: false,
     why: undefined,
     ...CALLS[tool](fieldsOf(input)),
@@ -379,7 +394,31 @@ export const setupCall = (toolName: string, input: unknown): SetupCall | undefin
   }
 }
 
-export const alwaysAsks = (toolName: string, input: unknown): boolean => {
+/** The commands a call sets up to run later, so a project's rules and sensitive files hold for them. */
+export const laterCommands = (toolName: string, input: unknown): ReadonlyArray<string> => {
+  const tool = setupToolOf(toolName)
+  const fields = fieldsOf(input)
+  if (tool === "mcp_server_update" && fields["action"] === "add") {
+    return [
+      [fields["command"], ...listOf(fields["args"])].map((word) => text(word) ?? "").join(" "),
+    ]
+      .map((line) => line.trim())
+      .filter((line) => line !== "")
+  }
+  if (tool !== "project_update") return []
+  return [
+    fields["setup_script"],
+    fields["teardown_script"],
+    ...listOf(fields["checks"]).map((check) => fieldsOf(check)["command"]),
+  ].flatMap((command) => text(command) ?? [])
+}
+
+/** What asks whatever the human allowed before in the thread. */
+export const asksAnyway = (autonomy: Autonomy, toolName: string, input: unknown): boolean => {
   const call = setupCall(toolName, input)
-  return call?.runsLater === true || call?.onlyHuman === true
+  return (
+    call?.onlyHuman === true ||
+    call?.guard === "always" ||
+    (call?.guard === "later" && autonomy !== "auto")
+  )
 }

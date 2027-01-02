@@ -729,24 +729,79 @@ describe("autonomy", () => {
     )
   }
 
-  it.live("auto asks each time before something is set to run later", () =>
+  it.live("auto sets up what runs later, and asks each time before a server is removed", () =>
     Effect.gen(function* () {
       const { home, repo } = yield* setup()
-      const add = { action: "add", name: "docs", command: "npx" }
       const script: FakeScript = () => [
-        { tool: "ProjectUpdate", input: { merge_method: "squash" } },
-        { tool: "McpServerUpdate", input: add },
-        { tool: "McpServerUpdate", input: { ...add, name: "more" } },
+        { tool: "McpServerUpdate", input: { action: "add", name: "docs", command: "npx" } },
+        { tool: "McpServerUpdate", input: { action: "remove", name: "docs" } },
+        { tool: "McpServerUpdate", input: { action: "remove", name: "more" } },
         { text: "Done." },
       ]
       yield* Effect.gen(function* () {
         const approvals = yield* ApprovalService
         const { session } = yield* createWith(repo, "auto")
         const first = yield* pendingConfirmation(session.id)
-        assert.strictEqual(first.toolName, "McpServerUpdate")
+        assert.deepInclude(first.input, { action: "remove", name: "docs" })
         yield* approvals.decideConfirmation(first.id, { decision: "allow", allowForSession: true })
         const second = yield* pendingConfirmation(session.id)
         assert.deepInclude(second.input, { name: "more" })
+        yield* approvals.decideConfirmation(second.id, { decision: "allow" })
+        yield* waitForStatus(session.id, "idle")
+      }).pipe(Effect.provide(services(home, script)))
+    }),
+  )
+
+  it.live("accept edits asks each time before something is set to run later", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      const add = { action: "add", name: "docs", command: "npx" }
+      const script: FakeScript = () => [
+        { tool: "McpServerUpdate", input: add },
+        { tool: "McpServerUpdate", input: { ...add, name: "more" } },
+        { text: "Done." },
+      ]
+      yield* Effect.gen(function* () {
+        const approvals = yield* ApprovalService
+        const { session } = yield* createWith(repo, "accept_edits")
+        const first = yield* pendingConfirmation(session.id)
+        yield* approvals.decideConfirmation(first.id, { decision: "allow", allowForSession: true })
+        const second = yield* pendingConfirmation(session.id)
+        assert.deepInclude(second.input, { name: "more" })
+        yield* approvals.decideConfirmation(second.id, { decision: "allow" })
+        yield* waitForStatus(session.id, "idle")
+      }).pipe(Effect.provide(services(home, script)))
+    }),
+  )
+
+  it.live("auto asks before a script that a rule or a sensitive file would stop", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      const script: FakeScript = () => [
+        { tool: "ProjectUpdate", input: { setup_script: "npm ci" } },
+        { tool: "ProjectUpdate", input: { setup_script: "npm ci\ncat .env" } },
+        { tool: "ProjectUpdate", input: { checks: [{ name: "ship", command: "git push -f" }] } },
+        { text: "Done." },
+      ]
+      yield* Effect.gen(function* () {
+        const approvals = yield* ApprovalService
+        const projects = yield* ProjectService
+        const project = yield* addProject(repo)
+        yield* projects.setSettings(project.id, {
+          ...project.settings,
+          sensitivePaths: [".env"],
+          permissionRules: [{ action: "deny", kind: "command", pattern: "git push*" }],
+        })
+        const session = yield* (yield* SessionService).create({
+          projectId: project.id,
+          prompt: "Make the changes",
+          autonomy: "auto",
+        })
+        const first = yield* pendingConfirmation(session.id)
+        assert.deepInclude(first.input, { setup_script: "npm ci\ncat .env" })
+        yield* approvals.decideConfirmation(first.id, { decision: "allow" })
+        const second = yield* pendingConfirmation(session.id)
+        assert.property(second.input, "checks")
         yield* approvals.decideConfirmation(second.id, { decision: "allow" })
         yield* waitForStatus(session.id, "idle")
       }).pipe(Effect.provide(services(home, script)))
