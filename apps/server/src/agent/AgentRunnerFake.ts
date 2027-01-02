@@ -1,4 +1,5 @@
 import {
+  type AgentCommand,
   HUMANITY_MCP_SERVER,
   parseMcpToolName,
   type ReasoningEffort,
@@ -33,6 +34,7 @@ export type FakeStep =
   | { readonly hang: true }
   | { readonly wait: true }
   | { readonly suggestion: string }
+  | { readonly commands: ReadonlyArray<AgentCommand> }
   | { readonly raw: Record<string, unknown> }
   | { readonly afterwards: ReadonlyArray<FakeStep> }
 
@@ -219,6 +221,10 @@ export const AgentRunnerFake = (script: FakeScript) =>
                 }
                 if ("suggestion" in step) {
                   suggestion = step.suggestion
+                  continue
+                }
+                if ("commands" in step) {
+                  yield* options.onCommands?.(step.commands) ?? Effect.void
                   continue
                 }
                 if ("raw" in step) {

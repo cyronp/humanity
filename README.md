@@ -26,6 +26,7 @@
 - **Threads, side by side.** Run as many agents as you like, across projects and providers. The sidebar shows which are working, which need you and which stopped on an error, and <kbd>Alt</kbd>+click opens one beside the thread you're in.
 - **Threads without a project.** Pick _No project_ to research something or run checks on your computer. The thread gets a folder of its own instead of a repository and a branch.
 - **Autonomy per thread.** _Auto mode_ runs everything, _Accept edits_ asks before commands and tools, _Ask me_ shows every file change as a diff and every command before it runs, and _Plan first_ changes no file until you accept the agent's plan.
+- **The agent's own commands.** `/` in a thread also lists what its agent takes: `/compact` on Claude Code and Codex, your own Claude Code commands, and whatever an ACP agent offers.
 - **Goals.** Type `/goal` and an objective in an idle thread. Pick a turn limit and whether to delegate or run checks. The agent goes on by itself within that limit, under the thread's permissions. It waits for the agents it handed work to and picks up their results, and one task can start after another. Pause it whenever you like; it goes on after a restart.
 - **Agents that split the work.** In Auto mode, an agent can give parts of a big task to up to four others, each in its own worktree, and bring the results together.
 - **Keeps working while you are away.** The desktop app keeps the computer awake while agents work, and can open in the tray when you sign in.

@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react"
-import type { McpServer, ProjectId } from "@humanity/contracts"
+import type { McpServer, ProjectId, Skill } from "@humanity/contracts"
 import { AsyncResult } from "effect/reactivity"
 import { extensionsAtom } from "./atoms.ts"
 import { usableServers } from "./prompt.ts"
@@ -12,4 +12,11 @@ export const useServers = (projectId: ProjectId | undefined): ReadonlyArray<McpS
   return projectId !== undefined && AsyncResult.isSuccess(result)
     ? usableServers(result.value.mcpServers)
     : NO_SERVERS
+}
+
+const NO_SKILLS: ReadonlyArray<Skill> = []
+
+export const useSkills = (projectId: ProjectId | undefined): ReadonlyArray<Skill> => {
+  const result = useAtomValue(extensionsAtom(projectId ?? null))
+  return projectId !== undefined && AsyncResult.isSuccess(result) ? result.value.skills : NO_SKILLS
 }

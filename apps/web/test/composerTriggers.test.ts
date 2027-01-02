@@ -7,7 +7,7 @@ import {
   skillQuery,
   slashOptions,
 } from "@/features/chat/composerKeys"
-import { SLASH_COMMANDS } from "@/features/chat/slashCommands"
+import { agentSlashCommands, SLASH_COMMANDS } from "@/features/chat/slashCommands"
 
 describe("$ skill trigger", () => {
   it("detects $ triggers at start and mid-sentence", () => {
@@ -76,5 +76,36 @@ describe("the servers under /mcp", () => {
 
   it("is offered as a command", () => {
     expect(slashOptions(SLASH_COMMANDS, [], "mcp")[0]).toMatchObject({ command: { name: "mcp" } })
+  })
+})
+
+describe("the agent's own commands", () => {
+  const command = (name: string) => ({ name, description: `What ${name} does`, hint: "" })
+  const offered = agentSlashCommands(
+    [command("compact"), command("model"), command("side"), command("btw"), command("tidy")],
+    "Claude Code",
+    [
+      {
+        name: "tidy",
+        description: "",
+        source: "user",
+        invocation: "/tidy",
+        instructions: null,
+        location: "/skills/tidy",
+        nativeTo: ["claude-code"],
+      },
+    ],
+  )
+
+  it("leave out what Humanity or a skill already offers", () => {
+    expect(offered.map(({ name }) => name)).toEqual(["compact"])
+  })
+
+  it("are found by name and by agent, and go in as text", () => {
+    const all = [...SLASH_COMMANDS, ...offered]
+    expect(slashOptions(all, [], "compa")[0]).toMatchObject({
+      command: { name: "compact", run: { kind: "prefix", prefix: "/compact " } },
+    })
+    expect(slashOptions(all, [], "claude code")).toHaveLength(1)
   })
 })

@@ -10,7 +10,12 @@ import {
   slashOptions,
   slashQuery,
 } from "./composerKeys.ts"
-import { CREATE_PRESET, SLASH_COMMANDS, type SlashCommandAction } from "./slashCommands.ts"
+import {
+  CREATE_PRESET,
+  SLASH_COMMANDS,
+  type SlashCommand,
+  type SlashCommandAction,
+} from "./slashCommands.ts"
 
 export interface SlashMenuState {
   readonly options: ReadonlyArray<SlashOption>
@@ -20,6 +25,7 @@ export interface SlashMenuState {
   readonly pick: (option: SlashOption) => void
 }
 
+const NO_COMMANDS: ReadonlyArray<SlashCommand> = []
 const NO_OPTIONS: ReadonlyArray<SlashOption> = []
 
 export const useSlashMenu = ({
@@ -33,6 +39,7 @@ export const useSlashMenu = ({
   onPreset,
   onCommandAction,
   servers,
+  agentCommands = NO_COMMANDS,
   inThread = false,
 }: {
   readonly text: string
@@ -45,16 +52,20 @@ export const useSlashMenu = ({
   readonly onPreset?: ((preset: Preset) => void) | undefined
   readonly onCommandAction?: ((action: SlashCommandAction) => void) | undefined
   readonly servers: ReadonlyArray<McpServer>
+  /** What the thread's own agent takes. */
+  readonly agentCommands?: ReadonlyArray<SlashCommand> | undefined
   readonly inThread?: boolean | undefined
 }) => {
   const availableCommands = useMemo(
-    () =>
-      SLASH_COMMANDS.filter(
+    () => [
+      ...SLASH_COMMANDS.filter(
         (command) =>
           (inThread || !command.threadOnly) &&
           (command.name !== CREATE_PRESET || presets?.length === 0),
       ),
-    [inThread, presets],
+      ...agentCommands,
+    ],
+    [inThread, presets, agentCommands],
   )
   const [dismissed, setDismissed] = useState<string>()
   const [highlight, setHighlight] = useState({ query: "", index: 0 })

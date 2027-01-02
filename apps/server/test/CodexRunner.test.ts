@@ -347,6 +347,22 @@ describe("a Codex run", () => {
     }).pipe(Effect.scoped),
   )
 
+  it.live("compacts when asked to, and keeps what it was going to be told", () =>
+    Effect.gen(function* () {
+      const codex = yield* fakeCodex
+      const run = yield* startCodexRun(codex.connect)(runOptions(allow))
+      yield* run.send({ text: "/compact", attachments: [] })
+      const compacted = yield* waitFor(codex)("thread/compact/start")
+      assert.deepStrictEqual(compacted?.params, { threadId: "thread-1" })
+      assert.lengthOf(codex.called("turn/start"), 0)
+      yield* codex.notify("turn/started", { turn: { id: "turn-1" } })
+      yield* codex.endTurn("turn-1")
+      yield* run.send({ text: "/compactor is a word", attachments: [] })
+      yield* waitFor(codex)("turn/start")
+      assert.lengthOf(codex.called("thread/compact/start"), 1)
+    }).pipe(Effect.scoped),
+  )
+
   it.live("stops the agents Codex spawned together with the turn", () =>
     Effect.gen(function* () {
       const codex = yield* fakeCodex

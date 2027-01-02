@@ -636,6 +636,7 @@ export function Workspace({
                     capabilities={view.capabilities}
                     stopped={view.error}
                     suggestion={view.suggestion}
+                    commands={view.commands}
                     history={history}
                   />
                 )}

@@ -1,3 +1,4 @@
+import { type AgentCommand } from "@humanity/contracts"
 import { assert, describe, it } from "@effect/vitest"
 import { Deferred, Effect, Fiber, Stream } from "effect"
 import { TestClock } from "effect/testing"
@@ -212,6 +213,35 @@ describe("an ACP run", () => {
       })
       assert.deepStrictEqual(yield* run.contextUsage, { usedTokens: 1200, maxTokens: 200000 })
     }),
+  )
+
+  it.live("says which commands the agent takes", () =>
+    Effect.gen(function* () {
+      const agent = yield* fakeAgent()
+      const offered: Array<ReadonlyArray<AgentCommand>> = []
+      const run = yield* startAcpRun(
+        agent.connect,
+        profile,
+      )(
+        runOptions(allow, {
+          onCommands: (commands) => Effect.sync(() => void offered.push(commands)),
+        }),
+      )
+      yield* run.send({ text: "Go", attachments: [] })
+      yield* waitFor(agent)("session/prompt")
+      const availableCommands = [
+        { name: "web", description: "Search the web", input: { hint: "what to look for" } },
+        { name: "/test", input: null },
+      ]
+      yield* agent.update("available_commands_update", { availableCommands })
+      yield* agent.update("available_commands_update", { availableCommands: [] }, "session-2")
+      assert.deepStrictEqual(offered, [
+        [
+          { name: "web", description: "Search the web", hint: "what to look for" },
+          { name: "test", description: "", hint: "" },
+        ],
+      ])
+    }).pipe(Effect.scoped),
   )
 
   it.live("never reuses a plan update's id in a later run of the same thread", () =>

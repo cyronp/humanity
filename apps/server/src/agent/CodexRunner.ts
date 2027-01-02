@@ -1,5 +1,7 @@
+import { COMPACT } from "./agentCommands.ts"
 import {
   AUTO_TOOLS,
+  commandIn,
   type ContextUsage,
   HUMANITY_MCP_SERVER,
   OPEN_THREAD_TOOL_NAME,
@@ -566,18 +568,22 @@ export const startCodexRun =
           usedBeforeTurn = usage?.total
           const turnModel = model ?? (modelOverridden ? defaultModel : undefined)
           const turnEffort = effort ?? (effortOverridden ? defaultEffort : undefined)
-          const told = notes.splice(0)
+          // Codex has no commands of its own over this connection, only this request.
+          const compacts = commandIn(message.text, [COMPACT]) !== undefined
+          const told = compacts ? [] : notes.splice(0)
           const running = Effect.gen(function* () {
             const started = yield* Effect.result(
-              connected.request("turn/start", {
-                threadId: thread,
-                input: codexUserInput(yield* withMentions(options.cwd, message), told),
-                approvalPolicy: APPROVAL_POLICY,
-                approvalsReviewer: APPROVALS_REVIEWER,
-                sandboxPolicy: { type: "dangerFullAccess" },
-                ...(turnModel === undefined ? {} : { model: turnModel }),
-                ...(turnEffort === undefined ? {} : { effort: turnEffort }),
-              }),
+              compacts
+                ? connected.request("thread/compact/start", { threadId: thread })
+                : connected.request("turn/start", {
+                    threadId: thread,
+                    input: codexUserInput(yield* withMentions(options.cwd, message), told),
+                    approvalPolicy: APPROVAL_POLICY,
+                    approvalsReviewer: APPROVALS_REVIEWER,
+                    sandboxPolicy: { type: "dangerFullAccess" },
+                    ...(turnModel === undefined ? {} : { model: turnModel }),
+                    ...(turnEffort === undefined ? {} : { effort: turnEffort }),
+                  }),
             )
             if (started._tag === "Failure") {
               notes.unshift(...told)

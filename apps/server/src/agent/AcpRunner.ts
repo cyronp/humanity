@@ -34,6 +34,7 @@ import {
   SessionResponse,
   type SessionModels,
   type SessionModes,
+  CommandsUpdate,
   SessionUpdate,
   ToolCallFields,
   UsageUpdate,
@@ -129,6 +130,7 @@ export const ACP_STOP_GRACE = "15 seconds"
 
 const decodeSession = decode(SessionResponse)
 const decodeUpdate = decode(SessionUpdate)
+const decodeCommands = decode(CommandsUpdate)
 const decodeChunk = decode(ChunkUpdate)
 const decodeToolCall = decode(ToolCallFields)
 const decodeUsage = decode(UsageUpdate)
@@ -666,6 +668,19 @@ export const startAcpRun =
           const notified = decodeUpdate(params)
           if (Option.isNone(notified)) return yield* logUnreadable(method, params)
           const raw = (params as { readonly update: AcpUpdate }).update
+          if (raw.sessionUpdate === "available_commands_update") {
+            // Some say it before the session's own id has come back.
+            if (sessionId !== undefined && notified.value.sessionId !== sessionId) return
+            const offered = decodeCommands(raw)
+            if (Option.isNone(offered)) return yield* logUnreadable(raw.sessionUpdate, raw)
+            return yield* options.onCommands?.(
+              offered.value.availableCommands.map(({ name, description, input }) => ({
+                name: name.replace(/^\//, ""),
+                description: description ?? "",
+                hint: input?.hint ?? "",
+              })),
+            ) ?? Effect.void
+          }
           if (notified.value.sessionId !== sessionId) {
             // A sub-agent's session: only what it asked Humanity about is shown here.
             const call = Option.getOrUndefined(decodeToolCall(raw))
@@ -760,8 +775,6 @@ export const startAcpRun =
               }
               return
             }
-            case "available_commands_update":
-              return
           }
         })
 

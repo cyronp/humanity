@@ -1,3 +1,4 @@
+import { claudeCommands } from "./agentCommands.ts"
 import { claudeLaunchOptions, setupVariables } from "./agentSetup.ts"
 import {
   type CanUseTool,
@@ -493,6 +494,13 @@ export const AgentRunnerLive = Layer.effect(
                 Effect.timeoutOption(MCP_WAIT),
                 Effect.asVoid,
               )
+        const tellCommands = (commands: Parameters<typeof claudeCommands>[0]) =>
+          options.onCommands?.(claudeCommands(commands)) ?? Effect.void
+        // A run that ends before it answers has nothing to offer, and says so elsewhere.
+        handle.supportedCommands().then(
+          (commands) => runPromise(tellCommands(commands)).catch(() => {}),
+          () => {},
+        )
         const waiting = new Set<Deferred.Deferred<void>>()
         const dropped = yield* Queue.unbounded<unknown>()
 
@@ -508,6 +516,12 @@ export const AgentRunnerLive = Layer.effect(
             Stream.fromAsyncIterable(
               handle,
               (cause) => new AgentRunError({ message: errorMessage(cause) }),
+            ).pipe(
+              Stream.tap((message) =>
+                message.type === "system" && message.subtype === "commands_changed"
+                  ? tellCommands(message.commands)
+                  : Effect.void,
+              ),
             ),
             Stream.fromQueue(dropped),
             { haltStrategy: "left" },

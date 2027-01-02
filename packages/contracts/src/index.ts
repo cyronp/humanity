@@ -1,5 +1,6 @@
 export * from "./domain/AddedAgent.ts"
 export * from "./domain/AgentCli.ts"
+export * from "./domain/AgentCommand.ts"
 export * from "./domain/AgentSetup.ts"
 export * from "./domain/AppEvent.ts"
 export * from "./domain/Schedule.ts"
