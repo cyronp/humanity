@@ -26,6 +26,7 @@ import { describeCause } from "@/lib/errors"
 import { keys } from "@/lib/rpc"
 import {
   ProjectModel,
+  ProjectPreset,
   ProjectName,
   ProjectPullRequests,
   ProjectSensitiveFiles,
@@ -178,6 +179,7 @@ function ProjectDetail({ project }: { readonly project: Project }) {
         </dl>
         <ProjectPermissions project={project} />
         <ProjectModel project={project} />
+        <ProjectPreset project={project} />
       </SettingsRows>
       <ProjectTrust project={project} />
       <ProjectRepoConfig project={project} />

@@ -65,6 +65,7 @@ export const keys = {
   sidebarGroups: "sidebar-groups",
   bookmarks: "bookmarks",
   templates: "templates",
+  presets: "presets",
   briefing: "briefing",
   forecasts: "forecasts",
   arenaReviews: (groupId: string) => `arena-reviews:${groupId}`,

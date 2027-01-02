@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react"
 import {
   DEFAULT_SENSITIVE_PATHS,
   isBranchPrefix,
@@ -24,6 +25,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
+import { knownPresetsAtom } from "@/features/presets/atoms"
 import { renameProjectAtom, setProjectSettingsAtom } from "@/features/projects/atoms"
 import { keys } from "@/lib/rpc"
 import { CommitInput } from "@/components/CommitInput"
@@ -111,6 +113,40 @@ export function ProjectModel({ project }: { readonly project: Project }) {
         />
       </SettingsRow>
       {error !== undefined && <ErrorNote title="The model was not saved" message={error} />}
+    </>
+  )
+}
+
+const NO_PRESET = "none"
+
+export function ProjectPreset({ project }: { readonly project: Project }) {
+  const { change, error } = useProjectSettings(project)
+  const presets = useAtomValue(knownPresetsAtom)
+  const labelId = useId()
+  const current = presets.find((preset) => preset.id === project.settings.defaultPresetId)
+  return (
+    <>
+      <SettingsRow label="Preset for new threads" labelId={labelId}>
+        <Select
+          value={current?.id ?? NO_PRESET}
+          onValueChange={(value) =>
+            void change({ defaultPresetId: value === NO_PRESET ? null : value })
+          }
+        >
+          <SelectTrigger className="w-64" aria-labelledby={labelId}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={NO_PRESET}>None</SelectItem>
+            {presets.map((preset) => (
+              <SelectItem key={preset.id} value={preset.id}>
+                {preset.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </SettingsRow>
+      {error !== undefined && <ErrorNote title="The preset was not saved" message={error} />}
     </>
   )
 }

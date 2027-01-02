@@ -212,6 +212,11 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
     keywords: ["auto mode", "ask me", "accept edits", "plan first", "default"],
   },
   { section: "projects", label: "Model for new threads", keywords: ["default"] },
+  {
+    section: "projects",
+    label: "Preset for new threads",
+    keywords: ["default", "skills", "instructions"],
+  },
   { section: "projects", label: "Start new threads in a worktree" },
   { section: "projects", label: "Branch prefix", keywords: ["worktree"] },
   { section: "projects", label: "Setup script", keywords: ["worktree", "install"] },

@@ -7,6 +7,7 @@ import {
   Palette,
   Plug,
   Settings,
+  Shapes,
   SlidersHorizontal,
 } from "lucide-react"
 import { said, type ToolRenderer } from "../registry.ts"
@@ -15,6 +16,7 @@ import { Line, OutputText } from "./common.tsx"
 const ICONS: Readonly<Record<SetupToolName, LucideIcon>> = {
   project_update: SlidersHorizontal,
   mcp_server_update: Plug,
+  preset_update: Shapes,
   settings_update: Settings,
   theme_set: Palette,
   schedule_task: CalendarClock,

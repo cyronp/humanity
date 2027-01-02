@@ -243,7 +243,13 @@ export const ConfirmationCard = memo(function ConfirmationCard({
             Names <span className="font-mono">{sensitivePath}</span>
           </AsksAlwaysFlag>
         ) : runsLater ? (
-          <AsksAlwaysFlag icon={ShieldAlert} why="It runs later without asking you." />
+          <AsksAlwaysFlag
+            icon={ShieldAlert}
+            why={
+              setupCall(confirmation.toolName, confirmation.input)?.why ??
+              "It runs later without asking you."
+            }
+          />
         ) : undefined
       }
       pager={pager}
