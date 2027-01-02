@@ -119,6 +119,7 @@ const claude = Effect.sync((): StandIn => {
         return Promise.resolve()
       },
       close: () => undefined,
+      supportedCommands: () => Promise.resolve([]),
       [Symbol.asyncIterator]: () => ({
         next: async () => {
           while (events.length === 0) await new Promise<void>((resolve) => (wake = resolve))
