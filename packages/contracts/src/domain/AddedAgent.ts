@@ -1,7 +1,23 @@
 import { Schema } from "effect"
 import { ProviderConnection } from "./ProviderAccount.ts"
+import { TerminalInfo } from "./Terminal.ts"
 
 export const MAX_ADDED_AGENT_NAME = 40
+
+/** A way the agent itself offers to sign in: in the browser, or in a terminal. */
+export const AgentSignIn = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  description: Schema.String,
+})
+export type AgentSignIn = typeof AgentSignIn.Type
+
+/** Signed in, or going on in a terminal. */
+export const AgentSignInStarted = Schema.TaggedUnion({
+  Done: {},
+  InTerminal: { terminal: TerminalInfo },
+})
+export type AgentSignInStarted = typeof AgentSignInStarted.Type
 
 /** An agent the human added in Settings. It speaks ACP, and Humanity can't make it ask first. */
 export const AddedAgent = Schema.Struct({
@@ -12,6 +28,7 @@ export const AddedAgent = Schema.Struct({
   /** The newer version the public list has. */
   newer: Schema.NullOr(Schema.String),
   connection: ProviderConnection,
+  signIns: Schema.Array(AgentSignIn),
 })
 export type AddedAgent = typeof AddedAgent.Type
 
