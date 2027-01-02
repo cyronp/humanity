@@ -35,9 +35,10 @@ import {
   toolArguments,
   type VisualToolName,
 } from "@humanity/contracts"
+import type { McpUpstream } from "./McpSignIn.ts"
 import { Context, Data, Effect, Layer, Option, Schema, type Scope } from "effect"
 import { randomBytes } from "node:crypto"
-import type { AgentMcpServer } from "../agent/AgentRunner.ts"
+import type { RemoteMcpServer } from "../agent/AgentRunner.ts"
 import { THREAD_HISTORY_TOOL_DEFINITION } from "../agent/handoff.ts"
 import { THREAD_RESULT_TOOL_DEFINITION } from "../agent/threadResult.ts"
 import type { ServedSkill } from "../extensions/skillCatalog.ts"
@@ -97,6 +98,8 @@ export class OpenThreadFailed extends Data.TaggedError("OpenThreadFailed")<{
 
 export interface HumanityTools {
   readonly deferSecondaryTools?: boolean
+  /** The servers this agent reaches through Humanity, which is signed in to them. */
+  readonly upstreams?: ReadonlyMap<string, McpUpstream>
   readonly capabilities?: () => Effect.Effect<ToolText>
   readonly openThread?: (
     request: OpenThreadRequest,
@@ -617,7 +620,7 @@ const BEARER = "Bearer "
 export class HumanityMcp extends Context.Service<
   HumanityMcp,
   {
-    readonly serve: (tools: HumanityTools) => Effect.Effect<AgentMcpServer, never, Scope.Scope>
+    readonly serve: (tools: HumanityTools) => Effect.Effect<RemoteMcpServer, never, Scope.Scope>
     readonly toolsFor: (authorization: string | undefined) => HumanityTools | undefined
   }
 >()("humanity/HumanityMcp") {
@@ -637,7 +640,7 @@ export class HumanityMcp extends Context.Service<
           }),
           (token) => Effect.sync(() => threads.delete(token)),
         ).pipe(
-          Effect.map((token): AgentMcpServer => ({
+          Effect.map((token): RemoteMcpServer => ({
             type: "http",
             url,
             headers: { Authorization: `${BEARER}${token}` },

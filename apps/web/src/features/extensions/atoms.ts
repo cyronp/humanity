@@ -15,6 +15,8 @@ export const mcpServerCheckAtom = Atom.family((name: string) =>
   ),
 )
 
+export const signInMcpServerAtom = HumanityClient.mutation("Extensions.signInMcpServer")
+export const signOutMcpServerAtom = HumanityClient.mutation("Extensions.signOutMcpServer")
 export const saveMcpServerAtom = HumanityClient.mutation("Extensions.saveMcpServer")
 export const importMcpServersAtom = HumanityClient.mutation("Extensions.importMcpServers")
 export const setMcpServerEnabledAtom = HumanityClient.mutation("Extensions.setMcpServerEnabled")

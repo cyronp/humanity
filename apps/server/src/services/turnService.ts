@@ -1,6 +1,7 @@
 import type { SessionStatus } from "@humanity/contracts"
+import type { McpUpstream } from "../mcp/McpSignIn.ts"
 import { type Deferred, Effect, Option, type Scope, type Semaphore } from "effect"
-import type { AgentExtensions, AgentMcpServer, AgentRun } from "../agent/AgentRunner.ts"
+import type { AgentExtensions, AgentRun, RemoteMcpServer } from "../agent/AgentRunner.ts"
 import type { LogUnreadable } from "../agent/unreadable.ts"
 import { type TrackedTasks, runningTasksOf } from "../agent/runningTasks.ts"
 import type { SessionRepo } from "../db/SessionRepo.ts"
@@ -20,7 +21,9 @@ export interface ActiveRun {
   extensionsVersion: number
   servers: AgentExtensions["mcpServers"]
   readonly presetServers: ReadonlyArray<string>
-  readonly humanity: AgentMcpServer | undefined
+  readonly humanity: RemoteMcpServer | undefined
+  /** What its gateway reaches. Kept in step with `servers`. */
+  readonly upstreams: Map<string, McpUpstream>
   readonly repoServersOff: ReadonlyArray<string>
   handoffSent: boolean
   forking: boolean

@@ -163,7 +163,6 @@ import { basename, dirname, join } from "node:path"
 import { isDeepStrictEqual } from "node:util"
 import {
   type AgentExtensions,
-  type AgentMcpServer,
   type AgentRun,
   AgentRunner,
   type PermissionDecision,
@@ -200,6 +199,8 @@ import { ScheduleRepo } from "../db/ScheduleRepo.ts"
 import { QueueRepo, type QueuedRecord, queuedView } from "../db/QueueRepo.ts"
 import { UsageRepo } from "../db/UsageRepo.ts"
 import { DecisionRepo } from "../db/DecisionRepo.ts"
+import { throughGateway } from "../mcp/gateway.ts"
+import type { McpUpstream } from "../mcp/McpSignIn.ts"
 import { HumanityMcp, OpenThreadFailed, type OpenThreadRequest } from "../mcp/HumanityMcp.ts"
 import { makeTerminalTools, type ToolText } from "../terminal/agentTools.ts"
 import { makePreviewTools } from "../preview/agentTools.ts"
@@ -326,11 +327,16 @@ export interface SendOptions {
 }
 
 const withHumanity = (
-  added: AgentExtensions,
-  humanity: AgentMcpServer | undefined,
+  added: AgentExtensions & { readonly upstreams: ReadonlyArray<McpUpstream> },
+  humanity: ActiveRun["humanity"],
 ): AgentExtensions => ({
   mcpServers: {
     ...added.mcpServers,
+    ...(humanity === undefined
+      ? {}
+      : Object.fromEntries(
+          added.upstreams.map(({ name }) => [name, throughGateway(humanity, name)]),
+        )),
     ...(humanity === undefined ? {} : { [HUMANITY_MCP_SERVER]: humanity }),
   },
   plugins: added.plugins,
@@ -1707,12 +1713,14 @@ export class SessionService extends Context.Service<
                     readThreadHistory(entries, args),
                   )
               : undefined
+            const upstreams = new Map(added.upstreams.map((each) => [each.name, each]))
             const humanity =
               session.relation === "side"
                 ? undefined
                 : yield* mcp
                     .serve({
                       deferSecondaryTools: true,
+                      upstreams,
                       plan: planTool(session, { denied }),
                       ...(offered.openThread
                         ? {
@@ -1872,6 +1880,7 @@ export class SessionService extends Context.Service<
               servers: given.mcpServers,
               presetServers,
               humanity,
+              upstreams,
               repoServersOff: added.repoServersOff,
               handoffSent: false,
               forking: pendingFork !== null,
@@ -2032,6 +2041,8 @@ export class SessionService extends Context.Service<
         Effect.gen(function* () {
           const latest = yield* serversFor(session, state.presetServers)
           const wanted = withHumanity(latest, state.humanity)
+          state.upstreams.clear()
+          for (const each of latest.upstreams) state.upstreams.set(each.name, each)
           const sameServers =
             isDeepStrictEqual(wanted.mcpServers, state.servers) &&
             isDeepStrictEqual(latest.repoServersOff, state.repoServersOff)

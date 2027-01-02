@@ -6,13 +6,13 @@ import type { AgentMcpServer } from "../agent/AgentRunner.ts"
 import { findCommand, systemLocateOptions } from "../agent/installedCli.ts"
 import { isRecord } from "../unknown.ts"
 import { APP_VERSION } from "../version.ts"
+import { parseJson, readText, requestSameOrigin } from "./request.ts"
 
 const PROTOCOL = "2025-11-25"
 /** A first `npx` downloads the server before it answers. */
 const LOCAL_WAIT = "60 seconds"
 const REMOTE_WAIT = "15 seconds"
 const MAX_PAGES = 20
-const MAX_REPLY = 4_000_000
 
 class CheckFailed extends Data.TaggedError("CheckFailed")<{
   readonly reason: string
@@ -72,36 +72,12 @@ const countTools = (peer: Peer): Effect.Effect<McpServerCheck, CheckFailed> =>
     return { _tag: "Connected", tools }
   })
 
-const parse = (text: string): unknown => {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return undefined
-  }
-}
-
-const readText = async (response: Response, enough: (text: string) => boolean) => {
-  const reader = response.body?.getReader()
-  if (reader === undefined) return ""
-  const decoder = new TextDecoder()
-  let text = ""
-  while (text.length < MAX_REPLY) {
-    const { done, value } = await reader.read()
-    if (done) break
-    text += decoder.decode(value, { stream: true })
-    if (enough(text)) break
-  }
-  // The stream of a server that has more to say would never end.
-  await reader.cancel().catch(() => undefined)
-  return text
-}
-
 const eventsIn = (text: string): ReadonlyArray<unknown> =>
   text
     .split(/\r?\n\r?\n/)
     .slice(0, -1)
     .map((event) =>
-      parse(
+      parseJson(
         event
           .split(/\r?\n/)
           .filter((line) => line.startsWith("data:"))
@@ -125,17 +101,6 @@ const unreachable = (cause: unknown) => {
   )
 }
 
-/** Its headers hold keys, so a request never follows the server to another address. */
-const sameOrigin = async (url: string, init: RequestInit): Promise<Response> => {
-  const response = await fetch(url, { ...init, redirect: "manual" })
-  const location = response.headers.get("location")
-  if (response.status < 300 || response.status > 399 || location === null) return response
-  const next = new URL(location, url)
-  if (next.origin !== new URL(url).origin) return response
-  await response.body?.cancel()
-  return fetch(next, { ...init, redirect: "manual" })
-}
-
 const refusal = (response: Response) =>
   response.status === 401
     ? new CheckFailed({ reason: "It asks you to sign in.", signIn: true })
@@ -153,7 +118,7 @@ const httpPeer = (url: string, headers: Readonly<Record<string, string>>): Peer 
   const post = (message: Record<string, unknown>, id: number | undefined) =>
     Effect.tryPromise({
       try: async (signal) => {
-        const response = await sameOrigin(url, {
+        const response = await requestSameOrigin(url, {
           method: "POST",
           signal,
           headers: {
@@ -177,7 +142,7 @@ const httpPeer = (url: string, headers: Readonly<Record<string, string>>): Peer 
         }
         return (response.headers.get("content-type") ?? "").includes("text/event-stream")
           ? answerTo(await readText(response, (text) => answerTo(text, id) !== undefined), id)
-          : parse(await readText(response, () => false))
+          : parseJson(await readText(response))
       },
       catch: (cause) => (cause instanceof CheckFailed ? cause : unreachable(cause)),
     })
@@ -194,7 +159,7 @@ const httpPeer = (url: string, headers: Readonly<Record<string, string>>): Peer 
 const checkEvents = (url: string, headers: Readonly<Record<string, string>>) =>
   Effect.tryPromise({
     try: async (signal): Promise<McpServerCheck> => {
-      const response = await sameOrigin(url, {
+      const response = await requestSameOrigin(url, {
         signal,
         headers: { ...headers, Accept: "text/event-stream" },
       })
@@ -260,7 +225,7 @@ const stdioPeer = (
       Stream.decodeText(),
       Stream.splitLines,
       Stream.runForEach((line) => {
-        const message = parse(line)
+        const message = parseJson(line)
         const id = isRecord(message) && message["method"] === undefined ? message["id"] : undefined
         const waiter = typeof id === "number" ? waiting.get(id) : undefined
         return waiter === undefined ? Effect.void : Deferred.succeed(waiter, message)
@@ -317,7 +282,9 @@ export const checkMcpServer = (
     }),
     Effect.catch((error): Effect.Effect<McpServerCheck> =>
       Effect.succeed(
-        error.signIn === true ? { _tag: "NeedsSignIn" } : { _tag: "Failed", reason: error.reason },
+        error.signIn === true
+          ? { _tag: "NeedsSignIn", offered: false }
+          : { _tag: "Failed", reason: error.reason },
       ),
     ),
   )

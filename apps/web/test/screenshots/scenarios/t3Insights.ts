@@ -58,19 +58,25 @@ export const settingsVoice: Scenario = {
 
 export const settingsMcp: Scenario = {
   ...baseScenario({
+    "Extensions.signInMcpServer": () => value("https://linear.example/authorize"),
     "Extensions.checkMcpServer": ({ name }: { readonly name: string }) =>
-      value(name === "linear" ? { _tag: "NeedsSignIn" } : { _tag: "Connected", tools: 41 }),
+      value(
+        name === "linear"
+          ? { _tag: "NeedsSignIn", offered: true }
+          : { _tag: "Connected", tools: 41 },
+      ),
     "Extensions.list": () =>
       value({
         mcpServers: [
           {
+            signedIn: true,
             name: "github",
             source: "humanity",
             enabled: true,
             transport: {
               _tag: "http",
               url: "https://api.githubcopilot.com/mcp/",
-              headers: ["Authorization"],
+              headers: [],
             },
           },
           {

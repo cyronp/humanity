@@ -31,7 +31,7 @@ Before considering any task done, `lint`, `typecheck` and `test` must all pass.
 - Never add a library, or swap one for another, without asking.
 - Call the git CLI with argument arrays only, never shell-interpolated strings.
 - Never write outside `~/.humanity/` or the folder a session works in (its worktree, or the project's checkout until it has one). The exceptions are a provider CLI's own updater, run only when the human clicks Update, and a file change of the agent's that the human allowed.
-- Never store API keys or tokens in the database. A secret the human gives an agent is a file in `~/.humanity/secrets` until the agent stops, and is hidden from what the thread keeps.
+- Never store API keys or tokens in the database. A secret the human gives an agent is a file in `~/.humanity/secrets` until the agent stops, and is hidden from what the thread keeps. Humanity's sign-in to an MCP server is an owner-only file in `~/.humanity/mcp-sign-ins`; the agent reaches that server through Humanity and never gets the token.
 
 ## Permission invariants
 

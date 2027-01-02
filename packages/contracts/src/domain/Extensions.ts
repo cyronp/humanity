@@ -52,6 +52,7 @@ export const McpServer = Schema.Struct({
   source: ExtensionSource,
   enabled: Schema.Boolean,
   transport: McpTransport,
+  signedIn: Schema.optional(Schema.Boolean),
   /** Set where the project it was asked for has it other than `enabled`. */
   inProject: Schema.optional(Schema.Boolean),
   /** Why agents do not get it although it is on. */
@@ -73,7 +74,8 @@ export const mcpServerIsOn = (
 
 export const McpServerCheck = Schema.Union([
   Schema.TaggedStruct("Connected", { tools: Schema.NullOr(Schema.Int) }),
-  Schema.TaggedStruct("NeedsSignIn", {}),
+  /** `offered`: Humanity can sign in to it. Otherwise it wants a key in its headers. */
+  Schema.TaggedStruct("NeedsSignIn", { offered: Schema.Boolean }),
   Schema.TaggedStruct("Failed", { reason: Schema.String }),
 ])
 export type McpServerCheck = typeof McpServerCheck.Type

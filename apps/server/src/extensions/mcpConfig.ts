@@ -237,8 +237,13 @@ export const toAgentMcpServer = (config: McpConfig, env: Env): AgentMcpServer =>
         args: config.args.map((arg) => expandEnv(arg, env)),
         env: expandAll(config.env, env),
       }
-    : {
-        type: config._tag,
-        url: expandEnv(config.url, env),
-        headers: expandAll(config.headers, env),
-      }
+    : toRemoteMcpServer(config, env)
+
+export const toRemoteMcpServer = (
+  config: Extract<McpConfig, { readonly url: string }>,
+  env: Env,
+) => ({
+  type: config._tag,
+  url: expandEnv(config.url, env),
+  headers: expandAll(config.headers, env),
+})

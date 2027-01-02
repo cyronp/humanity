@@ -47,6 +47,16 @@ export const ExtensionsRpcs = RpcGroup.make(
     success: McpServerCheck,
     error: ExtensionNotFound,
   }),
+  /** Gives the page to sign in on. */
+  Rpc.make("Extensions.signInMcpServer", {
+    payload: { name: McpServerName },
+    success: Schema.String,
+    error: Schema.Union([ExtensionNotFound, ExtensionInvalid]),
+  }),
+  Rpc.make("Extensions.signOutMcpServer", {
+    payload: { name: McpServerName },
+    error: ExtensionNotFound,
+  }),
   Rpc.make("Extensions.saveSkill", {
     payload: { previousName: Schema.NullOr(SkillName), skill: SkillInput },
     success: Skill,
