@@ -19,11 +19,10 @@ import {
 import { Effect, Fiber, Option, Schema, type Scope, Semaphore } from "effect"
 import { randomUUID } from "node:crypto"
 import { delimiter, dirname } from "node:path"
-import { cliCommandLine } from "../agent/cliTranscript.ts"
+import { openForCommand } from "../terminal/commandTerminal.ts"
 import { locateCli } from "../agent/installedCli.ts"
 import type { SessionRepo } from "../db/SessionRepo.ts"
 import { CliCursor, type CliSource, type CliTranscripts } from "./CliTranscripts.ts"
-import { shellKindOf } from "../terminal/shells.ts"
 import type { TerminalService } from "../terminal/TerminalService.ts"
 import type { SessionEvents } from "./SessionEvents.ts"
 import { shellReady } from "./sessionScripts.ts"
@@ -247,26 +246,11 @@ export const makeCliHandover = (deps: {
       session: Session,
       launch: Effect.Success<ReturnType<typeof launchFor>>,
     ) =>
-      Effect.gen(function* () {
-        const name = PROVIDER_NAMES[session.provider]
-        const terminal = yield* terminals
-          .open(
-            { _tag: "Session", sessionId: session.id },
-            { opener: "human", title: `${name} CLI`, env: launch.env },
-          )
-          .pipe(Effect.mapError(terminalFailed))
-        const shell = (yield* terminals.shells).find((each) => each.id === terminal.shell)
-        const kind = shell === undefined ? undefined : shellKindOf(shell.path)
-        const line =
-          kind === undefined ? undefined : cliCommandLine(kind, launch.executable, launch.args)
-        if (kind === undefined || line === undefined) {
-          yield* terminals.close(terminal.id).pipe(Effect.ignore)
-          return yield* refused(
-            `${terminal.shellName} can't run ${name} here. Pick another shell in Settings, under Terminal.`,
-          )
-        }
-        return { terminal, line, integrated: kind !== "cmd" }
-      })
+      openForCommand(
+        terminals,
+        { _tag: "Session", sessionId: session.id },
+        { title: `${PROVIDER_NAMES[session.provider]} CLI`, ...launch },
+      ).pipe(Effect.catch(refused))
 
     const liveTerminal = (sessionId: string) =>
       Effect.gen(function* () {

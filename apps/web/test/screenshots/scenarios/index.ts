@@ -73,7 +73,12 @@ import {
   settingsOtherAgents,
   threadStatuses,
 } from "./home.ts"
-import { firstSetup, firstSetupNoHistory, firstSetupProjects } from "./onboarding.ts"
+import {
+  firstSetup,
+  firstSetupNoHistory,
+  firstSetupProjects,
+  settingsSignIn,
+} from "./onboarding.ts"
 import { editorSymbolAndMarkdown, shortcutsCheatsheet, workspaceFindReplace } from "./editor.ts"
 import {
   mergeAllPassed,
@@ -173,6 +178,7 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   "settings-chat": settingsChat,
   "settings-other-agents": settingsOtherAgents,
   "settings-agent-setup": settingsAgentSetup,
+  "settings-sign-in": settingsSignIn,
   "settings-this-computer": settingsThisComputer,
   "merge-held": mergeHeld,
   "merge-held-by-failure": mergeHeldByFailure,

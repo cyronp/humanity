@@ -1,11 +1,12 @@
 import { NodeServices } from "@effect/platform-node"
 import { assert, describe, it } from "@effect/vitest"
-import { type AddedAgentSource, splitWords } from "@humanity/contracts"
-import { Effect, Layer } from "effect"
+import { type AddedAgentSource, NO_AGENT_SETUP, splitWords } from "@humanity/contracts"
+import { Effect, Fiber, Layer } from "effect"
 import { createHash } from "node:crypto"
 import { existsSync, readFileSync, statSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { applyAgentSetups, setupKey } from "../src/agent/agentSetup.ts"
 import { AddedAgents, modelsOffered } from "../src/acp/AddedAgents.ts"
 import {
   builtInHere,
@@ -103,6 +104,41 @@ describe("AddedAgents", () => {
       assert.deepInclude(other.connection, { _tag: "Unavailable" })
       assert.include(JSON.stringify(other.connection), "No model provider is set.")
     }).pipe(Effect.provide(Layer.unwrap(Effect.map(tempDir(), (home) => added(home))))),
+  )
+
+  it.live("signs in the way the agent offers: by itself, or with its command in a terminal", () =>
+    Effect.gen(function* () {
+      const home = yield* tempDir()
+      const key = join(home, "key")
+      yield* Effect.gen(function* () {
+        applyAgentSetups({
+          [setupKey("acp", "out")]: {
+            ...NO_AGENT_SETUP,
+            variables: [{ name: "ADDED_KEY_FILE", value: key }],
+          },
+        })
+        const agents = yield* AddedAgents
+        const one = yield* agents.add(typed("Out", "--signed-out"))
+        assert.deepStrictEqual(
+          one.signIns.map(({ id }) => id),
+          ["web", "never", "shell"],
+        )
+        const command = yield* agents.signIn("out", "shell")
+        assert.deepStrictEqual(command?.args.slice(-2), ["--signed-out", "login"])
+        assert.deepInclude(command?.env, { A: "1", ADDED_KEY_FILE: key })
+
+        const waiting = yield* Effect.forkChild(Effect.flip(agents.signIn("out", "never")))
+        yield* Effect.sleep("300 millis")
+        yield* agents.stopSignIn("out")
+        assert.include((yield* Fiber.join(waiting)).reason, "stopped")
+        assert.include((yield* Effect.flip(agents.signIn("out", "key"))).reason, "again")
+
+        assert.isUndefined(yield* agents.signIn("out", "web"))
+        const [now] = yield* agents.list({ refresh: false })
+        assert.strictEqual(now?.connection._tag, "Connected")
+        assert.deepStrictEqual(now?.signIns, [])
+      }).pipe(Effect.provide(added(home)), Effect.ensuring(Effect.sync(() => applyAgentSetups({}))))
+    }),
   )
 
   it.live("adds nothing that is not there or does not speak ACP", () =>

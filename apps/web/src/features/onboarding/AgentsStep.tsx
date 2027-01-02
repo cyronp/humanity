@@ -1,10 +1,4 @@
-import { useAtomValue } from "@effect/atom-react"
-import {
-  BuiltInProvider,
-  DEFAULT_TERMINAL_PREFERENCES,
-  type ProviderAccount,
-  type TerminalInfo,
-} from "@humanity/contracts"
+import { BuiltInProvider, type ProviderAccount } from "@humanity/contracts"
 import { AsyncResult } from "effect/reactivity"
 import { Check } from "lucide-react"
 import { type ReactNode, useCallback, useId, useState } from "react"
@@ -15,11 +9,10 @@ import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { accountLine } from "@/features/providers/accounts/summary"
 import { useAccounts } from "@/features/providers/accounts/useAccounts"
+import { SignInTerminal } from "@/features/providers/accounts/SignInTerminal"
 import { useSignIn } from "@/features/providers/accounts/useSignIn"
 import { PROVIDERS } from "@/features/providers/ProviderIcon"
 import { openSettings } from "@/features/settings/settings"
-import { terminalPreferencesAtom } from "@/features/terminal/atoms"
-import { TerminalView } from "@/features/terminal/TerminalView"
 import { usePollWhile } from "@/lib/usePollWhile"
 import { useHistoryImport } from "./historyImport.ts"
 import { Expand } from "@/components/motion/Expand"
@@ -107,7 +100,9 @@ function AccountRow({
             <InlineError className="px-2.5 pb-2">{signIn.error}</InlineError>
           )}
           <Expand open={open}>
-            {signIn.terminal !== undefined && <SignInTerminal info={signIn.terminal} />}
+            {signIn.terminal !== undefined && (
+              <SignInTerminal info={signIn.terminal} className="mx-1 mb-2" />
+            )}
           </Expand>
         </>
       }
@@ -196,24 +191,6 @@ function AgentRow({
       </div>
       {below}
     </li>
-  )
-}
-
-const noop = () => undefined
-
-function SignInTerminal({ info }: { readonly info: TerminalInfo }) {
-  const result = useAtomValue(terminalPreferencesAtom)
-  const preferences = AsyncResult.isSuccess(result) ? result.value : DEFAULT_TERMINAL_PREFERENCES
-  return (
-    <div className="relative mx-1 mb-2 h-40 overflow-hidden border smooth-12">
-      <TerminalView
-        info={info}
-        active
-        preferences={preferences}
-        onCommand={noop}
-        onContextMenu={noop}
-      />
-    </div>
   )
 }
 

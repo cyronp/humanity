@@ -115,6 +115,7 @@ export const everyProvider: MockHandlers = {
         version: "1.14.0",
         newer: null,
         connection: CONNECTED,
+        signIns: [],
       },
       {
         id: "opencode",
@@ -123,6 +124,7 @@ export const everyProvider: MockHandlers = {
         version: "1.0.20",
         newer: "1.1.2",
         connection: { _tag: "SignedOut" },
+        signIns: [{ id: "login", name: "Sign in", description: "" }],
       },
     ]),
   "AddedAgents.listed": () =>

@@ -1,6 +1,11 @@
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
-import { AddedAgent, AddedAgentSource, ListedAgent } from "../domain/AddedAgent.ts"
+import {
+  AddedAgent,
+  AddedAgentSource,
+  AgentSignInStarted,
+  ListedAgent,
+} from "../domain/AddedAgent.ts"
 import { ExtensionInvalid } from "../Errors.ts"
 
 export const AddedAgentsRpcs = RpcGroup.make(
@@ -22,5 +27,11 @@ export const AddedAgentsRpcs = RpcGroup.make(
     success: AddedAgent,
     error: ExtensionInvalid,
   }),
+  Rpc.make("AddedAgents.signIn", {
+    payload: { id: Schema.String, signInId: Schema.String },
+    success: AgentSignInStarted,
+    error: ExtensionInvalid,
+  }),
+  Rpc.make("AddedAgents.stopSignIn", { payload: { id: Schema.String } }),
   Rpc.make("AddedAgents.remove", { payload: { id: Schema.String } }),
 )
