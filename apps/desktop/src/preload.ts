@@ -1,4 +1,6 @@
 import {
+  COMPUTER_CHANNELS,
+  type DesktopComputerBridge,
   type DesktopPreviewBridge,
   type HumanityDesktop,
   PREVIEW_CHANNELS,
@@ -32,6 +34,12 @@ const preview: DesktopPreviewBridge = {
   onNetworkIssue: subscribe<PreviewNetworkIssue>(PREVIEW_CHANNELS.networkIssue),
 }
 
-const desktop: HumanityDesktop = { preview }
+const computer: DesktopComputerBridge = {
+  settings: () => ipcRenderer.invoke(COMPUTER_CHANNELS.settings),
+  setKeepAwake: (on) => ipcRenderer.invoke(COMPUTER_CHANNELS.setKeepAwake, on),
+  setOpenAtLogin: (on) => ipcRenderer.invoke(COMPUTER_CHANNELS.setOpenAtLogin, on),
+}
+
+const desktop: HumanityDesktop = { preview, computer }
 
 contextBridge.exposeInMainWorld("humanityDesktop", desktop)
