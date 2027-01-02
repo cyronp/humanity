@@ -4,6 +4,7 @@ import {
   asksBeforeChecks,
   AUTO_TOOLS,
   type Autonomy,
+  calledTool,
   DEFAULT_AUTONOMY,
   formatOpenedThread,
   isTerminalToolName,
@@ -20,6 +21,32 @@ import {
   threadHref,
   toolMode,
 } from "../src/index.ts"
+
+describe("calledTool", () => {
+  const through = (input: unknown) => calledTool("mcp__humanity__tool_call", input)
+
+  it("is the tool a call through tool_call is for", () => {
+    expect(through({ name: "pr_create", arguments: { title: "Fix" } })).toEqual({
+      toolName: "mcp__humanity__pr_create",
+      input: { title: "Fix" },
+    })
+    expect(through({ name: "pr_status" }).input).toEqual({})
+    expect(through({ name: "pr_create", arguments: '{"title":"Fix"}' }).input).toEqual({
+      title: "Fix",
+    })
+  })
+
+  it("leaves every other call as it came", () => {
+    for (const input of [{}, { name: "tool_call" }, { name: "unheard_of" }, "text", null]) {
+      expect(through(input)).toEqual({ toolName: "mcp__humanity__tool_call", input })
+    }
+    const other = { name: "pr_create", arguments: {} }
+    expect(calledTool("mcp__other__tool_call", other)).toEqual({
+      toolName: "mcp__other__tool_call",
+      input: other,
+    })
+  })
+})
 
 describe("toolMode", () => {
   it("lets reads and the agent's own bookkeeping run in every thread", () => {

@@ -32,6 +32,7 @@ import {
   ThreadRole,
   TOOL_CALL_NAME,
   TOOL_SEARCH_NAME,
+  toolArguments,
   type VisualToolName,
 } from "@humanity/contracts"
 import { Context, Data, Effect, Layer, Option, Schema, type Scope } from "effect"
@@ -58,6 +59,7 @@ import {
 } from "../terminal/agentTools.ts"
 import { isRecord } from "../unknown.ts"
 import { APP_VERSION } from "../version.ts"
+import { type SearchableTool, searchTools } from "./toolSearch.ts"
 
 export const MCP_PATH = "/mcp"
 
@@ -283,14 +285,7 @@ const withAntigravityAlwaysLoad = (tool: unknown): unknown => {
   return { ...tool, _meta: { ...meta, "antigravity/alwaysLoad": true } }
 }
 
-interface ToolDef {
-  readonly name: string
-  readonly title?: string
-  readonly description?: string
-  readonly inputSchema?: unknown
-}
-
-const secondaryTools = (tools: HumanityTools): ReadonlyArray<ToolDef> => [
+const secondaryTools = (tools: HumanityTools): ReadonlyArray<SearchableTool> => [
   ...(tools.app?.offered ?? []).map((name) => APP_TOOL_DEFINITIONS[name]),
   ...(tools.setup === undefined ? [] : SETUP_TOOL_DEFINITIONS),
   ...(tools.preview === undefined ? [] : PREVIEW_TOOL_DEFINITIONS),
@@ -370,37 +365,13 @@ export const callerToolUseId = (params: Record<string, unknown>): string | undef
 
 type ToolReply = ReturnType<typeof previewContent>
 
-const searchDeferredTools = (tools: HumanityTools, args: unknown): ToolReply => {
-  const query = isRecord(args) && typeof args["query"] === "string" ? args["query"].trim() : ""
-  const words = query
-    .toLowerCase()
-    .split(/\s+/)
-    .filter((word) => word !== "")
-  const available = secondaryTools(tools)
-  const matched =
-    words.length === 0
-      ? available
-      : available.filter((tool) => {
-          const hay = `${tool.name} ${tool.title ?? ""} ${tool.description ?? ""}`.toLowerCase()
-          return words.some((word) => hay.includes(word))
-        })
-  if (matched.length === 0) {
-    return toolText(
-      `No tools matched "${query}". Available deferred tools: ${available.map((tool) => tool.name).join(", ")}.`,
-    )
-  }
-  return toolText(
-    JSON.stringify({
-      tools: matched.slice(0, 12).map((tool) => ({
-        name: tool.name,
-        title: tool.title,
-        description: tool.description,
-        inputSchema: tool.inputSchema,
-      })),
-      ...(matched.length > 12 ? { omitted: matched.length - 12 } : {}),
-    }),
+const searchDeferredTools = (tools: HumanityTools, args: unknown): ToolReply =>
+  toolText(
+    searchTools(
+      secondaryTools(tools),
+      isRecord(args) && typeof args["query"] === "string" ? args["query"].trim() : "",
+    ),
   )
-}
 
 const callTool = (
   tools: HumanityTools,
@@ -433,11 +404,20 @@ const callTool = (
         Effect.succeed(toolText(`Cannot invoke ${targetName} via tool_call.`, true)),
       )
     }
-    return callTool(tools, {
-      name: targetName,
-      arguments: inner["arguments"] ?? {},
-      ...(params["_meta"] === undefined ? {} : { _meta: params["_meta"] }),
-    })
+    return Option.orElseSome(
+      callTool(tools, {
+        name: targetName,
+        arguments: toolArguments(inner["arguments"]),
+        ...(params["_meta"] === undefined ? {} : { _meta: params["_meta"] }),
+      }),
+      () =>
+        Effect.succeed(
+          toolText(
+            `There is no Humanity tool named ${targetName}. Find it with tool_search.`,
+            true,
+          ),
+        ),
+    )
   }
   if (typeof name === "string" && isVisualToolName(name)) {
     if (tools.visuals === undefined) return Option.none()

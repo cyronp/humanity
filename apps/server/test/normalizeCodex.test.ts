@@ -202,6 +202,21 @@ describe("normalizeCodexEvent", () => {
     ).toMatchObject({ content: { results: [{ content: "no token", isError: true }] } })
   })
 
+  it("records a deferred tool of Humanity's under its own name", () => {
+    expect(
+      started({
+        type: "mcpToolCall",
+        id: "x1",
+        server: "humanity",
+        tool: "tool_call",
+        status: "inProgress",
+        arguments: { name: "pr_create", arguments: { title: "Fix" } },
+      }),
+    ).toMatchObject({
+      content: { blocks: [{ toolName: "mcp__humanity__pr_create", input: { title: "Fix" } }] },
+    })
+  })
+
   it("ends a turn with what it used, cached tokens apart", () => {
     expect(
       normalizeCodexEvent(

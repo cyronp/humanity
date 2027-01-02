@@ -1,4 +1,4 @@
-import { PATCH_TOOL, SHELL_TOOL } from "@humanity/contracts"
+import { calledTool, PATCH_TOOL, SHELL_TOOL } from "@humanity/contracts"
 import { computeHunks, hunkHeader } from "@humanity/diff"
 import { Option, Schema } from "effect"
 import { fileURLToPath } from "node:url"
@@ -312,7 +312,7 @@ export const normalizeAcpEvent = (raw: unknown): Normalized => {
         _tag: "Message",
         content: {
           _tag: "assistant",
-          blocks: [{ _tag: "tool_use", toolUseId: toolCallId, toolName, input }],
+          blocks: [{ _tag: "tool_use", toolUseId: toolCallId, ...calledTool(toolName, input) }],
           parentToolUseId: started.value.parent ?? null,
         },
       }

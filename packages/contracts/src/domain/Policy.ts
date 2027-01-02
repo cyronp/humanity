@@ -235,6 +235,34 @@ export const AUTO_TOOLS: ReadonlyArray<string> = [
   PLAN_TOOL,
 ]
 
+/** The tool a call through `tool_call` is for, with its own arguments; any other call is as it came. */
+export const calledTool = (
+  toolName: string,
+  input: unknown,
+): { readonly toolName: string; readonly input: unknown } => {
+  if (toolName !== TOOL_CALL_TOOL || typeof input !== "object" || input === null) {
+    return { toolName, input }
+  }
+  const { name, arguments: inner } = input as Readonly<Record<string, unknown>>
+  if (typeof name !== "string") return { toolName, input }
+  const called = humanityTool(name.trim())
+  return called !== TOOL_CALL_TOOL && AUTO_TOOLS.includes(called)
+    ? { toolName: called, input: toolArguments(inner) }
+    : { toolName, input }
+}
+
+/** Some models write a tool's arguments as the text of an object. */
+export const toolArguments = (given: unknown): unknown => {
+  if (given === undefined || given === null) return {}
+  if (typeof given !== "string") return given
+  try {
+    const read: unknown = JSON.parse(given)
+    return typeof read === "object" && read !== null && !Array.isArray(read) ? read : given
+  } catch {
+    return given
+  }
+}
+
 export const SHELL_TOOL = "Bash"
 
 export const POWERSHELL_TOOL = "PowerShell"

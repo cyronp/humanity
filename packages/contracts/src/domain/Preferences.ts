@@ -153,7 +153,7 @@ export const DEFAULT_CLI_PATH_PREFERENCES: CliPathPreferences = {
 
 export const HUMANITY_TOOL_TOKENS: Readonly<Record<keyof ToolsPreferences, number>> = {
   terminals: 1_550,
-  openThread: 2_050,
+  openThread: 1_750,
   skills: 250,
   preview: 1_400,
   checks: 350,
@@ -162,5 +162,17 @@ export const HUMANITY_TOOL_TOKENS: Readonly<Record<keyof ToolsPreferences, numbe
   review: 450,
   setup: 2_000,
 }
+
+/** An agent finds these by searching, so they take room only in a thread that uses them. */
+export const HUMANITY_TOOLS_ON_DEMAND: ReadonlyArray<keyof ToolsPreferences> = [
+  "preview",
+  "forge",
+  "visuals",
+  "review",
+  "setup",
+]
+
+/** The plan tool, and the two that find and call the tools on demand. */
+export const HUMANITY_BASE_TOKENS = 500
 
 export const HUMANITY_TOKENS_PER_SKILL = 60

@@ -1,4 +1,9 @@
-import type { AssistantBlock, MessageContent, ToolResult } from "@humanity/contracts"
+import {
+  type AssistantBlock,
+  calledTool,
+  type MessageContent,
+  type ToolResult,
+} from "@humanity/contracts"
 import { Option, Schema } from "effect"
 import { decode } from "../unknown.ts"
 import { type TasksChange, tasksChangeOf } from "./runningTasks.ts"
@@ -233,8 +238,7 @@ const assistantBlocks = (content: ReadonlyArray<unknown>): Array<AssistantBlock>
         {
           _tag: "tool_use",
           toolUseId: toolUse.value.id,
-          toolName: toolUse.value.name,
-          input: toolUse.value.input,
+          ...calledTool(toolUse.value.name, toolUse.value.input),
         },
       ]
     }

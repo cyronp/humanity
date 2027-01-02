@@ -1,5 +1,11 @@
 import { assert, describe, it } from "@effect/vitest"
-import { APP_TOOL_NAMES, HUMANITY_TOOL_TOKENS, ProjectId, SessionId } from "@humanity/contracts"
+import {
+  APP_TOOL_NAMES,
+  HUMANITY_BASE_TOKENS,
+  HUMANITY_TOOL_TOKENS,
+  ProjectId,
+  SessionId,
+} from "@humanity/contracts"
 import { Effect, Exit, Layer, Scope } from "effect"
 import {
   callerToolUseId,
@@ -9,12 +15,15 @@ import {
   type HumanityTools,
   OpenThreadFailed,
   type OpenThreadRequest,
+  ORCHESTRATOR_CAPABILITIES_TOOL_DEFINITION,
+  TOOL_CALL_TOOL_DEFINITION,
+  TOOL_SEARCH_TOOL_DEFINITION,
 } from "../src/mcp/HumanityMcp.ts"
 import { ServerConfig } from "../src/ServerConfig.ts"
+import { PLAN_TOOL_DEFINITION } from "../src/agent/planTool.ts"
 import { THREAD_RESULT_TOOL_DEFINITION } from "../src/agent/threadResult.ts"
 import { THREAD_CONTROL_TOOL_DEFINITIONS } from "../src/agent/threadTools.ts"
 import { systemPromptAppend } from "../src/agent/AgentRunnerLive.ts"
-import { APP_TOOL_DEFINITIONS } from "../src/agent/appTools.ts"
 import { SETUP_TOOL_DEFINITIONS } from "../src/agent/setupTools.ts"
 import { CHECK_TOOL_DEFINITIONS } from "../src/checks/agentTools.ts"
 import { FORGE_TOOL_DEFINITIONS } from "../src/forge/agentTools.ts"
@@ -244,6 +253,71 @@ describe("Humanity's MCP server", () => {
     }),
   )
 
+  it.effect("finds the tools a search means first, in a reply agents take whole", () =>
+    Effect.gen(function* () {
+      const nothing = () => Effect.succeed({ text: "", isError: false })
+      const deferred: HumanityTools = {
+        deferSecondaryTools: true,
+        app: { offered: APP_TOOL_NAMES, call: nothing },
+        setup: nothing,
+        preview: nothing,
+        forge: nothing,
+        visuals: nothing,
+        review: nothing,
+      }
+      const search = (query: string) =>
+        Effect.map(
+          answerMcp(deferred, call(1, "tools/call", { name: "tool_search", arguments: { query } })),
+          (reply) => {
+            const { text } = (reply.body as { result: { content: [{ text: string }] } }).result
+              .content[0]
+            assert.isBelow(Buffer.byteLength(text), 10_000, query)
+            return (JSON.parse(text) as { tools: ReadonlyArray<{ name: string }> }).tools.map(
+              (tool) => tool.name,
+            )
+          },
+        )
+      for (const name of yield* search("pr")) assert.match(name, /^pr_/)
+      for (const [query, first] of [
+        ["create pull request", "pr_create"],
+        ["merge the PR", "pr_merge"],
+        ["schedule", "schedule_task"],
+        ["secret", "request_secret"],
+        ["chart", "show_chart"],
+        ["take a screenshot", "preview_screenshot"],
+        ["CI logs", "ci_logs"],
+      ] as const) {
+        assert.strictEqual((yield* search(query))[0], first, query)
+      }
+      assert.deepStrictEqual(yield* search("pr_create, pr_read"), ["pr_create", "pr_read"])
+      assert.include(yield* search(""), "thread_search")
+    }),
+  )
+
+  it.effect("reads arguments sent as text, and names a tool it does not have", () =>
+    Effect.gen(function* () {
+      const given: Array<unknown> = []
+      const deferred: HumanityTools = {
+        deferSecondaryTools: true,
+        visuals: (_, args) =>
+          Effect.sync(() => {
+            given.push(args)
+            return { text: "shown", isError: false }
+          }),
+      }
+      const invoke = (args: unknown) =>
+        answerMcp(deferred, call(1, "tools/call", { name: "tool_call", arguments: args }))
+      yield* invoke({ name: "show_chart", arguments: '{"title":"Demo"}' })
+      yield* invoke({ name: "show_chart" })
+      assert.deepStrictEqual(given, [{ title: "Demo" }, {}])
+      const missing = (yield* invoke({ name: "show_film" })).body as {
+        result: { content: [{ text: string }]; isError: boolean }
+      }
+      assert.isTrue(missing.result.isError)
+      assert.include(missing.result.content[0].text, "show_film")
+    }),
+  )
+
   it("costs about as many tokens as Settings says", () => {
     const sent = (tool: {
       readonly name: string
@@ -259,9 +333,9 @@ describe("Humanity's MCP server", () => {
     const terminals = TERMINAL_TOOL_DEFINITIONS.map(sent).join("") + HUMANITY_INSTRUCTIONS
     const openThread =
       sent(OPEN_THREAD_TOOL_DEFINITION) +
+      sent(ORCHESTRATOR_CAPABILITIES_TOOL_DEFINITION) +
       sent(THREAD_RESULT_TOOL_DEFINITION) +
       THREAD_CONTROL_TOOL_DEFINITIONS.map(sent).join("") +
-      APP_TOOL_NAMES.map((name) => JSON.stringify(APP_TOOL_DEFINITIONS[name])).join("") +
       systemPromptAppend(true).slice(systemPromptAppend(false).length)
     for (const [tool, text] of [
       ["terminals", terminals],
@@ -272,11 +346,18 @@ describe("Humanity's MCP server", () => {
       ["preview", PREVIEW_TOOL_DEFINITIONS.map(sent).join("")],
       ["checks", CHECK_TOOL_DEFINITIONS.map(sent).join("")],
       ["forge", FORGE_TOOL_DEFINITIONS.map(sent).join("")],
+      [
+        "base",
+        [PLAN_TOOL_DEFINITION, TOOL_SEARCH_TOOL_DEFINITION, TOOL_CALL_TOOL_DEFINITION]
+          .map(sent)
+          .join(""),
+      ],
     ] as const) {
-      const ratio = estimate(text) / HUMANITY_TOOL_TOKENS[tool]
+      const shown = tool === "base" ? HUMANITY_BASE_TOKENS : HUMANITY_TOOL_TOKENS[tool]
+      const ratio = estimate(text) / shown
       assert.isTrue(
         ratio > 0.8 && ratio < 1.2,
-        `${tool}: about ${Math.round(estimate(text))} tokens now, Settings says ${HUMANITY_TOOL_TOKENS[tool]}`,
+        `${tool}: about ${Math.round(estimate(text))} tokens now, Settings says ${shown}`,
       )
     }
   })
