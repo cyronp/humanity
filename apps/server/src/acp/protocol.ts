@@ -102,6 +102,18 @@ export const ToolCallFields = Schema.Struct({
 })
 export type ToolCallFields = typeof ToolCallFields.Type
 
+export const CommandsUpdate = Schema.Struct({
+  availableCommands: Schema.Array(
+    Schema.Struct({
+      name: Schema.String,
+      description: Schema.optional(Schema.NullOr(Schema.String)),
+      input: Schema.optional(
+        Schema.NullOr(Schema.Struct({ hint: Schema.optional(Schema.NullOr(Schema.String)) })),
+      ),
+    }),
+  ),
+})
+
 export const SessionUpdate = Schema.Struct({
   sessionId: Schema.String,
   update: Schema.Struct({ sessionUpdate: Schema.String }),

@@ -1,4 +1,10 @@
-import type { AgentProvider, ContextUsage, PlanUsage, ReasoningEffort } from "@humanity/contracts"
+import type {
+  AgentCommand,
+  AgentProvider,
+  ContextUsage,
+  PlanUsage,
+  ReasoningEffort,
+} from "@humanity/contracts"
 import { Context, type Effect, Schema, type Scope, type Stream } from "effect"
 
 export type PermissionDecision =
@@ -60,6 +66,8 @@ export interface AgentRunOptions {
   readonly onNotice?: ((text: string) => Effect.Effect<void>) | undefined
   /** A server of `extensions` this agent goes without, and why. */
   readonly onServerMissing?: ((name: string, problem: string) => Effect.Effect<void>) | undefined
+  /** The commands of its own that it takes now, each time they change. */
+  readonly onCommands?: ((commands: ReadonlyArray<AgentCommand>) => Effect.Effect<void>) | undefined
   readonly asksFirst?: ((toolName: string, input: unknown) => Effect.Effect<boolean>) | undefined
 }
 

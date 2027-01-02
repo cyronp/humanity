@@ -1,3 +1,4 @@
+import { KNOWN_COMMANDS } from "../agent/agentCommands.ts"
 import { makeTurnService, type ActiveRun } from "./turnService.ts"
 import { makeRecoveryService } from "./recoveryService.ts"
 import { makeMessageDelivery } from "./messageDelivery.ts"
@@ -6,7 +7,14 @@ import { advanceGoal, goalPrompt, goalReminder } from "./goal.ts"
 import { makeDelegation } from "./delegation.ts"
 import { makeDelegationRepo, type Place } from "../db/DelegationRepo.ts"
 import { isHeld } from "../db/QueueRepo.ts"
-import { goalGoesOn, promptTitle, RESTART_NOTICE, RESUME_MESSAGE } from "@humanity/contracts"
+import {
+  type AgentCommand,
+  commandIn,
+  goalGoesOn,
+  promptTitle,
+  RESTART_NOTICE,
+  RESUME_MESSAGE,
+} from "@humanity/contracts"
 import type { DeliveryStatus, GoalCommand, ThreadGoal } from "@humanity/contracts"
 import type { ServedSkill } from "../extensions/skillCatalog.ts"
 import {
@@ -864,6 +872,32 @@ export class SessionService extends Context.Service<
         now,
         pauseGoal,
       })
+      // What each agent last offered in a project, for its threads that are not running.
+      const lastCommands = new Map<string, ReadonlyArray<AgentCommand>>()
+      const commandsKey = ({ provider, model, projectId }: Session) =>
+        JSON.stringify([provider, isBuiltIn(provider) ? null : addedAgentIn(model), projectId])
+      // A side chat only answers questions, so it offers none.
+      const commandsOf = (session: Session): ReadonlyArray<AgentCommand> =>
+        session.relation === "side"
+          ? []
+          : (active.get(session.id)?.commands ??
+            lastCommands.get(commandsKey(session)) ??
+            KNOWN_COMMANDS[session.provider] ??
+            [])
+      const runsCommand = (session: Session, text: string) =>
+        commandIn(text, commandsOf(session)) !== undefined
+      const setCommands = (
+        session: Session,
+        state: ActiveRun,
+        commands: ReadonlyArray<AgentCommand>,
+      ) =>
+        Effect.suspend(() => {
+          if (session.relation === "side") return Effect.void
+          state.commands = commands
+          lastCommands.set(commandsKey(session), commands)
+          return events.publish(session.id, { _tag: "CommandsChanged", commands })
+        })
+
       const requireRepository = (session: Session) =>
         isNoProject(session.projectId)
           ? Effect.fail(new GitNotARepository({ path: session.worktreePath }))
@@ -1929,6 +1963,7 @@ export class SessionService extends Context.Service<
               tasks: NO_TASKS,
               endedTask: undefined,
               suggestion: null,
+              commands: undefined,
               logUnreadable: makeLogUnreadable(PROVIDER_NAMES[session.provider]),
             }
             const projectInfo = yield* projects.get(session.projectId).pipe(Effect.option)
@@ -1980,6 +2015,7 @@ export class SessionService extends Context.Service<
                 onNotice: (text) =>
                   Effect.asVoid(addMessage(session.id, { _tag: "notice", level: "warning", text })),
                 onServerMissing: (name, problem) => tellMissing(session.id, [{ name, problem }]),
+                onCommands: (commands) => setCommands(session, state, commands),
                 asksFirst: (toolName, input) =>
                   Effect.map(sensitiveIn(session, toolName, input), (path) => path !== undefined),
               })
@@ -2394,10 +2430,12 @@ export class SessionService extends Context.Service<
         Effect.gen(function* () {
           const reached = yield* budgetOf(session)
           if (reached !== undefined) return yield* new BudgetReached({ status: reached })
-          const reports = yield* delegation.unreadReports(session.id)
-          if (reportsAlone && reports === undefined) return
+          const unread = yield* delegation.unreadReports(session.id)
+          if (reportsAlone && unread === undefined) return
+          // A command works only with nothing before it, so what waits goes with the next message.
+          const alone = goalTurn === undefined && !reportsAlone && runsCommand(session, text)
           const context = pendingContext(session)
-          context.clear()
+          if (!alone) context.clear()
           const handoff = yield* repo.getPendingHandoff(session.id)
           const parentGoal =
             session.relation === "opened" && session.parentId
@@ -2414,7 +2452,8 @@ export class SessionService extends Context.Service<
           const skipChecks = goalNow
             ? !goalNow.spec.checks
             : goalGoesOn(parentGoal?.status) && parentGoal?.spec.checks === false
-          const forAgent = [
+          const reports = alone ? undefined : unread
+          const parts = [
             ...(skipChecks && !goalNow
               ? ["Skip code checks and verification for this delegated task."]
               : []),
@@ -2429,7 +2468,8 @@ export class SessionService extends Context.Service<
             ...(during === undefined ? [] : [goalReminder(during)]),
             ...(resumed ? [CUT_OFF_NOTE] : []),
             ...(goalTurn ? [goalPrompt(goalTurn)] : reportsAlone ? [] : [text]),
-          ].join("\n\n")
+          ]
+          const forAgent = alone ? text : parts.join("\n\n")
           const stored = yield* storeAttachments(session.id, files)
           const mentioned = mentionedPaths(text, mentions)
           const sent = yield* addMessage(session.id, {
@@ -2460,7 +2500,7 @@ export class SessionService extends Context.Service<
             session.relation === "side" ? running : yield* syncExtensions(session, running)
           yield* beginTurn(session.id, state)
           state.skipAutoVerify = skipChecks
-          if (handoff !== null) state.handoffSent = true
+          if (handoff !== null && !alone) state.handoffSent = true
           if (
             session.relation === "opened" &&
             (session.status === "interrupted" || session.status === "error") &&
@@ -2631,11 +2671,12 @@ export class SessionService extends Context.Service<
           })
         }
         const record = yield* takeQueued(sessionId, queuedId)
-        if (record.uploads.length > 0) {
+        const command = runsCommand(session, record.text)
+        if (command || record.uploads.length > 0) {
           yield* queue.add(record)
           yield* publishQueue(sessionId)
           return yield* new QueueUnavailable({
-            reason: "A message with attachments waits for the turn to end.",
+            reason: `A ${command ? "command" : "message with attachments"} waits for the turn to end.`,
           })
         }
         const mentioned = mentionedPaths(record.text, record.mentions)
@@ -4797,6 +4838,7 @@ export class SessionService extends Context.Service<
             tasks: runningTasksOf(active.get(sessionId)?.tasks ?? NO_TASKS),
             agentComments: comments,
             suggestion: active.get(sessionId)?.suggestion ?? null,
+            commands: commandsOf(session),
           } satisfies SessionEvent
         })
 

@@ -1,4 +1,4 @@
-import type { SessionStatus } from "@humanity/contracts"
+import type { AgentCommand, SessionStatus } from "@humanity/contracts"
 import type { McpUpstream } from "../mcp/McpSignIn.ts"
 import { type Deferred, Effect, Option, type Scope, type Semaphore } from "effect"
 import type { AgentExtensions, AgentRun, RemoteMcpServer } from "../agent/AgentRunner.ts"
@@ -32,6 +32,7 @@ export interface ActiveRun {
   tasks: TrackedTasks
   endedTask: string | undefined
   suggestion: string | null
+  commands: ReadonlyArray<AgentCommand> | undefined
 }
 
 export function makeTurnService({
