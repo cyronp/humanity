@@ -118,7 +118,6 @@ const notStarted = (message: string): AgentRun => {
     interrupt: Effect.void,
     setModel: () => Effect.fail(error),
     setEffort: () => Effect.fail(error),
-    applyExtensions: () => Effect.fail(error),
     contextUsage: Effect.succeed(undefined),
     planUsage: Effect.succeed(undefined),
   }
@@ -431,18 +430,21 @@ export const AgentRunnerLive = Layer.effect(
           },
         })
 
+        const setMcpServers = (servers: Record<string, McpServerConfig>) =>
+          handle.setMcpServers(servers).then(async ({ errors }) => {
+            for (const [name, problem] of Object.entries(errors)) {
+              await runPromise(options.onServerMissing?.(name, problem) ?? Effect.void)
+            }
+          })
         const initialDynamic = dynamicMcpServers(options.extensions)
         const initialMcpReady =
           Object.keys(initialDynamic).length === 0
             ? undefined
-            : handle.setMcpServers(initialDynamic).then(
-                () => undefined,
-                (cause) => {
-                  runPromise(
-                    Effect.logWarning("initial MCP servers could not be set", errorMessage(cause)),
-                  ).catch(() => {})
-                },
-              )
+            : setMcpServers(initialDynamic).catch((cause) => {
+                runPromise(
+                  Effect.logWarning("initial MCP servers could not be set", errorMessage(cause)),
+                ).catch(() => {})
+              })
         // A server that does not come up must not keep the message from the agent.
         const waitInitialMcp =
           initialMcpReady === undefined
@@ -537,7 +539,7 @@ export const AgentRunnerLive = Layer.effect(
               Effect.andThen(
                 Effect.tryPromise({
                   try: async () => {
-                    await handle.setMcpServers(dynamicMcpServers(extensions))
+                    await setMcpServers(dynamicMcpServers(extensions))
                     await handle.reloadPlugins()
                   },
                   catch: (cause) => new AgentRunError({ message: errorMessage(cause) }),

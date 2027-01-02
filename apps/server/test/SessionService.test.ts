@@ -505,6 +505,73 @@ describe("SessionService", () => {
       }),
   )
 
+  it.live("opens an agent again, in the same conversation, once its servers change", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      // As Codex, Kiro and Antigravity do, it takes its servers only when it is opened.
+      const fixedServers = Layer.effect(
+        AgentRunner,
+        Effect.map(AgentRunner, ({ start }) => ({
+          start: (options: Parameters<typeof start>[0]) =>
+            Effect.map(start(options), ({ applyExtensions: _, ...run }) => run),
+        })),
+      ).pipe(Layer.provideMerge(AgentRunnerFake(() => [])))
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const extensions = yield* ExtensionsService
+        const log = yield* FakeAgentLog
+        const project = yield* addProject(repo)
+        const session = yield* sessions.create({
+          projectId: project.id,
+          prompt: "hi",
+        })
+        const say = (text: string) =>
+          Effect.andThen(sessions.sendMessage(session.id, text), waitForStatus(session.id, "idle"))
+        yield* waitForStatus(session.id, "idle")
+
+        yield* extensions.saveSkill(null, { name: "tidy", description: "T", instructions: "" })
+        yield* say("a skill alone changes no server")
+        assert.lengthOf(yield* Ref.get(log.runs), 1)
+
+        yield* extensions.saveMcpServer(null, "docs", {
+          _tag: "http",
+          url: "https://docs.dev/mcp",
+          headers: [{ name: "Key", value: "${HUMANITY_TEST_UNSET}" }],
+        })
+        yield* extensions.saveMcpServer(null, "wiki", {
+          _tag: "http",
+          url: "https://wiki.dev/mcp",
+          headers: [],
+        })
+        yield* say("with a server")
+        yield* say("and once more")
+        const runs = yield* Ref.get(log.runs)
+        assert.lengthOf(runs, 2)
+        assert.isDefined(runs[1]?.resume)
+        assert.property(runs[1]?.extensions.mcpServers, "wiki")
+        assert.notProperty(runs[1]?.extensions.mcpServers, "docs")
+        const warnings = (yield* contents(session.id)).messages.flatMap(({ content }) =>
+          content._tag === "notice" && content.text.includes("docs") ? [content.text] : [],
+        )
+        assert.lengthOf(warnings, 1)
+        assert.include(warnings[0], "HUMANITY_TEST_UNSET is not set")
+      }).pipe(
+        Effect.provide(
+          services(
+            home,
+            () => [],
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            fixedServers,
+          ),
+        ),
+      )
+    }),
+  )
+
   it.live("gives a new thread only the Humanity tools turned on in Settings", () =>
     Effect.gen(function* () {
       const { home, repo } = yield* setup()

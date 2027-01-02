@@ -12,18 +12,7 @@ import { SettingsFrame, SettingsPane } from "./SettingsLayout.tsx"
 
 export function McpSettings() {
   return (
-    <ExtensionsFrame
-      id="settings-mcp"
-      title="MCP"
-      errorTitle="Could not load MCP servers"
-      description={
-        <>
-          Tools for every agent. Repository <code className="font-mono text-xs">.mcp.json</code>{" "}
-          servers load automatically, and servers from your other agents' config files can be added
-          below.
-        </>
-      }
-    >
+    <ExtensionsFrame id="settings-mcp" title="MCP" errorTitle="Could not load MCP servers">
       {(extensions, repositoryName) => (
         <McpServersSettings
           servers={extensions.mcpServers}
@@ -65,7 +54,7 @@ function ExtensionsFrame({
   readonly id: string
   readonly title: string
   readonly errorTitle: string
-  readonly description: ReactNode
+  readonly description?: ReactNode
   readonly children: (
     extensions: {
       readonly mcpServers: ReadonlyArray<McpServer>

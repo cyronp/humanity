@@ -1,6 +1,6 @@
 import type { SessionStatus } from "@humanity/contracts"
 import { type Deferred, Effect, Option, type Scope, type Semaphore } from "effect"
-import type { AgentRun, AgentMcpServer } from "../agent/AgentRunner.ts"
+import type { AgentExtensions, AgentMcpServer, AgentRun } from "../agent/AgentRunner.ts"
 import type { LogUnreadable } from "../agent/unreadable.ts"
 import { type TrackedTasks, runningTasksOf } from "../agent/runningTasks.ts"
 import type { SessionRepo } from "../db/SessionRepo.ts"
@@ -18,6 +18,7 @@ export interface ActiveRun {
   readonly denied: Set<string>
   readonly usageLock: Semaphore.Semaphore
   extensionsVersion: number
+  servers: AgentExtensions["mcpServers"]
   readonly presetServers: ReadonlyArray<string>
   readonly humanity: AgentMcpServer | undefined
   readonly repoServers: Readonly<Record<string, AgentMcpServer>>

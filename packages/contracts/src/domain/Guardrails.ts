@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import {
+  AUTO_TOOLS,
   FORGE_ASKS,
-  HUMANITY_MCP_SERVER,
   isForgeAskName,
   isShellTool,
   parseMcpToolName,
@@ -140,6 +140,10 @@ export const sameAsCommands = (toolName: string, input: unknown): ReadonlyArray<
   }
 }
 
+// By name, not by server: another server could name its tools as if they were Humanity's.
+const isOtherServersTool = (toolName: string) =>
+  parseMcpToolName(toolName) !== undefined && !AUTO_TOOLS.includes(toolName)
+
 export const ruleFor = (
   rules: ReadonlyArray<PermissionRule>,
   toolName: string,
@@ -172,8 +176,7 @@ export const ruleFor = (
     .filter((rule) => rule !== undefined)
   const strictest = same.find((rule) => rule.action === "deny") ?? same[0]
   if (strictest !== undefined) return { action: strictest.action, rule: strictest }
-  const mcp = parseMcpToolName(toolName)
-  if (mcp === undefined || mcp.server === HUMANITY_MCP_SERVER) return undefined
+  if (!isOtherServersTool(toolName)) return undefined
   const rule = firstMatch(rules, "mcp", toolName)
   return rule === undefined ? undefined : { action: rule.action, rule }
 }
@@ -192,8 +195,7 @@ export const suggestedRule = (toolName: string, input: unknown): PermissionRule 
         : head
     return { action: "allow", kind: "command", pattern: `${stem}*` }
   }
-  const mcp = parseMcpToolName(toolName)
-  if (mcp === undefined || mcp.server === HUMANITY_MCP_SERVER) return undefined
+  if (!isOtherServersTool(toolName)) return undefined
   return { action: "allow", kind: "mcp", pattern: toolName }
 }
 
