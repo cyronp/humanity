@@ -1,6 +1,8 @@
-import type { PullRequestWatchUntil, SessionId } from "@humanity/contracts"
-import { Eye } from "lucide-react"
+import { forgeTerms, type PullRequestWatchUntil, type SessionId } from "@humanity/contracts"
+import { GitBranch } from "lucide-react"
 import { NowAction, NowLine } from "@/features/chat/NowLine"
+import { GitHubIcon } from "@/features/github/GitHubIcon"
+import { GitLabIcon } from "@/features/gitlab/GitLabIcon"
 import { useThreadTelemetry } from "@/features/telemetry/atoms"
 import { useAction } from "@/lib/useAction"
 import { stopWatchingAtom } from "./atoms.ts"
@@ -18,8 +20,11 @@ export function WatchLine({ sessionId }: { readonly sessionId: SessionId }) {
   const stop = useAction(stopWatchingAtom)
   const until = pullRequest?.watchedUntil
   if (pullRequest == null || until === undefined) return null
+  const { forge, number } = pullRequest
+  const Icon = forge === "github" ? GitHubIcon : forge === "gitlab" ? GitLabIcon : GitBranch
+  const symbol = forge === undefined ? "#" : forgeTerms(forge).symbol
   return (
-    <NowLine icon={<Eye />} title={`Watching #${pullRequest.number}`} detail={WAITS_FOR[until]}>
+    <NowLine icon={<Icon />} title={`Watching ${symbol}${number}`} detail={WAITS_FOR[until]}>
       <NowAction
         disabled={stop.pending}
         onClick={() =>

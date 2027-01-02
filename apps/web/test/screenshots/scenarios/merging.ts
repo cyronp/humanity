@@ -97,7 +97,7 @@ export const watchedUntilGreen: Scenario = {
     telemetry: [
       {
         ...watchedTelemetry,
-        pullRequest: { ...watchedTelemetry.pullRequest!, watchedUntil: "passed" },
+        pullRequest: { ...watchedTelemetry.pullRequest!, forge: "github", watchedUntil: "passed" },
       },
     ],
     feed: {

@@ -60,7 +60,8 @@ const samePr = (a: ThreadTelemetry["pullRequest"], b: ThreadTelemetry["pullReque
     a.ci === b.ci &&
     a.own === b.own &&
     a.mergesWhenReady === b.mergesWhenReady &&
-    a.watchedUntil === b.watchedUntil
+    a.watchedUntil === b.watchedUntil &&
+    a.forge === b.forge
   )
 }
 
