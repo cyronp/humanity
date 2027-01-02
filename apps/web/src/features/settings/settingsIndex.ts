@@ -179,6 +179,11 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
   },
   {
     section: "providers",
+    label: "Backup model",
+    keywords: ["fallback", "overloaded", "unavailable", "claude"],
+  },
+  {
+    section: "providers",
     label: "Extra models",
     keywords: ["custom", "openrouter", "router", "local", "base url", "ollama", "api key"],
   },

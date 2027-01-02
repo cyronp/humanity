@@ -60,7 +60,7 @@ Humanity ships no agent of its own. It runs the CLI you installed and signed in 
 
 Settings, under Providers, shows each CLI's version, links to its install guide when it's missing, and has an Update button.
 
-Each agent takes its own environment variables, launch options and extra models there too. To run Claude Code through a router such as OpenRouter or a local one, set `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN`, then add the router's models. Keys stay in a file only you can read.
+Each agent takes its own environment variables, launch options and extra models there too. To run Claude Code through a router such as OpenRouter or a local one, set `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN`, then add the router's models. Keys stay in a file only you can read. Claude Code also takes a backup model, which answers while yours is overloaded.
 
 You can also add any other agent that speaks [ACP](https://agentclientprotocol.com), such as Goose, OpenCode or Gemini CLI: pick it from the public list, or type the command that starts it. Humanity can't promise that such an agent asks before it acts, so it runs only in Auto mode, and only in projects whose agent settings you trust.
 

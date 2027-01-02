@@ -24,6 +24,7 @@ const ROUTER: AgentSetup = {
   variables: [{ name: "ANTHROPIC_BASE_URL", value: "https://router.test" }],
   options: `--add-dir "../my shared" --debug=api`,
   models: [{ value: "vendor/model", name: "" }],
+  backupModel: "sonnet",
 }
 
 describe("AgentSetups", () => {

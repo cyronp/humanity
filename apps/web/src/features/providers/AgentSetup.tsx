@@ -16,12 +16,21 @@ import { ErrorNote } from "@/components/ErrorNote"
 import { IconButton } from "@/components/IconButton"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import { VariablesEditor } from "@/components/VariablesEditor"
 import { SettingsGroup, SettingsRow, SettingsRows } from "@/features/settings/SettingsLayout"
 import { SettingsNote } from "@/features/settings/SettingsResults"
 import { describeCause, failureMessage } from "@/lib/errors"
 import { HumanityClient, keys } from "@/lib/rpc"
+import { DEFAULT_MODEL, shortModelName } from "./models.ts"
+import { useProviderModels } from "./useProviderModels.ts"
 import { refreshProviderAccountsAtom } from "./accounts/atoms.ts"
 
 const setupAtom = Atom.family((key: string) => {
@@ -101,6 +110,52 @@ export function AgentSetup({ provider, agentId = null }: Which) {
         </SettingsRows>
       </SettingsGroup>
     </>
+  )
+}
+
+const NO_BACKUP = "none"
+
+/** Claude Code's only: the other agents have no such option. */
+export function BackupModel() {
+  const { setup, change } = useAgentSetup({ provider: "claude-code" })
+  const { models } = useProviderModels()
+  const labelId = useId()
+  const [error, setError] = useState<string>()
+  const value = setup?.backupModel ?? null
+  // "Default" can be the very model that is down.
+  const offered = models["claude-code"].filter((model) => model.value !== DEFAULT_MODEL)
+  return (
+    <SettingsRow
+      label="Backup model"
+      labelId={labelId}
+      detail="Answers while the thread's model is overloaded or unavailable."
+    >
+      <Select
+        value={value ?? NO_BACKUP}
+        disabled={setup === undefined}
+        onValueChange={(next) =>
+          void change({ backupModel: next === NO_BACKUP ? null : next }).then(setError)
+        }
+      >
+        <SelectTrigger className="w-64" aria-labelledby={labelId}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={NO_BACKUP}>None</SelectItem>
+          {value !== null && !offered.some((model) => model.value === value) && (
+            <SelectItem value={value} disabled>
+              {value} (not offered)
+            </SelectItem>
+          )}
+          {offered.map((model) => (
+            <SelectItem key={model.value} value={model.value} title={model.description}>
+              {shortModelName(model)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {error !== undefined && <ErrorNote title="The backup was not saved" message={error} />}
+    </SettingsRow>
   )
 }
 

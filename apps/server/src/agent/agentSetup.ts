@@ -47,6 +47,12 @@ export const claudeLaunchOptions = (): {
   }
 }
 
+/** Never the thread's own model: Claude Code does not start with the same one twice. */
+export const claudeBackupModel = (model: string | undefined): string | undefined => {
+  const backup = setupOf("claude-code").backupModel
+  return backup === null || backup === model ? undefined : backup
+}
+
 /** What the agent offers, with the models the human added to it. */
 export const withExtraModels = (
   models: ReadonlyArray<ProviderModel>,

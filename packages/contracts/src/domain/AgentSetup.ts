@@ -1,16 +1,18 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { EnvVariable, MAX_ENV_VARIABLES } from "./Environment.ts"
 import type { AgentProvider } from "./Provider.ts"
 
 export const MAX_EXTRA_MODELS = 50
 export const MAX_LAUNCH_OPTIONS = 4_096
 
+const ModelId = Schema.String.check(
+  Schema.isMaxLength(200),
+  Schema.isPattern(/^\S+$/, { description: "a model's id, without spaces" }),
+)
+
 /** A model the agent takes but does not list, as of a router or a local server. */
 export const ExtraModel = Schema.Struct({
-  value: Schema.String.check(
-    Schema.isMaxLength(200),
-    Schema.isPattern(/^\S+$/, { description: "a model's id, without spaces" }),
-  ),
+  value: ModelId,
   name: Schema.String.check(Schema.isMaxLength(80)),
 })
 export type ExtraModel = typeof ExtraModel.Type
@@ -20,10 +22,17 @@ export const AgentSetup = Schema.Struct({
   variables: Schema.Array(EnvVariable).check(Schema.isMaxLength(MAX_ENV_VARIABLES)),
   options: Schema.String.check(Schema.isMaxLength(MAX_LAUNCH_OPTIONS)),
   models: Schema.Array(ExtraModel).check(Schema.isMaxLength(MAX_EXTRA_MODELS)),
+  /** What answers while the thread's model is overloaded or unavailable. Claude Code's only. */
+  backupModel: Schema.NullOr(ModelId).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type AgentSetup = typeof AgentSetup.Type
 
-export const NO_AGENT_SETUP: AgentSetup = { variables: [], options: "", models: [] }
+export const NO_AGENT_SETUP: AgentSetup = {
+  variables: [],
+  options: "",
+  models: [],
+  backupModel: null,
+}
 
 /** Words as a shell would part them, without a shell: nothing else in them means anything. */
 export const splitWords = (text: string): ReadonlyArray<string> =>
@@ -82,6 +91,7 @@ const HUMANITY_SETS: Readonly<Partial<Record<AgentProvider, ReadonlySet<string>>
     "-r",
     "--resume",
     "--model",
+    "--fallback-model",
     "--effort",
     "--session-id",
     "--input-format",

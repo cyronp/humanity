@@ -1,10 +1,12 @@
 import { NodeServices } from "@effect/platform-node"
 import type * as ClaudeSdk from "@anthropic-ai/claude-agent-sdk"
 import { assert, describe, it } from "@effect/vitest"
+import { NO_AGENT_SETUP } from "@humanity/contracts"
 import { Effect, Layer, Stream } from "effect"
 import { vi } from "vitest"
 import { AddedAgents } from "../src/acp/AddedAgents.ts"
 import { type AgentRunOptions, AgentRunner } from "../src/agent/AgentRunner.ts"
+import { applyAgentSetups } from "../src/agent/agentSetup.ts"
 import { AgentRunnerLive } from "../src/agent/AgentRunnerLive.ts"
 import { Antigravity } from "../src/antigravity/Antigravity.ts"
 import { ClaudeCode, ClaudeProbeFailed } from "../src/claude/ClaudeCode.ts"
@@ -95,6 +97,45 @@ describe("Claude Code's run", () => {
         [command("changelog"), { ...command("config"), builtin: true }],
       )
       assert.deepStrictEqual(offered, [["changelog"], ["changelog", "release"]])
+    }),
+  )
+
+  it.live("starts with the backup model, and says when that one answers", () =>
+    Effect.gen(function* () {
+      const notices: Array<string> = []
+      const init = { type: "system", subtype: "init", model: "claude-opus-9[1m]" }
+      const answer = (model: string, parent: string | null = null) => ({
+        type: "assistant",
+        parent_tool_use_id: parent,
+        message: { model, content: [] },
+      })
+      const turns = [
+        init,
+        answer("claude-opus-9-20270101"),
+        answer("claude-sonnet-9", "a-sub-agent"),
+        answer("<synthetic>"),
+        init,
+        answer("claude-sonnet-9"),
+        answer("claude-sonnet-9"),
+        init,
+        answer("claude-opus-9-20270101"),
+      ]
+      const through = (model: string | undefined) =>
+        runThrough(turns, {
+          model,
+          onNotice: (text) => Effect.sync(() => void notices.push(text)),
+        })
+
+      assert.isUndefined((yield* through(undefined))?.fallbackModel)
+      assert.deepStrictEqual(notices, [])
+
+      applyAgentSetups({ "claude-code": { ...NO_AGENT_SETUP, backupModel: "sonnet" } })
+      yield* Effect.addFinalizer(() => Effect.sync(() => applyAgentSetups({})))
+      assert.strictEqual((yield* through("opus"))?.fallbackModel, "sonnet")
+      assert.lengthOf(notices, 1)
+      assert.include(notices[0] ?? "", "claude-sonnet-9")
+      // Claude Code refuses to start when both are the same.
+      assert.isUndefined((yield* through("sonnet"))?.fallbackModel)
     }),
   )
 })
