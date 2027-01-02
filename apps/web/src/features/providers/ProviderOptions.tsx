@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button"
 import { SettingsGroup, SettingsRow, SettingsRows } from "@/features/settings/SettingsLayout"
 import { HumanityClient, keys } from "@/lib/rpc"
 import { CommitInput } from "@/components/CommitInput"
+import { LaunchOptions } from "./AgentSetup.tsx"
 import { agentCliAtom } from "./cli.ts"
 import { useAction } from "@/lib/useAction"
 
@@ -32,6 +33,7 @@ export function ProviderOptions({
     <SettingsGroup title="Options">
       <SettingsRows>
         <CliPathSetting provider={provider} />
+        <LaunchOptions provider={provider} />
         {children}
       </SettingsRows>
     </SettingsGroup>

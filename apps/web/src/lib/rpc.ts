@@ -44,6 +44,7 @@ export class HumanityClient extends AtomRpc.Service<HumanityClient>()("HumanityC
 export const keys = {
   projects: "projects",
   provider: (provider: string) => `provider:${provider}`,
+  agentSetup: (key: string) => `agent-setup:${key}`,
   agentCli: (provider: string) => `agent-cli:${provider}`,
   github: "github",
   gitlab: "gitlab",

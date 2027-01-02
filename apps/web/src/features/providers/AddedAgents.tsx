@@ -29,6 +29,7 @@ import { Item, ItemActions, ItemContent } from "@/components/ui/item"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Spinner } from "@/components/ui/spinner"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { AgentSetup, LaunchOptions } from "@/features/providers/AgentSetup"
 import { ProviderIcon } from "@/features/providers/ProviderIcon"
 import { LIST, LIST_ROW } from "@/features/extensions/styles"
 import { rankMatches } from "@/features/palette/rank"
@@ -151,6 +152,22 @@ function AgentRow({ agent }: { readonly agent: AddedAgent }) {
               {update.pending ? "Updating…" : `Update to ${agent.newer}`}
             </Button>
           )}
+          <Dialog>
+            <DialogTrigger asChild>
+              <Button variant="outline" size="sm" aria-label={`Set up ${agent.name}`}>
+                Set up
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="max-h-[85svh] overflow-y-auto sm:max-w-2xl">
+              <DialogHeader>
+                <DialogTitle>Set up {agent.name}</DialogTitle>
+              </DialogHeader>
+              <div className="well settings-fields flex flex-col px-3.5 pt-1 pb-3.5 smooth-16">
+                <LaunchOptions provider="acp" agentId={agent.id} />
+                <AgentSetup provider="acp" agentId={agent.id} />
+              </div>
+            </DialogContent>
+          </Dialog>
           <ConfirmRemove
             label={`Remove ${agent.name}`}
             title={`Remove ${agent.name}?`}
