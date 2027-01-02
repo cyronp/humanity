@@ -1,3 +1,4 @@
+import { setupVariables } from "../agent/agentSetup.ts"
 import {
   type AgentProvider,
   CLI_COMMANDS,
@@ -218,8 +219,9 @@ export const makeCliHandover = (deps: {
         }
         const configDir = yield* deps.accountDir(session)
         const variable = CLI_CONFIG_VARIABLES[provider]
-        const env: Record<string, string> =
-          configDir === undefined || variable === undefined
+        const env: Record<string, string> = {
+          ...setupVariables(provider),
+          ...(configDir === undefined || variable === undefined
             ? {}
             : {
                 [variable]: configDir,
@@ -229,7 +231,8 @@ export const makeCliHandover = (deps: {
                       AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1",
                     }
                   : {}),
-              }
+              }),
+        }
         return {
           executable: cliExecutable(command, launch.path),
           args: resume(session.sdkSessionId),

@@ -8,6 +8,7 @@ import {
   type ProviderStatus,
 } from "@humanity/contracts"
 import { Context, DateTime, Effect, Layer, Result } from "effect"
+import { withExtraModels } from "../agent/agentSetup.ts"
 import { AddedAgents } from "../acp/AddedAgents.ts"
 import { Antigravity } from "../antigravity/Antigravity.ts"
 import { classifyAccount } from "../claude/account.ts"
@@ -117,7 +118,10 @@ const checkWith =
       }
       return {
         ...result.success,
-        models: [...result.success.models],
+        models:
+          result.success.connection._tag === "Connected"
+            ? [...withExtraModels(result.success.models, options.provider)]
+            : [...result.success.models],
         executable,
         checkedAt,
       } satisfies ProviderStatus

@@ -10,6 +10,7 @@ import { AuthToken } from "../src/AuthToken.ts"
 import { ClaudeCode } from "../src/claude/ClaudeCode.ts"
 import { ClaudeHistory } from "../src/claude/ClaudeHistory.ts"
 import { Codex } from "../src/codex/Codex.ts"
+import { AgentSetups } from "../src/services/AgentSetups.ts"
 import { AddedAgents } from "../src/acp/AddedAgents.ts"
 import { Antigravity } from "../src/antigravity/Antigravity.ts"
 import { Kiro } from "../src/kiro/Kiro.ts"
@@ -35,6 +36,7 @@ const daemon = (home: string, script: FakeScript = () => []) =>
     Layer.provide(Kiro.layerTest()),
     Layer.provide(Antigravity.layerTest()),
     Layer.provide(AddedAgents.layer),
+    Layer.provide(AgentSetups.layer),
     Layer.provide(ClaudeHistory.layerTest()),
     Layer.provideMerge(AuthToken.layer),
     Layer.provide(AgentRunnerFake(script)),

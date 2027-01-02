@@ -69,6 +69,7 @@ import {
   homeWithEveryProvider,
   homeWithoutProjects,
   homeWithThreads,
+  settingsAgentSetup,
   settingsOtherAgents,
   threadStatuses,
 } from "./home.ts"
@@ -171,6 +172,7 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   "merge-all-passed": mergeAllPassed,
   "settings-chat": settingsChat,
   "settings-other-agents": settingsOtherAgents,
+  "settings-agent-setup": settingsAgentSetup,
   "settings-this-computer": settingsThisComputer,
   "merge-held": mergeHeld,
   "merge-held-by-failure": mergeHeldByFailure,

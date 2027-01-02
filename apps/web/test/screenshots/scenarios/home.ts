@@ -40,6 +40,12 @@ export const settingsOtherAgents: Scenario = {
   after: () => openSettings("providers", "acp"),
 }
 
+/** An agent's own setup: its variables, options and models. */
+export const settingsAgentSetup: Scenario = {
+  ...homeWithEveryProvider,
+  after: () => openSettings("providers", "claude-code"),
+}
+
 export const homeAllQuiet: Scenario = {
   path: "/",
   handlers: baseHandlers({

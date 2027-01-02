@@ -1,8 +1,11 @@
+import { setupArgs, setupOf, setupVariables } from "../agent/agentSetup.ts"
 import {
+  ADDED_PROVIDER,
   type AddedAgent,
   type AddedAgentSource,
   DEFAULT_ACCOUNT,
   ExtensionInvalid,
+  type ExtraModel,
   isReasoningEffort,
   type ListedAgent,
   MAX_ADDED_AGENT_NAME,
@@ -10,6 +13,7 @@ import {
   type ProviderConnection,
   type ProviderModel,
   type ProviderStatus,
+  splitWords,
 } from "@humanity/contracts"
 import {
   Context,
@@ -47,7 +51,6 @@ import {
   platformKey,
   problemHere,
   PUBLIC_LIST_URL,
-  splitCommand,
 } from "./publicList.ts"
 
 const LIST_TTL_MS = 60 * 60_000
@@ -108,6 +111,7 @@ const textOf = (value: unknown, otherwise = "") =>
 export const modelsOffered = (
   agent: { readonly id: string; readonly name: string },
   response: unknown,
+  extra: ReadonlyArray<ExtraModel> = [],
 ): ReadonlyArray<ProviderModel> => {
   const session = Option.getOrUndefined(decodeSession(response))
   const options = (session?.configOptions ?? []).filter(isRecord)
@@ -141,7 +145,16 @@ export const modelsOffered = (
       description: "The model its own settings pick",
       ...withEfforts,
     },
-    ...models
+    ...[
+      ...models,
+      ...extra
+        .filter(({ value }) => !models.some((model) => model.value === value))
+        .map(({ value, name }) => ({
+          value,
+          name: textOf(name, value),
+          description: "Added by you",
+        })),
+    ]
       .filter((model) => model.value !== "")
       .map((model) => ({
         value: `${agent.id}/${model.value}`,
@@ -266,9 +279,14 @@ export class AddedAgents extends Context.Service<
               return connectAcp({
                 product: agent.name,
                 executable: launch.command,
-                args: [...launch.args, ...agent.args],
+                args: [...launch.args, ...agent.args, ...setupArgs(ADDED_PROVIDER, agent.id)],
                 cwd: run.cwd,
-                env: { ...processEnv, ...agent.env, ...run.environment },
+                env: {
+                  ...processEnv,
+                  ...agent.env,
+                  ...setupVariables(ADDED_PROVIDER, agent.id),
+                  ...run.environment,
+                },
                 onRequest: run.onRequest,
                 onNotification: run.onNotification,
               })
@@ -316,7 +334,7 @@ export class AddedAgents extends Context.Service<
               connection: planConnection(
                 version === null ? agent.name : `${agent.name} ${version}`,
               ),
-              models: modelsOffered(agent, opened),
+              models: modelsOffered(agent, opened, setupOf(ADDED_PROVIDER, agent.id).models),
               version,
             }
           }).pipe(
@@ -668,7 +686,7 @@ export class AddedAgents extends Context.Service<
             if (wanted === "" || wanted.length > MAX_ADDED_AGENT_NAME) {
               return yield* invalid(`Give it a name of up to ${MAX_ADDED_AGENT_NAME} characters.`)
             }
-            const [program, ...args] = splitCommand(text)
+            const [program, ...args] = splitWords(text)
             if (program === undefined) return yield* invalid("Type the command that starts it.")
             return {
               id: idFor(wanted, new Set(agents.map((agent) => agent.id))),

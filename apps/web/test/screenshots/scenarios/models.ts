@@ -92,6 +92,19 @@ export const everyProvider: MockHandlers = {
         ? [account("codex", "default", "Default login"), account("codex", "work", "Work")]
         : [account(payload.provider, "default", "Default login")],
     ),
+  "AgentSetups.get": ({ provider }: { readonly provider: AgentProvider }) =>
+    value(
+      provider === "claude-code"
+        ? {
+            variables: [
+              { name: "ANTHROPIC_BASE_URL", value: "https://openrouter.ai/api" },
+              { name: "ANTHROPIC_AUTH_TOKEN", value: "not-a-real-key" },
+            ],
+            options: "",
+            models: [{ value: "moonshotai/kimi-k3", name: "Kimi K3" }],
+          }
+        : { variables: [], options: "", models: [] },
+    ),
   "AddedAgents.list": () =>
     value([
       {

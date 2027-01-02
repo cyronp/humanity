@@ -97,14 +97,5 @@ export const problemHere = (agent: ListedRecord, key: string = platformKey()): s
 
 export const nameOfPackage = (spec: string): string => spec.slice(0, spec.lastIndexOf("@"))
 
-/** Words as a shell would part them, without a shell: nothing else in it means anything. */
-export const splitCommand = (text: string): ReadonlyArray<string> =>
-  (text.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? []).map((word) =>
-    word.replace(
-      /"([^"]*)"|'([^']*)'/g,
-      (_, double?: string, single?: string) => double ?? single ?? "",
-    ),
-  )
-
 export const commandShown = (program: string, args: ReadonlyArray<string>): string =>
   [program, ...args].map((word) => (/\s/.test(word) ? `"${word}"` : word)).join(" ")

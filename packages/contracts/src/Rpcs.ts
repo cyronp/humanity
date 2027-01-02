@@ -9,6 +9,7 @@ import { LibraryRpcs } from "./rpc/Library.ts"
 import { MemoryRpcs } from "./rpc/Memory.ts"
 import { AddedAgentsRpcs } from "./rpc/AddedAgents.ts"
 import { AgentClisRpcs } from "./rpc/AgentClis.ts"
+import { AgentSetupsRpcs } from "./rpc/AgentSetups.ts"
 import { AppRpcs } from "./rpc/App.ts"
 import { ApprovalsRpcs } from "./rpc/Approvals.ts"
 import { ExtensionsRpcs } from "./rpc/Extensions.ts"
@@ -42,6 +43,7 @@ export const HumanityRpcs = ProjectsRpcs.merge(
   UpdatesRpcs,
   AddedAgentsRpcs,
   AgentClisRpcs,
+  AgentSetupsRpcs,
   AppRpcs,
   TerminalsRpcs,
   PreviewRpcs,

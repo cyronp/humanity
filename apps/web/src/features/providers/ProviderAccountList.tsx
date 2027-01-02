@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { SETTINGS_HEADING } from "@/features/settings/SettingsResults"
 import { describeCause } from "@/lib/errors"
+import { AgentSetup } from "./AgentSetup.tsx"
 import { AddAccount } from "./AddAccount.tsx"
 import { CliNotice, CliVersion, useCliUpdate } from "./CliStatus.tsx"
 import { PROVIDERS } from "./ProviderIcon.tsx"
@@ -84,6 +85,7 @@ export function ProviderAccountList<Account extends { readonly id: string }>({
         </div>
       )}
       <ProviderOptions provider={provider}>{options}</ProviderOptions>
+      <AgentSetup provider={provider} />
     </section>
   )
 }

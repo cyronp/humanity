@@ -174,6 +174,16 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
   },
   {
     section: "providers",
+    label: "Launch options",
+    keywords: ["arguments", "flags", "command", "claude", "codex", "kiro", "antigravity"],
+  },
+  {
+    section: "providers",
+    label: "Extra models",
+    keywords: ["custom", "openrouter", "router", "local", "base url", "ollama", "api key"],
+  },
+  {
+    section: "providers",
     label: "Import my Claude Code threads",
     item: "claude-code",
     keywords: ["history", "conversations"],

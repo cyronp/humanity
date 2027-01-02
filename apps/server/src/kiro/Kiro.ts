@@ -1,3 +1,4 @@
+import { setupArgs, setupVariables } from "../agent/agentSetup.ts"
 import { systemPromptAppend } from "../agent/instructions.ts"
 import {
   CLI_COMMANDS,
@@ -327,8 +328,11 @@ export class Kiro extends Context.Service<
             installUrl: CLI_INSTALL_URLS.kiro,
           }).message,
         })
-      const envFor = (kiroHome: string | undefined) =>
-        kiroHome === undefined ? env : { ...env, KIRO_HOME: kiroHome }
+      const envFor = (kiroHome: string | undefined) => ({
+        ...env,
+        ...setupVariables("kiro"),
+        ...(kiroHome === undefined ? {} : { KIRO_HOME: kiroHome }),
+      })
 
       const connect: AcpConnect = (options) =>
         Effect.suspend(() => {
@@ -337,10 +341,11 @@ export class Kiro extends Context.Service<
           return connectAcp({
             product: KIRO_PRODUCT,
             executable: found.command,
-            args: [...found.args, ...KIRO_ARGS],
+            args: [...found.args, ...KIRO_ARGS, ...setupArgs("kiro")],
             cwd: options.cwd,
             env: {
               ...env,
+              ...setupVariables("kiro"),
               ...options.environment,
               ...(options.configDir === undefined ? {} : { KIRO_HOME: options.configDir }),
             },
