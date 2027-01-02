@@ -370,6 +370,14 @@ export class ProviderSwitchUnavailable extends Schema.TaggedError<ProviderSwitch
   }
 }
 
+export class AgentRefused extends Schema.TaggedError<AgentRefused>()("AgentRefused", {
+  reason: Schema.String,
+}) {
+  override get message() {
+    return this.reason
+  }
+}
+
 export class PlanUsageUnavailable extends Schema.TaggedError<PlanUsageUnavailable>()(
   "PlanUsageUnavailable",
   { reason: Schema.String },

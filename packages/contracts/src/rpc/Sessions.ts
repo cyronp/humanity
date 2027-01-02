@@ -35,6 +35,7 @@ import { TerminalInfo } from "../domain/Terminal.ts"
 import { ThreadTelemetry } from "../domain/Telemetry.ts"
 import { SessionEvent, TranscriptPage } from "../domain/SessionEvent.ts"
 import {
+  AgentRefused,
   AttachmentNotFound,
   BudgetReached,
   AttachmentRejected,
@@ -82,6 +83,7 @@ export const SessionsRpcs = RpcGroup.make(
     payload: { sessionId: SessionId, question: Schema.NonEmptyString },
     success: Session,
     error: Schema.Union([
+      AgentRefused,
       SessionNotFound,
       SessionEnded,
       ProjectNotFound,
@@ -127,6 +129,7 @@ export const SessionsRpcs = RpcGroup.make(
     },
     success: Session,
     error: Schema.Union([
+      AgentRefused,
       ProjectNotFound,
       GitNotARepository,
       GitNotInstalled,
@@ -157,12 +160,12 @@ export const SessionsRpcs = RpcGroup.make(
   Rpc.make("Sessions.setAutonomy", {
     payload: { sessionId: SessionId, autonomy: Autonomy },
     success: Session,
-    error: Schema.Union([SessionNotFound, SessionEnded]),
+    error: Schema.Union([AgentRefused, SessionNotFound, SessionEnded]),
   }),
   Rpc.make("Sessions.setModel", {
     payload: { sessionId: SessionId, model: Schema.NullOr(Schema.String) },
     success: Session,
-    error: Schema.Union([SessionNotFound, SessionEnded]),
+    error: Schema.Union([AgentRefused, SessionNotFound, SessionEnded]),
   }),
   Rpc.make("Sessions.switchProvider", {
     payload: {
@@ -447,6 +450,7 @@ export const SessionsRpcs = RpcGroup.make(
     payload: { sessionId: SessionId, messageId: Schema.optional(Schema.String) },
     success: Session,
     error: Schema.Union([
+      AgentRefused,
       SessionNotFound,
       ForkUnavailable,
       ProjectNotFound,
@@ -491,6 +495,7 @@ export const SessionsRpcs = RpcGroup.make(
     },
     success: Schema.Array(Session),
     error: Schema.Union([
+      AgentRefused,
       CompareUnavailable,
       ProjectNotFound,
       GitNotARepository,
