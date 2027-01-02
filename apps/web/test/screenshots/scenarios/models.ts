@@ -102,8 +102,9 @@ export const everyProvider: MockHandlers = {
             ],
             options: "",
             models: [{ value: "moonshotai/kimi-k3", name: "Kimi K3" }],
+            backupModel: "sonnet",
           }
-        : { variables: [], options: "", models: [] },
+        : { variables: [], options: "", models: [], backupModel: null },
     ),
   "AddedAgents.list": () =>
     value([
