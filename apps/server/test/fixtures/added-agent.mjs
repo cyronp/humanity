@@ -4,6 +4,7 @@ import { createInterface } from "node:readline"
 const send = (message) =>
   process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`)
 
+const notSetUp = process.argv.includes("--not-set-up")
 const signedOut = process.argv.includes("--signed-out")
 
 createInterface({ input: process.stdin }).on("line", (line) => {
@@ -18,6 +19,9 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         agentInfo: { name: "added", version: process.env.ADDED_VERSION ?? "1.0.0" },
       },
     })
+  }
+  if (method === "session/new" && notSetUp) {
+    return send({ id, error: { code: -32603, message: "No model provider is set." } })
   }
   if (method === "session/new") {
     return signedOut

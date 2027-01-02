@@ -274,6 +274,10 @@ export class AddedAgents extends Context.Service<
               })
             }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner))
 
+        // Answering at all is what tells an agent from any other program: one that still has to be
+        // set up with its own tools is added, and says so.
+        const answered = new WeakSet<AgentRecord>()
+
         const probe = (agent: AgentRecord) =>
           Effect.gen(function* () {
             const cwd = join(root, agent.id, WORK_FOLDER)
@@ -289,6 +293,7 @@ export class AddedAgents extends Context.Service<
                 ),
               onNotification: () => Effect.void,
             })
+            answered.add(agent)
             const version = connection.agent.agentInfo?.version ?? null
             const opened = yield* connection
               .request("session/new", { cwd, mcpServers: [] })
@@ -685,11 +690,10 @@ export class AddedAgents extends Context.Service<
               : Effect.succeed(agent)
           })
 
-        // Answering at least once is what tells an agent from any other program.
         const tried = (agent: AgentRecord) =>
           Effect.gen(function* () {
             const status = yield* statusOf(agent, true)
-            if (status.connection._tag === "Unavailable") {
+            if (status.connection._tag === "Unavailable" && !answered.has(agent)) {
               checks.delete(agent.id)
               return yield* invalid(status.connection.reason)
             }

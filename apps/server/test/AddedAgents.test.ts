@@ -95,11 +95,14 @@ describe("AddedAgents", () => {
     }),
   )
 
-  it.live("adds one that is not signed in yet, and says so", () =>
+  it.live("adds one that is not signed in or set up yet, and says so", () =>
     Effect.gen(function* () {
       const agents = yield* AddedAgents
       const one = yield* agents.add(typed("Out", "--signed-out"))
       assert.strictEqual(one.connection._tag, "SignedOut")
+      const other = yield* agents.add(typed("Bare", "--not-set-up"))
+      assert.deepInclude(other.connection, { _tag: "Unavailable" })
+      assert.include(JSON.stringify(other.connection), "No model provider is set.")
     }).pipe(Effect.provide(Layer.unwrap(Effect.map(tempDir(), (home) => added(home))))),
   )
 
