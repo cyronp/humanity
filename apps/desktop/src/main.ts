@@ -27,6 +27,7 @@ import {
   NO_ATTENTION,
 } from "./attention.ts"
 import { watchAttentionWithProtocol } from "./attentionClient.ts"
+import { installComputer, startedAtLogin } from "./computer.ts"
 import { APP_NAME, APP_USER_MODEL_ID, resolveDesktopConfig } from "./config.ts"
 import { supervise } from "./daemon.ts"
 import { makeElectronUpdater } from "./electronUpdater.ts"
@@ -68,6 +69,7 @@ let tray: Tray | undefined
 let quitting = false
 let daemonReady = false
 let attention = NO_ATTENTION
+let computer: ReturnType<typeof installComputer> | undefined
 
 const revealWindow = () => {
   if (window === undefined) {
@@ -142,6 +144,7 @@ const showAttention = () => {
 const noticeAttention = (next: Attention) => {
   const grew = attentionTotal(next) > attentionTotal(attention)
   attention = next
+  computer?.setWorking(next.working)
   showAttention()
   if (grew && window !== undefined && !window.isFocused()) window.flashFrame(true)
 }
@@ -329,8 +332,13 @@ const start = () => {
       home: config.home,
       isAppContents: (contents) => contents === window?.webContents,
     })
+    computer = installComputer({
+      userDataDir: config.userDataDir,
+      isAppContents: (contents) => contents === window?.webContents,
+    })
+    computer.setWorking(attention.working)
     ensureTray()
-    createWindow()
+    if (!startedAtLogin()) createWindow()
   })
 }
 

@@ -170,6 +170,14 @@ export const installFakeDesktop = (pages: Readonly<Record<string, FakePage>>) =>
       return () => void networkListeners.delete(listener)
     },
   }
-  const desktop: HumanityDesktop = { preview }
+  const computer = { keepAwake: true, openAtLogin: false }
+  const desktop: HumanityDesktop = {
+    preview,
+    computer: {
+      settings: () => Promise.resolve(computer),
+      setKeepAwake: (keepAwake) => Promise.resolve({ ...computer, keepAwake }),
+      setOpenAtLogin: (openAtLogin) => Promise.resolve({ ...computer, openAtLogin }),
+    },
+  }
   Object.defineProperty(window, "humanityDesktop", { value: desktop, configurable: true })
 }

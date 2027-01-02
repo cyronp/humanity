@@ -27,6 +27,7 @@
 - **Threads without a project.** Pick _No project_ to research something or run checks on your computer. The thread gets a folder of its own instead of a repository and a branch.
 - **Autonomy per thread.** _Auto mode_ runs everything, _Accept edits_ asks before commands and tools, _Ask me_ shows every file change as a diff and every command before it runs, and _Plan first_ changes no file until you accept the agent's plan.
 - **Goals.** Type `/goal` and an objective in an idle thread. Pick a turn limit and whether to delegate or run checks. The agent goes on by itself within that limit, under the thread's permissions. It waits for the agents it handed work to and picks up their results, and one task can start after another. Pause it whenever you like; after a restart it stays paused until you resume it.
+- **Keeps working while you are away.** The desktop app keeps the computer awake while agents work, and can open in the tray when you sign in.
 - **Side questions.** Type `/side` and a question to open a read-only conversation beside the thread. Add the answer to your main draft when it's useful.
 - **Drafts and queued messages.** Press <kbd>Ctrl</kbd>+<kbd>S</kbd> in the composer to set a draft aside or bring it back. Edit a queued message in place while the agent works.
 - **Every call is visible.** Expand a turn to see the agent's steps and open each tool call.

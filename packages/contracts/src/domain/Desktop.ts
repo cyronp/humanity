@@ -66,9 +66,28 @@ export interface DesktopPreviewBridge {
   readonly onNetworkIssue?: (listener: (issue: PreviewNetworkIssue) => void) => () => void
 }
 
+export interface ComputerSettings {
+  readonly keepAwake: boolean
+  /** Undefined where the system can't open this build by itself. */
+  readonly openAtLogin: boolean | undefined
+}
+
+export interface DesktopComputerBridge {
+  readonly settings: () => Promise<ComputerSettings>
+  readonly setKeepAwake: (on: boolean) => Promise<ComputerSettings>
+  readonly setOpenAtLogin: (on: boolean) => Promise<ComputerSettings>
+}
+
 export interface HumanityDesktop {
   readonly preview: DesktopPreviewBridge
+  readonly computer: DesktopComputerBridge
 }
+
+export const COMPUTER_CHANNELS = {
+  settings: "computer:settings",
+  setKeepAwake: "computer:set-keep-awake",
+  setOpenAtLogin: "computer:set-open-at-login",
+} as const
 
 export const PREVIEW_CHANNELS = {
   setColorScheme: "preview:set-color-scheme",

@@ -31,6 +31,7 @@ import {
   SettingsRow,
   SettingsRows,
 } from "./SettingsLayout.tsx"
+import { ComputerSettings } from "./ComputerSettings.tsx"
 import { CodeThemePreview } from "./CodeThemePreview.tsx"
 import { ThreadRowsPicture } from "./DisplayPictures.tsx"
 import { PictureChoice, type PictureOption } from "./PictureChoice.tsx"
@@ -50,6 +51,7 @@ export function GeneralSettings() {
         <SettingsGroup title="Notifications">
           <NotificationSettings />
         </SettingsGroup>
+        <ComputerSettings />
       </SettingsPane>
     </SettingsFrame>
   )

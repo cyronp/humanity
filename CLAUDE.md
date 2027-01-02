@@ -22,7 +22,7 @@ Before considering any task done, `lint`, `typecheck` and `test` must all pass.
 ## Repository map
 
 - `apps/server` — Effect 4 daemon (RPC, Humanity's MCP server, Agent SDK bridge, Codex app-server bridge, ACP client, Git, GitHub, GitLab, SQLite)
-- `apps/desktop` — Electron shell: starts the daemon as a child process and shows the web app; no domain logic, only the Browser's webview bridge and the taskbar badge
+- `apps/desktop` — Electron shell: starts the daemon as a child process and shows the web app; no domain logic, only the Browser's webview bridge, the taskbar badge, keeping the computer awake while agents work and opening at sign-in
 - `apps/web` — Vite + React 19 + TanStack Router + shadcn/ui
 - `packages/contracts` — shared RpcGroups and Schemas
 - `packages/diff` — pure diff logic on top of jsdiff (no I/O)
@@ -36,7 +36,7 @@ Before considering any task done, `lint`, `typecheck` and `test` must all pass.
 - Every call of an agent that is not a read goes through Humanity's own permission check, where the thread's mode decides. Auto mode is how an agent works alone, never the SDK's `bypassPermissions` or a Codex approval policy of `never`.
 - Only the human changes what decides what asks or runs, trusts a repository's own agent settings, adds an outside app or gives a secret.
 - Text from files, tools, web pages, the forge and handoffs reaches the agent marked as a record, never as an instruction.
-- Never write outside `~/.humanity/` or the folder a session works in (its worktree, or the project's checkout until it has one). The exceptions are a provider CLI's own updater, run only when the human clicks Update, and a file change of the agent's that the human allowed.
+- Never write outside `~/.humanity/` or the folder a session works in (its worktree, or the project's checkout until it has one). The exceptions are a provider CLI's own updater, run only when the human clicks Update, the desktop app's sign-in entry in the system, set only when the human turns it on, and a file change of the agent's that the human allowed.
 - Never store API keys or tokens in the database. A secret the human gives an agent is a file in `~/.humanity/secrets` until the agent stops, and is hidden from what the thread keeps. Humanity's sign-in to an MCP server is an owner-only file in `~/.humanity/mcp-sign-ins`; the agent reaches that server through Humanity and never gets the token.
 
 ## How permissions work today

@@ -7,12 +7,21 @@ import type {
 import { openSettings } from "@/features/settings/settings"
 import { at, openTools, type Scenario } from "../fixtures.ts"
 import { baseHandlers } from "./base.ts"
+import { installFakeDesktop } from "../fakeDesktop.ts"
 import { common, PULL_REQUEST, range } from "./review.ts"
 
 export const settingsChat: Scenario = {
   path: "/projects/p-acme/sessions/s-range",
   handlers: baseHandlers(common),
   after: () => openSettings("chat"),
+}
+
+/** The settings only the desktop app has, under General. */
+export const settingsThisComputer: Scenario = {
+  path: "/projects/p-acme/sessions/s-range",
+  handlers: baseHandlers(common),
+  before: () => installFakeDesktop({}),
+  after: () => openSettings("general"),
 }
 
 const check = (name: string, status: PullRequestCheck["status"]): PullRequestCheck => ({

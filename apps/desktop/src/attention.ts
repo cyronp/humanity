@@ -10,9 +10,10 @@ export interface Attention {
   readonly waiting: number
   readonly errors: number
   readonly checks: number
+  readonly working: boolean
 }
 
-export const NO_ATTENTION: Attention = { waiting: 0, errors: 0, checks: 0 }
+export const NO_ATTENTION: Attention = { waiting: 0, errors: 0, checks: 0, working: false }
 
 export const attentionOf = (
   sessions: ReadonlyArray<Pick<Session, "id" | "status" | "archivedAt">>,
@@ -25,6 +26,7 @@ export const attentionOf = (
       (session) => session.status === "error" && !goesOnByItself(facts.get(session.id)),
     ).length,
     checks: sessions.filter((session) => checksFailed(session, facts.get(session.id))).length,
+    working: sessions.some((session) => session.status === "running"),
   }
 }
 
@@ -32,7 +34,10 @@ export const attentionTotal = (attention: Attention): number =>
   attention.waiting + attention.errors + attention.checks
 
 export const sameAttention = (a: Attention, b: Attention): boolean =>
-  a.waiting === b.waiting && a.errors === b.errors && a.checks === b.checks
+  a.waiting === b.waiting &&
+  a.errors === b.errors &&
+  a.checks === b.checks &&
+  a.working === b.working
 
 export const attentionLabel = (attention: Attention): string => {
   const parts = [

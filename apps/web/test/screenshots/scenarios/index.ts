@@ -79,6 +79,7 @@ import {
   mergeHeldByFailure,
   mergeWhileChecksRun,
   settingsChat,
+  settingsThisComputer,
   watchedUntilGreen,
 } from "./merging.ts"
 import {
@@ -168,6 +169,7 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   "merge-while-checks-run": mergeWhileChecksRun,
   "merge-all-passed": mergeAllPassed,
   "settings-chat": settingsChat,
+  "settings-this-computer": settingsThisComputer,
   "merge-held": mergeHeld,
   "merge-held-by-failure": mergeHeldByFailure,
   "pr-review-verdict": prReviewVerdict,

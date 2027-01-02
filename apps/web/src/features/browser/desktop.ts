@@ -1,4 +1,8 @@
-import type { DesktopPreviewBridge, HumanityDesktop } from "@humanity/contracts"
+import type {
+  DesktopComputerBridge,
+  DesktopPreviewBridge,
+  HumanityDesktop,
+} from "@humanity/contracts"
 
 declare global {
   interface Window {
@@ -8,6 +12,9 @@ declare global {
 
 export const desktopPreview = (): DesktopPreviewBridge | undefined =>
   typeof window === "undefined" ? undefined : window.humanityDesktop?.preview
+
+export const desktopComputer = (): DesktopComputerBridge | undefined =>
+  typeof window === "undefined" ? undefined : window.humanityDesktop?.computer
 
 export interface WebviewElement extends HTMLElement {
   readonly loadURL: (url: string) => Promise<void>
