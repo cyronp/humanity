@@ -15,6 +15,7 @@ import {
 import { Context, Effect, FileSystem, Layer, Ref, Semaphore } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import { join } from "node:path"
+import { isDeepStrictEqual } from "node:util"
 import type { AgentExtensions } from "../agent/AgentRunner.ts"
 import {
   agentMcpServers,
@@ -26,6 +27,7 @@ import {
   parseMcpImport,
   readMcpServers,
   toAgentMcpServer,
+  toRemoteMcpServer,
   writeMcpConfig,
 } from "../extensions/mcpConfig.ts"
 import { discoverAgentMcpServers } from "../extensions/agentMcpDiscovery.ts"
@@ -48,11 +50,14 @@ import {
 } from "../extensions/skillCatalog.ts"
 import { parseSkillFile, renderSkillFile } from "../extensions/skillFile.ts"
 import { checkMcpServer as checkServer } from "../mcp/mcpCheck.ts"
+import { McpSignIn, type McpUpstream } from "../mcp/McpSignIn.ts"
 import { isInsideDir } from "../paths.ts"
 import { ServerConfig } from "../ServerConfig.ts"
 
 export interface AgentExtensionsSnapshot extends AgentExtensions, AgentMcpServers {
   readonly version: number
+  /** Those of the servers Humanity is signed in to, which the agent reaches through it. */
+  readonly upstreams: ReadonlyArray<McpUpstream>
 }
 
 interface McpFile {
@@ -97,6 +102,10 @@ export class ExtensionsService extends Context.Service<
       inProject: Readonly<Record<string, boolean>>,
     ) => Effect.Effect<AgentMcpServers & { readonly off: ReadonlyArray<string> }>
     readonly checkMcpServer: (name: string) => Effect.Effect<McpServerCheck, ExtensionNotFound>
+    readonly signInMcpServer: (
+      name: string,
+    ) => Effect.Effect<string, ExtensionInvalid | ExtensionNotFound>
+    readonly signOutMcpServer: (name: string) => Effect.Effect<void, ExtensionNotFound>
     readonly skillsForThread: (thread: {
       readonly provider: AgentProvider
       readonly onDefaultLogin: boolean
@@ -110,6 +119,7 @@ export class ExtensionsService extends Context.Service<
       const fs = yield* FileSystem.FileSystem
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
       const config = yield* ServerConfig
+      const signIns = yield* McpSignIn
       const skillsDir = join(config.pluginDir, "skills")
       const writeLock = yield* Semaphore.make(1)
       const version = yield* Ref.make(0)
@@ -168,9 +178,28 @@ export class ExtensionsService extends Context.Service<
           )
           .pipe(Effect.orDie, Effect.andThen(Ref.update(version, (n) => n + 1)))
 
-      const humanityServers = Effect.map(readMcpFile, (file) =>
-        file.servers.map(([name, server]) =>
-          mcpServerView(name, server, "humanity", !file.disabled.has(name)),
+      /** A server with a key of its own is left with it. */
+      const signInTarget = (name: string, server: McpConfig): McpUpstream | undefined => {
+        if (server._tag !== "http") return undefined
+        const { url, headers } = toRemoteMcpServer(server, process.env)
+        return Object.keys(headers).some((header) => header.toLowerCase() === "authorization")
+          ? undefined
+          : { name, url, headers }
+      }
+
+      const signedInTo = (name: string, server: McpConfig) => {
+        const target = signInTarget(name, server)
+        return target === undefined
+          ? Effect.succeed(undefined)
+          : Effect.map(signIns.signedIn(target), (signedIn) => (signedIn ? target : undefined))
+      }
+
+      const humanityServers = Effect.flatMap(readMcpFile, (file) =>
+        Effect.forEach(file.servers, ([name, server]) =>
+          Effect.map(signedInTo(name, server), (upstream) => ({
+            ...mcpServerView(name, server, "humanity", !file.disabled.has(name)),
+            ...(upstream === undefined ? {} : { signedIn: true }),
+          })),
         ),
       )
 
@@ -317,6 +346,15 @@ export class ExtensionsService extends Context.Service<
                       entry[0] === previousName ? ([name, built.config] as const) : entry,
                     )
               yield* writeMcpFile({ servers, disabled })
+              const from =
+                previousName === null || previous === undefined
+                  ? undefined
+                  : signInTarget(previousName, previous)
+              const to = signInTarget(name, built.config)
+              if (from !== undefined && to === undefined) yield* signIns.signOut(from)
+              if (from !== undefined && to !== undefined && !isDeepStrictEqual(from, to)) {
+                yield* signIns.rename(from, to)
+              }
               return mcpServerView(name, built.config, "humanity", !wasDisabled)
             }),
           )
@@ -366,9 +404,10 @@ export class ExtensionsService extends Context.Service<
         writeLock.withPermits(1)(
           Effect.gen(function* () {
             const file = yield* readMcpFile
-            if (findServer(file, name) === undefined) {
-              return yield* new ExtensionNotFound({ kind: "mcp", name })
-            }
+            const server = findServer(file, name)
+            if (server === undefined) return yield* new ExtensionNotFound({ kind: "mcp", name })
+            const target = signInTarget(name, server)
+            if (target !== undefined) yield* signIns.signOut(target)
             yield* writeMcpFile({
               servers: file.servers.filter(([server]) => server !== name),
               disabled: file.disabled,
@@ -454,19 +493,23 @@ export class ExtensionsService extends Context.Service<
         Effect.gen(function* () {
           const current = yield* Ref.get(version)
           const file = yield* readMcpFile
+          const on = file.servers.filter(
+            ([name]) =>
+              alsoOn.includes(name) ||
+              mcpServerIsOn(
+                { name, source: "humanity", enabled: !file.disabled.has(name) },
+                inProject,
+              ),
+          )
+          const found = agentMcpServers(on, process.env)
+          const upstreams = yield* Effect.forEach(
+            on.filter(([name]) => Object.hasOwn(found.mcpServers, name)),
+            ([name, server]) => signedInTo(name, server),
+          )
           return {
             version: current,
-            ...agentMcpServers(
-              file.servers.filter(
-                ([name]) =>
-                  alsoOn.includes(name) ||
-                  mcpServerIsOn(
-                    { name, source: "humanity", enabled: !file.disabled.has(name) },
-                    inProject,
-                  ),
-              ),
-              process.env,
-            ),
+            ...found,
+            upstreams: upstreams.filter((each) => each !== undefined),
             plugins: [config.pluginDir],
           } satisfies AgentExtensionsSnapshot
         })
@@ -487,22 +530,70 @@ export class ExtensionsService extends Context.Service<
           }
         })
 
+      const ownServer = (name: string) =>
+        Effect.flatMap(readMcpFile, (file) => {
+          const server = findServer(file, name)
+          return server === undefined
+            ? Effect.fail(new ExtensionNotFound({ kind: "mcp", name }))
+            : Effect.succeed(server)
+        })
+
+      const signInMcpServer = (name: string) =>
+        Effect.flatMap(ownServer(name), (server) => {
+          const target = signInTarget(name, server)
+          return target === undefined
+            ? Effect.fail(
+                new ExtensionInvalid({ reason: `${name} has a key of its own, or needs none.` }),
+              )
+            : signIns.start(target)
+        })
+
+      const signOutMcpServer = (name: string) =>
+        Effect.flatMap(ownServer(name), (server) => {
+          const target = signInTarget(name, server)
+          return target === undefined ? Effect.void : signIns.signOut(target)
+        })
+
       const checkMcpServer = (name: string) =>
         Effect.gen(function* () {
-          const server = findServer(yield* readMcpFile, name)
-          if (server === undefined) return yield* new ExtensionNotFound({ kind: "mcp", name })
+          const server = yield* ownServer(name)
           const problem = mcpServerProblem(name, server, process.env)
-          return problem === undefined
-            ? yield* checkServer(toAgentMcpServer(server, process.env), config.home).pipe(
-                Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-              )
-            : ({ _tag: "Failed", reason: problem } satisfies McpServerCheck)
+          if (problem !== undefined) {
+            return { _tag: "Failed", reason: problem } satisfies McpServerCheck
+          }
+          const agentServer = toAgentMcpServer(server, process.env)
+          const target = signInTarget(name, server)
+          const check = (token: string | undefined) =>
+            checkServer(
+              agentServer.type === "stdio" || token === undefined
+                ? agentServer
+                : {
+                    ...agentServer,
+                    headers: { ...agentServer.headers, Authorization: `Bearer ${token}` },
+                  },
+              config.home,
+            ).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner))
+          const token = target === undefined ? undefined : yield* signIns.accessToken(target)
+          const first = yield* check(token)
+          if (first._tag !== "NeedsSignIn") return first
+          if (target === undefined) {
+            return server._tag !== "stdio" && Object.keys(server.headers).length > 0
+              ? ({ _tag: "Failed", reason: "It refused the key it was given." } as const)
+              : first
+          }
+          const next = token === undefined ? undefined : yield* signIns.accessToken(target, token)
+          const second = next === undefined ? first : yield* check(next)
+          return second._tag === "NeedsSignIn"
+            ? { ...second, offered: yield* signIns.offered(target) }
+            : second
         }).pipe(Effect.withSpan("ExtensionsService.checkMcpServer"))
 
       return ExtensionsService.of({
         list,
         projectMcpServers,
         checkMcpServer,
+        signInMcpServer,
+        signOutMcpServer,
         saveMcpServer,
         importMcpServers,
         setMcpServerEnabled,
@@ -514,5 +605,5 @@ export class ExtensionsService extends Context.Service<
         skillNames,
       })
     }).pipe(Effect.orDie),
-  )
+  ).pipe(Layer.provideMerge(McpSignIn.layer))
 }

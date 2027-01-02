@@ -29,6 +29,8 @@ export const ExtensionsHandlers = ExtensionsRpcs.toLayer(
         extensions.setMcpServerEnabled(name, enabled),
       "Extensions.removeMcpServer": ({ name }) => extensions.removeMcpServer(name),
       "Extensions.checkMcpServer": ({ name }) => extensions.checkMcpServer(name),
+      "Extensions.signInMcpServer": ({ name }) => extensions.signInMcpServer(name),
+      "Extensions.signOutMcpServer": ({ name }) => extensions.signOutMcpServer(name),
       "Extensions.saveSkill": ({ previousName, skill }) =>
         extensions.saveSkill(previousName, skill),
       "Extensions.removeSkill": ({ name }) => extensions.removeSkill(name),

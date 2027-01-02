@@ -131,7 +131,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
   it.live("tells a sign-in from a failure", () =>
     Effect.gen(function* () {
       const asks = yield* serve((_, response) => response.writeHead(401).end())
-      assert.deepStrictEqual(yield* http(asks.url), { _tag: "NeedsSignIn" })
+      assert.deepStrictEqual(yield* http(asks.url), { _tag: "NeedsSignIn", offered: false })
       const broken = yield* serve((_, response) => response.writeHead(500).end("a stack trace"))
       assert.deepStrictEqual(yield* http(broken.url), {
         _tag: "Failed",

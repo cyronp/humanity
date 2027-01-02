@@ -27,6 +27,7 @@ import {
   MCP_PATH,
   type McpReply,
 } from "../mcp/HumanityMcp.ts"
+import { McpGatewayRoutes } from "../mcp/gateway.ts"
 import { ServerConfig } from "../ServerConfig.ts"
 import { GitLabService } from "../services/GitLabService.ts"
 import { SpeechService } from "../speech/SpeechService.ts"
@@ -103,21 +104,22 @@ const SpeechRoute = HttpRouter.use(
           Effect.map((buf) => new Uint8Array(buf)),
           Effect.orElseSucceed(() => new Uint8Array(0)),
         )
-        if (raw.byteLength === 0 || raw.byteLength > MAX_TRANSCRIBE_BYTES || raw.byteLength % 4 !== 0) {
+        if (
+          raw.byteLength === 0 ||
+          raw.byteLength > MAX_TRANSCRIBE_BYTES ||
+          raw.byteLength % 4 !== 0
+        ) {
           return HttpServerResponse.jsonUnsafe(
             { error: "Invalid audio recording payload." },
             { status: 400 },
           )
         }
-        const aligned =
-          raw.byteOffset % 4 === 0 ? raw : Uint8Array.from(raw)
+        const aligned = raw.byteOffset % 4 === 0 ? raw : Uint8Array.from(raw)
         const pcm = new Float32Array(aligned.buffer, aligned.byteOffset, aligned.byteLength / 4)
         return yield* speech.transcribe({ modelId, language, pcm }).pipe(
           Effect.map((text) => HttpServerResponse.jsonUnsafe({ text })),
           Effect.catch((error) =>
-            Effect.succeed(
-              HttpServerResponse.jsonUnsafe({ error: error.reason }, { status: 422 }),
-            ),
+            Effect.succeed(HttpServerResponse.jsonUnsafe({ error: error.reason }, { status: 422 })),
           ),
         )
       }),
@@ -397,4 +399,11 @@ const StaticRoute = Layer.unwrap(
   }),
 )
 
-export const HttpApp = Layer.mergeAll(RpcRoute, AuthCheckRoute, SpeechRoute, McpRoute, StaticRoute)
+export const HttpApp = Layer.mergeAll(
+  RpcRoute,
+  AuthCheckRoute,
+  SpeechRoute,
+  McpRoute,
+  McpGatewayRoutes,
+  StaticRoute,
+)

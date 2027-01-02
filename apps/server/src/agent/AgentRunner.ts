@@ -28,6 +28,8 @@ export type AgentMcpServer =
       readonly timeoutMs?: number | undefined
     }
 
+export type RemoteMcpServer = Exclude<AgentMcpServer, { readonly type: "stdio" }>
+
 export interface AgentExtensions {
   readonly mcpServers: Readonly<Record<string, AgentMcpServer>>
   readonly plugins: ReadonlyArray<string>
