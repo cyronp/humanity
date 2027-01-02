@@ -82,9 +82,21 @@ export const settingsMcp: Scenario = {
             },
           },
           {
+            name: "analytics",
+            source: "humanity",
+            enabled: true,
+            problem: "ANALYTICS_TOKEN is not set where Humanity runs.",
+            transport: {
+              _tag: "stdio",
+              command: "npx",
+              args: ["-y", "analytics-mcp"],
+              env: ["ANALYTICS_TOKEN"],
+            },
+          },
+          {
             name: "playwright",
             source: "project",
-            enabled: true,
+            enabled: false,
             transport: {
               _tag: "stdio",
               command: "npx",

@@ -49,7 +49,11 @@ import { failureMessage } from "@/lib/errors"
 const reactivityKeys = [keys.extensions]
 
 type Editing =
-  | { readonly kind: "new"; readonly initial?: McpDraft | undefined; readonly note?: string | undefined }
+  | {
+      readonly kind: "new"
+      readonly initial?: McpDraft | undefined
+      readonly note?: string | undefined
+    }
   | { readonly kind: "edit"; readonly server: McpServer }
   | { readonly kind: "import" }
 
@@ -78,7 +82,7 @@ export function McpServersSettings({
         initial: draft,
         note:
           server.valuesToEnter.length > 0
-            ? `Enter values for ${server.valuesToEnter.join(", ")} (secrets from other agents' configs are never copied automatically).`
+            ? `Enter the keys again: ${server.valuesToEnter.join(", ")}.`
             : `A server named "${draft.name}" already exists in Humanity. Pick another name.`,
       })
       return
@@ -152,6 +156,11 @@ export function McpServersSettings({
             From {repositoryName ?? "the repository"}'s{" "}
             <code className="font-mono text-xs">.mcp.json</code>
           </h3>
+          {repository.every((server) => !server.enabled) && (
+            <p className="text-2sm text-muted-foreground">
+              Off until you turn on “Use this repository's agent settings” in Projects.
+            </p>
+          )}
           <ul className={LIST}>
             {repository.map((server) => (
               <ServerRow key={server.name} server={server} onEdit={undefined} />
@@ -203,10 +212,7 @@ function DiscoveredServerRow({
   return (
     <Item asChild className={LIST_ROW}>
       <li>
-        <ItemMedia
-          variant="icon"
-          className="rounded-lg border border-border/60 bg-background/70"
-        >
+        <ItemMedia variant="icon" className="rounded-lg border border-border/60 bg-background/70">
           <McpBrandIcon name={server.name} transport={server.transport} />
         </ItemMedia>
         <ItemContent className="min-w-0 gap-1">
@@ -279,10 +285,7 @@ function ServerRow({
   return (
     <Item asChild className={LIST_ROW}>
       <li>
-        <ItemMedia
-          variant="icon"
-          className="rounded-lg border border-border/60 bg-background/70"
-        >
+        <ItemMedia variant="icon" className="rounded-lg border border-border/60 bg-background/70">
           <McpBrandIcon name={server.name} transport={server.transport} />
         </ItemMedia>
         <ItemContent className="min-w-0 gap-0.5">
@@ -291,7 +294,7 @@ function ServerRow({
             <Badge variant="secondary" className={TAG}>
               {TRANSPORT_LABELS[server.transport._tag]}
             </Badge>
-            {!server.enabled && (
+            {!server.enabled && onEdit !== undefined && (
               <span className="text-xs text-muted-foreground">Off: the agent does not get it</span>
             )}
           </span>
@@ -303,6 +306,9 @@ function ServerRow({
             {secrets.length > 0 &&
               ` · ${server.transport._tag === "stdio" ? "Variables" : "Headers"}: ${secrets.join(", ")}`}
           </span>
+          {server.enabled && server.problem !== undefined && (
+            <span className="text-xs text-warning">Agents don't get it: {server.problem}</span>
+          )}
         </ItemContent>
         {onEdit !== undefined && (
           <ItemActions className="gap-1">
@@ -385,9 +391,7 @@ function ServerEditor({
       aria-label={server === undefined ? "New MCP server" : `Edit ${server.name}`}
     >
       {hintNote !== undefined && (
-        <p className="rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
-          {hintNote}
-        </p>
+        <p className="rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">{hintNote}</p>
       )}
       <div className="grid gap-4 sm:grid-cols-2">
         <LabeledField label="Name" htmlFor={`${ids}-name`}>

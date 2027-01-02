@@ -1,6 +1,8 @@
 import {
   type DiscoveredMcpServer,
+  MCP_VALUE_TO_ENTER,
   type McpServer,
+  mcpServerNameProblem,
   type McpTransportInput,
   trimCharacters,
   trimTrailing,
@@ -65,7 +67,13 @@ export const draftFromServer = (server: McpServer): McpDraft => {
 
 export const draftFromDiscovered = (server: DiscoveredMcpServer): McpDraft => {
   const transport = server.transport
-  const cleanName = server.name.replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 64)
+  const cleanName = trimTrailing(
+    server.name
+      .replace(/[^A-Za-z0-9_-]/g, "-")
+      .replace(/_{2,}/g, "_")
+      .slice(0, 64),
+    "_",
+  )
   return transport._tag === "stdio"
     ? {
         ...EMPTY_DRAFT,
@@ -94,7 +102,6 @@ export const draftFromDiscovered = (server: DiscoveredMcpServer): McpDraft => {
       }
 }
 
-const SERVER_NAME = /^[A-Za-z0-9_-]{1,64}$/
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/
 const HEADER_NAME = /^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,128}$/
 const URL = /^https?:\/\/[^\s]{1,2048}$/
@@ -128,13 +135,12 @@ export const buildMcpInput = (
   draft: McpDraft,
 ): Checked<{ readonly name: string; readonly transport: McpTransportInput }> => {
   const name = draft.name.trim()
-  if (!SERVER_NAME.test(name)) {
-    return {
-      error:
-        name === ""
-          ? "Give the server a name."
-          : 'Server names use letters, digits, "-" and "_" only, at most 64 characters.',
-    }
+  if (name === "") return { error: "Give the server a name." }
+  const badName = mcpServerNameProblem(name)
+  if (badName !== undefined) return { error: badName }
+  const unfilled = draft.transport === "stdio" ? draft.args : draft.url
+  if (unfilled.includes(MCP_VALUE_TO_ENTER)) {
+    return { error: `Replace ${MCP_VALUE_TO_ENTER} with the key.` }
   }
   if (draft.transport === "stdio") {
     const command = draft.command.trim()

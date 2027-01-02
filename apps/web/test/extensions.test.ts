@@ -4,6 +4,7 @@ import {
   blankEntry,
   buildMcpInput,
   checkSkill,
+  draftFromDiscovered,
   draftFromServer,
   EMPTY_DRAFT,
   skillSlug,
@@ -135,6 +136,28 @@ describe("the MCP server form", () => {
         ],
       }),
     ).toEqual({ error: "The environment variable A is listed twice." })
+  })
+})
+
+describe("a server found in another agent's config", () => {
+  it("is not added until its key is entered", () => {
+    const draft = draftFromDiscovered({
+      name: "my__search_",
+      transport: { _tag: "stdio", command: "search", args: ["--api-key", "<value>"], env: [] },
+      valuesToEnter: ["--api-key"],
+      sources: [],
+    })
+    expect(draft.name).toBe("my_search")
+    expect(buildMcpInput(draft)).toEqual({ error: "Replace <value> with the key." })
+    expect(buildMcpInput({ ...draft, args: "--api-key\nk" })).toMatchObject({
+      ok: { name: "my_search", transport: { args: ["--api-key", "k"] } },
+    })
+  })
+
+  it("cannot take a name that passes for another server", () => {
+    for (const name of ["humanity", "github__x", "github_"]) {
+      expect(buildMcpInput({ ...EMPTY_DRAFT, name, command: "x" })).toHaveProperty("error")
+    }
   })
 })
 

@@ -148,7 +148,7 @@ export const parseMcpImport = (
   const servers: Array<[string, McpConfig]> = []
   for (const [name, raw] of entries) {
     const problem = mcpServerNameProblem(name)
-    if (problem !== undefined) return { error: `"${name}": ${problem}` }
+    if (problem !== undefined) return { error: `"${name}" is not a valid server name. ${problem}` }
     const config = readMcpConfig(raw)
     if (config === undefined) {
       return {
