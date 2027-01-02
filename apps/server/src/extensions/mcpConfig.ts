@@ -1,4 +1,4 @@
-import type { McpServer, McpTransportInput } from "@humanity/contracts"
+import { type McpServer, mcpServerNameProblem, type McpTransportInput } from "@humanity/contracts"
 import type { AgentMcpServer } from "../agent/AgentRunner.ts"
 import { isRecord } from "../unknown.ts"
 
@@ -15,8 +15,6 @@ export type McpConfig =
       readonly headers: Readonly<Record<string, string>>
     }
 
-export const MCP_SERVER_NAME = /^[A-Za-z0-9_-]{1,64}$/
-
 const stringMap = (value: unknown): Record<string, string> => {
   if (!isRecord(value)) return {}
   const out: Record<string, string> = {}
@@ -29,7 +27,8 @@ const stringMap = (value: unknown): Record<string, string> => {
 
 export const readMcpConfig = (raw: unknown): McpConfig | undefined => {
   if (!isRecord(raw)) return undefined
-  const type = raw["type"]
+  const named = raw["type"]
+  const type = named === "streamable-http" || named === "streamableHttp" ? "http" : named
   if ((type === undefined || type === "stdio") && typeof raw["command"] === "string") {
     const args = Array.isArray(raw["args"])
       ? raw["args"].filter((arg): arg is string => typeof arg === "string")
@@ -66,6 +65,7 @@ export const mcpServerView = (
   name,
   source,
   enabled,
+  ...problemOf(name, config),
   transport:
     config._tag === "stdio"
       ? {
@@ -147,11 +147,8 @@ export const parseMcpImport = (
   if (entries.length === 0) return { error: "The configuration has no MCP servers." }
   const servers: Array<[string, McpConfig]> = []
   for (const [name, raw] of entries) {
-    if (!MCP_SERVER_NAME.test(name)) {
-      return {
-        error: `"${name}" is not a valid server name. Use letters, digits, "-" and "_" only.`,
-      }
-    }
+    const problem = mcpServerNameProblem(name)
+    if (problem !== undefined) return { error: `"${name}": ${problem}` }
     const config = readMcpConfig(raw)
     if (config === undefined) {
       return {
@@ -163,21 +160,76 @@ export const parseMcpImport = (
   return { servers }
 }
 
-export const expandEnv = (value: string, env: Readonly<Record<string, string | undefined>>) =>
+type Env = Readonly<Record<string, string | undefined>>
+
+// VS Code and Cursor write `${env:NAME}`.
+const REFERENCE = /\$\{(?:env:)?([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/g
+
+export const expandEnv = (value: string, env: Env) =>
   value.replace(
-    /\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/g,
+    REFERENCE,
     (whole, name: string, fallback: string | undefined) => env[name] ?? fallback ?? whole,
   )
 
-const expandAll = (
-  values: Readonly<Record<string, string>>,
-  env: Readonly<Record<string, string | undefined>>,
-) => Object.fromEntries(Object.entries(values).map(([key, value]) => [key, expandEnv(value, env)]))
+const expandAll = (values: Readonly<Record<string, string>>, env: Env) =>
+  Object.fromEntries(Object.entries(values).map(([key, value]) => [key, expandEnv(value, env)]))
 
-export const toAgentMcpServer = (
-  config: McpConfig,
-  env: Readonly<Record<string, string | undefined>>,
-): AgentMcpServer =>
+const unsetVariables = (config: McpConfig, env: Env): ReadonlyArray<string> => {
+  const texts =
+    config._tag === "stdio"
+      ? [config.command, ...config.args, ...Object.values(config.env)]
+      : [config.url, ...Object.values(config.headers)]
+  const unset = texts.flatMap((text) =>
+    [...text.matchAll(REFERENCE)].flatMap(([, name = "", fallback]) =>
+      env[name] === undefined && fallback === undefined ? [name] : [],
+    ),
+  )
+  return [...new Set(unset)]
+}
+
+/** Why no agent can get this server as it is set up now. */
+export const mcpServerProblem = (name: string, config: McpConfig, env: Env): string | undefined => {
+  const named = mcpServerNameProblem(name)
+  if (named !== undefined) return `${named} Rename it.`
+  const unset = unsetVariables(config, env)
+  return unset.length === 0
+    ? undefined
+    : `${unset.join(" and ")} ${unset.length === 1 ? "is" : "are"} not set where Humanity runs.`
+}
+
+const problemOf = (name: string, config: McpConfig) => {
+  const problem = mcpServerProblem(name, config, process.env)
+  return problem === undefined ? {} : { problem }
+}
+
+export interface AgentMcpServers {
+  readonly mcpServers: Readonly<Record<string, AgentMcpServer>>
+  readonly skipped: ReadonlyArray<{ readonly name: string; readonly problem: string }>
+}
+
+/** What an agent gets of these servers, and which it does not. */
+export const agentMcpServers = (
+  servers: ReadonlyArray<readonly [string, McpConfig]>,
+  env: Env,
+): AgentMcpServers => {
+  const found = servers.map(([name, config]) => ({
+    name,
+    config,
+    problem: mcpServerProblem(name, config, env),
+  }))
+  return {
+    mcpServers: Object.fromEntries(
+      found.flatMap(({ name, config, problem }) =>
+        problem === undefined ? [[name, toAgentMcpServer(config, env)]] : [],
+      ),
+    ),
+    skipped: found.flatMap(({ name, problem }) =>
+      problem === undefined ? [] : [{ name, problem }],
+    ),
+  }
+}
+
+export const toAgentMcpServer = (config: McpConfig, env: Env): AgentMcpServer =>
   config._tag === "stdio"
     ? {
         type: "stdio",

@@ -1,8 +1,26 @@
 import { Schema } from "effect"
+import { HUMANITY_MCP_SERVER } from "./Policy.ts"
 import { AgentProvider } from "./Provider.ts"
 
 export const McpServerName = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,64}$/))
 export type McpServerName = typeof McpServerName.Type
+
+/**
+ * A tool is called `mcp__<server>__<tool>`, so a name that holds `__` or ends in `_` would pass
+ * for another server, and for what the human allowed or refused there.
+ */
+export const mcpServerNameProblem = (name: string): string | undefined => {
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(name)) {
+    return 'Server names use letters, digits, "-" and "_" only, at most 64 characters.'
+  }
+  if (name.toLowerCase() === HUMANITY_MCP_SERVER) return `"${name}" is Humanity's own name.`
+  return name.includes("__") || name.endsWith("_")
+    ? 'A server name cannot have "__" in it or end in "_".'
+    : undefined
+}
+
+/** Stands where a key was in an imported server's arguments or address. */
+export const MCP_VALUE_TO_ENTER = "<value>"
 
 export const SkillName = Schema.String.check(
   Schema.isPattern(/^(?=.{1,64}$)[a-z0-9]+(?:-[a-z0-9]+)*$/),
@@ -34,6 +52,8 @@ export const McpServer = Schema.Struct({
   source: ExtensionSource,
   enabled: Schema.Boolean,
   transport: McpTransport,
+  /** Why agents do not get it although it is on. */
+  problem: Schema.optional(Schema.String),
 })
 export type McpServer = typeof McpServer.Type
 

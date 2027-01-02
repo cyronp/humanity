@@ -5,20 +5,22 @@ import {
   type Extensions,
   HUMANITY_PLUGIN_NAME,
   type McpServer,
+  mcpServerNameProblem,
   type McpTransportInput,
   type Skill,
   type SkillInput,
 } from "@humanity/contracts"
 import { Context, Effect, FileSystem, Layer, Ref, Semaphore } from "effect"
 import { join } from "node:path"
-import type { AgentExtensions, AgentMcpServer } from "../agent/AgentRunner.ts"
+import type { AgentExtensions } from "../agent/AgentRunner.ts"
 import {
+  agentMcpServers,
+  type AgentMcpServers,
   type McpConfig,
   mcpConfigFromInput,
   mcpServerView,
   parseMcpImport,
   readMcpServers,
-  toAgentMcpServer,
   writeMcpConfig,
 } from "../extensions/mcpConfig.ts"
 import { discoverAgentMcpServers } from "../extensions/agentMcpDiscovery.ts"
@@ -43,7 +45,7 @@ import { parseSkillFile, renderSkillFile } from "../extensions/skillFile.ts"
 import { isInsideDir } from "../paths.ts"
 import { ServerConfig } from "../ServerConfig.ts"
 
-export interface AgentExtensionsSnapshot extends AgentExtensions {
+export interface AgentExtensionsSnapshot extends AgentExtensions, AgentMcpServers {
   readonly version: number
 }
 
@@ -57,7 +59,8 @@ const SKILL_FILE = "SKILL.md"
 export class ExtensionsService extends Context.Service<
   ExtensionsService,
   {
-    readonly list: (projectPath: string | undefined) => Effect.Effect<Extensions>
+    /** A repository's own servers are on only once its project trusts them. */
+    readonly list: (projectPath: string | undefined, trusted?: boolean) => Effect.Effect<Extensions>
     readonly saveMcpServer: (
       previousName: string | null,
       name: string,
@@ -79,9 +82,7 @@ export class ExtensionsService extends Context.Service<
     /** `alsoOn` names servers this agent gets even while they are turned off. */
     readonly forAgent: (alsoOn?: ReadonlyArray<string>) => Effect.Effect<AgentExtensionsSnapshot>
     readonly skillNames: (cwd: string) => Effect.Effect<ReadonlySet<string>>
-    readonly projectMcpServers: (
-      folder: string,
-    ) => Effect.Effect<Readonly<Record<string, AgentMcpServer>>>
+    readonly projectMcpServers: (folder: string) => Effect.Effect<AgentMcpServers>
     readonly skillsForThread: (thread: {
       readonly provider: AgentProvider
       readonly onDefaultLogin: boolean
@@ -158,10 +159,10 @@ export class ExtensionsService extends Context.Service<
         ),
       )
 
-      const projectServers = (projectPath: string) =>
+      const projectServers = (projectPath: string, trusted: boolean) =>
         Effect.map(readJson(join(projectPath, ".mcp.json")), (document) =>
           readMcpServers(document).map(([name, server]) =>
-            mcpServerView(name, server, "project", true),
+            mcpServerView(name, server, "project", trusted),
           ),
         )
 
@@ -233,12 +234,12 @@ export class ExtensionsService extends Context.Service<
         }
       }
 
-      const list = (projectPath: string | undefined) =>
+      const list = (projectPath: string | undefined, trusted = false) =>
         Effect.gen(function* () {
           const [ownServers, repoServers, discoveredMcpServers, skills] = yield* Effect.all(
             [
               humanityServers,
-              projectPath === undefined ? Effect.succeed([]) : projectServers(projectPath),
+              projectPath === undefined ? Effect.succeed([]) : projectServers(projectPath, trusted),
               discoverAgentMcpServers(fs, homes),
               findSkills(projectPath),
             ],
@@ -282,6 +283,8 @@ export class ExtensionsService extends Context.Service<
               if (previousName !== null && previous === undefined) {
                 return yield* new ExtensionNotFound({ kind: "mcp", name: previousName })
               }
+              const badName = mcpServerNameProblem(name)
+              if (badName !== undefined) return yield* new ExtensionInvalid({ reason: badName })
               if (name !== previousName && findServer(file, name) !== undefined) {
                 return yield* new ExtensionInvalid({
                   reason: `An MCP server named "${name}" already exists. Pick another name.`,
@@ -435,10 +438,9 @@ export class ExtensionsService extends Context.Service<
           const file = yield* readMcpFile
           return {
             version: current,
-            mcpServers: Object.fromEntries(
-              file.servers
-                .filter(([name]) => !file.disabled.has(name) || alsoOn.includes(name))
-                .map(([name, server]) => [name, toAgentMcpServer(server, process.env)]),
+            ...agentMcpServers(
+              file.servers.filter(([name]) => !file.disabled.has(name) || alsoOn.includes(name)),
+              process.env,
             ),
             plugins: [config.pluginDir],
           } satisfies AgentExtensionsSnapshot
@@ -446,12 +448,7 @@ export class ExtensionsService extends Context.Service<
 
       const projectMcpServers = (folder: string) =>
         Effect.map(readJson(join(folder, ".mcp.json")), (document) =>
-          Object.fromEntries(
-            readMcpServers(document).map(([name, server]) => [
-              name,
-              toAgentMcpServer(server, process.env),
-            ]),
-          ),
+          agentMcpServers(readMcpServers(document), process.env),
         )
 
       return ExtensionsService.of({

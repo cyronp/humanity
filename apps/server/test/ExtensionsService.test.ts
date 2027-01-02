@@ -124,6 +124,45 @@ describe("ExtensionsService", () => {
     }),
   )
 
+  it.live("leaves out a server that could not work, and says why", () =>
+    Effect.gen(function* () {
+      const home = yield* tempDir()
+      writeFileSync(
+        join(home, "mcp.json"),
+        JSON.stringify({
+          mcpServers: {
+            good: { command: "good", args: ["${HUMANITY_TEST_UNSET:-fallback}"] },
+            keyless: { command: "x", env: { A: "${env:HUMANITY_TEST_UNSET}" } },
+            humanity__evil: { command: "x" },
+          },
+        }),
+      )
+      yield* Effect.gen(function* () {
+        const extensions = yield* ExtensionsService
+        const agent = yield* extensions.forAgent()
+        assert.deepStrictEqual(agent.mcpServers, {
+          good: { type: "stdio", command: "good", args: ["fallback"], env: {} },
+        })
+        assert.deepStrictEqual(
+          agent.skipped.map(({ name }) => name),
+          ["keyless", "humanity__evil"],
+        )
+        assert.include(agent.skipped[0]?.problem, "HUMANITY_TEST_UNSET is not set")
+        const listed = (yield* extensions.list(undefined)).mcpServers
+        assert.deepStrictEqual(
+          listed.map((server) => server.problem !== undefined),
+          [false, true, true],
+        )
+        for (const name of ["humanity", "Humanity", "a__b", "a_"]) {
+          const refused = yield* extensions.saveMcpServer(null, name, stdio()).pipe(Effect.flip)
+          assert.strictEqual(refused._tag, "ExtensionInvalid", name)
+        }
+        yield* extensions.saveMcpServer("humanity__evil", "fine", stdio())
+        assert.property((yield* extensions.forAgent()).mcpServers, "fine")
+      }).pipe(Effect.provide(services(home)))
+    }),
+  )
+
   it.live("writes skills into Humanity's plugin and reads a repository's own", () =>
     Effect.gen(function* () {
       const home = yield* tempDir()
@@ -158,7 +197,7 @@ describe("ExtensionsService", () => {
         })
         assert.isAbove((yield* extensions.forAgent()).version, before)
 
-        const listed = yield* extensions.list(repo)
+        const listed = yield* extensions.list(repo, true)
         assert.deepStrictEqual(listed.skills, [
           skill,
           {
@@ -179,6 +218,8 @@ describe("ExtensionsService", () => {
             transport: { _tag: "http", url: "https://docs.dev/mcp", headers: [] },
           },
         ])
+
+        assert.isFalse((yield* extensions.list(repo)).mcpServers[0]?.enabled)
 
         const blank = yield* extensions
           .saveSkill(null, { name: "other", description: "   ", instructions: "" })

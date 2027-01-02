@@ -12,7 +12,7 @@ export const ExtensionsHandlers = ExtensionsRpcs.toLayer(
         projectId === null
           ? extensions.list(undefined)
           : Effect.flatMap(projects.get(projectId), (project) =>
-              extensions.list(project.localPath),
+              extensions.list(project.localPath, project.settings.trustRepositorySettings),
             ),
       "Extensions.saveMcpServer": ({ previousName, name, transport }) =>
         extensions.saveMcpServer(previousName, name, transport),

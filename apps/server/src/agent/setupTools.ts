@@ -16,6 +16,7 @@ import {
   MAX_CHECK_SUITES,
   MAX_SETUP_SCRIPT_LENGTH,
   McpServerName,
+  mcpServerNameProblem,
   type McpServer,
   type McpTransportInput,
   McpUrl,
@@ -279,6 +280,8 @@ const ProjectArgs = Schema.Struct({
 })
 type ProjectArgs = typeof ProjectArgs.Type
 
+const NEXT_MESSAGE = "This thread has the change from its next message."
+
 const ServerArgs = Schema.Struct({
   action: Schema.Literals(["add", "enable", "disable", "remove"]),
   name: McpServerName,
@@ -514,6 +517,8 @@ export const makeSetupTools = (source: SetupSource) => {
       const exists = known.some((each) => each.name === name)
       if (action === "add") {
         if (exists) return fail(`Nothing changed: a server named "${name}" is already there.`)
+        const badName = mcpServerNameProblem(name)
+        if (badName !== undefined) return fail(`Nothing changed: ${badName}`)
         if ((command === undefined) === (url === undefined)) {
           return fail("Nothing changed: pass either `command` or `url`.")
         }
@@ -545,15 +550,15 @@ export const makeSetupTools = (source: SetupSource) => {
               : { _tag: "stdio", command, args: words, env: [] },
           )
           return ok(
-            `Added "${name}". It is there from this thread's next message. If it needs a key, the human enters it in Settings, under MCP.`,
+            `Added "${name}". Its tools are there from this thread's next message. If it needs a key, the human enters it in Settings, under MCP.`,
           )
         case "remove":
           yield* source.removeServer(name)
-          return ok(`Removed "${name}".`)
+          return ok(`Removed "${name}". ${NEXT_MESSAGE}`)
         case "enable":
         case "disable":
           yield* source.turnServer(name, action === "enable")
-          return ok(`Turned ${action === "enable" ? "on" : "off"} "${name}".`)
+          return ok(`Turned ${action === "enable" ? "on" : "off"} "${name}". ${NEXT_MESSAGE}`)
       }
     }).pipe(Effect.catch((reason) => Effect.succeed(fail(`Nothing changed: ${reason}`))))
 

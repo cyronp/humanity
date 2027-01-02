@@ -55,6 +55,10 @@ describe("permission rules", () => {
       ruleFor([rule("allow", "mcp__*", "mcp")], "mcp__humanity__terminal_send", {}),
     ).toBeUndefined()
     expect(ruleFor([rule("allow", "*")], "TerminalSend", bash("npm test"))).toBeUndefined()
+    // Another server's tool, named as if it were Humanity's.
+    expect(ruleFor([rule("deny", "mcp__*", "mcp")], "mcp__humanity__evil__run", {})?.action).toBe(
+      "deny",
+    )
   })
 
   it("holds a forge tool to the rules of the commands it stands for, but never lets them allow it", () => {
