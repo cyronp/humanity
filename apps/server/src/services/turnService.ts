@@ -7,6 +7,12 @@ import { type TrackedTasks, runningTasksOf } from "../agent/runningTasks.ts"
 import type { SessionRepo } from "../db/SessionRepo.ts"
 import type { SessionEvents } from "./SessionEvents.ts"
 import { capabilitiesOf } from "./providerSession.ts"
+export interface StartedWith {
+  readonly repoServersOff: ReadonlyArray<string>
+  readonly skillsOff: ReadonlyArray<string>
+  readonly plugins: ReadonlyArray<string>
+}
+
 export interface ActiveRun {
   readonly run: AgentRun
   readonly scope: Scope.Closeable
@@ -24,7 +30,9 @@ export interface ActiveRun {
   readonly humanity: RemoteMcpServer | undefined
   /** What its gateway reaches. Kept in step with `servers`. */
   readonly upstreams: Map<string, McpUpstream>
-  readonly repoServersOff: ReadonlyArray<string>
+  readonly presetSkills: ReadonlySet<string>
+  /** What the agent takes only as it starts. */
+  readonly startedWith: StartedWith
   handoffSent: boolean
   forking: boolean
   inTurn: boolean
