@@ -48,6 +48,7 @@ export const keys = {
   github: "github",
   gitlab: "gitlab",
   extensions: "extensions",
+  outsideApps: "outside-apps",
   preferences: "preferences",
   schedules: "schedules",
   git: (projectId: string) => `git:${projectId}`,

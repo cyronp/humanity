@@ -6,6 +6,7 @@ import type { ReactNode } from "react"
 import { AsyncView } from "@/components/AsyncView"
 import { extensionsAtom } from "@/features/extensions/atoms"
 import { McpServersSettings } from "@/features/extensions/McpServersSettings"
+import { OutsideApps } from "@/features/extensions/OutsideApps"
 import { SkillsSettings } from "@/features/extensions/SkillsSettings"
 import { projectsAtom } from "@/features/projects/atoms"
 import { SettingsFrame, SettingsPane } from "./SettingsLayout.tsx"
@@ -14,11 +15,14 @@ export function McpSettings() {
   return (
     <ExtensionsFrame id="settings-mcp" title="MCP" errorTitle="Could not load MCP servers">
       {(extensions, repositoryName) => (
-        <McpServersSettings
-          servers={extensions.mcpServers}
-          discovered={extensions.discoveredMcpServers ?? []}
-          repositoryName={repositoryName}
-        />
+        <>
+          <McpServersSettings
+            servers={extensions.mcpServers}
+            discovered={extensions.discoveredMcpServers ?? []}
+            repositoryName={repositoryName}
+          />
+          <OutsideApps />
+        </>
       )}
     </ExtensionsFrame>
   )
