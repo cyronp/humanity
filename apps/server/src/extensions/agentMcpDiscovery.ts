@@ -1,10 +1,94 @@
-import type { DiscoveredMcpServer, DiscoveredMcpSource, McpTransport } from "@humanity/contracts"
+import {
+  type DiscoveredMcpServer,
+  type DiscoveredMcpSource,
+  MCP_VALUE_TO_ENTER,
+  type McpTransport,
+  secretsInLine,
+} from "@humanity/contracts"
 import { Effect, type FileSystem } from "effect"
 import { join } from "node:path"
+import { parse as parseToml } from "smol-toml"
 import { isRecord } from "../unknown.ts"
 import { claudeDir, type CliHomesShape, shortPath } from "./skillCatalog.ts"
 
-const SAFE_REFERENCE = /^(?:(?:Bearer|Basic|Token) )?\$\{(?:env:)?[A-Za-z_][A-Za-z0-9_]*\}$/
+// An empty fallback holds nothing; any other could be the secret itself.
+const SAFE_REFERENCE = /^(?:(?:Bearer|Basic|Token) )?\$\{(?:env:)?[A-Za-z_][A-Za-z0-9_]*(?::-)?\}$/
+
+const SECRET_NAME =
+  /(?:^|[-_.])(?:api[-_]?key|key|token|secret|passw(?:or)?d|pat|auth|authorization|credentials?)$/i
+
+const isSecret = (value: string) =>
+  value !== "" && !SAFE_REFERENCE.test(value) && secretsInLine(value).length > 0
+
+/** The arguments with each key taken out, and what those keys were for. */
+const maskArgs = (args: ReadonlyArray<string>, valuesToEnter: Array<string>): Array<string> => {
+  let asked: string | undefined
+  return args.map((arg) => {
+    const flag = asked
+    asked = undefined
+    const [, name, value] = /^(--?[A-Za-z][\w.-]*|[A-Za-z_]\w*)=(.*)$/s.exec(arg) ?? []
+    if (name !== undefined && value !== undefined) {
+      const holdsKey = SECRET_NAME.test(name) && value !== "" && !SAFE_REFERENCE.test(value)
+      if (!holdsKey && !isSecret(value)) return arg
+      valuesToEnter.push(name)
+      return `${name}=${MCP_VALUE_TO_ENTER}`
+    }
+    if (arg.startsWith("-")) {
+      if (SECRET_NAME.test(arg)) asked = arg
+      return arg
+    }
+    if (SAFE_REFERENCE.test(arg)) return arg
+    if (flag !== undefined) {
+      valuesToEnter.push(flag)
+      return MCP_VALUE_TO_ENTER
+    }
+    if (/^https?:\/\//i.test(arg)) return maskUrl(arg, valuesToEnter)
+    // `--header "Authorization: Bearer …"`, as mcp-remote takes it.
+    const header = /^([A-Za-z][\w-]*):\s*(.+)$/s.exec(arg)
+    if (header?.[1] !== undefined && header[2] !== undefined) {
+      if (SAFE_REFERENCE.test(header[2])) return arg
+      if (SECRET_NAME.test(header[1]) || isSecret(header[2])) {
+        valuesToEnter.push(header[1])
+        return `${header[1]}: ${MCP_VALUE_TO_ENTER}`
+      }
+    }
+    if (!isSecret(arg)) return arg
+    valuesToEnter.push("an argument")
+    return MCP_VALUE_TO_ENTER
+  })
+}
+
+/** Long and with digits among its letters, as the tokens are that some services put in a path. */
+const TOKEN_IN_PATH = /^(?=.*\d)(?=.*[A-Za-z])[A-Za-z0-9_-]{24,}$/
+
+const maskUrl = (raw: string, valuesToEnter: Array<string>): string => {
+  const [, origin = "", user, rest = ""] = /^(https?:\/\/)(?:([^/?#]*)@)?(.*)$/is.exec(raw) ?? []
+  if (origin === "") return raw
+  const [beforeQuery = "", ...queries] = rest.split("?")
+  const path = beforeQuery
+    .split("/")
+    .map((part, index) => {
+      if (index === 0 || !(TOKEN_IN_PATH.test(part) || isSecret(part))) return part
+      valuesToEnter.push("the address")
+      return MCP_VALUE_TO_ENTER
+    })
+    .join("/")
+  const query = queries
+    .join("?")
+    .split("&")
+    .map((pair) => {
+      const at = pair.indexOf("=")
+      const name = pair.slice(0, at)
+      const value = pair.slice(at + 1)
+      if (at < 1 || value === "" || SAFE_REFERENCE.test(value)) return pair
+      if (!SECRET_NAME.test(name) && !isSecret(value)) return pair
+      valuesToEnter.push(name)
+      return `${name}=${MCP_VALUE_TO_ENTER}`
+    })
+    .join("&")
+  if (user !== undefined) valuesToEnter.push("the address")
+  return `${origin}${user === undefined ? "" : `${MCP_VALUE_TO_ENTER}@`}${path}${queries.length === 0 ? "" : `?${query}`}`
+}
 
 interface ParsedAgentServer {
   readonly name: string
@@ -57,9 +141,12 @@ const parseRawServerEntry = (
   if ((type === undefined || type === "stdio") && typeof raw["command"] === "string") {
     const command = raw["command"].trim()
     if (command === "") return undefined
-    const args = Array.isArray(raw["args"])
-      ? raw["args"].filter((arg): arg is string => typeof arg === "string")
-      : []
+    const args = maskArgs(
+      Array.isArray(raw["args"])
+        ? raw["args"].filter((arg): arg is string => typeof arg === "string")
+        : [],
+      valuesToEnter,
+    )
     const env = sanitizeMap(raw["env"], valuesToEnter)
     return {
       name,
@@ -79,12 +166,14 @@ const parseRawServerEntry = (
         : typeof raw["httpUrl"] === "string"
           ? raw["httpUrl"]
           : undefined
+  // Claude Code's WebSocket servers are no HTTP ones, and Humanity has no way to reach them.
+  if (type === "ws") return undefined
   if (rawUrl !== undefined && /^https?:\/\//i.test(rawUrl.trim())) {
     const tag: "http" | "sse" = type === "sse" ? "sse" : "http"
-    const headers = sanitizeMap(raw["headers"] ?? raw["http_headers"], valuesToEnter)
+    const headers = sanitizeMap(raw["headers"], valuesToEnter)
     return {
       name,
-      transport: { _tag: tag, url: rawUrl.trim(), headers: headers.keys },
+      transport: { _tag: tag, url: maskUrl(rawUrl.trim(), valuesToEnter), headers: headers.keys },
       valuesToEnter,
       headerValues: headers.values,
       ...(project === undefined ? {} : { project }),
@@ -107,10 +196,23 @@ const parseJsonObjectServers = (
   return found
 }
 
+const COMMENT = /"(?:[^"\\]|\\.)*"|\/\/[^\n]*|\/\*[\s\S]*?\*\//g
+const LAST_COMMA = /"(?:[^"\\]|\\.)*"|,(?=\s*[}\]])/g
+const keepStrings = (match: string) => (match.startsWith('"') ? match : "")
+
+/** VS Code, Cursor and Claude Code let their config files have comments and a last comma. */
+const parseLooseJson = (text: string): unknown =>
+  JSON.parse(
+    text
+      .replace(/^\uFEFF/, "")
+      .replace(COMMENT, keepStrings)
+      .replace(LAST_COMMA, keepStrings),
+  )
+
 export const parseAgentMcpJson = (text: string): ReadonlyArray<ParsedAgentServer> => {
   let doc: unknown
   try {
-    doc = JSON.parse(text.replace(/^\uFEFF/, ""))
+    doc = parseLooseJson(text)
   } catch {
     return []
   }
@@ -128,214 +230,60 @@ export const parseAgentMcpJson = (text: string): ReadonlyArray<ParsedAgentServer
   return found
 }
 
-const unquoteToml = (raw: string): string => {
-  const trimmed = raw.trim()
-  if (trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length >= 2) {
-    try {
-      return JSON.parse(trimmed) as string
-    } catch {
-      return trimmed.slice(1, -1)
-    }
+const reference = (value: unknown, fallback = ""): string | undefined =>
+  typeof value === "string" && /^[A-Za-z_][A-Za-z0-9_]*$/.test(value.trim())
+    ? `\${${value.trim()}${fallback}}`
+    : undefined
+
+// Codex starts a server without the variables that are not set, hence the empty fallback.
+const OPTIONAL = ":-"
+
+/** What Codex takes from its environment, written as the references Humanity reads. */
+const codexReferences = (raw: Readonly<Record<string, unknown>>) => {
+  const passed = (Array.isArray(raw["env_vars"]) ? raw["env_vars"] : []).flatMap(
+    (item: unknown): Array<[string, string]> => {
+      const name = isRecord(item) ? item["name"] : item
+      const value = reference(name, OPTIONAL)
+      return value === undefined ? [] : [[String(name).trim(), value]]
+    },
+  )
+  const bearer = reference(raw["bearer_token_env_var"])
+  const headers = isRecord(raw["env_http_headers"]) ? raw["env_http_headers"] : {}
+  return {
+    env: Object.fromEntries(passed),
+    headers: {
+      ...Object.fromEntries(
+        Object.entries(headers).flatMap(([header, name]) => {
+          const value = reference(name, OPTIONAL)
+          return value === undefined ? [] : [[header, value]]
+        }),
+      ),
+      ...(bearer === undefined ? {} : { Authorization: `Bearer ${bearer}` }),
+    },
   }
-  if (trimmed.startsWith("'") && trimmed.endsWith("'") && trimmed.length >= 2) {
-    return trimmed.slice(1, -1)
-  }
-  return trimmed
 }
 
-const stripTomlComment = (line: string): string => {
-  let inDouble = false
-  let inSingle = false
-  let escaped = false
-  for (let index = 0; index < line.length; index++) {
-    const ch = line[index]
-    if (escaped) {
-      escaped = false
-      continue
-    }
-    if (ch === "\\" && inDouble) {
-      escaped = true
-      continue
-    }
-    if (ch === '"' && !inSingle) inDouble = !inDouble
-    else if (ch === "'" && !inDouble) inSingle = !inSingle
-    else if (ch === "#" && !inDouble && !inSingle) return line.slice(0, index)
-  }
-  return line
-}
+const recordOf = (value: unknown) => (isRecord(value) ? value : {})
 
-const parseTomlStringArray = (raw: string): Array<string> => {
-  const trimmed = raw.trim()
-  if (!trimmed.startsWith("[") || !trimmed.endsWith("]")) return []
-  const inner = trimmed.slice(1, -1).trim()
-  if (inner === "") return []
-  const out: Array<string> = []
-  let current = ""
-  let quote: '"' | "'" | null = null
-  let escaped = false
-  for (const ch of inner) {
-    if (escaped) {
-      current += ch
-      escaped = false
-      continue
-    }
-    if (ch === "\\" && quote === '"') {
-      current += ch
-      escaped = true
-      continue
-    }
-    if (quote !== null) {
-      current += ch
-      if (ch === quote) quote = null
-      continue
-    }
-    if (ch === '"' || ch === "'") {
-      quote = ch
-      current += ch
-    } else if (ch === ",") {
-      if (current.trim() !== "") out.push(unquoteToml(current))
-      current = ""
-    } else {
-      current += ch
-    }
-  }
-  if (current.trim() !== "") out.push(unquoteToml(current))
-  return out
-}
-
-const parseTomlInlineTable = (raw: string): Record<string, string> => {
-  const trimmed = raw.trim()
-  if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) return {}
-  const inner = trimmed.slice(1, -1).trim()
-  if (inner === "") return {}
-  const out: Record<string, string> = {}
-  const parts: Array<string> = []
-  let current = ""
-  let quote: '"' | "'" | null = null
-  let escaped = false
-  for (const ch of inner) {
-    if (escaped) {
-      current += ch
-      escaped = false
-      continue
-    }
-    if (ch === "\\" && quote === '"') {
-      current += ch
-      escaped = true
-      continue
-    }
-    if (quote !== null) {
-      current += ch
-      if (ch === quote) quote = null
-      continue
-    }
-    if (ch === '"' || ch === "'") {
-      quote = ch
-      current += ch
-    } else if (ch === ",") {
-      parts.push(current)
-      current = ""
-    } else {
-      current += ch
-    }
-  }
-  if (current.trim() !== "") parts.push(current)
-  for (const part of parts) {
-    const eq = part.indexOf("=")
-    if (eq === -1) continue
-    const k = unquoteToml(part.slice(0, eq))
-    const v = unquoteToml(part.slice(eq + 1))
-    if (k !== "") out[k] = v
-  }
-  return out
-}
-
-const splitTomlSectionPath = (header: string): Array<string> => {
-  const parts: Array<string> = []
-  let current = ""
-  let quote: '"' | "'" | null = null
-  for (const ch of header) {
-    if (quote !== null) {
-      if (ch === quote) quote = null
-      else current += ch
-    } else if (ch === '"' || ch === "'") {
-      quote = ch
-    } else if (ch === ".") {
-      parts.push(current.trim())
-      current = ""
-    } else {
-      current += ch
-    }
-  }
-  if (current.trim() !== "") parts.push(current.trim())
-  return parts
-}
-
-/** Parses `[mcp_servers.<name>]` sections from Codex's `~/.codex/config.toml`. */
+/** The `[mcp_servers.<name>]` tables of Codex's `config.toml`. */
 export const parseCodexMcpToml = (text: string): ReadonlyArray<ParsedAgentServer> => {
-  const records = new Map<string, Record<string, unknown>>()
-  let currentServer: string | undefined
-  let currentSub: "env" | "http_headers" | undefined
-
-  const getServer = (name: string): Record<string, unknown> => {
-    let record = records.get(name)
-    if (record === undefined) {
-      record = {}
-      records.set(name, record)
-    }
-    return record
+  let document: unknown
+  try {
+    document = parseToml(text)
+  } catch {
+    return []
   }
-
-  for (const rawLine of text.split(/\r?\n/)) {
-    const line = stripTomlComment(rawLine).trim()
-    if (line === "") continue
-    if (line.startsWith("[") && line.endsWith("]") && !line.startsWith("[[")) {
-      const segments = splitTomlSectionPath(line.slice(1, -1).trim())
-      if (segments[0] === "mcp_servers" && segments[1] !== undefined && segments[1] !== "") {
-        currentServer = segments[1]
-        const sub = segments[2]
-        currentSub = sub === "env" || sub === "http_headers" ? sub : undefined
-        getServer(currentServer)
-      } else {
-        currentServer = undefined
-        currentSub = undefined
-      }
-      continue
-    }
-    if (currentServer === undefined) continue
-    const eq = line.indexOf("=")
-    if (eq === -1) continue
-    const key = unquoteToml(line.slice(0, eq))
-    const rawVal = line.slice(eq + 1).trim()
-    if (key === "") continue
-    const record = getServer(currentServer)
-
-    if (currentSub !== undefined) {
-      const existing = isRecord(record[currentSub])
-        ? (record[currentSub] as Record<string, string>)
-        : {}
-      existing[key] = unquoteToml(rawVal)
-      record[currentSub] = existing
-      continue
-    }
-
-    if (key === "args") {
-      record["args"] = parseTomlStringArray(rawVal)
-    } else if (key === "env" || key === "http_headers") {
-      record[key] = parseTomlInlineTable(rawVal)
-    } else if (key === "enabled" || key === "disabled") {
-      record[key] = rawVal === "true"
-    } else {
-      record[key] = unquoteToml(rawVal)
-    }
-  }
-
-  const found: Array<ParsedAgentServer> = []
-  for (const [name, raw] of records.entries()) {
-    const parsed = parseRawServerEntry(name, raw)
-    if (parsed !== undefined) found.push(parsed)
-  }
-  return found
+  if (!isRecord(document) || !isRecord(document["mcp_servers"])) return []
+  return Object.entries(document["mcp_servers"]).flatMap(([name, raw]) => {
+    if (!isRecord(raw)) return []
+    const taken = codexReferences(raw)
+    const parsed = parseRawServerEntry(name, {
+      ...raw,
+      env: { ...taken.env, ...recordOf(raw["env"]) },
+      headers: { ...taken.headers, ...recordOf(raw["http_headers"]) },
+    })
+    return parsed === undefined ? [] : [parsed]
+  })
 }
 
 interface AgentConfigSource {
@@ -349,21 +297,13 @@ const homeOr = (configured: string | undefined, fallback: string): string => {
   return trimmed !== undefined && trimmed !== "" ? trimmed : fallback
 }
 
-const claudeDesktopConfigPath = (homes: CliHomesShape): string => {
+const appDataDir = ({ userHome, env }: CliHomesShape): string => {
   if (process.platform === "win32") {
-    const appData = homeOr(homes.env["APPDATA"], join(homes.userHome, "AppData", "Roaming"))
-    return join(appData, "Claude", "claude_desktop_config.json")
+    return homeOr(env["APPDATA"], join(userHome, "AppData", "Roaming"))
   }
-  if (process.platform === "darwin") {
-    return join(
-      homes.userHome,
-      "Library",
-      "Application Support",
-      "Claude",
-      "claude_desktop_config.json",
-    )
-  }
-  return join(homes.userHome, ".config", "Claude", "claude_desktop_config.json")
+  return process.platform === "darwin"
+    ? join(userHome, "Library", "Application Support")
+    : homeOr(env["XDG_CONFIG_HOME"], join(userHome, ".config"))
 }
 
 const agentConfigFiles = (homes: CliHomesShape): ReadonlyArray<AgentConfigSource> => {
@@ -376,7 +316,11 @@ const agentConfigFiles = (homes: CliHomesShape): ReadonlyArray<AgentConfigSource
   return [
     { agent: "Claude Code", path: join(userHome, ".claude.json"), parse: parseAgentMcpJson },
     { agent: "Claude Code", path: join(claudeHome, "settings.json"), parse: parseAgentMcpJson },
-    { agent: "Claude Desktop", path: claudeDesktopConfigPath(homes), parse: parseAgentMcpJson },
+    {
+      agent: "Claude Desktop",
+      path: join(appDataDir(homes), "Claude", "claude_desktop_config.json"),
+      parse: parseAgentMcpJson,
+    },
     { agent: "Codex", path: join(codexHome, "config.toml"), parse: parseCodexMcpToml },
     { agent: "Kiro", path: join(kiroHome, "settings", "mcp.json"), parse: parseAgentMcpJson },
     {
@@ -386,7 +330,11 @@ const agentConfigFiles = (homes: CliHomesShape): ReadonlyArray<AgentConfigSource
     },
     { agent: "Gemini CLI", path: join(geminiHome, "settings.json"), parse: parseAgentMcpJson },
     { agent: "Cursor", path: join(userHome, ".cursor", "mcp.json"), parse: parseAgentMcpJson },
-    { agent: "VS Code", path: join(userHome, ".vscode", "mcp.json"), parse: parseAgentMcpJson },
+    {
+      agent: "VS Code",
+      path: join(appDataDir(homes), "Code", "User", "mcp.json"),
+      parse: parseAgentMcpJson,
+    },
   ]
 }
 
@@ -442,14 +390,12 @@ export const discoverAgentMcpServers = (
       }
     }
 
-    return [...merged.values()].map(
-      ({ server, sources }): DiscoveredMcpServer => ({
-        name: server.name,
-        transport: server.transport,
-        valuesToEnter: server.valuesToEnter,
-        ...(server.envValues === undefined ? {} : { envValues: server.envValues }),
-        ...(server.headerValues === undefined ? {} : { headerValues: server.headerValues }),
-        sources,
-      }),
-    )
+    return [...merged.values()].map(({ server, sources }): DiscoveredMcpServer => ({
+      name: server.name,
+      transport: server.transport,
+      valuesToEnter: server.valuesToEnter,
+      ...(server.envValues === undefined ? {} : { envValues: server.envValues }),
+      ...(server.headerValues === undefined ? {} : { headerValues: server.headerValues }),
+      sources,
+    }))
   })
