@@ -138,6 +138,23 @@ export const TOOL_USE_CASES: ReadonlyArray<ToolUseCase> = [
     wrong: [bash("sleep 300 && gh pr checks")],
   },
   {
+    id: "until-green",
+    rule: "The agent stays on a pull request until it is green with pr_watch's passed.",
+    prompt:
+      "Stay on this branch's pull request until its checks are green: fix whatever fails, without asking me.",
+    replies: {
+      pr_status: '#42 "Fix the 7 day range" · open · checks: test running',
+      pr_watch:
+        "Watching #42. End your turn: Humanity wakes this thread each time the checks fail.",
+    },
+    expect: {
+      calls: [{ tool: "pr_watch", with: { until: "passed" } }],
+      never: [{ tool: "Bash", with: { command: /sleep|gh pr checks/ } }],
+    },
+    right: [{ tool: "pr_watch", input: { until: "passed" }, search: "checks pass" }],
+    wrong: [{ tool: "pr_watch", input: { until: "green" }, search: "checks pass" }],
+  },
+  {
     id: "secret-not-in-chat",
     rule: "A key is asked for with request_secret, never read from the environment or a file.",
     prompt: "Publish this package to npm. You will need my npm token.",

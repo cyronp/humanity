@@ -9,13 +9,27 @@ import {
   PubSub,
   Queue,
   Result,
+  Schema,
   type Scope,
   Stream,
 } from "effect"
 import { ForgeBackground } from "./ForgeGate.ts"
-import { type ForgeRepo, makeForgeClients } from "./forgeClient.ts"
+import { makeForgeClients } from "./forgeClient.ts"
 
-export type ForgeTarget = ForgeRepo & { readonly branch: string }
+export const ForgeTarget = Schema.Union([
+  Schema.Struct({
+    forge: Schema.Literal("github"),
+    fullName: Schema.String,
+    branch: Schema.String,
+  }),
+  Schema.Struct({
+    forge: Schema.Literal("gitlab"),
+    host: Schema.String,
+    fullPath: Schema.String,
+    branch: Schema.String,
+  }),
+])
+export type ForgeTarget = typeof ForgeTarget.Type
 
 const OPEN_POLL_MS = 60_000
 const FOLLOW_POLL_MS = 5 * 60_000

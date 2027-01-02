@@ -24,6 +24,7 @@ import { sendMessageAtom } from "./atoms.ts"
 import { checksBarClaims, failedResults, setChecksState, useChecksState } from "./checks.ts"
 import { isBusy } from "./state.ts"
 import { StuckLine } from "./StuckLine.tsx"
+import { WatchLine } from "./WatchLine.tsx"
 import { reportFailure } from "./threadFailure.ts"
 
 export function ThreadNow({
@@ -58,6 +59,7 @@ export function ThreadNow({
         {open && !checksShown && <ChecksFailedLine sessionId={session.id} onInsert={onInsert} />}
         {goal != null && <GoalLine sessionId={session.id} goal={goal} busy={busy} />}
         {goal == null && stoppedByRestart && !busy && <ResumeLine session={session} />}
+        {open && <WatchLine sessionId={session.id} />}
         <ActivityLines sessionId={session.id} activity={activity} />
         {open && noticesStuck && (
           <StuckLine session={session} toolCalls={toolCalls} onSwitch={onSwitchModel} />

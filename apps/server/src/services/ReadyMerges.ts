@@ -22,7 +22,7 @@ import { SqlClient, SqlSchema } from "effect/sql"
 import { SessionRepo } from "../db/SessionRepo.ts"
 import { type ForgeError, makeForgeClients } from "./forgeClient.ts"
 import { ForgeBackground } from "./ForgeGate.ts"
-import { ForgeSync, type ForgeTarget, forgeTargetKey } from "./ForgeSync.ts"
+import { ForgeSync, ForgeTarget, forgeTargetKey } from "./ForgeSync.ts"
 import { SessionService } from "./SessionService.ts"
 
 const REFUSALS_BEFORE_GIVING_UP = 3
@@ -37,20 +37,6 @@ export const MERGED_HOW: Readonly<Record<MergeMethod, string>> = {
   merge: "with a merge commit",
   rebase: "rebased",
 }
-
-const Target = Schema.Union([
-  Schema.Struct({
-    forge: Schema.Literal("github"),
-    fullName: Schema.String,
-    branch: Schema.String,
-  }),
-  Schema.Struct({
-    forge: Schema.Literal("gitlab"),
-    host: Schema.String,
-    fullPath: Schema.String,
-    branch: Schema.String,
-  }),
-])
 
 const Row = Schema.Struct({
   target: Schema.String,
@@ -250,7 +236,9 @@ export class ReadyMerges extends Context.Service<
         ),
       )
       for (const row of rows) {
-        const target = Schema.decodeUnknownOption(Schema.fromJsonString(Target))(row.target_json)
+        const target = Schema.decodeUnknownOption(Schema.fromJsonString(ForgeTarget))(
+          row.target_json,
+        )
         if (Option.isNone(target)) continue
         yield* start(target.value, row.asked_at, {
           sessionId: row.session_id,

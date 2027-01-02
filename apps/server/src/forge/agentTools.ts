@@ -17,6 +17,7 @@ import {
   type PullRequestComment,
   type PullRequestFeed,
   type PullRequestReview,
+  PullRequestWatchUntil,
   type SecretFinding,
 } from "@humanity/contracts"
 import { Context, Effect, Layer, Option, Schema } from "effect"
@@ -26,7 +27,8 @@ import type { ToolText } from "../terminal/agentTools.ts"
 
 export { FORGE_TOOL_DEFINITIONS } from "./toolDefinitions.ts"
 
-export type WatchUntil = "checks" | "comments" | "merged"
+/** `passed` is only for a watch in the background: it goes on over failed checks. */
+export type WatchUntil = Exclude<PullRequestWatchUntil, "passed">
 
 export type ListState = "open" | "closed" | "all"
 
@@ -55,6 +57,7 @@ export interface ForgeSource {
     until: WatchUntil,
     atMostMs: number,
   ) => Asked<{ readonly feed: PullRequestFeed; readonly settled: boolean }>
+  readonly watchLater: (sessionId: string, until: PullRequestWatchUntil) => Asked<PullRequest>
   readonly checkLog: (sessionId: string, name: string) => Asked<CheckLog>
   readonly branch: (sessionId: string) => Asked<AgentBranch>
   readonly unpushedSecrets: (sessionId: string) => Asked<ReadonlyArray<SecretFinding>>
@@ -212,6 +215,13 @@ const MAX_LISTED = 50
 
 export const PR_WATCH_MAX_MS = 1_800_000
 
+const WAKES_WHEN: Readonly<Record<PullRequestWatchUntil, string>> = {
+  checks: "when the checks finish",
+  passed: "each time the checks fail, and when they pass",
+  comments: "when someone comments",
+  merged: "when it is merged or closed",
+}
+
 const plain = (text: string, max: number) => cut(text.trim(), max)
 
 const describePull = (pr: PullRequest) =>
@@ -252,7 +262,7 @@ const LogArgs = Schema.Struct({ check_name: Schema.optional(Schema.String) })
 const ListArgs = Schema.Struct({ state: State })
 const ReadArgs = Schema.Struct({ number: PullNumber })
 const WatchArgs = Schema.Struct({
-  until: Schema.optional(Schema.Literals(["checks", "comments", "merged"])),
+  until: Schema.optional(PullRequestWatchUntil),
   background: Schema.optional(Schema.Boolean),
 })
 const CreateArgs = Schema.Struct({
@@ -319,18 +329,9 @@ export interface ForgeToolsDeps {
   readonly sessionId: string
   readonly source: () => ForgeSource | undefined
   readonly decide: (request: ToolPermissionRequest) => Effect.Effect<PermissionDecision>
-  readonly watchInBackground?: (
-    until: WatchUntil,
-    wait: Effect.Effect<{ readonly feed: PullRequestFeed; readonly settled: boolean }, string>,
-  ) => Effect.Effect<string, string>
 }
 
-export const makeForgeTools = ({
-  sessionId,
-  source,
-  decide,
-  watchInBackground,
-}: ForgeToolsDeps) => {
+export const makeForgeTools = ({ sessionId, source, decide }: ForgeToolsDeps) => {
   const ask = (
     tool: ForgeWriteToolName,
     input: Record<string, unknown>,
@@ -395,11 +396,11 @@ export const makeForgeTools = ({
         return Effect.gen(function* () {
           const parsed = yield* decode(WatchArgs)
           const until = parsed.until ?? "checks"
-          const wait = found.waitFor(sessionId, until, PR_WATCH_MAX_MS)
-          if (parsed.background === true && watchInBackground !== undefined) {
-            return yield* watchInBackground(until, wait)
+          if (parsed.background === true || until === "passed") {
+            const watched = yield* found.watchLater(sessionId, until)
+            return `Watching ${forgeTerms(watched.forge).symbol}${watched.number}. End your turn: Humanity wakes this thread ${WAKES_WHEN[until]}, also after a restart.`
           }
-          const { feed, settled } = yield* wait
+          const { feed, settled } = yield* found.waitFor(sessionId, until, PR_WATCH_MAX_MS)
           const status = describeStatus(feed)
           return settled
             ? status
