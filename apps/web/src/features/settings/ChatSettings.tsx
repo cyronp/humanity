@@ -61,8 +61,8 @@ export function ChatSettings() {
         <SettingsGroup title="New threads">
           <NewThreadDefaults />
         </SettingsGroup>
-        <SettingsGroup title="Finished threads">
-          <FinishedThreadSettings />
+        <SettingsGroup title="Threads">
+          <ThreadSettings />
         </SettingsGroup>
         <SettingsGroup title="Schedule">
           <ScheduledThreads />
@@ -137,8 +137,15 @@ function NewThreadDefaults() {
   )
 }
 
-function FinishedThreadSettings() {
-  const { archivesMerged, ready, setArchivesMerged, error } = useThreadPreferences()
+function ThreadSettings() {
+  const {
+    archivesMerged,
+    goesOnAfterRestart,
+    ready,
+    setArchivesMerged,
+    setGoesOnAfterRestart,
+    error,
+  } = useThreadPreferences()
   return (
     <div className="flex flex-col gap-4">
       <SettingsRows>
@@ -148,6 +155,13 @@ function FinishedThreadSettings() {
           checked={archivesMerged}
           disabled={!ready}
           onCheckedChange={(on) => void setArchivesMerged(on)}
+        />
+        <SwitchSetting
+          label="Go on after a restart"
+          detail="Agents pick up what they were doing when Humanity closed"
+          checked={goesOnAfterRestart}
+          disabled={!ready}
+          onCheckedChange={(on) => void setGoesOnAfterRestart(on)}
         />
       </SettingsRows>
       {error !== undefined && <ErrorNote title="The setting was not saved" message={error} />}

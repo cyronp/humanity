@@ -321,6 +321,12 @@ const STOP_WAIT = "5 seconds"
 // Longer than a runner gives its agent to stop.
 const STOP_LIMIT = "20 seconds"
 
+// A turn that takes the daemon down each time would otherwise do so for ever.
+const RESTARTS_LIMIT = 3
+
+const CUT_OFF_NOTE =
+  "[Humanity] Humanity restarted while you were working and cut your turn off. See what is already done before you do it again, above all what reaches outside this computer, then go on from where you stopped."
+
 export interface SendOptions {
   readonly commandId?: string | undefined
   readonly steer?: boolean
@@ -355,6 +361,8 @@ export interface ThreadOpener {
 export class SessionService extends Context.Service<
   SessionService,
   {
+    /** Goes on with what was running when the daemon stopped. Run once, when it answers again. */
+    readonly goOnAfterRestart: Effect.Effect<void>
     /** What an app outside Humanity can do with the threads it opened. */
     readonly outside: {
       readonly open: (
@@ -747,7 +755,13 @@ export class SessionService extends Context.Service<
       const checkpoints = yield* CheckpointStore
       const checkpointRepo = yield* CheckpointRepo
       const queue = yield* QueueRepo
-      const goals = yield* queue.goals
+      const keptGoals = yield* queue.goals
+      const goals = new Map(
+        [...keptGoals].map(([id, goal]): [string, ThreadGoal] => [
+          id,
+          goalGoesOn(goal.status) ? { ...goal, status: "paused" } : goal,
+        ]),
+      )
       const updateGoal = (id: string, goal: ThreadGoal | null) =>
         Effect.gen(function* () {
           if (goal) goals.set(id, goal)
@@ -2349,8 +2363,15 @@ export class SessionService extends Context.Service<
         text: string,
         files: ReadonlyArray<PreparedAttachment>,
         mentions: ReadonlyArray<string>,
-        goalTurn?: ThreadGoal,
-        reportsAlone = false,
+        {
+          goalTurn,
+          reportsAlone = false,
+          resumed = false,
+        }: {
+          readonly goalTurn?: ThreadGoal
+          readonly reportsAlone?: boolean
+          readonly resumed?: boolean
+        } = {},
       ) =>
         Effect.gen(function* () {
           const reached = yield* budgetOf(session)
@@ -2388,6 +2409,7 @@ export class SessionService extends Context.Service<
             ...context.notes,
             ...(reports === undefined ? [] : [reports.text]),
             ...(during === undefined ? [] : [goalReminder(during)]),
+            ...(resumed ? [CUT_OFF_NOTE] : []),
             ...(goalTurn ? [goalPrompt(goalTurn)] : reportsAlone ? [] : [text]),
           ].join("\n\n")
           const stored = yield* storeAttachments(session.id, files)
@@ -2397,6 +2419,7 @@ export class SessionService extends Context.Service<
             text: reportsAlone ? (reports?.text ?? "") : text,
             ...(stored.length === 0 ? {} : { attachments: stored }),
             ...(mentioned.length === 0 ? {} : { mentions: mentioned }),
+            ...(resumed ? { resumed } : {}),
             ...(reports === undefined
               ? {}
               : { reports: { threads: reports.threads, alone: reportsAlone } }),
@@ -2445,7 +2468,7 @@ export class SessionService extends Context.Service<
           const session = yield* get(sessionId)
           if (isBusy(session) || isStopping(sessionId)) return
           if (session.cliSince != null) yield* cliHandover.takeBack(sessionId)
-          yield* deliver(yield* takePlace(session), "", [], [], undefined, true).pipe(
+          yield* deliver(yield* takePlace(session), "", [], [], { reportsAlone: true }).pipe(
             Effect.catchTag("BudgetReached", (error) =>
               Effect.gen(function* () {
                 if (yield* waitingToGo(sessionId)) return
@@ -2729,7 +2752,7 @@ export class SessionService extends Context.Service<
                 reason: "The thread is no longer available for this goal.",
               })
             if (goals.get(id) !== next) return
-            yield* deliver(session, prompt, [], [], next)
+            yield* deliver(session, prompt, [], [], { goalTurn: next })
           }).pipe(
             Effect.mapError((error) => new QueueUnavailable({ reason: error.message })),
             Effect.tapError(() => (goals.get(id) === next ? pauseGoal(id) : Effect.void)),
@@ -4765,6 +4788,76 @@ export class SessionService extends Context.Service<
         { discard: true },
       )
 
+      const goOn = (id: string) =>
+        Effect.gen(function* () {
+          const session = yield* get(id)
+          const last = (yield* repo.lastMessage(id))?.content
+          if (
+            session.status !== "interrupted" ||
+            session.archivedAt != null ||
+            session.cliSince != null ||
+            last?._tag !== "notice" ||
+            last.text !== RESTART_NOTICE ||
+            (yield* repo.restartsInARow(id)) > RESTARTS_LIMIT
+          )
+            return
+          const kept = keptGoals.get(id)
+          const goalTurn: ThreadGoal | undefined =
+            kept !== undefined && goalGoesOn(kept.status)
+              ? { ...kept, status: "running" }
+              : undefined
+          // An agent that never started has nothing to go on from: it gets the message again.
+          const asked =
+            session.sdkSessionId === null ? yield* repo.lastMessage(id, ["user"]) : undefined
+          const lost = asked?.content._tag === "user" ? asked.content : undefined
+          if (session.sdkSessionId === null && goalTurn === undefined) {
+            if (lost === undefined || (lost.attachments ?? []).length > 0) return
+          }
+          if (goalTurn !== undefined) yield* updateGoal(id, goalTurn)
+          yield* deliver(session, lost?.text ?? RESUME_MESSAGE, [], lost?.mentions ?? [], {
+            resumed: true,
+            ...(goalTurn === undefined ? {} : { goalTurn }),
+          }).pipe(
+            Effect.tapError(() => pauseGoal(id)),
+            Effect.catchTag("BudgetReached", (error) =>
+              holdForBudget(id, { text: RESUME_MESSAGE, uploads: [], mentions: [] }, error),
+            ),
+          )
+        }).pipe(
+          Effect.catch((error) =>
+            addMessage(id, {
+              _tag: "notice",
+              level: "error",
+              text: `The agent did not go on: ${error.message || error._tag}`,
+            }),
+          ),
+          Effect.catchCause((cause) =>
+            Effect.logWarning("could not go on with a thread after a restart", {
+              sessionId: id,
+              cause,
+            }),
+          ),
+        )
+
+      const goOnAfterRestart = Effect.gen(function* () {
+        const { goOnAfterRestart: goesOn } = yield* preferences.threads
+        if (goesOn)
+          yield* Effect.forEach(orphaned, ({ id }) => goOn(id), { concurrency: 4, discard: true })
+        // A goal between two turns, or waiting for agents that may have stopped meanwhile.
+        for (const [id, kept] of keptGoals) {
+          if (!goalGoesOn(kept.status) || goals.get(id)?.status !== "paused") continue
+          const session = Option.getOrUndefined(yield* repo.get(id))
+          if (!goesOn || session?.status !== "idle" || kept.turns >= kept.spec.maxTurns)
+            yield* updateGoal(id, { ...kept, status: "paused" })
+          else if (yield* delegation.teamAtWork(session))
+            yield* updateGoal(id, { ...kept, status: "waiting" })
+          else
+            yield* runGoalTurn(id, { ...kept, status: "running", turns: kept.turns + 1 }).pipe(
+              Effect.ignore,
+            )
+        }
+      })
+
       yield* cliHandover.resumeWatchers(yield* repo.listAll)
       yield* Effect.forEach(
         yield* queue.scheduled,
@@ -4777,6 +4870,7 @@ export class SessionService extends Context.Service<
       yield* Effect.forkIn(delegation.releaseReady, serviceScope)
 
       return SessionService.of({
+        goOnAfterRestart,
         outside: {
           open: openForApp,
           control: (opened, tool, args) =>

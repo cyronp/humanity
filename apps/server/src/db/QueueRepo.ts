@@ -1,5 +1,4 @@
 import {
-  goalGoesOn,
   ThreadGoal,
   DeliveryStatus,
   AttachmentUpload,
@@ -63,6 +62,7 @@ export const queuedView = (record: QueuedRecord): QueuedMessage => ({
 export class QueueRepo extends Context.Service<
   QueueRepo,
   {
+    /** As they were kept: one that was going on when the daemon stopped still says so. */
     readonly goals: Effect.Effect<Map<string, ThreadGoal>>
     readonly updateGoal: (id: string, goal: ThreadGoal | null) => Effect.Effect<void>
     readonly submitOnce: <E>(
@@ -218,11 +218,7 @@ export class QueueRepo extends Context.Service<
         const map = new Map<string, ThreadGoal>()
         for (const row of rows) {
           const found = Schema.decodeUnknownOption(Schema.fromJsonString(ThreadGoal))(row.goal)
-          if (Option.isSome(found))
-            map.set(
-              row.session_id,
-              goalGoesOn(found.value.status) ? { ...found.value, status: "paused" } : found.value,
-            )
+          if (Option.isSome(found)) map.set(row.session_id, found.value)
         }
         return map
       }).pipe(Effect.orDie)
