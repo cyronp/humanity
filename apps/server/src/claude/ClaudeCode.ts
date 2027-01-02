@@ -1,3 +1,4 @@
+import { setupVariables } from "../agent/agentSetup.ts"
 import { query, type Query } from "@anthropic-ai/claude-agent-sdk"
 import type { PlanUsage, ProviderModel } from "@humanity/contracts"
 import { Context, Data, Effect, Layer } from "effect"
@@ -197,8 +198,11 @@ export class ClaudeCode extends Context.Service<
       const environment = claudeEnvironment(process.env)
       const launch = () => locateCli(CLI_COMMANDS["claude-code"])
       const executable = () => launch()?.path ?? CLI_COMMANDS["claude-code"]
-      const envFor = (configDir: string | undefined) =>
-        configDir === undefined ? environment : { ...environment, CLAUDE_CONFIG_DIR: configDir }
+      const envFor = (configDir: string | undefined) => ({
+        ...environment,
+        ...setupVariables("claude-code"),
+        ...(configDir === undefined ? {} : { CLAUDE_CONFIG_DIR: configDir }),
+      })
       return {
         configDir: claudeConfigDir(process.env, homedir()),
         executable,

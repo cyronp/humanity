@@ -1,3 +1,4 @@
+import { claudeLaunchOptions, setupVariables } from "./agentSetup.ts"
 import {
   type CanUseTool,
   type ElicitationResult,
@@ -443,6 +444,7 @@ export const AgentRunnerLive = Layer.effect(
               append: systemPromptAppend(options.offersOpenThread, options.workspace),
             },
             includePartialMessages: true,
+            ...claudeLaunchOptions(),
             forwardSubagentText: true,
             promptSuggestions: options.suggestsPrompts === true,
             mcpServers: startupMcpServers(options.extensions),
@@ -457,6 +459,7 @@ export const AgentRunnerLive = Layer.effect(
               : {}),
             env: {
               ...claude.environment,
+              ...setupVariables("claude-code"),
               ...options.environment,
               ...(options.configDir === undefined ? {} : { CLAUDE_CONFIG_DIR: options.configDir }),
               CLAUDE_AGENT_SDK_CLIENT_APP: `humanity/${APP_VERSION}`,

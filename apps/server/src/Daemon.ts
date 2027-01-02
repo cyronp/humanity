@@ -27,6 +27,8 @@ import { PreviewFiles } from "./preview/PreviewFiles.ts"
 import { ForgeTools } from "./forge/agentTools.ts"
 import { PreviewBridge } from "./preview/PreviewBridge.ts"
 import { PreviewService } from "./preview/PreviewService.ts"
+import { AgentSetups } from "./services/AgentSetups.ts"
+import { AgentSetupsHandlers } from "./rpc/AgentSetupsHandlers.ts"
 import { AddedAgentsHandlers } from "./rpc/AddedAgentsHandlers.ts"
 import { AgentClisHandlers } from "./rpc/AgentClisHandlers.ts"
 import { AppHandlers } from "./rpc/AppHandlers.ts"
@@ -159,6 +161,7 @@ export const RpcHandlers = Layer.mergeAll(
   PullRequestsHandlers,
   UpdatesHandlers,
   AddedAgentsHandlers,
+  AgentSetupsHandlers,
   AgentClisHandlers,
   AppHandlers,
   TerminalsHandlers,
@@ -259,6 +262,7 @@ export const Daemon = HttpRouter.serve(
   Layer.provide(ClaudeCode.layer),
   Layer.provide(Codex.layer),
   Layer.provide(AddedAgents.layer),
+  Layer.provide(AgentSetups.layer),
   Layer.provide(Kiro.layer),
   Layer.provide(Antigravity.layer),
   Layer.provide(ClaudeHistory.layer),

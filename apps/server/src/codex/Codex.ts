@@ -1,3 +1,4 @@
+import { setupArgs, setupVariables } from "../agent/agentSetup.ts"
 import { isReasoningEffort, type PlanUsage, type ProviderModel } from "@humanity/contracts"
 import { Context, Effect, Layer, Option, type Scope } from "effect"
 import { ChildProcessSpawner } from "effect/process"
@@ -177,9 +178,10 @@ export class Codex extends Context.Service<
           }
           return connectAppServer({
             executable: found.command,
-            args: found.args,
+            args: [...found.args, ...setupArgs("codex")],
             env: {
               ...env,
+              ...setupVariables("codex"),
               ...options.environment,
               ...(options.codexHome === undefined ? {} : { CODEX_HOME: options.codexHome }),
             },

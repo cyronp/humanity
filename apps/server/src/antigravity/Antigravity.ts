@@ -1,3 +1,4 @@
+import { setupArgs, setupVariables } from "../agent/agentSetup.ts"
 import {
   type PlanUsage,
   type PlanWindow,
@@ -606,6 +607,7 @@ export class Antigravity extends Context.Service<
       })
       const envFor = (geminiHome: string | undefined) => ({
         ...env,
+        ...setupVariables("antigravity"),
         ...forcedEnv(geminiHome),
       })
 
@@ -620,9 +622,14 @@ export class Antigravity extends Context.Service<
           return yield* connectAcp({
             product: ANTIGRAVITY_PRODUCT,
             executable: found.command,
-            args: [...found.args, ...args],
+            args: [...found.args, ...args, ...setupArgs("antigravity")],
             cwd: options.cwd,
-            env: { ...env, ...options.environment, ...forcedEnv(options.configDir) },
+            env: {
+              ...env,
+              ...setupVariables("antigravity"),
+              ...options.environment,
+              ...forcedEnv(options.configDir),
+            },
             onRequest: options.onRequest,
             onNotification: options.onNotification,
           })
