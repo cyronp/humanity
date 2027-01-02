@@ -24,6 +24,7 @@
     "start": "npm run start --workspace @humanity/server",
     "perf": "tsx --conditions=source --tsconfig apps/web/tsconfig.json scripts/perf.ts",
     "perf:check": "tsx --conditions=source --tsconfig apps/web/tsconfig.json scripts/perf.ts --check",
+    "eval:tools": "npm run eval:tools --workspace @humanity/server --",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

@@ -11,6 +11,7 @@ Run everything from the repository root:
 - `npm run typecheck` — TypeScript across the workspace
 - `npm run test` — Vitest across the workspace
 - `npm run build` — production build
+- `npm run eval:tools` — tries Humanity's tool descriptions on the Claude Code installed here; it uses that account, so run it only when the human asks
 - `npm run dev:desktop` — daemon and web app, in the desktop app's window
 - `npm run package:desktop` — build the desktop installer for this machine
 
