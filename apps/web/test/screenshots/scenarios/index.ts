@@ -89,6 +89,7 @@ import {
 import {
   composerDollarSkills,
   settingsMcp,
+  settingsProjectServers,
   settingsVoice,
   sidebarUpdateAndCommands,
 } from "./t3Insights.ts"
@@ -184,6 +185,7 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   "compare-runs-kept": compareRunsKept,
   "settings-voice": settingsVoice,
   "settings-mcp": settingsMcp,
+  "settings-project-servers": settingsProjectServers,
   "sidebar-update-and-commands": sidebarUpdateAndCommands,
   "composer-dollar-skills": composerDollarSkills,
 }
