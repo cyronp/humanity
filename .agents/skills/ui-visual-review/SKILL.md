@@ -17,7 +17,7 @@ Follow this workflow whenever you create or refactor a UI component under `apps/
   1. `before.png` — the current UI _before_ making edits.
   2. `option-a.png` — first viable layout/visual approach.
   3. `option-b.png` — second genuinely distinct layout/visual approach (different structure, density, or hierarchy — not a trivial color tweak).
-     Present all 3 with a 1-line tradeoff per option and **wait for the human to pick** before finalizing code and unit tests.
+     Build the better option, then present all 3 with a 1-line tradeoff per option and say which one you built and why. Wait for a pick first only when the human asked to choose.
 - **Code-only UI refactor** (extracting hooks/subcomponents, cleanup, performance — intended to look identical):
   Capture **2 screenshots** (`before.png` and `after.png`) to confirm there is no visual regression. Do not invent alternative redesigns.
 - **New UI component**:
@@ -41,4 +41,4 @@ Follow this workflow whenever you create or refactor a UI component under `apps/
 
 - Capture `before.png` first, before editing component code.
 - Keep Option A and Option B lightweight (for example, a temporary variant toggle in the component/harness or a lightweight preview using the app's existing Tailwind/shadcn tokens) instead of writing two full production-wired implementations and tests up front.
-- Once the human chooses an option (or confirms the new/refactored UI), remove any temporary variant scaffolding, finish the implementation, and run `npm run lint`, `npm run typecheck`, and `npm run test`.
+- Once an option is chosen, remove any temporary variant scaffolding, finish the implementation, and run `npm run lint`, `npm run typecheck`, and `npm run test`.
