@@ -41,7 +41,7 @@ describe("attentionOf", () => {
       ],
       [],
     )
-    expect(attention).toEqual({ waiting: 2, errors: 1, checks: 0 })
+    expect(attention).toEqual({ waiting: 2, errors: 1, checks: 0, working: true })
     expect(attentionTotal(attention)).toBe(3)
   })
 
@@ -55,7 +55,7 @@ describe("attentionOf", () => {
       [thread("a", "error"), thread("b", "error")],
       [stopped("a", "2026-12-01T18:00:00.000Z"), stopped("b", null)],
     )
-    expect(attention).toEqual({ waiting: 0, errors: 1, checks: 0 })
+    expect(attention).toEqual({ waiting: 0, errors: 1, checks: 0, working: false })
   })
 
   it("counts finished threads whose pull request has failing checks", () => {
@@ -63,22 +63,24 @@ describe("attentionOf", () => {
       [thread("a", "idle"), thread("b", "running"), thread("c", "idle")],
       [failing("a"), failing("b")],
     )
-    expect(attention).toEqual({ waiting: 0, errors: 0, checks: 1 })
+    expect(attention).toEqual({ waiting: 0, errors: 0, checks: 1, working: true })
     expect(attentionLabel(attention)).toBe("1 pull request has failing checks")
   })
 
   it("names both counts for the taskbar's description", () => {
-    expect(attentionLabel({ waiting: 1, errors: 0, checks: 0 })).toBe("1 thread waits for you")
-    expect(attentionLabel({ waiting: 2, errors: 1, checks: 0 })).toBe(
+    expect(attentionLabel({ waiting: 1, errors: 0, checks: 0, working: false })).toBe(
+      "1 thread waits for you",
+    )
+    expect(attentionLabel({ waiting: 2, errors: 1, checks: 0, working: true })).toBe(
       "2 threads wait for you, 1 thread stopped on an error",
     )
-    expect(attentionLabel({ waiting: 0, errors: 0, checks: 0 })).toBe("")
+    expect(attentionLabel({ waiting: 0, errors: 0, checks: 0, working: false })).toBe("")
   })
 })
 
 describe("badgeBitmap", () => {
   it("is a round badge with its count in white, transparent in the corners", () => {
-    const bitmap = badgeBitmap({ waiting: 1, errors: 0, checks: 0 })
+    const bitmap = badgeBitmap({ waiting: 1, errors: 0, checks: 0, working: false })
     expect(bitmap.length).toBe(BADGE_SIZE * BADGE_SIZE * 4)
     expect(pixel(bitmap, 0, 0).a).toBe(0)
     expect(pixel(bitmap, 16, 16)).toEqual({ r: 255, g: 255, b: 255, a: 255 })
@@ -87,8 +89,12 @@ describe("badgeBitmap", () => {
 
   it("turns red when a thread stopped on an error or its checks failed", () => {
     const red = { r: 0xe5 }
-    expect(pixel(badgeBitmap({ waiting: 1, errors: 1, checks: 0 }), 4, 16)).toMatchObject(red)
-    expect(pixel(badgeBitmap({ waiting: 1, errors: 0, checks: 1 }), 4, 16)).toMatchObject(red)
+    expect(
+      pixel(badgeBitmap({ waiting: 1, errors: 1, checks: 0, working: false }), 4, 16),
+    ).toMatchObject(red)
+    expect(
+      pixel(badgeBitmap({ waiting: 1, errors: 0, checks: 1, working: false }), 4, 16),
+    ).toMatchObject(red)
   })
 
   it("caps the count it draws", () => {

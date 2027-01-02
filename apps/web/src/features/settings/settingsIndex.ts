@@ -1,4 +1,5 @@
 import { COLOR_THEMES } from "@/lib/colorThemes"
+import { desktopComputer } from "@/features/browser/desktop"
 import { WORKFLOW_GROUPS } from "@/features/workflow/tools"
 import type { SettingsSection } from "./settings.ts"
 
@@ -50,6 +51,20 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
     label: "Quiet hours",
     keywords: ["notifications", "do not disturb", "night"],
   },
+  ...(desktopComputer() === undefined
+    ? []
+    : ([
+        {
+          section: "general",
+          label: "Keep awake while agents work",
+          keywords: ["sleep", "suspend", "power"],
+        },
+        {
+          section: "general",
+          label: "Open when I sign in",
+          keywords: ["login", "startup", "autostart", "boot"],
+        },
+      ] satisfies ReadonlyArray<SettingEntry>)),
   ...WORKFLOW_GROUPS.flatMap(({ tools }) =>
     tools.map(({ label, keywords }): SettingEntry => ({ section: "workflow", label, keywords })),
   ),
