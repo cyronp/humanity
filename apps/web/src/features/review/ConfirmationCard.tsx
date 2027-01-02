@@ -1,5 +1,4 @@
 import {
-  alwaysAsks,
   FORGE_ASKS,
   forgeCall,
   isTerminalCommandTool,
@@ -212,10 +211,11 @@ export const ConfirmationCard = memo(function ConfirmationCard({
   const tool = named ? undefined : toolLabel(confirmation.toolName, confirmation.input)
   const secrets = confirmation.secrets ?? []
   const carriesSecrets = secrets.length > 0
-  const runsLater = alwaysAsks(confirmation.toolName, confirmation.input)
+  const setup = setupCall(confirmation.toolName, confirmation.input)
+  const asksAnyway = setup?.guard !== undefined || setup?.onlyHuman === true
   const guard: Guard | undefined = carriesSecrets
     ? "secret"
-    : sensitivePath !== undefined || outsidePath !== undefined || runsLater
+    : sensitivePath !== undefined || outsidePath !== undefined || asksAnyway
       ? "always-asks"
       : undefined
 
@@ -246,14 +246,12 @@ export const ConfirmationCard = memo(function ConfirmationCard({
           <AsksAlwaysFlag icon={ShieldAlert} why="This path always asks.">
             Names <span className="font-mono">{sensitivePath}</span>
           </AsksAlwaysFlag>
-        ) : runsLater ? (
-          <AsksAlwaysFlag
-            icon={ShieldAlert}
-            why={
-              setupCall(confirmation.toolName, confirmation.input)?.why ??
-              "It runs later without asking you."
-            }
-          />
+        ) : setup?.guard === "later" ? (
+          <AsksAlwaysFlag icon={ShieldAlert} why={setup.why ?? "It runs later without asking you."}>
+            Runs later
+          </AsksAlwaysFlag>
+        ) : asksAnyway ? (
+          <AsksAlwaysFlag icon={ShieldAlert} why={setup?.why ?? "Only you can answer it."} />
         ) : undefined
       }
       pager={pager}

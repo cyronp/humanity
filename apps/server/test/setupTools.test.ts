@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import {
-  alwaysAsks,
+  asksAnyway,
   DEFAULT_PROJECT_SETTINGS,
   type McpServer,
   type Preset,
@@ -249,8 +249,10 @@ describe("project and MCP server tools", () => {
       assert.isTrue((yield* call("schedule_task", { action: "cancel", id: "no" })).isError)
       yield* call("schedule_task", { action: "cancel", id: "task-1" })
       assert.lengthOf(tasks, 0)
-      assert.isTrue(alwaysAsks("ScheduleTask", wanted))
-      assert.isFalse(alwaysAsks("ScheduleTask", { action: "cancel", id: "task-1" }))
+      assert.isTrue(asksAnyway("ask", "ScheduleTask", wanted))
+      assert.isFalse(asksAnyway("auto", "ScheduleTask", wanted))
+      assert.isTrue(asksAnyway("auto", "ScheduleTask", { ...wanted, starts: ["studio"] }))
+      assert.isFalse(asksAnyway("ask", "ScheduleTask", { action: "cancel", id: "task-1" }))
     }),
   )
 
@@ -263,7 +265,7 @@ describe("project and MCP server tools", () => {
       assert.include(told.text, "/secrets/one")
       assert.notInclude(told.text, "npm_abc123")
       assert.deepStrictEqual(done, [["secret", "npm_abc123"]])
-      assert.isTrue(alwaysAsks("SecretRequest", asked[0]?.input))
+      assert.isTrue(asksAnyway("auto", "SecretRequest", asked[0]?.input))
       assert.isTrue((yield* setup().call("request_secret", wanted)).isError)
       assert.isTrue(
         (yield* call("request_secret", { ...wanted, url: "javascript:alert(1)" })).isError,
@@ -271,12 +273,30 @@ describe("project and MCP server tools", () => {
     }),
   )
 
-  it("always asks for what runs later on its own", () => {
-    assert.isTrue(alwaysAsks("McpServerUpdate", { action: "add", name: "x" }))
-    assert.isTrue(alwaysAsks("ProjectUpdate", { setup_script: "npm ci" }))
-    assert.isTrue(alwaysAsks("ProjectUpdate", { checks: [] }))
-    assert.isFalse(alwaysAsks("ProjectUpdate", { merge_method: "squash" }))
-    assert.isFalse(alwaysAsks("Bash", { command: "ls" }))
+  it("asks for what runs later on its own, outside Auto mode", () => {
+    for (const [tool, input] of [
+      ["McpServerUpdate", { action: "add", name: "x" }],
+      ["ProjectUpdate", { setup_script: "npm ci" }],
+      ["ProjectUpdate", { checks: [] }],
+      ["PresetUpdate", { action: "create", name: "x" }],
+    ] as const) {
+      assert.isTrue(asksAnyway("ask", tool, input))
+      assert.isTrue(asksAnyway("accept_edits", tool, input))
+      assert.isTrue(asksAnyway("plan", tool, input))
+      assert.isFalse(asksAnyway("auto", tool, input))
+    }
+    assert.isFalse(asksAnyway("ask", "ProjectUpdate", { merge_method: "squash" }))
+    assert.isFalse(asksAnyway("ask", "Bash", { command: "ls" }))
+  })
+
+  it("asks in Auto mode before undoing a choice of the human's or deleting for good", () => {
+    assert.isTrue(asksAnyway("auto", "McpServerUpdate", { action: "start", name: "x" }))
+    assert.isTrue(asksAnyway("auto", "McpServerUpdate", { action: "enable", name: "x" }))
+    assert.isTrue(asksAnyway("auto", "McpServerUpdate", { action: "remove", name: "x" }))
+    assert.isTrue(asksAnyway("auto", "PresetUpdate", { action: "delete", name: "x" }))
+  })
+
+  it("names the rows of a project change", () => {
     assert.deepStrictEqual(
       setupCall("ProjectUpdate", {
         checks: [{ name: "test", command: "npm test", after_each_turn: true }],
@@ -341,8 +361,21 @@ describe("preset tool", () => {
       ])
       yield* call("preset_update", { action: "delete", name: "Games" })
       assert.lengthOf(presets(), 0)
-      assert.isTrue(asked.every(({ toolName, input }) => alwaysAsks(toolName, input)))
+      assert.isTrue(asked.every(({ toolName, input }) => asksAnyway("ask", toolName, input)))
       assert.lengthOf(asked, 3)
+    }),
+  )
+
+  it.effect("says which servers that are off a changed preset would start", () =>
+    Effect.gen(function* () {
+      const { call, asked } = setup()
+      yield* call("preset_update", { action: "create", name: "Site", mcp_servers: ["docs"] })
+      yield* call("preset_update", { action: "update", name: "Site", mcp_servers: ["studio"] })
+      yield* call("preset_update", { action: "update", name: "Site", description: "Web pages" })
+      assert.deepStrictEqual(
+        asked.map(({ toolName, input }) => asksAnyway("auto", toolName, input)),
+        [false, true, false],
+      )
     }),
   )
 

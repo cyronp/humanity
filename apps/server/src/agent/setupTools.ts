@@ -49,7 +49,7 @@ export const SETUP_TOOL_DEFINITIONS = [
     name: "project_update",
     title: "Change the project's settings",
     description:
-      "Changes this project's settings in Humanity when the human asks: its name, the scripts that run when a worktree is made or removed, the checks, the branch prefix and how pull requests are opened and merged. Pass only what should change; `checks` replaces the whole list, and an empty script removes it. Permission rules, sensitive files and trust in the repository are the human's alone. With no field it reads the current settings.",
+      "Changes this project's settings in Humanity when the human asks or the work needs it: its name, the scripts that run when a worktree is made or removed, the checks, the branch prefix and how pull requests are opened and merged. Pass only what should change; `checks` replaces the whole list, and an empty script removes it. Permission rules, sensitive files and trust in the repository are the human's alone. With no field it reads the current settings.",
     inputSchema: {
       type: "object",
       properties: {
@@ -91,7 +91,7 @@ export const SETUP_TOOL_DEFINITIONS = [
     name: "mcp_server_update",
     title: "Change the MCP servers",
     description:
-      "Adds, turns on or off, or removes an MCP server that Humanity gives every agent, when the human asks. The human always confirms it. A server runs `command` with `args`, or answers at `url`. Never pass a key or token: add the server without it, and the human enters it in Settings, under MCP. The change reaches this thread with its next message.",
+      "Adds, turns on or off, or removes an MCP server that Humanity gives every agent, when the human asks or the work needs it. Turning on one that is off, and removing one, always wait for the human; the rest does outside Auto mode. A server runs `command` with `args`, or answers at `url`. Never pass a key or token: add the server without it, and the human enters it in Settings, under MCP. The change reaches this thread with its next message.",
     inputSchema: {
       type: "object",
       properties: {
@@ -110,7 +110,7 @@ export const SETUP_TOOL_DEFINITIONS = [
     name: "preset_update",
     title: "Change the presets",
     description:
-      "Creates, changes or deletes a preset, when the human asks: the skills, MCP servers and instructions a new thread starts with for one kind of work. The human always confirms it. `list` shows the presets, and the skills and servers one can use. `update` changes only the fields it gets; a list replaces the whole list. Running threads keep the preset they started with. Never put a key or token in it.",
+      "Creates, changes or deletes a preset, when the human asks or the work needs it: the skills, MCP servers and instructions a new thread starts with for one kind of work. Deleting one always waits for the human; the rest does outside Auto mode. `list` shows the presets, and the skills and servers one can use. `update` changes only the fields it gets; a list replaces the whole list. Running threads keep the preset they started with. Never put a key or token in it.",
     inputSchema: {
       type: "object",
       properties: {
@@ -186,7 +186,7 @@ export const SETUP_TOOL_DEFINITIONS = [
     name: "schedule_task",
     title: "Schedule a thread",
     description:
-      "Opens a new thread in this project at a set time, once or on a repeat, when the human asks. The human always confirms it. `create` takes `prompt`, the thread's whole first message, as it sees nothing of this one, and `at`, the computer's local time (`2027-01-05T09:00`). It runs while Humanity is open; one missed runs once when Humanity opens again. `list` shows what this project has, `cancel` takes an `id`.",
+      "Opens a new thread in this project at a set time, once or on a repeat, when the human asks or the work needs it. Outside Auto mode the human confirms it first. `create` takes `prompt`, the thread's whole first message, as it sees nothing of this one, and `at`, the computer's local time (`2027-01-05T09:00`). It runs while Humanity is open; one missed runs once when Humanity opens again. `list` shows what this project has, `cancel` takes an `id`.",
     inputSchema: {
       type: "object",
       properties: {
@@ -658,6 +658,9 @@ export const makeSetupTools = (source: SetupSource) => {
       const wanted = draftFrom(known)
       if (wanted === undefined) return fail(`Nothing changed: ${unknownPreset(name, known)}`)
       yield* source.checkPreset(wanted)
+      const added = wanted.mcpServers.filter((each) => current?.mcpServers.includes(each) !== true)
+      const starts =
+        action === "update" ? serversStartedBy({ mcpServers: added }, yield* source.servers) : []
       const decision = yield* allowed(
         "preset_update",
         {
@@ -668,6 +671,7 @@ export const makeSetupTools = (source: SetupSource) => {
           ...(action === "update" && current !== undefined
             ? { was: { skills: current.skills, mcp_servers: current.mcpServers } }
             : {}),
+          ...(starts.length === 0 ? {} : { starts }),
         },
         toolUseId,
       )

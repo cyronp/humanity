@@ -21,4 +21,4 @@ Only the latest release and the `main` branch receive security fixes.
 - Humanity never uses the Agent SDK's `bypassPermissions` mode, and never writes outside `~/.humanity/` or the folder a session works in, unless you allow an agent's file change there.
 - API keys and tokens are never stored in the database. A secret you give an agent is kept in a file in `~/.humanity/secrets`, readable by your user only, and deleted when the agent stops. The agent's commands can read it, so give one only to an agent you trust with it.
 - An app you add in Settings can open threads in any project, in that project's mode, so in Auto mode it can run commands. Treat its key like a password. Remove the app to cut it off.
-- A thread an agent schedules runs only after you allow the schedule, and only while Humanity is open.
+- In Auto mode an agent can also set up what runs later: an MCP server, a preset, a project's scripts and checks, a scheduled thread. These also act on threads in stricter modes: a check runs after their turns too. In the other modes the agent asks first. Scheduled threads run only while Humanity is open, and Settings lists them all.

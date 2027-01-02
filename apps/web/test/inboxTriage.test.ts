@@ -115,11 +115,12 @@ describe("approval inbox triage", () => {
         confirmation("k1", "s1", "SecretRequest", { label: "npm token", reason: "Publish." }),
         confirmation("k2", "s1", "ScheduleTask", { action: "create", prompt: "Check" }),
         confirmation("k3", "s1", "ThemeSet", { theme: "nord" }),
+        confirmation("k4", "s1", "PresetUpdate", { action: "delete", name: "Web" }),
       ],
     }
     const { allow, flagged } = bulkPlan(thread)
     expect(allow).toEqual([thread.approvals[2]])
-    expect(flagged.map((each) => each.reason)).toEqual(["value", "later"])
+    expect(flagged.map((each) => each.reason)).toEqual(["value", "later", "kept"])
     expect(requestLine(thread.approvals[0]!)).toEqual({
       kind: "tool",
       word: "Asks for a secret",
