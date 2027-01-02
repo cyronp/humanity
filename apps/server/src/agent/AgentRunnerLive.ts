@@ -1,5 +1,6 @@
 import { claudeCommands } from "./agentCommands.ts"
-import { claudeLaunchOptions, setupVariables } from "./agentSetup.ts"
+import { claudeBackupModel, claudeLaunchOptions, setupVariables } from "./agentSetup.ts"
+import { watchForBackup } from "./modelSwitch.ts"
 import {
   type CanUseTool,
   type ElicitationResult,
@@ -377,6 +378,8 @@ export const AgentRunnerLive = Layer.effect(
           )
 
         const repoServersOff = options.repoServersOff ?? []
+        const backupModel = claudeBackupModel(options.model)
+        const backupNotice = watchForBackup(backupModel)
         const handle = query({
           prompt: inbox,
           options: {
@@ -446,6 +449,7 @@ export const AgentRunnerLive = Layer.effect(
             },
             includePartialMessages: true,
             ...claudeLaunchOptions(),
+            ...(backupModel === undefined ? {} : { fallbackModel: backupModel }),
             forwardSubagentText: true,
             promptSuggestions: options.suggestsPrompts === true,
             mcpServers: startupMcpServers(options.extensions),
@@ -517,11 +521,15 @@ export const AgentRunnerLive = Layer.effect(
               handle,
               (cause) => new AgentRunError({ message: errorMessage(cause) }),
             ).pipe(
-              Stream.tap((message) =>
-                message.type === "system" && message.subtype === "commands_changed"
-                  ? tellCommands(message.commands)
-                  : Effect.void,
-              ),
+              Stream.tap((message) => {
+                if (message.type === "system" && message.subtype === "commands_changed") {
+                  return tellCommands(message.commands)
+                }
+                const notice = backupNotice(message)
+                return notice === undefined
+                  ? Effect.void
+                  : (options.onNotice?.(notice) ?? Effect.void)
+              }),
             ),
             Stream.fromQueue(dropped),
             { haltStrategy: "left" },

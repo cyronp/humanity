@@ -74,10 +74,14 @@ export class AgentSetups extends Context.Service<
               const ids = setup.models.map((model) => model.value)
               const twice = ids.find((id, index) => ids.indexOf(id) !== index)
               if (twice !== undefined) return yield* invalid(`${twice} is there twice.`)
-              const next: AgentSetup = { variables, options, models: setup.models }
+              const next: AgentSetup = { ...setup, variables, options }
               const key = setupKey(provider, agentId)
               const { [key]: _, ...others } = setups
-              const empty = variables.length === 0 && options === "" && setup.models.length === 0
+              const empty =
+                variables.length === 0 &&
+                options === "" &&
+                setup.models.length === 0 &&
+                setup.backupModel === null
               yield* save(empty ? others : { ...others, [key]: next })
               return next
             }),

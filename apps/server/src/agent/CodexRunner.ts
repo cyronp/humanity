@@ -86,6 +86,13 @@ const OPEN_TIMEOUT = "2 minutes"
 export const CODEX_STOP_GRACE = "15 seconds"
 
 const decodeThread = decode(ThreadResponse)
+const decodeRerouted = Schema.decodeUnknownOption(
+  Schema.Struct({
+    fromModel: Schema.String,
+    toModel: Schema.String,
+    reason: Schema.optional(Schema.NullOr(Schema.String)),
+  }),
+)
 const decodeServerStatus = Schema.decodeUnknownOption(
   Schema.Struct({
     name: Schema.String,
@@ -488,6 +495,18 @@ export const startCodexRun =
               const started = decodeTurn(params)
               if (Option.isSome(started) && turn !== undefined) turn.id ??= started.value.turn.id
               return
+            }
+            case "model/rerouted": {
+              const moved = Option.getOrUndefined(decodeRerouted(params))
+              if (moved === undefined) return yield* logUnreadable(method, params)
+              const { fromModel, toModel, reason } = moved
+              const why =
+                reason === "highRiskCyberActivity"
+                  ? " It took the request for risky security work."
+                  : ""
+              return yield* options.onNotice?.(
+                `Codex answers with ${toModel} this turn instead of ${fromModel}.${why}`,
+              ) ?? Effect.void
             }
             case "thread/tokenUsage/updated": {
               const updated = decodeUsage(params)
