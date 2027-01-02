@@ -69,7 +69,7 @@ import {
 } from "./composerKeys.ts"
 import { useServers } from "@/features/extensions/useServers"
 import { SkillMenu, skillMenuIds } from "./SkillMenu.tsx"
-import type { SlashCommandAction } from "./slashCommands.ts"
+import type { SlashCommand, SlashCommandAction } from "./slashCommands.ts"
 import { SlashMenu, slashMenuIds } from "./SlashMenu.tsx"
 import { type FileSearch, type SymbolSearch, useFileMention } from "./useFileMention.ts"
 import { useSkillMenu } from "./useSkillMenu.ts"
@@ -89,6 +89,7 @@ export const usePromptDraft = ({
   onPreset,
   onCommandAction,
   inThread = false,
+  agentCommands,
 }: {
   readonly persistKey?: string | undefined
   readonly startFrom?: string | undefined
@@ -104,6 +105,7 @@ export const usePromptDraft = ({
   readonly onPreset?: ((preset: Preset) => void) | undefined
   readonly onCommandAction?: ((action: SlashCommandAction) => void) | undefined
   readonly inThread?: boolean | undefined
+  readonly agentCommands?: ReadonlyArray<SlashCommand> | undefined
 }) => {
   const [restored] = useState<ComposerDraft>(() =>
     startFrom === undefined ? EMPTY_COMPOSER_DRAFT : readComposerDraft(startFrom),
@@ -253,6 +255,7 @@ export const usePromptDraft = ({
     onCommandAction,
     servers,
     inThread,
+    agentCommands,
   })
   const skillMenu = useSkillMenu({
     projectId,

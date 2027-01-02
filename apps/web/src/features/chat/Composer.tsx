@@ -2,6 +2,7 @@ import { useAtomSet } from "@effect/atom-react"
 import {
   acceptsMessages,
   type AgentCapabilities,
+  type AgentCommand,
   type Autonomy,
   DEFAULT_ACCOUNT,
   type DeliveryStatus,
@@ -23,6 +24,7 @@ import {
   type Ref,
   useEffect,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState,
 } from "react"
@@ -30,8 +32,10 @@ import { Hint } from "@/components/Hint"
 import { IconButton } from "@/components/IconButton"
 import { Button } from "@/components/ui/button"
 import type { PromptInsertion } from "@/features/extensions/prompt"
+import { useSkills } from "@/features/extensions/useServers"
 import { AutonomyPicker } from "@/features/policy/AutonomyPicker"
 import { ModelPicker } from "@/features/providers/ModelPicker"
+import { agentName } from "@/features/providers/ProviderIcon"
 import { type ModelChoice, staysWithAgent } from "@/features/providers/models"
 import {
   sideChatAtom,
@@ -69,6 +73,7 @@ import { useOpenBeside } from "@/features/panes/openBeside"
 import { readComposerDraft, swapDraft } from "@/features/session/drafts"
 import { ShelfError, ShelfRow } from "./ComposerShelf.tsx"
 import { GOAL_OPTIONS, GoalSetupRow } from "./Goal.tsx"
+import { agentSlashCommands } from "./slashCommands.ts"
 import { sentMessage } from "./sentMessage.ts"
 import { PromptBox, usePromptDraft } from "./PromptBox.tsx"
 
@@ -106,6 +111,7 @@ export const Composer = memo(function Composer({
   capabilities,
   stopped,
   suggestion,
+  commands,
   history,
   ref,
 }: {
@@ -116,6 +122,7 @@ export const Composer = memo(function Composer({
   readonly queued: ReadonlyArray<QueuedMessage>
   readonly stopped: string | null
   readonly suggestion: string | null
+  readonly commands: ReadonlyArray<AgentCommand>
   readonly history?: ReadonlyArray<string> | undefined
   readonly ref?: Ref<ComposerHandle>
 }) {
@@ -153,6 +160,12 @@ export const Composer = memo(function Composer({
   const [lastWay, setLastWay] = useState<Way>("usual")
   const searchFiles = useAtomSet(searchSessionFilesAtom, { mode: "promiseExit" })
   const searchSymbols = useAtomSet(searchSymbolsAtom, { mode: "promiseExit" })
+  const skills = useSkills(session.projectId)
+  const agent = agentName(session.provider, session.model)
+  const agentCommands = useMemo(
+    () => agentSlashCommands(commands, agent, skills),
+    [commands, agent, skills],
+  )
   const draft = usePromptDraft({
     search: (query, recent) => searchFiles({ payload: { sessionId, query, recent } }),
     searchSymbols: (query) => searchSymbols({ payload: { sessionId, query } }),
@@ -161,6 +174,7 @@ export const Composer = memo(function Composer({
     persistKey: sessionId,
     projectId,
     inThread: true,
+    agentCommands,
     onCommandAction: (action) => {
       switch (action.type) {
         case "autonomy":

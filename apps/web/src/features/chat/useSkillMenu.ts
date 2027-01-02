@@ -1,14 +1,7 @@
-import { useAtomValue } from "@effect/atom-react"
 import type { ProjectId, Skill } from "@humanity/contracts"
-import { AsyncResult } from "effect/reactivity"
 import { type KeyboardEvent, type RefObject, useState } from "react"
-import { extensionsAtom } from "@/features/extensions/atoms"
-import {
-  applySkillMention,
-  rankSkills,
-  skillMentionToken,
-  skillQuery,
-} from "./composerKeys.ts"
+import { useSkills } from "@/features/extensions/useServers"
+import { applySkillMention, rankSkills, skillMentionToken, skillQuery } from "./composerKeys.ts"
 
 export interface SkillMenuState {
   readonly skills: ReadonlyArray<Skill>
@@ -32,9 +25,7 @@ export const useSkillMenu = ({
   readonly textarea: RefObject<HTMLTextAreaElement | null>
   readonly disabled: boolean
 }) => {
-  const result = useAtomValue(extensionsAtom(projectId ?? null))
-  const all =
-    projectId !== undefined && AsyncResult.isSuccess(result) ? result.value.skills : NO_SKILLS
+  const all = useSkills(projectId)
   const [caret, setCaret] = useState(text.length)
   const [dismissed, setDismissed] = useState<string>()
   const [highlight, setHighlight] = useState({ query: "", index: 0 })

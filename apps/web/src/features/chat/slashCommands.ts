@@ -1,4 +1,4 @@
-import type { Autonomy } from "@humanity/contracts"
+import type { AgentCommand, Autonomy, Skill } from "@humanity/contracts"
 import {
   Archive,
   BookOpen,
@@ -20,6 +20,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  SquareSlash,
   Target,
   WandSparkles,
   Wrench,
@@ -42,7 +43,7 @@ export interface SlashCommand {
   readonly name: string
   readonly title: string
   readonly description: string
-  readonly category: "thread" | "workflow"
+  readonly category: "thread" | "workflow" | "agent"
   readonly badge?: string | undefined
   readonly keywords: ReadonlyArray<string>
   readonly icon: ComponentType<{ readonly className?: string }>
@@ -160,7 +161,8 @@ export const SLASH_COMMANDS: ReadonlyArray<SlashCommand> = [
   {
     name: "review",
     title: "Code review",
-    description: "Review uncommitted changes or the current branch diff for bugs, edge cases, and regressions.",
+    description:
+      "Review uncommitted changes or the current branch diff for bugs, edge cases, and regressions.",
     category: "workflow",
     keywords: ["diff", "bugs", "audit", "pr", "check"],
     icon: FileSearch,
@@ -172,7 +174,8 @@ export const SLASH_COMMANDS: ReadonlyArray<SlashCommand> = [
   {
     name: "fix",
     title: "Fix lint, types & tests",
-    description: "Run the project's lint, typecheck, and test checks, diagnose failures, and fix root causes.",
+    description:
+      "Run the project's lint, typecheck, and test checks, diagnose failures, and fix root causes.",
     category: "workflow",
     keywords: ["checks", "lint", "typecheck", "test", "ci", "broken", "build"],
     icon: CheckCheck,
@@ -184,7 +187,8 @@ export const SLASH_COMMANDS: ReadonlyArray<SlashCommand> = [
   {
     name: "tests",
     title: "Write tests",
-    description: "Add focused unit and integration tests covering edge cases for recent changes or referenced files.",
+    description:
+      "Add focused unit and integration tests covering edge cases for recent changes or referenced files.",
     category: "workflow",
     keywords: ["vitest", "unit", "coverage", "spec", "regression"],
     icon: FlaskConical,
@@ -196,7 +200,8 @@ export const SLASH_COMMANDS: ReadonlyArray<SlashCommand> = [
   {
     name: "commit",
     title: "Prepare commit",
-    description: "Inspect git status and diff, check for accidental leftovers or secrets, and prepare a clean commit.",
+    description:
+      "Inspect git status and diff, check for accidental leftovers or secrets, and prepare a clean commit.",
     category: "workflow",
     keywords: ["git", "stage", "diff", "conventional"],
     icon: GitCommitHorizontal,
@@ -208,7 +213,8 @@ export const SLASH_COMMANDS: ReadonlyArray<SlashCommand> = [
   {
     name: "pr",
     title: "Draft pull request",
-    description: "Summarize branch commits, key changes, verification steps, and risks into a crisp PR description.",
+    description:
+      "Summarize branch commits, key changes, verification steps, and risks into a crisp PR description.",
     category: "workflow",
     keywords: ["pull request", "github", "gitlab", "merge request", "summary"],
     icon: GitPullRequest,
@@ -220,7 +226,8 @@ export const SLASH_COMMANDS: ReadonlyArray<SlashCommand> = [
   {
     name: "debug",
     title: "Debug root cause",
-    description: "Reproduce the bug, trace the exact root cause, apply a minimal fix, and add a regression test.",
+    description:
+      "Reproduce the bug, trace the exact root cause, apply a minimal fix, and add a regression test.",
     category: "workflow",
     keywords: ["bug", "error", "crash", "trace", "investigate"],
     icon: Bug,
@@ -232,7 +239,8 @@ export const SLASH_COMMANDS: ReadonlyArray<SlashCommand> = [
   {
     name: "refactor",
     title: "Refactor cleanly",
-    description: "Simplify structure, naming, and duplication without changing external behavior; verify with tests.",
+    description:
+      "Simplify structure, naming, and duplication without changing external behavior; verify with tests.",
     category: "workflow",
     keywords: ["simplify", "clean", "extract", "deduplicate"],
     icon: Wrench,
@@ -244,7 +252,8 @@ export const SLASH_COMMANDS: ReadonlyArray<SlashCommand> = [
   {
     name: "explain",
     title: "Explain code",
-    description: "Walk through how the referenced code works, its data flow, invariants, and gotchas.",
+    description:
+      "Walk through how the referenced code works, its data flow, invariants, and gotchas.",
     category: "workflow",
     keywords: ["architecture", "understand", "walkthrough", "how"],
     icon: BookOpen,
@@ -256,7 +265,8 @@ export const SLASH_COMMANDS: ReadonlyArray<SlashCommand> = [
   {
     name: "security",
     title: "Security audit",
-    description: "Audit recent changes or referenced files for injection, auth, secret leaks, ReDoS, and permission flaws.",
+    description:
+      "Audit recent changes or referenced files for injection, auth, secret leaks, ReDoS, and permission flaws.",
     category: "workflow",
     keywords: ["vulnerability", "xss", "redos", "secrets", "permissions", "owasp"],
     icon: ShieldAlert,
@@ -268,7 +278,8 @@ export const SLASH_COMMANDS: ReadonlyArray<SlashCommand> = [
   {
     name: "perf",
     title: "Optimize performance",
-    description: "Spot bottlenecks, unnecessary renders/allocations, or slow queries and propose measurable improvements.",
+    description:
+      "Spot bottlenecks, unnecessary renders/allocations, or slow queries and propose measurable improvements.",
     category: "workflow",
     keywords: ["performance", "speed", "profile", "memory", "latency"],
     icon: Gauge,
@@ -280,7 +291,8 @@ export const SLASH_COMMANDS: ReadonlyArray<SlashCommand> = [
   {
     name: "cleanup",
     title: "Clean up diff",
-    description: "Remove dead code, stray console logs, unused imports, and tidy formatting in modified files.",
+    description:
+      "Remove dead code, stray console logs, unused imports, and tidy formatting in modified files.",
     category: "workflow",
     keywords: ["tidy", "dead code", "console", "unused", "polish"],
     icon: WandSparkles,
@@ -292,7 +304,8 @@ export const SLASH_COMMANDS: ReadonlyArray<SlashCommand> = [
   {
     name: "handoff",
     title: "Thread handoff",
-    description: "Summarize progress, key decisions, modified files, and next steps for a clean handoff.",
+    description:
+      "Summarize progress, key decisions, modified files, and next steps for a clean handoff.",
     category: "workflow",
     keywords: ["summary", "recap", "continue", "notes", "status"],
     icon: Handshake,
@@ -314,6 +327,31 @@ export const SLASH_COMMANDS: ReadonlyArray<SlashCommand> = [
     },
   },
 ]
+
+/** What the thread's agent takes by itself, without what Humanity or a skill already offers. */
+export const agentSlashCommands = (
+  commands: ReadonlyArray<AgentCommand>,
+  agent: string,
+  skills: ReadonlyArray<Skill>,
+): ReadonlyArray<SlashCommand> => {
+  const taken = new Set([
+    ...SLASH_COMMANDS.map(({ name }) => name),
+    "btw",
+    ...skills.flatMap(({ name, invocation }) => [name, invocation.replace(/^[/$]/, "")]),
+  ])
+  return commands
+    .filter(({ name }) => !taken.has(name))
+    .map(({ name, description, hint }) => ({
+      name,
+      title: hint,
+      description,
+      category: "agent",
+      badge: agent,
+      keywords: [agent],
+      icon: SquareSlash,
+      run: { kind: "prefix", prefix: `/${name} ` },
+    }))
+}
 
 export const rankSlashCommands = (
   commands: ReadonlyArray<SlashCommand>,

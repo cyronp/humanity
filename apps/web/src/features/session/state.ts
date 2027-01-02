@@ -1,22 +1,23 @@
 import {
-  type AgentComment,
   type AgentCapabilities,
-  type ThreadGoal,
-  type TranscriptApproval,
+  type AgentCommand,
+  type AgentComment,
   approvalKey,
   type ChatMessage,
   isPendingApproval,
-  RESTART_NOTICE,
   type PendingConfirmation,
   type ProposedChange,
   type QueuedMessage,
+  RESTART_NOTICE,
   type RunningTask,
   type Session,
   type SessionEvent,
   type SessionStatus,
   type SessionUsage,
+  type ThreadGoal,
   type TodoList,
   type ToolCall,
+  type TranscriptApproval,
   type TranscriptPage,
   type TurnChanges,
 } from "@humanity/contracts"
@@ -46,6 +47,7 @@ export interface SessionView {
   readonly tasks: ReadonlyArray<RunningTask>
   readonly agentComments: ReadonlyArray<AgentComment>
   readonly suggestion: string | null
+  readonly commands: ReadonlyArray<AgentCommand>
 }
 
 const byMessageId = (changes: ReadonlyArray<TurnChanges>) =>
@@ -100,6 +102,7 @@ export const reduceSessionEvent = (
       tasks: event.tasks,
       agentComments: event.agentComments,
       suggestion: event.suggestion,
+      commands: event.commands ?? [],
     }
   }
   if (view === undefined) return undefined
@@ -130,6 +133,8 @@ export const reduceSessionEvent = (
       return { ...view, tasks: event.tasks }
     case "AgentCommentsChanged":
       return { ...view, agentComments: event.comments }
+    case "CommandsChanged":
+      return { ...view, commands: event.commands }
     case "SuggestionChanged":
       return { ...view, suggestion: event.suggestion }
     case "TurnChangesRecorded":
