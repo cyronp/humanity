@@ -9,6 +9,8 @@ import {
   type GitRefNotFound,
   isNoProject,
   type MessageContent,
+  type Preset,
+  type PresetNotFound,
   type ProjectNotFound,
   type ReasoningEffort,
   REWIND_PREVIEW_LIMIT,
@@ -51,6 +53,7 @@ type CreateForkedSession = (options: {
   readonly effort?: ReasoningEffort | undefined
   readonly lineage?: SessionLineage | undefined
   readonly worktreeBase?: string | undefined
+  readonly preset?: Preset | null | undefined
 }) => Effect.Effect<
   Session,
   | ProjectNotFound
@@ -59,6 +62,7 @@ type CreateForkedSession = (options: {
   | GitInvalidBranchName
   | GitRefNotFound
   | AttachmentRejected
+  | PresetNotFound
 >
 
 export const makeSessionRewindFork = (deps: {
@@ -437,7 +441,8 @@ export const makeSessionRewindFork = (deps: {
         forkedAtMessageId: messageId,
       },
       worktreeBase: head ?? "HEAD",
-    }).pipe(Effect.catchTag("AttachmentRejected", Effect.die))
+      preset: yield* repo.getPreset(source.id),
+    }).pipe(Effect.catchTags({ AttachmentRejected: Effect.die, PresetNotFound: Effect.die }))
     const accountId = yield* repo.getAccountId(sessionId)
     yield* repo.setAccountId(created.id, accountId)
 

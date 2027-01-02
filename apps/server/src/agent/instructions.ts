@@ -2,7 +2,9 @@ import {
   type Autonomy,
   OPEN_THREAD_TOOL,
   PLAN_TOOL_NAME,
+  type Preset,
   PROTECTED_PATHS,
+  SKILL_TOOL_NAME,
 } from "@humanity/contracts"
 
 const SYSTEM_PROMPT_APPEND = `You are running inside Humanity, an app where a human runs coding agents in threads.
@@ -64,6 +66,39 @@ export const workspaceContext = (context: WorkspaceContext): string =>
     `Protected paths, whose changes the human always reviews: ${listed(PROTECTED_PATHS)}.`,
     "</humanity-workspace>",
   ].join("\n")
+
+/** A preset for the agent: names only, so it reads each skill as it is now. */
+export const presetContext = (
+  preset: Preset,
+  available: { readonly skills: ReadonlySet<string>; readonly servers: ReadonlySet<string> },
+): string => {
+  const skills = preset.skills.filter((skill) => available.skills.has(skill.name))
+  const named = (use: Preset["skills"][number]["use"]) =>
+    skills.filter((skill) => skill.use === use).map((skill) => skill.name)
+  const first = named("first")
+  const optional = named("optional")
+  const servers = preset.mcpServers.filter((name) => available.servers.has(name))
+  return [
+    "<humanity-preset>",
+    `This thread uses the human's "${preset.name}" preset${preset.description === "" ? "." : `: ${preset.description}`}`,
+    ...(first.length === 0
+      ? []
+      : [
+          `Read these skills in full before you start, unless you already did in this thread: ${first.join(", ")}.`,
+        ]),
+    ...(optional.length === 0
+      ? []
+      : [`Use these skills only when the task needs them: ${optional.join(", ")}.`]),
+    ...(skills.length === 0
+      ? []
+      : [
+          `Open a skill by its name with your own skill tool, or with ${SKILL_TOOL_NAME} when yours does not have it.`,
+        ]),
+    ...(servers.length === 0 ? [] : [`MCP servers for this work: ${servers.join(", ")}.`]),
+    ...(preset.instructions === "" ? [] : ["Instructions:", preset.instructions]),
+    "</humanity-preset>",
+  ].join("\n")
+}
 
 export const systemPromptAppend = (offersOpenThread: boolean, workspace?: string): string =>
   [

@@ -31,7 +31,7 @@ describe("ExtensionsService", () => {
         assert.deepStrictEqual(listed.mcpServers, [saved])
         assert.isFalse(JSON.stringify(listed).includes("s3cret"))
 
-        const agent = yield* extensions.forAgent
+        const agent = yield* extensions.forAgent()
         assert.deepStrictEqual(agent.mcpServers, {
           tracker: {
             type: "stdio",
@@ -77,10 +77,10 @@ describe("ExtensionsService", () => {
           (yield* extensions.list(undefined)).mcpServers.map((server) => server.name),
           ["renamed", "b"],
         )
-        assert.deepStrictEqual(Object.keys((yield* extensions.forAgent).mcpServers), ["b"])
+        assert.deepStrictEqual(Object.keys((yield* extensions.forAgent()).mcpServers), ["b"])
 
         yield* extensions.setMcpServerEnabled("renamed", true)
-        const agent = yield* extensions.forAgent
+        const agent = yield* extensions.forAgent()
         assert.deepStrictEqual(agent.mcpServers["renamed"], {
           type: "stdio",
           command: "npx",
@@ -141,7 +141,7 @@ describe("ExtensionsService", () => {
 
       yield* Effect.gen(function* () {
         const extensions = yield* ExtensionsService
-        const before = (yield* extensions.forAgent).version
+        const before = (yield* extensions.forAgent()).version
         const skill = yield* extensions.saveSkill(null, {
           name: "review-sql",
           description: "Reviews SQL queries",
@@ -156,7 +156,7 @@ describe("ExtensionsService", () => {
           location: "Humanity",
           nativeTo: ["claude-code"],
         })
-        assert.isAbove((yield* extensions.forAgent).version, before)
+        assert.isAbove((yield* extensions.forAgent()).version, before)
 
         const listed = yield* extensions.list(repo)
         assert.deepStrictEqual(listed.skills, [

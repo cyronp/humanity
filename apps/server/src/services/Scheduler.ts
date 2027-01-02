@@ -37,6 +37,7 @@ export class Scheduler extends Context.Service<Scheduler, { readonly look: Effec
             model: task.model ?? undefined,
             effort: task.effort ?? undefined,
             worktree: task.worktree,
+            presetId: task.presetId ?? undefined,
             opener: { autonomy: task.autonomy, afterPlan: null },
           })
           yield* (runBound === undefined ? runNew : runBound.pipe(Effect.catch(() => runNew))).pipe(

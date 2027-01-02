@@ -232,6 +232,7 @@ export class ArenaReviewService extends Context.Service<
             model: options.model ?? undefined,
             accountId: account.id,
             autonomy: "plan",
+            presetId: null,
             prompt: options.prompt,
           })
           .pipe(Effect.mapError((error) => refuse(`The review did not start: ${error.message}`)))

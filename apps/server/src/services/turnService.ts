@@ -18,6 +18,7 @@ export interface ActiveRun {
   readonly denied: Set<string>
   readonly usageLock: Semaphore.Semaphore
   extensionsVersion: number
+  readonly presetServers: ReadonlyArray<string>
   readonly humanity: AgentMcpServer | undefined
   readonly repoServers: Readonly<Record<string, AgentMcpServer>>
   handoffSent: boolean
