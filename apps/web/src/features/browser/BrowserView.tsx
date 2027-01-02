@@ -1,6 +1,7 @@
 import { useAtomSet } from "@effect/atom-react"
 import {
   describePreviewAct,
+  type DialogAnswer,
   FILL_VIEWPORT,
   freeViewport,
   isLoopbackHost,
@@ -52,6 +53,14 @@ import { registerPreviewExecutor } from "./agentBridge.ts"
 import {
   type ActResult,
   actScript,
+  answerDialogsScript,
+  type AnsweredDialog,
+  describeDialogs,
+  describeEvaluated,
+  DIALOGS_SCRIPT,
+  END_DIALOGS_SCRIPT,
+  type Evaluated,
+  evaluateScript,
   formatInspection,
   type Inspection,
   inspectScript,
@@ -323,6 +332,25 @@ export function BrowserView({
       if (page === undefined)
         return refuse("The Browser shows no page. preview_navigate opens one.")
       if (action._tag === "Resize") {
+        const { appearance } = action
+        if (appearance !== null) {
+          if (!native) return desktopOnly("Showing the page light or dark")
+          if (page.control === undefined) {
+            return refuse("The page is still loading. Try again in a moment.")
+          }
+          page.control.setColorScheme(appearance)
+        }
+        const shownAs =
+          appearance === null
+            ? []
+            : [
+                appearance === "system"
+                  ? "The page follows the system's appearance."
+                  : `The page shows its ${appearance} appearance.`,
+              ]
+        if (appearance !== null && action.device === null && action.width === null) {
+          return done(shownAs.join(" "))
+        }
         const viewport: PreviewViewport =
           action.device !== null
             ? { _tag: "device", id: action.device, landscape: action.landscape }
@@ -333,9 +361,12 @@ export function BrowserView({
         if (shown !== undefined) change((memory) => updateTab(memory, shown.id, { viewport }))
         const size = viewportSize(viewport)
         return done(
-          size === undefined
-            ? "The page fills the Browser."
-            : `The page is ${size.width}×${size.height}.`,
+          [
+            size === undefined
+              ? "The page fills the Browser."
+              : `The page is ${size.width}×${size.height}.`,
+            ...shownAs,
+          ].join(" "),
         )
       }
       if (!native || bridge === undefined) {
@@ -344,7 +375,7 @@ export function BrowserView({
             ? "Reading the page's errors"
             : action._tag === "Screenshot"
               ? "A screenshot"
-              : action._tag === "Act"
+              : action._tag === "Act" || action._tag === "Evaluate"
                 ? "Using the page"
                 : action._tag === "WaitFor"
                   ? "Waiting for the page"
@@ -357,6 +388,26 @@ export function BrowserView({
       const guest = control?.guestId()
       if (control === undefined || guest === undefined) {
         return refuse("The page is still loading. Try again in a moment.")
+      }
+      const settle = async (used: TabController, answer: DialogAnswer) => {
+        const before = (await used
+          .execute(DIALOGS_SCRIPT)
+          .catch(() => [])) as ReadonlyArray<AnsweredDialog>
+        await wait(ACT_SETTLE_MS)
+        const late = (await used
+          .execute(END_DIALOGS_SCRIPT)
+          .catch(() => [])) as ReadonlyArray<AnsweredDialog>
+        const after = currentPage()
+        const fresh = (after?.live.issues.length ?? 0) - page.live.issues.length
+        return [
+          ...describeDialogs(late.length >= before.length ? late : before, answer),
+          ...(after !== undefined && after.url !== page.url
+            ? [`The page is now ${after.url}.`]
+            : []),
+          ...(fresh > 0
+            ? [`It logged ${plural(fresh, "error")}: preview_console_errors lists them.`]
+            : []),
+        ]
       }
       switch (action._tag) {
         case "Issues": {
@@ -401,25 +452,31 @@ export function BrowserView({
           if (!isLoopbackHost(new URL(page.url).hostname)) {
             return refuse("Only local pages can be used this way.")
           }
+          await control.execute(answerDialogsScript(action.dialog))
           const result = (await control.execute(actScript(act))) as ActResult
-          if (result.kind === "missing") {
-            return refuse(`Nothing on ${page.url} matches "${act.selector ?? ""}".`)
+          if (result.kind !== "done") {
+            await control.execute(END_DIALOGS_SCRIPT)
+            return refuse(
+              result.kind === "missing"
+                ? `Nothing on ${page.url} matches "${act.selector ?? ""}".`
+                : `Nothing was done. ${result.reason}`,
+            )
           }
-          if (result.kind === "refused") return refuse(`Nothing was done. ${result.reason}`)
-          await wait(ACT_SETTLE_MS)
-          const after = currentPage()
-          const fresh = (after?.live.issues.length ?? 0) - page.live.issues.length
           return done(
-            [
-              `${describePreviewAct(act)}: done.`,
-              ...(after !== undefined && after.url !== page.url
-                ? [`The page is now ${after.url}.`]
-                : []),
-              ...(fresh > 0
-                ? [`It logged ${plural(fresh, "error")}: preview_console_errors lists them.`]
-                : []),
-            ].join(" "),
+            [`${describePreviewAct(act)}: done.`, ...(await settle(control, action.dialog))].join(
+              " ",
+            ),
           )
+        }
+        case "Evaluate": {
+          if (!isLoopbackHost(new URL(page.url).hostname)) {
+            return refuse("Only local pages can be used this way.")
+          }
+          await control.execute(answerDialogsScript(action.dialog))
+          const result = (await control.execute(evaluateScript(action.script))) as Evaluated
+          const after = await settle(control, action.dialog)
+          const text = [...after, describeEvaluated(page.url, result)].join("\n")
+          return result.kind === "threw" ? refuse(text) : done(text)
         }
         case "WaitFor": {
           const what = [

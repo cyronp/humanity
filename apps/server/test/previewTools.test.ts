@@ -189,6 +189,73 @@ describe("preview tools", () => {
     }).pipe(Effect.provide(layer), Effect.provide(NodeServices.layer)),
   )
 
+  it.live("says in the question how a dialog will be answered", () =>
+    Effect.gen(function* () {
+      const asked: Array<ToolPermissionRequest> = []
+      const seen: Array<PreviewAgentRequest> = []
+      const { bridge, tools } = yield* setupTools({
+        servers: [],
+        decide: (request) => asked.push(request),
+      })
+      const fiber = yield* Effect.forkChild(answerEach(bridge, seen))
+      yield* Effect.sleep("20 millis")
+      const click = { action: "click", selector: "#delete" }
+      yield* tools("preview_act", click)
+      yield* tools("preview_act", { ...click, dialog: "accept" })
+      yield* tools("preview_act", { ...click, dialog_text: "Ada" })
+      assert.deepStrictEqual(
+        asked.map((each) => (each.input as { description: string }).description),
+        [
+          "Click #delete",
+          "Click #delete, and accept any dialog the page opens",
+          'Click #delete, and answer any dialog the page opens with "Ada"',
+        ],
+      )
+      assert.deepStrictEqual(
+        seen.map(({ action }) => (action._tag === "Act" ? action.dialog : undefined)),
+        [
+          { accept: false, text: null },
+          { accept: true, text: null },
+          { accept: true, text: "Ada" },
+        ],
+      )
+      yield* Fiber.interrupt(fiber)
+    }).pipe(Effect.provide(layer), Effect.provide(NodeServices.layer)),
+  )
+
+  it.live("asks under a name of its own before running JavaScript", () =>
+    Effect.gen(function* () {
+      const asked: Array<ToolPermissionRequest> = []
+      const seen: Array<PreviewAgentRequest> = []
+      const { bridge, tools } = yield* setupTools({
+        servers: [],
+        decide: (request) => asked.push(request),
+      })
+      const fiber = yield* Effect.forkChild(answerEach(bridge, seen))
+      yield* Effect.sleep("20 millis")
+      const script = "return await Promise.resolve(document.title)"
+      assert.isFalse((yield* tools("preview_evaluate", { script }, "toolu_1")).isError)
+      assert.strictEqual(asked[0]?.toolName, "PreviewEvaluate")
+      assert.deepStrictEqual(asked[0]?.input, { script })
+      assert.deepStrictEqual(seen[0]?.action, {
+        _tag: "Evaluate",
+        script,
+        dialog: { accept: false, text: null },
+      })
+
+      const broken = yield* tools("preview_evaluate", { script: "return (" })
+      assert.isTrue(broken.isError)
+      assert.include(broken.text, "does not parse")
+      assert.lengthOf(asked, 1)
+
+      const denied = yield* setupTools({ servers: [], behavior: "deny" })
+      const refused = yield* denied.tools("preview_evaluate", { script })
+      assert.strictEqual(refused.text, "Nothing was run. Not that one.")
+      assert.lengthOf(seen, 1)
+      yield* Fiber.interrupt(fiber)
+    }).pipe(Effect.provide(layer), Effect.provide(NodeServices.layer)),
+  )
+
   it.live("waits for and resizes the page without asking", () =>
     Effect.gen(function* () {
       const asked: Array<ToolPermissionRequest> = []
@@ -201,11 +268,27 @@ describe("preview tools", () => {
       yield* Effect.sleep("20 millis")
       yield* tools("preview_wait_for", { text: "Saved" })
       yield* tools("preview_resize", { device: "iphone-se" })
+      yield* tools("preview_resize", { appearance: "dark" })
       assert.deepStrictEqual(
         seen.map((request) => request.action),
         [
           { _tag: "WaitFor", selector: null, text: "Saved", gone: false, timeoutMs: 10_000 },
-          { _tag: "Resize", device: "iphone-se", landscape: false, width: null, height: null },
+          {
+            _tag: "Resize",
+            device: "iphone-se",
+            landscape: false,
+            width: null,
+            height: null,
+            appearance: null,
+          },
+          {
+            _tag: "Resize",
+            device: null,
+            landscape: false,
+            width: null,
+            height: null,
+            appearance: "dark",
+          },
         ],
       )
       assert.lengthOf(asked, 0)

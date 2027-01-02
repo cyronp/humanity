@@ -116,6 +116,7 @@ export const PREVIEW_TOOL_NAMES = [
   "preview_screenshot",
   "preview_inspect",
   "preview_act",
+  "preview_evaluate",
   "preview_wait_for",
   "preview_resize",
   "preview_record",
@@ -130,6 +131,8 @@ export const isPreviewToolName = (name: string): name is PreviewToolName =>
 export const PREVIEW_NAVIGATE_TOOL = "PreviewNavigate"
 
 export const PREVIEW_ACT_TOOL = "PreviewAct"
+
+export const PREVIEW_EVALUATE_TOOL = "PreviewEvaluate"
 
 export const CHECK_TOOL_NAMES = ["run_checks", "scan_secrets"] as const
 export type CheckToolName = (typeof CHECK_TOOL_NAMES)[number]

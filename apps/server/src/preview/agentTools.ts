@@ -1,13 +1,17 @@
 import {
+  describeDialogAnswer,
   describePreviewAct,
+  type DialogAnswer,
   isScreenshotName,
   type LocalServer,
   PREVIEW_ACT_TOOL,
   PREVIEW_DEVICES,
+  PREVIEW_EVALUATE_TOOL,
   PREVIEW_NAVIGATE_TOOL,
   PREVIEW_SCREENSHOT_PREFIX,
   PreviewAct,
   type PreviewAgentAction,
+  PreviewAppearance,
   type PreviewToolName,
   previewTarget,
   type SessionId,
@@ -18,6 +22,7 @@ import {
 import { Effect, type FileSystem, Option, Schema } from "effect"
 import { randomUUID } from "node:crypto"
 import { join } from "node:path"
+import { Script } from "node:vm"
 import type { PermissionDecision, ToolPermissionRequest } from "../agent/AgentRunner.ts"
 import type { TerminalService } from "../terminal/TerminalService.ts"
 import type { PreviewBridge } from "./PreviewBridge.ts"
@@ -36,11 +41,21 @@ export const MAX_SCREENSHOTS_PER_THREAD = 20
 
 const NAVIGATE_TIMEOUT = "20 seconds"
 const READ_TIMEOUT = "10 seconds"
+const EVALUATE_TIMEOUT = "20 seconds"
 const SCREENSHOT_TIMEOUT = "30 seconds"
 const DEFAULT_WAIT_SECONDS = 10
 const MAX_WAIT_SECONDS = 60
 
 const ALWAYS_LOAD = { "anthropic/alwaysLoad": true } as const
+
+const dialogArguments = {
+  dialog: {
+    type: "string",
+    enum: ["accept", "dismiss"],
+    description: "How to answer a confirm, alert or prompt this opens. `dismiss` if left out.",
+  },
+  dialog_text: { type: "string", description: "What to answer a prompt with." },
+}
 
 const selectorArgument = {
   type: "string",
@@ -67,7 +82,12 @@ export const PREVIEW_TOOL_DEFINITIONS = [
       type: "object",
       properties: {
         url: { type: "string", description: "The address, such as `localhost:5173/reports`." },
-        port: { type: "integer", minimum: 1, maximum: 65535, description: "Local dev-server port." },
+        port: {
+          type: "integer",
+          minimum: 1,
+          maximum: 65535,
+          description: "Local dev-server port.",
+        },
         path: { type: "string", description: "Optional path when using `port`, e.g. `/settings`." },
       },
       additionalProperties: false,
@@ -125,7 +145,7 @@ export const PREVIEW_TOOL_DEFINITIONS = [
     name: "preview_act",
     title: "Use the page",
     description:
-      "Acts on the local page the Browser shows, as a person would: `click`, `hover` or `scroll` to an element, `type` text in a field (replacing what it holds), `select` an option, or `press` a key (`Enter`, `Escape`, `ArrowDown`). Take the selector from preview_inspect. Then check the result with preview_wait_for or preview_screenshot. Needs the desktop app.",
+      "Acts on the local page the Browser shows, as a person would: `click`, `hover` or `scroll` to an element, `type` text in a field (replacing what it holds), `select` an option, or `press` a key (`Enter`, `Escape`, `ArrowDown`). Take the selector from preview_inspect. Then check the result with preview_wait_for or preview_screenshot. A dialog it opens (confirm, alert, prompt) is answered as `dialog` says, and its message comes back to you. Needs the desktop app.",
     inputSchema: {
       type: "object",
       properties: {
@@ -133,8 +153,25 @@ export const PREVIEW_TOOL_DEFINITIONS = [
         selector: { ...selectorArgument, description: "Needed by all but `press`." },
         text: { type: "string", description: "What to type, or the option to select." },
         key: { type: "string", description: "The key to press." },
+        ...dialogArguments,
       },
       required: ["action"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  },
+  {
+    name: "preview_evaluate",
+    title: "Run JavaScript in the page",
+    description:
+      "Runs JavaScript in the local page the Browser shows and returns what it gives back, for what preview_inspect and preview_act can't do: reading the app's state or storage, calling a function, measuring. `script` is the body of an async function: `return` a JSON value to read it. Needs the desktop app.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        script: { type: "string", description: "Such as `return localStorage.length`." },
+        ...dialogArguments,
+      },
+      required: ["script"],
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
@@ -163,9 +200,9 @@ export const PREVIEW_TOOL_DEFINITIONS = [
   },
   {
     name: "preview_resize",
-    title: "Resize the page",
+    title: "Resize the page, or show it light or dark",
     description:
-      "Shows the page at another size: a `device`, or a `width` and `height` in pixels. With neither, it fills the Browser again.",
+      "Shows the page at another size: a `device`, or a `width` and `height` in pixels. `appearance` shows it in light or dark mode (`prefers-color-scheme`), at the size it has; `system` undoes that. With nothing, the page fills the Browser again.",
     inputSchema: {
       type: "object",
       properties: {
@@ -173,6 +210,7 @@ export const PREVIEW_TOOL_DEFINITIONS = [
         landscape: { type: "boolean" },
         width: { type: "integer", minimum: VIEWPORT_LIMITS.min, maximum: VIEWPORT_LIMITS.max },
         height: { type: "integer", minimum: VIEWPORT_LIMITS.min, maximum: VIEWPORT_LIMITS.max },
+        appearance: { type: "string", enum: ["light", "dark", "system"] },
       },
       additionalProperties: false,
     },
@@ -220,7 +258,13 @@ const ResizeArgs = Schema.Struct({
   landscape: Schema.optional(Schema.Boolean),
   width: Schema.optional(Schema.Int),
   height: Schema.optional(Schema.Int),
+  appearance: Schema.optional(PreviewAppearance),
 })
+const DialogArgs = Schema.Struct({
+  dialog: Schema.optional(Schema.Literals(["accept", "dismiss"])),
+  dialog_text: Schema.optional(Schema.String),
+})
+const EvaluateArgs = Schema.Struct({ script: Schema.NonEmptyString })
 const RecordArgs = Schema.Struct({ action: Schema.Literals(["start", "stop"]) })
 const InspectArgs = Schema.Struct({ selector: Schema.optional(Schema.String) })
 
@@ -252,6 +296,21 @@ export const describeServer = (
 
 const screenshotName = (when: Date) =>
   `${when.toISOString().replace(/[:.]/g, "-")}-${randomUUID().slice(0, 8)}.png`
+
+const dialogAnswer = (args: typeof DialogArgs.Type): DialogAnswer => ({
+  accept: args.dialog === "accept" || (args.dialog === undefined && args.dialog_text !== undefined),
+  text: args.dialog_text ?? null,
+})
+
+/** Compiles the script without running it, so a typo costs no question to the human. */
+export const syntaxErrorOf = (script: string): string | undefined => {
+  try {
+    void new Script(`(async () => {\n${script}\n})`)
+    return undefined
+  } catch (cause) {
+    return cause instanceof Error ? cause.message : String(cause)
+  }
+}
 
 export const makePreviewTools = (deps: PreviewToolsDeps) => {
   const { bridge, sessionId } = deps
@@ -390,14 +449,48 @@ export const makePreviewTools = (deps: PreviewToolsDeps) => {
     Effect.gen(function* () {
       const decoded = decode(PreviewAct, args)
       if (Option.isNone(decoded)) return invalid("preview_act")
+      const answers = decode(DialogArgs, args)
+      if (Option.isNone(answers)) return invalid("preview_act")
       const wanted = decoded.value
+      const dialog = dialogAnswer(answers.value)
       const decision = yield* deps.decide({
         toolName: PREVIEW_ACT_TOOL,
-        input: { ...wanted, description: describePreviewAct(wanted) },
+        input: {
+          ...wanted,
+          ...answers.value,
+          description: dialog.accept
+            ? `${describePreviewAct(wanted)}, and ${describeDialogAnswer(dialog)}`
+            : describePreviewAct(wanted),
+        },
         toolUseId: toolUseId ?? `preview-${randomUUID()}`,
       })
       if (decision.behavior === "deny") return fail(`Nothing was done. ${decision.message}`)
-      const reply = yield* ask({ _tag: "Act", act: wanted }, READ_TIMEOUT)
+      const reply = yield* ask({ _tag: "Act", act: wanted, dialog }, READ_TIMEOUT)
+      return "isError" in reply ? reply : ok(reply.text)
+    })
+
+  const evaluate = (args: unknown, toolUseId: string | undefined) =>
+    Effect.gen(function* () {
+      const decoded = decode(EvaluateArgs, args)
+      const answers = decode(DialogArgs, args)
+      if (Option.isNone(decoded) || Option.isNone(answers)) return invalid("preview_evaluate")
+      const { script } = decoded.value
+      const wrong = syntaxErrorOf(script)
+      if (wrong !== undefined) return fail(`Nothing was run. The script does not parse: ${wrong}`)
+      const dialog = dialogAnswer(answers.value)
+      const decision = yield* deps.decide({
+        toolName: PREVIEW_EVALUATE_TOOL,
+        input: {
+          script,
+          ...answers.value,
+          ...(dialog.accept && {
+            description: `It will ${describeDialogAnswer(dialog)}.`,
+          }),
+        },
+        toolUseId: toolUseId ?? `preview-${randomUUID()}`,
+      })
+      if (decision.behavior === "deny") return fail(`Nothing was run. ${decision.message}`)
+      const reply = yield* ask({ _tag: "Evaluate", script, dialog }, EVALUATE_TIMEOUT)
       return "isError" in reply ? reply : ok(reply.text)
     })
 
@@ -427,7 +520,7 @@ export const makePreviewTools = (deps: PreviewToolsDeps) => {
     Effect.gen(function* () {
       const decoded = decode(ResizeArgs, args)
       if (Option.isNone(decoded)) return invalid("preview_resize")
-      const { device, landscape = false, width, height } = decoded.value
+      const { device, landscape = false, width, height, appearance } = decoded.value
       if (device !== undefined && !PREVIEW_DEVICES.some((each) => each.id === device)) {
         return fail(
           `No device "${device}". Those it knows: ${PREVIEW_DEVICES.map((each) => each.id).join(", ")}.`,
@@ -443,6 +536,7 @@ export const makePreviewTools = (deps: PreviewToolsDeps) => {
           landscape,
           width: width ?? null,
           height: height ?? null,
+          appearance: appearance ?? null,
         },
         READ_TIMEOUT,
       )
@@ -478,6 +572,8 @@ export const makePreviewTools = (deps: PreviewToolsDeps) => {
         return inspect(args)
       case "preview_act":
         return act(args, toolUseId)
+      case "preview_evaluate":
+        return evaluate(args, toolUseId)
       case "preview_wait_for":
         return waitFor(args)
       case "preview_resize":

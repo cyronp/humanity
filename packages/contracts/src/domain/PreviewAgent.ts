@@ -41,6 +41,23 @@ export const describePreviewAct = (act: PreviewAct): string => {
   }
 }
 
+/** How the agent answers a dialog (`confirm`, `alert`, `prompt`) its action makes the page open. */
+export const DialogAnswer = Schema.Struct({
+  accept: Schema.Boolean,
+  text: Schema.NullOr(Schema.String),
+})
+export type DialogAnswer = typeof DialogAnswer.Type
+
+export const describeDialogAnswer = (answer: DialogAnswer): string =>
+  answer.accept
+    ? answer.text === null
+      ? "accept any dialog the page opens"
+      : `answer any dialog the page opens with "${answer.text}"`
+    : "dismiss any dialog the page opens"
+
+export const PreviewAppearance = Schema.Literals(["light", "dark", "system"])
+export type PreviewAppearance = typeof PreviewAppearance.Type
+
 export const PreviewAgentAction = Schema.Union([
   Schema.TaggedStruct("Navigate", { url: Schema.String }),
   Schema.TaggedStruct("Issues", {
@@ -53,7 +70,8 @@ export const PreviewAgentAction = Schema.Union([
     fullPage: Schema.Boolean,
   }),
   Schema.TaggedStruct("Inspect", { selector: Schema.NullOr(Schema.String) }),
-  Schema.TaggedStruct("Act", { act: PreviewAct }),
+  Schema.TaggedStruct("Act", { act: PreviewAct, dialog: DialogAnswer }),
+  Schema.TaggedStruct("Evaluate", { script: Schema.String, dialog: DialogAnswer }),
   Schema.TaggedStruct("WaitFor", {
     selector: Schema.NullOr(Schema.String),
     text: Schema.NullOr(Schema.String),
@@ -65,6 +83,7 @@ export const PreviewAgentAction = Schema.Union([
     landscape: Schema.Boolean,
     width: Schema.NullOr(Schema.Int),
     height: Schema.NullOr(Schema.Int),
+    appearance: Schema.NullOr(PreviewAppearance),
   }),
   Schema.TaggedStruct("Record", { on: Schema.Boolean }),
 ])

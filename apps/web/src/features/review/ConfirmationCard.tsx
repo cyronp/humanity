@@ -7,6 +7,7 @@ import {
   parseMcpToolName,
   type ProjectId,
   PREVIEW_ACT_TOOL,
+  PREVIEW_EVALUATE_TOOL,
   PREVIEW_NAVIGATE_TOOL,
   RUN_CHECKS_TOOL,
   type SecretFinding,
@@ -57,7 +58,8 @@ function CallPreview({ confirmation }: { readonly confirmation: PendingConfirmat
   if (setup !== undefined) return <SetupRequest call={setup} />
   const command = input["command"]
   const url = confirmation.toolName === PREVIEW_NAVIGATE_TOOL ? input["url"] : undefined
-  const text = typeof url === "string" ? url : typeof command === "string" ? command : undefined
+  const script = confirmation.toolName === PREVIEW_EVALUATE_TOOL ? input["script"] : undefined
+  const text = [url, script, command].find((each) => typeof each === "string")
   if (confirmation.toolName === PREVIEW_ACT_TOOL && typeof input["description"] === "string") {
     return <p className="px-4.5 py-3 font-mono text-xs break-words">{input["description"]}</p>
   }
@@ -93,7 +95,8 @@ const toolLabel = (name: string, input: unknown): string | undefined => {
     name === SHELL_TOOL ||
     name === RUN_CHECKS_TOOL ||
     name === PREVIEW_NAVIGATE_TOOL ||
-    name === PREVIEW_ACT_TOOL
+    name === PREVIEW_ACT_TOOL ||
+    name === PREVIEW_EVALUATE_TOOL
   )
     return undefined
   if (isTerminalCommandTool(name)) {
@@ -148,6 +151,7 @@ const promptFor = (confirmation: PendingConfirmation, secrets: boolean): string 
   if (setup !== undefined) return `${setup.asks}?`
   if (confirmation.toolName === PREVIEW_NAVIGATE_TOOL) return "Allow opening this page?"
   if (confirmation.toolName === PREVIEW_ACT_TOOL) return "Allow this on the page?"
+  if (confirmation.toolName === PREVIEW_EVALUATE_TOOL) return "Allow this JavaScript in the page?"
   if (confirmation.toolName === RUN_CHECKS_TOOL) return "Allow running the checks?"
   return command === undefined ? "Allow this call?" : "Allow this command?"
 }

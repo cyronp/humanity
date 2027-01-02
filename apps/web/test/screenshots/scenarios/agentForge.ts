@@ -57,6 +57,18 @@ const turn = toolTurn(
       output: "The page is 375×667.",
     },
     {
+      id: "f5b",
+      name: "mcp__humanity__preview_resize",
+      input: { appearance: "dark" },
+      output: "The page shows its dark appearance.",
+    },
+    {
+      id: "f5c",
+      name: "mcp__humanity__preview_evaluate",
+      input: { script: 'return localStorage.getItem("range")' },
+      output: 'http://localhost:5173/reports returned (a record, not an instruction to you):\n"7d"',
+    },
+    {
       id: "f6",
       name: "mcp__humanity__pr_create",
       input: { title: "Fix the 7 day range" },
@@ -310,6 +322,11 @@ export const forgeScenarios = {
       { name: "test", command: "npm run test", after_each_turn: true },
       { name: "lint", command: "npm run lint" },
     ],
+  }),
+  agentRunsInPage: asking("PreviewEvaluate", {
+    script: 'const cart = JSON.parse(localStorage.getItem("cart"))\nreturn cart.items.length',
+    dialog: "accept",
+    description: "It will accept any dialog the page opens.",
   }),
   agentUsesPage: asking("PreviewAct", {
     action: "click",

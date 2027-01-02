@@ -10,6 +10,7 @@ import {
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
 import {
+  Braces,
   Camera,
   CircleAlert,
   Clock,
@@ -217,6 +218,14 @@ function Summary({ toolName, input, call, state }: ToolCallProps) {
         </Line>
       )
     }
+    case "preview_evaluate":
+      return (
+        <Line
+          verb={said(state, words("Run in the page", "Running in the page", "Ran in the page"))}
+        >
+          <Mono>{stringField(input, "script")?.trim().split("\n")[0] ?? ""}</Mono>
+        </Line>
+      )
     case "preview_record": {
       const stops = stringField(input, "action") === "stop"
       return (
@@ -247,6 +256,21 @@ function Summary({ toolName, input, call, state }: ToolCallProps) {
     case "preview_resize": {
       const width = numberField(input, "width")
       const device = PREVIEW_DEVICES.find((each) => each.id === stringField(input, "device"))
+      const appearance = stringField(input, "appearance")
+      if (appearance !== undefined && device === undefined && width === undefined) {
+        return (
+          <Line
+            verb={said(
+              state,
+              words("Show the page in", "Showing the page in", "Showed the page in"),
+            )}
+          >
+            <span className="truncate text-muted-foreground">
+              {appearance === "system" ? "the system's appearance" : `${appearance} mode`}
+            </span>
+          </Line>
+        )
+      }
       return (
         <Line
           verb={said(state, {
@@ -282,6 +306,8 @@ function Icon({ toolName }: ToolCallProps) {
       return <ScanSearch />
     case "preview_act":
       return <MousePointerClick />
+    case "preview_evaluate":
+      return <Braces />
     case "preview_wait_for":
       return <Clock />
     case "preview_resize":
