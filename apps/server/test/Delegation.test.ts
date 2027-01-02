@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { Effect, Queue, Ref } from "effect"
 import { SqlClient } from "effect/sql"
 import { FakeAgentLog, type FakeScript, type FakeStep } from "../src/agent/AgentRunnerFake.ts"
+import { PreferencesService } from "../src/services/PreferencesService.ts"
 import { SessionService } from "../src/services/SessionService.ts"
 import {
   addProject,
@@ -450,12 +451,49 @@ describe("threads an agent opened", () => {
 
       yield* Effect.gen(function* () {
         const sessions = yield* SessionService
+        const preferences = yield* PreferencesService
+        yield* preferences.setThreads({ archiveMergedSince: null, goOnAfterRestart: false })
+        yield* sessions.goOnAfterRestart
         assert.strictEqual((yield* contents(ids.parent)).goal?.status, "paused")
         assert.strictEqual((yield* sessions.get(first)).status, "interrupted")
         yield* sessions.goal(ids.parent, { _tag: "resume" })
         yield* goalIs(ids.parent, "completed")
         yield* promptWith("Goal (2/", '"Build"', "stopped since your last turn")
       }).pipe(Effect.provide(services(home, script)))
+    }),
+  )
+
+  it.live("goes on with a goal and the agents it waits for after a restart", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      const script =
+        (restarted: boolean): FakeScript =>
+        (prompt) =>
+          prompt.includes("Goal (1/")
+            ? [open({ prompt: "build it", title: "Build" }), { text: "GOAL_CONTINUE" }]
+            : prompt.includes("Goal (2/")
+              ? [{ text: "GOAL_COMPLETE" }]
+              : restarted
+                ? [{ text: "built after the restart" }]
+                : [{ hang: true }]
+      const ids = yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const project = yield* addProject(repo)
+        const parent = yield* sessions.create({ projectId: project.id })
+        yield* sessions.goal(parent.id, { _tag: "start", spec })
+        yield* goalIs(parent.id, "waiting")
+        const build = yield* byTitle(project.id, "Build")
+        yield* waitForStatus(build.id, "running")
+        return { parent: parent.id, build: build.id }
+      }).pipe(Effect.provide(services(home, script(false))), Effect.scoped)
+
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        yield* sessions.goOnAfterRestart
+        yield* waitForStatus(ids.build, "idle")
+        yield* goalIs(ids.parent, "completed")
+        yield* promptWith("Goal (2/", '"Build"', "built after the restart")
+      }).pipe(Effect.provide(services(home, script(true))))
     }),
   )
 })

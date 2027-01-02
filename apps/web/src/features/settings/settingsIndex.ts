@@ -82,6 +82,11 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
   },
   {
     section: "chat",
+    label: "Go on after a restart",
+    keywords: ["resume", "continue", "reopen", "crash", "update"],
+  },
+  {
+    section: "chat",
     label: "Scheduled threads",
     keywords: ["schedule", "cron", "repeat", "daily", "later"],
   },

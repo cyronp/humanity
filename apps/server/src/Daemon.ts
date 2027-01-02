@@ -212,6 +212,14 @@ const ClaudeBanner = Layer.effectDiscard(
   }).pipe(Effect.forkScoped),
 )
 
+// An agent connects to this daemon's own MCP server as it starts, so the daemon answers first.
+const GoOnAfterRestart = Layer.effectDiscard(
+  SessionService.use((sessions) => sessions.goOnAfterRestart).pipe(
+    Effect.delay("1 second"),
+    Effect.forkScoped,
+  ),
+)
+
 const GitHubLive = GitHubService.layer.pipe(
   Layer.provide(GitHubToken.layer),
   Layer.provide(FetchHttpClient.layer),
@@ -233,6 +241,7 @@ export const Daemon = HttpRouter.serve(
   Layer.mergeAll(
     Banner,
     ClaudeBanner,
+    GoOnAfterRestart,
     HistoryImport.background,
     CliUsage.background,
     DatabaseMaintenance.background,

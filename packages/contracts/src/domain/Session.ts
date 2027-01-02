@@ -245,6 +245,8 @@ export const MessageContent = Schema.Union([
     mentions: Schema.optional(FileMentions),
     fromCli: Schema.optional(Schema.Boolean),
     reports: Schema.optional(ThreadReports),
+    /** Sent by Humanity itself, to go on with what a restart cut off. */
+    resumed: Schema.optional(Schema.Boolean),
   }),
   Schema.TaggedStruct("assistant", {
     blocks: Schema.Array(AssistantBlock),
@@ -322,7 +324,8 @@ export const reportsIn = (content: UserContent): ThreadReports | undefined => {
       }
 }
 
-export const isFromHuman = (content: UserContent): boolean => reportsIn(content)?.alone !== true
+export const isFromHuman = (content: UserContent): boolean =>
+  content.resumed !== true && reportsIn(content)?.alone !== true
 
 export const QueuedMessage = Schema.Struct({
   id: Schema.String,

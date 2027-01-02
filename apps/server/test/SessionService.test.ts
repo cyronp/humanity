@@ -1098,6 +1098,62 @@ describe("SessionService", () => {
     }),
   )
 
+  it.live("goes on after a restart, but not with a turn that keeps taking the daemon down", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      const restart = <A, E>(
+        script: FakeScript,
+        use: Effect.Effect<A, E, SessionService | FakeAgentLog>,
+      ) => use.pipe(Effect.provide(services(home, script)), Effect.scoped)
+
+      const sessionId = yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const project = yield* addProject(repo)
+        const session = yield* sessions.create({ projectId: project.id, prompt: "long task" })
+        yield* eventually(
+          "the agent's conversation",
+          Effect.map(sessions.get(session.id), (now) => now.sdkSessionId ?? undefined),
+        )
+        return session.id
+      }).pipe(
+        Effect.provide(services(home, () => [{ text: "working" }, { hang: true }])),
+        Effect.scoped,
+      )
+
+      for (let count = 1; count <= 3; count++) {
+        yield* restart(
+          () => [{ hang: true }],
+          Effect.gen(function* () {
+            yield* (yield* SessionService).goOnAfterRestart
+            yield* waitForStatus(sessionId, "running")
+            const [prompt] = yield* Ref.get((yield* FakeAgentLog).prompts)
+            assert.include(prompt, "Humanity restarted")
+            assert.include(prompt, "Go on from where you stopped.")
+          }),
+        )
+      }
+      yield* restart(
+        () => [{ text: "done" }],
+        Effect.gen(function* () {
+          const sessions = yield* SessionService
+          yield* sessions.goOnAfterRestart
+          assert.strictEqual((yield* sessions.get(sessionId)).status, "interrupted")
+          yield* sessions.sendMessage(sessionId, "try another way")
+          yield* waitForStatus(sessionId, "idle")
+        }),
+      )
+      yield* restart(
+        () => [{ text: "done" }],
+        Effect.gen(function* () {
+          const sessions = yield* SessionService
+          yield* sessions.goOnAfterRestart
+          assert.strictEqual((yield* sessions.get(sessionId)).status, "idle")
+          assert.isEmpty(yield* Ref.get((yield* FakeAgentLog).prompts))
+        }),
+      )
+    }),
+  )
+
   it.live("interrupts a running turn and accepts the next message", () =>
     Effect.gen(function* () {
       const { home, repo } = yield* setup()

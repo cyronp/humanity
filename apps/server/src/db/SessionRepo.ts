@@ -11,6 +11,7 @@ import {
   Preset,
   ProjectId,
   ReasoningEffort,
+  RESTART_NOTICE,
   type Session,
   SessionId,
   type SessionNotes,
@@ -375,6 +376,8 @@ export class SessionRepo extends Context.Service<
       roles?: ReadonlyArray<MessageContent["_tag"]>,
     ) => Effect.Effect<ChatMessage | undefined>
     readonly countMessages: (sessionId: string, role: "user") => Effect.Effect<number>
+    /** How often a restart cut this thread off since a turn ended or the human last wrote. */
+    readonly restartsInARow: (sessionId: string) => Effect.Effect<number>
     readonly lastAgentMessage: (sessionId: string) => Effect.Effect<ChatMessage | undefined>
     readonly listMessages: (sessionId: string) => Effect.Effect<ReadonlyArray<ChatMessage>>
     readonly transcriptPage: (
@@ -1604,6 +1607,21 @@ export class SessionRepo extends Context.Service<
         countMessages: (sessionId, role) =>
           sql<{ readonly count: number }>`
             SELECT COUNT(*) AS count FROM messages WHERE session_id = ${sessionId} AND role = ${role}
+          `.pipe(
+            Effect.map((rows) => rows[0]?.count ?? 0),
+            Effect.orDie,
+          ),
+        restartsInARow: (sessionId) =>
+          sql<{ readonly count: number }>`
+            SELECT COUNT(*) AS count FROM messages
+            WHERE session_id = ${sessionId} AND role = 'notice'
+              AND json_extract(normalized_json, '$.text') = ${RESTART_NOTICE}
+              AND rowid > COALESCE((
+                SELECT MAX(rowid) FROM messages
+                WHERE session_id = ${sessionId}
+                  AND (role = 'result'
+                    OR (role = 'user' AND json_extract(normalized_json, '$.resumed') IS NULL))
+              ), 0)
           `.pipe(
             Effect.map((rows) => rows[0]?.count ?? 0),
             Effect.orDie,

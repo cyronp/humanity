@@ -216,7 +216,7 @@ describe("archiving merged threads", { timeout: 60_000 }, () => {
         const sessions = yield* SessionService
         const preferences = yield* PreferencesService
         const { look } = yield* MergedThreads
-        yield* preferences.setThreads({ archiveMergedSince: null })
+        yield* preferences.setThreads({ archiveMergedSince: null, goOnAfterRestart: true })
         const id = yield* thread(repo)
         github.forge.state = "closed"
         github.forge.mergedAt = MERGED_AT
@@ -224,11 +224,17 @@ describe("archiving merged threads", { timeout: 60_000 }, () => {
         yield* look
         assert.isNull(yield* archivedAt(id))
 
-        yield* preferences.setThreads({ archiveMergedSince: "2031-01-01T00:00:00Z" })
+        yield* preferences.setThreads({
+          archiveMergedSince: "2031-01-01T00:00:00Z",
+          goOnAfterRestart: true,
+        })
         yield* look
         assert.isNull(yield* archivedAt(id))
 
-        yield* preferences.setThreads({ archiveMergedSince: "2029-01-01T00:00:00Z" })
+        yield* preferences.setThreads({
+          archiveMergedSince: "2029-01-01T00:00:00Z",
+          goOnAfterRestart: true,
+        })
         yield* look
         assert.isNotNull(yield* archivedAt(id))
         assert.include(yield* notices(id), "Archived, now that #7 is merged.")
@@ -248,7 +254,10 @@ describe("archiving merged threads", { timeout: 60_000 }, () => {
         const sessions = yield* SessionService
         const preferences = yield* PreferencesService
         const { look } = yield* MergedThreads
-        yield* preferences.setThreads({ archiveMergedSince: "2019-01-01T00:00:00Z" })
+        yield* preferences.setThreads({
+          archiveMergedSince: "2019-01-01T00:00:00Z",
+          goOnAfterRestart: true,
+        })
         const id = yield* thread(repo)
         yield* PullRequestFollower.use((follower) => follower.look)
         yield* merged(id)
