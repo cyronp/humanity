@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { AgentCommand } from "./AgentCommand.ts"
 import { AgentComment } from "./AgentComment.ts"
 import { Approval, TranscriptApproval } from "./Approval.ts"
 import { TurnChanges } from "./Checkpoint.ts"
@@ -42,11 +43,13 @@ export const SessionEvent = Schema.Union([
     tasks: Schema.Array(RunningTask),
     agentComments: Schema.Array(AgentComment),
     suggestion: Schema.NullOr(Schema.String),
+    commands: Schema.optional(Schema.Array(AgentCommand)),
   }),
   Schema.TaggedStruct("QueueChanged", { queued: Schema.Array(QueuedMessage) }),
   Schema.TaggedStruct("TodosChanged", { todos: Schema.NullOr(TodoList) }),
   Schema.TaggedStruct("TasksChanged", { tasks: Schema.Array(RunningTask) }),
   Schema.TaggedStruct("AgentCommentsChanged", { comments: Schema.Array(AgentComment) }),
+  Schema.TaggedStruct("CommandsChanged", { commands: Schema.Array(AgentCommand) }),
   Schema.TaggedStruct("SuggestionChanged", { suggestion: Schema.NullOr(Schema.String) }),
   Schema.TaggedStruct("TurnChangesRecorded", { changes: TurnChanges }),
   Schema.TaggedStruct("UsageUpdated", { usage: SessionUsage }),
