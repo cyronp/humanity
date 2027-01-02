@@ -20,4 +20,5 @@ Only the latest release and the `main` branch receive security fixes.
 - Threads in **Auto mode** run commands and edit files without asking. Use **Ask me** for repositories or tasks you do not trust. Threads in **Plan first** change no file until you accept a plan, then work in the mode you pick there.
 - Humanity never uses the Agent SDK's `bypassPermissions` mode, and never writes outside `~/.humanity/` or the folder a session works in, unless you allow an agent's file change there.
 - API keys and tokens are never stored in the database. A secret you give an agent is kept in a file in `~/.humanity/secrets`, readable by your user only, and deleted when the agent stops. The agent's commands can read it, so give one only to an agent you trust with it.
+- An app you add in Settings can open threads in any project, in that project's mode, so in Auto mode it can run commands. Treat its key like a password. Remove the app to cut it off.
 - A thread an agent schedules runs only after you allow the schedule, and only while Humanity is open.
