@@ -79,7 +79,7 @@ Pick a thread's mode next to the message box. You can change it while the agent 
 | **Ask me**       | Every file change, command, web and MCP tool                         |
 | **Plan first**   | The plan, before any file changes. Commands, web and MCP tools too   |
 
-Some calls ask in every mode: a change to protected or sensitive files or outside the thread's folder, a commit or push that would carry a secret, and anything that runs later without asking, such as an MCP server or a scheduled thread.
+Some calls ask in every mode: a change to protected or sensitive files or outside the thread's folder, a commit or push that would carry a secret, turning on an MCP server you turned off, and deleting a server or a preset. Outside Auto mode, so does anything that runs later without asking, such as a new MCP server, a setup script or a scheduled thread.
 
 Reads never ask. Every other call reaches Humanity's own check, so a CLI's settings file can't pre-approve a tool behind your back. A request is answered with **Allow**, **Always allow in this thread** or **Deny**, with an optional comment for the agent. A plan is answered with **Start**, in the mode you pick for the work, or with what to change.
 
