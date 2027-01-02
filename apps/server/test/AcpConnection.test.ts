@@ -46,6 +46,7 @@ describe("an ACP connection", () => {
         clientCapabilities: {
           fs: { readTextFile: false, writeTextFile: false },
           terminal: false,
+          auth: { terminal: true },
           elicitation: { form: {}, url: {} },
         },
       })
