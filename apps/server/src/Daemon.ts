@@ -90,6 +90,8 @@ import { SpeechService } from "./speech/SpeechService.ts"
 import { PtyHost } from "./terminal/PtyHost.ts"
 import { TerminalService } from "./terminal/TerminalService.ts"
 import { ProviderAccounts } from "./services/ProviderAccounts.ts"
+import { PresetsHandlers } from "./rpc/PresetsHandlers.ts"
+import { PresetService } from "./services/PresetService.ts"
 import { ProvidersHandlers } from "./rpc/ProvidersHandlers.ts"
 
 export const Services = Layer.mergeAll(
@@ -123,7 +125,7 @@ export const Services = Layer.mergeAll(
     Layer.provideMerge(CheckpointStore.layer),
     Layer.provideMerge(TerminalService.layer()),
     Layer.provideMerge(ApprovalService.layer),
-    Layer.provideMerge(PreferencesService.layer),
+    Layer.provideMerge(Layer.mergeAll(PreferencesService.layer, PresetService.layer)),
     Layer.provideMerge(ProjectService.layer),
     Layer.provideMerge(FileSearchService.layer),
     Layer.provideMerge(GitService.layer),
@@ -159,6 +161,7 @@ export const RpcHandlers = Layer.mergeAll(
   SystemHandlers,
   MemoryHandlers,
   LibraryHandlers,
+  PresetsHandlers,
   BriefingHandlers,
   ActivityHandlers,
   ImportsHandlers,
