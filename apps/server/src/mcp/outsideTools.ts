@@ -15,7 +15,7 @@ import type { OutsideApps, OutsideAppRecord } from "./OutsideApps.ts"
 export const OUTSIDE_MAX_WAIT_MS = 50_000
 
 export const OUTSIDE_INSTRUCTIONS =
-  "Humanity runs coding agents in threads on this computer. Open a thread with open_thread, in a project project_list gives, then call thread_result until it stops. You see only the threads you opened. They ask the human in Humanity before they change files or run commands, so a thread can wait for a while: tell the human to answer it there."
+  "Humanity runs coding agents in threads on this computer. Open a thread with open_thread, in a project project_list gives, then call thread_result until it stops. You see only the threads you opened. A thread works in the mode the human set for its project. When thread_result says it waits for the human, tell them to answer it in Humanity."
 
 export const OutsideThreadRequest = Schema.Struct({
   project_id: Schema.String,

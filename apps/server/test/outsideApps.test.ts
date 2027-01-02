@@ -78,15 +78,20 @@ describe("an app outside Humanity", () => {
     }),
   )
 
-  it.live("asks the human, whatever the project's default is", () =>
+  it.live("works in the mode the human set for the project", () =>
     Effect.gen(function* () {
       const { home, repo } = yield* setup()
       yield* Effect.gen(function* () {
         const project = yield* addProject(repo)
         const projects = yield* ProjectService
         const sessions = yield* SessionService
-        yield* projects.setDefaultAutonomy(project.id, "auto")
         const { call } = yield* connect("Claude desktop")
+        yield* projects.setDefaultAutonomy(project.id, "auto")
+        const alone = yield* openIn(project.id, call)
+        yield* waitForStatus(alone, "idle")
+        assert.strictEqual((yield* sessions.get(alone)).autonomy, "auto")
+
+        yield* projects.setDefaultAutonomy(project.id, "ask")
         const id = yield* openIn(project.id, call)
         yield* waitForStatus(id, "waiting_for_human")
         assert.strictEqual((yield* sessions.get(id)).autonomy, "ask")
@@ -95,9 +100,7 @@ describe("an app outside Humanity", () => {
 
         yield* projects.setDefaultAutonomy(project.id, "plan")
         const planned = yield* openIn(project.id, call)
-        const opened = yield* sessions.get(planned)
-        assert.strictEqual(opened.autonomy, "plan")
-        assert.strictEqual(opened.afterPlan, "ask")
+        assert.strictEqual((yield* sessions.get(planned)).autonomy, "plan")
       }).pipe(Effect.provide(services(home, command)))
     }),
   )

@@ -42,8 +42,8 @@ export function OutsideApps() {
         <div className="flex min-w-0 flex-1 basis-64 flex-col gap-0.5">
           <h3 className={SETTINGS_HEADING}>Other apps</h3>
           <p className="text-2sm text-muted-foreground">
-            An app you add here can open threads in any project and read those it opened. They ask
-            you before they change files or run commands.
+            An app you add here can open threads in any project and read those it opened. They start
+            in the project's mode: in Auto mode they don't ask you.
           </p>
         </div>
         <Button
