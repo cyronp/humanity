@@ -44,6 +44,7 @@ export const CopiedFiles = Schema.Array(
 
 export const ProjectSettings = Schema.Struct({
   defaultModel: Schema.NullOr(ModelDefault),
+  defaultPresetId: Schema.NullOr(Schema.String),
   worktreeForNewThreads: Schema.Boolean,
   setupScript: Schema.NullOr(Schema.String.check(Schema.isMaxLength(MAX_SETUP_SCRIPT_LENGTH))),
   teardownScript: Schema.NullOr(Schema.String.check(Schema.isMaxLength(MAX_SETUP_SCRIPT_LENGTH))),
@@ -65,6 +66,7 @@ export type ProjectSettings = typeof ProjectSettings.Type
 
 export const DEFAULT_PROJECT_SETTINGS: ProjectSettings = {
   defaultModel: null,
+  defaultPresetId: null,
   worktreeForNewThreads: false,
   setupScript: null,
   teardownScript: null,
@@ -85,6 +87,9 @@ export const DEFAULT_PROJECT_SETTINGS: ProjectSettings = {
 
 export const StoredProjectSettings = Schema.Struct({
   defaultModel: Schema.NullOr(ModelDefault).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(null)),
+  ),
+  defaultPresetId: Schema.NullOr(Schema.String).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed(null)),
   ),
   worktreeForNewThreads: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),

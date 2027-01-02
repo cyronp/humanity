@@ -4,6 +4,7 @@ import { Attachment } from "./Attachment.ts"
 import { RewindUndo } from "./Checkpoint.ts"
 import { FileMentions } from "./Mention.ts"
 import { Autonomy, DEFAULT_AUTONOMY } from "./Policy.ts"
+import { ThreadPreset } from "./Preset.ts"
 import { ProjectId } from "./Project.ts"
 import { AgentProvider } from "./Provider.ts"
 
@@ -97,6 +98,7 @@ export const Session = Schema.Struct({
   sidebarGroupId: Schema.optional(Schema.NullOr(Schema.String)),
   unreadAt: Schema.optional(Schema.NullOr(Schema.String)),
   cliSince: Schema.optional(Schema.NullOr(Schema.String)),
+  preset: Schema.optional(Schema.NullOr(ThreadPreset)),
   goal: Schema.optional(Schema.NullOr(GoalStatus)),
   startsAfter: Schema.optional(
     Schema.Struct({ queuedId: Schema.String, threads: Schema.Array(Schema.String) }),

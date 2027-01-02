@@ -1,7 +1,13 @@
 import { Schema } from "effect"
 import { ThemeChange } from "./Theme.ts"
 
-export const AppPart = Schema.Literals(["projects", "extensions", "preferences", "schedules"])
+export const AppPart = Schema.Literals([
+  "projects",
+  "extensions",
+  "preferences",
+  "schedules",
+  "presets",
+])
 export type AppPart = typeof AppPart.Type
 
 export const AppEvent = Schema.Union([

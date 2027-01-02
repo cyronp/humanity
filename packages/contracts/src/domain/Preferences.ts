@@ -160,7 +160,7 @@ export const HUMANITY_TOOL_TOKENS: Readonly<Record<keyof ToolsPreferences, numbe
   forge: 2_100,
   visuals: 1_400,
   review: 450,
-  setup: 1_450,
+  setup: 2_000,
 }
 
 export const HUMANITY_TOKENS_PER_SKILL = 60

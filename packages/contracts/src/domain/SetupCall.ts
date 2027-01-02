@@ -41,6 +41,8 @@ export interface SetupCall {
   readonly rows: ReadonlyArray<{ readonly label: string; readonly value: string }>
   readonly runsLater: boolean
   readonly onlyHuman: boolean
+  /** Why it asks in every mode, when the usual reason does not say it. */
+  readonly why: string | undefined
 }
 
 type Fields = Readonly<Record<string, unknown>>
@@ -97,8 +99,8 @@ const SERVER_WORDS: Readonly<Record<string, readonly [string, string, string]>> 
   remove: ["Remove", "Removing", "Removed"],
 }
 
-type Told = Omit<SetupCall, "tool" | "runsLater" | "onlyHuman"> &
-  Partial<Pick<SetupCall, "runsLater" | "onlyHuman">>
+type Told = Omit<SetupCall, "tool" | "runsLater" | "onlyHuman" | "why"> &
+  Partial<Pick<SetupCall, "runsLater" | "onlyHuman" | "why">>
 
 const reading = (what: string): Told => ({
   asks: `Read ${what}`,
@@ -121,7 +123,28 @@ const projectCall = (fields: Fields): Told => {
   }
 }
 
+const startCall = (fields: Fields): Told => {
+  const preset = text(fields["preset"])
+  const thread = text(fields["thread"])
+  const names = text(fields["name"])
+  const what = names?.includes(", ") === true ? "MCP servers" : "an MCP server"
+  return {
+    asks: `Start ${what} in a new thread`,
+    doing: `Starting ${what} in a new thread`,
+    done: `Started ${what} in a new thread`,
+    about: names,
+    rows: [
+      { label: "Name", value: names ?? "None" },
+      ...(preset === undefined ? [] : [{ label: "Preset", value: preset }]),
+      ...(thread === undefined ? [] : [{ label: "Thread", value: thread }]),
+    ],
+    runsLater: true,
+    why: "You turned it off for other threads.",
+  }
+}
+
 const serverCall = (fields: Fields): Told => {
+  if (fields["action"] === "start") return startCall(fields)
   const [asks, doing, done] = SERVER_WORDS[text(fields["action"]) ?? ""] ?? [
     "Change",
     "Changing",
@@ -141,6 +164,66 @@ const serverCall = (fields: Fields): Told => {
       ...(url === undefined ? [] : [{ label: "Address", value: url }]),
     ],
     runsLater: true,
+  }
+}
+
+const listOf = (value: unknown): ReadonlyArray<unknown> => (Array.isArray(value) ? value : [])
+
+const nameOf = (entry: unknown): string =>
+  typeof entry === "string" ? entry : (text(fieldsOf(entry)["name"]) ?? "")
+
+const skillLine = (entry: unknown): string =>
+  `${nameOf(entry)} (${fieldsOf(entry)["use"] === "first" ? "read first" : "optional"})`
+
+/** The list as it will be, and what it loses. */
+const listRow = (
+  label: string,
+  after: unknown,
+  before: unknown,
+  line: (entry: unknown) => string,
+): ReadonlyArray<{ readonly label: string; readonly value: string }> => {
+  if (after === undefined) return []
+  const kept = listOf(after).map(nameOf)
+  const gone = listOf(before)
+    .map(nameOf)
+    .filter((name) => !kept.includes(name))
+  return [
+    { label, value: listOf(after).map(line).join("\n") || "None" },
+    ...(gone.length === 0 ? [] : [{ label: `${label} removed`, value: gone.join("\n") }]),
+  ]
+}
+
+const PRESET_WORDS: Readonly<Record<string, readonly [string, string, string]>> = {
+  create: ["Create a preset", "Creating a preset", "Created a preset"],
+  update: ["Change a preset", "Changing a preset", "Changed a preset"],
+  delete: ["Delete a preset", "Deleting a preset", "Deleted a preset"],
+}
+
+const presetCall = (fields: Fields): Told => {
+  const action = text(fields["action"]) ?? ""
+  if (action === "list") return reading("the presets")
+  const [asks, doing, done] = PRESET_WORDS[action] ?? PRESET_WORDS["update"]!
+  const name = text(fields["name"])
+  const was = fieldsOf(fields["was"])
+  const renamed = text(fields["new_name"])
+  const said = fields["about"] ?? fields["description"]
+  return {
+    asks,
+    doing,
+    done,
+    about: name,
+    rows: [
+      { label: "Name", value: name ?? "None" },
+      ...(renamed === undefined ? [] : [{ label: "New name", value: renamed }]),
+      ...(said === undefined ? [] : [{ label: "Description", value: shown(said) }]),
+      ...listRow("Skills", fields["skills"], was["skills"], skillLine),
+      ...listRow("MCP servers", fields["mcp_servers"], was["mcp_servers"], nameOf),
+      ...(fields["instructions"] === undefined
+        ? []
+        : [{ label: "Instructions", value: shown(fields["instructions"]) }]),
+    ],
+    runsLater: true,
+    why: action === "delete" ? "It is gone for good." : "New threads follow it without asking you.",
   }
 }
 
@@ -219,6 +302,7 @@ const scheduleCall = (fields: Fields): Told => {
   const at = text(fields["at"])
   const repeat = text(fields["repeat"])
   const model = text(fields["model"])
+  const preset = text(fields["preset"])
   return {
     asks: "Schedule a thread",
     doing: "Scheduling a thread",
@@ -230,6 +314,8 @@ const scheduleCall = (fields: Fields): Told => {
         : [{ label: "When", value: describeWhen(at, isRepeat(repeat) ? repeat : null) }]),
       ...(prompt === undefined ? [] : [{ label: "Message", value: prompt }]),
       ...(model === undefined ? [] : [{ label: "Model", value: model }]),
+      ...(preset === undefined ? [] : [{ label: "Preset", value: preset }]),
+      ...listRow("MCP servers started", fields["starts"], undefined, nameOf),
       ...(fields["worktree"] === true ? [{ label: "Worktree", value: "Its own" }] : []),
     ],
     runsLater: true,
@@ -273,6 +359,7 @@ const secretCall = (fields: Fields): Told => {
 const CALLS: Readonly<Record<SetupToolName, (fields: Fields) => Told>> = {
   project_update: projectCall,
   mcp_server_update: serverCall,
+  preset_update: presetCall,
   settings_update: settingsCall,
   theme_set: themeCall,
   schedule_task: scheduleCall,
@@ -283,7 +370,13 @@ const CALLS: Readonly<Record<SetupToolName, (fields: Fields) => Told>> = {
 export const setupCall = (toolName: string, input: unknown): SetupCall | undefined => {
   const tool = setupToolOf(toolName)
   if (tool === undefined) return undefined
-  return { runsLater: false, onlyHuman: false, ...CALLS[tool](fieldsOf(input)), tool }
+  return {
+    runsLater: false,
+    onlyHuman: false,
+    why: undefined,
+    ...CALLS[tool](fieldsOf(input)),
+    tool,
+  }
 }
 
 export const alwaysAsks = (toolName: string, input: unknown): boolean => {

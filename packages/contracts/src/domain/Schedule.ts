@@ -26,6 +26,8 @@ export const ScheduledTask = Schema.Struct({
   effort: Schema.NullOr(ReasoningEffort),
   autonomy: Autonomy,
   worktree: Schema.Boolean,
+  /** Left out, each run takes the project's default. */
+  presetId: Schema.optional(Schema.NullOr(Schema.String)),
   repeat: Schema.NullOr(ScheduleRepeat),
   nextRunAt: Schema.NullOr(Schema.String),
   lastRunAt: Schema.NullOr(Schema.String),

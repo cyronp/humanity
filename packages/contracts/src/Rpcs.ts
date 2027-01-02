@@ -16,6 +16,7 @@ import { GitRpcs } from "./rpc/Git.ts"
 import { GitHubRpcs } from "./rpc/GitHub.ts"
 import { GitLabRpcs } from "./rpc/GitLab.ts"
 import { PreferencesRpcs } from "./rpc/Preferences.ts"
+import { PresetsRpcs } from "./rpc/Presets.ts"
 import { PreviewRpcs } from "./rpc/Preview.ts"
 import { ProjectsRpcs } from "./rpc/Projects.ts"
 import { ProvidersRpcs } from "./rpc/Providers.ts"
@@ -45,6 +46,7 @@ export const HumanityRpcs = ProjectsRpcs.merge(
   SystemRpcs,
   MemoryRpcs,
   LibraryRpcs,
+  PresetsRpcs,
   BriefingRpcs,
   ActivityRpcs,
   ImportsRpcs,
