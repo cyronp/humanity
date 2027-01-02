@@ -79,6 +79,7 @@ const ONCE = [
 describe("an ACP run", () => {
   it.live("opens a session with Humanity's MCP servers and prompts it", () =>
     Effect.gen(function* () {
+      const missing: Array<string> = []
       const agent = yield* fakeAgent({
         agentCapabilities: { mcpCapabilities: { http: true }, promptCapabilities: { image: true } },
       })
@@ -97,10 +98,12 @@ describe("an ACP run", () => {
             },
             plugins: [],
           },
+          onServerMissing: (name) => Effect.sync(() => void missing.push(name)),
         }),
       )
       yield* run.send({ text: "Fix the bug", attachments: [] })
       const prompt = yield* waitFor(agent)("session/prompt")
+      assert.deepStrictEqual(missing, ["old"])
 
       assert.deepStrictEqual(agent.called("session/new")[0]?.params, {
         cwd: "/work/repo",

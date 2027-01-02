@@ -40,6 +40,7 @@ import {
 } from "../acp/protocol.ts"
 import {
   type AgentExtensions,
+  type AgentMcpServer,
   type AgentRun,
   AgentRunError,
   type AgentRunOptions,
@@ -176,11 +177,13 @@ const within = <A, E>(
 const nameValues = (record: Readonly<Record<string, string>>) =>
   Object.entries(record).map(([name, value]) => ({ name, value }))
 
+const acpTakes = (server: AgentMcpServer, agent: InitializeResponse) =>
+  server.type === "stdio" || agent.agentCapabilities?.mcpCapabilities?.[server.type] === true
+
 export const acpMcpServers = (
   extensions: AgentExtensions,
   agent: InitializeResponse,
 ): ReadonlyArray<unknown> => {
-  const can = agent.agentCapabilities?.mcpCapabilities
   const servers: Array<unknown> = []
   for (const [name, server] of Object.entries(extensions.mcpServers)) {
     if (server.type === "stdio") {
@@ -190,7 +193,7 @@ export const acpMcpServers = (
         args: [...server.args],
         env: nameValues(server.env),
       })
-    } else if (can?.[server.type] === true) {
+    } else if (acpTakes(server, agent)) {
       servers.push({
         type: server.type,
         name,
@@ -1074,6 +1077,14 @@ export const startAcpRun =
               ? profile.instructionsInPrompt(connected.agent)
               : profile.instructionsInPrompt
         }
+        for (const [name, added] of Object.entries(options.extensions.mcpServers)) {
+          if (!acpTakes(added, connected.agent)) {
+            yield* options.onServerMissing?.(
+              name,
+              `${product} cannot use remote servers of this kind.`,
+            ) ?? Effect.void
+          }
+        }
         const meta = profile.sessionMeta?.(connected.agent)
         const settings = {
           cwd: options.cwd,
@@ -1230,12 +1241,6 @@ export const startAcpRun =
               Effect.mapError((error) => new AgentRunError({ message: error.reason })),
             )
           }),
-        applyExtensions: () =>
-          Effect.fail(
-            new AgentRunError({
-              message: `${product} reads its MCP servers when a thread starts; this one keeps its own.`,
-            }),
-          ),
         contextUsage: Effect.sync(() => context),
         planUsage:
           profile.planUsage === undefined ? Effect.succeed(undefined) : profile.planUsage(),

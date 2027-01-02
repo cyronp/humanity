@@ -52,6 +52,8 @@ export interface AgentRunOptions {
   readonly suggestsPrompts?: boolean | undefined
   readonly canUseTool: (request: ToolPermissionRequest) => Effect.Effect<PermissionDecision>
   readonly onNotice?: ((text: string) => Effect.Effect<void>) | undefined
+  /** A server of `extensions` this agent goes without, and why. */
+  readonly onServerMissing?: ((name: string, problem: string) => Effect.Effect<void>) | undefined
   readonly asksFirst?: ((toolName: string, input: unknown) => Effect.Effect<boolean>) | undefined
 }
 
@@ -86,7 +88,9 @@ export interface AgentRun {
   readonly stopTask?: ((taskId: string) => Effect.Effect<void, AgentRunError>) | undefined
   readonly setModel: (model: string | undefined) => Effect.Effect<void, AgentRunError>
   readonly setEffort: (effort: ReasoningEffort | undefined) => Effect.Effect<void, AgentRunError>
-  readonly applyExtensions: (extensions: AgentExtensions) => Effect.Effect<void, AgentRunError>
+  /** Absent where the agent takes its servers only when its conversation is opened. */
+  readonly applyExtensions?:
+    ((extensions: AgentExtensions) => Effect.Effect<void, AgentRunError>) | undefined
   readonly contextUsage: Effect.Effect<ContextUsage | undefined>
   readonly planUsage: Effect.Effect<PlanUsage | undefined>
 }

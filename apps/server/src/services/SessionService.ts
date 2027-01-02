@@ -159,6 +159,7 @@ import {
 } from "effect"
 import { randomUUID } from "node:crypto"
 import { basename, dirname, join } from "node:path"
+import { isDeepStrictEqual } from "node:util"
 import {
   type AgentExtensions,
   type AgentMcpServer,
@@ -1622,6 +1623,25 @@ export class SessionService extends Context.Service<
           yield* setSuggestion(sessionId, state, null)
         })
 
+      const toldMissing = new Map<string, Set<string>>()
+
+      /** Says it once, not each time the agent is started again. */
+      const tellMissing = (
+        sessionId: string,
+        missing: ReadonlyArray<{ readonly name: string; readonly problem: string }>,
+      ) =>
+        Effect.forEach(
+          missing,
+          ({ name, problem }) => {
+            const text = `The agent does not have the MCP server ${name}: ${problem}`
+            const told = toldMissing.get(sessionId) ?? new Set<string>()
+            if (told.has(text)) return Effect.void
+            toldMissing.set(sessionId, told.add(text))
+            return addMessage(sessionId, { _tag: "notice", level: "warning", text })
+          },
+          { discard: true },
+        )
+
       const ensureRun = (session: Session) =>
         startLock.withPermits(1)(
           Effect.gen(function* () {
@@ -1632,12 +1652,20 @@ export class SessionService extends Context.Service<
             const presetServers = preset?.mcpServers ?? []
             const presetSkills = new Set(preset?.skills.map((skill) => skill.name))
             const added = yield* extensions.forAgent(presetServers)
-            const repoServers = (yield* projects.get(session.projectId).pipe(
+            const fromRepo = (yield* projects.get(session.projectId).pipe(
               Effect.map((project) => project.settings.trustRepositorySettings),
               Effect.orElseSucceed(() => false),
             ))
               ? yield* extensions.projectMcpServers(session.worktreePath)
-              : {}
+              : { mcpServers: {}, skipped: [] }
+            const repoServers = fromRepo.mcpServers
+            if (session.relation !== "side") {
+              yield* tellMissing(session.id, [
+                ...added.skipped,
+                // One of the human's own servers of that name takes its place.
+                ...fromRepo.skipped.filter(({ name }) => !Object.hasOwn(added.mcpServers, name)),
+              ])
+            }
             const scope = yield* Scope.fork(serviceScope)
             yield* Scope.addFinalizer(scope, forgetSecretFiles(session.id))
             const denied = new Set<string>()
@@ -1817,6 +1845,10 @@ export class SessionService extends Context.Service<
                         : {}),
                     })
                     .pipe(Scope.provide(scope))
+            const given: AgentExtensions =
+              session.relation === "side"
+                ? { mcpServers: {}, plugins: [] }
+                : withHumanity(added, humanity, repoServers)
             const state: ActiveRun = {
               run: undefined as unknown as AgentRun,
               scope,
@@ -1826,6 +1858,7 @@ export class SessionService extends Context.Service<
               denied,
               usageLock: yield* Semaphore.make(1),
               extensionsVersion: added.version,
+              servers: given.mcpServers,
               presetServers,
               humanity,
               repoServers,
@@ -1862,10 +1895,7 @@ export class SessionService extends Context.Service<
                 ...(pendingFork === null ? {} : { forkAt: pendingFork }),
                 model: session.model ?? undefined,
                 effort: session.effort ?? undefined,
-                extensions:
-                  session.relation === "side"
-                    ? { mcpServers: {}, plugins: [] }
-                    : withHumanity(added, humanity, repoServers),
+                extensions: given,
                 allowedTools: session.relation === "side" ? ["Read", "Glob", "Grep"] : AUTO_TOOLS,
                 offersOpenThread: session.relation !== "side" && offered.openThread,
                 workspace: [
@@ -1887,6 +1917,7 @@ export class SessionService extends Context.Service<
                 canUseTool: decide(session, state),
                 onNotice: (text) =>
                   Effect.asVoid(addMessage(session.id, { _tag: "notice", level: "warning", text })),
+                onServerMissing: (name, problem) => tellMissing(session.id, [{ name, problem }]),
                 asksFirst: (toolName, input) =>
                   Effect.map(sensitiveIn(session, toolName, input), (path) => path !== undefined),
               })
@@ -1984,22 +2015,41 @@ export class SessionService extends Context.Service<
           )
         })
 
-      const syncExtensions = (sessionId: string, state: ActiveRun) =>
+      /** Brings the agent up to date with the servers and skills in Settings. What fails is tried again next time. */
+      const syncExtensions = (session: Session, state: ActiveRun) =>
         Effect.gen(function* () {
           const latest = yield* extensions.forAgent(state.presetServers)
-          if (latest.version === state.extensionsVersion) return
-          state.extensionsVersion = latest.version
-          yield* state.run
-            .applyExtensions(withHumanity(latest, state.humanity, state.repoServers))
-            .pipe(
+          if (latest.version === state.extensionsVersion) return state
+          const wanted = withHumanity(latest, state.humanity, state.repoServers)
+          const apply = state.run.applyExtensions
+          if (apply !== undefined) {
+            yield* tellMissing(session.id, latest.skipped)
+            return yield* apply(wanted).pipe(
+              Effect.andThen(
+                Effect.sync(() => {
+                  state.extensionsVersion = latest.version
+                  state.servers = wanted.mcpServers
+                }),
+              ),
               Effect.catch((error) =>
                 Effect.logWarning(
                   "Could not update the agent's MCP servers and skills",
-                  sessionId,
+                  session.id,
                   error.message,
                 ),
               ),
+              Effect.as(state),
             )
+          }
+          if (isDeepStrictEqual(wanted.mcpServers, state.servers)) {
+            state.extensionsVersion = latest.version
+            return state
+          }
+          const current = Option.getOrUndefined(yield* repo.get(session.id))
+          // Opening it again keeps the conversation, but would end what it runs in the background.
+          if (current?.sdkSessionId == null || runningTasksOf(state.tasks).length > 0) return state
+          yield* stopRun(session.id)
+          return yield* ensureRun(current)
         })
 
       const checkReadable = (provider: AgentProvider, files: ReadonlyArray<PreparedAttachment>) =>
@@ -2326,7 +2376,9 @@ export class SessionService extends Context.Service<
             const current = Option.getOrUndefined(yield* repo.get(session.id))
             if (current?.status !== session.status) return
           }
-          const state = yield* ensureRun(session)
+          const running = yield* ensureRun(session)
+          const state =
+            session.relation === "side" ? running : yield* syncExtensions(session, running)
           yield* beginTurn(session.id, state)
           state.skipAutoVerify = skipChecks
           if (handoff !== null) state.handoffSent = true
@@ -2336,7 +2388,6 @@ export class SessionService extends Context.Service<
             (yield* delegations.get(session.id))?.notify === true
           )
             yield* delegations.setOwed(session.id, true)
-          if (session.relation !== "side") yield* syncExtensions(session.id, state)
           yield* setStatus(session.id, "running")
           yield* state.run.send({
             text: forAgent,

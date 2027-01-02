@@ -9,7 +9,7 @@ import {
   type ReasoningEffort,
   SHELL_TOOL,
 } from "@humanity/contracts"
-import { type Cause, Deferred, Effect, Exit, Option, Queue, Scope, Stream } from "effect"
+import { type Cause, Deferred, Effect, Exit, Option, Queue, Schema, Scope, Stream } from "effect"
 import { randomUUID } from "node:crypto"
 import { isDeepStrictEqual } from "node:util"
 import {
@@ -84,6 +84,13 @@ const OPEN_TIMEOUT = "2 minutes"
 export const CODEX_STOP_GRACE = "15 seconds"
 
 const decodeThread = decode(ThreadResponse)
+const decodeServerStatus = Schema.decodeUnknownOption(
+  Schema.Struct({
+    name: Schema.String,
+    status: Schema.String,
+    error: Schema.optional(Schema.NullOr(Schema.String)),
+  }),
+)
 const decodeTurn = decode(TurnResponse)
 const decodeConfig = decode(ConfigResponse)
 const decodeUsage = decode(TokenUsageUpdated)
@@ -467,6 +474,9 @@ export const startCodexRun =
         return ended === undefined ? Effect.void : Deferred.succeed(ended.done, undefined)
       })
 
+      const serverMissing = (name: string, problem: string) =>
+        options.onServerMissing?.(name, problem) ?? Effect.void
+
       const onNotification = ({ method, params }: ServerMessage) =>
         Effect.gen(function* () {
           const from = threadIdOf(params)
@@ -496,6 +506,12 @@ export const startCodexRun =
               const plan = { id: `humanity-plan-${randomUUID()}`, plan: updated.value.plan }
               yield* emit(codexEvent(CODEX_PLAN_STARTED, plan))
               return yield* emit(codexEvent(CODEX_PLAN_COMPLETED, plan))
+            }
+            case "mcpServer/startupStatus/updated": {
+              const updated = Option.getOrUndefined(decodeServerStatus(params))
+              if (updated?.status !== "failed") return
+              if (!Object.hasOwn(options.extensions.mcpServers, updated.name)) return
+              return yield* serverMissing(updated.name, updated.error ?? "It did not start.")
             }
             case "turn/completed":
               yield* emit(codexEvent(method, params, turnUsage()))
@@ -615,6 +631,11 @@ export const startCodexRun =
             Effect.orElseSucceed((): Readonly<Record<string, unknown>> => ({})),
           )
         const mcpServers = mcpServerConfig(options.extensions, configured)
+        for (const [name, added] of Object.entries(options.extensions.mcpServers)) {
+          if (added.type === "sse") {
+            yield* serverMissing(name, "Codex cannot use servers that send events (SSE).")
+          }
+        }
         const settings = {
           cwd: options.cwd,
           approvalPolicy: APPROVAL_POLICY,
@@ -738,12 +759,6 @@ export const startCodexRun =
             if (next !== undefined) effortOverridden = true
             return Effect.void
           }),
-        applyExtensions: () =>
-          Effect.fail(
-            new AgentRunError({
-              message: "Codex reads its MCP servers when a thread starts; this one keeps its own.",
-            }),
-          ),
         contextUsage: Effect.sync((): ContextUsage | undefined => {
           const window = usage?.modelContextWindow
           return usage === undefined || typeof window !== "number" || window <= 0

@@ -123,6 +123,44 @@ describe("a Codex run", () => {
     }).pipe(Effect.scoped),
   )
 
+  it.live("says which servers the agent goes without", () =>
+    Effect.gen(function* () {
+      const codex = yield* fakeCodex
+      const missing: Array<string> = []
+      const run = yield* startCodexRun(codex.connect)(
+        runOptions(allow, {
+          extensions: {
+            mcpServers: {
+              old: { type: "sse", url: "https://old.example", headers: {} },
+              docs: { type: "stdio", command: "docs-mcp", args: [], env: {} },
+            },
+            plugins: [],
+          },
+          onServerMissing: (name, problem) =>
+            Effect.sync(() => void missing.push(`${name}: ${problem}`)),
+        }),
+      )
+      yield* run.send({ text: "Hi", attachments: [] })
+      yield* waitFor(codex)("turn/start")
+      const status = (name: string, state: string, error?: string) =>
+        codex.notify("mcpServer/startupStatus/updated", {
+          threadId: "thread-1",
+          name,
+          status: state,
+          ...(error === undefined ? {} : { error }),
+        })
+      yield* status("docs", "starting")
+      yield* status("docs", "failed", "docs-mcp was not found")
+      yield* status("figma", "failed", "the human set this one up in Codex")
+      yield* eventually(
+        "both servers",
+        Effect.sync(() => (missing.length >= 2 ? true : undefined)),
+      )
+      assert.match(missing[0] ?? "", /^old: Codex cannot use/)
+      assert.deepStrictEqual(missing.slice(1), ["docs: docs-mcp was not found"])
+    }).pipe(Effect.scoped),
+  )
+
   it.live("resumes the thread it is given", () =>
     Effect.gen(function* () {
       const codex = yield* fakeCodex
