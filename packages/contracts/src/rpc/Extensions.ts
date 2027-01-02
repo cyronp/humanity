@@ -3,6 +3,7 @@ import { Rpc, RpcGroup } from "effect/rpc"
 import {
   Extensions,
   McpServer,
+  McpServerCheck,
   McpServerName,
   McpTransportInput,
   Skill,
@@ -39,6 +40,11 @@ export const ExtensionsRpcs = RpcGroup.make(
   }),
   Rpc.make("Extensions.removeMcpServer", {
     payload: { name: McpServerName },
+    error: ExtensionNotFound,
+  }),
+  Rpc.make("Extensions.checkMcpServer", {
+    payload: { name: McpServerName },
+    success: McpServerCheck,
     error: ExtensionNotFound,
   }),
   Rpc.make("Extensions.saveSkill", {

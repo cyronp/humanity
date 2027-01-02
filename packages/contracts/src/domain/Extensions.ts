@@ -52,10 +52,31 @@ export const McpServer = Schema.Struct({
   source: ExtensionSource,
   enabled: Schema.Boolean,
   transport: McpTransport,
+  /** Set where the project it was asked for has it other than `enabled`. */
+  inProject: Schema.optional(Schema.Boolean),
   /** Why agents do not get it although it is on. */
   problem: Schema.optional(Schema.String),
 })
 export type McpServer = typeof McpServer.Type
+
+/** Whether new threads get this server; a project can differ from Settings. */
+export const mcpServerIsOn = (
+  server: Pick<McpServer, "name" | "source" | "enabled">,
+  inProject: Readonly<Record<string, boolean>> = {},
+): boolean => {
+  const chosen = Object.hasOwn(inProject, server.name) ? inProject[server.name] : undefined
+  // A repository's own servers run only once the project trusts them.
+  return server.source === "project"
+    ? server.enabled && chosen !== false
+    : (chosen ?? server.enabled)
+}
+
+export const McpServerCheck = Schema.Union([
+  Schema.TaggedStruct("Connected", { tools: Schema.NullOr(Schema.Int) }),
+  Schema.TaggedStruct("NeedsSignIn", {}),
+  Schema.TaggedStruct("Failed", { reason: Schema.String }),
+])
+export type McpServerCheck = typeof McpServerCheck.Type
 
 export const DiscoveredMcpSource = Schema.Struct({
   agent: Schema.String,
