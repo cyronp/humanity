@@ -3309,10 +3309,6 @@ export class SessionService extends Context.Service<
             model,
             effort: request.effort ?? undefined,
             ...(request.worktree == null ? {} : { worktree: request.worktree }),
-            // An app has no mode of its own, so its threads ask whatever the project's default is.
-            opener: { autonomy: "ask", afterPlan: null },
-            // A project's preset can start servers the human turned off, and nobody is asked here.
-            presetId: null,
             openedFrom: app,
           }).pipe(
             Effect.mapError(
