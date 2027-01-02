@@ -347,6 +347,30 @@ describe("a Codex run", () => {
     }).pipe(Effect.scoped),
   )
 
+  it.live("says when Codex answers with another model", () =>
+    Effect.gen(function* () {
+      const codex = yield* fakeCodex
+      const notices: Array<string> = []
+      const run = yield* startCodexRun(codex.connect)(
+        runOptions(allow, { onNotice: (text) => Effect.sync(() => void notices.push(text)) }),
+      )
+      yield* run.send({ text: "Go", attachments: [] })
+      yield* waitFor(codex)("turn/start")
+      yield* codex.notify("model/rerouted", {
+        threadId: "thread-1",
+        turnId: "turn-1",
+        fromModel: "gpt-test",
+        toModel: "gpt-safe",
+        reason: "highRiskCyberActivity",
+      })
+      yield* eventually(
+        "the notice",
+        Effect.sync(() => (notices.length > 0 ? true : undefined)),
+      )
+      assert.match(notices[0] ?? "", /gpt-safe this turn instead of gpt-test/)
+    }).pipe(Effect.scoped),
+  )
+
   it.live("compacts when asked to, and keeps what it was going to be told", () =>
     Effect.gen(function* () {
       const codex = yield* fakeCodex
