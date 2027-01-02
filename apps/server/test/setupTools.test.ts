@@ -3,6 +3,7 @@ import {
   alwaysAsks,
   DEFAULT_PROJECT_SETTINGS,
   type McpServer,
+  type Preset,
   type Project,
   type ScheduledTask,
   SETUP_ASKS,
@@ -18,6 +19,7 @@ const setup = (
 ) => {
   const editor: Record<string, unknown> = { fontSize: 13, wordWrap: false }
   const tasks: Array<ScheduledTask> = []
+  let presets: ReadonlyArray<Preset> = []
   const asked: Array<ToolPermissionRequest> = []
   const done: Array<ReadonlyArray<unknown>> = []
   let project = {
@@ -42,7 +44,26 @@ const setup = (
     project: Effect.sync(() => project),
     rename: (name) => Effect.sync(() => void (project = { ...project, name })),
     save: (settings) => Effect.sync(() => void (project = { ...project, settings })),
-    servers: Effect.succeed([server]),
+    servers: Effect.succeed([server, { ...server, name: "studio", enabled: false }]),
+    skills: Effect.succeed([
+      { name: "luau", description: "Writes Luau." },
+      { name: "rojo", description: "Syncs files." },
+    ]),
+    presets: Effect.sync(() => presets),
+    checkPreset: (draft) =>
+      presets.some((each) => each.name === draft.name && each.id !== draft.id)
+        ? Effect.fail("that name is taken.")
+        : Effect.void,
+    savePreset: (draft) =>
+      Effect.sync(() => {
+        const id = draft.id ?? `preset-${presets.length + 1}`
+        presets = [
+          ...presets.filter((each) => each.id !== id),
+          { ...draft, id, updatedAt: "2027-01-04T12:00:00Z" },
+        ]
+      }),
+    removePreset: (id) =>
+      Effect.sync(() => void (presets = presets.filter((each) => each.id !== id))),
     addServer: record("add"),
     turnServer: record("turn"),
     removeServer: record("remove"),
@@ -85,7 +106,7 @@ const setup = (
           : ({ behavior: "deny", message: "The human said no." } as const)
       }),
   })
-  return { call, asked, done, editor, tasks, project: () => project }
+  return { call, asked, done, editor, tasks, project: () => project, presets: () => presets }
 }
 
 describe("project and MCP server tools", () => {
@@ -267,4 +288,106 @@ describe("project and MCP server tools", () => {
       ],
     )
   })
+})
+
+describe("preset tool", () => {
+  const roblox = {
+    action: "create",
+    name: "Roblox",
+    description: "Luau games",
+    skills: [
+      { name: "luau", use: "first" },
+      { name: "rojo", use: "optional" },
+    ],
+    mcp_servers: ["studio"],
+    instructions: "Test in Studio.",
+  }
+
+  it.effect("lists the presets and what one can use, without asking", () =>
+    Effect.gen(function* () {
+      const { call, asked } = setup()
+      const listed = yield* call("preset_update", { action: "list" })
+      assert.isFalse(listed.isError)
+      assert.include(listed.text, "luau: Writes Luau.")
+      assert.include(listed.text, "studio (off)")
+      assert.strictEqual(asked.length, 0)
+    }),
+  )
+
+  it.effect("creates, changes only what it is given, renames and deletes", () =>
+    Effect.gen(function* () {
+      const { call, asked, presets } = setup()
+      assert.isFalse((yield* call("preset_update", roblox)).isError)
+      const changed = yield* call("preset_update", {
+        action: "update",
+        name: "roblox",
+        new_name: "Games",
+        skills: [{ name: "luau", use: "optional" }],
+      })
+      assert.isFalse(changed.isError)
+      const [preset] = presets()
+      assert.lengthOf(presets(), 1)
+      assert.strictEqual(preset?.name, "Games")
+      assert.deepStrictEqual(preset?.skills, [{ name: "luau", use: "optional" }])
+      assert.deepStrictEqual(preset?.mcpServers, ["studio"])
+      assert.strictEqual(preset?.instructions, "Test in Studio.")
+
+      const shown = setupCall(asked[1]?.toolName ?? "", asked[1]?.input)
+      assert.deepStrictEqual(shown?.rows, [
+        { label: "Name", value: "Roblox" },
+        { label: "New name", value: "Games" },
+        { label: "Skills", value: "luau (optional)" },
+        { label: "Skills removed", value: "rojo" },
+      ])
+      yield* call("preset_update", { action: "delete", name: "Games" })
+      assert.lengthOf(presets(), 0)
+      assert.isTrue(asked.every(({ toolName, input }) => alwaysAsks(toolName, input)))
+      assert.lengthOf(asked, 3)
+    }),
+  )
+
+  it.effect("does not ask about what cannot be saved", () =>
+    Effect.gen(function* () {
+      const { call, asked } = setup()
+      for (const change of [
+        { ...roblox, skills: [{ name: "nope", use: "first" }] },
+        { ...roblox, mcp_servers: ["nope"] },
+        { ...roblox, action: "update" },
+        { action: "create" },
+        { ...roblox, name: "a\nb" },
+      ]) {
+        assert.isTrue((yield* call("preset_update", change)).isError)
+      }
+      assert.strictEqual(asked.length, 0)
+    }),
+  )
+
+  it.effect("saves nothing once the human says no", () =>
+    Effect.gen(function* () {
+      const { call, presets } = setup(false)
+      assert.isTrue((yield* call("preset_update", roblox)).isError)
+      assert.lengthOf(presets(), 0)
+    }),
+  )
+
+  it.effect("a scheduled thread says which preset it takes and what that starts", () =>
+    Effect.gen(function* () {
+      const { call, asked, tasks } = setup()
+      yield* call("preset_update", roblox)
+      const at = "2027-01-05T09:00"
+      const unknown = yield* call("schedule_task", {
+        action: "create",
+        prompt: "Play it",
+        at,
+        preset: "Unity",
+      })
+      assert.isTrue(unknown.isError)
+      assert.lengthOf(asked, 1)
+      yield* call("schedule_task", { action: "create", prompt: "Play it", at, preset: "roblox" })
+      assert.strictEqual(tasks[0]?.presetId, "preset-1")
+      const rows = setupCall(asked[1]?.toolName ?? "", asked[1]?.input)?.rows ?? []
+      assert.deepInclude(rows, { label: "Preset", value: "Roblox" })
+      assert.deepInclude(rows, { label: "MCP servers started", value: "studio" })
+    }),
+  )
 })

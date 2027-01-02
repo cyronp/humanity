@@ -4,9 +4,14 @@ import {
   AgentProvider,
   COLOR_THEME_IDS,
   ColorScheme,
+  DEFAULT_PRESET_ICON,
+  findPreset,
   colorThemeName,
   describeWhen,
   isNoProject,
+  MAX_PRESET_DESCRIPTION,
+  MAX_PRESET_INSTRUCTIONS,
+  MAX_PRESET_NAME,
   MAX_SCHEDULED_TASKS,
   MAX_CHECK_SUITES,
   MAX_SETUP_SCRIPT_LENGTH,
@@ -15,15 +20,21 @@ import {
   type McpTransportInput,
   McpUrl,
   MergeMethod,
+  type Preset,
+  PRESET_ICONS,
+  PresetDraft,
+  PresetSkillUse,
   type Project,
   type ProjectSettings,
   ReasoningEffort,
   type ScheduledTask,
   ScheduleRepeat,
   secretsInLine,
+  serversStartedBy,
   SETTINGS_PART_NAMES,
   SETUP_ASKS,
   type SetupToolName,
+  type Skill,
   type ThemeChange,
 } from "@humanity/contracts"
 import { Effect, Option, Schema } from "effect"
@@ -95,6 +106,51 @@ export const SETUP_TOOL_DEFINITIONS = [
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
   },
   {
+    name: "preset_update",
+    title: "Change the presets",
+    description:
+      "Creates, changes or deletes a preset, when the human asks: the skills, MCP servers and instructions a new thread starts with for one kind of work. The human always confirms it. `list` shows the presets, and the skills and servers one can use. `update` changes only the fields it gets; a list replaces the whole list. Running threads keep the preset they started with. Never put a key or token in it.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        action: { type: "string", enum: ["list", "create", "update", "delete"] },
+        name: { type: "string", maxLength: MAX_PRESET_NAME },
+        new_name: { type: "string", maxLength: MAX_PRESET_NAME },
+        icon: { type: "string", enum: [...PRESET_ICONS] },
+        description: {
+          type: "string",
+          maxLength: MAX_PRESET_DESCRIPTION,
+          description: "One line: which work it is for.",
+        },
+        skills: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              name: { type: "string" },
+              use: {
+                type: "string",
+                enum: [...PresetSkillUse.literals],
+                description: "`first`: read before starting. `optional`: only when needed.",
+              },
+            },
+            required: ["name", "use"],
+            additionalProperties: false,
+          },
+        },
+        mcp_servers: { type: "array", items: { type: "string" } },
+        instructions: {
+          type: "string",
+          maxLength: MAX_PRESET_INSTRUCTIONS,
+          description: "For any agent and model: name skills, not slash commands.",
+        },
+      },
+      required: ["action"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+  },
+  {
     name: "settings_update",
     title: "Change Humanity's settings",
     description:
@@ -142,6 +198,10 @@ export const SETUP_TOOL_DEFINITIONS = [
         model: { type: "string" },
         effort: { type: "string", enum: [...ReasoningEffort.literals] },
         worktree: { type: "boolean", description: "Give each thread a worktree of its own." },
+        preset: {
+          type: "string",
+          description: "A preset's name. Leave out for the project's default.",
+        },
         bind_to_current_thread: {
           type: "boolean",
           description: "Post each scheduled run into this thread instead of opening a new one.",
@@ -227,6 +287,18 @@ const ServerArgs = Schema.Struct({
   url: Schema.optional(McpUrl),
 })
 
+const PresetArgs = Schema.Struct({
+  action: Schema.Literals(["list", "create", "update", "delete"]),
+  name: Schema.optional(PresetDraft.fields.name),
+  new_name: Schema.optional(PresetDraft.fields.name),
+  icon: Schema.optional(PresetDraft.fields.icon),
+  description: Schema.optional(PresetDraft.fields.description),
+  skills: Schema.optional(PresetDraft.fields.skills),
+  mcp_servers: Schema.optional(PresetDraft.fields.mcpServers),
+  instructions: Schema.optional(PresetDraft.fields.instructions),
+})
+type PresetArgs = typeof PresetArgs.Type
+
 const SettingsArgs = Schema.Struct({
   part: Schema.Literals(SETTINGS_PART_NAMES),
   settings: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
@@ -249,6 +321,7 @@ const ScheduleArgs = Schema.Struct({
   model: Schema.optional(Schema.String),
   effort: Schema.optional(ReasoningEffort),
   worktree: Schema.optional(Schema.Boolean),
+  preset: Schema.optional(Schema.String),
   bind_to_current_thread: Schema.optional(Schema.Boolean),
   id: Schema.optional(Schema.String),
 })
@@ -276,6 +349,7 @@ export interface ScheduleDraft {
   readonly model: string | undefined
   readonly effort: ReasoningEffort | null
   readonly worktree: boolean
+  readonly presetId?: string | undefined
   readonly bindToCurrentThread?: boolean
 }
 
@@ -295,6 +369,11 @@ export interface SetupSource {
   readonly addServer: (name: string, transport: McpTransportInput) => Effect.Effect<unknown, string>
   readonly turnServer: (name: string, on: boolean) => Effect.Effect<unknown, string>
   readonly removeServer: (name: string) => Effect.Effect<unknown, string>
+  readonly skills: Effect.Effect<ReadonlyArray<Pick<Skill, "name" | "description">>>
+  readonly presets: Effect.Effect<ReadonlyArray<Preset>>
+  readonly checkPreset: (draft: PresetDraft) => Effect.Effect<void, string>
+  readonly savePreset: (draft: PresetDraft) => Effect.Effect<unknown, string>
+  readonly removePreset: (id: string) => Effect.Effect<unknown>
   readonly settings: SettingsSource
   readonly setTheme: (change: ThemeChange) => Effect.Effect<{ readonly heard: boolean }>
   readonly schedules: Effect.Effect<ReadonlyArray<ScheduledTask>>
@@ -355,6 +434,42 @@ const describeProject = ({ name, settings }: Project): string =>
     null,
     2,
   )
+
+export const unknownPreset = (
+  name: string | undefined,
+  presets: ReadonlyArray<Pick<Preset, "name">>,
+): string =>
+  `${name === undefined ? "pass the preset's `name`" : `no preset is named "${name}"`}. ${
+    presets.length === 0
+      ? "There is none yet."
+      : `There are: ${presets.map((preset) => preset.name).join(", ")}.`
+  }`
+
+const describePreset = (preset: Preset) => ({
+  name: preset.name,
+  icon: preset.icon,
+  description: preset.description,
+  skills: preset.skills,
+  mcp_servers: preset.mcpServers,
+  instructions: preset.instructions,
+})
+
+const withPresetChange = (preset: PresetDraft, change: PresetArgs): PresetDraft => ({
+  ...(preset.id === undefined ? {} : { id: preset.id }),
+  name: change.new_name ?? preset.name,
+  icon: change.icon ?? preset.icon,
+  description: change.description ?? preset.description,
+  skills: change.skills ?? preset.skills,
+  mcpServers: change.mcp_servers ?? preset.mcpServers,
+  instructions: change.instructions ?? preset.instructions,
+})
+
+const SKILL_DESCRIPTION_IN_LIST = 120
+
+const shortened = (words: string): string =>
+  words.length <= SKILL_DESCRIPTION_IN_LIST
+    ? words
+    : `${words.slice(0, SKILL_DESCRIPTION_IN_LIST).trimEnd()}…`
 
 export const makeSetupTools = (source: SetupSource) => {
   const allowed = (tool: SetupToolName, input: object, toolUseId: string | undefined) =>
@@ -440,6 +555,116 @@ export const makeSetupTools = (source: SetupSource) => {
           yield* source.turnServer(name, action === "enable")
           return ok(`Turned ${action === "enable" ? "on" : "off"} "${name}".`)
       }
+    }).pipe(Effect.catch((reason) => Effect.succeed(fail(`Nothing changed: ${reason}`))))
+
+  const preset = (args: unknown, toolUseId: string | undefined) =>
+    Effect.gen(function* () {
+      const decoded = Schema.decodeUnknownOption(PresetArgs)(args)
+      if (Option.isNone(decoded)) {
+        return fail(
+          `Nothing changed: the arguments do not match preset_update's input schema. A name has at most ${MAX_PRESET_NAME} characters, a description is one line, and each skill has a \`name\` and a \`use\` (first or optional).`,
+        )
+      }
+      const change = decoded.value
+      const { action, name } = change
+      const known = yield* source.presets
+      const skills = yield* source.skills
+      const servers = (yield* source.servers).filter((each) => each.source === "humanity")
+      if (action === "list") {
+        return ok(
+          JSON.stringify(
+            {
+              presets: known.map(describePreset),
+              skills: [...new Map(skills.map((skill) => [skill.name, skill])).values()].map(
+                (skill) => `${skill.name}: ${shortened(skill.description)}`,
+              ),
+              mcp_servers: servers.map((each) => `${each.name}${each.enabled ? "" : " (off)"}`),
+            },
+            null,
+            2,
+          ),
+        )
+      }
+      if (name === undefined) return fail(`Nothing changed: ${unknownPreset(undefined, known)}`)
+      const current = findPreset(known, name)
+      if (action !== "create" && current === undefined) {
+        return fail(`Nothing changed: ${unknownPreset(name, known)}`)
+      }
+      if (action === "create" && change.new_name !== undefined) {
+        return fail("Nothing changed: `new_name` is only for `update`.")
+      }
+      if (action === "delete" && current !== undefined) {
+        const decision = yield* allowed("preset_update", { action, name: current.name }, toolUseId)
+        if (decision.behavior === "deny") return fail(decision.message)
+        yield* source.removePreset(current.id)
+        return ok(`Deleted "${current.name}".`)
+      }
+      const missingSkills = (change.skills ?? [])
+        .map((skill) => skill.name)
+        .filter(
+          (each) =>
+            !skills.some((skill) => skill.name === each) &&
+            current?.skills.some((skill) => skill.name === each) !== true,
+        )
+      if (missingSkills.length > 0) {
+        return fail(
+          `Nothing changed: there is no skill named ${missingSkills.join(", ")}. \`list\` shows the skills there are.`,
+        )
+      }
+      const missingServers = (change.mcp_servers ?? []).filter(
+        (each) =>
+          !servers.some((server) => server.name === each) &&
+          current?.mcpServers.includes(each) !== true,
+      )
+      if (missingServers.length > 0) {
+        return fail(
+          `Nothing changed: Humanity has no MCP server named ${missingServers.join(", ")}. mcp_server_update adds one.`,
+        )
+      }
+      const { action: _, name: __, description, ...fields } = change
+      if (action === "update" && Object.keys(fields).length === 0 && description === undefined) {
+        return fail("Nothing changed: pass what should change.")
+      }
+      const draftFrom = (presets: ReadonlyArray<Preset>): PresetDraft | undefined => {
+        if (action === "update") {
+          const latest = presets.find((each) => each.id === current?.id)
+          return latest === undefined ? undefined : withPresetChange(latest, change)
+        }
+        return withPresetChange(
+          {
+            name,
+            icon: DEFAULT_PRESET_ICON,
+            description: "",
+            skills: [],
+            mcpServers: [],
+            instructions: "",
+          },
+          change,
+        )
+      }
+      const wanted = draftFrom(known)
+      if (wanted === undefined) return fail(`Nothing changed: ${unknownPreset(name, known)}`)
+      yield* source.checkPreset(wanted)
+      const decision = yield* allowed(
+        "preset_update",
+        {
+          action,
+          name: current !== undefined && action === "update" ? current.name : name,
+          ...(description === undefined ? {} : { about: description }),
+          ...fields,
+          ...(action === "update" && current !== undefined
+            ? { was: { skills: current.skills, mcp_servers: current.mcpServers } }
+            : {}),
+        },
+        toolUseId,
+      )
+      if (decision.behavior === "deny") return fail(decision.message)
+      const draft = draftFrom(yield* source.presets)
+      if (draft === undefined) return fail("Nothing changed: the preset was deleted meanwhile.")
+      yield* source.savePreset(draft)
+      return ok(
+        `${action === "create" ? "Created" : "Changed"} "${draft.name}". New threads can start with it.`,
+      )
     }).pipe(Effect.catch((reason) => Effect.succeed(fail(`Nothing changed: ${reason}`))))
 
   const settings = (args: unknown, toolUseId: string | undefined) =>
@@ -531,7 +756,25 @@ export const makeSetupTools = (source: SetupSource) => {
         return fail(`Nothing was scheduled: this project already has ${tasks.length}.`)
       }
       const title = wanted.title ?? wanted.prompt.split("\n")[0]?.slice(0, 80) ?? "Scheduled thread"
-      const decision = yield* allowed("schedule_task", { ...wanted, title }, toolUseId)
+      const presets = wanted.preset === undefined ? [] : yield* source.presets
+      const preset = wanted.preset === undefined ? undefined : findPreset(presets, wanted.preset)
+      if (wanted.preset !== undefined && preset === undefined) {
+        return fail(`Nothing was scheduled: ${unknownPreset(wanted.preset, presets)}`)
+      }
+      if (preset !== undefined && wanted.bind_to_current_thread === true) {
+        return fail("Nothing was scheduled: this thread keeps the preset it started with.")
+      }
+      const starts = preset === undefined ? [] : serversStartedBy(preset, yield* source.servers)
+      const decision = yield* allowed(
+        "schedule_task",
+        {
+          ...wanted,
+          title,
+          ...(preset === undefined ? {} : { preset: preset.name }),
+          ...(starts.length === 0 ? {} : { starts }),
+        },
+        toolUseId,
+      )
       if (decision.behavior === "deny") return fail(decision.message)
       const task = yield* source.schedule({
         title,
@@ -542,6 +785,7 @@ export const makeSetupTools = (source: SetupSource) => {
         model: wanted.model,
         effort: wanted.effort ?? null,
         worktree: wanted.worktree === true,
+        ...(preset === undefined ? {} : { presetId: preset.id }),
         ...(wanted.bind_to_current_thread === true ? { bindToCurrentThread: true } : {}),
       })
       return ok(`Scheduled:\n${describeTask(task)}\nThe human sees it in Settings, under Chat.`)
@@ -591,6 +835,7 @@ export const makeSetupTools = (source: SetupSource) => {
   > = {
     project_update: project,
     mcp_server_update: server,
+    preset_update: preset,
     settings_update: settings,
     theme_set: theme,
     schedule_task: schedule,
