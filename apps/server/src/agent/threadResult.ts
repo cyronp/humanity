@@ -139,7 +139,8 @@ export const formatThreadResult = (options: {
   readonly status: SessionStatus
   readonly messages: ReadonlyArray<ChatMessage>
   readonly calls?: ReadonlyArray<ToolCall> | undefined
-  readonly waitedOut: boolean
+  /** The wait that ran out, in words. */
+  readonly waitedOut: string | undefined
   readonly waitsFor?: ReadonlyArray<string> | undefined
   readonly blocked?: boolean | undefined
 }): string => {
@@ -159,8 +160,8 @@ export const formatThreadResult = (options: {
   const error = options.status === "error" ? lastError(options.messages) : undefined
   return [
     `Thread "${options.title}": ${
-      options.waitedOut && options.status === "running"
-        ? `still working after ${THREAD_RESULT_MAX_WAIT_MS / 60_000} minutes. Call ${THREAD_RESULT_TOOL_NAME} again to keep waiting.`
+      options.waitedOut !== undefined && options.status === "running"
+        ? `still working after ${options.waitedOut}. Call ${THREAD_RESULT_TOOL_NAME} again to keep waiting.`
         : HOW_IT_STOPPED[options.status]
     }`,
     ...(error === undefined ? [] : [`The error: ${error}`]),

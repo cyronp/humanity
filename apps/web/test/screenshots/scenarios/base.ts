@@ -98,6 +98,7 @@ export interface BaseOptions {
 export const baseHandlers = (options: BaseOptions): MockHandlers => ({
   "App.events": () => pending,
   "App.schedules": () => value([]),
+  "App.outsideApps": () => value([]),
   "Preview.pageUrl": ({ html }: { readonly html: string }) =>
     value(`data:text/html;charset=utf-8,${encodeURIComponent(html + PAGE_SCROLLBAR)}`),
   "Projects.environment": () => value({ variables: [] }),

@@ -23,13 +23,18 @@ import { AuthToken } from "../AuthToken.ts"
 import {
   answerMcp,
   HumanityMcp,
+  type HumanityTools,
   MCP_PARSE_ERROR,
   MCP_PATH,
   type McpReply,
 } from "../mcp/HumanityMcp.ts"
 import { McpGatewayRoutes } from "../mcp/gateway.ts"
+import { OUTSIDE_PATH, OutsideApps } from "../mcp/OutsideApps.ts"
+import { makeOutsideTools } from "../mcp/outsideTools.ts"
 import { ServerConfig } from "../ServerConfig.ts"
 import { GitLabService } from "../services/GitLabService.ts"
+import { ProjectService } from "../services/ProjectService.ts"
+import { SessionService } from "../services/SessionService.ts"
 import { SpeechService } from "../speech/SpeechService.ts"
 
 const gzipAsync = promisify(gzip)
@@ -164,31 +169,59 @@ export const mcpHeldOpen = (
     )
   })
 
+const answerPost = (
+  request: HttpServerRequest.HttpServerRequest,
+  tools: HumanityTools | undefined,
+) => {
+  if (tools === undefined) return Effect.succeed(unauthorized)
+  return request.text.pipe(
+    Effect.flatMap((text) => {
+      const answer = Effect.try({
+        try: (): unknown => JSON.parse(text),
+        catch: () => MCP_PARSE_ERROR,
+      }).pipe(
+        Effect.flatMap((body) => answerMcp(tools, body)),
+        Effect.catch((reply) => Effect.succeed(reply)),
+      )
+      return request.headers["accept"]?.includes(EVENT_STREAM) === true
+        ? mcpHeldOpen(answer)
+        : Effect.map(answer, mcpJson)
+    }),
+    Effect.orElseSucceed(() => HttpServerResponse.empty({ status: 400 })),
+  )
+}
+
 const McpRoute = HttpRouter.use(
   Effect.fn(function* (router) {
     const mcp = yield* HumanityMcp
-    yield* router.add("POST", MCP_PATH, (request) => {
-      const tools = mcp.toolsFor(request.headers["authorization"])
-      if (tools === undefined) return Effect.succeed(unauthorized)
-      return request.text.pipe(
-        Effect.flatMap((text) => {
-          const answer = Effect.try({
-            try: (): unknown => JSON.parse(text),
-            catch: () => MCP_PARSE_ERROR,
-          }).pipe(
-            Effect.flatMap((body) => answerMcp(tools, body)),
-            Effect.catch((reply) => Effect.succeed(reply)),
-          )
-          return request.headers["accept"]?.includes(EVENT_STREAM) === true
-            ? mcpHeldOpen(answer)
-            : Effect.map(answer, mcpJson)
-        }),
-        Effect.orElseSucceed(() => HttpServerResponse.empty({ status: 400 })),
-      )
-    })
+    const apps = yield* OutsideApps
+    const projects = yield* ProjectService
+    const sessions = yield* SessionService
+    yield* router.add("POST", MCP_PATH, (request) =>
+      answerPost(request, mcp.toolsFor(request.headers["authorization"])),
+    )
+    yield* router.add("POST", OUTSIDE_PATH, (request) =>
+      Effect.flatMap(apps.appFor(request.headers["authorization"]), (app) =>
+        answerPost(
+          request,
+          app === undefined
+            ? undefined
+            : {
+                outside: makeOutsideTools({
+                  app,
+                  apps,
+                  projects: projects.list,
+                  threads: sessions.outside,
+                }),
+              },
+        ),
+      ),
+    )
     const postOnly = HttpServerResponse.empty({ status: 405, headers: { allow: "POST" } })
-    yield* router.add("GET", MCP_PATH, postOnly)
-    yield* router.add("DELETE", MCP_PATH, postOnly)
+    for (const path of [MCP_PATH, OUTSIDE_PATH] as const) {
+      yield* router.add("GET", path, postOnly)
+      yield* router.add("DELETE", path, postOnly)
+    }
   }),
 )
 

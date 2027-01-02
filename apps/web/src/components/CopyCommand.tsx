@@ -7,9 +7,12 @@ import { useCopy } from "@/lib/clipboard"
 
 export function CopyCommand({
   command,
+  label,
   className,
 }: {
   readonly command: string
+  /** Says what the text is, for one that is not a command. */
+  readonly label?: string
   readonly className?: string
 }) {
   const { copied, copy } = useCopy()
@@ -21,8 +24,11 @@ export function CopyCommand({
         className,
       )}
     >
-      <span className="text-muted-foreground select-none" aria-hidden="true">
-        $
+      <span
+        className="shrink-0 text-muted-foreground select-none"
+        aria-hidden={label === undefined ? true : undefined}
+      >
+        {label ?? "$"}
       </span>
       <ScrollArea orientation="horizontal" className="min-w-0 flex-1">
         <code className="block py-1 whitespace-pre">{command}</code>
@@ -33,7 +39,7 @@ export function CopyCommand({
           variant="ghost"
           size="icon-sm"
           onClick={() => void copy(command)}
-          aria-label={copied ? "Copied" : `Copy "${command}"`}
+          aria-label={copied ? "Copied" : `Copy ${label ?? `"${command}"`}`}
         >
           {copied ? <Check /> : <Copy />}
         </Button>

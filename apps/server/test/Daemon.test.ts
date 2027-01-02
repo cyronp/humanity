@@ -255,6 +255,43 @@ describe("daemon", () => {
     }),
   )
 
+  it.live("lets an outside app in with its own key, to its own tools", () =>
+    Effect.gen(function* () {
+      const home = yield* tempDir()
+
+      yield* Effect.gen(function* () {
+        const client = yield* RpcClient.make(HumanityRpcs, { flatten: true })
+        const http = yield* HttpClient.HttpClient
+        const daemonToken = (yield* AuthToken).value
+        const { app, key, url } = yield* client("App.addOutsideApp", { name: "Claude desktop" })
+        assert.isTrue(url.endsWith("/mcp/apps"))
+        const list = (path: string, token: string) =>
+          http.post(path, {
+            headers: { authorization: `Bearer ${token}` },
+            body: HttpBody.jsonUnsafe({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+          })
+
+        const allowed = yield* list("/mcp/apps", key)
+        assert.strictEqual(allowed.status, 200)
+        const { result } = (yield* allowed.json) as unknown as {
+          readonly result: { readonly tools: ReadonlyArray<{ readonly name: string }> }
+        }
+        assert.include(
+          result.tools.map((tool) => tool.name),
+          "project_list",
+        )
+        // Its key opens nothing else of Humanity's, and no other key opens this.
+        assert.strictEqual((yield* list("/mcp", key)).status, 401)
+        assert.strictEqual(yield* handshake(yield* rpcUrl(key)), "rejected")
+        assert.strictEqual((yield* list("/mcp/apps", daemonToken)).status, 401)
+        assert.strictEqual((yield* list("/mcp/apps", "")).status, 401)
+
+        yield* client("App.removeOutsideApp", { id: app.id })
+        assert.strictEqual((yield* list("/mcp/apps", key)).status, 401)
+      }).pipe(Effect.provide(ClientProtocol.pipe(Layer.provideMerge(daemon(home)))))
+    }),
+  )
+
   it.live("answers the auth check for the web app", () =>
     Effect.gen(function* () {
       const home = yield* tempDir()

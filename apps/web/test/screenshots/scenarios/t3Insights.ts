@@ -58,6 +58,21 @@ export const settingsVoice: Scenario = {
 
 export const settingsMcp: Scenario = {
   ...baseScenario({
+    "App.outsideApps": () =>
+      value([
+        {
+          id: "o1",
+          name: "Claude desktop",
+          createdAt: "2026-12-20T09:00:00.000Z",
+          lastUsedAt: new Date(Date.now() - 8 * 60_000).toISOString(),
+        },
+      ]),
+    "App.addOutsideApp": ({ name }: { readonly name: string }) =>
+      value({
+        app: { id: "o2", name, createdAt: new Date().toISOString(), lastUsedAt: null },
+        url: "http://127.0.0.1:7420/mcp/apps",
+        key: "example-key-shown-once",
+      }),
     "Extensions.signInMcpServer": () => value("https://linear.example/authorize"),
     "Extensions.checkMcpServer": ({ name }: { readonly name: string }) =>
       value(

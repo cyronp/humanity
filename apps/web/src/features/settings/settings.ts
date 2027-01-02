@@ -247,7 +247,14 @@ export const SECTION_INFO: Record<
   },
   mcp: {
     label: "MCP",
-    keywords: ["model context protocol", "servers", "tools", "integrations", "extensions"],
+    keywords: [
+      "model context protocol",
+      "servers",
+      "tools",
+      "integrations",
+      "extensions",
+      "other apps",
+    ],
   },
   skills: {
     label: "Skills",

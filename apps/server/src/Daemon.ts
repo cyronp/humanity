@@ -61,6 +61,7 @@ import { LibraryService } from "./services/LibraryService.ts"
 import { LimitHandoffService } from "./services/LimitHandoffService.ts"
 import { ApprovalService } from "./services/ApprovalService.ts"
 import { ExtensionsService } from "./services/ExtensionsService.ts"
+import { OutsideApps } from "./mcp/OutsideApps.ts"
 import { ForgeSync } from "./services/ForgeSync.ts"
 import { GitHubService } from "./services/GitHubService.ts"
 import { GitHubToken } from "./services/GitHubToken.ts"
@@ -136,7 +137,7 @@ export const Services = Layer.mergeAll(
     Layer.provideMerge(DecisionRepo.layer),
     Layer.provideMerge(SessionEvents.layer),
     Layer.provideMerge(ProviderAccounts.layer),
-    Layer.provideMerge(ExtensionsService.layer),
+    Layer.provideMerge(Layer.mergeAll(ExtensionsService.layer, OutsideApps.layer)),
     Layer.provideMerge(AgentCliService.layer),
   ),
 )
