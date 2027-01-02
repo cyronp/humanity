@@ -543,7 +543,7 @@ function ArenaRow({
           onClick={onPick}
           className="flex min-w-0 items-center gap-2 rounded-lg px-1 py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <ProviderIcon provider={run.provider} className="size-4 shrink-0" />
+          <ProviderIcon provider={run.provider} model={run.model} className="size-4 shrink-0" />
           <span className="flex min-w-0 flex-col">
             <span className="flex items-center gap-1.5">
               <span className="truncate text-sm font-medium text-foreground">{name}</span>

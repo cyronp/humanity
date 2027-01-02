@@ -6,6 +6,7 @@ import {
   CLI_RESUME_ARGS,
   type ChatMessage,
   CliOpenUnavailable,
+  isBuiltIn,
   type MessageContent,
   PROVIDER_NAMES,
   type Session,
@@ -176,7 +177,9 @@ export const makeCliHandover = (deps: {
 
     const watch = (sessionId: string, provider: AgentProvider, file: string | undefined) =>
       Effect.gen(function* () {
-        if (file === undefined || !CLI_LIVE_PROVIDERS.includes(provider)) return
+        if (file === undefined || !isBuiltIn(provider) || !CLI_LIVE_PROVIDERS.includes(provider)) {
+          return
+        }
         yield* stopWatching(sessionId)
         let seen = yield* cli.changedAt(file)
         const loop = Effect.gen(function* () {
@@ -199,21 +202,22 @@ export const makeCliHandover = (deps: {
 
     const launchFor = (session: Session) =>
       Effect.gen(function* () {
-        const name = PROVIDER_NAMES[session.provider]
-        const resume = CLI_RESUME_ARGS[session.provider]
-        if (resume === undefined) {
+        const { provider } = session
+        const name = PROVIDER_NAMES[provider]
+        const resume = isBuiltIn(provider) ? CLI_RESUME_ARGS[provider] : undefined
+        if (!isBuiltIn(provider) || resume === undefined) {
           return yield* refused(`${name} threads can't be continued in its CLI yet.`)
         }
         if (session.sdkSessionId === null) {
           return yield* refused(`This thread has no ${name} session yet. Send it a message first.`)
         }
-        const command = CLI_COMMANDS[session.provider]
+        const command = CLI_COMMANDS[provider]
         const launch = locateCli(command)
         if (launch === undefined) {
           return yield* refused(`${name}'s CLI (${command}) was not found.`)
         }
         const configDir = yield* deps.accountDir(session)
-        const variable = CLI_CONFIG_VARIABLES[session.provider]
+        const variable = CLI_CONFIG_VARIABLES[provider]
         const env: Record<string, string> =
           configDir === undefined || variable === undefined
             ? {}

@@ -1,4 +1,4 @@
-import type { AgentProvider } from "@humanity/contracts"
+import type { BuiltInProvider } from "@humanity/contracts"
 import { AsyncResult } from "effect/reactivity"
 import { accountLine } from "./accounts/summary.ts"
 import { useAccounts } from "./accounts/useAccounts.ts"
@@ -26,7 +26,7 @@ const STATES = {
   Unavailable: "unavailable",
 } as const satisfies Record<string, AccountState>
 
-export const useProviderAccounts = (provider: AgentProvider): ProviderAccounts => {
+export const useProviderAccounts = (provider: BuiltInProvider): ProviderAccounts => {
   const { result, remove: _remove, ...actions } = useAccounts(provider)
   return {
     ...actions,

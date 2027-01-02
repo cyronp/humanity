@@ -9,7 +9,7 @@ describe("offeredProviders", () => {
       offeredProviders(
         ALL,
         "claude-code",
-        { "claude-code": true, codex: false, kiro: true, antigravity: true },
+        { "claude-code": true, codex: false, kiro: true, antigravity: true, acp: false },
         false,
       ),
     ).toEqual(["claude-code", "kiro", "antigravity"])
@@ -20,7 +20,7 @@ describe("offeredProviders", () => {
       offeredProviders(
         ALL,
         "codex",
-        { "claude-code": true, codex: false, kiro: false, antigravity: false },
+        { "claude-code": true, codex: false, kiro: false, antigravity: false, acp: false },
         false,
       ),
     ).toEqual(["claude-code", "codex"])
@@ -31,7 +31,7 @@ describe("offeredProviders", () => {
       offeredProviders(
         ALL,
         "antigravity",
-        { "claude-code": true, codex: true, kiro: true, antigravity: true },
+        { "claude-code": true, codex: true, kiro: true, antigravity: true, acp: false },
         true,
       ),
     ).toEqual(["antigravity"])

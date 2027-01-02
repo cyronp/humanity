@@ -1,5 +1,5 @@
 import {
-  type AgentProvider,
+  type BuiltInProvider,
   BrowserPreferences,
   CLI_COMMANDS,
   DEFAULT_EDITOR_PREFERENCES,
@@ -33,7 +33,7 @@ import { setCliOverrides } from "../agent/installedCli.ts"
 const applyCliPaths = (paths: CliPathPreferences) =>
   setCliOverrides(
     Object.fromEntries(
-      (Object.keys(paths) as Array<AgentProvider>).map((provider) => [
+      (Object.keys(paths) as Array<BuiltInProvider>).map((provider) => [
         CLI_COMMANDS[provider],
         paths[provider],
       ]),

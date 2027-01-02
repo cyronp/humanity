@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react"
 import {
+  BuiltInProvider,
   DEFAULT_TERMINAL_PREFERENCES,
   type ProviderAccount,
   type TerminalInfo,
@@ -15,7 +16,7 @@ import { Switch } from "@/components/ui/switch"
 import { accountLine } from "@/features/providers/accounts/summary"
 import { useAccounts } from "@/features/providers/accounts/useAccounts"
 import { useSignIn } from "@/features/providers/accounts/useSignIn"
-import { PROVIDER_IDS, PROVIDERS, type ProviderId } from "@/features/providers/ProviderIcon"
+import { PROVIDERS } from "@/features/providers/ProviderIcon"
 import { openSettings } from "@/features/settings/settings"
 import { terminalPreferencesAtom } from "@/features/terminal/atoms"
 import { TerminalView } from "@/features/terminal/TerminalView"
@@ -28,7 +29,7 @@ export function AgentsStep({ claudeReady }: { readonly claudeReady: boolean }) {
     <div className="well overflow-hidden smooth-16">
       <ScrollArea viewportClassName="max-h-[min(24rem,50svh)]">
         <ul aria-label="Agents" className="flex flex-col p-1">
-          {PROVIDER_IDS.map((provider) => (
+          {BuiltInProvider.literals.map((provider) => (
             <ProviderRows key={provider} provider={provider} />
           ))}
         </ul>
@@ -38,7 +39,7 @@ export function AgentsStep({ claudeReady }: { readonly claudeReady: boolean }) {
   )
 }
 
-function ProviderRows({ provider }: { readonly provider: ProviderId }) {
+function ProviderRows({ provider }: { readonly provider: BuiltInProvider }) {
   const { result, refresh, refreshing } = useAccounts(provider)
   const accounts = AsyncResult.isSuccess(result) ? result.value : undefined
   const waiting = accounts?.some(({ status }) => status.connection._tag !== "Connected") === true
@@ -76,7 +77,7 @@ function AccountRow({
   account,
   name,
 }: {
-  readonly provider: ProviderId
+  readonly provider: BuiltInProvider
   readonly account: ProviderAccount
   readonly name: string
 }) {
@@ -154,7 +155,7 @@ function AccountRow({
   )
 }
 
-function SetUpButton({ provider }: { readonly provider: ProviderId }) {
+function SetUpButton({ provider }: { readonly provider: BuiltInProvider }) {
   return (
     <Button
       variant="muted"
@@ -174,7 +175,7 @@ function AgentRow({
   children,
   below,
 }: {
-  readonly provider: ProviderId
+  readonly provider: BuiltInProvider
   readonly name: string
   readonly note: string
   readonly children: ReactNode

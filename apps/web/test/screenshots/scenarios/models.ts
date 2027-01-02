@@ -41,17 +41,32 @@ const MODELS: Readonly<Record<AgentProvider, ProviderStatus["models"]>> = {
     model("claude-sonnet", "Claude Sonnet 5.5", "Thinking", []),
     model("gpt-oss", "GPT-OSS 120B", "Medium", []),
   ],
+  acp: [
+    model("goose", "Goose", "Its own default model"),
+    model("goose/gpt-sol", "Goose · GPT Sol", "Balanced"),
+    model("opencode", "OpenCode", "Its own default model"),
+  ],
 }
 
+const CONNECTED = {
+  _tag: "Connected",
+  method: "plan",
+  label: "Plan",
+  email: "dev@acme.test",
+  organization: null,
+  subscriptionShadowed: false,
+} as const
+
+const listed = (
+  id: string,
+  name: string,
+  version: string,
+  description: string,
+  problem: string | null = null,
+) => ({ id, name, version, description, website: null, problem })
+
 const status = (provider: AgentProvider): ProviderStatus => ({
-  connection: {
-    _tag: "Connected",
-    method: "plan",
-    label: "Plan",
-    email: "dev@acme.test",
-    organization: null,
-    subscriptionShadowed: false,
-  },
+  connection: CONNECTED,
   models: MODELS[provider],
   cliVersion: "3.4.0",
   home: null,
@@ -77,4 +92,46 @@ export const everyProvider: MockHandlers = {
         ? [account("codex", "default", "Default login"), account("codex", "work", "Work")]
         : [account(payload.provider, "default", "Default login")],
     ),
+  "AddedAgents.list": () =>
+    value([
+      {
+        id: "goose",
+        name: "Goose",
+        command: "goose acp",
+        version: "1.14.0",
+        newer: null,
+        connection: CONNECTED,
+      },
+      {
+        id: "opencode",
+        name: "OpenCode",
+        command: "npx opencode-ai@1.0.20 acp",
+        version: "1.0.20",
+        newer: "1.1.2",
+        connection: { _tag: "SignedOut" },
+      },
+    ]),
+  "AddedAgents.listed": () =>
+    value([
+      listed("amp-acp", "Amp", "0.0.1754", "Sourcegraph's coding agent"),
+      listed("auggie", "Auggie CLI", "0.9.1", "Augment Code's coding agent"),
+      listed("cline", "Cline", "2.4.0", "Autonomous coding agent"),
+      listed("cursor", "Cursor", "2026.1.1", "Cursor's agent for the terminal"),
+      listed("deepagents", "DeepAgents", "0.3.0", "LangChain's agent harness"),
+      listed("devin", "Devin", "1.0.0", "Cognition's coding agent"),
+      listed("factory-droid", "Factory Droid", "0.41.0", "Factory's coding agent"),
+      listed("gemini", "Gemini CLI", "0.21.0", "Google's agent for the terminal"),
+      listed("github-copilot-cli", "GitHub Copilot", "0.0.400", "GitHub's coding agent"),
+      listed("gitlab-duo", "GitLab Duo", "8.50.0", "GitLab's coding agent"),
+      listed("glm-acp-agent", "GLM Agent", "1.0.0", "Z.ai's coding agent"),
+      listed("grok-build", "Grok Build", "0.2.0", "xAI's coding agent"),
+      listed("junie", "Junie", "1.2.0", "JetBrains' coding agent"),
+      listed("kilo", "Kilo", "7.0.0", "Open-source coding agent"),
+      listed("kimi-code", "Kimi Code", "1.1.0", "Moonshot's coding agent"),
+      listed("minimax-code", "MiniMax Code", "0.4.0", "MiniMax's coding agent"),
+      listed("mistral-vibe", "Mistral Vibe", "1.3.3", "Mistral's coding agent"),
+      listed("qoder", "Qoder CLI", "0.1.20", "AI coding assistant"),
+      listed("qwen-code", "Qwen Code", "0.5.0", "Alibaba's coding agent"),
+      listed("vtcode", "VT Code", "0.50.0", "Coding agent in Rust"),
+    ]),
 }

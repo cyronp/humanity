@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
-import type { AgentProvider } from "@humanity/contracts"
+import type { BuiltInProvider } from "@humanity/contracts"
 import { type Exit } from "effect"
 import { useCallback, useMemo, useState } from "react"
 import { keys } from "@/lib/rpc"
@@ -14,7 +14,7 @@ import { failureMessage } from "@/lib/errors"
 
 const failure = (exit: Exit.Exit<unknown, unknown>): string | undefined => failureMessage(exit)
 
-export function useAccounts(provider: AgentProvider) {
+export function useAccounts(provider: BuiltInProvider) {
   const result = useAtomValue(providerAccountsAtom(provider))
   const check = useAtomSet(refreshProviderAccountsAtom, { mode: "promiseExit" })
   const addAccount = useAtomSet(addProviderAccountAtom, { mode: "promiseExit" })

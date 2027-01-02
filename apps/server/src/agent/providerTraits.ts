@@ -40,4 +40,11 @@ export const PROVIDER_TRAITS: Readonly<Record<AgentProvider, ProviderTraits>> = 
     forksOwnThread: true,
     startsOwnTurns: false,
   },
+  acp: {
+    normalize: normalizeAcpEvent,
+    reportsCost: false,
+    refusesPdfs: true,
+    forksOwnThread: false,
+    startsOwnTurns: false,
+  },
 }

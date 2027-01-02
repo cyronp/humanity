@@ -69,6 +69,7 @@ import {
   homeWithEveryProvider,
   homeWithoutProjects,
   homeWithThreads,
+  settingsOtherAgents,
   threadStatuses,
 } from "./home.ts"
 import { firstSetup, firstSetupNoHistory, firstSetupProjects } from "./onboarding.ts"
@@ -169,6 +170,7 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   "merge-while-checks-run": mergeWhileChecksRun,
   "merge-all-passed": mergeAllPassed,
   "settings-chat": settingsChat,
+  "settings-other-agents": settingsOtherAgents,
   "settings-this-computer": settingsThisComputer,
   "merge-held": mergeHeld,
   "merge-held-by-failure": mergeHeldByFailure,

@@ -1,4 +1,5 @@
 import {
+  type AgentRefused,
   type AgentProvider,
   type AttachmentRejected,
   type AttachmentUpload,
@@ -57,6 +58,7 @@ type CreateArenaSession = (options: {
   | GitRefNotFound
   | AttachmentRejected
   | PresetNotFound
+  | AgentRefused
 >
 
 const runLabel = (run: CompareRunRequest) =>

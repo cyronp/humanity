@@ -1,4 +1,4 @@
-import { type AgentProvider, CLI_COMMANDS, type ProviderAccount } from "@humanity/contracts"
+import { type BuiltInProvider, CLI_COMMANDS, type ProviderAccount } from "@humanity/contracts"
 import { CircleAlert, KeyRound } from "lucide-react"
 import { type ReactNode, useState } from "react"
 import { CopyCommand } from "@/components/CopyCommand"
@@ -25,7 +25,7 @@ export function AccountRow({
   onSetActive,
   onRemove,
 }: {
-  readonly provider: AgentProvider
+  readonly provider: BuiltInProvider
   readonly account: ProviderAccount
   readonly onSetActive: (accountId: string) => Promise<string | undefined>
   readonly onRemove: (accountId: string) => Promise<string | undefined>
@@ -129,7 +129,7 @@ function SignInSteps({
   provider,
   account,
 }: {
-  readonly provider: AgentProvider
+  readonly provider: BuiltInProvider
   readonly account: ProviderAccount
 }) {
   const { status } = account

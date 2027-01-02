@@ -17,6 +17,7 @@ import {
   type TurnChangesUnavailable,
   type WorkingTreeDiff,
   type WritingPreferences,
+  onlyInAuto,
   WritingUnavailable,
 } from "@humanity/contracts"
 import { Effect, type FileSystem, Option, Stream } from "effect"
@@ -252,6 +253,12 @@ export const makeSessionGit = (deps: {
       })
     }
     const agent = yield* draftAgent(session, settings)
+    if (onlyInAuto(agent.provider)) {
+      return yield* new WritingUnavailable({
+        reason:
+          "This thread's agent can't be used to write it. Pick a model in Settings, under Commits.",
+      })
+    }
     const trustProjectSettings = yield* projects.get(session.projectId).pipe(
       Effect.map((project) => project.settings.trustRepositorySettings),
       Effect.orElseSucceed(() => false),

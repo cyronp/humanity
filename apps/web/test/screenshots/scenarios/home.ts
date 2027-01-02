@@ -1,3 +1,4 @@
+import { openSettings } from "@/features/settings/settings"
 import type { Branch, Session } from "@humanity/contracts"
 import { at, type Scenario, session } from "../fixtures.ts"
 import { value } from "../mockSocket.ts"
@@ -31,6 +32,12 @@ export const homeWithThreads: Scenario = {
 export const homeWithEveryProvider: Scenario = {
   path: "/",
   handlers: baseHandlers({ ...common, extra: { ...common.extra, ...branches, ...everyProvider } }),
+}
+
+/** The agents the human added, in Settings. */
+export const settingsOtherAgents: Scenario = {
+  ...homeWithEveryProvider,
+  after: () => openSettings("providers", "acp"),
 }
 
 export const homeAllQuiet: Scenario = {

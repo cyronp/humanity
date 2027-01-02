@@ -68,6 +68,7 @@ function CommitsView({ preferences }: { readonly preferences: WritingPreferences
             value={preferences.model}
             onChange={(model) => void change({ model, effort: null })}
             noneLabel="Same as the thread"
+            builtInOnly
             labelledBy={modelId}
             disabled={off}
           />

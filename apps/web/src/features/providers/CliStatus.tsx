@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
-import type { AgentCli, AgentProvider } from "@humanity/contracts"
+import type { AgentCli, BuiltInProvider } from "@humanity/contracts"
 import { cn } from "cn"
 import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -20,7 +20,7 @@ export interface CliUpdate {
   readonly error: string | undefined
 }
 
-export function useCliUpdate(provider: AgentProvider, onUpdated: () => void): CliUpdate {
+export function useCliUpdate(provider: BuiltInProvider, onUpdated: () => void): CliUpdate {
   const result = useAtomValue(agentCliAtom(provider))
   const update = useAtomSet(updateAgentCliAtom, { mode: "promiseExit" })
   const [updating, setUpdating] = useState(false)

@@ -1,5 +1,5 @@
 import {
-  type AgentProvider,
+  type BuiltInProvider,
   type CliPathPreferences,
   CliPathNotFound,
   PreferencesRpcs,
@@ -18,7 +18,7 @@ export const PreferencesHandlers = PreferencesRpcs.toLayer(
     const projects = yield* ProjectService
 
     const checkCliPaths = (paths: CliPathPreferences) =>
-      Effect.forEach(Object.keys(paths) as Array<AgentProvider>, (provider) =>
+      Effect.forEach(Object.keys(paths) as Array<BuiltInProvider>, (provider) =>
         Effect.gen(function* () {
           const path = paths[provider]?.trim() ?? ""
           if (path === "") return [provider, null] as const

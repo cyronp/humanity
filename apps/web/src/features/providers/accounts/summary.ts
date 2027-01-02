@@ -1,5 +1,5 @@
 import {
-  type AgentProvider,
+  type BuiltInProvider,
   CLI_COMMANDS,
   PROVIDER_NAMES,
   type ProviderStatus,
@@ -17,7 +17,7 @@ interface ProviderCopy {
   readonly wrongAccount: string | null
 }
 
-const COPY: Readonly<Record<AgentProvider, ProviderCopy>> = {
+const COPY: Readonly<Record<BuiltInProvider, ProviderCopy>> = {
   "claude-code": {
     account: "Claude account",
     plan: "Claude",
@@ -70,7 +70,7 @@ export interface AccountSummary {
 }
 
 export const summarizeAccount = (
-  provider: AgentProvider,
+  provider: BuiltInProvider,
   status: ProviderStatus,
 ): AccountSummary => {
   const copy = COPY[provider]
@@ -110,7 +110,7 @@ export const summarizeAccount = (
   }
 }
 
-export const accountLine = (provider: AgentProvider, status: ProviderStatus): string => {
+export const accountLine = (provider: BuiltInProvider, status: ProviderStatus): string => {
   const summary = summarizeAccount(provider, status)
   const connection = status.connection
   if (connection._tag !== "Connected") return summary.title
@@ -123,7 +123,7 @@ export interface AccountFact {
 }
 
 export const connectionFacts = (
-  provider: AgentProvider,
+  provider: BuiltInProvider,
   status: ProviderStatus,
 ): ReadonlyArray<AccountFact> => {
   const connection = status.connection
@@ -144,7 +144,7 @@ export interface SignIn {
   readonly executable: string | null
 }
 
-export const signInCommand = (provider: AgentProvider, { home, executable }: SignIn): string => {
+export const signInCommand = (provider: BuiltInProvider, { home, executable }: SignIn): string => {
   const copy = COPY[provider]
   const login = `${executable === null ? CLI_COMMANDS[provider] : callExecutable(executable)} ${copy.login}`
   if (home === null) return login
@@ -157,10 +157,10 @@ export const signInCommand = (provider: AgentProvider, { home, executable }: Sig
 export const signInUsesPowerShell = ({ home, executable }: SignIn): boolean =>
   (executable !== null && isWindowsPath(executable)) || (home !== null && isWindowsPath(home))
 
-export const signInHint = (provider: AgentProvider, isDefault: boolean): string | null => {
+export const signInHint = (provider: BuiltInProvider, isDefault: boolean): string | null => {
   const { hint, wrongAccount } = COPY[provider]
   if (hint === null) return null
   return isDefault || wrongAccount === null ? hint : `${hint} ${wrongAccount}`
 }
 
-export const homeVariable = (provider: AgentProvider): string => COPY[provider].homeVariable
+export const homeVariable = (provider: BuiltInProvider): string => COPY[provider].homeVariable

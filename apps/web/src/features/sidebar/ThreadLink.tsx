@@ -6,7 +6,6 @@ import {
   type SessionStatus,
   isNoProject,
   NO_PROJECT,
-  PROVIDER_NAMES,
 } from "@humanity/contracts"
 import { memo, type ReactNode } from "react"
 import { Link } from "@tanstack/react-router"
@@ -16,7 +15,7 @@ import { runsTitle } from "@/features/compare/runs"
 import { useRunsOf } from "@/features/compare/useRuns"
 import { SearchSnippet } from "@/components/SearchSnippet"
 import { NoProjectIcon, ProjectIcon } from "@/features/projects/ProjectIcon"
-import { ProviderIcon, providersOf } from "@/features/providers/ProviderIcon"
+import { agentName, oneOfEachAgent, ProviderIcon } from "@/features/providers/ProviderIcon"
 import { useHasComposerDraft } from "@/features/session/drafts"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { TONE_TEXT } from "@/features/session/statusTone"
@@ -294,10 +293,10 @@ function FullRow({
         {runs.length > 1 && <span className="shrink-0 text-xs">{runs.length} runs</span>}
         {!named && <PullRequestIcon telemetry={telemetry} />}
         <TimeOrArchive session={session} />
-        {providersOf(runs).map((provider) => (
-          <span key={provider} className="shrink-0">
-            <ProviderIcon provider={provider} className="size-3.5" />
-            <span className="sr-only">{PROVIDER_NAMES[provider]}</span>
+        {oneOfEachAgent(runs).map(({ id, provider, model }) => (
+          <span key={id} className="shrink-0">
+            <ProviderIcon provider={provider} model={model} className="size-3.5" />
+            <span className="sr-only">{agentName(provider, model)}</span>
           </span>
         ))}
       </div>

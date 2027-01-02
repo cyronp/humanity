@@ -83,6 +83,7 @@ const PROVIDER_WORDS: ReadonlyArray<readonly [string, AgentProvider]> = [
   ["codex", "codex"],
   ["kiro", "kiro"],
   ["antigravity", "antigravity"],
+  ["other", "acp"],
 ]
 
 const providerMatches = (provider: AgentProvider, value: string): boolean =>
@@ -119,7 +120,7 @@ const quoted = (value: string) => (/\s/.test(value) ? `"${value}"` : value)
 const KEY_DETAIL: Record<FilterKey, string> = {
   is: "Status: waiting, running, error, idle, ended…",
   project: "A project's name",
-  provider: "Claude, Codex, Kiro or Antigravity",
+  provider: "Claude, Codex, Kiro, Antigravity or other",
   branch: "Part of the branch's name",
 }
 

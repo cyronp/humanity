@@ -24,6 +24,8 @@ export interface ServerConfigShape {
   readonly mcpConfigPath: string
   readonly mcpSignInsDir: string
   readonly outsideAppsPath: string
+  readonly addedAgentsPath: string
+  readonly addedAgentsDir: string
   readonly pluginDir: string
   readonly terminalsDir: string
   readonly checkpointsDir: string
@@ -66,6 +68,8 @@ const make = (options: {
     mcpConfigPath: join(home, "mcp.json"),
     mcpSignInsDir: join(home, "mcp-sign-ins"),
     outsideAppsPath: join(home, "outside-apps.json"),
+    addedAgentsPath: join(home, "agents.json"),
+    addedAgentsDir: join(home, "agents"),
     pluginDir: join(home, "plugin"),
     terminalsDir: join(home, "terminals"),
     checkpointsDir: join(home, "checkpoints"),

@@ -1,6 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import type {
-  AgentProvider,
+  BuiltInProvider,
   ProviderAccount,
   ShellInfo,
   TerminalId,
@@ -37,7 +37,7 @@ export const signInStopped = (
     (terminal.busy === false && terminal.lastExitCode !== null && terminal.lastExitCode !== 0))
 
 /** Runs the provider's own sign-in in a terminal of its own, which closes once it is no longer needed. */
-export function useSignIn(provider: AgentProvider, account: ProviderAccount) {
+export function useSignIn(provider: BuiltInProvider, account: ProviderAccount) {
   const shells = useAtomValue(shellsAtom)
   const terminals = useAtomValue(terminalsAtom(HOME))
   const open = useAtomSet(openTerminalAtom, { mode: "promiseExit" })

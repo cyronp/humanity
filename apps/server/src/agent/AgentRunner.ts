@@ -52,6 +52,8 @@ export interface AgentRunOptions {
   readonly workspace?: string | undefined
   readonly projectConfigRoot?: string | undefined
   readonly trustProjectSettings?: boolean | undefined
+  /** The thread is in Auto mode, the only one an agent that can't be made to ask runs in. */
+  readonly inAutoMode?: boolean | undefined
   readonly ephemeral?: boolean | undefined
   readonly suggestsPrompts?: boolean | undefined
   readonly canUseTool: (request: ToolPermissionRequest) => Effect.Effect<PermissionDecision>

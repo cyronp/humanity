@@ -14,15 +14,18 @@ import {
 } from "../src/agent/AgentRunner.ts"
 import { AgentRunnerLive } from "../src/agent/AgentRunnerLive.ts"
 import { PROVIDER_TRAITS } from "../src/agent/providerTraits.ts"
+import { AddedAgents } from "../src/acp/AddedAgents.ts"
 import { Antigravity, antigravityProfile } from "../src/antigravity/Antigravity.ts"
 import { ClaudeCode, ClaudeProbeFailed } from "../src/claude/ClaudeCode.ts"
 import { CodexFailed } from "../src/codex/AppServer.ts"
 import { Codex } from "../src/codex/Codex.ts"
 import { Kiro, kiroProfile, KIRO_SUPERVISED } from "../src/kiro/Kiro.ts"
 import type { AcpFailed } from "../src/acp/Connection.ts"
+import { ServerConfig } from "../src/ServerConfig.ts"
 import { capabilitiesOf } from "../src/services/providerSession.ts"
 import { fakeAgent, SESSION } from "./fakeAcp.ts"
 import { fakeCodex } from "./fakeCodex.ts"
+import { tempDir } from "./helpers.ts"
 import { eventually } from "./sessionHelpers.ts"
 
 const sdk = vi.hoisted(() => ({
@@ -62,6 +65,7 @@ const runnerWith = (own: {
   readonly codex?: Layer.Layer<Codex>
   readonly kiro?: Layer.Layer<Kiro>
   readonly antigravity?: Layer.Layer<Antigravity>
+  readonly added?: Layer.Layer<AddedAgents>
 }): Layer.Layer<AgentRunner> =>
   AgentRunnerLive.pipe(
     Layer.provide([
@@ -69,6 +73,11 @@ const runnerWith = (own: {
       own.codex ?? Codex.layerTest(),
       own.kiro ?? Kiro.layerTest(),
       own.antigravity ?? Antigravity.layerTest(),
+      own.added ??
+        AddedAgents.layerTest({ id: "none", name: "None", connect: () => Effect.die("unused") }),
+      Layer.unwrap(Effect.map(tempDir(), (home) => ServerConfig.layer({ home, port: 0 }))).pipe(
+        Layer.provide(NodeServices.layer),
+      ),
       NodeServices.layer,
     ]),
   )
@@ -326,11 +335,22 @@ const antigravity = acp(
   },
 )
 
+const added = acp(
+  (connect) =>
+    runnerWith({ added: AddedAgents.layerTest({ id: "goose", name: "Goose", connect }) }),
+  {
+    configOptions: [
+      { id: "model", category: "model", type: "select", currentValue: "gpt-5", options: [] },
+    ],
+  },
+)
+
 const STAND_INS: Readonly<Record<AgentProvider, Effect.Effect<StandIn>>> = {
   "claude-code": claude,
   codex,
   kiro,
   antigravity,
+  acp: added,
 }
 
 const allow: AgentRunOptions["canUseTool"] = () => Effect.succeed({ behavior: "allow" })
@@ -355,6 +375,7 @@ const withRun = <A, E>(
         allowedTools: [],
         offersOpenThread: false,
         trustProjectSettings: true,
+        inAutoMode: true,
         canUseTool,
       }),
     ).pipe(Effect.provide(context))
@@ -544,6 +565,7 @@ for (const provider of Object.keys(STAND_INS) as Array<AgentProvider>) {
         Effect.gen(function* () {
           const { steering } = capabilitiesOf(provider, run)
           assert.strictEqual(steering !== "none", PROVIDER_STEERS[provider])
+          if (!PROVIDER_STEERS[provider]) return
           yield* run.send(say("Fix the bug"))
           yield* agent.turnBegins(1)
           const taken = yield* run.steer?.(say("Leave the tests alone")) ??
@@ -555,3 +577,43 @@ for (const provider of Object.keys(STAND_INS) as Array<AgentProvider>) {
     )
   })
 }
+
+describe("an agent the human added", () => {
+  const problemWhen = (options: Partial<AgentRunOptions>) =>
+    Effect.gen(function* () {
+      const agent = yield* STAND_INS.acp
+      const context = yield* Layer.build(agent.runner)
+      const run = yield* Effect.flatMap(AgentRunner, (runner) =>
+        runner.start({
+          provider: "acp",
+          cwd: process.cwd(),
+          configDir: undefined,
+          resume: undefined,
+          model: "goose",
+          effort: undefined,
+          extensions: { mcpServers: {}, plugins: [] },
+          allowedTools: [],
+          offersOpenThread: false,
+          trustProjectSettings: true,
+          inAutoMode: true,
+          canUseTool: allow,
+          ...options,
+        }),
+      ).pipe(Effect.provide(context))
+      const error = yield* Effect.flip(Stream.runDrain(run.messages))
+      assert.strictEqual(agent.heard(), "[]")
+      return error.message
+    }).pipe(Effect.scoped)
+
+  it.live("does not start outside Auto mode", () =>
+    Effect.map(problemWhen({ inAutoMode: false }), (problem) =>
+      assert.include(problem, "Auto mode"),
+    ),
+  )
+
+  it.live("does not start in a repository whose agent settings are not trusted", () =>
+    Effect.map(problemWhen({ trustProjectSettings: false }), (problem) =>
+      assert.include(problem, "agent settings"),
+    ),
+  )
+})

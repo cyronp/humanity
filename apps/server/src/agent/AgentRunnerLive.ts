@@ -9,8 +9,11 @@ import {
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk"
 import {
+  addedAgentIn,
+  addedAgentModel,
   type ContextUsage,
   HUMANITY_MCP_SERVER,
+  ONLY_IN_AUTO,
   type ReasoningEffort,
   toolMode,
 } from "@humanity/contracts"
@@ -40,6 +43,9 @@ import { startAcpRun } from "./AcpRunner.ts"
 import { answerMcpRequest } from "./mcpRequest.ts"
 import { withMentions } from "./mentions.ts"
 import { systemPromptAppend } from "./instructions.ts"
+import { AddedAgents } from "../acp/AddedAgents.ts"
+import { isInsideDir } from "../paths.ts"
+import { ServerConfig } from "../ServerConfig.ts"
 import { Kiro } from "../kiro/Kiro.ts"
 import { kiroFoldersIn, readKiroProjectSettingsProblem } from "../kiro/projectSettings.ts"
 import { Antigravity } from "../antigravity/Antigravity.ts"
@@ -285,6 +291,28 @@ export const AgentRunnerLive = Layer.effect(
           if (problem !== undefined) return notStarted(problem)
         }
         return yield* runAntigravity(options)
+      })
+
+    const added = yield* AddedAgents
+    const config = yield* ServerConfig
+    const startAdded = (options: AgentRunOptions) =>
+      Effect.gen(function* () {
+        const id = addedAgentIn(options.model)
+        if (options.inAutoMode !== true) return notStarted(ONLY_IN_AUTO)
+        // What it reads of a repository's own settings is unknown, so any repository counts.
+        if (options.trustProjectSettings !== true && !isInsideDir(config.threadsDir, options.cwd)) {
+          return notStarted(
+            `${added.nameOf(id)} may run what this repository sets up for agents. To use it here, turn on "Use this repository's agent settings" in the project's settings.`,
+          )
+        }
+        const run = yield* startAcpRun(
+          added.connect(id),
+          added.profile(id),
+        )({ ...options, model: addedAgentModel(options.model) })
+        return {
+          ...run,
+          setModel: (model: string | undefined) => run.setModel(addedAgentModel(model)),
+        }
       })
 
     const startClaude = (options: AgentRunOptions) =>
@@ -592,6 +620,8 @@ export const AgentRunnerLive = Layer.effect(
             return startAntigravity(options)
           case "claude-code":
             return startClaude(options)
+          case "acp":
+            return startAdded(options)
         }
       },
     })

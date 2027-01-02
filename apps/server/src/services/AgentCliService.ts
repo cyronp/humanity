@@ -1,7 +1,7 @@
 import {
   type AgentCli,
   type AgentCliUpdate,
-  type AgentProvider,
+  type BuiltInProvider,
   CLI_COMMANDS,
   CLI_INSTALL_URLS,
   CLI_MINIMUM_VERSIONS,
@@ -17,7 +17,7 @@ import { runProcess } from "../process.ts"
 const VERSION_TIMEOUT = "15 seconds"
 const UPDATE_TIMEOUT = "10 minutes"
 
-const QUIET_ENV: Readonly<Partial<Record<AgentProvider, Readonly<Record<string, string>>>>> = {
+const QUIET_ENV: Readonly<Partial<Record<BuiltInProvider, Readonly<Record<string, string>>>>> = {
   antigravity: { AGY_CLI_DISABLE_AUTO_UPDATE: "1" },
 }
 
@@ -29,10 +29,10 @@ interface Ran {
 export class AgentCliService extends Context.Service<
   AgentCliService,
   {
-    readonly locate: (provider: AgentProvider) => CliLaunch | undefined
-    readonly status: (provider: AgentProvider) => Effect.Effect<AgentCli>
+    readonly locate: (provider: BuiltInProvider) => CliLaunch | undefined
+    readonly status: (provider: BuiltInProvider) => Effect.Effect<AgentCli>
     readonly update: (
-      provider: AgentProvider,
+      provider: BuiltInProvider,
     ) => Effect.Effect<AgentCliUpdate, CliNotInstalled | CliUpdateFailed>
   }
 >()("humanity/AgentCliService") {
@@ -41,10 +41,10 @@ export class AgentCliService extends Context.Service<
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
 
-      const locate = (provider: AgentProvider) => locateCli(CLI_COMMANDS[provider])
+      const locate = (provider: BuiltInProvider) => locateCli(CLI_COMMANDS[provider])
 
-      const updates = new Map<AgentProvider, Semaphore.Semaphore>()
-      const updateLock = (provider: AgentProvider) => {
+      const updates = new Map<BuiltInProvider, Semaphore.Semaphore>()
+      const updateLock = (provider: BuiltInProvider) => {
         const existing = updates.get(provider)
         if (existing !== undefined) return existing
         const created = Semaphore.makeUnsafe(1)
@@ -71,9 +71,9 @@ export class AgentCliService extends Context.Service<
           ),
         )
 
-      const updateCommand = (provider: AgentProvider) => `${CLI_COMMANDS[provider]} update`
+      const updateCommand = (provider: BuiltInProvider) => `${CLI_COMMANDS[provider]} update`
 
-      const status = (provider: AgentProvider) =>
+      const status = (provider: BuiltInProvider) =>
         Effect.gen(function* () {
           const launch = locate(provider)
           const minimumVersion = CLI_MINIMUM_VERSIONS[provider]
@@ -99,7 +99,7 @@ export class AgentCliService extends Context.Service<
           } satisfies AgentCli
         }).pipe(Effect.withSpan("AgentCliService.status", { attributes: { provider } }))
 
-      const runUpdate = Effect.fnUntraced(function* (provider: AgentProvider) {
+      const runUpdate = Effect.fnUntraced(function* (provider: BuiltInProvider) {
         const product = PROVIDER_NAMES[provider]
         const command = updateCommand(provider)
         const launch = locate(provider)
@@ -133,7 +133,7 @@ export class AgentCliService extends Context.Service<
         return { output: ran.output, cli: yield* status(provider) } satisfies AgentCliUpdate
       })
 
-      const update = (provider: AgentProvider) =>
+      const update = (provider: BuiltInProvider) =>
         updateLock(provider)
           .withPermits(1)(runUpdate(provider))
           .pipe(Effect.withSpan("AgentCliService.update", { attributes: { provider } }))

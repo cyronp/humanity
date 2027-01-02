@@ -1,3 +1,4 @@
+import type { BuiltInProvider } from "@humanity/contracts"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
 import { RefreshCw } from "lucide-react"
@@ -9,7 +10,7 @@ import { SETTINGS_HEADING } from "@/features/settings/SettingsResults"
 import { describeCause } from "@/lib/errors"
 import { AddAccount } from "./AddAccount.tsx"
 import { CliNotice, CliVersion, useCliUpdate } from "./CliStatus.tsx"
-import { PROVIDERS, type ProviderId } from "./ProviderIcon.tsx"
+import { PROVIDERS } from "./ProviderIcon.tsx"
 import { ProviderOptions } from "./ProviderOptions.tsx"
 
 export function ProviderAccountList<Account extends { readonly id: string }>({
@@ -22,7 +23,7 @@ export function ProviderAccountList<Account extends { readonly id: string }>({
   renderAccount,
   options,
 }: {
-  readonly provider: ProviderId
+  readonly provider: BuiltInProvider
   readonly result: AsyncResult.AsyncResult<ReadonlyArray<Account>, unknown>
   readonly refreshing: boolean
   readonly refreshError: string | undefined

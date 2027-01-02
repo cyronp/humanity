@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react"
 import {
-  type AgentProvider,
+  type BuiltInProvider,
   CLI_COMMANDS,
   DEFAULT_CLI_PATH_PREFERENCES,
   PROVIDER_NAMES,
@@ -25,7 +25,7 @@ export function ProviderOptions({
   provider,
   children,
 }: {
-  readonly provider: AgentProvider
+  readonly provider: BuiltInProvider
   readonly children?: ReactNode
 }) {
   return (
@@ -38,7 +38,7 @@ export function ProviderOptions({
   )
 }
 
-function CliPathSetting({ provider }: { readonly provider: AgentProvider }) {
+function CliPathSetting({ provider }: { readonly provider: BuiltInProvider }) {
   const result = useAtomValue(cliPathsAtom)
   const cli = useAtomValue(agentCliAtom(provider))
   const { run: save, error } = useAction(setCliPathsAtom)

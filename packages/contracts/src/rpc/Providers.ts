@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
-import { AgentProvider } from "../domain/Provider.ts"
+import { AgentProvider, BuiltInProvider } from "../domain/Provider.ts"
 import { ProviderAccount, ProviderStatus } from "../domain/ProviderAccount.ts"
 import {
   AccountFolderInvalid,
@@ -20,7 +20,7 @@ export const ProvidersRpcs = RpcGroup.make(
   }),
   Rpc.make("Providers.addAccount", {
     payload: {
-      provider: AgentProvider,
+      provider: BuiltInProvider,
       name: Schema.String,
       configDir: Schema.optional(Schema.String),
     },
@@ -28,11 +28,11 @@ export const ProvidersRpcs = RpcGroup.make(
     error: Schema.Union([AccountNameInvalid, AccountFolderInvalid]),
   }),
   Rpc.make("Providers.removeAccount", {
-    payload: { provider: AgentProvider, accountId: Schema.String },
+    payload: { provider: BuiltInProvider, accountId: Schema.String },
     error: Schema.Union([AccountNotFound, AccountInUse]),
   }),
   Rpc.make("Providers.setActiveAccount", {
-    payload: { provider: AgentProvider, accountId: Schema.String },
+    payload: { provider: BuiltInProvider, accountId: Schema.String },
     error: AccountNotFound,
   }),
 )

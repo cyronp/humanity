@@ -1,12 +1,13 @@
 import { cn } from "cn"
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
-import type {
-  Autonomy,
-  Project,
-  ProjectId,
-  ReasoningEffort,
-  Session,
-  TerminalOwner,
+import {
+  type Autonomy,
+  onlyInAuto,
+  type Project,
+  type ProjectId,
+  type ReasoningEffort,
+  type Session,
+  type TerminalOwner,
 } from "@humanity/contracts"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { Exit } from "effect"
@@ -254,7 +255,6 @@ function NewChatForm({
   const preset = startingPreset(knownPresets, chosenPreset, project)
   const presetId = chosenPreset === undefined ? {} : { presetId: preset?.id ?? null }
   const effort = chosenEffort === undefined ? defaults.effort : chosenEffort
-  const autonomy = chosenAutonomy ?? defaults.autonomy
   const [chosenBranch, setChosenBranch] = useState<{ projectId: ProjectId; name: string }>()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string>()
@@ -278,6 +278,8 @@ function NewChatForm({
   })
   const { files, insert, voice } = draft
   const { provider, model } = chosenModel ?? defaults
+  const onlyAuto = onlyInAuto(provider)
+  const autonomy = onlyAuto ? "auto" : (chosenAutonomy ?? defaults.autonomy)
   const lost = useConnectionLost()
   const fileAdd = files.add
   const composerKey = `project-${project.id}`
@@ -468,6 +470,7 @@ function NewChatForm({
                     value={autonomy}
                     projectId={project.id}
                     onChange={setAutonomy}
+                    onlyAuto={onlyAuto}
                     disabled={pending}
                   />
                 </>

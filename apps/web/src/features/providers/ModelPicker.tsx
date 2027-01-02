@@ -316,8 +316,12 @@ function PickerBody({
   }
   const currentName = current === undefined ? selected : shortModelName(current)
   const runs: ReadonlyArray<StackedModel> = [
-    { provider, name: currentName },
-    ...others.map((choice) => ({ provider: choice.provider, name: nameOf(choice) })),
+    { provider, model: selected, name: currentName },
+    ...others.map((choice) => ({
+      provider: choice.provider,
+      model: choice.model,
+      name: nameOf(choice),
+    })),
   ]
   const allNames = runs.map((run) => run.name).join(", ")
   const [tipOpen, setTipOpen] = useState(false)
@@ -373,7 +377,7 @@ function PickerBody({
               }, reasoning: ${effortLabel(effort)}`}
             >
               {others.length === 0 ? (
-                <ProviderIcon provider={provider} className="size-4" />
+                <ProviderIcon provider={provider} model={selected} className="size-4" />
               ) : (
                 <ModelStack runs={runs} />
               )}
@@ -398,7 +402,7 @@ function PickerBody({
             <span className="text-muted-foreground">Runs on {runs.length} models</span>
             {runs.map((run, index) => (
               <span key={index} className="flex items-center gap-1.5">
-                <ProviderIcon provider={run.provider} className="size-3.5" />
+                <ProviderIcon provider={run.provider} model={run.model} className="size-3.5" />
                 {run.name}
               </span>
             ))}
@@ -575,6 +579,7 @@ function CompareToggle({
 
 interface StackedModel {
   readonly provider: ProviderId
+  readonly model: string | null
   readonly name: string
 }
 
@@ -589,7 +594,7 @@ function ModelStack({ runs }: { readonly runs: ReadonlyArray<StackedModel> }) {
     <span aria-hidden className="flex shrink-0 items-center -space-x-1">
       {shown.map((run, index) => (
         <span key={index} className="flex size-4 shrink-0" style={cutout(index)}>
-          <ProviderIcon provider={run.provider} className="size-4" />
+          <ProviderIcon provider={run.provider} model={run.model} className="size-4" />
         </span>
       ))}
       {runs.length > 2 && (
@@ -775,7 +780,7 @@ function ModelRow({
         {checkbox && (
           <Checkbox checked={selected} tabIndex={-1} aria-hidden className="pointer-events-none" />
         )}
-        <ProviderIcon provider={model.provider} className="size-4 shrink-0" />
+        <ProviderIcon provider={model.provider} model={model.value} className="size-4 shrink-0" />
         <span className="shrink-0">{model.displayName}</span>
         <span className="min-w-0 truncate text-xs text-muted-foreground">{model.description}</span>
       </span>

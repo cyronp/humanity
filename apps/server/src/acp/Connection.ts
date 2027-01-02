@@ -7,6 +7,7 @@ import { APP_VERSION } from "../version.ts"
 export class AcpFailed extends Data.TaggedError("AcpFailed")<{
   readonly reason: string
   readonly unsupported?: boolean
+  readonly code?: number | undefined
 }> {}
 
 export interface AgentMessage {
@@ -32,6 +33,9 @@ export interface AcpConnectionOptions {
 }
 
 const HANDSHAKE_TIMEOUT = "30 seconds"
+
+/** The code ACP gives an agent for "sign in first". */
+export const AUTH_REQUIRED = -32000
 
 const METHOD_NOT_FOUND = -32601
 const INTERNAL_ERROR = -32603
@@ -133,7 +137,14 @@ export const connectAcp = (
         if (error === undefined || error === null) {
           yield* Deferred.succeed(waiter, message["result"])
         } else {
-          yield* Deferred.fail(waiter, new AcpFailed({ reason: errorReason(error) }))
+          yield* Deferred.fail(
+            waiter,
+            new AcpFailed({
+              reason: errorReason(error),
+              code:
+                isRecord(error) && typeof error["code"] === "number" ? error["code"] : undefined,
+            }),
+          )
         }
       })
 

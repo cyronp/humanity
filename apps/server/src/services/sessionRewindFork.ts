@@ -1,4 +1,7 @@
 import {
+  type Autonomy,
+  onlyInAuto,
+  type AgentRefused,
   type AgentProvider,
   type Attachment,
   type AttachmentRejected,
@@ -52,6 +55,7 @@ type CreateForkedSession = (options: {
   readonly model?: string | undefined
   readonly effort?: ReasoningEffort | undefined
   readonly lineage?: SessionLineage | undefined
+  readonly autonomy?: Autonomy | undefined
   readonly worktreeBase?: string | undefined
   readonly preset?: Preset | null | undefined
 }) => Effect.Effect<
@@ -63,6 +67,7 @@ type CreateForkedSession = (options: {
   | GitRefNotFound
   | AttachmentRejected
   | PresetNotFound
+  | AgentRefused
 >
 
 export const makeSessionRewindFork = (deps: {
@@ -435,6 +440,7 @@ export const makeSessionRewindFork = (deps: {
       provider: source.provider,
       model: source.model ?? undefined,
       effort: source.effort ?? undefined,
+      ...(onlyInAuto(source.provider) ? { autonomy: "auto" } : {}),
       lineage: {
         parentId: source.id,
         relation: "forked",

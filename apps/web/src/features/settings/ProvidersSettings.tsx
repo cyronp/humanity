@@ -1,3 +1,5 @@
+import { isBuiltIn } from "@humanity/contracts"
+import { AddedAgents } from "@/features/providers/AddedAgents"
 import { ProviderSection } from "@/features/providers/accounts/ProviderSection"
 import { PROVIDER_IDS, PROVIDERS } from "@/features/providers/ProviderIcon"
 import { HistoryImportSetting } from "./HistoryImportSetting.tsx"
@@ -33,11 +35,15 @@ export function ProvidersSettings() {
           selected={selected}
           onSelect={(id) => selectSettingsItem("providers", id)}
         >
-          <ProviderSection
-            key={selected}
-            provider={selected}
-            options={selected === "claude-code" ? <HistoryImportSetting /> : undefined}
-          />
+          {isBuiltIn(selected) ? (
+            <ProviderSection
+              key={selected}
+              provider={selected}
+              options={selected === "claude-code" ? <HistoryImportSetting /> : undefined}
+            />
+          ) : (
+            <AddedAgents />
+          )}
         </SettingsSplit>
       )}
     </SettingsFrame>
