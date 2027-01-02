@@ -60,6 +60,12 @@ import {
 } from "../terminal/agentTools.ts"
 import { isRecord } from "../unknown.ts"
 import { APP_VERSION } from "../version.ts"
+import {
+  isOutsideToolName,
+  OUTSIDE_INSTRUCTIONS,
+  OUTSIDE_TOOL_DEFINITIONS,
+  type OutsideToolName,
+} from "./outsideTools.ts"
 import { type SearchableTool, searchTools } from "./toolSearch.ts"
 
 export const MCP_PATH = "/mcp"
@@ -97,6 +103,8 @@ export class OpenThreadFailed extends Data.TaggedError("OpenThreadFailed")<{
 }> {}
 
 export interface HumanityTools {
+  /** For an app outside Humanity. It gets these tools and no others. */
+  readonly outside?: (tool: OutsideToolName, args: unknown) => Effect.Effect<ToolText>
   readonly deferSecondaryTools?: boolean
   /** The servers this agent reaches through Humanity, which is signed in to them. */
   readonly upstreams?: ReadonlyMap<string, McpUpstream>
@@ -301,6 +309,7 @@ const listTools = (
   tools: HumanityTools,
   catalog: ReadonlyArray<ServedSkill> = tools.skills?.catalog ?? [],
 ): ReadonlyArray<unknown> => {
+  if (tools.outside !== undefined) return OUTSIDE_TOOL_DEFINITIONS
   const core: Array<unknown> = [
     ...(tools.openThread === undefined ? [] : [OPEN_THREAD_TOOL_DEFINITION]),
     ...(tools.capabilities === undefined ? [] : [ORCHESTRATOR_CAPABILITIES_TOOL_DEFINITION]),
@@ -381,6 +390,15 @@ const callTool = (
   params: Record<string, unknown>,
 ): Option.Option<Effect.Effect<ToolReply>> => {
   const name = params["name"]
+  if (tools.outside !== undefined) {
+    return typeof name === "string" && isOutsideToolName(name)
+      ? Option.some(
+          Effect.map(tools.outside(name, params["arguments"] ?? {}), (said) =>
+            toolText(said.text, said.isError),
+          ),
+        )
+      : Option.none()
+  }
   const { terminal, openThread, skills, history, threadResult, preview, checks, forge, threads } =
     tools
   if (name === ORCHESTRATOR_CAPABILITIES_TOOL_NAME) {
@@ -570,7 +588,11 @@ const answer = (tools: HumanityTools, message: unknown): Effect.Effect<unknown> 
           protocolVersion,
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: HUMANITY_MCP_SERVER, title: "Humanity", version: APP_VERSION },
-          ...(tools.terminal === undefined ? {} : { instructions: HUMANITY_INSTRUCTIONS }),
+          ...(tools.outside !== undefined
+            ? { instructions: OUTSIDE_INSTRUCTIONS }
+            : tools.terminal === undefined
+              ? {}
+              : { instructions: HUMANITY_INSTRUCTIONS }),
         }),
       )
     }

@@ -1349,7 +1349,7 @@ describe("SessionService", () => {
 
         const stranger = yield* call({ thread_id: parent.id })
         assert.isTrue(stranger.isError)
-        assert.include(stranger.content[0]?.text, "No thread this thread opened")
+        assert.include(stranger.content[0]?.text, "No thread you opened")
         const malformed = yield* call({ wait: true })
         assert.isTrue(malformed.isError)
       }).pipe(Effect.provide(services(home, script)))

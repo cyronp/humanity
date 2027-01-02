@@ -20,7 +20,7 @@ export const THREAD_CONTROL_TOOL_DEFINITIONS = [
     name: "thread_list",
     title: "List the threads you opened",
     description:
-      "Lists the threads this thread opened with open_thread: each one's id, title, provider and model, status, folder and branch, and how many files it changed so far with the lines added and removed.",
+      "Lists the threads you opened with open_thread: each one's id, title, provider and model, status, folder and branch, and how many files it changed so far with the lines added and removed.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: false },
     _meta: ALWAYS_LOAD,

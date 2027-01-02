@@ -94,7 +94,7 @@ export function makeDelegation({
         ),
     )
 
-  const describe = (sessionId: string, waitedOut = false) =>
+  const describe = (sessionId: string, waitedOut?: string) =>
     Effect.gen(function* () {
       const session = yield* get(sessionId)
       const held = yield* heldOf(sessionId)

@@ -201,6 +201,7 @@ import { UsageRepo } from "../db/UsageRepo.ts"
 import { DecisionRepo } from "../db/DecisionRepo.ts"
 import { throughGateway } from "../mcp/gateway.ts"
 import type { McpUpstream } from "../mcp/McpSignIn.ts"
+import { OUTSIDE_MAX_WAIT_MS, type OutsideThreadRequest } from "../mcp/outsideTools.ts"
 import { HumanityMcp, OpenThreadFailed, type OpenThreadRequest } from "../mcp/HumanityMcp.ts"
 import { makeTerminalTools, type ToolText } from "../terminal/agentTools.ts"
 import { makePreviewTools } from "../preview/agentTools.ts"
@@ -344,9 +345,31 @@ const withHumanity = (
 
 export { COMMIT_LIST_LIMIT, type LoggedBranchCommits, type SessionLineage, type ThreadDiffOptions }
 
+/** Whoever opened threads and may follow them: a thread's agent, or an app outside Humanity. */
+export interface ThreadOpener {
+  readonly candidates: Effect.Effect<ReadonlyArray<Session>>
+  readonly opened: (child: Session) => boolean
+}
+
 export class SessionService extends Context.Service<
   SessionService,
   {
+    /** What an app outside Humanity can do with the threads it opened. */
+    readonly outside: {
+      readonly open: (
+        app: string,
+        request: OutsideThreadRequest,
+      ) => Effect.Effect<Session, OpenThreadFailed>
+      readonly control: (
+        opened: (child: Session) => boolean,
+        tool: ThreadControlToolName,
+        args: unknown,
+      ) => Effect.Effect<ToolText>
+      readonly result: (
+        opened: (child: Session) => boolean,
+        args: unknown,
+      ) => Effect.Effect<ToolText>
+    }
     readonly list: (projectId: string) => Effect.Effect<ReadonlyArray<Session>, ProjectNotFound>
     readonly get: (sessionId: string) => Effect.Effect<Session, SessionNotFound>
     readonly create: (options: {
@@ -1726,8 +1749,8 @@ export class SessionService extends Context.Service<
                         ? {
                             capabilities: capabilities(session),
                             openThread: openThread(session, decide(session, { denied })),
-                            threadResult: threadResult(session),
-                            threads: threadControl(session),
+                            threadResult: threadResult(openerOf(session)),
+                            threads: threadControl(openerOf(session)),
                           }
                         : {}),
                       ...(offered.setup
@@ -2853,6 +2876,8 @@ export class SessionService extends Context.Service<
         readonly groupId?: string | undefined
         readonly accountId?: string | undefined
         readonly presetId?: string | null | undefined
+        /** The app outside Humanity that opened it. The human sees its name in the thread. */
+        readonly openedFrom?: string | undefined
         /** The preset as another thread started with it. */
         readonly preset?: Preset | null | undefined
       }) {
@@ -2955,6 +2980,13 @@ export class SessionService extends Context.Service<
           )
         }
         const current = (yield* repo.get(id)).pipe(Option.getOrElse(() => session))
+        if (options.openedFrom !== undefined) {
+          yield* addMessage(id, {
+            _tag: "notice",
+            level: "info",
+            text: `Opened by ${options.openedFrom}.`,
+          })
+        }
         if (prompt) {
           yield* deliver(current, prompt, files, options.mentions ?? []).pipe(
             Effect.catchTag("BudgetReached", (error) =>
@@ -3176,7 +3208,7 @@ export class SessionService extends Context.Service<
             const after = [...new Set(request.after ?? [])]
             const waitsFor = yield* Effect.forEach(after, (id) =>
               Effect.flatMap(
-                openedBy(parent, id),
+                openedBy(openerOf(parent), id),
                 Option.match({
                   onNone: () =>
                     Effect.fail(
@@ -3295,6 +3327,36 @@ export class SessionService extends Context.Service<
             return result
           })
 
+      const openForApp = (
+        app: string,
+        request: OutsideThreadRequest,
+      ): Effect.Effect<Session, OpenThreadFailed> =>
+        Effect.gen(function* () {
+          const provider = request.provider ?? DEFAULT_PROVIDER
+          const model = yield* threadModel(provider, request.model)
+          return yield* create({
+            projectId: request.project_id,
+            title: request.title ?? undefined,
+            prompt: request.prompt,
+            provider,
+            model,
+            effort: request.effort ?? undefined,
+            ...(request.worktree == null ? {} : { worktree: request.worktree }),
+            // An app has no mode of its own, so its threads ask whatever the project's default is.
+            opener: { autonomy: "ask", afterPlan: null },
+            // A project's preset can start servers the human turned off, and nobody is asked here.
+            presetId: null,
+            openedFrom: app,
+          }).pipe(
+            Effect.mapError(
+              (error) =>
+                new OpenThreadFailed({
+                  reason: `No thread was opened: ${error.message || error._tag}.`,
+                }),
+            ),
+          )
+        })
+
       const untilStopped = (sessionId: string) =>
         Effect.scoped(
           Effect.gen(function* () {
@@ -3322,14 +3384,13 @@ export class SessionService extends Context.Service<
           }
         })
 
-      const openedBy = (parent: Session, id: string) =>
-        repo
-          .get(id)
-          .pipe(
-            Effect.map(
-              Option.filter((child) => child.parentId === parent.id && child.relation === "opened"),
-            ),
-          )
+      const openerOf = (parent: Session): ThreadOpener => ({
+        candidates: repo.listByProject(parent.projectId),
+        opened: (child) => child.parentId === parent.id && child.relation === "opened",
+      })
+
+      const openedBy = (opener: ThreadOpener, id: string) =>
+        repo.get(id).pipe(Effect.map(Option.filter(opener.opened)))
 
       const childDiff = (child: Session) =>
         Effect.gen(function* () {
@@ -3461,16 +3522,14 @@ export class SessionService extends Context.Service<
       }
 
       const threadControl =
-        (parent: Session) =>
+        (opener: ThreadOpener) =>
         (tool: ThreadControlToolName, args: unknown): Effect.Effect<ToolText> =>
           Effect.gen(function* () {
             const fail = (text: string): ToolText => ({ text, isError: true })
             const ok = (text: string): ToolText => ({ text, isError: false })
             if (tool === "thread_list") {
-              const children = (yield* repo.listByProject(parent.projectId)).filter(
-                (child) => child.parentId === parent.id && child.relation === "opened",
-              )
-              if (children.length === 0) return ok("This thread has opened no thread yet.")
+              const children = (yield* opener.candidates).filter(opener.opened)
+              if (children.length === 0) return ok("You have opened no thread yet.")
               const lines = yield* Effect.forEach(children, (child) =>
                 Effect.gen(function* () {
                   const held = yield* delegation.heldOf(child.id)
@@ -3491,7 +3550,7 @@ export class SessionService extends Context.Service<
               if (request === undefined || request.prompt.trim() === "") {
                 return fail("Pass `thread_id`, the id open_thread gave, and a non-empty `prompt`.")
               }
-              const found = yield* openedBy(parent, request.threadId)
+              const found = yield* openedBy(opener, request.threadId)
               if (Option.isNone(found)) return fail(notOpened(request.threadId))
               const child = found.value
               if (child.status === "ended") return fail(`"${child.title}" has ended.`)
@@ -3516,7 +3575,7 @@ export class SessionService extends Context.Service<
             }
             const id = decodeThreadId(args)
             if (id === undefined) return fail("Pass `thread_id`, the id open_thread gave.")
-            const found = yield* openedBy(parent, id)
+            const found = yield* openedBy(opener, id)
             if (Option.isNone(found)) return fail(notOpened(id))
             const child = found.value
             if (tool === "thread_cancel") {
@@ -3553,10 +3612,10 @@ export class SessionService extends Context.Service<
           }).pipe(Effect.catch((reason) => Effect.succeed({ text: String(reason), isError: true })))
 
       const notOpened = (id: string) =>
-        `No thread this thread opened has the id "${id}". thread_list shows the ones it opened.`
+        `No thread you opened has the id "${id}". thread_list shows the ones you opened.`
 
       const threadResult =
-        (parent: Session) =>
+        (opener: ThreadOpener, maxWaitMs = THREAD_RESULT_MAX_WAIT_MS) =>
         (args: unknown): Effect.Effect<ToolText> =>
           Effect.gen(function* () {
             const request = decodeThreadResult(args)
@@ -3566,20 +3625,10 @@ export class SessionService extends Context.Service<
                 isError: true,
               }
             }
-            const opened = (id: string) =>
-              repo
-                .get(id)
-                .pipe(
-                  Effect.map(
-                    Option.filter(
-                      (child) => child.parentId === parent.id && child.relation === "opened",
-                    ),
-                  ),
-                )
-            const found = yield* opened(request.thread_id)
+            const found = yield* openedBy(opener, request.thread_id)
             if (Option.isNone(found)) {
               return {
-                text: `No thread this thread opened has the id "${request.thread_id}". Use the id open_thread gave.`,
+                text: `No thread you opened has the id "${request.thread_id}". Use the id open_thread gave.`,
                 isError: true,
               }
             }
@@ -3590,16 +3639,24 @@ export class SessionService extends Context.Service<
               const stopped = yield* delegation
                 .whileWaitingFor(
                   waited,
-                  untilThreadStopped(waited.id).pipe(
-                    Effect.timeoutOption(THREAD_RESULT_MAX_WAIT_MS),
-                  ),
+                  untilThreadStopped(waited.id).pipe(Effect.timeoutOption(maxWaitMs)),
                 )
                 .pipe(Effect.onInterrupt(() => threadSettled(waited)))
               waitedOut = Option.isNone(stopped)
-              const next = yield* opened(child.id)
+              const next = yield* openedBy(opener, child.id)
               if (Option.isSome(next)) child = next.value
             }
-            return { text: yield* delegation.describe(child.id, waitedOut), isError: false }
+            return {
+              text: yield* delegation.describe(
+                child.id,
+                waitedOut
+                  ? maxWaitMs < 60_000
+                    ? `${maxWaitMs / 1000} seconds`
+                    : `${maxWaitMs / 60_000} minutes`
+                  : undefined,
+              ),
+              isError: false,
+            }
           })
 
       const setupWorktree = (sessionId: string) => setupWorktreeFrom(sessionId, undefined)
@@ -4738,6 +4795,13 @@ export class SessionService extends Context.Service<
       yield* Effect.forkIn(delegation.releaseReady, serviceScope)
 
       return SessionService.of({
+        outside: {
+          open: openForApp,
+          control: (opened, tool, args) =>
+            threadControl({ candidates: repo.listAll, opened })(tool, args),
+          result: (opened, args) =>
+            threadResult({ candidates: repo.listAll, opened }, OUTSIDE_MAX_WAIT_MS)(args),
+        },
         list,
         get,
         create,

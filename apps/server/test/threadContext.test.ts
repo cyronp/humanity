@@ -148,7 +148,7 @@ describe("a thread's result without a reply", () => {
     const text = formatThreadResult({
       title: "Fix",
       status: "idle",
-      waitedOut: false,
+      waitedOut: undefined,
       messages: [
         message({ _tag: "user", text: "Fix it" }, "2026-12-14T10:00:00Z"),
         message(

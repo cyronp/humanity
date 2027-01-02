@@ -23,6 +23,7 @@ export interface ServerConfigShape {
   readonly gitlabHostPath: string
   readonly mcpConfigPath: string
   readonly mcpSignInsDir: string
+  readonly outsideAppsPath: string
   readonly pluginDir: string
   readonly terminalsDir: string
   readonly checkpointsDir: string
@@ -64,6 +65,7 @@ const make = (options: {
     gitlabHostPath: join(home, "gitlab-host"),
     mcpConfigPath: join(home, "mcp.json"),
     mcpSignInsDir: join(home, "mcp-sign-ins"),
+    outsideAppsPath: join(home, "outside-apps.json"),
     pluginDir: join(home, "plugin"),
     terminalsDir: join(home, "terminals"),
     checkpointsDir: join(home, "checkpoints"),
