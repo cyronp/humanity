@@ -50,7 +50,15 @@ export const inboxThreads = (
 const planOf = ({ toolName, input }: PendingConfirmation) => planIn(toolName, input)
 
 export type FlagReason =
-  "question" | "plan" | "protected" | "outside" | "later" | "value" | "sensitive" | "secrets"
+  | "question"
+  | "plan"
+  | "protected"
+  | "outside"
+  | "later"
+  | "kept"
+  | "value"
+  | "sensitive"
+  | "secrets"
 
 export const FLAG_TEXT: Readonly<Record<FlagReason, string>> = {
   question: "a question only you can answer",
@@ -59,6 +67,7 @@ export const FLAG_TEXT: Readonly<Record<FlagReason, string>> = {
   outside: "a file outside the thread's folder",
   value: "a secret only you can enter",
   later: "something that runs later without asking",
+  kept: "a server or preset you turned off or would lose",
   sensitive: "a sensitive file",
   secrets: "a commit or push that carries a secret",
 }
@@ -87,7 +96,8 @@ export const flagOf = (
   if (outsidePathOf(confirmation.toolName, confirmation.input) !== undefined) return "outside"
   const setup = setupCall(confirmation.toolName, confirmation.input)
   if (setup?.onlyHuman === true) return "value"
-  if (setup?.runsLater === true) return "later"
+  if (setup?.guard === "always") return "kept"
+  if (setup?.guard === "later") return "later"
   return sensitivePathNamed(
     sensitivePatterns,
     confirmation.toolName,
