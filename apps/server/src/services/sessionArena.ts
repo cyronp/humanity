@@ -15,6 +15,7 @@ import {
   type GitRefNotFound,
   type GroupComparison,
   isNoProject,
+  type PresetNotFound,
   type ProjectNotFound,
   promptTitle,
   PROVIDER_NAMES,
@@ -46,6 +47,7 @@ type CreateArenaSession = (options: {
   readonly worktreeBase?: string | undefined
   readonly groupId?: string | undefined
   readonly accountId?: string | undefined
+  readonly presetId?: string | null | undefined
 }) => Effect.Effect<
   Session,
   | ProjectNotFound
@@ -54,6 +56,7 @@ type CreateArenaSession = (options: {
   | GitInvalidBranchName
   | GitRefNotFound
   | AttachmentRejected
+  | PresetNotFound
 >
 
 const runLabel = (run: CompareRunRequest) =>
@@ -112,6 +115,7 @@ export const makeSessionArena = (deps: {
     readonly attachments?: ReadonlyArray<AttachmentUpload> | undefined
     readonly mentions?: ReadonlyArray<string> | undefined
     readonly autonomy?: Autonomy | undefined
+    readonly presetId?: string | null | undefined
     readonly runs: ReadonlyArray<CompareRunRequest>
   }) {
     const refuse = (reason: string) => new CompareUnavailable({ reason })
@@ -166,6 +170,7 @@ export const makeSessionArena = (deps: {
         worktreeBase: base,
         groupId,
         accountId: run.accountId,
+        presetId: options.presetId,
       }).pipe(Effect.tapError(() => undo))
       yield* repo.setGroupBase(session.id, base)
       created.push(session)

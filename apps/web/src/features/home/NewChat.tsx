@@ -33,6 +33,9 @@ import { WorkspaceFrame } from "@/features/layout/WorkspaceFrame"
 import { AutonomyPicker } from "@/features/policy/AutonomyPicker"
 import { openAddRepository } from "@/features/projects/addRepository"
 import { projectsAtom } from "@/features/projects/atoms"
+import { knownPresetsAtom, presetsAtom } from "@/features/presets/atoms"
+import { PresetChip } from "@/features/presets/PresetChip"
+import { startingPreset } from "@/features/presets/presets"
 import { ProjectSwitcher } from "@/features/projects/ProjectSwitcher"
 import { ModelPicker } from "@/features/providers/ModelPicker"
 import type { ModelChoice } from "@/features/providers/models"
@@ -48,6 +51,7 @@ import { SinceAway } from "./SinceAway.tsx"
 import { usePinnedDefaults } from "./pinnedDefaults.ts"
 import { type ThreadDefaults, threadDefaults } from "./threadDefaults.ts"
 import { appPanel } from "@/features/layout/appPanelState"
+import { openSettings } from "@/features/settings/settings"
 import { SaveTemplateRow, TemplateModelRow } from "@/features/library/TemplateRows"
 import { useWantedModel } from "@/features/library/templates"
 import { useTemplateCommands } from "@/features/library/useTemplates"
@@ -243,6 +247,12 @@ function NewChatForm({
   const [chosenModel, setModel] = useState<ModelChoice>()
   const [chosenEffort, setEffort] = useState<ReasoningEffort | null>()
   const [chosenAutonomy, setAutonomy] = useState<Autonomy>()
+  const [chosenPreset, setPreset] = useState<string | null>()
+  const presetList = useAtomValue(presetsAtom)
+  const knownPresets = useAtomValue(knownPresetsAtom)
+  const presets = AsyncResult.isSuccess(presetList) ? knownPresets : undefined
+  const preset = startingPreset(knownPresets, chosenPreset, project)
+  const presetId = chosenPreset === undefined ? {} : { presetId: preset?.id ?? null }
   const effort = chosenEffort === undefined ? defaults.effort : chosenEffort
   const autonomy = chosenAutonomy ?? defaults.autonomy
   const [chosenBranch, setChosenBranch] = useState<{ projectId: ProjectId; name: string }>()
@@ -259,8 +269,11 @@ function NewChatForm({
     onTemplate: ({ model: wanted }) => {
       if (wanted !== null && about(wanted).available) setModel(wanted)
     },
+    presets,
+    onPreset: (picked) => setPreset(picked.id),
     onCommandAction: (action) => {
       if (action.type === "autonomy") setAutonomy(action.autonomy)
+      if (action.type === "create-preset") openSettings("presets")
     },
   })
   const { files, insert, voice } = draft
@@ -304,6 +317,7 @@ function NewChatForm({
           prompt: said,
           ...draft.extras,
           autonomy,
+          ...presetId,
           runs: [...compareRuns({ provider, model }, extra, effort)],
         },
         reactivityKeys: [keys.sessions(project.id), keys.git(project.id)],
@@ -331,6 +345,7 @@ function NewChatForm({
         prompt: said,
         ...draft.extras,
         autonomy,
+        ...presetId,
         provider,
         ...(model === null ? {} : { model }),
         ...(effort === null ? {} : { effort }),
@@ -427,8 +442,20 @@ function NewChatForm({
                     onSaveTemplate={
                       draft.text.trim() === "" ? undefined : () => draft.setSaving(true)
                     }
+                    presets={presets}
+                    onPreset={(picked) => setPreset(picked.id)}
                     disabled={pending}
                   />
+                  {preset !== undefined && (
+                    <PresetChip
+                      preset={preset}
+                      onRemove={() => {
+                        setPreset(null)
+                        draft.textarea.current?.focus()
+                      }}
+                      disabled={pending}
+                    />
+                  )}
                   {!plain && (
                     <BranchPicker
                       project={project}

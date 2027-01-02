@@ -76,7 +76,9 @@ export class ExtensionsService extends Context.Service<
       skill: SkillInput,
     ) => Effect.Effect<Skill, ExtensionInvalid | ExtensionNotFound>
     readonly removeSkill: (name: string) => Effect.Effect<void, ExtensionNotFound>
-    readonly forAgent: Effect.Effect<AgentExtensionsSnapshot>
+    /** `alsoOn` names servers this agent gets even while they are turned off. */
+    readonly forAgent: (alsoOn?: ReadonlyArray<string>) => Effect.Effect<AgentExtensionsSnapshot>
+    readonly skillNames: (cwd: string) => Effect.Effect<ReadonlySet<string>>
     readonly projectMcpServers: (
       folder: string,
     ) => Effect.Effect<Readonly<Record<string, AgentMcpServer>>>
@@ -258,6 +260,12 @@ export class ExtensionsService extends Context.Service<
           servedSkills(found, thread.provider, thread.onDefaultLogin),
         ).pipe(Effect.withSpan("ExtensionsService.skillsForThread"))
 
+      const skillNames = (cwd: string) =>
+        Effect.map(
+          findSkills(cwd),
+          (found): ReadonlySet<string> => new Set(found.map((skill) => skill.name)),
+        )
+
       const findServer = (file: McpFile, name: string) =>
         file.servers.find(([server]) => server === name)?.[1]
 
@@ -421,19 +429,20 @@ export class ExtensionsService extends Context.Service<
           }),
         )
 
-      const forAgent = Effect.gen(function* () {
-        const current = yield* Ref.get(version)
-        const file = yield* readMcpFile
-        return {
-          version: current,
-          mcpServers: Object.fromEntries(
-            file.servers
-              .filter(([name]) => !file.disabled.has(name))
-              .map(([name, server]) => [name, toAgentMcpServer(server, process.env)]),
-          ),
-          plugins: [config.pluginDir],
-        } satisfies AgentExtensionsSnapshot
-      })
+      const forAgent = (alsoOn: ReadonlyArray<string> = []) =>
+        Effect.gen(function* () {
+          const current = yield* Ref.get(version)
+          const file = yield* readMcpFile
+          return {
+            version: current,
+            mcpServers: Object.fromEntries(
+              file.servers
+                .filter(([name]) => !file.disabled.has(name) || alsoOn.includes(name))
+                .map(([name, server]) => [name, toAgentMcpServer(server, process.env)]),
+            ),
+            plugins: [config.pluginDir],
+          } satisfies AgentExtensionsSnapshot
+        })
 
       const projectMcpServers = (folder: string) =>
         Effect.map(readJson(join(folder, ".mcp.json")), (document) =>
@@ -456,6 +465,7 @@ export class ExtensionsService extends Context.Service<
         removeSkill,
         forAgent,
         skillsForThread,
+        skillNames,
       })
     }).pipe(Effect.orDie),
   )

@@ -379,6 +379,22 @@ export class PlanUsageUnavailable extends Schema.TaggedError<PlanUsageUnavailabl
   }
 }
 
+export class PresetNotFound extends Schema.TaggedError<PresetNotFound>()("PresetNotFound", {
+  presetId: Schema.String,
+}) {
+  override get message() {
+    return "Its preset was deleted. Pick another one."
+  }
+}
+
+export class PresetInvalid extends Schema.TaggedError<PresetInvalid>()("PresetInvalid", {
+  reason: Schema.String,
+}) {
+  override get message() {
+    return this.reason
+  }
+}
+
 export class ExtensionInvalid extends Schema.TaggedError<ExtensionInvalid>()("ExtensionInvalid", {
   reason: Schema.String,
 }) {

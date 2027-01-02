@@ -84,6 +84,7 @@ export const OpenThreadRequest = Schema.Struct({
   client_request_id: Schema.optional(Schema.NullOr(Schema.String)),
   notify_on_complete: Schema.optional(Schema.NullOr(Schema.Boolean)),
   after: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
+  preset: Schema.optional(Schema.NullOr(Schema.String)),
 })
 export type OpenThreadRequest = typeof OpenThreadRequest.Type
 const decodeOpenThread = Schema.decodeUnknownOption(OpenThreadRequest)
@@ -97,6 +98,7 @@ export interface HumanityTools {
   readonly capabilities?: () => Effect.Effect<ToolText>
   readonly openThread?: (
     request: OpenThreadRequest,
+    toolUseId?: string | undefined,
   ) => Effect.Effect<OpenedThread, OpenThreadFailed>
   readonly terminal?: (
     tool: TerminalToolName,
@@ -216,6 +218,11 @@ export const OPEN_THREAD_TOOL_DEFINITION = {
         description:
           "Ids of threads you opened that must finish first. The new thread then starts by itself and gets their replies as context. After one thread that has a worktree it continues in that worktree, unless `worktree` is true.",
       },
+      preset: {
+        type: "string",
+        description:
+          "The human's preset for this kind of work, by a name orchestrator_capabilities lists. Leave out for the project's default.",
+      },
     },
     required: ["prompt"],
     additionalProperties: false,
@@ -226,9 +233,9 @@ export const OPEN_THREAD_TOOL_DEFINITION = {
 
 export const ORCHESTRATOR_CAPABILITIES_TOOL_DEFINITION = {
   name: ORCHESTRATOR_CAPABILITIES_TOOL_NAME,
-  title: "List available providers and models",
+  title: "List available providers, models and presets",
   description:
-    "Lists signed-in providers, available models, reasoning efforts, and this thread's permission mode before delegating with open_thread.",
+    "Lists signed-in providers, available models, reasoning efforts, the human's presets, and this thread's permission mode before delegating with open_thread.",
   inputSchema: { type: "object", properties: {}, additionalProperties: false },
   annotations: { readOnlyHint: true, openWorldHint: false },
   _meta: { "anthropic/alwaysLoad": true },
@@ -238,7 +245,7 @@ export const TOOL_SEARCH_TOOL_DEFINITION = {
   name: TOOL_SEARCH_NAME,
   title: "Search deferred Humanity tools",
   description:
-    "Finds Humanity tools not listed up front (forge PR/issues, preview browser, setup/schedules/secrets, visuals, review comments, thread search). Pass a query such as `pr`, `preview`, `schedule`, `secret`, `chart`, or `search`, then call them via tool_call.",
+    "Finds Humanity tools not listed up front (forge PR/issues, preview browser, setup/presets/schedules/secrets, visuals, review comments, thread search). Pass a query such as `pr`, `preview`, `preset`, `schedule`, `secret`, `chart`, or `search`, then call them via tool_call.",
   inputSchema: {
     type: "object",
     properties: {
@@ -547,7 +554,7 @@ const callTool = (
     )
   }
   return Option.some(
-    openThread(request.value).pipe(
+    openThread(request.value, callerToolUseId(params)).pipe(
       Effect.match({
         onSuccess: (thread) => toolText(formatOpenedThread(thread)),
         onFailure: (failed) => toolText(failed.reason, true),

@@ -2,13 +2,14 @@ import { useAtomRefresh, useAtomValue } from "@effect/atom-react"
 import {
   isNoProject,
   type McpServer,
+  type Preset,
   type ProjectId,
   type PromptTemplate,
   type Skill,
 } from "@humanity/contracts"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
-import { CircleDot, NotepadText, Paperclip, Plus, Settings2, Sparkles } from "lucide-react"
+import { CircleDot, NotepadText, Paperclip, Plus, Settings2, Shapes, Sparkles } from "lucide-react"
 import { useRef, useState } from "react"
 import { InlineError } from "@/components/InlineError"
 import { Badge } from "@/components/ui/badge"
@@ -41,6 +42,8 @@ import { ComposerMenuAnchor } from "./ComposerMenuAnchor.tsx"
 import { COMPOSER_MENU_GAP } from "./composerMenu.ts"
 import { TemplateText } from "@/features/library/TemplateText"
 import { TAG } from "@/features/extensions/styles"
+import { PresetIcon } from "@/features/presets/PresetIcon"
+import { presetContents } from "@/features/presets/presets"
 import { openSettings } from "@/features/settings/settings"
 import { describeCause } from "@/lib/errors"
 import { IssuePicker } from "./IssuePicker.tsx"
@@ -56,6 +59,8 @@ export function AddMenu({
   templates,
   onTemplate,
   onSaveTemplate,
+  presets,
+  onPreset,
   disabled = false,
 }: {
   readonly projectId: ProjectId
@@ -67,6 +72,9 @@ export function AddMenu({
   readonly onTemplate: (template: PromptTemplate) => void
   /** Undefined while there is no draft to save. */
   readonly onSaveTemplate: (() => void) | undefined
+  /** Undefined where a thread cannot take one. */
+  readonly presets?: ReadonlyArray<Preset> | undefined
+  readonly onPreset?: ((preset: Preset) => void) | undefined
   readonly disabled?: boolean
 }) {
   const offersIssues = !isNoProject(projectId)
@@ -160,7 +168,13 @@ export function AddMenu({
           }}
         >
           <Command filter={filter}>
-            <CommandInput placeholder="Search templates, skills and MCP servers…" />
+            <CommandInput
+              placeholder={
+                presets === undefined
+                  ? "Search templates, skills and MCP servers…"
+                  : "Search presets, templates, skills and MCP servers…"
+              }
+            />
             <MenuDivider />
             <div className="-mx-1">
               <CommandList
@@ -238,7 +252,56 @@ export function AddMenu({
                       </span>
                     </CommandItem>
                   )}
+                  {presets?.length === 0 && (
+                    <CommandItem
+                      value="create a preset"
+                      keywords={["Create a preset", "skills mcp servers instructions"]}
+                      onSelect={() => {
+                        setOpen(false)
+                        openSettings("presets")
+                      }}
+                      className="items-start"
+                    >
+                      <Shapes className="mt-0.5 text-muted-foreground" />
+                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span>Create a preset…</span>
+                        <span className="text-xs text-muted-foreground">
+                          Skills, MCP servers and instructions for one kind of work.
+                        </span>
+                      </span>
+                    </CommandItem>
+                  )}
                 </CommandGroup>
+                {presets !== undefined && presets.length > 0 && (
+                  <>
+                    <CommandSeparator />
+                    <CommandGroup heading="Presets">
+                      {presets.map((preset) => (
+                        <CommandItem
+                          key={preset.id}
+                          value={`preset ${preset.id}`}
+                          keywords={[preset.name, "preset", preset.description]}
+                          onSelect={() => {
+                            picked.current = true
+                            setOpen(false)
+                            onPreset?.(preset)
+                          }}
+                          className="items-start"
+                        >
+                          <PresetIcon name={preset.icon} className="mt-0.5 text-muted-foreground" />
+                          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                            <span className="truncate">{preset.name}</span>
+                            <span className="line-clamp-2 text-xs text-muted-foreground">
+                              {preset.description === ""
+                                ? presetContents(preset)
+                                : preset.description}
+                            </span>
+                          </span>
+                        </CommandItem>
+                      ))}
+                    </CommandGroup>
+                  </>
+                )}
                 {templates !== undefined && templates.length > 0 && (
                   <>
                     <CommandSeparator />

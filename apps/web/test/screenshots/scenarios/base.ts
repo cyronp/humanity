@@ -106,6 +106,7 @@ export const baseHandlers = (options: BaseOptions): MockHandlers => ({
   "Memory.export": () => value(null),
   "Library.bookmarks": () => value([]),
   "Library.templates": () => value([]),
+  "Presets.list": () => value([]),
   "Speech.installed": () => value([]),
   "Speech.voiceModels": () => value({ installed: [], nativeAvailable: true, accelerated: true }),
   "Updates.watch": () =>

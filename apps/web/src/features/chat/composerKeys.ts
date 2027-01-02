@@ -1,4 +1,10 @@
-import { type ChatMessage, isFromHuman, type PromptTemplate, type Skill } from "@humanity/contracts"
+import {
+  type ChatMessage,
+  isFromHuman,
+  type Preset,
+  type PromptTemplate,
+  type Skill,
+} from "@humanity/contracts"
 import { menuScore } from "@/features/extensions/prompt"
 import { rankSlashCommands, type SlashCommand } from "./slashCommands.ts"
 
@@ -66,6 +72,18 @@ export const rankSkills = (skills: ReadonlyArray<Skill>, query: string): Readonl
 export type SlashOption =
   | { readonly type: "command"; readonly command: SlashCommand }
   | { readonly type: "template"; readonly template: PromptTemplate }
+  | { readonly type: "preset"; readonly preset: Preset }
+
+/** Every preset under its name, and all of them under "preset". */
+export const rankPresets = (presets: ReadonlyArray<Preset>, query: string): ReadonlyArray<Preset> =>
+  presets
+    .map((preset) => ({
+      preset,
+      score: menuScore(preset.name, ["preset", preset.description], query),
+    }))
+    .filter(({ score }) => score > 0)
+    .sort((a, b) => b.score - a.score || a.preset.name.localeCompare(b.preset.name))
+    .map(({ preset }) => preset)
 
 export const rankTemplates = (
   templates: ReadonlyArray<PromptTemplate>,
@@ -81,8 +99,10 @@ export const slashOptions = (
   commands: ReadonlyArray<SlashCommand>,
   templates: ReadonlyArray<PromptTemplate>,
   query: string,
+  presets: ReadonlyArray<Preset> = [],
 ): ReadonlyArray<SlashOption> => [
   ...rankSlashCommands(commands, query).map((command) => ({ type: "command" as const, command })),
+  ...rankPresets(presets, query).map((preset) => ({ type: "preset" as const, preset })),
   ...rankTemplates(templates, query).map((template) => ({ type: "template" as const, template })),
 ]
 

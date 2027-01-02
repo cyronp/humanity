@@ -52,6 +52,7 @@ import {
   HandoffUnavailable,
   NothingToCommit,
   PlanUsageUnavailable,
+  PresetNotFound,
   ProjectNotFound,
   QueueUnavailable,
   WritingUnavailable,
@@ -68,6 +69,9 @@ import {
   TaskNotStopped,
   TurnChangesUnavailable,
 } from "../Errors.ts"
+
+/** Left out takes the project's default preset; null starts without one. */
+const presetId = Schema.optional(Schema.NullOr(Schema.String))
 
 export const SessionsRpcs = RpcGroup.make(
   Rpc.make("Sessions.goal", {
@@ -119,6 +123,7 @@ export const SessionsRpcs = RpcGroup.make(
       model: Schema.optional(Schema.String),
       effort: Schema.optional(ReasoningEffort),
       autonomy: Schema.optional(Autonomy),
+      presetId,
     },
     success: Session,
     error: Schema.Union([
@@ -130,6 +135,7 @@ export const SessionsRpcs = RpcGroup.make(
       GitInvalidBranchName,
       GitRefNotFound,
       AttachmentRejected,
+      PresetNotFound,
     ]),
   }),
   Rpc.make("Sessions.setupWorktree", {
@@ -480,6 +486,7 @@ export const SessionsRpcs = RpcGroup.make(
       attachments: Schema.optional(Schema.Array(AttachmentUpload)),
       mentions: Schema.optional(FileMentions),
       autonomy: Schema.optional(Autonomy),
+      presetId,
       runs: Schema.Array(CompareRunRequest),
     },
     success: Schema.Array(Session),
@@ -493,6 +500,7 @@ export const SessionsRpcs = RpcGroup.make(
       GitInvalidBranchName,
       GitRefNotFound,
       AttachmentRejected,
+      PresetNotFound,
     ]),
   }),
   Rpc.make("Sessions.compareGroup", {

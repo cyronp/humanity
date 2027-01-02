@@ -14,6 +14,7 @@ import {
   MessageSquarePlus,
   PackageSearch,
   PencilRuler,
+  Shapes,
   ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
@@ -29,6 +30,7 @@ export type SlashCommandAction =
   | { readonly type: "autonomy"; readonly autonomy: Autonomy }
   | { readonly type: "model" }
   | { readonly type: "stash" }
+  | { readonly type: "create-preset" }
 
 export type SlashCommandExecution =
   | { readonly kind: "action"; readonly action: SlashCommandAction }
@@ -47,6 +49,9 @@ export interface SlashCommand {
   /** Whether this command requires an active thread (hidden on the new thread home box if true). */
   readonly threadOnly?: boolean | undefined
 }
+
+/** Offered where a thread can take a preset, until there is one to pick. */
+export const CREATE_PRESET = "preset"
 
 export const SLASH_COMMANDS: ReadonlyArray<SlashCommand> = [
   {
@@ -121,6 +126,15 @@ export const SLASH_COMMANDS: ReadonlyArray<SlashCommand> = [
     icon: Target,
     threadOnly: true,
     run: { kind: "prefix", prefix: "/goal " },
+  },
+  {
+    name: CREATE_PRESET,
+    title: "Create a preset",
+    description: "Skills, MCP servers and instructions for one kind of work.",
+    category: "thread",
+    keywords: ["preset", "skills", "mcp", "instructions"],
+    icon: Shapes,
+    run: { kind: "action", action: { type: "create-preset" } },
   },
   {
     name: "stash",

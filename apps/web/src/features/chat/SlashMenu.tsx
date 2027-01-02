@@ -1,4 +1,4 @@
-import type { PromptTemplate } from "@humanity/contracts"
+import type { Preset, PromptTemplate } from "@humanity/contracts"
 import { cn } from "cn"
 import { NotepadText } from "lucide-react"
 import { useEffect } from "react"
@@ -6,6 +6,8 @@ import { Badge } from "@/components/ui/badge"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { TAG } from "@/features/extensions/styles"
 import { TemplateText } from "@/features/library/TemplateText"
+import { PresetIcon } from "@/features/presets/PresetIcon"
+import { presetContents } from "@/features/presets/presets"
 import type { SlashCommand } from "./slashCommands.ts"
 import type { SlashMenuState } from "./useSlashMenu.ts"
 
@@ -34,7 +36,12 @@ export function SlashMenu({
       className="absolute animate-in fade-in-0 slide-in-from-bottom-2 duration-100 ease-out inset-x-0 bottom-[calc(100%-1.75rem)] overflow-hidden rounded-t-[25px] border border-b-0 border-border/60 bg-card pb-7 text-sm text-card-foreground shadow-md"
     >
       <ScrollArea viewportClassName="max-h-80 scroll-fade-y scroll-py-4">
-        <div id={ids.list} role="listbox" aria-label="Commands and templates" className="p-1.5">
+        <div
+          id={ids.list}
+          role="listbox"
+          aria-label="Commands, presets and templates"
+          className="p-1.5"
+        >
           {menu.options.length === 0 ? (
             <p className="px-3.75 py-2 text-2sm text-muted-foreground" role="status">
               No commands match.
@@ -45,7 +52,9 @@ export function SlashMenu({
                 key={
                   option.type === "template"
                     ? `template:${option.template.id}`
-                    : `cmd:${option.command.name}`
+                    : option.type === "preset"
+                      ? `preset:${option.preset.id}`
+                      : `cmd:${option.command.name}`
                 }
                 id={ids.option(index)}
                 role="option"
@@ -59,6 +68,8 @@ export function SlashMenu({
               >
                 {option.type === "template" ? (
                   <TemplateOption template={option.template} />
+                ) : option.type === "preset" ? (
+                  <PresetOption preset={option.preset} />
                 ) : (
                   <CommandOption command={option.command} />
                 )}
@@ -87,6 +98,25 @@ function CommandOption({ command }: { readonly command: SlashCommand }) {
           )}
         </span>
         <span className="line-clamp-1 text-xs text-muted-foreground">{command.description}</span>
+      </span>
+    </>
+  )
+}
+
+function PresetOption({ preset }: { readonly preset: Preset }) {
+  return (
+    <>
+      <PresetIcon name={preset.icon} className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="truncate text-xs font-medium">{preset.name}</span>
+          <Badge variant="secondary" className={cn(TAG, "shrink-0 px-1 text-xs")}>
+            preset
+          </Badge>
+        </span>
+        <span className="line-clamp-1 text-xs text-muted-foreground">
+          {preset.description === "" ? presetContents(preset) : preset.description}
+        </span>
       </span>
     </>
   )

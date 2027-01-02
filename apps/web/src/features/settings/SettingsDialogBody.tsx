@@ -16,6 +16,7 @@ import {
   RefreshCw,
   ScrollText,
   Search,
+  Shapes,
   SlidersHorizontal,
   SquareTerminal,
   Workflow,
@@ -59,6 +60,11 @@ const UsageSettings = lazy(() =>
 const TemplateSettings = lazy(() =>
   import("@/features/library/TemplateSettings").then((module) => ({
     default: module.TemplateSettings,
+  })),
+)
+const PresetSettings = lazy(() =>
+  import("@/features/presets/PresetSettings").then((module) => ({
+    default: module.PresetSettings,
   })),
 )
 const AboutSettings = lazy(() =>
@@ -141,6 +147,7 @@ const SECTION_VIEWS: Record<
   projects: { icon: FolderCog, View: ProjectsSettings },
   mcp: { icon: McpIcon, View: McpSettings },
   skills: { icon: Blocks, View: SkillSettings },
+  presets: { icon: Shapes, View: PresetSettings },
   templates: { icon: NotepadText, View: TemplateSettings },
   data: { icon: HardDrive, View: DataSettings },
   updates: { icon: RefreshCw, View: UpdatesSettings },

@@ -8,6 +8,7 @@ import {
   type MessageHit,
   NO_TIME_SPENT,
   NO_USAGE,
+  Preset,
   ProjectId,
   ReasoningEffort,
   type Session,
@@ -18,6 +19,7 @@ import {
   SessionRelation,
   SessionStatus,
   SessionUsage,
+  ThreadPreset,
   type ThreadTimeSpent,
   timeKindOf,
   type TimeSpent,
@@ -80,6 +82,7 @@ const SessionRow = Schema.Struct({
   renamed_at: Schema.optional(Schema.NullOr(Schema.String)),
   unread_at: Schema.optional(Schema.NullOr(Schema.String)),
   cli_since: Schema.optional(Schema.NullOr(Schema.String)),
+  preset_json: Schema.optional(Schema.NullOr(Schema.fromJsonString(ThreadPreset))),
   created_at: Schema.String,
   updated_at: Schema.String,
 })
@@ -109,6 +112,7 @@ const toSession = (row: typeof SessionRow.Type): Session => ({
   sidebarGroupId: row.sidebar_group_id ?? null,
   unreadAt: row.unread_at ?? null,
   cliSince: row.cli_since ?? null,
+  preset: row.preset_json ?? null,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 })
@@ -333,6 +337,8 @@ export class SessionRepo extends Context.Service<
     readonly setNotes: (sessionId: string, text: string, at: string) => Effect.Effect<SessionNotes>
     readonly importIndex: Effect.Effect<ImportIndex>
     readonly writeImported: (imported: ImportedThreadRows) => Effect.Effect<boolean>
+    readonly getPreset: (sessionId: string) => Effect.Effect<Preset | null>
+    readonly setPreset: (sessionId: string, preset: Preset) => Effect.Effect<void>
     readonly getAccountId: (sessionId: string) => Effect.Effect<string | null>
     readonly setAccountId: (sessionId: string, accountId: string | null) => Effect.Effect<void>
     readonly parkProvider: (parked: ParkedProvider) => Effect.Effect<void>
@@ -927,6 +933,23 @@ export class SessionRepo extends Context.Service<
         Result: Schema.Struct({ account_id: Schema.NullOr(Schema.String) }),
         execute: (id) => sql`SELECT account_id FROM sessions WHERE id = ${id}`,
       })
+
+      const findPresetRow = SqlSchema.findOneOption({
+        Request: Schema.String,
+        Result: Schema.Struct({ preset_json: Schema.NullOr(Schema.fromJsonString(Preset)) }),
+        execute: (id) => sql`SELECT preset_json FROM sessions WHERE id = ${id}`,
+      })
+
+      const getPreset = (sessionId: string) =>
+        findPresetRow(sessionId).pipe(
+          Effect.map((row) => (Option.isSome(row) ? row.value.preset_json : null)),
+          Effect.orDie,
+        )
+
+      const setPreset = (sessionId: string, preset: Preset) =>
+        sql`
+          UPDATE sessions SET preset_json = ${JSON.stringify(preset)} WHERE id = ${sessionId}
+        `.pipe(Effect.asVoid, Effect.orDie)
 
       const getAccountId = (sessionId: string) =>
         findAccountId(sessionId).pipe(
@@ -1542,6 +1565,8 @@ export class SessionRepo extends Context.Service<
         update,
         importIndex,
         writeImported,
+        getPreset,
+        setPreset,
         getAccountId,
         setAccountId,
         parkProvider,

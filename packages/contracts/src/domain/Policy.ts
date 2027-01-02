@@ -68,6 +68,7 @@ export const isAppToolName = (name: string): name is AppToolName =>
 export const SETUP_ASKS = {
   project_update: "ProjectUpdate",
   mcp_server_update: "McpServerUpdate",
+  preset_update: "PresetUpdate",
   settings_update: "SettingsUpdate",
   theme_set: "ThemeSet",
   schedule_task: "ScheduleTask",
@@ -79,6 +80,7 @@ export type SetupToolName = keyof typeof SETUP_ASKS
 export const SETUP_TOOL_NAMES = [
   "project_update",
   "mcp_server_update",
+  "preset_update",
   "settings_update",
   "theme_set",
   "schedule_task",

@@ -14,6 +14,7 @@ import {
   autonomyChangedNote,
   PLAN_FIRST_REFUSAL,
   PLAN_FIRST_REMINDER,
+  presetContext,
   workspaceContext,
 } from "../agent/instructions.ts"
 import { makePlanTool } from "../agent/planTool.ts"
@@ -40,6 +41,9 @@ import {
   budgetPause,
   budgetReached,
   effectiveSettingsOf,
+  findPreset,
+  serversStartedBy,
+  SETUP_ASKS,
   ruleFor,
   AgentProvider,
   alwaysAsks,
@@ -94,6 +98,8 @@ import {
   PlanUsageUnavailable,
   type Project,
   ProjectId,
+  type Preset,
+  type PresetNotFound,
   type ProjectNotFound,
   type ProviderAccount,
   type ProposedChange,
@@ -167,6 +173,7 @@ import {
   onlyBackground,
   runningTasksOf,
 } from "../agent/runningTasks.ts"
+import { PresetService } from "./PresetService.ts"
 import { makeSkillTool } from "../extensions/skillTool.ts"
 import {
   lastReply,
@@ -245,7 +252,7 @@ import { makeCheckTools } from "../checks/agentTools.ts"
 import { makeAppTools } from "../agent/appTools.ts"
 import { makeSettingsSource } from "../agent/appSettings.ts"
 import { withoutSecrets } from "../agent/secretValues.ts"
-import { makeSetupTools, type WorktreeMoveRequest } from "../agent/setupTools.ts"
+import { makeSetupTools, unknownPreset, type WorktreeMoveRequest } from "../agent/setupTools.ts"
 import {
   decodeThreadId,
   decodeThreadSend,
@@ -353,6 +360,7 @@ export class SessionService extends Context.Service<
       readonly worktree?: boolean | undefined
       readonly groupId?: string | undefined
       readonly accountId?: string | undefined
+      readonly presetId?: string | null | undefined
     }) => Effect.Effect<
       Session,
       | ProjectNotFound
@@ -361,6 +369,7 @@ export class SessionService extends Context.Service<
       | GitInvalidBranchName
       | GitRefNotFound
       | AttachmentRejected
+      | PresetNotFound
     >
     readonly setupWorktree: (
       sessionId: string,
@@ -612,6 +621,7 @@ export class SessionService extends Context.Service<
       readonly attachments?: ReadonlyArray<AttachmentUpload> | undefined
       readonly mentions?: ReadonlyArray<string> | undefined
       readonly autonomy?: Autonomy | undefined
+      readonly presetId?: string | null | undefined
       readonly runs: ReadonlyArray<CompareRunRequest>
     }) => Effect.Effect<
       ReadonlyArray<Session>,
@@ -622,6 +632,7 @@ export class SessionService extends Context.Service<
       | GitInvalidBranchName
       | GitRefNotFound
       | AttachmentRejected
+      | PresetNotFound
     >
     readonly compareGroup: (groupId: string) => Effect.Effect<GroupComparison, CompareUnavailable>
     readonly verifyArena: (
@@ -700,6 +711,7 @@ export class SessionService extends Context.Service<
       const preferences = yield* PreferencesService
       const accounts = yield* ProviderAccounts
       const extensions = yield* ExtensionsService
+      const presets = yield* PresetService
       const mcp = yield* HumanityMcp
       const approvals = yield* ApprovalService
       const checkpoints = yield* CheckpointStore
@@ -1616,7 +1628,10 @@ export class SessionService extends Context.Service<
             const existing = active.get(session.id)
             if (existing !== undefined) return existing
 
-            const added = yield* extensions.forAgent
+            const preset = yield* repo.getPreset(session.id)
+            const presetServers = preset?.mcpServers ?? []
+            const presetSkills = new Set(preset?.skills.map((skill) => skill.name))
+            const added = yield* extensions.forAgent(presetServers)
             const repoServers = (yield* projects.get(session.projectId).pipe(
               Effect.map((project) => project.settings.trustRepositorySettings),
               Effect.orElseSucceed(() => false),
@@ -1634,8 +1649,13 @@ export class SessionService extends Context.Service<
                 onDefaultLogin: configDir === undefined,
                 cwd: session.worktreePath,
               })
-              .pipe(Effect.orElseSucceed((): ReadonlyArray<ServedSkill> => []))
-            const skillCatalog = offered.skills ? yield* currentSkills : []
+              .pipe(
+                Effect.orElseSucceed((): ReadonlyArray<ServedSkill> => []),
+                Effect.map((found) =>
+                  offered.skills ? found : found.filter((skill) => presetSkills.has(skill.name)),
+                ),
+              )
+            const skillCatalog = offered.skills || presetSkills.size > 0 ? yield* currentSkills : []
             const pendingFork =
               session.sdkSessionId === null ? null : yield* repo.getPendingFork(session.id)
             const offersHistory =
@@ -1658,7 +1678,7 @@ export class SessionService extends Context.Service<
                       ...(offered.openThread
                         ? {
                             capabilities: capabilities(session),
-                            openThread: openThread(session),
+                            openThread: openThread(session, decide(session, { denied })),
                             threadResult: threadResult(session),
                             threads: threadControl(session),
                           }
@@ -1806,6 +1826,7 @@ export class SessionService extends Context.Service<
               denied,
               usageLock: yield* Semaphore.make(1),
               extensionsVersion: added.version,
+              presetServers,
               humanity,
               repoServers,
               handoffSent: false,
@@ -1847,7 +1868,19 @@ export class SessionService extends Context.Service<
                     : withHumanity(added, humanity, repoServers),
                 allowedTools: session.relation === "side" ? ["Read", "Glob", "Grep"] : AUTO_TOOLS,
                 offersOpenThread: session.relation !== "side" && offered.openThread,
-                workspace: yield* workspaceFor(session, offered.checks),
+                workspace: [
+                  yield* workspaceFor(session, offered.checks),
+                  ...(preset === null
+                    ? []
+                    : [
+                        presetContext(preset, {
+                          skills: yield* extensions.skillNames(session.worktreePath),
+                          servers: new Set(Object.keys(added.mcpServers)),
+                        }),
+                      ]),
+                ]
+                  .filter((part) => part !== undefined)
+                  .join("\n\n"),
                 ...(projectConfigRoot === undefined ? {} : { projectConfigRoot }),
                 trustProjectSettings: session.relation !== "side" && trustProjectSettings,
                 suggestsPrompts: (yield* preferences.composer).suggestPrompts,
@@ -1953,7 +1986,7 @@ export class SessionService extends Context.Service<
 
       const syncExtensions = (sessionId: string, state: ActiveRun) =>
         Effect.gen(function* () {
-          const latest = yield* extensions.forAgent
+          const latest = yield* extensions.forAgent(state.presetServers)
           if (latest.version === state.extensionsVersion) return
           state.extensionsVersion = latest.version
           yield* state.run
@@ -2716,6 +2749,11 @@ export class SessionService extends Context.Service<
           yield* git.checkout(checkout, local)
         })
 
+      const defaultPresetOf = (project: Project): Effect.Effect<Preset | null> =>
+        project.settings.defaultPresetId === null
+          ? Effect.succeed(null)
+          : presets.get(project.settings.defaultPresetId).pipe(Effect.orElseSucceed(() => null))
+
       const create = Effect.fn("SessionService.create")(function* (options: {
         readonly projectId: string
         readonly sideParent?: Session
@@ -2734,8 +2772,19 @@ export class SessionService extends Context.Service<
         readonly worktree?: boolean | undefined
         readonly groupId?: string | undefined
         readonly accountId?: string | undefined
+        readonly presetId?: string | null | undefined
+        /** The preset as another thread started with it. */
+        readonly preset?: Preset | null | undefined
       }) {
         const project: Project = yield* projects.get(options.projectId)
+        const preset =
+          options.preset !== undefined
+            ? options.preset
+            : options.presetId === undefined
+              ? yield* defaultPresetOf(project)
+              : options.presetId === null
+                ? null
+                : yield* presets.get(options.presetId)
         const files = yield* prepareAttachments(options.attachments ?? [])
         const provider = options.provider ?? DEFAULT_PROVIDER
         yield* checkReadable(provider, files)
@@ -2801,10 +2850,12 @@ export class SessionService extends Context.Service<
                       Option.isSome(parent) ? (parent.value.sidebarGroupId ?? null) : null,
                     ),
                   ),
+          preset: preset === null ? null : { id: preset.id, name: preset.name, icon: preset.icon },
           createdAt: timestamp,
           updatedAt: timestamp,
         }
         yield* repo.insert(session)
+        if (preset !== null) yield* repo.setPreset(id, preset)
         const accountId = options.accountId ?? (yield* accountsOf(provider).activeId)
         if (accountId !== DEFAULT_ACCOUNT) yield* repo.setAccountId(id, accountId)
         yield* events.publishListChanged
@@ -2858,7 +2909,8 @@ export class SessionService extends Context.Service<
           effort: parent.effort ?? undefined,
           accountId: (yield* repo.getAccountId(parent.id)) ?? undefined,
           lineage: { parentId: parent.id, relation: "side" },
-        })
+          preset: null,
+        }).pipe(Effect.catchTag("PresetNotFound", Effect.die))
         const page = yield* repo.transcriptPage(parent.id)
         const handoff = buildHandoff({
           entries: historyEntries(page.messages, page.toolCalls, parent.provider),
@@ -2932,9 +2984,49 @@ export class SessionService extends Context.Service<
           })
         })
 
+      /** The preset an agent named. One that starts a server the human turned off asks first. */
+      const presetToOpenWith = (
+        parent: Session,
+        wanted: string | null | undefined,
+        thread: string | undefined,
+        ask: (input: Record<string, unknown>) => Effect.Effect<PermissionDecision>,
+      ) =>
+        Effect.gen(function* () {
+          const name = wanted?.trim()
+          if (!name) return undefined
+          const known = yield* presets.list
+          const preset = findPreset(known, name)
+          if (preset === undefined) {
+            return yield* new OpenThreadFailed({
+              reason: `No thread was opened: ${unknownPreset(name, known)}`,
+            })
+          }
+          const usual = yield* projects.get(parent.projectId).pipe(
+            Effect.map((project) => project.settings.defaultPresetId),
+            Effect.orElseSucceed(() => null),
+          )
+          if (preset.id === usual) return preset
+          const { mcpServers } = yield* extensions.list(undefined)
+          const starts = serversStartedBy(preset, mcpServers)
+          if (starts.length === 0) return preset
+          const decision = yield* ask({
+            action: "start",
+            name: starts.join(", "),
+            preset: preset.name,
+            thread,
+          })
+          if (decision.behavior === "deny") {
+            return yield* new OpenThreadFailed({
+              reason: `No thread was opened: ${decision.message}`,
+            })
+          }
+          return preset
+        })
+
       const capabilities = (parent: Session) => (): Effect.Effect<ToolText> =>
         Effect.gen(function* () {
           const autonomy = yield* currentAutonomy(parent.id)
+          const known = yield* presets.list
           const rows = yield* Effect.forEach(AgentProvider.literals, (provider) =>
             accountsOf(provider)
               .status({ refresh: false })
@@ -2957,14 +3049,25 @@ export class SessionService extends Context.Service<
               `Reasoning efforts: ${ReasoningEffort.literals.join(", ")}.`,
               "Providers:",
               ...rows,
+              ...(known.length === 0
+                ? []
+                : [
+                    "Presets:",
+                    ...known.map(({ name, description }) =>
+                      description === "" ? `- ${name}` : `- ${name}: ${description}`,
+                    ),
+                  ]),
             ].join("\n"),
             isError: false,
           }
         })
 
       const openThread =
-        (parent: Session) =>
-        (request: OpenThreadRequest): Effect.Effect<OpenedThread, OpenThreadFailed> =>
+        (parent: Session, ask: ReturnType<typeof decide>) =>
+        (
+          request: OpenThreadRequest,
+          toolUseId: string | undefined,
+        ): Effect.Effect<OpenedThread, OpenThreadFailed> =>
           Effect.gen(function* () {
             const goal = goals.get(parent.id)
             if (goal?.status === "running" && !goal.spec.delegate)
@@ -2998,10 +3101,18 @@ export class SessionService extends Context.Service<
                 reason: "No thread was opened: the prompt is empty.",
               })
             }
+            const title = request.title ?? rawPrompt.split("\n")[0]?.slice(0, 80)
             const role = request.role ?? null
             const prompt = role === null ? rawPrompt : `[Delegated role: ${role}]\n\n${rawPrompt}`
             const provider = request.provider ?? parent.provider
             const model = yield* threadModel(provider, request.model)
+            const preset = yield* presetToOpenWith(parent, request.preset, title, (input) =>
+              ask({
+                toolName: SETUP_ASKS.mcp_server_update,
+                input,
+                toolUseId: toolUseId ?? randomUUID(),
+              }),
+            )
             const isolated = request.worktree === true && !isNoProject(parent.projectId)
             let base: string | undefined
             if (isolated && after.length === 0) {
@@ -3024,7 +3135,8 @@ export class SessionService extends Context.Service<
             const opened = yield* create({
               projectId: parent.projectId,
               provider,
-              title: request.title ?? rawPrompt.split("\n")[0]?.slice(0, 80),
+              title,
+              presetId: preset?.id,
               ...(after.length === 0 ? { prompt } : { worktree: false }),
               model,
               effort: request.effort ?? undefined,
@@ -3082,6 +3194,7 @@ export class SessionService extends Context.Service<
               effort: opened.effort,
               worktree: opened.inWorktree ? opened.branch : null,
               ...(role === null ? {} : { role }),
+              ...(opened.preset == null ? {} : { preset: opened.preset.name }),
               notifyOnComplete,
               ...(after.length === 0 ? {} : { after: waitsFor.map((thread) => thread.title) }),
             }
@@ -3171,6 +3284,19 @@ export class SessionService extends Context.Service<
             extensions
               .removeMcpServer(name)
               .pipe(Effect.mapError(said), Effect.tap(changed("extensions"))),
+          presets: presets.list,
+          checkPreset: (draft) => Effect.mapError(presets.check(draft), said),
+          savePreset: (draft) =>
+            presets.save(draft).pipe(Effect.mapError(said), Effect.tap(changed("presets"))),
+          removePreset: (id) => Effect.tap(presets.remove(id), changed("presets")),
+          skills: Effect.map(
+            get(session.id).pipe(
+              Effect.map((current) => current.worktreePath),
+              Effect.orElseSucceed(() => session.worktreePath),
+              Effect.flatMap((folder) => extensions.list(folder)),
+            ),
+            (found) => found.skills,
+          ),
           settings: {
             ...settingsSource,
             save: (part, change) =>
@@ -3196,6 +3322,7 @@ export class SessionService extends Context.Service<
                 effort: draft.effort,
                 autonomy: yield* currentAutonomy(session.id),
                 worktree: draft.worktree && !isNoProject(session.projectId),
+                ...(draft.presetId === undefined ? {} : { presetId: draft.presetId }),
                 repeat: draft.repeat,
                 nextRunAt: draft.at,
                 lastRunAt: null,
