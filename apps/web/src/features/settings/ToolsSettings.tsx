@@ -1,7 +1,9 @@
 import { useAtomValue } from "@effect/atom-react"
 import {
+  HUMANITY_BASE_TOKENS,
   HUMANITY_TOKENS_PER_SKILL,
   HUMANITY_TOOL_TOKENS,
+  HUMANITY_TOOLS_ON_DEMAND,
   type ToolsPreferences,
 } from "@humanity/contracts"
 import { AsyncView } from "@/components/AsyncView"
@@ -86,7 +88,7 @@ function ToolRoom({ tool }: { readonly tool: keyof ToolsPreferences }) {
           style={{ width: `${(tokens / MOST_TOKENS) * 100}%` }}
         />
       </span>
-      {tokens.toLocaleString()} tokens
+      {tokens.toLocaleString()} tokens{HUMANITY_TOOLS_ON_DEMAND.includes(tool) && " when used"}
       {tool === "skills" && `, ${HUMANITY_TOKENS_PER_SKILL} per skill`}
     </span>
   )
@@ -108,10 +110,10 @@ export function ToolsSettings() {
 function ToolsView({ preferences }: { readonly preferences: ToolsPreferences }) {
   const { run: save, error } = useAction(setToolsPreferencesAtom)
 
-  const total = TOOL_KEYS.filter((tool) => preferences[tool]).reduce(
-    (sum, tool) => sum + HUMANITY_TOOL_TOKENS[tool],
-    0,
-  )
+  const on = TOOL_KEYS.filter((tool) => preferences[tool])
+  const total = on
+    .filter((tool) => !HUMANITY_TOOLS_ON_DEMAND.includes(tool))
+    .reduce((sum, tool) => sum + HUMANITY_TOOL_TOKENS[tool], HUMANITY_BASE_TOKENS)
 
   const change = async (patch: Partial<ToolsPreferences>) => {
     await save({
@@ -123,7 +125,7 @@ function ToolsView({ preferences }: { readonly preferences: ToolsPreferences }) 
   return (
     <SettingsGroup>
       <SettingsNote>
-        {total === 0
+        {on.length === 0
           ? "With every tool off, threads get no Humanity tools."
           : `About ${total.toLocaleString()} tokens in each new thread${preferences.skills ? `, plus ${HUMANITY_TOKENS_PER_SKILL} per skill` : ""}.`}
       </SettingsNote>
