@@ -1,6 +1,6 @@
 import { NodeServices } from "@effect/platform-node"
 import { assert, describe, it } from "@effect/vitest"
-import type { AddedAgentSource } from "@humanity/contracts"
+import { type AddedAgentSource, splitWords } from "@humanity/contracts"
 import { Effect, Layer } from "effect"
 import { createHash } from "node:crypto"
 import { existsSync, readFileSync, statSync } from "node:fs"
@@ -14,7 +14,6 @@ import {
   platformKey,
   problemHere,
   PUBLIC_LIST_URL,
-  splitCommand,
 } from "../src/acp/publicList.ts"
 import { ServerConfig } from "../src/ServerConfig.ts"
 import { tempDir } from "./helpers.ts"
@@ -211,7 +210,7 @@ describe("the public list", () => {
   })
 
   it("parts a command into words without a shell", () => {
-    assert.deepStrictEqual(splitCommand(`"C:\\My Tools\\a.exe" acp --name='x y' $(whoami); ls`), [
+    assert.deepStrictEqual(splitWords(`"C:\\My Tools\\a.exe" acp --name='x y' $(whoami); ls`), [
       "C:\\My Tools\\a.exe",
       "acp",
       "--name=x y",
