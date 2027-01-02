@@ -79,6 +79,7 @@ const snapshot = (overrides: Partial<Extract<SessionEvent, { _tag: "Snapshot" }>
     tasks: [],
     agentComments: [],
     suggestion: null,
+    commands: [],
     ...overrides,
   }) satisfies SessionEvent
 

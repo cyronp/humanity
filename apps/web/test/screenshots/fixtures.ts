@@ -1,4 +1,5 @@
 import {
+  type AgentCommand,
   type AgentComment,
   type Approval,
   ChangeId,
@@ -8,8 +9,8 @@ import {
   type FileDiff,
   type MessageContent,
   type Project,
-  type RunningTask,
   ProjectId,
+  type RunningTask,
   type Session,
   type SessionEvent,
   SessionId,
@@ -245,6 +246,7 @@ export const snapshot = (options: {
   readonly tasks?: ReadonlyArray<RunningTask>
   readonly agentComments?: ReadonlyArray<AgentComment>
   readonly suggestion?: string
+  readonly commands?: ReadonlyArray<AgentCommand>
   readonly goal?: ThreadGoal
 }): SessionEvent => ({
   _tag: "Snapshot",
@@ -266,6 +268,7 @@ export const snapshot = (options: {
   tasks: options.tasks ?? [],
   agentComments: options.agentComments ?? [],
   suggestion: options.suggestion ?? null,
+  commands: options.commands ?? [],
   goal: options.goal ?? null,
 })
 

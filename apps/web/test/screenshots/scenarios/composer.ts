@@ -1,4 +1,5 @@
 import type {
+  AgentCommand,
   ChecksResult,
   PlanUsage,
   QueuedMessage,
@@ -74,6 +75,7 @@ interface Options {
   readonly checks?: ReadonlyArray<ChecksResult>
   readonly asks?: string
   readonly suggestion?: string
+  readonly commands?: ReadonlyArray<AgentCommand>
 }
 
 const scenario = (options: Options): Scenario => {
@@ -92,6 +94,7 @@ const scenario = (options: Options): Scenario => {
     ],
     contextUsed: options.contextUsed ?? 84_000,
     ...(options.suggestion === undefined ? {} : { suggestion: options.suggestion }),
+    ...(options.commands === undefined ? {} : { commands: options.commands }),
     approvals:
       options.asks === undefined
         ? []
@@ -224,6 +227,23 @@ const MANY_BLOCKS: ReadonlyArray<DraftBlock> = [
 
 export const composerScenarios: Readonly<Record<string, Scenario>> = {
   "composer-quiet": scenario({}),
+  "composer-agent-commands": scenario({
+    draft: { text: "/co" },
+    commands: [
+      {
+        name: "compact",
+        description: "Free up context by summarizing the conversation so far",
+        hint: "<optional custom summarization instructions>",
+      },
+      { name: "context", description: "Show current context usage", hint: "" },
+      { name: "changelog", description: "Write this week's changelog", hint: "[since]" },
+      {
+        name: "security-review",
+        description: "Complete a security review of the pending changes on the current branch",
+        hint: "",
+      },
+    ],
+  }),
   "composer-suggestion": scenario({ suggestion: "now do the same for the PDF export" }),
   "composer-suggestion-off": scenario({
     suggestion: "now do the same for the PDF export",
