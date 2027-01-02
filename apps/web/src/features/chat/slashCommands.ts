@@ -14,6 +14,7 @@ import {
   MessageSquarePlus,
   PackageSearch,
   PencilRuler,
+  Plug,
   Shapes,
   ShieldAlert,
   ShieldCheck,
@@ -126,6 +127,15 @@ export const SLASH_COMMANDS: ReadonlyArray<SlashCommand> = [
     icon: Target,
     threadOnly: true,
     run: { kind: "prefix", prefix: "/goal " },
+  },
+  {
+    name: "mcp",
+    title: "MCP servers",
+    description: "Pick a server for the agent to use.",
+    category: "thread",
+    keywords: ["tools", "servers", "integrations", "connectors"],
+    icon: Plug,
+    run: { kind: "prefix", prefix: "/mcp " },
   },
   {
     name: CREATE_PRESET,

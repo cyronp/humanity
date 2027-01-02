@@ -1,13 +1,16 @@
-import type { Preset, PromptTemplate } from "@humanity/contracts"
+import type { McpServer, Preset, PromptTemplate } from "@humanity/contracts"
 import { cn } from "cn"
-import { NotepadText } from "lucide-react"
+import { NotepadText, Settings2 } from "lucide-react"
 import { useEffect } from "react"
 import { Badge } from "@/components/ui/badge"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { McpBrandIcon } from "@/features/extensions/McpBrandIcon"
+import { describeTransport } from "@/features/extensions/prompt"
 import { TAG } from "@/features/extensions/styles"
 import { TemplateText } from "@/features/library/TemplateText"
 import { PresetIcon } from "@/features/presets/PresetIcon"
 import { presetContents } from "@/features/presets/presets"
+import type { SlashOption } from "./composerKeys.ts"
 import type { SlashCommand } from "./slashCommands.ts"
 import type { SlashMenuState } from "./useSlashMenu.ts"
 
@@ -39,23 +42,17 @@ export function SlashMenu({
         <div
           id={ids.list}
           role="listbox"
-          aria-label="Commands, presets and templates"
+          aria-label={menu.lists === "servers" ? "MCP servers" : "Commands, presets and templates"}
           className="p-1.5"
         >
           {menu.options.length === 0 ? (
             <p className="px-3.75 py-2 text-2sm text-muted-foreground" role="status">
-              No commands match.
+              {menu.lists === "servers" ? "No servers match." : "No commands match."}
             </p>
           ) : (
             menu.options.map((option, index) => (
               <div
-                key={
-                  option.type === "template"
-                    ? `template:${option.template.id}`
-                    : option.type === "preset"
-                      ? `preset:${option.preset.id}`
-                      : `cmd:${option.command.name}`
-                }
+                key={keyOf(option)}
                 id={ids.option(index)}
                 role="option"
                 aria-selected={index === menu.highlighted}
@@ -66,19 +63,62 @@ export function SlashMenu({
                   index === menu.highlighted && "bg-foreground/10",
                 )}
               >
-                {option.type === "template" ? (
-                  <TemplateOption template={option.template} />
-                ) : option.type === "preset" ? (
-                  <PresetOption preset={option.preset} />
-                ) : (
-                  <CommandOption command={option.command} />
-                )}
+                <Option option={option} />
               </div>
             ))
           )}
         </div>
       </ScrollArea>
     </div>
+  )
+}
+
+const keyOf = (option: SlashOption): string => {
+  switch (option.type) {
+    case "template":
+      return `template:${option.template.id}`
+    case "preset":
+      return `preset:${option.preset.id}`
+    case "server":
+      return `server:${option.server.source}:${option.server.name}`
+    case "mcp-settings":
+      return option.type
+    case "command":
+      return `cmd:${option.command.name}`
+  }
+}
+
+function Option({ option }: { readonly option: SlashOption }) {
+  switch (option.type) {
+    case "template":
+      return <TemplateOption template={option.template} />
+    case "preset":
+      return <PresetOption preset={option.preset} />
+    case "server":
+      return <ServerOption server={option.server} />
+    case "mcp-settings":
+      return (
+        <>
+          <Settings2 className="size-4 shrink-0 text-muted-foreground" />
+          <span className="text-xs">Manage MCP servers…</span>
+        </>
+      )
+    case "command":
+      return <CommandOption command={option.command} />
+  }
+}
+
+function ServerOption({ server }: { readonly server: McpServer }) {
+  return (
+    <>
+      <McpBrandIcon name={server.name} transport={server.transport} className="mt-0.5" />
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="truncate text-xs font-medium">{server.name}</span>
+        <span className="truncate font-mono text-xs text-muted-foreground">
+          {describeTransport(server.transport)}
+        </span>
+      </span>
+    </>
   )
 }
 

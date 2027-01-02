@@ -1,11 +1,12 @@
 import {
   type ChatMessage,
   isFromHuman,
+  type McpServer,
   type Preset,
   type PromptTemplate,
   type Skill,
 } from "@humanity/contracts"
-import { menuScore } from "@/features/extensions/prompt"
+import { describeTransport, menuScore } from "@/features/extensions/prompt"
 import { rankSlashCommands, type SlashCommand } from "./slashCommands.ts"
 
 export const slashQuery = (text: string, caret: number): string | undefined => {
@@ -73,6 +74,29 @@ export type SlashOption =
   | { readonly type: "command"; readonly command: SlashCommand }
   | { readonly type: "template"; readonly template: PromptTemplate }
   | { readonly type: "preset"; readonly preset: Preset }
+  | { readonly type: "server"; readonly server: McpServer }
+  | { readonly type: "mcp-settings" }
+
+/** What is looked for under `/mcp`. */
+export const mcpQuery = (text: string): string | undefined => /^\/mcp\s+(\S*)$/.exec(text)?.[1]
+
+/** The servers the agent has, and the way to change them. */
+export const mcpOptions = (
+  servers: ReadonlyArray<McpServer>,
+  query: string,
+): ReadonlyArray<SlashOption> => [
+  ...servers
+    .map((server) => ({
+      server,
+      score: menuScore(server.name, [describeTransport(server.transport)], query),
+    }))
+    .filter(({ score }) => score > 0)
+    .sort((a, b) => b.score - a.score || a.server.name.localeCompare(b.server.name))
+    .map(({ server }) => ({ type: "server" as const, server })),
+  ...(menuScore("manage servers", ["settings"], query) > 0
+    ? [{ type: "mcp-settings" as const }]
+    : []),
+]
 
 /** Every preset under its name, and all of them under "preset". */
 export const rankPresets = (presets: ReadonlyArray<Preset>, query: string): ReadonlyArray<Preset> =>

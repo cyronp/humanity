@@ -67,6 +67,7 @@ import {
   stepHistory,
   takesSuggestion,
 } from "./composerKeys.ts"
+import { useServers } from "@/features/extensions/useServers"
 import { SkillMenu, skillMenuIds } from "./SkillMenu.tsx"
 import type { SlashCommandAction } from "./slashCommands.ts"
 import { SlashMenu, slashMenuIds } from "./SlashMenu.tsx"
@@ -239,6 +240,7 @@ export const usePromptDraft = ({
     if (blanks.length > 0) return ""
     return composeMessage(withDictation(settled.text, spokenAt, dictated).text, blocks)
   }
+  const servers = useServers(projectId)
   const slash = useSlashMenu({
     text,
     setText,
@@ -249,6 +251,7 @@ export const usePromptDraft = ({
     presets,
     onPreset,
     onCommandAction,
+    servers,
     inThread,
   })
   const skillMenu = useSkillMenu({
