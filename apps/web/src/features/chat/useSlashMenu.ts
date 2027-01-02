@@ -1,10 +1,20 @@
-import type { Preset, PromptTemplate } from "@humanity/contracts"
+import type { McpServer, Preset, PromptTemplate } from "@humanity/contracts"
 import { type KeyboardEvent, type RefObject, useMemo, useState } from "react"
-import { applySlashText, type SlashOption, slashOptions, slashQuery } from "./composerKeys.ts"
+import { mcpMention } from "@/features/extensions/prompt"
+import { openSettings } from "@/features/settings/settings"
+import {
+  applySlashText,
+  mcpOptions,
+  mcpQuery,
+  type SlashOption,
+  slashOptions,
+  slashQuery,
+} from "./composerKeys.ts"
 import { CREATE_PRESET, SLASH_COMMANDS, type SlashCommandAction } from "./slashCommands.ts"
 
 export interface SlashMenuState {
   readonly options: ReadonlyArray<SlashOption>
+  readonly lists: "commands" | "servers"
   readonly highlighted: number
   readonly highlight: (index: number) => void
   readonly pick: (option: SlashOption) => void
@@ -22,6 +32,7 @@ export const useSlashMenu = ({
   presets,
   onPreset,
   onCommandAction,
+  servers,
   inThread = false,
 }: {
   readonly text: string
@@ -33,6 +44,7 @@ export const useSlashMenu = ({
   readonly presets?: ReadonlyArray<Preset> | undefined
   readonly onPreset?: ((preset: Preset) => void) | undefined
   readonly onCommandAction?: ((action: SlashCommandAction) => void) | undefined
+  readonly servers: ReadonlyArray<McpServer>
   readonly inThread?: boolean | undefined
 }) => {
   const availableCommands = useMemo(
@@ -46,11 +58,15 @@ export const useSlashMenu = ({
   )
   const [dismissed, setDismissed] = useState<string>()
   const [highlight, setHighlight] = useState({ query: "", index: 0 })
-  const query = disabled || dismissed === text ? undefined : slashQuery(text, text.length)
+  const closed = disabled || dismissed === text
+  const serverQuery = closed ? undefined : mcpQuery(text)
+  const query = closed ? undefined : (serverQuery ?? slashQuery(text, text.length))
   const options =
     query === undefined
       ? NO_OPTIONS
-      : slashOptions(availableCommands, templates, query, presets).slice(0, 40)
+      : serverQuery !== undefined
+        ? mcpOptions(servers, serverQuery)
+        : slashOptions(availableCommands, templates, query, presets).slice(0, 40)
   const index =
     highlight.query === query ? Math.min(highlight.index, Math.max(0, options.length - 1)) : 0
 
@@ -59,6 +75,19 @@ export const useSlashMenu = ({
     const dropCommand = () => {
       setText(text.slice(text.search(/\s|$/)).trimStart())
       requestAnimationFrame(() => textarea.current?.focus())
+    }
+    if (option.type === "mcp-settings") {
+      setText("")
+      return openSettings("mcp")
+    }
+    if (option.type === "server") {
+      const mention = `${mcpMention(option.server.name)} `
+      setText(mention)
+      requestAnimationFrame(() => {
+        textarea.current?.focus()
+        textarea.current?.setSelectionRange(mention.length, mention.length)
+      })
+      return
     }
     if (option.type === "preset") {
       dropCommand()
@@ -83,6 +112,7 @@ export const useSlashMenu = ({
       ? undefined
       : {
           options,
+          lists: serverQuery === undefined ? "commands" : "servers",
           highlighted: index,
           highlight: (next) => setHighlight({ query, index: next }),
           pick,

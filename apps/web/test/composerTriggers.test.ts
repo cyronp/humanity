@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest"
-import { applySkillMention, skillQuery, slashOptions } from "@/features/chat/composerKeys"
+import type { McpServer } from "@humanity/contracts"
+import {
+  applySkillMention,
+  mcpOptions,
+  mcpQuery,
+  skillQuery,
+  slashOptions,
+} from "@/features/chat/composerKeys"
 import { SLASH_COMMANDS } from "@/features/chat/slashCommands"
 
 describe("$ skill trigger", () => {
@@ -33,5 +40,41 @@ describe("/ developer slash commands", () => {
 
     const planOptions = slashOptions(SLASH_COMMANDS, [], "plan")
     expect(planOptions[0]).toMatchObject({ type: "command", command: { name: "plan" } })
+  })
+})
+
+describe("the servers under /mcp", () => {
+  const server = (name: string, url: string): McpServer => ({
+    name,
+    source: "humanity",
+    enabled: true,
+    transport: { _tag: "http", url, headers: [] },
+  })
+  const servers = [
+    server("tracker", "https://mcp.linear.app/mcp"),
+    server("docs", "https://docs.dev/mcp"),
+  ]
+  const shown = (query: string) =>
+    mcpOptions(servers, query).map((option) =>
+      option.type === "server" ? option.server.name : option.type,
+    )
+
+  it("opens after the command, and closes once the message goes on", () => {
+    expect(mcpQuery("/mcp")).toBeUndefined()
+    expect(mcpQuery("/mcp ")).toBe("")
+    expect(mcpQuery("/mcp lin")).toBe("lin")
+    expect(mcpQuery("/mcp linear then")).toBeUndefined()
+    expect(mcpQuery("see /mcp ")).toBeUndefined()
+  })
+
+  it("finds a server by its name or address", () => {
+    expect(shown("")).toEqual(["docs", "tracker", "mcp-settings"])
+    expect(shown("linear")).toEqual(["tracker"])
+    expect(shown("man")).toEqual(["mcp-settings"])
+    expect(shown("nope")).toEqual([])
+  })
+
+  it("is offered as a command", () => {
+    expect(slashOptions(SLASH_COMMANDS, [], "mcp")[0]).toMatchObject({ command: { name: "mcp" } })
   })
 })
