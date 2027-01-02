@@ -64,7 +64,9 @@ const wordsOf = (tool: ForgeToolName, fields: Readonly<Record<string, unknown>>)
           ? "for a comment on the pull request"
           : fields["until"] === "merged"
             ? "for the pull request to be merged"
-            : "for the pull request's checks",
+            : fields["until"] === "passed"
+              ? "for the pull request's checks to pass"
+              : "for the pull request's checks",
       )
     case "pr_create":
       return on(

@@ -106,10 +106,12 @@ export const pullRequestOf = (
   if (pullRequest === undefined || pullRequest === null) return null
   return {
     number: pullRequest.number,
+    forge: pullRequest.forge,
     state: pullRequest.state,
     ci: ciStateOf((feed?.checks ?? []).map((check) => check.status)),
     own,
     mergesWhenReady: feed?.mergeWhenReady != null,
+    ...(feed?.watchedUntil === undefined ? {} : { watchedUntil: feed.watchedUntil }),
   }
 }
 

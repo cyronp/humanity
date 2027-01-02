@@ -1,4 +1,4 @@
-import type { ForgeToolName } from "@humanity/contracts"
+import { type ForgeToolName, PullRequestWatchUntil } from "@humanity/contracts"
 
 const ALWAYS_LOAD = { "anthropic/alwaysLoad": true } as const
 
@@ -113,14 +113,14 @@ export const FORGE_TOOL_DEFINITIONS: ReadonlyArray<ForgeToolDefinition> = [
     name: "pr_watch",
     title: "Wait for a pull request",
     description:
-      "Watches this thread's pull request until its CI checks finish (`checks`, the default), someone comments (`comments`), or it is merged or closed (`merged`). Pass `background: true` to return immediately and let Humanity wake this thread automatically when the condition settles (recommended so you don't block the turn).",
+      "Watches this thread's pull request until its CI checks finish, passed or failed (`checks`, the default), they all pass (`passed`), someone comments (`comments`), or it is merged or closed (`merged`). With `background` true it returns at once and Humanity wakes this thread, so you can end your turn. `passed` always does, and wakes you on every failure too: fix it and push, and the watch goes on until the checks are green.",
     inputSchema: {
       type: "object",
       properties: {
-        until: { type: "string", enum: ["checks", "comments", "merged"] },
+        until: { type: "string", enum: [...PullRequestWatchUntil.literals] },
         background: {
           type: "boolean",
-          description: "If true, return immediately and wake this thread when settled.",
+          description: "Return at once and wake this thread later.",
         },
       },
       additionalProperties: false,

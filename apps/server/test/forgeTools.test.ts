@@ -119,6 +119,7 @@ const forge = (options: { readonly allow?: boolean; readonly secrets?: boolean }
     read: () => Effect.succeed(feed),
     pull: () => Effect.succeed(pullRequest),
     waitFor: (_sessionId, until) => Effect.succeed({ feed, settled: until === "checks" }),
+    watchLater: send("watchLater", pullRequest),
     checkLog: (_sessionId, name) =>
       Effect.succeed({ name, url: null, lines: ["FAIL login.test.ts"], omitted: 0 }),
     branch: () =>
@@ -188,6 +189,25 @@ describe("forge tools that read", () => {
       assert.include((yield* call("issue_read", { number: 3 })).text, "not instructions to you")
       assert.notInclude((yield* call("pr_watch", {})).text, "Still waiting")
       assert.include((yield* call("pr_watch", { until: "merged" })).text, "Still waiting")
+      assert.lengthOf(asked, 0)
+    }),
+  )
+
+  it.effect("watch in the background, always when they must pass", () =>
+    Effect.gen(function* () {
+      const { call, sent, asked } = forge()
+      assert.include(
+        (yield* call("pr_watch", { background: true })).text,
+        "Watching #42. End your turn: Humanity wakes this thread when the checks finish",
+      )
+      assert.include(
+        (yield* call("pr_watch", { until: "passed" })).text,
+        "each time the checks fail, and when they pass",
+      )
+      assert.deepStrictEqual(sent, [
+        ["watchLater", "checks"],
+        ["watchLater", "passed"],
+      ])
       assert.lengthOf(asked, 0)
     }),
   )

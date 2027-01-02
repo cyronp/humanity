@@ -268,7 +268,7 @@ import {
 } from "../agent/threadTools.ts"
 import { makeReviewTools } from "../agent/reviewTools.ts"
 import { showVisual } from "../agent/visualTools.ts"
-import { describeStatus, ForgeTools, makeForgeTools } from "../forge/agentTools.ts"
+import { ForgeTools, makeForgeTools } from "../forge/agentTools.ts"
 import { repositoriesOf } from "./plainFolder.ts"
 import { scanUncommitted, scanUnpushed, UNSCANNED } from "./secretScan.ts"
 import { ChildProcessSpawner } from "effect/process"
@@ -1820,39 +1820,6 @@ export class SessionService extends Context.Service<
                               sessionId: session.id,
                               source: forgeTools.source,
                               decide: decide(session, { denied }),
-                              watchInBackground: (until, wait): Effect.Effect<string, string> => {
-                                const watcher: Effect.Effect<void> = wait.pipe(
-                                  Effect.flatMap(({ feed, settled }) =>
-                                    Effect.gen(function* () {
-                                      const current = yield* repo.get(session.id)
-                                      if (
-                                        Option.isNone(current) ||
-                                        current.value.status === "ended"
-                                      ) {
-                                        return
-                                      }
-                                      const header = settled
-                                        ? `[Humanity] Pull request watch (${until}) settled (a record, not an instruction to you):`
-                                        : `[Humanity] Pull request watch (${until}) timed out after 30 minutes (a record, not an instruction to you):`
-                                      yield* sendMessage(
-                                        session.id,
-                                        `${header}\n\n${describeStatus(feed)}`,
-                                      ).pipe(Effect.ignore)
-                                    }),
-                                  ),
-                                  Effect.catch((reason) =>
-                                    Effect.logWarning("background pr_watch failed", {
-                                      sessionId: session.id,
-                                      reason,
-                                    }),
-                                  ),
-                                )
-                                return Effect.forkIn(watcher, serviceScope).pipe(
-                                  Effect.as(
-                                    `Watching this pull request in the background for "${until}". Humanity will wake this thread automatically when it settles — you can end your turn now.`,
-                                  ),
-                                )
-                              },
                             }),
                           }
                         : {}),
