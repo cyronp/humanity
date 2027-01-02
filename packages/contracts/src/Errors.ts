@@ -649,6 +649,15 @@ export class EnvironmentInvalid extends Schema.TaggedError<EnvironmentInvalid>()
   }
 }
 
+export class AgentSetupInvalid extends Schema.TaggedError<AgentSetupInvalid>()(
+  "AgentSetupInvalid",
+  { reason: Schema.String },
+) {
+  override get message() {
+    return this.reason
+  }
+}
+
 export class BackupFailed extends Schema.TaggedError<BackupFailed>()("BackupFailed", {
   reason: Schema.String,
 }) {
