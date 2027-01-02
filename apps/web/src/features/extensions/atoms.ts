@@ -6,6 +6,15 @@ export const extensionsAtom = Atom.family((projectId: ProjectId | null) =>
   HumanityClient.query("Extensions.list", { projectId }, { reactivityKeys: [keys.extensions] }),
 )
 
+/** Runs when first read, and again after a server changes. */
+export const mcpServerCheckAtom = Atom.family((name: string) =>
+  HumanityClient.query(
+    "Extensions.checkMcpServer",
+    { name },
+    { reactivityKeys: [keys.extensions], timeToLive: "5 minutes" },
+  ),
+)
+
 export const saveMcpServerAtom = HumanityClient.mutation("Extensions.saveMcpServer")
 export const importMcpServersAtom = HumanityClient.mutation("Extensions.importMcpServers")
 export const setMcpServerEnabledAtom = HumanityClient.mutation("Extensions.setMcpServerEnabled")

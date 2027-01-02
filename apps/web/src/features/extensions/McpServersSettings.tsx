@@ -39,6 +39,7 @@ import {
   type McpDraft,
   type TransportKind,
 } from "./mcpForm.ts"
+import { McpServerStatus } from "./McpServerStatus.tsx"
 import { McpBrandIcon } from "./McpBrandIcon.tsx"
 import { describeTransport, mcpMention, TRANSPORT_LABELS } from "./prompt.ts"
 import { SETTINGS_HEADING } from "@/features/settings/SettingsResults"
@@ -308,6 +309,9 @@ function ServerRow({
           </span>
           {server.enabled && server.problem !== undefined && (
             <span className="text-xs text-warning">Agents don't get it: {server.problem}</span>
+          )}
+          {server.enabled && server.problem === undefined && onEdit !== undefined && (
+            <McpServerStatus server={server} />
           )}
         </ItemContent>
         {onEdit !== undefined && (
