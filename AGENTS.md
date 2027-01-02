@@ -31,7 +31,7 @@ Before considering any task done, `lint`, `typecheck` and `test` must all pass.
 - Never add a library, or swap one for another, without asking.
 - Call the git CLI with argument arrays only, never shell-interpolated strings.
 - Never write outside `~/.humanity/` or the folder a session works in (its worktree, or the project's checkout until it has one). The exceptions are a provider CLI's own updater, run only when the human clicks Update, and a file change of the agent's that the human allowed.
-- Never store API keys or tokens in the database. A secret the human gives an agent is a file in `~/.humanity/secrets` until the agent stops, and is hidden from what the thread keeps.
+- Never store API keys or tokens in the database. A secret the human gives an agent is a file in `~/.humanity/secrets` until the agent stops, and is hidden from what the thread keeps. Humanity's sign-in to an MCP server is an owner-only file in `~/.humanity/mcp-sign-ins`; the agent reaches that server through Humanity and never gets the token.
 
 ## Permission invariants
 
@@ -41,7 +41,7 @@ Before considering any task done, `lint`, `typecheck` and `test` must all pass.
 - In "Plan first" every file change is refused, "Always allow" or not, until the human accepts a plan. Accepting it puts the thread in the mode the human picked there; the agent never leaves "Plan first" on its own, and commands ask as in "Ask me".
 - Protected paths (`.git`, `.claude`, `.codex`, `.kiro`, `.gemini`, `.agents`, `.agent`, `_agents`, `_agent`, `.vscode`, `.idea`, `.husky`, `.mcp.json`, `.gitmodules`, `.gitconfig`, shell startup files), the project's sensitive files, a commit or push that would carry a secret, and what runs later without asking (an MCP server, a project's scripts and checks, a scheduled thread) ask in every mode, Auto included; "Always allow" never covers them and the approval inbox never allows them in bulk.
 - A file change is placed by its real path: one that resolves outside the session's folder asks in every mode ("Plan first" refuses it); "Always allow" never covers it and the approval inbox never allows it in bulk.
-- The terminal and preview tools ask under names of their own (`TerminalSend`, `TerminalOpen`, `TerminalClose`, `TerminalRestart`, `PreviewNavigate`, `RunChecks`), never covered by `Bash`'s "Always allow".
+- The terminal and preview tools ask under names of their own (`TerminalSend`, `TerminalOpen`, `TerminalClose`, `TerminalRestart`, `PreviewNavigate`, `PreviewAct`, `PreviewEvaluate`, `RunChecks`), never covered by `Bash`'s "Always allow".
 - A thread an agent opens or schedules takes the stricter of its project's default mode and its opener's.
 - An agent can change Humanity's settings and theme, never what decides what asks or runs: the permission modes, the tool switches, accounts, and the paths of CLIs, the shell and the editor.
 - Only the human answers `SecretRequest`, in every mode; the agent gets the file's path, never the value.

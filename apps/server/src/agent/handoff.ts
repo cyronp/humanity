@@ -9,6 +9,7 @@ import {
   forgeCall,
   setupCall,
   PREVIEW_ACT_TOOL,
+  PREVIEW_EVALUATE_TOOL,
   PreviewAct,
   POWERSHELL_TOOL,
   SHELL_TOOL,
@@ -160,10 +161,17 @@ export const describeCall = (name: string, input: unknown): string => {
       const act = Schema.decodeUnknownOption(PreviewAct)(fields)
       return `Used the Browser's page${Option.isSome(act) ? `: ${oneLine(describePreviewAct(act.value))}` : ""}`
     }
+    case PREVIEW_EVALUATE_TOOL:
+    case "mcp__humanity__preview_evaluate":
+      return `Ran JavaScript in the Browser's page: \`${head(oneLine(stringField(fields, "script") ?? ""), 600)}\``
     case "mcp__humanity__preview_wait_for":
       return `Waited for ${stringField(fields, "text", "selector") ?? "the Browser's page"} in the Browser`
-    case "mcp__humanity__preview_resize":
-      return "Resized the Browser's page"
+    case "mcp__humanity__preview_resize": {
+      const appearance = stringField(fields, "appearance")
+      return appearance === undefined
+        ? "Resized the Browser's page"
+        : `Showed the Browser's page in its ${appearance} appearance`
+    }
     case "mcp__humanity__preview_record":
       return fields["action"] === "stop"
         ? "Stopped recording the Browser's page"

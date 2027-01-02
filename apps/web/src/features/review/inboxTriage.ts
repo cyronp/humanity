@@ -9,6 +9,7 @@ import {
   parseQuestions,
   planIn,
   PREVIEW_ACT_TOOL,
+  PREVIEW_EVALUATE_TOOL,
   type Project,
   QUESTION_TOOL,
   type Session,
@@ -130,8 +131,14 @@ export const positionOf = (keys: ReadonlyArray<string>, selection: Selection): n
 }
 
 const asPageAct = ({ toolName, input }: PendingConfirmation): string | undefined => {
-  if (toolName !== PREVIEW_ACT_TOOL || typeof input !== "object" || input === null) return undefined
-  const about = (input as Readonly<Record<string, unknown>>)["description"]
+  const field =
+    toolName === PREVIEW_ACT_TOOL
+      ? "description"
+      : toolName === PREVIEW_EVALUATE_TOOL
+        ? "script"
+        : undefined
+  if (field === undefined || typeof input !== "object" || input === null) return undefined
+  const about = (input as Readonly<Record<string, unknown>>)[field]
   return typeof about === "string" ? about : undefined
 }
 
