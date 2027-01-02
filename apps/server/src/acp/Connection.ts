@@ -209,6 +209,7 @@ export const connectAcp = (
       clientCapabilities: {
         fs: { readTextFile: false, writeTextFile: false },
         terminal: false,
+        auth: { terminal: true },
         elicitation: { form: {}, url: {} },
       },
     }).pipe(

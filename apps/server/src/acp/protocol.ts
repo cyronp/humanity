@@ -29,6 +29,8 @@ export const InitializeResponse = Schema.Struct({
     }),
   ),
   agentInfo: nullable(Schema.Struct({ name: Schema.String, version: nullable(Schema.String) })),
+  // Read one by one, so that a way Humanity does not know costs only itself.
+  authMethods: nullable(Schema.Array(Schema.Unknown)),
 })
 export type InitializeResponse = typeof InitializeResponse.Type
 

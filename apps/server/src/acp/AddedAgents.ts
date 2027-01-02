@@ -1,3 +1,5 @@
+import { type SignInWay, signInWays } from "./signIn.ts"
+import type { TerminalCommand } from "../terminal/commandTerminal.ts"
 import { setupArgs, setupOf, setupVariables } from "../agent/agentSetup.ts"
 import {
   ADDED_PROVIDER,
@@ -25,6 +27,7 @@ import {
   Option,
   Schema,
   Semaphore,
+  Deferred,
 } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { createHash } from "node:crypto"
@@ -60,6 +63,7 @@ const INSTALL_TIMEOUT = "20 minutes"
 const INSTALL_TIMEOUT_MS = 20 * 60_000
 const ARCHIVE_LIMIT = 1024 * 1024 * 1024
 const PROBE_TIMEOUT = "1 minute"
+const SIGN_IN_TIMEOUT = "10 minutes"
 const CONNECTED_TTL = Duration.minutes(30)
 const OTHER_TTL = Duration.seconds(30)
 
@@ -88,6 +92,11 @@ const decodePackage = decode(
     }),
   ),
 )
+
+const refuse = ({ method }: { readonly method: string }) =>
+  Effect.fail(
+    new AcpFailed({ reason: `Humanity does not answer ${method} now.`, unsupported: true }),
+  )
 
 const invalid = (reason: string) => new ExtensionInvalid({ reason })
 
@@ -206,6 +215,12 @@ export class AddedAgents extends Context.Service<
     readonly add: (source: AddedAgentSource) => Effect.Effect<AddedAgent, ExtensionInvalid>
     readonly update: (id: string) => Effect.Effect<AddedAgent, ExtensionInvalid>
     readonly remove: (id: string) => Effect.Effect<void>
+    /** Done once it returns nothing; else the command that goes on with it in a terminal. */
+    readonly signIn: (
+      id: string,
+      methodId: string,
+    ) => Effect.Effect<TerminalCommand | undefined, ExtensionInvalid>
+    readonly stopSignIn: (id: string) => Effect.Effect<void>
     readonly nameOf: (id: string | undefined) => string
     readonly connect: (id: string | undefined) => AcpConnect
     readonly profile: (id: string | undefined) => (run: AcpRunContext) => AcpProfile
@@ -294,7 +309,7 @@ export class AddedAgents extends Context.Service<
 
         // Answering at all is what tells an agent from any other program: one that still has to be
         // set up with its own tools is added, and says so.
-        const answered = new WeakSet<AgentRecord>()
+        const answered = new WeakMap<AgentRecord, ReadonlyArray<SignInWay>>()
 
         const probe = (agent: AgentRecord) =>
           Effect.gen(function* () {
@@ -302,16 +317,10 @@ export class AddedAgents extends Context.Service<
             yield* fs.makeDirectory(cwd, { recursive: true }).pipe(Effect.ignore)
             const connection = yield* connectTo(agent)({
               cwd,
-              onRequest: ({ method }) =>
-                Effect.fail(
-                  new AcpFailed({
-                    reason: `Humanity does not answer ${method} now.`,
-                    unsupported: true,
-                  }),
-                ),
+              onRequest: refuse,
               onNotification: () => Effect.void,
             })
-            answered.add(agent)
+            answered.set(agent, signInWays(connection.agent.authMethods))
             const version = connection.agent.agentInfo?.version ?? null
             const opened = yield* connection
               .request("session/new", { cwd, mcpServers: [] })
@@ -436,6 +445,14 @@ export class AddedAgents extends Context.Service<
             version: agent.version,
             newer: latest === undefined || latest === agent.version ? null : latest,
             connection,
+            signIns:
+              connection._tag !== "Connected"
+                ? (answered.get(agent) ?? []).map(({ id, name, description }) => ({
+                    id,
+                    name,
+                    description,
+                  }))
+                : [],
           }
         }
 
@@ -761,6 +778,79 @@ export class AddedAgents extends Context.Service<
             }),
           )
 
+        const signingIn = new Map<string, Deferred.Deferred<void>>()
+        const stopSignIn = (id: string) =>
+          Effect.suspend(() => {
+            const running = signingIn.get(id)
+            return running === undefined ? Effect.void : Deferred.succeed(running, undefined)
+          }).pipe(Effect.asVoid)
+
+        // The agent opens the browser itself, and answers once the human is through.
+        const signInByItself = (agent: AgentRecord, methodId: string) =>
+          Effect.gen(function* () {
+            yield* stopSignIn(agent.id)
+            const stopped = yield* Deferred.make<void>()
+            signingIn.set(agent.id, stopped)
+            const cwd = join(root, agent.id, WORK_FOLDER)
+            yield* fs.makeDirectory(cwd, { recursive: true }).pipe(Effect.ignore)
+            const signedIn = Effect.flatMap(
+              connectTo(agent)({ cwd, onRequest: refuse, onNotification: () => Effect.void }),
+              (connection) => connection.request("authenticate", { methodId }),
+            ).pipe(
+              Effect.scoped,
+              Effect.mapError((error) => invalid(error.reason)),
+              Effect.timeoutOrElse({
+                duration: SIGN_IN_TIMEOUT,
+                orElse: () => Effect.fail(invalid("The sign-in was not finished in time.")),
+              }),
+            )
+            yield* Effect.raceFirst(
+              signedIn,
+              Effect.andThen(
+                Deferred.await(stopped),
+                Effect.fail(invalid("The sign-in was stopped.")),
+              ),
+            ).pipe(
+              Effect.ensuring(
+                Effect.sync(() => {
+                  if (signingIn.get(agent.id) === stopped) signingIn.delete(agent.id)
+                }),
+              ),
+            )
+            yield* Effect.flatMap(checkOf(agent), (known) => known.forget)
+          })
+
+        const signIn = (id: string, methodId: string) =>
+          Effect.gen(function* () {
+            const agent = agents.find((each) => each.id === id)
+            if (agent === undefined) return yield* invalid(GONE)
+            const way = answered.get(agent)?.find((each) => each.id === methodId)
+            if (way === undefined) return yield* invalid("Check the agent again, then sign in.")
+            if (way.terminal === undefined) {
+              yield* signInByItself(agent, methodId)
+              return undefined
+            }
+            const launch = launchOf(agent)
+            if (launch === undefined) {
+              return yield* invalid(`${agent.program} was not found on this computer.`)
+            }
+            return {
+              title: agent.name,
+              executable: launch.command,
+              args: [
+                ...launch.args,
+                ...agent.args,
+                ...setupArgs(ADDED_PROVIDER, agent.id),
+                ...way.terminal.args,
+              ],
+              env: {
+                ...agent.env,
+                ...setupVariables(ADDED_PROVIDER, agent.id),
+                ...way.terminal.env,
+              },
+            } satisfies TerminalCommand
+          })
+
         const find = (id: string | undefined) => agents.find((agent) => agent.id === id)
 
         return AddedAgents.of({
@@ -790,6 +880,8 @@ export class AddedAgents extends Context.Service<
                 Effect.orDie,
               ),
             ),
+          signIn,
+          stopSignIn,
           nameOf: (id) => find(id)?.name ?? "The agent",
           connect: (id) => (run) => {
             const agent = find(id)
@@ -818,6 +910,8 @@ export class AddedAgents extends Context.Service<
       add: () => Effect.fail(invalid("Not used by this test.")),
       update: () => Effect.fail(invalid("Not used by this test.")),
       remove: () => Effect.void,
+      signIn: () => Effect.fail(invalid("Not used by this test.")),
+      stopSignIn: () => Effect.void,
       nameOf: () => options.name,
       connect: () => options.connect,
       profile: () => () => ({ product: options.name }),
