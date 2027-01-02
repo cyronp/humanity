@@ -5,12 +5,15 @@ import {
   type Extensions,
   HUMANITY_PLUGIN_NAME,
   type McpServer,
+  type McpServerCheck,
+  mcpServerIsOn,
   mcpServerNameProblem,
   type McpTransportInput,
   type Skill,
   type SkillInput,
 } from "@humanity/contracts"
 import { Context, Effect, FileSystem, Layer, Ref, Semaphore } from "effect"
+import { ChildProcessSpawner } from "effect/process"
 import { join } from "node:path"
 import type { AgentExtensions } from "../agent/AgentRunner.ts"
 import {
@@ -18,9 +21,11 @@ import {
   type AgentMcpServers,
   type McpConfig,
   mcpConfigFromInput,
+  mcpServerProblem,
   mcpServerView,
   parseMcpImport,
   readMcpServers,
+  toAgentMcpServer,
   writeMcpConfig,
 } from "../extensions/mcpConfig.ts"
 import { discoverAgentMcpServers } from "../extensions/agentMcpDiscovery.ts"
@@ -42,6 +47,7 @@ import {
   userSkillRoots,
 } from "../extensions/skillCatalog.ts"
 import { parseSkillFile, renderSkillFile } from "../extensions/skillFile.ts"
+import { checkMcpServer as checkServer } from "../mcp/mcpCheck.ts"
 import { isInsideDir } from "../paths.ts"
 import { ServerConfig } from "../ServerConfig.ts"
 
@@ -80,9 +86,17 @@ export class ExtensionsService extends Context.Service<
     ) => Effect.Effect<Skill, ExtensionInvalid | ExtensionNotFound>
     readonly removeSkill: (name: string) => Effect.Effect<void, ExtensionNotFound>
     /** `alsoOn` names servers this agent gets even while they are turned off. */
-    readonly forAgent: (alsoOn?: ReadonlyArray<string>) => Effect.Effect<AgentExtensionsSnapshot>
+    readonly forAgent: (
+      alsoOn?: ReadonlyArray<string>,
+      inProject?: Readonly<Record<string, boolean>>,
+    ) => Effect.Effect<AgentExtensionsSnapshot>
     readonly skillNames: (cwd: string) => Effect.Effect<ReadonlySet<string>>
-    readonly projectMcpServers: (folder: string) => Effect.Effect<AgentMcpServers>
+    /** `off` names the servers of the file the agent must not start. */
+    readonly projectMcpServers: (
+      folder: string,
+      inProject: Readonly<Record<string, boolean>>,
+    ) => Effect.Effect<AgentMcpServers & { readonly off: ReadonlyArray<string> }>
+    readonly checkMcpServer: (name: string) => Effect.Effect<McpServerCheck, ExtensionNotFound>
     readonly skillsForThread: (thread: {
       readonly provider: AgentProvider
       readonly onDefaultLogin: boolean
@@ -94,6 +108,7 @@ export class ExtensionsService extends Context.Service<
     ExtensionsService,
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
       const config = yield* ServerConfig
       const skillsDir = join(config.pluginDir, "skills")
       const writeLock = yield* Semaphore.make(1)
@@ -432,28 +447,62 @@ export class ExtensionsService extends Context.Service<
           }),
         )
 
-      const forAgent = (alsoOn: ReadonlyArray<string> = []) =>
+      const forAgent = (
+        alsoOn: ReadonlyArray<string> = [],
+        inProject: Readonly<Record<string, boolean>> = {},
+      ) =>
         Effect.gen(function* () {
           const current = yield* Ref.get(version)
           const file = yield* readMcpFile
           return {
             version: current,
             ...agentMcpServers(
-              file.servers.filter(([name]) => !file.disabled.has(name) || alsoOn.includes(name)),
+              file.servers.filter(
+                ([name]) =>
+                  alsoOn.includes(name) ||
+                  mcpServerIsOn(
+                    { name, source: "humanity", enabled: !file.disabled.has(name) },
+                    inProject,
+                  ),
+              ),
               process.env,
             ),
             plugins: [config.pluginDir],
           } satisfies AgentExtensionsSnapshot
         })
 
-      const projectMcpServers = (folder: string) =>
-        Effect.map(readJson(join(folder, ".mcp.json")), (document) =>
-          agentMcpServers(readMcpServers(document), process.env),
-        )
+      const projectMcpServers = (folder: string, inProject: Readonly<Record<string, boolean>>) =>
+        Effect.map(readJson(join(folder, ".mcp.json")), (document) => {
+          const servers = readMcpServers(document)
+          const [on, off] = [true, false].map((wanted) =>
+            servers.filter(
+              ([name]) =>
+                mcpServerIsOn({ name, source: "project", enabled: true }, inProject) === wanted,
+            ),
+          )
+          const found = agentMcpServers(on ?? [], process.env)
+          return {
+            ...found,
+            off: [...(off ?? []).map(([name]) => name), ...found.skipped.map(({ name }) => name)],
+          }
+        })
+
+      const checkMcpServer = (name: string) =>
+        Effect.gen(function* () {
+          const server = findServer(yield* readMcpFile, name)
+          if (server === undefined) return yield* new ExtensionNotFound({ kind: "mcp", name })
+          const problem = mcpServerProblem(name, server, process.env)
+          return problem === undefined
+            ? yield* checkServer(toAgentMcpServer(server, process.env), config.home).pipe(
+                Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+              )
+            : ({ _tag: "Failed", reason: problem } satisfies McpServerCheck)
+        }).pipe(Effect.withSpan("ExtensionsService.checkMcpServer"))
 
       return ExtensionsService.of({
         list,
         projectMcpServers,
+        checkMcpServer,
         saveMcpServer,
         importMcpServers,
         setMcpServerEnabled,

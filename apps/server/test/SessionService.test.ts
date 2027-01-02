@@ -545,8 +545,17 @@ describe("SessionService", () => {
         })
         yield* say("with a server")
         yield* say("and once more")
+        assert.lengthOf(yield* Ref.get(log.runs), 2)
+
+        const projects = yield* ProjectService
+        yield* projects.setSettings(project.id, {
+          ...project.settings,
+          mcpServers: { wiki: false },
+        })
+        yield* say("off in this project")
         const runs = yield* Ref.get(log.runs)
-        assert.lengthOf(runs, 2)
+        assert.lengthOf(runs, 3)
+        assert.notProperty(runs[2]?.extensions.mcpServers, "wiki")
         assert.isDefined(runs[1]?.resume)
         assert.property(runs[1]?.extensions.mcpServers, "wiki")
         assert.notProperty(runs[1]?.extensions.mcpServers, "docs")

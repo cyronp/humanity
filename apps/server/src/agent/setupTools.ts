@@ -558,6 +558,14 @@ export const makeSetupTools = (source: SetupSource) => {
         case "enable":
         case "disable":
           yield* source.turnServer(name, action === "enable")
+          if (
+            action === "enable" &&
+            (yield* source.servers).some((each) => each.name === name && !each.enabled)
+          ) {
+            return ok(
+              `Turned on "${name}", but this project has it off. The human can turn it on in Settings, under Projects.`,
+            )
+          }
           return ok(`Turned ${action === "enable" ? "on" : "off"} "${name}". ${NEXT_MESSAGE}`)
       }
     }).pipe(Effect.catch((reason) => Effect.succeed(fail(`Nothing changed: ${reason}`))))

@@ -81,6 +81,7 @@ import {
   type GitInvalidBranchName,
   type GitRefNotFound,
   HUMANITY_MCP_SERVER,
+  mcpServerIsOn,
   type MessageContent,
   type MessageHit,
   type UsageReport,
@@ -327,10 +328,8 @@ export interface SendOptions {
 const withHumanity = (
   added: AgentExtensions,
   humanity: AgentMcpServer | undefined,
-  repoServers: Readonly<Record<string, AgentMcpServer>> = {},
 ): AgentExtensions => ({
   mcpServers: {
-    ...repoServers,
     ...added.mcpServers,
     ...(humanity === undefined ? {} : { [HUMANITY_MCP_SERVER]: humanity }),
   },
@@ -1623,6 +1622,31 @@ export class SessionService extends Context.Service<
           yield* setSuggestion(sessionId, state, null)
         })
 
+      /** The servers this thread gets: Settings', its preset's, and the repository's own once trusted. */
+      const serversFor = (session: Session, presetServers: ReadonlyArray<string>) =>
+        Effect.gen(function* () {
+          const settings = yield* projects.get(session.projectId).pipe(
+            Effect.map((project) => project.settings),
+            Effect.orElseSucceed(() => undefined),
+          )
+          const inProject = settings?.mcpServers ?? {}
+          const own = yield* extensions.forAgent(presetServers, inProject)
+          const fromRepo =
+            settings?.trustRepositorySettings === true
+              ? yield* extensions.projectMcpServers(session.worktreePath, inProject)
+              : { mcpServers: {}, skipped: [], off: [] }
+          return {
+            ...own,
+            mcpServers: { ...fromRepo.mcpServers, ...own.mcpServers },
+            skipped: [
+              ...own.skipped,
+              // One of the human's own servers of that name takes its place.
+              ...fromRepo.skipped.filter(({ name }) => !Object.hasOwn(own.mcpServers, name)),
+            ],
+            repoServersOff: fromRepo.off,
+          }
+        })
+
       const toldMissing = new Map<string, Set<string>>()
 
       /** Says it once, not each time the agent is started again. */
@@ -1651,21 +1675,8 @@ export class SessionService extends Context.Service<
             const preset = yield* repo.getPreset(session.id)
             const presetServers = preset?.mcpServers ?? []
             const presetSkills = new Set(preset?.skills.map((skill) => skill.name))
-            const added = yield* extensions.forAgent(presetServers)
-            const fromRepo = (yield* projects.get(session.projectId).pipe(
-              Effect.map((project) => project.settings.trustRepositorySettings),
-              Effect.orElseSucceed(() => false),
-            ))
-              ? yield* extensions.projectMcpServers(session.worktreePath)
-              : { mcpServers: {}, skipped: [] }
-            const repoServers = fromRepo.mcpServers
-            if (session.relation !== "side") {
-              yield* tellMissing(session.id, [
-                ...added.skipped,
-                // One of the human's own servers of that name takes its place.
-                ...fromRepo.skipped.filter(({ name }) => !Object.hasOwn(added.mcpServers, name)),
-              ])
-            }
+            const added = yield* serversFor(session, presetServers)
+            if (session.relation !== "side") yield* tellMissing(session.id, added.skipped)
             const scope = yield* Scope.fork(serviceScope)
             yield* Scope.addFinalizer(scope, forgetSecretFiles(session.id))
             const denied = new Set<string>()
@@ -1848,7 +1859,7 @@ export class SessionService extends Context.Service<
             const given: AgentExtensions =
               session.relation === "side"
                 ? { mcpServers: {}, plugins: [] }
-                : withHumanity(added, humanity, repoServers)
+                : withHumanity(added, humanity)
             const state: ActiveRun = {
               run: undefined as unknown as AgentRun,
               scope,
@@ -1861,7 +1872,7 @@ export class SessionService extends Context.Service<
               servers: given.mcpServers,
               presetServers,
               humanity,
-              repoServers,
+              repoServersOff: added.repoServersOff,
               handoffSent: false,
               forking: pendingFork !== null,
               inTurn: false,
@@ -1896,6 +1907,7 @@ export class SessionService extends Context.Service<
                 model: session.model ?? undefined,
                 effort: session.effort ?? undefined,
                 extensions: given,
+                repoServersOff: added.repoServersOff,
                 allowedTools: session.relation === "side" ? ["Read", "Glob", "Grep"] : AUTO_TOOLS,
                 offersOpenThread: session.relation !== "side" && offered.openThread,
                 workspace: [
@@ -2018,11 +2030,17 @@ export class SessionService extends Context.Service<
       /** Brings the agent up to date with the servers and skills in Settings. What fails is tried again next time. */
       const syncExtensions = (session: Session, state: ActiveRun) =>
         Effect.gen(function* () {
-          const latest = yield* extensions.forAgent(state.presetServers)
-          if (latest.version === state.extensionsVersion) return state
-          const wanted = withHumanity(latest, state.humanity, state.repoServers)
+          const latest = yield* serversFor(session, state.presetServers)
+          const wanted = withHumanity(latest, state.humanity)
+          const sameServers =
+            isDeepStrictEqual(wanted.mcpServers, state.servers) &&
+            isDeepStrictEqual(latest.repoServersOff, state.repoServersOff)
+          if (latest.version === state.extensionsVersion && sameServers) return state
           const apply = state.run.applyExtensions
-          if (apply !== undefined) {
+          if (
+            apply !== undefined &&
+            isDeepStrictEqual(latest.repoServersOff, state.repoServersOff)
+          ) {
             yield* tellMissing(session.id, latest.skipped)
             return yield* apply(wanted).pipe(
               Effect.andThen(
@@ -2041,7 +2059,7 @@ export class SessionService extends Context.Service<
               Effect.as(state),
             )
           }
-          if (isDeepStrictEqual(wanted.mcpServers, state.servers)) {
+          if (sameServers) {
             state.extensionsVersion = latest.version
             return state
           }
@@ -3035,6 +3053,20 @@ export class SessionService extends Context.Service<
           })
         })
 
+      /** The servers in Settings, on or off as this project has them. */
+      const serversIn = (projectId: string) =>
+        Effect.gen(function* () {
+          const inProject = yield* projects.get(projectId).pipe(
+            Effect.map((project) => project.settings.mcpServers),
+            Effect.orElseSucceed(() => ({})),
+          )
+          const { mcpServers } = yield* extensions.list(undefined)
+          return mcpServers.map((server) => ({
+            ...server,
+            enabled: mcpServerIsOn(server, inProject),
+          }))
+        })
+
       /** The preset an agent named. One that starts a server the human turned off asks first. */
       const presetToOpenWith = (
         parent: Session,
@@ -3057,8 +3089,7 @@ export class SessionService extends Context.Service<
             Effect.orElseSucceed(() => null),
           )
           if (preset.id === usual) return preset
-          const { mcpServers } = yield* extensions.list(undefined)
-          const starts = serversStartedBy(preset, mcpServers)
+          const starts = serversStartedBy(preset, yield* serversIn(parent.projectId))
           if (starts.length === 0) return preset
           const decision = yield* ask({
             action: "start",
@@ -3322,7 +3353,7 @@ export class SessionService extends Context.Service<
             projects
               .setSettings(session.projectId, settings)
               .pipe(Effect.mapError(said), Effect.tap(projectChanged)),
-          servers: Effect.map(extensions.list(undefined), ({ mcpServers }) => mcpServers),
+          servers: serversIn(session.projectId),
           addServer: (name, transport) =>
             extensions
               .saveMcpServer(null, name, transport)

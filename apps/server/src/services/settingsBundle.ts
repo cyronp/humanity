@@ -135,6 +135,13 @@ export const importSettings = (
           ...wanted.settings,
           trustRepositorySettings: project.settings.trustRepositorySettings,
           trustedRepoConfig: project.settings.trustedRepoConfig,
+          // An import turns servers off, never on.
+          mcpServers: {
+            ...Object.fromEntries(
+              Object.entries(wanted.settings.mcpServers).filter(([, on]) => !on),
+            ),
+            ...project.settings.mcpServers,
+          },
           permissionRules: [
             ...wanted.settings.permissionRules.filter((rule) => rule.action !== "allow"),
             ...project.settings.permissionRules.filter((rule) => rule.action === "allow"),
