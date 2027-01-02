@@ -138,4 +138,12 @@ describe("Claude Code's run", () => {
       assert.isUndefined((yield* through("sonnet"))?.fallbackModel)
     }),
   )
+
+  it.live("leaves out the skills that are turned off", () =>
+    Effect.gen(function* () {
+      assert.notProperty((yield* runThrough([], {}))?.settings, "skillOverrides")
+      const started = yield* runThrough([], { skillsOff: ["tidy", "deploy"] })
+      assert.deepInclude(started?.settings, { skillOverrides: { tidy: "off", deploy: "off" } })
+    }),
+  )
 })

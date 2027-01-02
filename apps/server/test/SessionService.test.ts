@@ -558,6 +558,16 @@ describe("SessionService", () => {
         assert.notProperty(runs[2]?.extensions.mcpServers, "wiki")
         assert.isDefined(runs[1]?.resume)
         assert.property(runs[1]?.extensions.mcpServers, "wiki")
+
+        yield* extensions.setSkillEnabled("tidy", false)
+        yield* say("without a skill")
+        assert.deepStrictEqual((yield* Ref.get(log.runs))[3]?.skillsOff, ["tidy"])
+        const now = yield* projects.get(project.id)
+        yield* projects.setSettings(project.id, { ...now.settings, skills: { tidy: true } })
+        yield* say("on in this project")
+        yield* say("and once more")
+        assert.lengthOf(yield* Ref.get(log.runs), 5)
+        assert.deepStrictEqual((yield* Ref.get(log.runs))[4]?.skillsOff, [])
         assert.notProperty(runs[1]?.extensions.mcpServers, "docs")
         const warnings = (yield* contents(session.id)).messages.flatMap(({ content }) =>
           content._tag === "notice" && content.text.includes("docs") ? [content.text] : [],
