@@ -76,8 +76,9 @@ export const importSettings = (
     yield* apply("Pinned defaults", daemon.pinnedDefaults, preferences.setPinnedDefaults)
     yield* apply("Updates", daemon.updates, preferences.setUpdates)
     yield* apply("History import", daemon.history, preferences.setHistory)
-    yield* apply("Archiving merged threads", daemon.threads, ({ archiveMergedSince }) =>
+    yield* apply("Threads", daemon.threads, ({ archiveMergedSince, ...rest }) =>
       preferences.setThreads({
+        ...rest,
         archiveMergedSince: archiveMergedSince === null ? null : new Date().toISOString(),
       }),
     )

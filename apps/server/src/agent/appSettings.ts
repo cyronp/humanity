@@ -68,7 +68,9 @@ export const makeSettingsSource = (preferences: PreferencesService["Service"]): 
           const current = yield* preferences.threads
           if ((current.archiveMergedSince !== null) === archiveMerged) return
           const since = archiveMerged ? DateTime.formatIso(yield* DateTime.now) : null
-          yield* preferences.setThreads(ThreadPreferences.make({ archiveMergedSince: since }))
+          yield* preferences.setThreads(
+            ThreadPreferences.make({ ...current, archiveMergedSince: since }),
+          )
         }),
     ),
     editor: part(EditorPreferences, preferences.editor, preferences.setEditor, [

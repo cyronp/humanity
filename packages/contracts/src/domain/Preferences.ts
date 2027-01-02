@@ -43,11 +43,13 @@ export const DEFAULT_HISTORY_PREFERENCES: HistoryPreferences = { importFromCli: 
 
 export const ThreadPreferences = Schema.Struct({
   archiveMergedSince: Schema.NullOr(Schema.String),
+  goOnAfterRestart: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
 })
 export type ThreadPreferences = typeof ThreadPreferences.Type
 
 export const DEFAULT_THREAD_PREFERENCES: ThreadPreferences = {
   archiveMergedSince: "1970-01-01T00:00:00.000Z",
+  goOnAfterRestart: true,
 }
 
 export const ComposerPreferences = Schema.Struct({
