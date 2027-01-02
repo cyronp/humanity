@@ -7,6 +7,7 @@ import { runsTitle } from "@/features/compare/runs"
 import { useRunsOf } from "@/features/compare/useRuns"
 import { AppHeader } from "@/features/layout/AppHeader"
 import { usePaneOwner } from "@/features/layout/pane"
+import { PresetIcon } from "@/features/presets/PresetIcon"
 import { ProjectIcon } from "@/features/projects/ProjectIcon"
 import { useThreadTelemetry } from "@/features/telemetry/atoms"
 import { PullRequestIcon, pullRequestLabel } from "@/features/telemetry/ThreadBadges"
@@ -49,6 +50,14 @@ export function ThreadHeader({
         >
           {title}
         </h1>
+        {session.preset != null && (
+          <Hint label="Preset">
+            <span className="flex max-w-40 shrink-0 items-center gap-1 text-xs text-muted-foreground @max-md:hidden">
+              <PresetIcon name={session.preset.icon} className="size-3 shrink-0" />
+              <span className="truncate">{session.preset.name}</span>
+            </span>
+          </Hint>
+        )}
         {isRepo && (
           <div className="ml-auto flex shrink-0 items-center gap-1.5 @max-md:hidden">
             <Hint label={session.inWorktree ? "Worktree branch" : "Branch"}>

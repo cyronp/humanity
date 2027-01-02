@@ -1,4 +1,9 @@
-import { type ProjectId, type PromptTemplate, templateDraft } from "@humanity/contracts"
+import {
+  type Preset,
+  type ProjectId,
+  type PromptTemplate,
+  templateDraft,
+} from "@humanity/contracts"
 import {
   type ClipboardEvent,
   type KeyboardEvent,
@@ -79,6 +84,8 @@ export const usePromptDraft = ({
   startFrom = persistKey,
   projectId,
   onTemplate,
+  presets,
+  onPreset,
   onCommandAction,
   inThread = false,
 }: {
@@ -91,6 +98,9 @@ export const usePromptDraft = ({
   readonly recentScope: string
   readonly disabled: boolean
   readonly onTemplate?: ((template: UsedTemplate) => void) | undefined
+  /** Undefined where a thread cannot take one. */
+  readonly presets?: ReadonlyArray<Preset> | undefined
+  readonly onPreset?: ((preset: Preset) => void) | undefined
   readonly onCommandAction?: ((action: SlashCommandAction) => void) | undefined
   readonly inThread?: boolean | undefined
 }) => {
@@ -236,6 +246,8 @@ export const usePromptDraft = ({
     disabled,
     templates,
     onTemplate: applyTemplate,
+    presets,
+    onPreset,
     onCommandAction,
     inThread,
   })

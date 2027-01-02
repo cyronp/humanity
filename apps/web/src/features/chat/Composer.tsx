@@ -56,6 +56,7 @@ import { isMac, modKey } from "@/lib/shortcuts"
 import { useUiPreferences } from "@/lib/uiPreferences"
 import { useAction } from "@/lib/useAction"
 import { SaveTemplateRow, TemplateModelRow } from "@/features/library/TemplateRows"
+import { openSettings } from "@/features/settings/settings"
 import { useTemplateCommands } from "@/features/library/useTemplates"
 import { VoiceBars } from "@/features/voice/VoiceBars"
 import { VoiceButton } from "@/features/voice/VoiceButton"
@@ -169,6 +170,9 @@ export const Composer = memo(function Composer({
           return
         case "stash":
           stash()
+          return
+        case "create-preset":
+          openSettings("presets")
           return
       }
     },
