@@ -452,7 +452,11 @@ describe("threads an agent opened", () => {
       yield* Effect.gen(function* () {
         const sessions = yield* SessionService
         const preferences = yield* PreferencesService
-        yield* preferences.setThreads({ archiveMergedSince: null, goOnAfterRestart: false })
+        yield* preferences.setThreads({
+          archiveMergedSince: null,
+          goOnAfterRestart: false,
+          splitWork: true,
+        })
         yield* sessions.goOnAfterRestart
         assert.strictEqual((yield* contents(ids.parent)).goal?.status, "paused")
         assert.strictEqual((yield* sessions.get(first)).status, "interrupted")
@@ -494,6 +498,50 @@ describe("threads an agent opened", () => {
         yield* goalIs(ids.parent, "completed")
         yield* promptWith("Goal (2/", '"Build"', "built after the restart")
       }).pipe(Effect.provide(services(home, script(true))))
+    }),
+  )
+
+  it.live("lets an agent split its work between four helpers, each in its own worktree", () =>
+    Effect.gen(function* () {
+      const { home, repo } = yield* setup()
+      const part = (title: string, more: Record<string, unknown> = {}) =>
+        open({ prompt: `part ${title}`, title, human_asked: false, ...more })
+      const script: FakeScript = (prompt) =>
+        prompt.includes("open first")
+          ? [
+              part("one"),
+              part("two"),
+              part("three"),
+              part("four", { worktree: false }),
+              part("five"),
+              open({ prompt: "part six", title: "six", human_asked: true }),
+              { text: "opened" },
+            ]
+          : [{ hang: true }]
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionService
+        const project = yield* addProject(repo)
+        const parent = yield* sessions.create({ projectId: project.id, prompt: "open first" })
+        yield* finished(parent.id)
+        const opened = (yield* sessions.list(project.id)).filter(
+          (session) => session.parentId === parent.id,
+        )
+        assert.deepStrictEqual(
+          opened.map(({ title, inWorktree }) => [title, inWorktree]).toSorted(),
+          [
+            ["four", false],
+            ["one", true],
+            ["six", false],
+            ["three", true],
+            ["two", true],
+          ],
+        )
+        const refused = (yield* contents(parent.id)).toolCalls.filter(
+          (call) => call.status === "failed",
+        )
+        assert.lengthOf(refused, 1)
+        assert.include(JSON.stringify(refused[0]), "4 at once is the most")
+      }).pipe(Effect.provide(services(home, script)))
     }),
   )
 })

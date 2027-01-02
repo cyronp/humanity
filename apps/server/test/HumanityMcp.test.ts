@@ -11,7 +11,7 @@ import {
   callerToolUseId,
   answerMcp,
   HumanityMcp,
-  OPEN_THREAD_TOOL_DEFINITION,
+  SPLIT_WORK_TOOL_DEFINITION,
   type HumanityTools,
   OpenThreadFailed,
   type OpenThreadRequest,
@@ -121,6 +121,24 @@ describe("Humanity's MCP server", () => {
         id: 6,
         result: {},
       })
+    }),
+  )
+
+  it.effect("says whether an agent may open threads on its own", () =>
+    Effect.gen(function* () {
+      const { tools } = recordingTools()
+      const listed = (splitsWork: boolean) =>
+        Effect.map(answerMcp({ ...tools, splitsWork }, call(2, "tools/list")), ({ body }) =>
+          JSON.stringify(
+            (body as { result: { tools: ReadonlyArray<{ name: string }> } }).result.tools.find(
+              ({ name }) => name === "open_thread",
+            ),
+          ),
+        )
+      assert.include(yield* listed(false), "never on your own initiative")
+      assert.notInclude(yield* listed(false), "human_asked")
+      assert.include(yield* listed(true), "at most 4 at once")
+      assert.include(yield* listed(true), '"required":["prompt","human_asked"]')
     }),
   )
 
@@ -332,7 +350,7 @@ describe("Humanity's MCP server", () => {
     const estimate = (text: string) => text.length / 3.6
     const terminals = TERMINAL_TOOL_DEFINITIONS.map(sent).join("") + HUMANITY_INSTRUCTIONS
     const openThread =
-      sent(OPEN_THREAD_TOOL_DEFINITION) +
+      sent(SPLIT_WORK_TOOL_DEFINITION) +
       sent(ORCHESTRATOR_CAPABILITIES_TOOL_DEFINITION) +
       sent(THREAD_RESULT_TOOL_DEFINITION) +
       THREAD_CONTROL_TOOL_DEFINITIONS.map(sent).join("") +

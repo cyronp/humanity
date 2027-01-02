@@ -94,6 +94,7 @@ export const OpenThreadRequest = Schema.Struct({
   notify_on_complete: Schema.optional(Schema.NullOr(Schema.Boolean)),
   after: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
   preset: Schema.optional(Schema.NullOr(Schema.String)),
+  human_asked: Schema.optional(Schema.NullOr(Schema.Boolean)),
 })
 export type OpenThreadRequest = typeof OpenThreadRequest.Type
 const decodeOpenThread = Schema.decodeUnknownOption(OpenThreadRequest)
@@ -109,6 +110,8 @@ export interface HumanityTools {
   /** The servers this agent reaches through Humanity, which is signed in to them. */
   readonly upstreams?: ReadonlyMap<string, McpUpstream>
   readonly capabilities?: () => Effect.Effect<ToolText>
+  /** The agent may open threads for parts of its own work, without being asked to. */
+  readonly splitsWork?: boolean
   readonly openThread?: (
     request: OpenThreadRequest,
     toolUseId?: string | undefined,
@@ -159,14 +162,23 @@ const providers = AgentProvider.literals
   .map((provider) => `\`${provider}\` (${PROVIDER_NAMES[provider]})`)
   .join(", ")
 
-const OPEN_THREAD_DESCRIPTION = `Opens a new thread in Humanity, in the same project as this one, and starts it on the given prompt. Use it only when the human asks you to open, start or hand work to another thread, optionally on a specific provider, model or reasoning effort; never on your own initiative.
+const ONLY_WHEN_ASKED =
+  "Use it only when the human asks you to open, start or hand work to another thread, optionally on a specific provider, model or reasoning effort; never on your own initiative."
+
+/** More of an agent's own helpers at once would mostly wait on each other and on the plan's limit. */
+export const HELPERS_LIMIT = 4
+
+const SPLIT_WORK = `Use it when the human asks you to open, start or hand work to another thread, optionally on a specific provider, model or reasoning effort. In Auto mode you may also split your own work, with \`human_asked: false\`: only when it has large parts that do not depend on each other and would each take many steps, at most ${HELPERS_LIMIT} at once. Do small, quick or sequential work yourself; each thread uses more of the human's plan. Each part that changes files gets a worktree: tell it to commit its work to its branch before it ends, keep working on your own part, and when it reports back merge its branch into this thread's, resolve conflicts and check the whole.`
+
+const openThreadDescription = (splitsWork: boolean) =>
+  `Opens a new thread in Humanity, in the same project as this one, and starts it on the given prompt. ${splitsWork ? SPLIT_WORK : ONLY_WHEN_ASKED}
 The new thread is a separate conversation with its own agent: it sees nothing of this one, so the prompt must stand on its own (the problem, the files involved, what done looks like). It starts in the project's checkout, which this thread may also be working in; pass \`worktree: true\` to start it in a worktree and branch of its own, from the commit this thread's folder is on (uncommitted changes stay behind), so the two never edit the same files. To wait for it to finish and read its reply, call thread_result with the id the result gives; thread_list, thread_diff, thread_send and thread_cancel follow and steer the threads you opened.
 The result gives you a markdown link to the new thread. Use it inline in your reply, where you mention the thread: the human sees it as the project's icon and the thread's title, and clicks it to go there.`
 
 export const OPEN_THREAD_TOOL_DEFINITION = {
   name: OPEN_THREAD_TOOL_NAME,
   title: "Open a thread",
-  description: OPEN_THREAD_DESCRIPTION,
+  description: openThreadDescription(false),
   inputSchema: {
     type: "object",
     properties: {
@@ -244,6 +256,22 @@ export const OPEN_THREAD_TOOL_DEFINITION = {
   _meta: { "anthropic/alwaysLoad": true },
 }
 
+export const SPLIT_WORK_TOOL_DEFINITION = {
+  ...OPEN_THREAD_TOOL_DEFINITION,
+  description: openThreadDescription(true),
+  inputSchema: {
+    ...OPEN_THREAD_TOOL_DEFINITION.inputSchema,
+    properties: {
+      ...OPEN_THREAD_TOOL_DEFINITION.inputSchema.properties,
+      human_asked: {
+        type: "boolean",
+        description: "Whether the human asked for this thread, or you split your own work.",
+      },
+    },
+    required: ["prompt", "human_asked"],
+  },
+}
+
 export const ORCHESTRATOR_CAPABILITIES_TOOL_DEFINITION = {
   name: ORCHESTRATOR_CAPABILITIES_TOOL_NAME,
   title: "List available providers, models and presets",
@@ -311,7 +339,9 @@ const listTools = (
 ): ReadonlyArray<unknown> => {
   if (tools.outside !== undefined) return OUTSIDE_TOOL_DEFINITIONS
   const core: Array<unknown> = [
-    ...(tools.openThread === undefined ? [] : [OPEN_THREAD_TOOL_DEFINITION]),
+    ...(tools.openThread === undefined
+      ? []
+      : [tools.splitsWork === true ? SPLIT_WORK_TOOL_DEFINITION : OPEN_THREAD_TOOL_DEFINITION]),
     ...(tools.capabilities === undefined ? [] : [ORCHESTRATOR_CAPABILITIES_TOOL_DEFINITION]),
     ...(tools.threadResult === undefined ? [] : [THREAD_RESULT_TOOL_DEFINITION]),
     ...(tools.threads === undefined ? [] : THREAD_CONTROL_TOOL_DEFINITIONS),

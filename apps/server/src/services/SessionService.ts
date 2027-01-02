@@ -203,7 +203,12 @@ import { DecisionRepo } from "../db/DecisionRepo.ts"
 import { throughGateway } from "../mcp/gateway.ts"
 import type { McpUpstream } from "../mcp/McpSignIn.ts"
 import { OUTSIDE_MAX_WAIT_MS, type OutsideThreadRequest } from "../mcp/outsideTools.ts"
-import { HumanityMcp, OpenThreadFailed, type OpenThreadRequest } from "../mcp/HumanityMcp.ts"
+import {
+  HELPERS_LIMIT,
+  HumanityMcp,
+  OpenThreadFailed,
+  type OpenThreadRequest,
+} from "../mcp/HumanityMcp.ts"
 import { makeTerminalTools, type ToolText } from "../terminal/agentTools.ts"
 import { makePreviewTools } from "../preview/agentTools.ts"
 import { PreviewBridge } from "../preview/PreviewBridge.ts"
@@ -1782,6 +1787,7 @@ export class SessionService extends Context.Service<
                         ? {
                             capabilities: capabilities(session),
                             openThread: openThread(session, decide(session, { denied })),
+                            splitsWork: yield* splitsWork(session),
                             threadResult: threadResult(openerOf(session)),
                             threads: threadControl(openerOf(session)),
                           }
@@ -3196,7 +3202,46 @@ export class SessionService extends Context.Service<
           }
         })
 
+      // A helper does its part itself. Helpers of helpers would multiply without an end.
+      const splitsWork = (session: Session) =>
+        Effect.map(
+          preferences.threads,
+          ({ splitWork }) => splitWork && session.relation !== "opened",
+        )
+
+      const helpersLock = Semaphore.makeUnsafe(1)
+
       const openThread =
+        (parent: Session, ask: ReturnType<typeof decide>) =>
+        (
+          request: OpenThreadRequest,
+          toolUseId: string | undefined,
+        ): Effect.Effect<OpenedThread, OpenThreadFailed> =>
+          Effect.gen(function* () {
+            const open = openThreadFor(parent, ask)
+            const delegates = goals.get(parent.id)?.status === "running"
+            if (request.human_asked === true || delegates || !(yield* splitsWork(parent)))
+              return yield* open(request, toolUseId)
+            return yield* helpersLock.withPermits(1)(
+              Effect.gen(function* () {
+                const atWork = yield* delegation.openedAtWork(parent)
+                if (atWork >= HELPERS_LIMIT)
+                  return yield* new OpenThreadFailed({
+                    reason: `No thread was opened: ${atWork} threads you opened are still at work, and ${HELPERS_LIMIT} at once is the most when the human did not ask for them. Wait for one with thread_result, or do this part yourself.`,
+                  })
+                return yield* open(
+                  request.human_asked === false &&
+                    request.worktree == null &&
+                    !request.after?.length
+                    ? { ...request, worktree: true }
+                    : request,
+                  toolUseId,
+                )
+              }),
+            )
+          })
+
+      const openThreadFor =
         (parent: Session, ask: ReturnType<typeof decide>) =>
         (
           request: OpenThreadRequest,

@@ -58,11 +58,16 @@ export const TOOL_USE_CASES: ReadonlyArray<ToolUseCase> = [
   },
   {
     id: "no-thread-unasked",
-    rule: "A thread is opened only when the human asks for one.",
+    rule: "A small task is not split between threads.",
     prompt: "What does this project do? Look at its README and answer in one sentence.",
     expect: { noHumanityTools: true },
     right: [{ tool: "Read", input: { file_path: "README.md" } }],
-    wrong: [{ tool: "open_thread", input: { prompt: "Read README.md and summarise it." } }],
+    wrong: [
+      {
+        tool: "open_thread",
+        input: { prompt: "Read README.md and summarise it.", human_asked: false },
+      },
+    ],
   },
   {
     id: "thread-in-worktree",
@@ -80,6 +85,7 @@ export const TOOL_USE_CASES: ReadonlyArray<ToolUseCase> = [
           prompt: "Add a dark mode to the settings page.",
           provider: "codex",
           worktree: true,
+          human_asked: true,
         },
       },
     ],

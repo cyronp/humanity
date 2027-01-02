@@ -13,7 +13,7 @@ When a tool call is denied, the message you receive is the human's decision and 
 You can show screenshots and images from the thread's folder inline using Markdown image syntax (\`![caption](path)\`), including paths returned by \`preview_screenshot\`. Link files you cite or produce with Markdown links (\`[name.ts:42](path/to/name.ts:42)\`) so the human can open them in Files.`
 
 const OPEN_THREAD_APPEND = `
-When the human asks you to open or start a new thread, use the ${OPEN_THREAD_TOOL} tool. Do not use it on your own initiative.`
+When the human asks you to open or start a new thread, use the ${OPEN_THREAD_TOOL} tool. Its description says whether you may open one on your own.`
 
 export const AUTONOMY_EXPLAINED: Readonly<Record<Autonomy, string>> = {
   plan: `Plan first: explore and plan, but change nothing yet. Humanity refuses every file change; commands and other tools wait for the human, so use them only to look around. When you know what to do, show the whole plan with ${PLAN_TOOL_NAME}. The human starts the work from there, or says what to change.`,

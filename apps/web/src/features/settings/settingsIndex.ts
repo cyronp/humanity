@@ -72,6 +72,11 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
   },
   {
     section: "chat",
+    label: "Split big tasks between agents",
+    keywords: ["delegate", "subagents", "helpers", "parallel", "team"],
+  },
+  {
+    section: "chat",
     label: "Scheduled threads",
     keywords: ["schedule", "cron", "repeat", "daily", "later"],
   },

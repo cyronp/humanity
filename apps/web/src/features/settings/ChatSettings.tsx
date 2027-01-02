@@ -141,9 +141,11 @@ function ThreadSettings() {
   const {
     archivesMerged,
     goesOnAfterRestart,
+    splitsWork,
     ready,
     setArchivesMerged,
     setGoesOnAfterRestart,
+    setSplitsWork,
     error,
   } = useThreadPreferences()
   return (
@@ -162,6 +164,13 @@ function ThreadSettings() {
           checked={goesOnAfterRestart}
           disabled={!ready}
           onCheckedChange={(on) => void setGoesOnAfterRestart(on)}
+        />
+        <SwitchSetting
+          label="Split big tasks between agents"
+          detail="In Auto mode, up to 4 at once. Uses more of your plan"
+          checked={splitsWork}
+          disabled={!ready}
+          onCheckedChange={(on) => void setSplitsWork(on)}
         />
       </SettingsRows>
       {error !== undefined && <ErrorNote title="The setting was not saved" message={error} />}
