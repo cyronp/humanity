@@ -169,6 +169,7 @@ describe("Humanity's MCP server", () => {
         "codex",
         "kiro",
         "antigravity",
+        "acp",
       ])
       assert.deepStrictEqual(tool?.inputSchema.properties["effort"]?.enum, [
         "low",
@@ -424,7 +425,7 @@ describe("Humanity's MCP server", () => {
       }
       assert.match(
         errorText(yield* answerMcp(tools, openThread({ prompt: "x", provider: "gemini" }))),
-        /provider` \(claude-code, codex, kiro, antigravity\)/,
+        /provider` \(claude-code, codex, kiro, antigravity, acp\)/,
       )
       assert.match(errorText(yield* answerMcp(tools, openThread({}))), /Pass `prompt`/)
       assert.strictEqual(
