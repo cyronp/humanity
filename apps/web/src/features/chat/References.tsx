@@ -38,7 +38,7 @@ export function ColorReference({
 
 const NO_SKILLS: ReadonlyArray<Skill> = []
 
-export const useSkills = (projectId: ProjectId | undefined): ReadonlyArray<Skill> => {
+const useSkills = (projectId: ProjectId | undefined): ReadonlyArray<Skill> => {
   const result = useAtomValue(extensionsAtom(projectId ?? null))
   return projectId !== undefined && AsyncResult.isSuccess(result) ? result.value.skills : NO_SKILLS
 }

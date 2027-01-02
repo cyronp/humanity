@@ -37,6 +37,7 @@ import {
   menuScore,
   type PromptInsertion,
   usableServers,
+  usableSkills,
 } from "@/features/extensions/prompt"
 import { ComposerMenuAnchor } from "./ComposerMenuAnchor.tsx"
 import { COMPOSER_MENU_GAP } from "./composerMenu.ts"
@@ -343,7 +344,7 @@ export function AddMenu({
                   ),
                   onSuccess: ({ value }) => (
                     <Entries
-                      skills={value.skills}
+                      skills={usableSkills(value.skills)}
                       servers={usableServers(value.mcpServers)}
                       onPick={pick}
                     />

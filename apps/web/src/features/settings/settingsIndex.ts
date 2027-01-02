@@ -274,6 +274,7 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
     keywords: [".humanity.json", "trust", "team"],
   },
   { section: "projects", label: "MCP servers", keywords: ["tools", "off"] },
+  { section: "projects", label: "Skills", keywords: ["off"] },
   { section: "projects", label: "Permission rules", keywords: ["allow", "deny", "ask", "pattern"] },
   { section: "projects", label: "Spend caps", keywords: ["budget", "cost", "tokens", "limit"] },
   { section: "projects", label: "Checks", keywords: ["lint", "typecheck", "test", "ci", "suites"] },

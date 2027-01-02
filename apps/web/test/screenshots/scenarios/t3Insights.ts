@@ -1,3 +1,4 @@
+import type { Skill } from "@humanity/contracts"
 import { openSettings } from "@/features/settings/settings"
 import { writeComposerDraft } from "@/features/session/drafts"
 import { assistantText, at, type Scenario, session, snapshot, userText } from "../fixtures.ts"
@@ -245,6 +246,8 @@ export const composerDollarSkills: Scenario = {
             instructions: null,
             location: ".agents/skills",
             nativeTo: ["codex", "antigravity"],
+            enabled: true,
+            keptBy: [],
           },
           {
             name: "security-audit",
@@ -254,6 +257,8 @@ export const composerDollarSkills: Scenario = {
             instructions: null,
             location: "Humanity",
             nativeTo: ["claude-code"],
+            enabled: true,
+            keptBy: [],
           },
           {
             name: "effect-patterns",
@@ -263,6 +268,8 @@ export const composerDollarSkills: Scenario = {
             instructions: null,
             location: "~/.claude/skills",
             nativeTo: ["claude-code"],
+            enabled: true,
+            keptBy: [],
           },
         ],
       }),
@@ -274,4 +281,59 @@ export const composerDollarSkills: Scenario = {
       attachments: [],
       blocks: [],
     }),
+}
+
+const skill = (
+  name: string,
+  description: string,
+  more: Partial<Skill> & Pick<Skill, "source" | "location" | "nativeTo">,
+): Skill => ({
+  name,
+  description,
+  invocation: more.source === "humanity" ? `/humanity:${name}` : `Use the ${name} skill.`,
+  instructions: more.source === "humanity" ? "" : null,
+  enabled: true,
+  keptBy: [],
+  ...more,
+})
+
+/** Two skills off: one everywhere, one that Kiro goes on reading. */
+export const settingsSkills: Scenario = {
+  ...baseScenario({
+    "Extensions.list": () =>
+      value({
+        mcpServers: [],
+        skills: [
+          skill("review-sql", "Reviews SQL queries for missing indexes.", {
+            source: "humanity",
+            location: "Humanity",
+            nativeTo: ["claude-code"],
+          }),
+          skill("release-notes", "Writes release notes from merged pull requests.", {
+            source: "humanity",
+            location: "Humanity",
+            nativeTo: ["claude-code"],
+            enabled: false,
+          }),
+          skill("frontend", "Builds interfaces that follow the design system.", {
+            source: "user",
+            location: "~/.claude/skills",
+            nativeTo: ["claude-code"],
+          }),
+          skill("specs", "Writes a spec before the code.", {
+            source: "user",
+            location: "~/.kiro/skills",
+            nativeTo: ["kiro"],
+            keptBy: ["kiro"],
+            enabled: false,
+          }),
+        ],
+      }),
+  }),
+  after: () => openSettings("skills"),
+}
+
+export const settingsProjectSkills: Scenario = {
+  ...settingsSkills,
+  after: () => openSettings("projects"),
 }

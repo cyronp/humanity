@@ -93,6 +93,8 @@ describe("the agent's own commands", () => {
         instructions: null,
         location: "/skills/tidy",
         nativeTo: ["claude-code"],
+        enabled: true,
+        keptBy: [],
       },
     ],
   )

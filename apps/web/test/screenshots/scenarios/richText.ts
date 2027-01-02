@@ -138,6 +138,8 @@ const chat = (messages: ReadonlyArray<ReturnType<typeof said>>): Scenario => ({
               instructions: null,
               location: "~/.humanity/skills/review",
               nativeTo: ["claude-code"],
+              enabled: true,
+              keptBy: [],
             },
           ],
         }),

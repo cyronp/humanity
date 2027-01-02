@@ -55,6 +55,8 @@ const skill = (
   instructions: null,
   location: `C:/Users/dev/skills/${name}/SKILL.md`,
   nativeTo: source === "user" ? ["codex"] : ["claude-code"],
+  enabled: true,
+  keptBy: [],
 })
 
 const SKILLS: ReadonlyArray<Skill> = [

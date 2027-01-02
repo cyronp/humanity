@@ -1,4 +1,4 @@
-import type { McpServer } from "@humanity/contracts"
+import type { McpServer, Skill } from "@humanity/contracts"
 import { describe, expect, it } from "vitest"
 import {
   blankEntry,
@@ -15,8 +15,10 @@ import {
   insertSkill,
   menuScore,
   usableServers,
+  usableSkills,
 } from "@/features/extensions/prompt"
-import { withServerTurned } from "@/features/settings/ProjectMcpServers"
+import { sharing } from "@/features/extensions/SkillsSettings"
+import { withTurned } from "@/features/settings/ProjectMcpServers"
 
 describe("inserting into the message box", () => {
   it("puts a skill first, where Claude Code runs slash commands", () => {
@@ -75,9 +77,9 @@ describe("the servers of a project", () => {
   const server = { name: "docs", source: "humanity", enabled: true } as const
 
   it("keeps only what differs from Settings", () => {
-    const off = withServerTurned({ other: true }, server, false)
+    const off = withTurned({ other: true }, server, false)
     expect(off).toEqual({ other: true, docs: false })
-    expect(withServerTurned(off, server, true)).toEqual({ other: true })
+    expect(withTurned(off, server, true)).toEqual({ other: true })
   })
 
   it("offers in a thread only what its agent gets", () => {
@@ -89,6 +91,23 @@ describe("the servers of a project", () => {
       { ...server, name: "broken", transport, problem: "API_KEY is not set." },
     ]
     expect(usableServers(all).map(({ name }) => name)).toEqual(["docs", "on-here"])
+  })
+
+  it("says which agents go on reading a skill that is off", () => {
+    const skill: Skill = {
+      name: "specs",
+      description: "",
+      source: "user",
+      invocation: "Use the specs skill.",
+      instructions: null,
+      location: "~/.kiro/skills",
+      nativeTo: ["kiro"],
+      enabled: false,
+      keptBy: ["kiro"],
+    }
+    expect(sharing(skill)).toBe("Off. Kiro still reads it.")
+    expect(sharing({ ...skill, keptBy: [] })).toBe("Off")
+    expect(usableSkills([skill, { ...skill, inProject: true }])).toHaveLength(1)
   })
 })
 

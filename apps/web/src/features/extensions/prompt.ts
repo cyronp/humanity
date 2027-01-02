@@ -1,4 +1,4 @@
-import type { McpServer, McpTransport } from "@humanity/contracts"
+import type { McpServer, McpTransport, Skill } from "@humanity/contracts"
 import type { BlockLabel } from "@/features/chat/blocks"
 
 export interface PromptEdit {
@@ -87,6 +87,9 @@ export const TRANSPORT_LABELS: Record<McpTransport["_tag"], string> = {
   http: "HTTP",
   sse: "SSE",
 }
+
+export const usableSkills = (skills: ReadonlyArray<Skill>) =>
+  skills.filter((skill) => skill.inProject ?? skill.enabled)
 
 export const usableServers = (servers: ReadonlyArray<McpServer>) =>
   servers.filter((server) => (server.inProject ?? server.enabled) && server.problem === undefined)

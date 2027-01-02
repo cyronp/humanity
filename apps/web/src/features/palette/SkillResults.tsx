@@ -5,6 +5,7 @@ import { Sparkles } from "lucide-react"
 import { CommandGroup, CommandItem } from "@/components/ui/command"
 import { Spinner } from "@/components/ui/spinner"
 import { extensionsAtom } from "@/features/extensions/atoms"
+import { usableSkills } from "@/features/extensions/prompt"
 import { PaletteNote } from "./PaletteNote.tsx"
 import type { PaletteResultsProps } from "./registry.ts"
 
@@ -41,7 +42,7 @@ export function SkillResults({
       </PaletteNote>
     )
   }
-  const skills = result.value.skills.filter((skill) => skillMatches(skill, query))
+  const skills = usableSkills(result.value.skills).filter((skill) => skillMatches(skill, query))
   return (
     <>
       {skills.length === 0 && <PaletteNote>No skill matches.</PaletteNote>}
