@@ -63,6 +63,7 @@ import { working } from "./working.ts"
 import { attention } from "./attention.ts"
 import { sidebarStatuses } from "./sidebarStatuses.ts"
 import { composerScenarios } from "./composer.ts"
+import { presetScenarios } from "./presets.ts"
 import {
   homeAllQuiet,
   homeWithEveryProvider,
@@ -100,6 +101,7 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   ...insightScenarios,
   ...forgeScenarios,
   ...composerScenarios,
+  ...presetScenarios,
   ...liveTurn,
   ...leadScenarios,
   ...working,
