@@ -1,4 +1,4 @@
-import { PATCH_TOOL, SHELL_TOOL, TODO_WRITE_TOOL } from "@humanity/contracts"
+import { calledTool, PATCH_TOOL, SHELL_TOOL, TODO_WRITE_TOOL } from "@humanity/contracts"
 import { Option, Schema } from "effect"
 import {
   AgentMessageDelta,
@@ -275,7 +275,13 @@ export const normalizeCodexEvent = (raw: unknown): Normalized => {
         _tag: "Message",
         content: {
           _tag: "assistant",
-          blocks: [{ _tag: "tool_use", toolUseId: started.value.item.id, ...call }],
+          blocks: [
+            {
+              _tag: "tool_use",
+              toolUseId: started.value.item.id,
+              ...calledTool(call.toolName, call.input),
+            },
+          ],
           parentToolUseId: null,
         },
       }

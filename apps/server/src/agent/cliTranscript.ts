@@ -1,4 +1,4 @@
-import { type MessageContent, SessionId } from "@humanity/contracts"
+import { calledTool, type MessageContent, SessionId } from "@humanity/contracts"
 import { Option, Schema } from "effect"
 import { ToolCallFields } from "../acp/protocol.ts"
 import { importTranscript } from "../claude/transcript.ts"
@@ -219,7 +219,13 @@ export const acpCliEntries = (updates: ReadonlyArray<unknown>, done: number): Cl
     entries.push({
       content: {
         _tag: "assistant",
-        blocks: [{ _tag: "tool_use", toolUseId: call.toolCallId, ...named }],
+        blocks: [
+          {
+            _tag: "tool_use",
+            toolUseId: call.toolCallId,
+            ...calledTool(named.toolName, named.input),
+          },
+        ],
         parentToolUseId: null,
       },
       raw: call,

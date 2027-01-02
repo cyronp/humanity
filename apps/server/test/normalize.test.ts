@@ -42,6 +42,29 @@ describe("normalizeSdkMessage", () => {
     expect(reply("<synthetic>")).not.toHaveProperty("model")
   })
 
+  it("records a deferred tool of Humanity's under its own name", () => {
+    expect(
+      normalizeSdkMessage({
+        type: "assistant",
+        message: {
+          id: "msg_1",
+          content: [
+            {
+              type: "tool_use",
+              id: "toolu_1",
+              name: "mcp__humanity__tool_call",
+              input: { name: "show_chart", arguments: { title: "Size" } },
+            },
+          ],
+        },
+        parent_tool_use_id: null,
+        ...base,
+      }),
+    ).toMatchObject({
+      content: { blocks: [{ toolName: "mcp__humanity__show_chart", input: { title: "Size" } }] },
+    })
+  })
+
   it("keeps text, thinking and tool_use blocks and drops the rest", () => {
     const normalized = normalizeSdkMessage({
       type: "assistant",
