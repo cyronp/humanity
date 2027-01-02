@@ -43,6 +43,7 @@
 - **Switch models mid-thread.** Move a thread to another provider and keep the conversation, for example when you run out of quota.
 - **Compare models.** Send one prompt to up to four models at once and keep the run you like best. Open their pages side by side, or ask another agent for its opinion.
 - **Keep rules.** Turn a message into a rule in the project's `AGENTS.md` or `CLAUDE.md`, without leaving the chat.
+- **Skills you can switch off.** Turn off a single skill everywhere, in Settings, or in one project. Claude Code and Codex then leave it out; Kiro and Antigravity go on reading the ones in their own folders.
 - **Presets.** Start a thread with the skills, MCP servers and instructions for its kind of work. Pick one under <kbd>+</kbd> or with `/preset`, or give a project its own.
 - **Templates.** Type <kbd>/</kbd> to start from a message you saved, and <kbd>Tab</kbd> to fill in its blanks.
 - **Only the tools you want.** Settings, under Workflow, shows what each optional tool looks like and turns it on or off. Most start off.
