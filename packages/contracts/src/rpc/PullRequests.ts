@@ -158,6 +158,10 @@ export const PullRequestsRpcs = RpcGroup.make(
     error: Schema.Union(Base),
     stream: true,
   }),
+  Rpc.make("PullRequests.stopWatching", {
+    payload: { sessionId: SessionId },
+    error: Schema.Union(Base),
+  }),
   Rpc.make("PullRequests.refresh", {
     payload: { sessionId: SessionId },
     error: Schema.Union(Base),

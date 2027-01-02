@@ -110,6 +110,7 @@ export const pullRequestOf = (
     ci: ciStateOf((feed?.checks ?? []).map((check) => check.status)),
     own,
     mergesWhenReady: feed?.mergeWhenReady != null,
+    ...(feed?.watchedUntil === undefined ? {} : { watchedUntil: feed.watchedUntil }),
   }
 }
 

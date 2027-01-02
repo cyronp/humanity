@@ -30,6 +30,7 @@ import {
   type PullRequestReview,
   type PullRequestFeed,
   PullRequestUnavailable,
+  type PullRequestWatchUntil,
   type TurnChangesUnavailable,
   type WorkingTreeDiff,
   SecretsFound,
@@ -68,6 +69,12 @@ import { type GitLabError, GitLabService } from "./GitLabService.ts"
 import { type GitError, GitService, parseGitHubFullName, parseGitLabRemote } from "./GitService.ts"
 import { scanUnpushed } from "./secretScan.ts"
 import { ProjectService } from "./ProjectService.ts"
+import {
+  checksState,
+  makeChecksSettled,
+  PullRequestWatches,
+  PullRequestWatchPace,
+} from "./PullRequestWatches.ts"
 import { MERGED_HOW, ReadyMerges } from "./ReadyMerges.ts"
 import { placeReviewComments } from "./reviewPlacement.ts"
 import type { LoggedCommit } from "./gitParsers.ts"
@@ -131,8 +138,6 @@ const GITHUB_HOST = "github.com"
 const BLAME_PICTURE_WAIT = "2 seconds"
 
 const FRESH_FEED_WAIT = "8 seconds"
-
-const NO_CHECKS_AFTER_MS = 180_000
 
 export interface ProjectLookup {
   readonly defaultBranch: (session: Session) => Effect.Effect<string>
@@ -233,6 +238,7 @@ export class PullRequestService extends Context.Service<
     readonly target: (session: Session) => Effect.Effect<ForgeTarget | null>
     readonly cachedFeed: (session: Session) => Effect.Effect<PullRequestFeed | undefined>
     readonly subscribeFeeds: Effect.Effect<PubSub.Subscription<void>, never, Scope.Scope>
+    readonly stopWatching: (sessionId: string) => Effect.Effect<void, Base>
     readonly refresh: (sessionId: string) => Effect.Effect<void, Base>
     readonly syncStatus: (sessionId: string, fetch: boolean) => Effect.Effect<SyncStatus, Base>
     readonly sync: (
@@ -250,6 +256,8 @@ export class PullRequestService extends Context.Service<
       const gitlab = yield* GitLabService
       const sync = yield* ForgeSync
       const readyMerges = yield* ReadyMerges
+      const watches = yield* PullRequestWatches
+      const watchPace = yield* PullRequestWatchPace
       const forgeOf = yield* makeForgeClients
       const lastSeen = new Map<
         string,
@@ -790,13 +798,23 @@ export class PullRequestService extends Context.Service<
         mergeWhenReady: readyMerges.stateOf(target),
       })
 
+      const watchedBy = (sessionId: string, feed: PullRequestFeed): PullRequestFeed => {
+        const until = watches.stateOf(sessionId)
+        return until === null ? feed : { ...feed, watchedUntil: until }
+      }
+
+      const stopWatching = (sessionId: string) =>
+        Effect.andThen(sessions.get(sessionId), watches.stop(sessionId))
+
       const watch = (sessionId: string) =>
         Stream.unwrap(
           Effect.gen(function* () {
             const { remote, branch } = yield* load(sessionId)
             const target = targetOf(remote, branch)
             if (target !== null) {
-              return sync.watch(target).pipe(Stream.map((feed) => withMerge(target, feed)))
+              return sync
+                .watch(target)
+                .pipe(Stream.map((feed) => watchedBy(sessionId, withMerge(target, feed))))
             }
             const feed: PullRequestFeed = { ...EMPTY_FEED, problem: remote?.problem ?? null }
             return Stream.make(feed)
@@ -848,7 +866,11 @@ export class PullRequestService extends Context.Service<
           defaultBranch: (session: Session) =>
             Effect.map(Cache.get(cache, session.projectId), (info) => info?.main ?? "main"),
           target,
-          feed: (session: Session) => Effect.map(target(session), feedAt),
+          feed: (session: Session) =>
+            Effect.map(target(session), (found) => {
+              const feed = feedAt(found)
+              return feed === undefined ? undefined : watchedBy(session.id, feed)
+            }),
         } satisfies ProjectLookup
       })
 
@@ -874,6 +896,13 @@ export class PullRequestService extends Context.Service<
         const target = targetOf(remote, branch)
         if (target !== null) yield* sync.refresh(target)
       })
+
+      const readSoon = (sessionId: string) =>
+        Effect.gen(function* () {
+          const { remote, branch } = yield* load(sessionId)
+          const target = targetOf(remote, branch)
+          if (target !== null) yield* sync.changed(target)
+        })
 
       const fetched = new Map<string, Fetched>()
       const network = yield* Semaphore.make(1)
@@ -1433,28 +1462,31 @@ export class PullRequestService extends Context.Service<
 
       const waitFor = (sessionId: string, until: WatchUntil, atMostMs: number) =>
         Effect.gen(function* () {
-          const since = yield* Clock.currentTimeMillis
           const first = yield* freshFeed(sessionId)
-          const settled = (feed: PullRequestFeed) => {
-            const state = feed.pullRequest?.state
-            if (state !== "open" && state !== "draft") return true
-            switch (until) {
-              case "checks":
-                return feed.checks.length === 0
-                  ? feed.fetchedAt !== null &&
-                      Date.parse(feed.fetchedAt) - since > NO_CHECKS_AFTER_MS
-                  : !feed.checks.some(
-                      (check) => check.status === "queued" || check.status === "running",
-                    )
-              case "comments":
-                return feed.comments.length > first.comments.length
-              case "merged":
-                return false
-            }
-          }
-          if (settled(first)) return { feed: first, settled: true }
+          const checksSettled = makeChecksSettled(watchPace)
+          const settled = (feed: PullRequestFeed) =>
+            Effect.gen(function* () {
+              const state = feed.pullRequest?.state
+              if (state !== "open" && state !== "draft") return true
+              switch (until) {
+                case "checks": {
+                  if (checksSettled(feed) !== undefined) return true
+                  const reading = checksState(feed)
+                  // Finished for now: read it again soon, in case more checks start.
+                  if (reading === "failed" || reading === "passed") {
+                    yield* readSoon(sessionId)
+                  }
+                  return false
+                }
+                case "comments":
+                  return feed.comments.length > first.comments.length
+                case "merged":
+                  return false
+              }
+            })
+          if (yield* settled(first)) return { feed: first, settled: true }
           const found = yield* watch(sessionId).pipe(
-            Stream.filter(settled),
+            Stream.filterEffect(settled),
             Stream.runHead,
             Effect.timeoutOption(atMostMs),
           )
@@ -1462,6 +1494,27 @@ export class PullRequestService extends Context.Service<
           return Option.isSome(ended)
             ? { feed: ended.value, settled: true }
             : { feed: yield* freshFeed(sessionId), settled: false }
+        })
+
+      const watchLater = (sessionId: string, until: PullRequestWatchUntil) =>
+        Effect.gen(function* () {
+          const { remote, branch } = yield* load(sessionId)
+          const target = targetOf(remote, branch)
+          const { pullRequest, comments, problem } = yield* freshFeed(sessionId)
+          if (target === null || pullRequest === null) {
+            return yield* new PullRequestUnavailable({
+              reason: problem ?? "This thread's branch has no pull request yet.",
+            })
+          }
+          if (pullRequest.state !== "open" && pullRequest.state !== "draft") {
+            return yield* notOpen(pullRequest)
+          }
+          yield* watches.start(sessionId, target, {
+            pullRequest,
+            until,
+            comments: comments.length,
+          })
+          return pullRequest
         })
 
       const agentRemote = (sessionId: string) =>
@@ -1475,6 +1528,8 @@ export class PullRequestService extends Context.Service<
         feed: (sessionId) => freshFeed(sessionId).pipe(Effect.mapError(reason)),
         waitFor: (sessionId, until, atMostMs) =>
           waitFor(sessionId, until, atMostMs).pipe(Effect.mapError(reason)),
+        watchLater: (sessionId, until) =>
+          watchLater(sessionId, until).pipe(Effect.mapError(reason)),
         checkLog: (sessionId, name) => checkLog(sessionId, name).pipe(Effect.mapError(reason)),
         branch: (sessionId) =>
           Effect.gen(function* () {
@@ -1626,6 +1681,7 @@ export class PullRequestService extends Context.Service<
         setDraft,
         watch,
         refresh,
+        stopWatching,
         syncStatus,
         sync: syncBranch,
       })

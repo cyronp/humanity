@@ -80,6 +80,7 @@ import { ProjectService } from "./services/ProjectService.ts"
 import { PullRequestFollower } from "./services/PullRequestFollower.ts"
 import { PullRequestService } from "./services/PullRequestService.ts"
 import { MergedThreads } from "./services/MergedThreads.ts"
+import { PullRequestWatches } from "./services/PullRequestWatches.ts"
 import { ReadyMerges } from "./services/ReadyMerges.ts"
 import { Scheduler } from "./services/Scheduler.ts"
 import { SessionEvents } from "./services/SessionEvents.ts"
@@ -110,7 +111,7 @@ export const Services = Layer.mergeAll(
       Layer.provideMerge(PullRequestFollower.layer),
       Layer.provideMerge(BriefingService.layer),
       Layer.provideMerge(PullRequestService.layer),
-      Layer.provideMerge(ReadyMerges.layer),
+      Layer.provideMerge(Layer.mergeAll(ReadyMerges.layer, PullRequestWatches.layer)),
     ),
     UpdateService.layer,
     PreviewFiles.layer,

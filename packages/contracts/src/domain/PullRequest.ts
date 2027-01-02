@@ -151,6 +151,9 @@ export const reviewCommentsMessage = (
   ].join("\n\n")
 }
 
+export const PullRequestWatchUntil = Schema.Literals(["checks", "passed", "comments", "merged"])
+export type PullRequestWatchUntil = typeof PullRequestWatchUntil.Type
+
 export const PullRequestFeed = Schema.Struct({
   pullRequest: Schema.NullOr(PullRequest),
   checks: Schema.Array(PullRequestCheck),
@@ -160,6 +163,8 @@ export const PullRequestFeed = Schema.Struct({
   pausedUntil: Schema.NullOr(Schema.String),
   needsToken: Schema.Boolean,
   mergeWhenReady: Schema.NullOr(MergeWhenReady),
+  /** What the thread's agent waits for on it, to be woken. */
+  watchedUntil: Schema.optional(PullRequestWatchUntil),
 })
 export type PullRequestFeed = typeof PullRequestFeed.Type
 

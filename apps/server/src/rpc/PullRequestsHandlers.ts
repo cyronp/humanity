@@ -29,6 +29,7 @@ export const PullRequestsHandlers = PullRequestsRpcs.toLayer(
         pullRequests.reply(sessionId, commentId, body),
       "PullRequests.setDraft": ({ sessionId, draft }) => pullRequests.setDraft(sessionId, draft),
       "PullRequests.watch": ({ sessionId }) => pullRequests.watch(sessionId),
+      "PullRequests.stopWatching": ({ sessionId }) => pullRequests.stopWatching(sessionId),
       "PullRequests.refresh": ({ sessionId }) => pullRequests.refresh(sessionId),
       "PullRequests.syncStatus": ({ sessionId, fetch }) =>
         pullRequests.syncStatus(sessionId, fetch),

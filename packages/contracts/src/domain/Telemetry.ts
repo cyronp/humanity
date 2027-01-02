@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { forgeCall } from "./ForgeCall.ts"
 import { setupCall } from "./SetupCall.ts"
-import { type CheckStatus, PullRequestState } from "./PullRequest.ts"
+import { type CheckStatus, PullRequestState, PullRequestWatchUntil } from "./PullRequest.ts"
 import { SessionId } from "./Session.ts"
 import type { StuckRun } from "./Stuck.ts"
 import { isTodoTool, todoNow, type TodoList, todoProgress } from "./Todo.ts"
@@ -56,6 +56,7 @@ export const ThreadTelemetry = Schema.Struct({
       ci: Schema.NullOr(CiState),
       own: Schema.Boolean,
       mergesWhenReady: Schema.Boolean,
+      watchedUntil: Schema.optional(PullRequestWatchUntil),
     }),
   ),
 })
