@@ -168,6 +168,12 @@ export const SETTINGS_INDEX: ReadonlyArray<SettingEntry> = [
   { section: "browser", label: "Recordings", keywords: ["videos"] },
   {
     section: "providers",
+    label: "Other agents",
+    item: "acp",
+    keywords: ["acp", "goose", "opencode", "gemini", "cursor", "copilot", "add agent"],
+  },
+  {
+    section: "providers",
     label: "Import my Claude Code threads",
     item: "claude-code",
     keywords: ["history", "conversations"],

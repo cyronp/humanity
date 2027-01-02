@@ -1,3 +1,4 @@
+import { BuiltInProvider } from "@humanity/contracts"
 import { Plus } from "lucide-react"
 import { type ReactNode, useId, useState } from "react"
 import { Button } from "@/components/ui/button"
@@ -12,12 +13,12 @@ import {
 } from "@/components/ui/select"
 import { AddAccountForm } from "./AddAccount.tsx"
 import { useProviderAccounts } from "./providerAccounts.ts"
-import { PROVIDER_IDS, PROVIDERS, type ProviderId } from "./ProviderIcon.tsx"
+import { PROVIDERS } from "./ProviderIcon.tsx"
 
 export function AddProviderAccount({
-  initial = PROVIDER_IDS[0] ?? "claude-code",
+  initial = "claude-code",
 }: {
-  readonly initial?: ProviderId
+  readonly initial?: BuiltInProvider
 }) {
   const pickerId = useId()
   const [open, setOpen] = useState(false)
@@ -30,13 +31,15 @@ export function AddProviderAccount({
       </FieldLabel>
       <Select
         value={provider}
-        onValueChange={(value) => setProvider(PROVIDER_IDS.find((id) => id === value) ?? provider)}
+        onValueChange={(value) =>
+          setProvider(BuiltInProvider.literals.find((id) => id === value) ?? provider)
+        }
       >
         <SelectTrigger id={pickerId} className="w-full">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {PROVIDER_IDS.map((id) => {
+          {BuiltInProvider.literals.map((id) => {
             const { name, Icon } = PROVIDERS[id]
             return (
               <SelectItem key={id} value={id}>
@@ -75,7 +78,7 @@ function FormFor({
   picker,
   onAdded,
 }: {
-  readonly provider: ProviderId
+  readonly provider: BuiltInProvider
   readonly picker: ReactNode
   readonly onAdded: () => void
 }) {

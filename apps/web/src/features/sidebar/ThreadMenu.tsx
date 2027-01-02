@@ -2,6 +2,7 @@ import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   CLI_RESUME_ARGS,
   formatSpan,
+  isBuiltIn,
   PROVIDER_NAMES,
   type Session,
   type TimeSpent,
@@ -210,7 +211,7 @@ export const useThreadActions = ({
                 <SquareTerminal />
                 Integrated terminal
               </DropdownMenuItem>
-              {CLI_RESUME_ARGS[session.provider] !== undefined && (
+              {isBuiltIn(session.provider) && CLI_RESUME_ARGS[session.provider] !== undefined && (
                 <DropdownMenuItem
                   disabled={
                     session.sdkSessionId === null ||

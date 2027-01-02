@@ -1,15 +1,15 @@
-import type { AgentProvider, ProviderAccount } from "@humanity/contracts"
+import type { BuiltInProvider, ProviderAccount } from "@humanity/contracts"
 import { AsyncResult } from "effect/reactivity"
 
 export type AccountsResult = AsyncResult.AsyncResult<ReadonlyArray<ProviderAccount>, unknown>
 
 export interface ConfiguredProviders {
-  readonly shown: ReadonlyArray<AgentProvider>
+  readonly shown: ReadonlyArray<BuiltInProvider>
   readonly reading: boolean
 }
 
 export const configuredProviders = (
-  results: ReadonlyArray<readonly [AgentProvider, AccountsResult]>,
+  results: ReadonlyArray<readonly [BuiltInProvider, AccountsResult]>,
 ): ConfiguredProviders => ({
   shown: results.flatMap(([provider, result]) =>
     AsyncResult.isFailure(result) ||

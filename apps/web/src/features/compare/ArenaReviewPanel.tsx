@@ -1,7 +1,8 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
-  AgentProvider,
+  type AgentProvider,
   type ArenaReviewPreview,
+  BuiltInProvider,
   MAX_REVIEW_PROMPT,
   PROVIDER_NAMES,
   type Session,
@@ -134,7 +135,7 @@ export function ArenaReviewPanel({
   const request = useAction(requestAtom)
   const { models, connected } = useProviderModels()
   const [reviewer, setReviewer] = useState<Reviewer>({ provider: session.provider, model: null })
-  const offered = AgentProvider.literals
+  const offered = BuiltInProvider.literals
     .filter((each) => connected[each])
     .flatMap((provider) => [
       { provider, model: null, label: `${PROVIDER_NAMES[provider]} · its default` },

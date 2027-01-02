@@ -1,4 +1,4 @@
-import type { AgentProvider } from "@humanity/contracts"
+import type { BuiltInProvider } from "@humanity/contracts"
 import { AsyncResult } from "effect/reactivity"
 import { type ReactNode, useCallback, useState } from "react"
 import { ProviderAccountList } from "@/features/providers/ProviderAccountList"
@@ -10,7 +10,7 @@ export function ProviderSection({
   provider,
   options,
 }: {
-  readonly provider: AgentProvider
+  readonly provider: BuiltInProvider
   readonly options?: ReactNode
 }) {
   const { result, refresh, refreshing, add, remove, setActive } = useAccounts(provider)

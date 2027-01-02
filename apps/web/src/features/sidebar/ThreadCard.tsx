@@ -210,7 +210,7 @@ function RunsOn({
         <span>{runs.length} runs to compare</span>
       ) : (
         <span className="flex min-w-0 items-center gap-1.5">
-          <ProviderIcon provider={provider} className="size-3.5" />
+          <ProviderIcon provider={provider} model={session.model} className="size-3.5" />
           <span className="truncate">
             {modelDisplayName(models[provider], session.model)}
             {session.effort !== null && ` · ${effortLabel(session.effort)}`}

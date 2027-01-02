@@ -2,6 +2,7 @@ import {
   type AgentProvider,
   type Autonomy,
   DEFAULT_PROVIDER,
+  isBuiltIn,
   type ModelDefault,
   newThreadAutonomy,
   NO_PINS,
@@ -41,6 +42,15 @@ export const threadDefaults = (
     wanted === null ||
     known === undefined ||
     known.some((model) => model.value === wanted)
+  // An added agent that is gone leaves nothing to start.
+  if (!offered && !isBuiltIn(provider)) {
+    return threadDefaults(
+      sessions.filter((session) => isBuiltIn(session.provider)),
+      models,
+      { ...pinned, model: null },
+      project && { defaultAutonomy: project.defaultAutonomy },
+    )
+  }
   return {
     provider,
     model: offered ? (wanted ?? null) : null,

@@ -67,6 +67,7 @@ const PROVIDER_COLOR: Record<AgentProvider, string> = {
   kiro: "#9046FF",
   // Not its brand blue, which some color-blind people can't tell from Kiro's purple.
   antigravity: "#0FA3A3",
+  acp: "#8A8F98",
 }
 
 const providerConfig: ChartConfig = Object.fromEntries(

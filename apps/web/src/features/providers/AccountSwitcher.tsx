@@ -1,3 +1,4 @@
+import { BuiltInProvider } from "@humanity/contracts"
 import { cn } from "cn"
 import { AsyncResult } from "effect/reactivity"
 import { Check, CircleUserRound, Settings } from "lucide-react"
@@ -19,7 +20,7 @@ import { describeCause } from "@/lib/errors"
 import { configuredProviders } from "./accounts/configured.ts"
 import { accountLine } from "./accounts/summary.ts"
 import { useAccounts } from "./accounts/useAccounts.ts"
-import { PROVIDER_IDS, type ProviderId, PROVIDERS } from "./ProviderIcon.tsx"
+import { PROVIDERS } from "./ProviderIcon.tsx"
 import { useProviderAccountLists } from "./useProviderModels.ts"
 
 const OPEN_DELAY_MS = 150
@@ -73,7 +74,9 @@ function useHoverOpen() {
 
 function useConfiguredProviders() {
   const listed = useProviderAccountLists()
-  return configuredProviders(PROVIDER_IDS.map((provider) => [provider, listed[provider]]))
+  return configuredProviders(
+    BuiltInProvider.literals.map((provider) => [provider, listed[provider]]),
+  )
 }
 
 export function AccountSwitcher({ onNavigate }: { readonly onNavigate?: () => void }) {
@@ -146,7 +149,7 @@ function ProviderGroup({
   provider,
   children,
 }: {
-  readonly provider: ProviderId
+  readonly provider: BuiltInProvider
   readonly children: ReactNode
 }) {
   const { name, Icon } = PROVIDERS[provider]
@@ -177,7 +180,7 @@ function AccountChoices<E>({
   result,
   setActive,
 }: {
-  readonly provider: ProviderId
+  readonly provider: BuiltInProvider
   readonly result: AsyncResult.AsyncResult<ReadonlyArray<Choice>, E>
   readonly setActive: (accountId: string) => Promise<string | undefined>
 }) {
@@ -247,7 +250,7 @@ function AccountChoices<E>({
   )
 }
 
-function ProviderChoices({ provider }: { readonly provider: ProviderId }) {
+function ProviderChoices({ provider }: { readonly provider: BuiltInProvider }) {
   const { result, setActive } = useAccounts(provider)
   const choices = AsyncResult.map(result, (accounts) =>
     accounts.map((account): Choice => ({

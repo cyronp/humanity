@@ -76,12 +76,15 @@ export function AutonomyPicker({
   onChange,
   disabled = false,
   starting = false,
+  onlyAuto = false,
 }: {
   readonly value: Autonomy
   readonly projectId: string | undefined
   readonly onChange: (autonomy: Autonomy) => void
   readonly disabled?: boolean
   readonly starting?: boolean
+  /** The agent can't be made to ask, so no other mode is offered. */
+  readonly onlyAuto?: boolean
 }) {
   const trigger = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
@@ -153,12 +156,17 @@ export function AutonomyPicker({
         >
           <DropdownMenuGroup>
             <DropdownMenuLabel>
-              {starting ? "Permissions while it works" : "Permissions"}
+              {onlyAuto
+                ? "This agent runs only in Auto mode"
+                : starting
+                  ? "Permissions while it works"
+                  : "Permissions"}
             </DropdownMenuLabel>
             {(starting ? STARTING_OPTIONS : AUTONOMY_OPTIONS).map((option) => (
               <DropdownMenuRadioItem
                 key={option.value}
                 value={option.value}
+                disabled={onlyAuto && option.value !== "auto"}
                 className="grid grid-cols-[auto_1fr_auto] gap-x-2.5 gap-y-0.5 pr-9 *:data-[slot=dropdown-menu-radio-item-indicator]:top-2 *:data-[slot=dropdown-menu-radio-item-indicator]:right-2.5"
               >
                 <option.icon />

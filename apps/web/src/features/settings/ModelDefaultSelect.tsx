@@ -1,4 +1,4 @@
-import type { ModelDefault } from "@humanity/contracts"
+import { isBuiltIn, type ModelDefault } from "@humanity/contracts"
 import {
   Select,
   SelectContent,
@@ -30,16 +30,21 @@ export function ModelDefaultSelect({
   noneLabel,
   labelledBy,
   disabled = false,
+  builtInOnly = false,
 }: {
   readonly value: ModelDefault | null
   readonly onChange: (value: ModelDefault | null) => void
   readonly noneLabel: string
   readonly labelledBy: string
   readonly disabled?: boolean
+  /** For work that may change nothing, which an added agent can't be held to. */
+  readonly builtInOnly?: boolean
 }) {
   const { models, connected } = useProviderModels()
   const providers = PROVIDER_IDS.filter(
-    (provider) => connected[provider] || value?.provider === provider,
+    (provider) =>
+      (connected[provider] && (!builtInOnly || isBuiltIn(provider))) ||
+      value?.provider === provider,
   )
   const current = value === null ? NONE : encode(value)
   const listed = providers.some((provider) =>

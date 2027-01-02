@@ -1,4 +1,4 @@
-import { CLI_LIVE_PROVIDERS, PROVIDER_NAMES, type Session } from "@humanity/contracts"
+import { CLI_LIVE_PROVIDERS, isBuiltIn, PROVIDER_NAMES, type Session } from "@humanity/contracts"
 import { Exit } from "effect"
 import { RefreshCw, SquareTerminal, Undo2 } from "lucide-react"
 import { IconButton } from "@/components/IconButton"
@@ -15,7 +15,7 @@ export function CliRow({ session }: { readonly session: Session }) {
   const takeBack = useAction(takeBackFromCliAtom)
 
   const name = `${PROVIDER_NAMES[session.provider]} CLI`
-  const live = CLI_LIVE_PROVIDERS.includes(session.provider)
+  const live = isBuiltIn(session.provider) && CLI_LIVE_PROVIDERS.includes(session.provider)
   const payload = { payload: { sessionId: session.id } }
   const show = async () => {
     openTerminalDock(session.id)

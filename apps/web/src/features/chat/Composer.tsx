@@ -1,15 +1,16 @@
 import { useAtomSet } from "@effect/atom-react"
 import {
-  type AgentCapabilities,
-  type DeliveryStatus,
   acceptsMessages,
+  type AgentCapabilities,
   type Autonomy,
   DEFAULT_ACCOUNT,
+  type DeliveryStatus,
+  onlyInAuto,
   type Project,
-  quotaExhausted,
   PROVIDER_NAMES,
   PROVIDER_STEERS,
   type QueuedMessage,
+  quotaExhausted,
   type ReasoningEffort,
   type Session,
   type SessionUsage,
@@ -31,7 +32,7 @@ import { Button } from "@/components/ui/button"
 import type { PromptInsertion } from "@/features/extensions/prompt"
 import { AutonomyPicker } from "@/features/policy/AutonomyPicker"
 import { ModelPicker } from "@/features/providers/ModelPicker"
-import type { ModelChoice } from "@/features/providers/models"
+import { type ModelChoice, staysWithAgent } from "@/features/providers/models"
 import {
   sideChatAtom,
   goalAtom,
@@ -338,10 +339,7 @@ export const Composer = memo(function Composer({
 
   const changeModel = async (choice: ModelChoice) => {
     setModelError(undefined)
-    const sameAgent =
-      choice.provider === provider &&
-      (choice.accountId === undefined || choice.accountId === accountId)
-    const exit = sameAgent
+    const exit: Exit.Exit<unknown, unknown> = staysWithAgent({ provider, model, accountId }, choice)
       ? await updateModel({ payload: { sessionId, model: choice.model } })
       : await moveThread({
           payload: {
@@ -593,6 +591,7 @@ export const Composer = memo(function Composer({
                   value={autonomy}
                   projectId={projectId}
                   onChange={changeAutonomy}
+                  onlyAuto={onlyInAuto(provider)}
                   disabled={disabled || pending}
                 />
                 {notice !== undefined ? (

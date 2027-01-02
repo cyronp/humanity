@@ -1,3 +1,4 @@
+import type { BuiltInProvider } from "@humanity/contracts"
 import { Plus } from "lucide-react"
 import { type FormEvent, type ReactNode, useId, useState } from "react"
 import { Button } from "@/components/ui/button"
@@ -14,9 +15,9 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { PROVIDERS, type ProviderId } from "./ProviderIcon.tsx"
+import { PROVIDERS } from "./ProviderIcon.tsx"
 
-const FOLDERS: Record<ProviderId, { readonly variable: string; readonly example: string }> = {
+const FOLDERS: Record<BuiltInProvider, { readonly variable: string; readonly example: string }> = {
   "claude-code": { variable: "CLAUDE_CONFIG_DIR", example: "~/.claude-personal" },
   codex: { variable: "CODEX_HOME", example: "~/.codex-work" },
   kiro: { variable: "KIRO_HOME", example: "~/.kiro-work" },
@@ -29,7 +30,7 @@ export function AddAccount({
   provider,
   onAdd,
 }: {
-  readonly provider: ProviderId
+  readonly provider: BuiltInProvider
   readonly onAdd: (name: string, configDir?: string) => Promise<string | undefined>
 }) {
   const [open, setOpen] = useState(false)
@@ -54,7 +55,7 @@ export function AddAccountForm({
   onAdded,
   picker,
 }: {
-  readonly provider: ProviderId
+  readonly provider: BuiltInProvider
   readonly onAdd: (name: string, configDir?: string) => Promise<string | undefined>
   readonly onAdded: () => void
   readonly picker?: ReactNode

@@ -1,4 +1,10 @@
-import type { AgentProvider, ReasoningEffort } from "@humanity/contracts"
+import {
+  addedAgentIn,
+  type AgentProvider,
+  type BuiltInProvider,
+  isBuiltIn,
+  type ReasoningEffort,
+} from "@humanity/contracts"
 
 export const DEFAULT_MODEL = "default"
 
@@ -20,7 +26,17 @@ export interface ModelChoice {
   readonly accountId?: string | undefined
 }
 
-const DEFAULT_ROW: Record<AgentProvider, ReportedModel> = {
+/** Whether the thread stays with the agent and account it has, and only its model changes. */
+export const staysWithAgent = (
+  thread: ModelChoice & { readonly accountId: string },
+  choice: ModelChoice,
+): boolean =>
+  choice.provider === thread.provider &&
+  (isBuiltIn(choice.provider)
+    ? choice.accountId === undefined || choice.accountId === thread.accountId
+    : addedAgentIn(choice.model) === addedAgentIn(thread.model))
+
+const DEFAULT_ROW: Record<BuiltInProvider, ReportedModel> = {
   "claude-code": {
     value: DEFAULT_MODEL,
     displayName: "Default (recommended)",
@@ -47,9 +63,10 @@ export const pickerModels = (
   provider: AgentProvider,
   reported: ReadonlyArray<ReportedModel>,
 ): Array<PickerModel> => {
-  const rows = reported.some((model) => model.value === DEFAULT_MODEL)
-    ? reported
-    : [DEFAULT_ROW[provider], ...reported]
+  const rows =
+    !isBuiltIn(provider) || reported.some((model) => model.value === DEFAULT_MODEL)
+      ? reported
+      : [DEFAULT_ROW[provider], ...reported]
   return rows.map(({ value, displayName, description, efforts }) => ({
     provider,
     value,

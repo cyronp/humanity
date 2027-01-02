@@ -1,14 +1,16 @@
 import type { AgentCli, AgentProvider } from "@humanity/contracts"
-import { PROVIDER_NAMES } from "@humanity/contracts"
-import { Atom } from "effect/reactivity"
+import { isBuiltIn, PROVIDER_NAMES } from "@humanity/contracts"
+import { AsyncResult, Atom } from "effect/reactivity"
 import { HumanityClient, keys } from "@/lib/rpc"
 
 export const agentCliAtom = Atom.family((provider: AgentProvider) =>
-  HumanityClient.query(
-    "AgentClis.status",
-    { provider },
-    { reactivityKeys: [keys.agentCli(provider)] },
-  ),
+  isBuiltIn(provider)
+    ? HumanityClient.query(
+        "AgentClis.status",
+        { provider },
+        { reactivityKeys: [keys.agentCli(provider)] },
+      )
+    : Atom.make(AsyncResult.initial<AgentCli, never>()),
 )
 
 export const updateAgentCliAtom = HumanityClient.mutation("AgentClis.update")

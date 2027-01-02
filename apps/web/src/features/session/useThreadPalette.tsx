@@ -2,6 +2,7 @@ import { useAtomSet } from "@effect/atom-react"
 import {
   acceptsMessages,
   DEFAULT_ACCOUNT,
+  isBuiltIn,
   isNoProject,
   PROVIDER_NAMES,
   type Session,
@@ -377,7 +378,7 @@ function useModelItems(
             const current =
               provider === session.provider &&
               model.value === selected &&
-              accountId === currentAccount
+              (!isBuiltIn(provider) || accountId === currentAccount)
             return {
               id: `thread.model.${provider}.${accountId}.${model.value}`,
               title: shortModelName(model),
@@ -390,7 +391,7 @@ function useModelItems(
                   ? PROVIDER_NAMES[provider]
                   : `${PROVIDER_NAMES[provider]} · ${accountName}`,
               keywords: [model.value, PROVIDER_NAMES[provider], accountName ?? ""],
-              icon: <ProviderIcon provider={provider} className="size-4" />,
+              icon: <ProviderIcon provider={provider} model={model.value} className="size-4" />,
               checked: current,
               run: () =>
                 composer.current?.changeModel({

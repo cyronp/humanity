@@ -7,7 +7,6 @@ import {
   type ChatMessage,
   isFromHuman,
   type MessageContent,
-  PROVIDER_NAMES,
   reportsIn,
   RESTART_NOTICE,
   type SessionId,
@@ -56,7 +55,7 @@ import {
   useMessageScroller,
 } from "@/components/ui/message-scroller"
 import { modelDisplayName } from "@/features/providers/models"
-import { ProviderIcon } from "@/features/providers/ProviderIcon"
+import { agentName, ProviderIcon } from "@/features/providers/ProviderIcon"
 import { ThreadAnchor } from "@/features/panes/ThreadAnchor"
 import { plansIn, shownPlan, waitingPlan } from "@/features/plans/plans"
 import { useProviderModels } from "@/features/providers/useProviderModels"
@@ -862,7 +861,7 @@ function ProviderSwitchLine({
   const names = {
     from: withAccount(
       content.fromModel === undefined
-        ? PROVIDER_NAMES[content.from]
+        ? agentName(content.from, undefined)
         : modelDisplayName(models[content.from], content.fromModel),
       content.fromAccount,
     ),
@@ -884,14 +883,14 @@ ${providerSwitchDetail(content)}`}
         {content.fresh === true ? (
           <>
             <RotateCcw className="inline-block size-3 align-[-0.15em]" aria-hidden /> Fresh session
-            of <ProviderIcon provider={content.to} className={icon} />{" "}
+            of <ProviderIcon provider={content.to} model={content.model} className={icon} />{" "}
             <span className="font-medium text-foreground">{names.to}</span>
           </>
         ) : (
           <>
-            <ProviderIcon provider={content.from} className={icon} /> {names.from}{" "}
-            <ArrowRight className="inline-block size-3 align-[-0.15em]" aria-hidden />{" "}
-            <ProviderIcon provider={content.to} className={icon} />{" "}
+            <ProviderIcon provider={content.from} model={content.fromModel} className={icon} />{" "}
+            {names.from} <ArrowRight className="inline-block size-3 align-[-0.15em]" aria-hidden />{" "}
+            <ProviderIcon provider={content.to} model={content.model} className={icon} />{" "}
             <span className="font-medium text-foreground">{names.to}</span>
           </>
         )}

@@ -2,7 +2,7 @@ import type { ReactNode } from "react"
 import type { Session } from "@humanity/contracts"
 import { SidebarMenu } from "@/components/ui/sidebar"
 import { useRunsOf } from "@/features/compare/useRuns"
-import { providersOf } from "@/features/providers/ProviderIcon"
+import { oneOfEachAgent } from "@/features/providers/ProviderIcon"
 import { useUiPreferences } from "@/lib/uiPreferences"
 import { ArchiveThreadButton } from "./ArchiveThreadButton.tsx"
 
@@ -20,7 +20,7 @@ export function ArchivableThread({
   readonly children: ReactNode
 }) {
   const minimal = useMinimalRows()
-  const icons = providersOf(useRunsOf(session)).length
+  const icons = oneOfEachAgent(useRunsOf(session)).length
   return (
     <div className="relative">
       {children}

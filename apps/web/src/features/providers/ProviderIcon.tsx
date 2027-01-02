@@ -1,4 +1,12 @@
-import type { AgentProvider, Session } from "@humanity/contracts"
+import { AGENT_MARKS, type AgentMark } from "./agentMarks.ts"
+import { Bot } from "lucide-react"
+import {
+  addedAgentIn,
+  type AgentProvider,
+  isBuiltIn,
+  PROVIDER_NAMES,
+  type Session,
+} from "@humanity/contracts"
 import { cn } from "cn"
 import { type SVGProps, useId } from "react"
 
@@ -285,6 +293,14 @@ export function AntigravityIcon({ className, children, ...props }: IconProps) {
   )
 }
 
+function AddedAgentIcon({ className, children, ...props }: IconProps) {
+  return (
+    <Bot className={className} {...props}>
+      {children}
+    </Bot>
+  )
+}
+
 export const PROVIDERS: Record<
   ProviderId,
   {
@@ -298,24 +314,64 @@ export const PROVIDERS: Record<
   codex: { name: "Codex", vendor: "OpenAI", Icon: OpenAIIcon },
   kiro: { name: "Kiro", vendor: "Kiro", Icon: KiroIcon, beta: true },
   antigravity: { name: "Antigravity", vendor: "Google", Icon: AntigravityIcon, beta: true },
+  acp: { name: "Other agents", vendor: "ACP", Icon: AddedAgentIcon, beta: true },
 }
 
 export const PROVIDER_IDS = Object.keys(PROVIDERS) as ReadonlyArray<ProviderId>
 
 export const sessionProvider = (session: Session): ProviderId => session.provider
 
-export const providersOf = (sessions: ReadonlyArray<Session>): ReadonlyArray<ProviderId> => [
-  ...new Set(sessions.map(sessionProvider)),
+/** One thread for each agent at work in them, so that each is shown once. */
+export const oneOfEachAgent = (sessions: ReadonlyArray<Session>): ReadonlyArray<Session> => [
+  ...new Map(
+    sessions.map((session) => [agentName(session.provider, session.model), session]),
+  ).values(),
 ]
+
+/** The mark of the agent an id or a model belongs to, when it is one of the best known. */
+export const agentMark = (model: string | null | undefined): AgentMark | undefined => {
+  const id = addedAgentIn(model)
+  const key = Object.keys(AGENT_MARKS).find((each) => `-${id}-`.includes(`-${each}-`))
+  return key === undefined ? undefined : AGENT_MARKS[key]
+}
+
+/** An agent's name as it is written, or what stands for it when it is not known. */
+export const agentName = (provider: ProviderId, model: string | null | undefined): string =>
+  isBuiltIn(provider)
+    ? PROVIDERS[provider].name
+    : (agentMark(model)?.title ?? addedAgentIn(model) ?? PROVIDER_NAMES[provider])
 
 export function ProviderIcon({
   provider,
+  model,
   className,
 }: {
   readonly provider: ProviderId
-  readonly className?: string
+  /** Tells one added agent from another. */
+  readonly model?: string | null | undefined
+  readonly className?: string | undefined
 }) {
-  const { name, Icon } = PROVIDERS[provider]
+  const { Icon } = PROVIDERS[provider]
+  const name = agentName(provider, model)
+  const mark = isBuiltIn(provider) ? undefined : agentMark(model)
+  if (mark !== undefined) {
+    return (
+      <svg
+        role="img"
+        aria-label={name}
+        viewBox={mark.viewBox}
+        fill={mark.color ?? "currentColor"}
+        fillRule={mark.evenOdd === true ? "evenodd" : undefined}
+        clipRule={mark.evenOdd === true ? "evenodd" : undefined}
+        className={className}
+      >
+        <title>{name}</title>
+        {mark.paths.map((path) => (
+          <path key={path} d={path} />
+        ))}
+      </svg>
+    )
+  }
   return (
     <Icon role="img" aria-label={name} className={className}>
       <title>{name}</title>

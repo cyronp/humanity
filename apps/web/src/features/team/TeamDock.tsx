@@ -83,7 +83,13 @@ function TeamRequests({ team }: { readonly team: ReadonlyArray<Member> }) {
             role="group"
             label="Who asks"
             urgency="doing"
-            icon={<ProviderIcon provider={session.provider} className="size-3.5" />}
+            icon={
+              <ProviderIcon
+                provider={session.provider}
+                model={session.model}
+                className="size-3.5"
+              />
+            }
             title={session.title}
           >
             <Button type="button" variant="muted" size="xs" onClick={() => openBeside(session)}>

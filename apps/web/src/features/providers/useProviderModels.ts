@@ -17,6 +17,9 @@ const perProvider = <A>(value: (provider: ProviderId) => A): Readonly<Record<Pro
     A
   >
 
+// An added agent is picked by its model, so it is never an account to choose.
+const NO_ACCOUNTS = AsyncResult.success<ReadonlyArray<ProviderAccount>>([])
+
 export const useProviderStatuses = (): Readonly<
   Record<ProviderId, AsyncResult.AsyncResult<ProviderStatus, unknown>>
 > => ({
@@ -24,6 +27,7 @@ export const useProviderStatuses = (): Readonly<
   codex: useAtomValue(providerStatusAtom("codex")),
   kiro: useAtomValue(providerStatusAtom("kiro")),
   antigravity: useAtomValue(providerStatusAtom("antigravity")),
+  acp: useAtomValue(providerStatusAtom("acp")),
 })
 
 export const useProviderAccountLists = (): Readonly<
@@ -33,6 +37,7 @@ export const useProviderAccountLists = (): Readonly<
   codex: useAtomValue(providerAccountsAtom("codex")),
   kiro: useAtomValue(providerAccountsAtom("kiro")),
   antigravity: useAtomValue(providerAccountsAtom("antigravity")),
+  acp: NO_ACCOUNTS,
 })
 
 export const useProviderModels = (): ProviderModels => {
