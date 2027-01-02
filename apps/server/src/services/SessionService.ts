@@ -1,5 +1,5 @@
 import { KNOWN_COMMANDS } from "../agent/agentCommands.ts"
-import { makeTurnService, type ActiveRun } from "./turnService.ts"
+import { makeTurnService, type ActiveRun, type StartedWith } from "./turnService.ts"
 import { makeRecoveryService } from "./recoveryService.ts"
 import { makeMessageDelivery } from "./messageDelivery.ts"
 import { capabilitiesOf } from "./providerSession.ts"
@@ -1734,15 +1734,20 @@ export class SessionService extends Context.Service<
           yield* setSuggestion(sessionId, state, null)
         })
 
-      /** The servers this thread gets: Settings', its preset's, and the repository's own once trusted. */
-      const serversFor = (session: Session, presetServers: ReadonlyArray<string>) =>
+      /** The servers and skills this thread gets: Settings', its preset's, and the repository's own servers once trusted. */
+      const extensionsFor = (
+        session: Session,
+        presetServers: ReadonlyArray<string>,
+        presetSkills: ReadonlySet<string>,
+      ) =>
         Effect.gen(function* () {
           const settings = yield* projects.get(session.projectId).pipe(
             Effect.map((project) => project.settings),
             Effect.orElseSucceed(() => undefined),
           )
           const inProject = settings?.mcpServers ?? {}
-          const own = yield* extensions.forAgent(presetServers, inProject)
+          const skillsOff = yield* extensions.skillsOff(presetSkills, settings?.skills)
+          const own = yield* extensions.forAgent(presetServers, inProject, skillsOff)
           const fromRepo =
             settings?.trustRepositorySettings === true
               ? yield* extensions.projectMcpServers(session.worktreePath, inProject)
@@ -1755,7 +1760,11 @@ export class SessionService extends Context.Service<
               // One of the human's own servers of that name takes its place.
               ...fromRepo.skipped.filter(({ name }) => !Object.hasOwn(own.mcpServers, name)),
             ],
-            repoServersOff: fromRepo.off,
+            startedWith: {
+              repoServersOff: fromRepo.off,
+              skillsOff,
+              plugins: session.provider === "claude-code" ? own.plugins : [],
+            } satisfies StartedWith,
           }
         })
 
@@ -1787,25 +1796,30 @@ export class SessionService extends Context.Service<
             const preset = yield* repo.getPreset(session.id)
             const presetServers = preset?.mcpServers ?? []
             const presetSkills = new Set(preset?.skills.map((skill) => skill.name))
-            const added = yield* serversFor(session, presetServers)
+            const added = yield* extensionsFor(session, presetServers, presetSkills)
             if (session.relation !== "side") yield* tellMissing(session.id, added.skipped)
             const scope = yield* Scope.fork(serviceScope)
             yield* Scope.addFinalizer(scope, forgetSecretFiles(session.id))
             const denied = new Set<string>()
             const offered = yield* preferences.tools
             const configDir = yield* accountDir(session)
-            const currentSkills = extensions
-              .skillsForThread({
-                provider: session.provider,
-                onDefaultLogin: configDir === undefined,
-                cwd: session.worktreePath,
-              })
-              .pipe(
-                Effect.orElseSucceed((): ReadonlyArray<ServedSkill> => []),
-                Effect.map((found) =>
-                  offered.skills ? found : found.filter((skill) => presetSkills.has(skill.name)),
-                ),
-              )
+            const currentSkills = projects.get(session.projectId).pipe(
+              Effect.map((project) => project.settings.skills),
+              Effect.orElseSucceed(() => ({})),
+              Effect.flatMap((inProject) => extensions.skillsOff(presetSkills, inProject)),
+              Effect.flatMap((skillsOff) =>
+                extensions.skillsForThread({
+                  provider: session.provider,
+                  onDefaultLogin: configDir === undefined,
+                  cwd: session.worktreePath,
+                  skillsOff,
+                }),
+              ),
+              Effect.orElseSucceed((): ReadonlyArray<ServedSkill> => []),
+              Effect.map((found) =>
+                offered.skills ? found : found.filter((skill) => presetSkills.has(skill.name)),
+              ),
+            )
             const skillCatalog = offered.skills || presetSkills.size > 0 ? yield* currentSkills : []
             const pendingFork =
               session.sdkSessionId === null ? null : yield* repo.getPendingFork(session.id)
@@ -1955,7 +1969,8 @@ export class SessionService extends Context.Service<
               presetServers,
               humanity,
               upstreams,
-              repoServersOff: added.repoServersOff,
+              presetSkills,
+              startedWith: added.startedWith,
               handoffSent: false,
               forking: pendingFork !== null,
               inTurn: false,
@@ -1991,7 +2006,8 @@ export class SessionService extends Context.Service<
                 model: session.model ?? undefined,
                 effort: session.effort ?? undefined,
                 extensions: given,
-                repoServersOff: added.repoServersOff,
+                repoServersOff: added.startedWith.repoServersOff,
+                skillsOff: added.startedWith.skillsOff,
                 allowedTools: session.relation === "side" ? ["Read", "Glob", "Grep"] : AUTO_TOOLS,
                 offersOpenThread: session.relation !== "side" && offered.openThread,
                 workspace: [
@@ -2116,19 +2132,15 @@ export class SessionService extends Context.Service<
       /** Brings the agent up to date with the servers and skills in Settings. What fails is tried again next time. */
       const syncExtensions = (session: Session, state: ActiveRun) =>
         Effect.gen(function* () {
-          const latest = yield* serversFor(session, state.presetServers)
+          const latest = yield* extensionsFor(session, state.presetServers, state.presetSkills)
+          const sameStart = isDeepStrictEqual(latest.startedWith, state.startedWith)
           const wanted = withHumanity(latest, state.humanity)
           state.upstreams.clear()
           for (const each of latest.upstreams) state.upstreams.set(each.name, each)
-          const sameServers =
-            isDeepStrictEqual(wanted.mcpServers, state.servers) &&
-            isDeepStrictEqual(latest.repoServersOff, state.repoServersOff)
+          const sameServers = isDeepStrictEqual(wanted.mcpServers, state.servers) && sameStart
           if (latest.version === state.extensionsVersion && sameServers) return state
           const apply = state.run.applyExtensions
-          if (
-            apply !== undefined &&
-            isDeepStrictEqual(latest.repoServersOff, state.repoServersOff)
-          ) {
+          if (apply !== undefined && sameStart) {
             yield* tellMissing(session.id, latest.skipped)
             return yield* apply(wanted).pipe(
               Effect.andThen(

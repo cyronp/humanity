@@ -1,4 +1,4 @@
-import { ExtensionsRpcs, mcpServerIsOn } from "@humanity/contracts"
+import { ExtensionsRpcs, mcpServerIsOn, skillIsOn } from "@humanity/contracts"
 import { Effect } from "effect"
 import { ExtensionsService } from "../services/ExtensionsService.ts"
 import { ProjectService } from "../services/ProjectService.ts"
@@ -19,6 +19,10 @@ export const ExtensionsHandlers = ExtensionsRpcs.toLayer(
                     const inProject = mcpServerIsOn(server, project.settings.mcpServers)
                     return inProject === server.enabled ? server : { ...server, inProject }
                   }),
+                  skills: found.skills.map((skill) => {
+                    const inProject = skillIsOn(skill, project.settings.skills)
+                    return inProject === skill.enabled ? skill : { ...skill, inProject }
+                  }),
                 })),
               ),
             ),
@@ -33,6 +37,8 @@ export const ExtensionsHandlers = ExtensionsRpcs.toLayer(
       "Extensions.signOutMcpServer": ({ name }) => extensions.signOutMcpServer(name),
       "Extensions.saveSkill": ({ previousName, skill }) =>
         extensions.saveSkill(previousName, skill),
+      "Extensions.setSkillEnabled": ({ name, enabled }) =>
+        extensions.setSkillEnabled(name, enabled),
       "Extensions.removeSkill": ({ name }) => extensions.removeSkill(name),
     })
   }),

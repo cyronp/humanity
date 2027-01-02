@@ -99,6 +99,8 @@ import {
   composerDollarSkills,
   settingsMcp,
   settingsProjectServers,
+  settingsProjectSkills,
+  settingsSkills,
   settingsVoice,
   sidebarUpdateAndCommands,
 } from "./t3Insights.ts"
@@ -200,6 +202,8 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   "watched-until-green": watchedUntilGreen,
   "settings-mcp": settingsMcp,
   "settings-project-servers": settingsProjectServers,
+  "settings-skills": settingsSkills,
+  "settings-project-skills": settingsProjectSkills,
   "sidebar-update-and-commands": sidebarUpdateAndCommands,
   "composer-dollar-skills": composerDollarSkills,
 }

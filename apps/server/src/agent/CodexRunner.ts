@@ -673,6 +673,13 @@ export const startCodexRun =
               ...(options.trustProjectSettings === true ? {} : { hooks: false }),
             },
             ...(Object.keys(mcpServers).length === 0 ? {} : { mcp_servers: mcpServers }),
+            ...(options.skillsOff === undefined || options.skillsOff.length === 0
+              ? {}
+              : {
+                  skills: {
+                    config: options.skillsOff.map((name) => ({ name, enabled: false })),
+                  },
+                }),
           },
           ...(model === undefined ? {} : { model }),
         }

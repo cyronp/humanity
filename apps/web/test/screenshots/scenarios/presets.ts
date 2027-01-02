@@ -44,6 +44,8 @@ const skill = (name: string, description: string): Skill => ({
   invocation: `/${name}`,
   instructions: null,
   nativeTo: ["claude-code", "codex"],
+  enabled: true,
+  keptBy: [],
 })
 
 const server = (name: string, enabled: boolean): McpServer => ({

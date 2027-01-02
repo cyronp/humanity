@@ -1,5 +1,5 @@
 import { useAtomSet } from "@effect/atom-react"
-import { AgentProvider, PROVIDER_NAMES, type Skill } from "@humanity/contracts"
+import { ADDED_PROVIDER, AgentProvider, PROVIDER_NAMES, type Skill } from "@humanity/contracts"
 import { cn } from "cn"
 import { Exit } from "effect"
 import { Pencil, Plus, Sparkles } from "lucide-react"
@@ -10,11 +10,12 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item"
+import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { keys } from "@/lib/rpc"
 import { ConfirmRemove } from "@/components/ConfirmRemove"
 import { LabeledField } from "@/components/LabeledField"
-import { removeSkillAtom, saveSkillAtom } from "./atoms.ts"
+import { removeSkillAtom, saveSkillAtom, setSkillEnabledAtom } from "./atoms.ts"
 import { checkSkill, skillSlug } from "./mcpForm.ts"
 import { SETTINGS_HEADING } from "@/features/settings/SettingsResults"
 import { FORM, LIST, LIST_ROW, TAG } from "./styles.ts"
@@ -156,13 +157,21 @@ function SkillGroup({
 }
 
 const listNames = (providers: ReadonlyArray<AgentProvider>): string => {
-  const names = providers.map((provider) => PROVIDER_NAMES[provider])
+  const names = providers.map((provider) =>
+    provider === ADDED_PROVIDER ? "the agents you added" : PROVIDER_NAMES[provider],
+  )
   return names.length <= 1
     ? (names[0] ?? "")
     : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
 }
 
-const sharing = (skill: Skill): string => {
+/** Which agents have it. */
+export const sharing = (skill: Skill): string => {
+  if (!skill.enabled) {
+    return skill.keptBy.length === 0
+      ? "Off"
+      : `Off. ${listNames(skill.keptBy)} still ${skill.keptBy.length === 1 ? "reads" : "read"} it.`
+  }
   const others = AgentProvider.literals.filter((provider) => !skill.nativeTo.includes(provider))
   if (others.length === 0) return `Every agent reads it itself.`
   if (skill.nativeTo.length === 0) return `Humanity gives it to ${listNames(others)}.`
@@ -177,6 +186,7 @@ function SkillRow({
   readonly onEdit: (() => void) | undefined
 }) {
   const remove = useAtomSet(removeSkillAtom, { mode: "promiseExit" })
+  const turn = useAction(setSkillEnabledAtom)
   return (
     <Item asChild className={LIST_ROW}>
       <li>
@@ -185,7 +195,9 @@ function SkillRow({
         </ItemMedia>
         <ItemContent className="min-w-0 gap-0.5">
           <span className="flex flex-wrap items-center gap-2">
-            <span className="font-medium">{skill.name}</span>
+            <span className={cn("font-medium", !skill.enabled && "text-muted-foreground")}>
+              {skill.name}
+            </span>
             {skill.invocation.startsWith("/") && (
               <Badge asChild variant="secondary" className={cn(TAG, "font-mono")}>
                 <code>{skill.invocation}</code>
@@ -196,30 +208,43 @@ function SkillRow({
             {skill.description === "" ? "No description." : skill.description}
           </span>
           <span className="text-xs text-muted-foreground">{sharing(skill)}</span>
+          {turn.error !== undefined && (
+            <ErrorNote title="The skill was not changed" message={turn.error} />
+          )}
         </ItemContent>
-        {onEdit !== undefined && (
-          <ItemActions className="gap-1">
-            <Hint label="Edit">
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`Edit ${skill.name}`}
-                onClick={onEdit}
-              >
-                <Pencil />
-              </Button>
-            </Hint>
-            <ConfirmRemove
-              label={`Remove ${skill.name}`}
-              title={`Remove “${skill.name}”?`}
-              description="Its files are deleted."
-              onConfirm={async () => {
-                const exit = await remove({ payload: { name: skill.name }, reactivityKeys })
-                return failureMessage(exit)
-              }}
-            />
-          </ItemActions>
-        )}
+        <ItemActions className="gap-1">
+          {onEdit !== undefined && (
+            <>
+              <Hint label="Edit">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Edit ${skill.name}`}
+                  onClick={onEdit}
+                >
+                  <Pencil />
+                </Button>
+              </Hint>
+              <ConfirmRemove
+                label={`Remove ${skill.name}`}
+                title={`Remove “${skill.name}”?`}
+                description="Its files are deleted."
+                onConfirm={async () => {
+                  const exit = await remove({ payload: { name: skill.name }, reactivityKeys })
+                  return failureMessage(exit)
+                }}
+              />
+            </>
+          )}
+          <Switch
+            aria-label={skill.name}
+            checked={skill.enabled}
+            disabled={turn.pending}
+            onCheckedChange={(enabled) =>
+              void turn.run({ payload: { name: skill.name, enabled }, reactivityKeys })
+            }
+          />
+        </ItemActions>
       </li>
     </Item>
   )

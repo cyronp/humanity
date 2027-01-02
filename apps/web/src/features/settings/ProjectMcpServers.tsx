@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react"
-import { type McpServer, mcpServerIsOn, type Project } from "@humanity/contracts"
+import { mcpServerIsOn, type Project } from "@humanity/contracts"
 import { AsyncResult } from "effect/reactivity"
 import { ErrorNote } from "@/components/ErrorNote"
 import { extensionsAtom } from "@/features/extensions/atoms"
@@ -7,14 +7,14 @@ import { useProjectSettings } from "./ProjectOptions.tsx"
 import { SwitchSetting } from "./SettingsFields.tsx"
 import { SettingsGroup, SettingsRows } from "./SettingsLayout.tsx"
 
-/** What the project keeps for a server: nothing once it is as in Settings again. */
-export const withServerTurned = (
+/** What the project keeps for a server or a skill: nothing once it is as in Settings again. */
+export const withTurned = (
   chosen: Readonly<Record<string, boolean>>,
-  server: Pick<McpServer, "name" | "enabled">,
+  { name, enabled }: { readonly name: string; readonly enabled: boolean },
   on: boolean,
 ): Readonly<Record<string, boolean>> => {
-  const { [server.name]: _, ...rest } = chosen
-  return on === server.enabled ? rest : { ...rest, [server.name]: on }
+  const { [name]: _, ...rest } = chosen
+  return on === enabled ? rest : { ...rest, [name]: on }
 }
 
 export function ProjectMcpServers({ project }: { readonly project: Project }) {
@@ -36,9 +36,7 @@ export function ProjectMcpServers({ project }: { readonly project: Project }) {
             label={server.name}
             detail={server.source === "project" ? "From .mcp.json" : undefined}
             checked={mcpServerIsOn(server, chosen)}
-            onCheckedChange={(on) =>
-              void change({ mcpServers: withServerTurned(chosen, server, on) })
-            }
+            onCheckedChange={(on) => void change({ mcpServers: withTurned(chosen, server, on) })}
           />
         ))}
       </SettingsRows>

@@ -60,6 +60,8 @@ export const ProjectSettings = Schema.Struct({
   sensitivePaths: SensitivePaths,
   /** The MCP servers this project turns on or off for itself, by name. */
   mcpServers: Schema.Record(Schema.String, Schema.Boolean),
+  /** The skills this project turns on or off for itself, by name. */
+  skills: Schema.Record(Schema.String, Schema.Boolean),
   trustedRepoConfig: Schema.NullOr(Schema.String),
   permissionRules: PermissionRules,
   spendCaps: SpendCaps,
@@ -83,6 +85,7 @@ export const DEFAULT_PROJECT_SETTINGS: ProjectSettings = {
   trustRepositorySettings: false,
   sensitivePaths: DEFAULT_SENSITIVE_PATHS,
   mcpServers: {},
+  skills: {},
   trustedRepoConfig: null,
   permissionRules: [],
   spendCaps: NO_SPEND_CAPS,
@@ -125,6 +128,9 @@ export const StoredProjectSettings = Schema.Struct({
     Schema.withDecodingDefaultKey(Effect.succeed(DEFAULT_SENSITIVE_PATHS)),
   ),
   mcpServers: Schema.Record(Schema.String, Schema.Boolean).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed({})),
+  ),
+  skills: Schema.Record(Schema.String, Schema.Boolean).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed({})),
   ),
   trustedRepoConfig: Schema.NullOr(Schema.String).pipe(

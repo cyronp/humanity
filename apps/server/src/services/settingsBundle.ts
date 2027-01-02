@@ -143,6 +143,7 @@ export const importSettings = (
             ),
             ...project.settings.mcpServers,
           },
+          skills: { ...wanted.settings.skills, ...project.settings.skills },
           permissionRules: [
             ...wanted.settings.permissionRules.filter((rule) => rule.action !== "allow"),
             ...project.settings.permissionRules.filter((rule) => rule.action === "allow"),

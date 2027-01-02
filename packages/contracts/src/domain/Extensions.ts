@@ -137,8 +137,20 @@ export const Skill = Schema.Struct({
   instructions: Schema.NullOr(Schema.String),
   location: Schema.String,
   nativeTo: Schema.Array(AgentProvider),
+  enabled: Schema.Boolean,
+  /** Set where the project it was asked for has it other than `enabled`. */
+  inProject: Schema.optional(Schema.Boolean),
+  /** The agents that go on reading it while it is off: they can't be told not to. */
+  keptBy: Schema.Array(AgentProvider),
 })
 export type Skill = typeof Skill.Type
+
+/** Whether new threads get this skill; a project can differ from Settings. */
+export const skillIsOn = (
+  skill: Pick<Skill, "name" | "enabled">,
+  inProject: Readonly<Record<string, boolean>> = {},
+): boolean =>
+  (Object.hasOwn(inProject, skill.name) ? inProject[skill.name] : undefined) ?? skill.enabled
 
 export const SkillInput = Schema.Struct({
   name: SkillName,

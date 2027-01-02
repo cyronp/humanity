@@ -28,6 +28,8 @@ export interface ServerConfigShape {
   readonly agentSetupsPath: string
   readonly addedAgentsDir: string
   readonly pluginDir: string
+  readonly pluginViewsDir: string
+  readonly skillsOffPath: string
   readonly terminalsDir: string
   readonly checkpointsDir: string
   readonly shellIntegrationDir: string
@@ -73,6 +75,8 @@ const make = (options: {
     agentSetupsPath: join(home, "agent-setups.json"),
     addedAgentsDir: join(home, "agents"),
     pluginDir: join(home, "plugin"),
+    pluginViewsDir: join(home, "plugin-views"),
+    skillsOffPath: join(home, "skills-off.json"),
     terminalsDir: join(home, "terminals"),
     checkpointsDir: join(home, "checkpoints"),
     shellIntegrationDir: join(home, "shell-integration"),

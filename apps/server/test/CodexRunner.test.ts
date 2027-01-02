@@ -69,6 +69,7 @@ describe("a Codex run", () => {
             },
             plugins: [],
           },
+          skillsOff: ["tidy"],
         }),
       )
       yield* run.send({ text: "Fix the bug", attachments: [] })
@@ -83,6 +84,7 @@ describe("a Codex run", () => {
       assert.strictEqual(thread?.["approvalPolicy"], "untrusted")
       assert.strictEqual(thread?.["approvalsReviewer"], "user")
       assert.deepStrictEqual(thread?.["config"], {
+        skills: { config: [{ name: "tidy", enabled: false }] },
         features: { unified_exec_tty: false, hooks: false },
         mcp_servers: {
           figma: { default_tools_approval_mode: "prompt" },

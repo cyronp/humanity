@@ -22,4 +22,5 @@ export const importMcpServersAtom = HumanityClient.mutation("Extensions.importMc
 export const setMcpServerEnabledAtom = HumanityClient.mutation("Extensions.setMcpServerEnabled")
 export const removeMcpServerAtom = HumanityClient.mutation("Extensions.removeMcpServer")
 export const saveSkillAtom = HumanityClient.mutation("Extensions.saveSkill")
+export const setSkillEnabledAtom = HumanityClient.mutation("Extensions.setSkillEnabled")
 export const removeSkillAtom = HumanityClient.mutation("Extensions.removeSkill")

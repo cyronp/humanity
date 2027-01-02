@@ -11,9 +11,11 @@ import {
   type McpTransportInput,
   type Skill,
   type SkillInput,
+  skillIsOn,
 } from "@humanity/contracts"
-import { Context, Effect, FileSystem, Layer, Ref, Semaphore } from "effect"
+import { Context, Effect, FileSystem, Layer, Option, Ref, Semaphore } from "effect"
 import { ChildProcessSpawner } from "effect/process"
+import { createHash } from "node:crypto"
 import { join } from "node:path"
 import { isDeepStrictEqual } from "node:util"
 import type { AgentExtensions } from "../agent/AgentRunner.ts"
@@ -37,6 +39,7 @@ import {
   enabledClaudePlugins,
   type FoundSkill,
   humanitySkillRoot,
+  keepReading,
   MAX_DESCRIPTION,
   nativeProviders,
   oneLine,
@@ -90,10 +93,17 @@ export class ExtensionsService extends Context.Service<
       skill: SkillInput,
     ) => Effect.Effect<Skill, ExtensionInvalid | ExtensionNotFound>
     readonly removeSkill: (name: string) => Effect.Effect<void, ExtensionNotFound>
+    readonly setSkillEnabled: (name: string, enabled: boolean) => Effect.Effect<void>
+    /** The names of the skills a thread goes without. `alsoOn` names those it gets even so. */
+    readonly skillsOff: (
+      alsoOn?: ReadonlySet<string>,
+      inProject?: Readonly<Record<string, boolean>>,
+    ) => Effect.Effect<ReadonlyArray<string>>
     /** `alsoOn` names servers this agent gets even while they are turned off. */
     readonly forAgent: (
       alsoOn?: ReadonlyArray<string>,
       inProject?: Readonly<Record<string, boolean>>,
+      skillsOff?: ReadonlyArray<string>,
     ) => Effect.Effect<AgentExtensionsSnapshot>
     readonly skillNames: (cwd: string) => Effect.Effect<ReadonlySet<string>>
     /** `off` names the servers of the file the agent must not start. */
@@ -110,6 +120,7 @@ export class ExtensionsService extends Context.Service<
       readonly provider: AgentProvider
       readonly onDefaultLogin: boolean
       readonly cwd: string
+      readonly skillsOff?: ReadonlyArray<string>
     }) => Effect.Effect<ReadonlyArray<ServedSkill>>
   }
 >()("humanity/ExtensionsService") {
@@ -126,6 +137,8 @@ export class ExtensionsService extends Context.Service<
 
       yield* fs.makeDirectory(join(config.pluginDir, ".claude-plugin"), { recursive: true })
       yield* fs.makeDirectory(skillsDir, { recursive: true })
+      // No agent runs yet, so none reads a copy made before.
+      yield* fs.remove(config.pluginViewsDir, { recursive: true }).pipe(Effect.ignore)
       yield* fs.writeFileString(
         join(config.pluginDir, ".claude-plugin", "plugin.json"),
         `${JSON.stringify(
@@ -265,7 +278,71 @@ export class ExtensionsService extends Context.Service<
           ),
         )
 
-      const skillView = (skill: FoundSkill & { readonly body: string }): Skill => {
+      const readSkillsOff = Effect.map(readJson(config.skillsOffPath), (names) =>
+        Array.isArray(names)
+          ? names.filter((name): name is string => typeof name === "string")
+          : [],
+      )
+
+      const writeSkillsOff = (names: ReadonlyArray<string>) =>
+        fs
+          .writeFileString(config.skillsOffPath, `${JSON.stringify(names, null, 2)}\n`)
+          .pipe(Effect.orDie)
+
+      const setSkillEnabled = (name: string, enabled: boolean) =>
+        writeLock.withPermits(1)(
+          Effect.gen(function* () {
+            const others = (yield* readSkillsOff).filter((each) => each !== name)
+            yield* writeSkillsOff(enabled ? others : [...others, name].sort())
+            yield* Ref.update(version, (n) => n + 1)
+          }),
+        )
+
+      const skillsOff = (
+        alsoOn: ReadonlySet<string> = new Set(),
+        inProject: Readonly<Record<string, boolean>> = {},
+      ) =>
+        Effect.map(readSkillsOff, (off) =>
+          [...new Set([...off, ...Object.keys(inProject)])]
+            .filter(
+              (name) =>
+                !alsoOn.has(name) && !skillIsOn({ name, enabled: !off.includes(name) }, inProject),
+            )
+            .sort(),
+        )
+
+      /** Claude Code can't leave out a skill of a plugin, so it gets a copy of Humanity's without it. */
+      const pluginWithout = (off: ReadonlyArray<string>) =>
+        Effect.gen(function* () {
+          const folders = yield* fs.readDirectory(skillsDir)
+          if (!folders.some((folder) => off.includes(folder))) return config.pluginDir
+          const kept = folders.filter((folder) => !off.includes(folder)).sort()
+          const hash = createHash("sha256")
+          for (const folder of kept) {
+            const files = yield* fs.readDirectory(join(skillsDir, folder), { recursive: true })
+            for (const file of files.sort()) {
+              const info = yield* fs.stat(join(skillsDir, folder, file))
+              const changed = Option.getOrUndefined(info.mtime)?.getTime()
+              hash.update(JSON.stringify([folder, file, String(info.size), changed]))
+            }
+          }
+          const view = join(config.pluginViewsDir, hash.digest("hex").slice(0, 16))
+          if (yield* fs.exists(view)) return view
+          const making = `${view}.new`
+          yield* fs.remove(making, { recursive: true }).pipe(Effect.ignore)
+          yield* fs.makeDirectory(join(making, "skills"), { recursive: true })
+          yield* fs.copy(join(config.pluginDir, ".claude-plugin"), join(making, ".claude-plugin"))
+          for (const folder of kept) {
+            yield* fs.copy(join(skillsDir, folder), join(making, "skills", folder))
+          }
+          yield* fs.rename(making, view)
+          return view
+        }).pipe(writeLock.withPermits(1), Effect.orDie)
+
+      const skillView = (
+        skill: FoundSkill & { readonly body: string },
+        off: ReadonlyArray<string>,
+      ): Skill => {
         const own = skill.root.source === "humanity"
         return {
           name: skill.name,
@@ -275,24 +352,27 @@ export class ExtensionsService extends Context.Service<
           instructions: own ? skill.body : null,
           location: skill.root.location,
           nativeTo: nativeProviders(skill.root),
+          enabled: !off.includes(skill.name),
+          keptBy: keepReading(skill.root),
         }
       }
 
       const list = (projectPath: string | undefined, trusted = false) =>
         Effect.gen(function* () {
-          const [ownServers, repoServers, discoveredMcpServers, skills] = yield* Effect.all(
+          const [ownServers, repoServers, discoveredMcpServers, skills, off] = yield* Effect.all(
             [
               humanityServers,
               projectPath === undefined ? Effect.succeed([]) : projectServers(projectPath, trusted),
               discoverAgentMcpServers(fs, homes),
               findSkills(projectPath),
+              readSkillsOff,
             ],
             { concurrency: "unbounded" },
           )
           return {
             mcpServers: [...ownServers, ...repoServers],
             discoveredMcpServers,
-            skills: skills.map(skillView),
+            skills: skills.map((skill) => skillView(skill, off)),
           } satisfies Extensions
         }).pipe(Effect.withSpan("ExtensionsService.list"))
 
@@ -300,9 +380,14 @@ export class ExtensionsService extends Context.Service<
         readonly provider: AgentProvider
         readonly onDefaultLogin: boolean
         readonly cwd: string
+        readonly skillsOff?: ReadonlyArray<string>
       }) =>
         Effect.map(findSkills(thread.cwd), (found) =>
-          servedSkills(found, thread.provider, thread.onDefaultLogin),
+          servedSkills(
+            found.filter((skill) => thread.skillsOff?.includes(skill.name) !== true),
+            thread.provider,
+            thread.onDefaultLogin,
+          ),
         ).pipe(Effect.withSpan("ExtensionsService.skillsForThread"))
 
       const skillNames = (cwd: string) =>
@@ -451,6 +536,13 @@ export class ExtensionsService extends Context.Service<
               const dir = yield* skillDir(skill.name)
               if (previousName !== null && previousName !== skill.name) {
                 yield* fs.rename(yield* skillDir(previousName), dir).pipe(Effect.orDie)
+                const off = yield* readSkillsOff
+                if (off.includes(previousName)) {
+                  yield* writeSkillsOff([
+                    ...off.filter((each) => each !== previousName && each !== skill.name),
+                    skill.name,
+                  ])
+                }
               }
               yield* fs.makeDirectory(dir, { recursive: true }).pipe(Effect.orDie)
               const instructions = skill.instructions.trim()
@@ -469,6 +561,8 @@ export class ExtensionsService extends Context.Service<
                 instructions: instructions === "" ? "" : `${instructions}\n`,
                 location: humanityRoot.location,
                 nativeTo: nativeProviders(humanityRoot),
+                enabled: !(yield* readSkillsOff).includes(skill.name),
+                keptBy: keepReading(humanityRoot),
               } satisfies Skill
             }),
           )
@@ -482,6 +576,8 @@ export class ExtensionsService extends Context.Service<
             }
             const dir = yield* skillDir(name)
             yield* fs.remove(dir, { recursive: true }).pipe(Effect.orDie)
+            const off = yield* readSkillsOff
+            if (off.includes(name)) yield* writeSkillsOff(off.filter((each) => each !== name))
             yield* Ref.update(version, (n) => n + 1)
           }),
         )
@@ -489,6 +585,7 @@ export class ExtensionsService extends Context.Service<
       const forAgent = (
         alsoOn: ReadonlyArray<string> = [],
         inProject: Readonly<Record<string, boolean>> = {},
+        off: ReadonlyArray<string> = [],
       ) =>
         Effect.gen(function* () {
           const current = yield* Ref.get(version)
@@ -510,7 +607,7 @@ export class ExtensionsService extends Context.Service<
             version: current,
             ...found,
             upstreams: upstreams.filter((each) => each !== undefined),
-            plugins: [config.pluginDir],
+            plugins: [yield* pluginWithout(off)],
           } satisfies AgentExtensionsSnapshot
         })
 
@@ -600,6 +697,8 @@ export class ExtensionsService extends Context.Service<
         removeMcpServer,
         saveSkill,
         removeSkill,
+        setSkillEnabled,
+        skillsOff,
         forAgent,
         skillsForThread,
         skillNames,

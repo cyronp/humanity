@@ -34,6 +34,7 @@ import {
   ProjectWorktrees,
 } from "./ProjectOptions.tsx"
 import { ProjectMcpServers } from "./ProjectMcpServers.tsx"
+import { ProjectSkills } from "./ProjectSkills.tsx"
 import { ProjectEnvironment } from "./ProjectEnvironment.tsx"
 import { ProjectRules, ProjectSpendCaps } from "./ProjectGuardrails.tsx"
 import { ProjectRepoConfig } from "./ProjectRepoConfig.tsx"
@@ -184,6 +185,7 @@ function ProjectDetail({ project }: { readonly project: Project }) {
       </SettingsRows>
       <ProjectTrust project={project} />
       <ProjectMcpServers project={project} />
+      <ProjectSkills project={project} />
       <ProjectRepoConfig project={project} />
       <ProjectRules project={project} />
       <ProjectSpendCaps project={project} />

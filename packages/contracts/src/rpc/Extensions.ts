@@ -62,6 +62,10 @@ export const ExtensionsRpcs = RpcGroup.make(
     success: Skill,
     error: Schema.Union([ExtensionInvalid, ExtensionNotFound]),
   }),
+  /** Any skill that was found, whoever wrote it. */
+  Rpc.make("Extensions.setSkillEnabled", {
+    payload: { name: Schema.String, enabled: Schema.Boolean },
+  }),
   Rpc.make("Extensions.removeSkill", {
     payload: { name: SkillName },
     error: ExtensionNotFound,

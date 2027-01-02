@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Layer } from "effect"
-import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { ExtensionsService } from "../src/services/ExtensionsService.ts"
 import { baseLayer, tempDir } from "./helpers.ts"
@@ -223,6 +223,8 @@ describe("ExtensionsService", () => {
           instructions: "Check every join.\n",
           location: "Humanity",
           nativeTo: ["claude-code"],
+          enabled: true,
+          keptBy: [],
         })
         assert.isAbove((yield* extensions.forAgent()).version, before)
 
@@ -237,6 +239,8 @@ describe("ExtensionsService", () => {
             instructions: null,
             location: ".claude/skills",
             nativeTo: ["claude-code"],
+            enabled: true,
+            keptBy: [],
           },
         ])
         assert.deepStrictEqual(listed.mcpServers, [
@@ -414,7 +418,68 @@ describe("ExtensionsService", () => {
           assert.notInclude(yield* served("antigravity"), "release")
           assert.notInclude(yield* served("antigravity"), "foundry")
           assert.notInclude(yield* served("kiro"), "specs")
+
+          yield* extensions.setSkillEnabled("specs", false)
+          yield* extensions.setSkillEnabled("design", false)
+          yield* extensions.setSkillEnabled("shared", false)
+          assert.deepStrictEqual(
+            (yield* extensions.list(repo)).skills.flatMap(({ name, enabled, keptBy }) =>
+              enabled ? [] : [[name, keptBy]],
+            ),
+            [
+              ["shared", []],
+              ["design", ["claude-code"]],
+              ["shared", []],
+              ["specs", ["kiro"]],
+            ],
+          )
+          const skillsOff = yield* extensions.skillsOff(new Set(["design"]), {
+            specs: true,
+            slides: false,
+            frontend: true,
+          })
+          assert.deepStrictEqual(skillsOff, ["shared", "slides"])
+          const toCodex = yield* extensions.skillsForThread({
+            provider: "codex",
+            onDefaultLogin: false,
+            cwd: repo,
+            skillsOff,
+          })
+          assert.deepStrictEqual(
+            toCodex.map(({ name }) => name),
+            ["review-sql", "frontend", "design", "architecture", "specs"],
+          )
         }).pipe(Effect.provide(services(home)))
       }),
+  )
+
+  it.live("gives Claude Code Humanity's skills without the ones turned off", () =>
+    Effect.gen(function* () {
+      const home = yield* tempDir()
+      yield* Effect.gen(function* () {
+        const extensions = yield* ExtensionsService
+        const save = (previous: string | null, name: string, instructions = "") =>
+          extensions.saveSkill(previous, { name, description: "D", instructions })
+        const pluginWith = (off: ReadonlyArray<string>) =>
+          Effect.map(extensions.forAgent([], {}, off), ({ plugins }) => plugins[0] ?? "")
+        yield* save(null, "one")
+        yield* save(null, "two")
+        assert.strictEqual(yield* pluginWith(["elsewhere"]), join(home, "plugin"))
+
+        yield* extensions.setSkillEnabled("one", false)
+        const off = yield* extensions.skillsOff()
+        const copy = yield* pluginWith(off)
+        assert.deepStrictEqual(readdirSync(join(copy, "skills")), ["two"])
+        assert.isTrue(existsSync(join(copy, ".claude-plugin", "plugin.json")))
+        assert.strictEqual(yield* pluginWith(off), copy)
+        yield* save("two", "two", "Changed.")
+        assert.notStrictEqual(yield* pluginWith(off), copy)
+
+        yield* save("one", "first")
+        assert.deepStrictEqual(yield* extensions.skillsOff(), ["first"])
+        yield* extensions.removeSkill("first")
+        assert.deepStrictEqual(yield* extensions.skillsOff(), [])
+      }).pipe(Effect.provide(services(home)))
+    }),
   )
 })

@@ -24,6 +24,8 @@ export interface SkillRoot {
   readonly source: SkillSource
   readonly location: string
   readonly readBy: ReadonlyArray<NativeReader>
+  /** Inside a plugin of Claude Code's, which has no switch for a single skill. */
+  readonly inPlugin?: true
 }
 
 const always = (...providers: ReadonlyArray<AgentProvider>): ReadonlyArray<NativeReader> =>
@@ -130,6 +132,7 @@ export const userSkillRoots = (
       source: "user",
       location: `Claude Code plugin ${plugin.id.split("@")[0] ?? plugin.id}`,
       readBy: ownLogin("claude-code"),
+      inPlugin: true,
     })),
     user(join(userHome, ".agents", "skills"), always("codex", "antigravity")),
     user(join(codexHome, "skills"), ownLogin("codex")),
@@ -159,6 +162,14 @@ export const readsItself = (
 export const nativeProviders = (root: SkillRoot): ReadonlyArray<AgentProvider> => [
   ...new Set(root.readBy.map((reader) => reader.provider)),
 ]
+
+const TURNS_SKILLS_OFF: ReadonlySet<AgentProvider> = new Set(["claude-code", "codex"])
+
+/** The agents that read it themselves, and can't be told to leave this one out. */
+export const keepReading = (root: SkillRoot): ReadonlyArray<AgentProvider> =>
+  nativeProviders(root).filter(
+    (provider) => root.inPlugin === true || !TURNS_SKILLS_OFF.has(provider),
+  )
 
 export interface FoundSkill {
   readonly name: string

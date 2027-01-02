@@ -57,7 +57,7 @@ import {
 import { ChatBox, ChatBoxFooter, ChatBoxWell, noteMessageSent, sendKeyPressed } from "./ChatBox.tsx"
 import { ShelfError } from "./ComposerShelf.tsx"
 import { FileMentionMenu, fileMentionIds } from "./FileMentionMenu.tsx"
-import { useSkills } from "./References.tsx"
+import { useSkills } from "@/features/extensions/useServers"
 import { MentionTextarea } from "./MentionTextarea.tsx"
 import { COMPOSER_MAX_HEIGHT, settledHeight } from "./composerHeight.ts"
 import {

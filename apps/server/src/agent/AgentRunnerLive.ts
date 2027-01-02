@@ -378,6 +378,7 @@ export const AgentRunnerLive = Layer.effect(
           )
 
         const repoServersOff = options.repoServersOff ?? []
+        const skillsOff = options.skillsOff ?? []
         const backupModel = claudeBackupModel(options.model)
         const backupNotice = watchForBackup(backupModel)
         const handle = query({
@@ -430,7 +431,7 @@ export const AgentRunnerLive = Layer.effect(
                 },
               ],
             },
-            ...(asksBeforeSkillShell && repoServersOff.length === 0
+            ...(asksBeforeSkillShell && repoServersOff.length === 0 && skillsOff.length === 0
               ? {}
               : {
                   settings: {
@@ -438,6 +439,13 @@ export const AgentRunnerLive = Layer.effect(
                     ...(repoServersOff.length === 0
                       ? {}
                       : { disabledMcpjsonServers: [...repoServersOff] }),
+                    ...(skillsOff.length === 0
+                      ? {}
+                      : {
+                          skillOverrides: Object.fromEntries(
+                            skillsOff.map((name) => [name, "off" as const]),
+                          ),
+                        }),
                   },
                   settingsDelivery: "argv",
                 }),
