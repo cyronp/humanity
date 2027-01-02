@@ -8,7 +8,7 @@ import {
 import { cn } from "cn"
 import { Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { ArrowUpCircle, Plus, RefreshCw } from "lucide-react"
+import { ArrowUpCircle, ChevronDown, Plus, RefreshCw } from "lucide-react"
 import { type FormEvent, useId, useState } from "react"
 import { ConfirmRemove } from "@/components/ConfirmRemove"
 import { ErrorNote } from "@/components/ErrorNote"
@@ -24,13 +24,21 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Item, ItemActions, ItemContent } from "@/components/ui/item"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Spinner } from "@/components/ui/spinner"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { AgentSetup, LaunchOptions } from "@/features/providers/AgentSetup"
+import { SignInTerminal } from "@/features/providers/accounts/SignInTerminal"
 import { ProviderIcon } from "@/features/providers/ProviderIcon"
+import { useAgentSignIn } from "@/features/providers/useAgentSignIn"
 import { LIST, LIST_ROW } from "@/features/extensions/styles"
 import { rankMatches } from "@/features/palette/rank"
 import { SETTINGS_HEADING } from "@/features/settings/SettingsResults"
@@ -55,12 +63,14 @@ const ONLY_AUTO =
   "They can act without asking you, so they run only in Auto mode, and only in projects whose agent settings you trust."
 
 /** What an agent's row says under its name. */
-export const agentLine = ({ connection, version }: AddedAgent): string => {
+export const agentLine = ({ connection, version, signIns }: AddedAgent): string => {
   switch (connection._tag) {
     case "Connected":
       return version === null ? "Ready" : `Ready · ${version}`
     case "SignedOut":
-      return "Not signed in. Sign in with its own command in a terminal, then check again."
+      return signIns.length > 0
+        ? "Not signed in"
+        : "Not signed in. Sign in with its own command in a terminal, then check again."
     case "Unavailable":
       return connection.reason
   }
@@ -109,7 +119,7 @@ export function AddedAgents() {
         onSuccess: ({ value }) => (
           <ul className={cn(LIST, "pt-2")}>
             {value.map((agent) => (
-              <AgentRow key={agent.id} agent={agent} />
+              <AgentRow key={agent.id} agent={agent} onCheck={checkAgain} />
             ))}
           </ul>
         ),
@@ -118,7 +128,14 @@ export function AddedAgents() {
   )
 }
 
-function AgentRow({ agent }: { readonly agent: AddedAgent }) {
+function AgentRow({
+  agent,
+  onCheck,
+}: {
+  readonly agent: AddedAgent
+  readonly onCheck: () => Promise<void>
+}) {
+  const signIn = useAgentSignIn(agent, onCheck)
   const update = useAction(updateAgentAtom)
   const remove = useAction(removeAgentAtom)
   return (
@@ -133,14 +150,27 @@ function AgentRow({ agent }: { readonly agent: AddedAgent }) {
               agent.connection._tag === "Unavailable" && "text-destructive",
             )}
           >
-            {agentLine(agent)}
+            {signIn.waiting ? "Waiting for you to sign in, in your browser" : agentLine(agent)}
           </span>
           <code className="truncate text-xs text-muted-foreground">{agent.command}</code>
           {update.error !== undefined && (
             <ErrorNote title="It was not updated" message={update.error} />
           )}
+          {signIn.error !== undefined && <ErrorNote title="Not signed in" message={signIn.error} />}
         </ItemContent>
         <ItemActions>
+          {signIn.waiting ? (
+            <Button variant="muted" size="sm" onClick={signIn.cancel}>
+              <Spinner />
+              Cancel
+            </Button>
+          ) : signIn.terminal !== undefined ? (
+            <Button size="sm" onClick={() => void signIn.finish()}>
+              Done
+            </Button>
+          ) : (
+            <SignInButton agent={agent} onSignIn={(id) => void signIn.start(id)} />
+          )}
           {agent.newer !== null && (
             <Button
               variant="outline"
@@ -178,8 +208,52 @@ function AgentRow({ agent }: { readonly agent: AddedAgent }) {
             }}
           />
         </ItemActions>
+        {signIn.terminal !== undefined && (
+          <SignInTerminal info={signIn.terminal} className="basis-full" />
+        )}
       </li>
     </Item>
+  )
+}
+
+function SignInButton({
+  agent: { name, signIns },
+  onSignIn,
+}: {
+  readonly agent: AddedAgent
+  readonly onSignIn: (id: string) => void
+}) {
+  const [only, ...more] = signIns
+  if (only === undefined) return null
+  const label = `Sign in to ${name}`
+  if (more.length === 0) {
+    return (
+      <Button size="sm" aria-label={label} onClick={() => onSignIn(only.id)}>
+        Sign in
+      </Button>
+    )
+  }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button size="sm" aria-label={label}>
+          Sign in
+          <ChevronDown />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="max-w-80">
+        {signIns.map((way) => (
+          <DropdownMenuItem key={way.id} onSelect={() => onSignIn(way.id)}>
+            <span className="flex min-w-0 flex-col">
+              <span>{way.name}</span>
+              {way.description !== "" && (
+                <span className="text-xs text-muted-foreground">{way.description}</span>
+              )}
+            </span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 

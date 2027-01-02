@@ -3,7 +3,6 @@ import { CircleAlert, KeyRound } from "lucide-react"
 import { type ReactNode, useState } from "react"
 import { CopyCommand } from "@/components/CopyCommand"
 import { ErrorNote } from "@/components/ErrorNote"
-import { NumberedStep } from "@/components/NumberedStep"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -18,6 +17,8 @@ import {
   signInUsesPowerShell,
   summarizeAccount,
 } from "./summary.ts"
+import { SignInTerminal } from "./SignInTerminal.tsx"
+import { useSignIn } from "./useSignIn.ts"
 
 export function AccountRow({
   provider,
@@ -135,25 +136,46 @@ function SignInSteps({
   const { status } = account
   const command = { home: account.isDefault ? null : status.home, executable: status.executable }
   const hint = signInHint(provider, account.isDefault)
+  const signIn = useSignIn(provider, account)
   return (
     <div className="flex flex-col gap-4">
-      <ol className="flex flex-col gap-4">
-        <NumberedStep
-          n={1}
-          title={
-            signInUsesPowerShell(command) ? "Run this in PowerShell" : "Run this in a terminal"
-          }
-        >
-          <CopyCommand command={signInCommand(provider, command)} className="mt-1" />
-          {hint !== null && <span className="mt-1 block">{hint}</span>}
-        </NumberedStep>
-        <NumberedStep n={2} title="Come back here">
-          <span className="inline-flex items-center gap-1.5">
-            <Spinner className="size-3.5" />
-            Waiting for you to sign in…
-          </span>
-        </NumberedStep>
-      </ol>
+      <div className="flex flex-wrap items-center gap-2">
+        {signIn.waiting && !signIn.stopped ? (
+          <>
+            <span className="inline-flex items-center gap-1.5 text-2sm text-muted-foreground">
+              <Spinner className="size-3.5" />
+              Waiting for you to sign in, in your browser
+            </span>
+            <Button variant="muted" size="sm" onClick={signIn.cancel}>
+              Cancel
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button size="sm" onClick={() => void signIn.start()}>
+              {signIn.stopped ? "Try again" : "Sign in"}
+            </Button>
+            {signIn.stopped && (
+              <span className="text-2sm text-muted-foreground">
+                The sign-in stopped before it finished
+              </span>
+            )}
+          </>
+        )}
+      </div>
+      {signIn.error !== undefined && (
+        <ErrorNote title="The sign-in did not start" message={signIn.error} />
+      )}
+      {signIn.terminal !== undefined && <SignInTerminal info={signIn.terminal} />}
+      {signIn.terminal === undefined && (
+        <div className="flex flex-col gap-1 text-2sm text-muted-foreground">
+          {signInUsesPowerShell(command)
+            ? "Or run this in PowerShell:"
+            : "Or run this in a terminal:"}
+          <CopyCommand command={signInCommand(provider, command)} />
+          {hint !== null && <span>{hint}</span>}
+        </div>
+      )}
       {(account.isDefault || account.linkedFolder) && status.home !== null && (
         <p className="text-2sm text-muted-foreground">
           The login is read from <code className="break-all">{status.home}</code>.

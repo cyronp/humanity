@@ -6,6 +6,7 @@ import {
   type Project,
   type TerminalInfo,
 } from "@humanity/contracts"
+import { openSettings } from "@/features/settings/settings"
 import { at, project, type Scenario } from "../fixtures.ts"
 import { endedStream, failure, type MockHandlers, stream, value } from "../mockSocket.ts"
 import { baseHandlers } from "./base.ts"
@@ -164,6 +165,33 @@ const firstStart = (signedInTo: ReadonlyArray<AgentProvider>, recent = RECENT): 
 export const firstSetup: Scenario = {
   path: "/?onboarding=agents",
   handlers: firstStart([]),
+}
+
+/** In Settings: Codex is signed out, and so is an added agent that offers two ways in. */
+export const settingsSignIn: Scenario = {
+  path: "/",
+  after: () => openSettings("providers", "codex"),
+  handlers: {
+    ...firstStart(["claude-code"]),
+    "Terminals.watch": () => stream([signInTerminal]),
+    "AgentSetups.get": () => value({ variables: [], options: "", models: [], backupModel: null }),
+    "AddedAgents.signIn": () => value({ _tag: "InTerminal", terminal: signInTerminal }),
+    "AddedAgents.list": () =>
+      value([
+        {
+          id: "opencode",
+          name: "OpenCode",
+          command: "opencode acp",
+          version: "1.1.2",
+          newer: null,
+          connection: { _tag: "SignedOut" },
+          signIns: [
+            { id: "browser", name: "In the browser", description: "With your account" },
+            { id: "terminal", name: "In a terminal", description: "Pick a provider there" },
+          ],
+        },
+      ]),
+  },
 }
 
 export const firstSetupProjects: Scenario = {

@@ -34,8 +34,13 @@ describe("an agent the human added", () => {
       command: "goose acp",
       version: "1.2.3",
       newer: null,
+      signIns: [],
     }
-    expect(agentLine({ ...agent, connection: { _tag: "SignedOut" } })).toContain("Not signed in")
+    expect(agentLine({ ...agent, connection: { _tag: "SignedOut" } })).toContain("in a terminal")
+    const signIns = [{ id: "web", name: "Browser", description: "" }]
+    expect(agentLine({ ...agent, signIns, connection: { _tag: "SignedOut" } })).toBe(
+      "Not signed in",
+    )
     expect(
       agentLine({ ...agent, connection: { _tag: "Unavailable", reason: "It was not found." } }),
     ).toBe("It was not found.")
