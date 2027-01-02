@@ -10,6 +10,7 @@ import {
   type GroupComparison,
   isProtectedPath,
   MAX_REVIEW_PROMPT,
+  onlyInAuto,
   PROVIDER_NAMES,
   redactText,
   sensitiveMatcher,
@@ -147,6 +148,9 @@ export class ArenaReviewService extends Context.Service<
 
       const reviewer = (provider: AgentProvider) =>
         Effect.gen(function* () {
+          if (onlyInAuto(provider)) {
+            return yield* refuse("A review changes no files, and this agent can't be held to that.")
+          }
           const registry = accounts[provider]
           const active = yield* registry.activeId
           const account = (yield* registry.accounts({ refresh: false })).find(

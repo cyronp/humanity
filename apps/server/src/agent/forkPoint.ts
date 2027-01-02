@@ -47,6 +47,7 @@ const anchorOf = (provider: AgentProvider, raw: unknown): string | undefined => 
     case "antigravity":
       return acpAnchor(raw)
     case "kiro":
+    case "acp":
       return undefined
   }
 }

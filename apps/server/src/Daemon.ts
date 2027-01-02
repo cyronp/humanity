@@ -8,6 +8,7 @@ import { AuthToken } from "./AuthToken.ts"
 import { ClaudeCode } from "./claude/ClaudeCode.ts"
 import { ClaudeHistory } from "./claude/ClaudeHistory.ts"
 import { Codex } from "./codex/Codex.ts"
+import { AddedAgents } from "./acp/AddedAgents.ts"
 import { Kiro } from "./kiro/Kiro.ts"
 import { Antigravity } from "./antigravity/Antigravity.ts"
 import { DatabaseLive } from "./db/Database.ts"
@@ -26,6 +27,7 @@ import { PreviewFiles } from "./preview/PreviewFiles.ts"
 import { ForgeTools } from "./forge/agentTools.ts"
 import { PreviewBridge } from "./preview/PreviewBridge.ts"
 import { PreviewService } from "./preview/PreviewService.ts"
+import { AddedAgentsHandlers } from "./rpc/AddedAgentsHandlers.ts"
 import { AgentClisHandlers } from "./rpc/AgentClisHandlers.ts"
 import { AppHandlers } from "./rpc/AppHandlers.ts"
 import { ApprovalsHandlers } from "./rpc/ApprovalsHandlers.ts"
@@ -156,6 +158,7 @@ export const RpcHandlers = Layer.mergeAll(
   ExtensionsHandlers,
   PullRequestsHandlers,
   UpdatesHandlers,
+  AddedAgentsHandlers,
   AgentClisHandlers,
   AppHandlers,
   TerminalsHandlers,
@@ -255,6 +258,7 @@ export const Daemon = HttpRouter.serve(
   Layer.provide(CliTranscripts.layer),
   Layer.provide(ClaudeCode.layer),
   Layer.provide(Codex.layer),
+  Layer.provide(AddedAgents.layer),
   Layer.provide(Kiro.layer),
   Layer.provide(Antigravity.layer),
   Layer.provide(ClaudeHistory.layer),

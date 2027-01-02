@@ -105,6 +105,11 @@ import {
   type ProjectNotFound,
   type ProviderAccount,
   type ProposedChange,
+  addedAgentIn,
+  AgentRefused,
+  isBuiltIn,
+  ONLY_IN_AUTO,
+  onlyInAuto,
   PROVIDER_NAMES,
   type TerminalInfo,
   ProviderSwitchUnavailable,
@@ -225,6 +230,7 @@ import { projectEnvironmentVariables } from "./projectEnvironment.ts"
 import { ApprovalService, INTERRUPTED_MESSAGE } from "./ApprovalService.ts"
 import { type DiffOptions, type GitError, GitService } from "./GitService.ts"
 import { type HumanFileChange, humanChangesNote, humanEditsNote } from "../files/humanEdits.ts"
+import { AddedAgents } from "../acp/AddedAgents.ts"
 import { ExtensionsService } from "./ExtensionsService.ts"
 import { FileSearchService } from "./FileSearchService.ts"
 import { PreferencesService } from "./PreferencesService.ts"
@@ -413,6 +419,7 @@ export class SessionService extends Context.Service<
       | GitRefNotFound
       | AttachmentRejected
       | PresetNotFound
+      | AgentRefused
     >
     readonly setupWorktree: (
       sessionId: string,
@@ -430,11 +437,11 @@ export class SessionService extends Context.Service<
     readonly setAutonomy: (
       sessionId: string,
       autonomy: Autonomy,
-    ) => Effect.Effect<Session, SessionNotFound | SessionEnded>
+    ) => Effect.Effect<Session, SessionNotFound | SessionEnded | AgentRefused>
     readonly setModel: (
       sessionId: string,
       model: string | null,
-    ) => Effect.Effect<Session, SessionNotFound | SessionEnded>
+    ) => Effect.Effect<Session, SessionNotFound | SessionEnded | AgentRefused>
     readonly setEffort: (
       sessionId: string,
       effort: ReasoningEffort | null,
@@ -514,6 +521,7 @@ export class SessionService extends Context.Service<
       | GitBranchExists
       | GitInvalidBranchName
       | GitRefNotFound
+      | AgentRefused
       | AttachmentRejected
     >
     readonly submitMessage: (
@@ -676,6 +684,7 @@ export class SessionService extends Context.Service<
       | GitRefNotFound
       | AttachmentRejected
       | PresetNotFound
+      | AgentRefused
     >
     readonly compareGroup: (groupId: string) => Effect.Effect<GroupComparison, CompareUnavailable>
     readonly verifyArena: (
@@ -703,6 +712,7 @@ export class SessionService extends Context.Service<
     ) => Effect.Effect<
       Session,
       | SessionNotFound
+      | AgentRefused
       | ForkUnavailable
       | ProjectNotFound
       | GitError
@@ -801,6 +811,7 @@ export class SessionService extends Context.Service<
         })
       const schedules = yield* ScheduleRepo
       const agentComments = yield* AgentCommentRepo
+      const addedAgents = yield* AddedAgents
       const usageRepo = yield* UsageRepo
       const cliUsage = yield* CliUsage
       const decisionLog = yield* DecisionRepo
@@ -1963,6 +1974,7 @@ export class SessionService extends Context.Service<
                   .join("\n\n"),
                 ...(projectConfigRoot === undefined ? {} : { projectConfigRoot }),
                 trustProjectSettings: session.relation !== "side" && trustProjectSettings,
+                inAutoMode: session.autonomy === "auto",
                 suggestsPrompts: (yield* preferences.composer).suggestPrompts,
                 canUseTool: decide(session, state),
                 onNotice: (text) =>
@@ -2872,6 +2884,19 @@ export class SessionService extends Context.Service<
           ? Effect.succeed(null)
           : presets.get(project.settings.defaultPresetId).pipe(Effect.orElseSucceed(() => null))
 
+      const addedAgentFor = (model: string | null | undefined) =>
+        Effect.gen(function* () {
+          const ids = yield* addedAgents.ids
+          const wanted = addedAgentIn(model) ?? ids[0]
+          if (wanted !== undefined && ids.includes(wanted)) return wanted
+          return yield* new AgentRefused({
+            reason:
+              wanted === undefined
+                ? "No agent was added. The human can add one in Settings, under Providers."
+                : `"${wanted}" is not one of the agents added in Settings.`,
+          })
+        })
+
       const create = Effect.fn("SessionService.create")(function* (options: {
         readonly projectId: string
         readonly sideParent?: Session
@@ -2907,6 +2932,7 @@ export class SessionService extends Context.Service<
                 : yield* presets.get(options.presetId)
         const files = yield* prepareAttachments(options.attachments ?? [])
         const provider = options.provider ?? DEFAULT_PROVIDER
+        const addedAgent = isBuiltIn(provider) ? undefined : yield* addedAgentFor(options.model)
         yield* checkReadable(provider, files)
         const prompt = options.prompt?.trim()
         if (files.length > 0 && !prompt) {
@@ -2914,6 +2940,14 @@ export class SessionService extends Context.Service<
             name: "",
             reason: "Write a message to send the files with.",
           })
+        }
+        const pinned = yield* preferences.pinnedDefaults
+        const autonomy = stricterAutonomy(
+          options.autonomy ?? newThreadAutonomy(project, pinned),
+          options.opener?.autonomy ?? "auto",
+        )
+        if (onlyInAuto(provider) && autonomy !== "auto") {
+          return yield* new AgentRefused({ reason: ONLY_IN_AUTO })
         }
         const id = SessionId.make(randomUUID())
         const plain = isNoProject(project.id)
@@ -2930,11 +2964,6 @@ export class SessionService extends Context.Service<
         else if (requested) yield* switchCheckout(folder, requested)
         const branch = plain ? "" : ((yield* git.status(folder)).branch ?? "HEAD")
 
-        const pinned = yield* preferences.pinnedDefaults
-        const autonomy = stricterAutonomy(
-          options.autonomy ?? newThreadAutonomy(project, pinned),
-          options.opener?.autonomy ?? "auto",
-        )
         const afterPlan = stricterAutonomy(
           autonomyAfterPlan(project, pinned),
           options.opener === undefined ? "auto" : startingAutonomy(options.opener),
@@ -2950,7 +2979,7 @@ export class SessionService extends Context.Service<
           branch,
           worktreePath: folder,
           inWorktree: false,
-          model: options.model?.trim() || null,
+          model: options.model?.trim() || addedAgent || null,
           effort: options.effort ?? null,
           autonomy,
           afterPlan: autonomy === "plan" ? afterPlan : null,
@@ -2976,7 +3005,7 @@ export class SessionService extends Context.Service<
         }
         yield* repo.insert(session)
         if (preset !== null) yield* repo.setPreset(id, preset)
-        const accountId = options.accountId ?? (yield* accountsOf(provider).activeId)
+        const accountId = addedAgent ?? options.accountId ?? (yield* accountsOf(provider).activeId)
         if (accountId !== DEFAULT_ACCOUNT) yield* repo.setAccountId(id, accountId)
         yield* events.publishListChanged
         if (
@@ -3026,6 +3055,11 @@ export class SessionService extends Context.Service<
       ) {
         const parent = yield* get(sessionId)
         if (!acceptsMessages(parent)) return yield* new SessionEnded({ sessionId })
+        if (onlyInAuto(parent.provider)) {
+          return yield* new AgentRefused({
+            reason: "A side chat changes no files, and this agent can't be held to that.",
+          })
+        }
         const child = yield* create({
           projectId: parent.projectId,
           sideParent: parent,
@@ -4040,6 +4074,9 @@ export class SessionService extends Context.Service<
         const session = yield* get(sessionId)
         if (!acceptsMessages(session)) return yield* new SessionEnded({ sessionId })
         if (session.autonomy === autonomy) return session
+        if (onlyInAuto(session.provider) && autonomy !== "auto") {
+          return yield* new AgentRefused({ reason: ONLY_IN_AUTO })
+        }
         const started = session.sdkSessionId !== null || active.has(sessionId)
         return yield* changeAutonomy(
           session,
@@ -4054,8 +4091,15 @@ export class SessionService extends Context.Service<
       ) {
         const session = yield* get(sessionId)
         if (!acceptsMessages(session)) return yield* new SessionEnded({ sessionId })
-        const model = requested?.trim() || null
+        const model =
+          requested?.trim() ||
+          (isBuiltIn(session.provider) ? null : (addedAgentIn(session.model) ?? null))
         if (session.model === model) return session
+        if (!isBuiltIn(session.provider) && addedAgentIn(model) !== addedAgentIn(session.model)) {
+          return yield* new AgentRefused({
+            reason: "That model is another agent's. Move the thread to it instead.",
+          })
+        }
         yield* repo.update(sessionId, { model, updatedAt: session.updatedAt })
         const unsent = yield* repo.unsentSwitch(sessionId)
         if (unsent !== undefined && unsent.content.model !== model) {
@@ -4173,20 +4217,41 @@ export class SessionService extends Context.Service<
       ) {
         const session = yield* get(sessionId)
         if (!acceptsMessages(session)) return yield* new SessionEnded({ sessionId })
+        if (onlyInAuto(provider) && session.autonomy !== "auto") {
+          return yield* new ProviderSwitchUnavailable({
+            reason: `${ONLY_IN_AUTO} Put this thread in Auto mode first.`,
+          })
+        }
+        const wantedAccount = isBuiltIn(provider)
+          ? requestedAccount
+          : yield* addedAgentFor(
+              requested ?? (provider === session.provider ? session.model : null),
+            ).pipe(Effect.mapError(({ reason }) => new ProviderSwitchUnavailable({ reason })))
         const fromAccount = yield* repo.getAccountId(sessionId)
         const sameAccount =
-          requestedAccount === undefined || (fromAccount ?? DEFAULT_ACCOUNT) === requestedAccount
+          wantedAccount === undefined || (fromAccount ?? DEFAULT_ACCOUNT) === wantedAccount
         if (provider === session.provider && sameAccount) {
-          return yield* setModel(sessionId, requested)
+          return yield* setModel(sessionId, requested).pipe(
+            Effect.catchTag("AgentRefused", ({ reason }) =>
+              Effect.fail(new ProviderSwitchUnavailable({ reason })),
+            ),
+          )
         }
-        const where = provider === session.provider ? "another account" : PROVIDER_NAMES[provider]
+        const where =
+          provider !== session.provider
+            ? PROVIDER_NAMES[provider]
+            : isBuiltIn(provider)
+              ? "another account"
+              : "another agent"
         if (session.status === "running" || session.status === "waiting_for_human") {
           return yield* new ProviderSwitchUnavailable({
             reason: `The agent is still working. Wait until it is idle, or stop it, before moving the thread to ${where}.`,
           })
         }
-        const account = yield* switchAccount(provider, requestedAccount)
-        const model = yield* switchModel(provider, account, requested)
+        const account = yield* switchAccount(provider, wantedAccount)
+        const model =
+          (yield* switchModel(provider, account, requested)) ??
+          (isBuiltIn(provider) ? null : account.id)
         const accountId = account.id === DEFAULT_ACCOUNT ? null : account.id
         const fromAccountName =
           provider === session.provider

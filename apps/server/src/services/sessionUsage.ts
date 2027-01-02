@@ -34,6 +34,7 @@ export const makeSessionUsage = Effect.gen(function* () {
     "claude-code": claude.planUsage,
     codex: codex.planUsage,
     kiro: null,
+    acp: null,
     antigravity: antigravity.planUsage,
   }
 

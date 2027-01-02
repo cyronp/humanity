@@ -193,7 +193,7 @@ export const OPEN_THREAD_TOOL_DEFINITION = {
       provider: {
         type: "string",
         enum: [...AgentProvider.literals],
-        description: `The agent the thread runs on: ${providers}. Leave out for the one this thread runs on.`,
+        description: `The agent the thread runs on: ${providers}. \`acp\` stands for the agents the human added: \`model\` names which, and it runs in Auto mode only. Leave out for the one this thread runs on.`,
       },
       model: {
         type: "string",

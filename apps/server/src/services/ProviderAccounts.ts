@@ -1,10 +1,14 @@
 import {
+  AccountNameInvalid,
+  AccountNotFound,
   type AgentProvider,
+  DEFAULT_ACCOUNT,
   type ProviderConnection,
   type ProviderModel,
   type ProviderStatus,
 } from "@humanity/contracts"
 import { Context, DateTime, Effect, Layer, Result } from "effect"
+import { AddedAgents } from "../acp/AddedAgents.ts"
 import { Antigravity } from "../antigravity/Antigravity.ts"
 import { classifyAccount } from "../claude/account.ts"
 import { ClaudeCode } from "../claude/ClaudeCode.ts"
@@ -229,6 +233,48 @@ export const antigravityAccounts = Effect.gen(function* () {
   })
 })
 
+/**
+ * The agents the human added, each as an account of one provider. A thread's model says which it
+ * runs on, so the models of all of them are in one list.
+ */
+export const addedAccounts = Effect.gen(function* () {
+  const agents = yield* AddedAgents
+  const activeId = Effect.map(agents.ids, (ids) => ids[0] ?? DEFAULT_ACCOUNT)
+  const notHere = (accountId: string) => new AccountNotFound({ accountId })
+  return {
+    status: (options) =>
+      Effect.gen(function* () {
+        const states = yield* agents.states(options)
+        const ready = states.filter((state) => state.status.connection._tag === "Connected")
+        return {
+          connection:
+            ready[0]?.status.connection ??
+            states[0]?.status.connection ??
+            ({ _tag: "Unavailable", reason: "No agent was added." } as const),
+          models: ready.flatMap((state) => [...state.status.models]),
+          cliVersion: null,
+          home: null,
+          executable: null,
+          checkedAt: DateTime.formatIso(yield* DateTime.now),
+        } satisfies ProviderStatus
+      }),
+    accounts: (options) =>
+      Effect.map(agents.states(options), (states) =>
+        states.map((state, index) => ({
+          ...state,
+          isDefault: false,
+          linkedFolder: false,
+          active: index === 0,
+        })),
+      ),
+    add: () => Effect.fail(new AccountNameInvalid({ reason: "Add it as an agent instead." })),
+    remove: (accountId) => Effect.fail(notHere(accountId)),
+    setActive: (accountId) => Effect.fail(notHere(accountId)),
+    activeId,
+    configDirFor: () => Effect.succeed(undefined),
+  } satisfies ProviderRegistry
+})
+
 export class ProviderAccounts extends Context.Service<
   ProviderAccounts,
   Readonly<Record<AgentProvider, ProviderRegistry>>
@@ -240,6 +286,7 @@ export class ProviderAccounts extends Context.Service<
       codex: codexAccounts,
       kiro: kiroAccounts,
       antigravity: antigravityAccounts,
+      acp: addedAccounts,
     }),
   )
 }
